@@ -1,8 +1,10 @@
+use laravel::Enum;
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::model;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
+use serde::{Deserialize, Serialize};
 
 /// Someone who may sign in. Only admins may enter the panel.
 #[model]
@@ -41,14 +43,30 @@ pub struct Product {
     pub id: i64,
     pub name: String,
     pub sku: String,
-    pub category: String,
+    pub category: Category,
     pub price_cents: i64,
     #[default]
     pub stock: i32,
-    pub status: String,
+    pub status: Status,
     #[default]
     pub is_featured: bool,
     pub released_on: Option<Date>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+pub enum Category {
+    Rope,
+    Anchors,
+    Navigation,
+    Safety,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Active,
+    Draft,
+    Archived,
 }

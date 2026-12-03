@@ -12,6 +12,7 @@
 //! }
 //! ```
 
+pub mod form;
 mod format;
 mod html;
 mod i18n;
@@ -32,11 +33,17 @@ pub use navis_macros::resource;
 /// What the code written by `#[navis::resource]` uses. Not for applications.
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::resource::{Access, Action, Queries, Registration};
+    pub use crate::form::probe::{Field, fields};
+    pub use crate::resource::{Access, Action, Queries, Registration, Writes};
     pub use inventory;
     pub use laravel::Result;
     pub use laravel::db::Builder;
     pub use laravel::http::Request;
     pub use laravel::model::Model;
+
+    /// The answer of a resource without a form to a request to save one.
+    pub fn not_found() -> laravel::Error {
+        laravel::abort(404)
+    }
 }
 pub use crate::user::PanelUser;

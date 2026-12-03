@@ -156,6 +156,7 @@ layout-skip-to-content = Перейти до вмісту
 
 form-new = { $label }: створити
 form-create-title = { $label }: створення
+form-edit = Редагувати
 form-edit-title = Редагування: { $title }
 breadcrumbs-create = Створення
 breadcrumbs-edit = Редагування

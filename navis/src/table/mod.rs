@@ -13,7 +13,7 @@
 //! }
 //! ```
 
-mod cell;
+pub(crate) mod cell;
 pub(crate) mod list;
 
 use laravel::db::Value;

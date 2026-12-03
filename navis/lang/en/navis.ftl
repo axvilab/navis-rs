@@ -155,6 +155,7 @@ layout-skip-to-content = Skip to content
 
 form-new = New { $label }
 form-create-title = Create { $label }
+form-edit = Edit
 form-edit-title = Edit { $title }
 breadcrumbs-create = Create
 breadcrumbs-edit = Edit

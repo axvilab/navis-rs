@@ -23,8 +23,10 @@ use laravel::model::Model;
 use serde::Serialize;
 
 use crate::Icon;
+use crate::form::probe::Field;
+use crate::form::{self, FieldView};
 use crate::table::Table;
-use crate::table::list::{self, Facts, ListState, Shape, TableView, ViewContext};
+use crate::table::list::{self, Facts, ListState, RowRights, Shape, TableView, ViewContext};
 
 /// A model's screens in the panel. Implement it on a unit struct, with `#[navis::resource]` on
 /// the `impl`.
@@ -84,6 +86,18 @@ pub trait Access: Resource {
     -> impl Future<Output = laravel::Result<bool>> + Send;
 }
 
+/// Saving a record from a form, which `#[navis::resource]` writes: through the input struct the
+/// resource names, with that struct's validation.
+#[doc(hidden)]
+pub trait Writes: Resource {
+    /// The form's fields, or `None` when the resource names no input struct.
+    fn fields() -> Option<Vec<Field>>;
+    /// Validates the request's input and creates a record from it.
+    fn create(request: &Request) -> impl Future<Output = laravel::Result<Self::Model>> + Send;
+    /// Validates the request's input and updates `record` from it.
+    fn update(request: &Request, record: Self::Model) -> impl Future<Output = laravel::Result<Self::Model>> + Send;
+}
+
 /// A resource added to the panel with `#[navis::resource]`.
 #[doc(hidden)]
 pub struct Registration {
@@ -92,7 +106,7 @@ pub struct Registration {
 
 impl Registration {
     #[must_use]
-    pub const fn of<R: Queries + Access>() -> Self {
+    pub const fn of<R: Queries + Access + Writes>() -> Self {
         Self {
             build: || Arc::new(Handle::<R>::new()),
         }
@@ -126,6 +140,28 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The table at the state the address asks for, with what the user may do to each row.
     fn list<'a>(&'a self, request: &'a Request, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, TableView>;
 
+    /// Whether the resource has a form to create and edit records with.
+    fn has_form(&self) -> bool;
+
+    /// Whether the user of `request` may create a record: the resource has a form and its policy
+    /// agrees.
+    fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
+
+    /// The fields of the form for a new record.
+    fn new_form(&self) -> Boxed<'_, Vec<FieldView>>;
+
+    /// The fields of the form for the record with this key. `None` when there is no such record;
+    /// a 403 when the user may not change it.
+    fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<Vec<FieldView>>>;
+
+    /// Creates a record from the request's input when the user may. Invalid input is the error
+    /// that sends the user back to the form.
+    fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, ()>;
+
+    /// Updates the record with this key from the request's input. `false` when there is no such
+    /// record.
+    fn update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
+
     /// Deletes the records with these keys that exist and that the user may delete.
     fn delete<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, Deleted>;
 }
@@ -157,14 +193,16 @@ pub(crate) fn all() -> BTreeMap<String, Arc<dyn AnyResource>> {
 }
 
 /// One resource with its definitions, built once.
-struct Handle<R: Queries + Access> {
+struct Handle<R: Queries + Access + Writes> {
     info: Info,
     table: Table<R::Model>,
+    /// The form's fields, when the resource has a form.
+    fields: Option<Vec<Field>>,
     /// What the first row seen told about the columns.
     facts: OnceLock<Facts>,
 }
 
-impl<R: Queries + Access> Handle<R> {
+impl<R: Queries + Access + Writes> Handle<R> {
     fn new() -> Self {
         let name = short_name(std::any::type_name::<R>());
         Self {
@@ -176,8 +214,27 @@ impl<R: Queries + Access> Handle<R> {
                 group: R::GROUP,
             },
             table: R::table(Table::generated()),
+            fields: R::fields(),
             facts: OnceLock::new(),
         }
+    }
+
+    /// The record with this key when the user may change it: `None` when there is no such record
+    /// or no form, a 403 when the policy refuses.
+    async fn editable(&self, request: &Request, key: &str) -> laravel::Result<Option<R::Model>> {
+        if self.fields.is_none() {
+            return Ok(None);
+        }
+        let Some(key) = R::parse_key(key) else {
+            return Ok(None);
+        };
+        let Some(record) = R::find(key).await? else {
+            return Ok(None);
+        };
+        if !R::allows(request, Action::Update(&record)).await? {
+            return Err(laravel::abort(403));
+        }
+        Ok(Some(record))
     }
 
     /// What is known about the columns, asking the table for one row the first time.
@@ -192,7 +249,7 @@ impl<R: Queries + Access> Handle<R> {
     }
 }
 
-impl<R: Queries + Access> AnyResource for Handle<R> {
+impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
     fn info(&self) -> &Info {
         &self.info
     }
@@ -209,11 +266,62 @@ impl<R: Queries + Access> AnyResource for Handle<R> {
         Box::pin(async move {
             let shape = Shape::new(&self.table, self.facts().await?);
             let page = list::load::<R>(&shape, state).await?;
-            let mut deletable = Vec::with_capacity(page.rows.len());
+            let mut rights = Vec::with_capacity(page.rows.len());
             for row in &page.rows {
-                deletable.push(R::allows(request, Action::Delete(row)).await?);
+                rights.push(RowRights {
+                    edit: self.fields.is_some() && R::allows(request, Action::Update(row)).await?,
+                    delete: R::allows(request, Action::Delete(row)).await?,
+                });
             }
-            Ok(list::view(&shape, &page, &deletable, state, cx))
+            Ok(list::view(&shape, &page, &rights, state, cx))
+        })
+    }
+
+    fn has_form(&self) -> bool {
+        self.fields.is_some()
+    }
+
+    fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
+        Box::pin(async move { Ok(self.fields.is_some() && R::allows(request, Action::Create).await?) })
+    }
+
+    fn new_form(&self) -> Boxed<'_, Vec<FieldView>> {
+        Box::pin(async move {
+            let fields = self.fields.as_deref().unwrap_or_default();
+            Ok(form::view::<R::Model>(fields, None, self.facts().await?))
+        })
+    }
+
+    fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<Vec<FieldView>>> {
+        Box::pin(async move {
+            let Some(record) = self.editable(request, key).await? else {
+                return Ok(None);
+            };
+            let fields = self.fields.as_deref().unwrap_or_default();
+            Ok(Some(form::view(fields, Some(&record), None)))
+        })
+    }
+
+    fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, ()> {
+        Box::pin(async move {
+            if !self.has_form() {
+                return Err(laravel::abort(404));
+            }
+            if !self.may_create(request).await? {
+                return Err(laravel::abort(403));
+            }
+            R::create(request).await?;
+            Ok(())
+        })
+    }
+
+    fn update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool> {
+        Box::pin(async move {
+            let Some(record) = self.editable(request, key).await? else {
+                return Ok(false);
+            };
+            R::update(request, record).await?;
+            Ok(true)
         })
     }
 

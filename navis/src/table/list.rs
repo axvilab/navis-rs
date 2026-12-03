@@ -125,6 +125,10 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
+    pub(crate) fn kind_of(&self, column: &str) -> Option<Kind> {
+        self.kinds.get(column).copied()
+    }
+
     pub(crate) fn learn<M: Model + Serialize>(model: &M) -> Self {
         let json = serde_json::to_value(model).unwrap_or_default();
         let mut kinds = HashMap::new();
@@ -286,8 +290,17 @@ pub(crate) struct Header {
 pub(crate) struct Row {
     pub key: String,
     pub cells: Vec<Cell>,
+    /// Whether the user may change this record.
+    pub editable: bool,
     /// Whether the user may delete this record.
     pub deletable: bool,
+}
+
+/// What the user may do with a row.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RowRights {
+    pub edit: bool,
+    pub delete: bool,
 }
 
 /// A hidden field that keeps a part of the table's state when a form is sent.
@@ -350,6 +363,8 @@ pub(crate) struct TableView {
     pub here_url: String,
     /// Whether the user may delete any of the rows shown.
     pub deletable: bool,
+    /// Whether the user may change or delete any of the rows shown, so the rows have buttons.
+    pub has_actions: bool,
     pub empty: Option<Empty>,
     pub pagination: Option<Pagination>,
 }
@@ -367,11 +382,11 @@ pub(crate) struct ViewContext<'a> {
     pub plural: &'a str,
 }
 
-/// The view of `page`; `deletable` says for each of its rows whether the user may delete it.
+/// The view of `page`; `rights` says for each of its rows what the user may do with it.
 pub(crate) fn view<M: Model>(
     shape: &Shape<'_, M>,
     page: &Page<M>,
-    deletable: &[bool],
+    rights: &[RowRights],
     state: &ListState,
     cx: &ViewContext<'_>,
 ) -> TableView {
@@ -431,14 +446,15 @@ pub(crate) fn view<M: Model>(
     let rows: Vec<Row> = page
         .rows
         .iter()
-        .zip(deletable)
-        .map(|(model, deletable)| Row {
+        .zip(rights)
+        .map(|(model, rights)| Row {
             key: key
                 .and_then(|field| cell::read((field.value)(model)).1)
                 .map(|key| key.plain())
                 .unwrap_or_default(),
             cells: columns.iter().map(|column| cell::cell(column, model, &cells)).collect(),
-            deletable: *deletable,
+            editable: rights.edit,
+            deletable: rights.delete,
         })
         .collect();
 
@@ -496,7 +512,8 @@ pub(crate) fn view<M: Model>(
         keep,
         per_page_keep,
         here_url: state.url(cx.url),
-        deletable: deletable.contains(&true),
+        deletable: rights.iter().any(|rights| rights.delete),
+        has_actions: rights.iter().any(|rights| rights.edit || rights.delete),
         clear_search_url: ListState {
             search: String::new(),
             page: 1,

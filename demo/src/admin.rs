@@ -1,13 +1,32 @@
 //! The shop's resources in the panel.
 
 use laravel::auth::policy;
+use laravel::time::civil::Date;
 use navis::{Color, Direction, Icon, Resource, Table};
 
-use crate::models::{Product, User};
+use crate::models::{Category, Product, Status, User};
+
+/// What the product form may write.
+#[laravel::input(fills = Product)]
+#[validate(anyone)]
+pub struct StoreProduct {
+    #[validate(required, max_length(80))]
+    pub name: String,
+    #[validate(required, max_length(20))]
+    pub sku: String,
+    pub category: Category,
+    #[validate(min_value(0))]
+    pub price_cents: i64,
+    #[validate(min_value(0))]
+    pub stock: i32,
+    pub status: Status,
+    pub is_featured: bool,
+    pub released_on: Option<Date>,
+}
 
 pub struct Products;
 
-#[navis::resource]
+#[navis::resource(input = StoreProduct)]
 impl Resource for Products {
     type Model = Product;
     const ICON: Icon = Icon::Package;
@@ -34,9 +53,9 @@ impl Resource for Products {
             .sortable()
             .column(Product::status)
             .badge()
-            .color("active", Color::Success)
-            .color("draft", Color::Warning)
-            .color("archived", Color::Gray)
+            .color(Status::Active, Color::Success)
+            .color(Status::Draft, Color::Warning)
+            .color(Status::Archived, Color::Gray)
             .column(Product::is_featured)
             .label("Featured")
             .column(Product::released_on)

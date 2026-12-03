@@ -1,41 +1,20 @@
-{% import "navis::components" as nv %}
-{#- A resource's create or edit page. -#}
 {% extends "navis::layout" %}
+{% import "navis::components" as nv %}
+{#- A resource's create or edit page. What the user typed comes back after a failed save, with
+    each field's error under it. -#}
 {% block content %}
 {% include "navis::partials.page-header" %}
-<form method="post" action="{{ action }}" class="nv-form" novalidate{% if unsaved_alert %} data-unsaved-alert="{{ t(key='form-unsaved', lang=lang) }}"{% endif %}>
+<form method="post" action="{{ action }}" class="nv-form" novalidate data-unsaved-alert="{{ t(key='form-unsaved') }}">
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
-  {%- if form.errors %}
-  {{ nv.callout(color="danger", heading=t(key="form-errors", lang=lang, count=form.errors)) }}
+  {%- if errors %}
+  {{ nv.callout(color="danger", heading=t(key="form-errors", count=errors | length)) }}
   {%- endif %}
-  <div class="nv-form-grid" style="--nv-form-columns: {{ form.columns }}">
-  {%- for item in form.items %}
-    {%- if item.type == "field" %}
-      {%- set field = item %}{% include "navis::partials.form-field" %}
-    {%- else %}
-    <div class="nv-form-item" data-span="full">
-      {% call nv.section(heading=item.heading, description=item.description, collapsible=item.collapsible, collapsed=item.collapsed, aside=item.aside) %}
-        <div class="nv-form-grid" style="--nv-form-columns: {{ item.columns }}">
-        {%- for field in item.fields %}{% include "navis::partials.form-field" %}{% endfor %}
-        </div>
-      {% endcall %}
-    </div>
-    {%- endif %}
-  {%- endfor %}
+  <div class="nv-form-grid" style="--nv-form-columns: 2">
+  {%- for field in fields %}{% include "navis::partials.form-field" %}{% endfor %}
   </div>
   <div class="nv-form-actions">
-    {%- if operation == "create" %}
-    {{ nv.button(label=t(key="form-create", lang=lang), type="submit", keys="mod+s") }}
-    {%- if create_another %}{{ nv.button(label=t(key="form-create-another", lang=lang), type="submit", variant="outlined", color="gray", attrs={"name": "_another", "value": "1"}) }}{% endif %}
-    {%- else %}
-    {{ nv.button(label=t(key="form-save", lang=lang), type="submit", keys="mod+s") }}
-    {%- endif %}
-    {{ nv.button(label=t(key="form-cancel", lang=lang), href=cancel_url, variant="outlined", color="gray", attrs={"data-unsaved-skip": ""}) }}
+    {{ nv.button(label=t(key="form-save" if editing else "form-create"), type="submit", keys="mod+s") }}
+    {{ nv.button(label=t(key="form-cancel"), href=cancel_url, variant="outlined", color="gray", attrs={"data-unsaved-skip": ""}) }}
   </div>
 </form>
-{%- if delete_url %}
-<form method="post" action="{{ delete_url }}" id="nv-delete-form" hidden>
-  <input type="hidden" name="_token" value="{{ csrf_token() }}">
-</form>
-{%- endif %}
 {% endblock content %}

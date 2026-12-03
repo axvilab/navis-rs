@@ -2,7 +2,7 @@ use laravel::db::seeder;
 use laravel::model::create;
 use laravel::time::civil::date;
 
-use crate::models::{Product, User};
+use crate::models::{Category, Product, Status, User};
 
 /// The demo's data: two accounts and a shop's worth of products.
 #[seeder(default)]
@@ -31,7 +31,12 @@ async fn users() -> laravel::Result<()> {
     Ok(())
 }
 
-const CATEGORIES: [&str; 4] = ["Rope", "Anchors", "Navigation", "Safety"];
+const CATEGORIES: [Category; 4] = [
+    Category::Rope,
+    Category::Anchors,
+    Category::Navigation,
+    Category::Safety,
+];
 const NAMES: [&str; 12] = [
     "Braided dock line",
     "Admiralty anchor",
@@ -61,7 +66,13 @@ async fn products() -> laravel::Result<()> {
             category: CATEGORIES[at % CATEGORIES.len()],
             price_cents: 1_299 + number * 1_875,
             stock: i32::try_from((number * 37) % 240).unwrap_or(0),
-            status: ["active", "active", "draft", "active", "archived"][at % 5],
+            status: [
+                Status::Active,
+                Status::Active,
+                Status::Draft,
+                Status::Active,
+                Status::Archived
+            ][at % 5],
             is_featured: number % 6 == 0,
             released_on: (number % 7 != 0).then(|| date(2026, i8::try_from(number % 12 + 1).unwrap_or(1), 5)),
         })

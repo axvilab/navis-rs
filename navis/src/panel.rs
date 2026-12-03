@@ -258,6 +258,10 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                 route.get("/", routes::dashboard::<U>);
                 route.get("/{resource}", routes::list::<U>);
                 route.post("/{resource}/delete", routes::delete::<U>);
+                route.get("/{resource}/create", routes::create::<U>);
+                route.post("/{resource}", routes::store::<U>);
+                route.get("/{resource}/{key}/edit", routes::edit::<U>);
+                route.post("/{resource}/{key}", routes::update::<U>);
             });
         });
     }

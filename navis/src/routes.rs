@@ -131,7 +131,141 @@ pub(crate) async fn list<U: PanelUser>(
     data["slug"] = Value::from(info.slug.as_str());
     data["plural_lower"] = Value::from(info.plural.to_lowercase());
     data["singular_lower"] = Value::from(info.label.to_lowercase());
+    if resource.may_create(&request).await? {
+        data["header_action"] = serde_json::json!({
+            "label": state.0.i18n.get(&visit.lang, "form-new", &[("label", info.label.to_lowercase().into())]),
+            "url": format!("{}/create", data["list_url"].as_str().unwrap_or_default()),
+            "icon": "plus",
+        });
+    }
     Ok(view("navis::resources.list", data).into_response())
+}
+
+/// The page with a resource's form: `fields` filled for a new record or an existing one.
+fn form_page<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    fields: Vec<crate::form::FieldView>,
+    key: Option<&str>,
+) -> laravel::Result<Response> {
+    let info = resource.info();
+    let table = format!("{}/{}", state.0.path, info.slug);
+    let label = info.label.to_lowercase();
+    let (message, action) = match key {
+        Some(key) => ("form-edit-title", format!("{table}/{key}")),
+        None => ("form-create-title", table.clone()),
+    };
+    let title = state.0.i18n.get(
+        &visit.lang,
+        message,
+        &[("label", label.clone().into()), ("title", label.into())],
+    );
+    let current = format!("/{}", info.slug);
+    let mut data = shell::context(
+        &state.0,
+        &visit.visitor(),
+        &Page {
+            title,
+            current: &current,
+        },
+    );
+    data["breadcrumbs"] = serde_json::json!([
+        { "label": info.plural, "url": table },
+        { "label": data["title"], "url": null },
+    ]);
+    data["back"] = serde_json::json!({ "label": info.plural, "url": table });
+    data["fields"] = serde_json::to_value(fields)?;
+    data["action"] = Value::from(action);
+    data["cancel_url"] = Value::from(table);
+    data["editing"] = Value::from(key.is_some());
+    Ok(view("navis::resources.form", data).into_response())
+}
+
+/// `GET {panel}/{resource}/create`: the form for a new record.
+pub(crate) async fn create<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params(slug): Params<String>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    if !resource.has_form() {
+        return Err(laravel::abort(404));
+    }
+    if !resource.may_create(&request).await? {
+        return Err(laravel::abort(403));
+    }
+    form_page(&state, &visit, resource.as_ref(), resource.new_form().await?, None)
+}
+
+/// `POST {panel}/{resource}`: creates a record from the form.
+pub(crate) async fn store<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params(slug): Params<String>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    resource.store(&request).await?;
+    saved(&state, &visit, resource.as_ref(), &request, "form-created")
+}
+
+/// `GET {panel}/{resource}/{key}/edit`: the form for a record.
+pub(crate) async fn edit<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let Some(fields) = resource.edit_form(&request, &key).await? else {
+        return Err(laravel::abort(404));
+    };
+    form_page(&state, &visit, resource.as_ref(), fields, Some(&key))
+}
+
+/// `POST {panel}/{resource}/{key}`: saves a record from the form.
+pub(crate) async fn update<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    if !resource.update(&request, &key).await? {
+        return Err(laravel::abort(404));
+    }
+    saved(&state, &visit, resource.as_ref(), &request, "form-saved")
+}
+
+/// Back to the table, saying what was done.
+fn saved<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    request: &Request,
+    message: &str,
+) -> laravel::Result<Response> {
+    let notice = Notice::new(Tone::Success, state.0.i18n.get(&visit.lang, message, &[]));
+    request.session()?.flash(NOTICES_KEY, vec![notice]);
+    Ok(Redirect::to(format!("{}/{}", state.0.path, resource.info().slug)).into_response())
 }
 
 /// What a delete sends: the records, and the table to come back to.
