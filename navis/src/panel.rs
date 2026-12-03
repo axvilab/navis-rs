@@ -36,8 +36,9 @@ impl Density {
     }
 }
 
-/// The mark the panel shows until the application sets its own: an anchor on the brand colour.
-const DEFAULT_MARK: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='#d9301a'/><g fill='none' stroke='#fff' stroke-width='2.4' stroke-linecap='round'><circle cx='16' cy='8.5' r='2.6'/><path d='M16 11v14M10.5 15h11M8 19.5c1.5 4 4.5 5.5 8 5.5s6.5-1.5 8-5.5'/></g></svg>";
+/// The mark the panel shows until the application sets its own: a sailing ship on the brand
+/// colour, since Navis is Latin for "ship".
+const DEFAULT_MARK: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='#d9301a'/><g fill='none' stroke='#fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M16.5 6v15'/><path d='M16.5 7c5.2 2.6 7.5 7 7.5 14h-7.5'/><path d='M13.5 11.5c-2.9 2.2-4.6 5.4-5 9.5h5'/><path d='M6 24.5c3.3 2.3 16.7 2.3 20 0'/></g></svg>";
 
 /// What every request of the panel reads.
 pub(crate) struct Settings {
@@ -111,7 +112,7 @@ impl<U: PanelUser> Panel<U> {
     }
 
     /// The brand's mark as SVG markup you trust: shown beside the name, alone when the sidebar is
-    /// folded, and as the browser tab's icon. An anchor by default.
+    /// folded, and as the browser tab's icon. A sailing ship by default.
     #[must_use]
     pub fn mark(mut self, svg: impl Into<String>) -> Self {
         self.mark = svg.into();
