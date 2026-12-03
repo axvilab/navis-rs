@@ -2,16 +2,7 @@
 {% import "navis::components" as nv %}
 {% block content %}
 {% include "navis::partials.page-header" %}
-{%- set row = header_widgets %}{% include "navis::partials.widget-row" %}
 {{ slots.list_table_before | default("") | safe }}
-{% if deferred -%}
-{#- The rows come with the next request, right after the page. -#}
-<div id="nv-list" class="nv-list" hx-get="{{ here_url }}" hx-trigger="load" hx-select="#nv-list" hx-swap="outerHTML" hx-push-url="false">
-  <div class="nv-table-card">{{ nv.skeleton(shape="table", rows=6, columns=4) }}</div>
-</div>
-{%- else -%}
 {% include "navis::resources._list" %}
-{%- endif %}
 {{ slots.list_table_after | default("") | safe }}
-{%- set row = footer_widgets %}{% include "navis::partials.widget-row" %}
 {% endblock content %}

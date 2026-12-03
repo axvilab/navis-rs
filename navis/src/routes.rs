@@ -5,11 +5,11 @@ use laravel::hash::Password;
 use laravel::http::Method;
 use laravel::prelude::*;
 use laravel::validation::{ValidRequest, invalid};
-use laravel::view::View;
 use serde_json::Value;
 
 use crate::panel::State;
 use crate::shell::{self, LANGUAGE_KEY, NEXT_KEY, Page};
+use crate::table::list::{ListParams, ListState, ViewContext};
 use crate::user::PanelUser;
 
 /// The signed-in user who may enter the panel, or the response that sends everyone else away: a
@@ -27,12 +27,6 @@ async fn enter<U: PanelUser>(auth: &Auth<U>, state: &State, request: &Request) -
     Ok(Ok(user))
 }
 
-fn page<U: PanelUser>(state: &State, request: &Request, user: Option<&U>, view_name: &str, page: &Page<'_>) -> View {
-    let lang = shell::language(&state.0, request);
-    laravel::context::add_hidden(LANGUAGE_KEY, lang.clone());
-    view(view_name, shell::context(&state.0, &lang, user, page))
-}
-
 /// `GET {panel}/`: the dashboard.
 pub(crate) async fn dashboard<U: PanelUser>(
     auth: Auth<U>,
@@ -48,8 +42,47 @@ pub(crate) async fn dashboard<U: PanelUser>(
     let mut data = shell::context(&state.0, &lang, Some(&user), &Page { title, current: "/" });
     data["widgets"] = Value::Array(Vec::new());
     data["dashboard_columns"] = Value::from(2);
-    laravel::context::add_hidden(LANGUAGE_KEY, lang);
     Ok(view("navis::dashboard", data).into_response())
+}
+
+/// `GET {panel}/{resource}`: a resource's table, in the state the address asks for.
+pub(crate) async fn list<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params(slug): Params<String>,
+    Query(params): Query<ListParams>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let user = match enter(&auth, &state, &request).await? {
+        Ok(user) => user,
+        Err(response) => return Ok(response),
+    };
+    let Some(resource) = state.0.resources.get(&slug) else {
+        return Err(laravel::abort(404));
+    };
+    let info = resource.info();
+    let lang = shell::language(&state.0, &request);
+    let url = format!("{}/{}", state.0.path, info.slug);
+    let cx = ViewContext {
+        lang: &lang,
+        i18n: &state.0.i18n,
+        icons: &state.0.icons,
+        now: laravel::now().timestamp(),
+        url: &url,
+        plural: &info.plural,
+    };
+    let table = resource.list(&ListState::parse(&params), &cx).await?;
+
+    let current = format!("/{}", info.slug);
+    let page = Page {
+        title: info.plural.clone(),
+        current: &current,
+    };
+    let mut data = shell::context(&state.0, &lang, Some(&user), &page);
+    data["table"] = serde_json::to_value(table)?;
+    data["list_url"] = Value::from(url);
+    data["slug"] = Value::from(info.slug.as_str());
+    Ok(view("navis::resources.list", data).into_response())
 }
 
 /// `GET {panel}/login`: the sign-in form. Someone already signed in goes to the dashboard.
@@ -63,17 +96,11 @@ pub(crate) async fn show_login<U: PanelUser>(
     }
     let lang = shell::language(&state.0, &request);
     let title = state.0.i18n.get(&lang, "auth-heading", &[]);
-    Ok(page::<U>(
-        &state,
-        &request,
-        None,
-        "navis::auth.login",
-        &Page {
-            title,
-            current: "/login",
-        },
-    )
-    .into_response())
+    let page = Page {
+        title,
+        current: "/login",
+    };
+    Ok(view("navis::auth.login", shell::context::<U>(&state.0, &lang, None, &page)).into_response())
 }
 
 /// What the sign-in form sends.

@@ -12,14 +12,30 @@
 //! }
 //! ```
 
+mod format;
 mod html;
 mod i18n;
 pub mod icon;
 mod panel;
+pub mod resource;
 mod routes;
 mod shell;
+pub mod table;
 mod user;
 
 pub use crate::icon::{Icon, IconPosition, IconSize};
 pub use crate::panel::{Density, Panel};
+pub use crate::resource::Resource;
+pub use crate::table::{Align, Color, Direction, Table};
+pub use navis_macros::resource;
+
+/// What the code written by `#[navis::resource]` uses. Not for applications.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::resource::{Queries, Registration};
+    pub use inventory;
+    pub use laravel::Result;
+    pub use laravel::db::Builder;
+    pub use laravel::model::Model;
+}
 pub use crate::user::PanelUser;

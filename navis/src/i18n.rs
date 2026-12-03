@@ -171,13 +171,21 @@ fn resource(code: &str, source: &str) -> Result<FluentResource, String> {
         .map_err(|(_, errors)| format!("the `{code}` translations do not parse: {errors:?}"))
 }
 
+/// Where a request keeps its language for the templates it renders.
+pub(crate) const REQUEST_LANGUAGE: &str = "navis.language";
+
+/// The language of the request being answered, which templates use when they name none.
+fn request_language() -> String {
+    laravel::context::get_hidden(REQUEST_LANGUAGE).unwrap_or_else(|| FALLBACK.to_owned())
+}
+
 /// `text(text=…, lang=…)` in templates: a message when `text` is a message id, else
 /// `text` as it is; for labels an app gives as either.
 pub(crate) fn text_function(i18n: &Arc<I18n>, kwargs: &Kwargs) -> Result<String, Error> {
     let text: &str = kwargs.get("text")?;
     let lang: Option<&str> = kwargs.get("lang")?;
     kwargs.assert_all_used()?;
-    Ok(i18n.text_or(lang.unwrap_or(FALLBACK), text))
+    Ok(i18n.text_or(&lang.map_or_else(request_language, str::to_owned), text))
 }
 
 /// The `t` function for templates: `t(key=…, lang=…)`, with any other argument passed to the
@@ -202,7 +210,7 @@ pub(crate) fn translate_function(i18n: &Arc<I18n>, kwargs: &Kwargs) -> Result<St
         .iter()
         .map(|(name, value)| (name.as_str(), value.clone()))
         .collect();
-    Ok(i18n.get(lang.unwrap_or(FALLBACK), key, &borrowed))
+    Ok(i18n.get(&lang.map_or_else(request_language, str::to_owned), key, &borrowed))
 }
 
 /// Whether `lang` is written right to left: Arabic, Hebrew, Persian, Urdu and the

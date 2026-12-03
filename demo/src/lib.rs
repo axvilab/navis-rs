@@ -1,5 +1,6 @@
 //! Harbor Supplies: a small shop to try Navis in.
 
+pub mod admin;
 pub mod app;
 pub mod models;
 

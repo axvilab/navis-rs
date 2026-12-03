@@ -1,0 +1,266 @@
+mod support;
+
+use laravel::config::database::ConnectionConfig;
+use laravel::testing::prelude::*;
+use navis::{Color, Icon, Resource, Table};
+use support::{Product, User, app, on_each_database, products};
+
+/// A resource that names its columns.
+pub struct Products;
+
+#[navis::resource]
+impl Resource for Products {
+    type Model = Product;
+    const ICON: Icon = Icon::Package;
+    const GROUP: Option<&'static str> = Some("Shop");
+
+    fn table(table: Table<Product>) -> Table<Product> {
+        table
+            .column(Product::id)
+            .label("#")
+            .searchable()
+            .column(Product::name)
+            .searchable()
+            .sortable()
+            .column(Product::sku)
+            .copyable()
+            .column(Product::price_cents)
+            .label("Price")
+            .money_minor("USD")
+            .sortable()
+            .column(Product::status)
+            .badge()
+            .color("active", Color::Success)
+            .column(Product::in_stock)
+            .column(Product::released_on)
+            .placeholder("Not released")
+            .per_page(10)
+    }
+}
+
+/// A resource generated from its model.
+pub struct Users;
+
+#[navis::resource]
+impl Resource for Users {
+    type Model = User;
+}
+
+async fn the_menu_lists_the_resources_in_their_groups(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.get("/admin")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&["Dashboard", "href=\"/admin/users\"", "Shop", "href=\"/admin/products\""]);
+    Ok(())
+}
+
+async fn a_generated_table_shows_what_the_model_shows(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let page = app.get("/admin/users").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("<title>Users · Harbor Supplies</title>")
+        .assert_see_in_order(&["Id", "Name", "Email", "Is admin", "Created at"])
+        .assert_see("demo@example.com")
+        .assert_see("customer@example.com")
+        .assert_dont_see("data-col=\"password\"")
+        .assert_dont_see("data-col=\"remember_token\"")
+        .assert_dont_see("$argon2")
+        .assert_dont_see("$2y$");
+    Ok(())
+}
+
+async fn cells_show_values_as_their_columns_ask(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 4).await?;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&[
+            "data-col=\"id\"",
+            "Name",
+            "Sku",
+            "Price",
+            "Status",
+            "In stock",
+            "Released on",
+        ])
+        .assert_see("$40.99")
+        .assert_see("<span class=\"nv-badge\" data-color=\"success\">active</span>")
+        .assert_see("<span class=\"nv-badge\" data-color=\"gray\">draft</span>")
+        .assert_see("aria-label=\"Yes\"")
+        .assert_see("aria-label=\"No\"")
+        .assert_see("Jan 5, 2026")
+        .assert_see("is-placeholder\">Not released")
+        .assert_see("data-copy=\"SKU-001\"")
+        // Newest first until someone sorts.
+        .assert_see_in_order(&["Product 04", "Product 03", "Product 02", "Product 01"]);
+    Ok(())
+}
+
+async fn search_looks_in_the_marked_columns(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 12).await?;
+
+    let found = app.get("/admin/products?search=product+07").acting_as(&admin).await;
+    found
+        .assert_ok()
+        .assert_see("Product 07")
+        .assert_dont_see("Product 08")
+        .assert_see("value=\"product 07\"");
+
+    // A number finds the row with that id; the sku column isn't searched.
+    let by_id = app.get("/admin/products?search=3").acting_as(&admin).await;
+    by_id.assert_ok().assert_see("Product 03").assert_dont_see("Product 04");
+    app.get("/admin/products?search=SKU-005")
+        .acting_as(&admin)
+        .await
+        .assert_dont_see("Product 05");
+
+    // Characters that mean something in a pattern are searched for as they are.
+    app.get("/admin/products?search=%25")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Nothing matches your search")
+        .assert_see("href=\"/admin/products\"");
+    Ok(())
+}
+
+async fn a_generated_table_searches_its_text_columns(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.get("/admin/users?search=casey")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("customer@example.com")
+        .assert_dont_see("<span class=\"nv-cell-text\">demo@example.com");
+    Ok(())
+}
+
+async fn sorting_follows_the_address_and_ignores_what_it_may_not_sort_by(
+    connection: ConnectionConfig,
+) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 3).await?;
+
+    app.get("/admin/products?sort=name")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&["Product 01", "Product 02", "Product 03"])
+        .assert_see("aria-sort=\"ascending\"")
+        // The next click sorts the other way.
+        .assert_see("href=\"/admin/products?sort=-name\"");
+
+    app.get("/admin/products?sort=-price_cents")
+        .acting_as(&admin)
+        .await
+        .assert_see_in_order(&["$30.99", "$20.99", "$10.99"])
+        .assert_see("aria-sort=\"descending\"")
+        // The click after that goes back to the table's own order.
+        .assert_see("href=\"/admin/products\" hx-get=\"/admin/products\"");
+
+    // `sku` isn't sortable and `password` isn't a column: both are ignored.
+    for sort in ["sku", "password", "-", "name;drop"] {
+        app.get(format!("/admin/products?sort={sort}"))
+            .acting_as(&admin)
+            .await
+            .assert_ok()
+            .assert_see_in_order(&["Product 03", "Product 02", "Product 01"])
+            .assert_dont_see("aria-sort");
+    }
+    Ok(())
+}
+
+async fn pages_keep_the_search_and_the_sort(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 25).await?;
+
+    app.get("/admin/products?sort=name")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Showing 1 to 10 of 25 results")
+        .assert_see("Product 10")
+        .assert_dont_see("Product 11")
+        .assert_see("href=\"/admin/products?sort=name&amp;page=2\"")
+        .assert_see("href=\"/admin/products?sort=name&amp;page=3\"");
+
+    app.get("/admin/products?sort=name&page=3")
+        .acting_as(&admin)
+        .await
+        .assert_see("Showing 21 to 25 of 25 results")
+        .assert_see("Product 25")
+        .assert_dont_see("rel=\"next\"");
+
+    // A page past the end shows the last one.
+    app.get("/admin/products?sort=name&page=99")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Showing 21 to 25 of 25 results");
+
+    app.get("/admin/products?per_page=25&page=abc")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Showing 1 to 25 of 25 results")
+        .assert_dont_see("rel=\"next\"");
+    Ok(())
+}
+
+async fn an_empty_table_says_so_even_when_searched(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("No products yet");
+    app.get("/admin/products?search=rope&sort=name&page=4")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Nothing matches your search");
+    Ok(())
+}
+
+async fn the_table_speaks_the_language_of_the_request(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 12).await?;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .header("accept-language", "uk")
+        .await
+        .assert_ok()
+        .assert_see("Показано з 1 по 10 з 12")
+        .assert_see("aria-label=\"Так\"")
+        .assert_see("placeholder=\"Пошук\"");
+    Ok(())
+}
+
+async fn only_those_who_may_enter_see_a_table(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, customer) = app(connection).await?;
+    app.get("/admin/products").await.assert_redirect_to("/admin/login");
+    app.get("/admin/products").acting_as(&customer).await.assert_forbidden();
+    app.get("/admin/nothing-here")
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
+    Ok(())
+}
+
+on_each_database! {
+    the_menu_lists_the_resources_in_their_groups => "navis_tables_1",
+    a_generated_table_shows_what_the_model_shows => "navis_tables_2",
+    cells_show_values_as_their_columns_ask => "navis_tables_3",
+    search_looks_in_the_marked_columns => "navis_tables_4",
+    a_generated_table_searches_its_text_columns => "navis_tables_5",
+    sorting_follows_the_address_and_ignores_what_it_may_not_sort_by => "navis_tables_6",
+    pages_keep_the_search_and_the_sort => "navis_tables_7",
+    an_empty_table_says_so_even_when_searched => "navis_tables_8",
+    the_table_speaks_the_language_of_the_request => "navis_tables_9",
+    only_those_who_may_enter_see_a_table => "navis_tables_10",
+}

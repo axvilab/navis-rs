@@ -1,4 +1,4 @@
 [workspace]
 resolver = "3"
-members = ["navis", "demo"]
+members = ["navis", "navis-macros", "demo"]
 exclude = ["spike"]

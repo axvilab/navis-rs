@@ -17,9 +17,12 @@ pub(crate) const NEXT_KEY: &str = "navis.next";
 /// The language of this request: the one the user picked, else the browser's, else the panel's.
 pub(crate) fn language(settings: &Settings, request: &Request) -> String {
     let picked: Option<String> = request.session().ok().and_then(|session| session.get(LANGUAGE_KEY));
-    picked
+    let lang = picked
         .and_then(|code| settings.i18n.enabled(&code))
-        .unwrap_or_else(|| settings.i18n.pick(request.header("accept-language")))
+        .unwrap_or_else(|| settings.i18n.pick(request.header("accept-language")));
+    // Templates translate into this language without being told each time.
+    laravel::context::add_hidden(crate::i18n::REQUEST_LANGUAGE, lang.clone());
+    lang
 }
 
 /// One page of the panel, as its handler describes it.
@@ -36,24 +39,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, lang: &str, user: Optio
     let url = |path: &str| format!("{}{path}", settings.path);
     let home = url("/");
 
-    let navigation = json!([{
-        "key": "",
-        "label": null,
-        "collapsible": false,
-        "collapsed": false,
-        "active": page.current == "/",
-        "icon": null,
-        "items": [{
-            "url": home,
-            "label": text("dashboard-title"),
-            "new_tab": false,
-            "active": page.current == "/",
-            "icon": Icon::LayoutDashboard.svg("nv-nav-icon"),
-            "badge": null,
-            "open": false,
-            "children": [],
-        }],
-    }]);
+    let navigation = navigation(settings, &text("dashboard-title"), page.current);
 
     let sign_out = json!({
         "label": text("layout-sign-out"),
@@ -137,6 +123,46 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, lang: &str, user: Optio
         "breadcrumbs": [],
         "heading": page.title,
     })
+}
+
+/// The menu: the dashboard and the resources without a group first, then each group under its
+/// heading, in the order the groups first appear.
+fn navigation(settings: &Settings, dashboard: &str, current: &str) -> Value {
+    let item = |path: &str, label: &str, icon: Icon| {
+        json!({
+            "url": format!("{}{path}", settings.path),
+            "label": label,
+            "new_tab": false,
+            "active": current == path,
+            "icon": icon.svg("nv-nav-icon"),
+            "badge": null,
+            "open": false,
+            "children": [],
+        })
+    };
+    let mut groups: Vec<(Option<&str>, Vec<Value>)> = vec![(None, vec![item("/", dashboard, Icon::LayoutDashboard)])];
+    for resource in settings.resources.values() {
+        let info = resource.info();
+        let entry = item(&format!("/{}", info.slug), &info.plural, info.icon);
+        match groups.iter_mut().find(|(group, _)| *group == info.group) {
+            Some((_, items)) => items.push(entry),
+            None => groups.push((info.group, vec![entry])),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(label, items)| {
+            json!({
+                "key": label.unwrap_or(""),
+                "label": label,
+                "collapsible": false,
+                "collapsed": false,
+                "active": items.iter().any(|item| item["active"] == true),
+                "icon": null,
+                "items": items,
+            })
+        })
+        .collect()
 }
 
 /// SVG markup as the data part of a `data:` address.

@@ -1,0 +1,210 @@
+//! What the tests share: the models, their tables, and an application with the panel.
+#![allow(dead_code)]
+
+use laravel::auth::{Authenticatable, RememberToken};
+use laravel::config::database::ConnectionConfig;
+use laravel::db::AnyTransaction;
+use laravel::hash::PasswordHash;
+use laravel::model::{self, create, model};
+use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
+use laravel::time::civil::Date;
+use navis::{Panel, PanelUser};
+
+#[model]
+#[derive(Authenticatable)]
+pub struct User {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+    #[default]
+    pub is_admin: bool,
+    #[serde(skip)]
+    pub password: PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<RememberToken>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
+impl PanelUser for User {
+    fn name(&self) -> String {
+        self.name.clone()
+    }
+    fn email(&self) -> String {
+        self.email.clone()
+    }
+    fn can_access_panel(&self) -> bool {
+        self.is_admin
+    }
+}
+
+#[model]
+pub struct Product {
+    pub id: i64,
+    pub name: String,
+    pub sku: String,
+    pub price_cents: i64,
+    pub status: String,
+    #[default]
+    pub in_stock: bool,
+    pub released_on: Option<Date>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
+async fn tables(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+    tx.schema()
+        .create("users", |table| {
+            table.id();
+            table.string("name");
+            table.string("email").unique();
+            table.boolean("is_admin").default(false);
+            table.string("password");
+            table.remember_token();
+            table.timestamps();
+        })
+        .await?;
+    tx.schema()
+        .create("products", |table| {
+            table.id();
+            table.string("name");
+            table.string("sku").unique();
+            table.big_integer("price_cents");
+            table.string("status");
+            table.boolean("in_stock").default(false);
+            table.date("released_on").nullable();
+            table.timestamps();
+        })
+        .await
+}
+
+/// A connection to SQLite in memory.
+pub fn sqlite() -> ConnectionConfig {
+    let mut connection = ConnectionConfig::new("sqlite::memory:");
+    connection.max_connections = 1;
+    connection
+}
+
+/// One test per scenario and database: SQLite in memory, and a fresh database named `$database`
+/// on the PostgreSQL and MySQL servers that `NAVIS_TEST_POSTGRES_URL` and `NAVIS_TEST_MYSQL_URL`
+/// name. A scenario takes the connection to its database.
+#[allow(unused_macros)]
+macro_rules! on_each_database {
+    ($($scenario:ident => $database:literal,)*) => {
+        mod sqlite {
+            $(
+                #[tokio::test]
+                async fn $scenario() -> laravel::Result<()> {
+                    super::$scenario(crate::support::sqlite()).await
+                }
+            )*
+        }
+
+        #[cfg(feature = "postgres")]
+        mod postgres {
+            $(
+                #[tokio::test]
+                async fn $scenario() -> laravel::Result<()> {
+                    let url = std::env::var("NAVIS_TEST_POSTGRES_URL")?;
+                    super::$scenario(crate::support::fresh_database(&url, $database).await?).await
+                }
+            )*
+        }
+
+        #[cfg(feature = "mysql")]
+        mod mysql {
+            $(
+                #[tokio::test]
+                async fn $scenario() -> laravel::Result<()> {
+                    let url = std::env::var("NAVIS_TEST_MYSQL_URL")?;
+                    super::$scenario(crate::support::fresh_database(&url, $database).await?).await
+                }
+            )*
+        }
+    };
+}
+
+#[allow(unused_imports)]
+pub(crate) use on_each_database;
+
+/// A connection to a new, empty database named `name` on the server that `url` points at, so each
+/// test has a database of its own.
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+pub async fn fresh_database(url: &str, name: &str) -> laravel::Result<ConnectionConfig> {
+    use laravel::config::database::Database;
+    use laravel::db::DatabaseManager;
+    use laravel::db::sqlx::AssertSqlSafe;
+
+    let (server, _) = url.rsplit_once('/').expect("the URL names a database");
+    let force = if url.starts_with("postgres") {
+        " WITH (FORCE)"
+    } else {
+        ""
+    };
+    let connection = DatabaseManager::new(&Database::default(), "/tmp").connect(ConnectionConfig::new(url))?;
+    for sql in [
+        format!("DROP DATABASE IF EXISTS {name}{force}"),
+        format!("CREATE DATABASE {name}"),
+    ] {
+        connection.query(AssertSqlSafe(sql)).statement().await?;
+    }
+    connection.close().await;
+    Ok(ConnectionConfig::new(format!("{server}/{name}")))
+}
+
+/// A test application on `connection` with the panel, an admin and a customer.
+pub async fn app(connection: ConnectionConfig) -> laravel::Result<(Application, User, User)> {
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_config(move |config, _| {
+            config.database.default = "app".into();
+            config.database.add_connection("app", connection);
+        })
+        .with_auth(|auth, _| {
+            auth.session::<model::Users<User>>();
+        })
+        .with_providers(|providers| {
+            providers.add(Panel::<User>::new().brand("Harbor Supplies").languages(["en", "uk"]));
+        })
+        .create();
+    let users = app
+        .scope(async || {
+            laravel::db::transaction(async |tx| tables(tx).await).await?;
+            let admin = create!(User {
+                name: "Demo Admin",
+                email: "demo@example.com",
+                is_admin: true,
+                password: "demo-password",
+            })
+            .await?;
+            let customer = create!(User {
+                name: "Casey Customer",
+                email: "customer@example.com",
+                password: "demo-password",
+            })
+            .await?;
+            Ok::<_, laravel::Error>((admin, customer))
+        })
+        .await?;
+    Ok((app, users.0, users.1))
+}
+
+/// Adds `count` products: "Product 01" … with rising prices, every third one a draft.
+pub async fn products(app: &Application, count: i64) -> laravel::Result<()> {
+    app.scope(async || {
+        for number in 1..=count {
+            create!(Product {
+                name: format!("Product {number:02}"),
+                sku: format!("SKU-{number:03}"),
+                price_cents: number * 1000 + 99,
+                status: if number % 3 == 0 { "draft" } else { "active" },
+                in_stock: number % 2 == 0,
+                released_on: (number % 4 != 0).then(|| laravel::time::civil::date(2026, 1, 5)),
+            })
+            .await?;
+        }
+        Ok(())
+    })
+    .await
+}

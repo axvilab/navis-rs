@@ -1,79 +1,27 @@
 {% import "navis::components" as nv %}
-{# The list: toolbar, table and pagination. HTMX swaps this part alone on search,
-   sorting and paging; links and the form also work as plain HTML. The swap leaves the
-   field being typed in alone, so a reply to an earlier click never eats keystrokes.
-   HTMX splits `hx-swap` at spaces: the morph settings must have none. #}
-{%- set list_id = list_id if list_id else "nv-list" %}
-<div id="{{ list_id }}" class="nv-list" data-table="{{ slug }}"
-     hx-target="#{{ list_id }}" hx-select="#{{ list_id }}" hx-swap="morph:outerHTML" hx-push-url="{{ 'false' if list_in_widget else 'true' }}">
-  {%- if table.poll %}<span hidden data-poll hx-get="{{ table.here_url }}" hx-trigger="every {{ table.poll }}" hx-push-url="false"></span>{% endif %}
+{# The list: search, table and pagination. A search, a sort or another page swaps this part
+   alone; the links and the form also work as plain HTML. The swap leaves the field being typed
+   in alone, so a reply to an earlier click never eats keystrokes. HTMX splits `hx-swap` at
+   spaces: the morph settings must have none. #}
+<div id="nv-list" class="nv-list" data-table="{{ slug }}"
+     hx-target="#nv-list" hx-select="#nv-list" hx-swap="morph:outerHTML" hx-push-url="true">
   <div class="nv-table-card">
-    {%- if table.heading %}
-    <div class="nv-table-heading">
-      <h2 class="nv-table-title">{{ table.heading }}</h2>
-      {%- if table.description %}<p class="nv-table-description">{{ table.description }}</p>{% endif %}
-    </div>
-    {%- endif %}
-    <form class="nv-table-header" id="nv-search-form-{{ slug }}" method="get" action="{{ list_url }}" role="search" hx-get="{{ list_url }}">
+    {% if table.searchable %}
+    <form class="nv-table-header" id="nv-search-form" method="get" action="{{ list_url }}" role="search" hx-get="{{ list_url }}">
       {% for field in table.keep %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
       <div class="nv-table-header-start"></div>
       <div class="nv-table-header-end">
-        {% if table.searchable %}
-        {{ nv.search_field(label=t(key="table-search", lang=lang), id="nv-search-" ~ slug, value=table.search, placeholder=table.search_placeholder, attrs={"hx-get": list_url, "hx-include": "#nv-search-form-" ~ slug, "hx-trigger": table.search_trigger}) }}
-        {% endif %}
-        {% if table.manager %}
-        {%- set manager = table.manager -%}
-        {%- set manager_label = manager.label if manager.label else t(key="table-column-manager", lang=lang) -%}
-        {%- set opener = {"data-modal-open": "nv-columns-" ~ slug} if manager.modal else {} -%}
-        {%- if table.column_manager_trigger == "icon-button" -%}
-        {% set manager_trigger %}{% if manager.icon %}<button type="button" class="nv-btn is-square" data-variant="outlined" data-color="{{ manager.color }}" aria-label="{{ manager_label }}" data-tooltip="{{ manager_label }}"{% if manager.modal %} data-modal-open="nv-columns-{{ slug }}"{% endif %}>{{ manager.icon | safe }}</button>{% else %}{{ nv.icon_button(label=manager_label, icon_alias="table.columns", variant="outlined", color=manager.color, loading=false, attrs=opener) }}{% endif %}{% endset %}
-        {%- elif table.column_manager_trigger == "link" -%}
-        {% set manager_trigger %}{{ nv.button(label=manager_label, icon_alias="table.columns", variant="ghost", color=manager.color, loading=false, attrs=opener) }}{% endset %}
-        {%- else -%}
-        {% set manager_trigger %}{{ nv.button(label=manager_label, icon_alias="table.columns", variant="outlined", color=manager.color, size="sm", loading=false, attrs=opener) }}{% endset %}
-        {%- endif %}
-        {%- if manager.modal %}
-        {{ manager_trigger | safe }}
-        {% call nv.modal(id="nv-columns-" ~ slug, heading=manager_label, width="md") %}{% include "navis::partials.column-manager" %}{% endcall %}
-        {%- else %}
-        {% call nv.dropdown(label=manager_label, trigger=manager_trigger, placement="bottom-end", role="dialog", width=manager.width, max_height=manager.max_height, id="nv-columns-" ~ slug) %}{% include "navis::partials.column-manager" %}{% endcall %}
-        {%- endif %}
-        {% endif %}
+        {{ nv.search_field(label=t(key="table-search"), id="nv-search", value=table.search, attrs={"hx-get": list_url, "hx-include": "#nv-search-form", "hx-trigger": "input changed delay:500ms, search"}) }}
       </div>
-      <noscript>{{ nv.button(label=t(key="table-search", lang=lang), type="submit", size="sm", variant="outlined", color="gray") }}</noscript>
+      <noscript>{{ nv.button(label=t(key="table-search"), type="submit", size="sm", variant="outlined", color="gray") }}</noscript>
     </form>
-
-    {%- set selectable = table.bulk | length > 0 %}
-    {%- if selectable %}
-    {#- The selected rows and what can be done with them; the script hides it while
-        nothing is selected. Each button posts the checked rows to its action. -#}
-    <form class="nv-bulk" id="nv-bulk-{{ slug }}" method="post" hx-target="body" hx-select="unset" hx-swap="morph:innerHTML" data-bulk{% if table.max_selectable %} data-max-selectable="{{ table.max_selectable }}"{% endif %}>
-      <input type="hidden" name="_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="back" value="{{ table.here_url }}">
-      <span class="nv-bulk-count" data-bulk-count aria-live="polite" data-one="{{ t(key='table-selected', lang=lang, count=1) }}" data-other="{{ t(key='table-selected', lang=lang, count=987654) }}"></span>
-      <div class="nv-bulk-actions" role="group" aria-label="{{ t(key='table-bulk-actions', lang=lang) }}">
-      {%- for action in table.bulk %}
-        {{ nv.button(label=action.label, icon=action.icon, color=action.color, variant="outlined", size="sm", type="submit", confirm=action.confirm, confirm_description=action.confirm_description, confirm_label=action.confirm_label, attrs={"formaction": table.action_url ~ "/bulk/" ~ action.name}) }}
-      {%- endfor %}
-      </div>
-    </form>
-    {%- endif %}
+    {% endif %}
     <div class="nv-table-scroll">
-      <table class="nv-table{% if table.striped %} nv-table-striped{% endif %}">
+      <table class="nv-table">
         <thead>
-          {% if table.groups %}
-          <tr class="nv-group-row">
-            {% if table.has_actions and table.actions_before %}<td></td>{% endif %}{% if selectable and not table.checkbox_after %}<td></td>{% endif %}
-            {% for group in table.groups %}
-            {% if group.label %}<th scope="colgroup" colspan="{{ group.span }}" data-group="{{ group.key }}" data-members="{{ group.members }}" data-align="{{ group.align }}"{% if group.wrap %} data-wrap{% endif %}{% if group.visible_from %} data-visible-from="{{ group.visible_from }}"{% endif %}{% if group.hidden_from %} data-hidden-from="{{ group.hidden_from }}"{% endif %}{% for attribute in group.attributes %} {{ attribute.name }}="{{ attribute.value }}"{% endfor %}>{{ group.label }}</th>{% else %}<td colspan="{{ group.span }}" data-members="{{ group.members }}"></td>{% endif %}
-            {% endfor %}
-            {% if table.has_actions and not table.actions_before %}<td data-trailing></td>{% endif %}{% if selectable and table.checkbox_after %}<td data-trailing></td>{% endif %}
-          </tr>
-          {% endif %}
           <tr>
-            {% if table.has_actions and table.actions_before %}<th scope="col" class="nv-actions-cell">{% if table.actions_header %}{{ table.actions_label }}{% else %}<span class="nv-visually-hidden">{{ table.actions_label }}</span>{% endif %}</th>{% endif %}{% if selectable and not table.checkbox_after %}<th scope="col" class="nv-select-cell"><input type="checkbox" class="nv-checkbox" data-select-all autocomplete="off" aria-label="{{ t(key='table-select-all', lang=lang) }}"></th>{% endif %}
             {% for column in table.columns %}
-            <th scope="col" data-col="{{ column.name }}" data-align="{{ column.align }}"{% if column.hidden_by_default %} data-hidden-default{% endif %}{% if column.wrap %} data-wrap{% endif %}{% if column.visible_from %} data-visible-from="{{ column.visible_from }}"{% endif %}{% if column.hidden_from %} data-hidden-from="{{ column.hidden_from }}"{% endif %}{% if column.tooltip %} data-tooltip="{{ column.tooltip }}"{% endif %}{% if column.style %} style="{{ column.style }}"{% endif %}{% for attribute in column.attributes %} {{ attribute.name }}="{{ attribute.value }}"{% endfor %}{% if column.sorted %} aria-sort="{% if column.sorted == 'asc' %}ascending{% else %}descending{% endif %}"{% endif %}>
+            <th scope="col" data-col="{{ column.name }}" data-align="{{ column.align }}"{% if column.sorted %} aria-sort="{{ 'ascending' if column.sorted == 'asc' else 'descending' }}"{% endif %}>
               {% if column.sort_url %}
               <a class="nv-sort" href="{{ column.sort_url }}" hx-get="{{ column.sort_url }}">
                 {{ column.label }}
@@ -82,98 +30,47 @@
               {% else %}{{ column.label }}{% endif %}
             </th>
             {% endfor %}
-            {% if table.has_actions and not table.actions_before %}<th scope="col" class="nv-actions-cell" data-trailing>{% if table.actions_header %}{{ table.actions_label }}{% else %}<span class="nv-visually-hidden">{{ table.actions_label }}</span>{% endif %}</th>{% endif %}{% if selectable and table.checkbox_after %}<th scope="col" class="nv-select-cell" data-trailing><input type="checkbox" class="nv-checkbox" data-select-all autocomplete="off" aria-label="{{ t(key='table-select-all', lang=lang) }}"></th>{% endif %}
           </tr>
-          {% if table.has_column_search %}
-          <tr class="nv-column-search-row">
-            {% if table.has_actions and table.actions_before %}<td></td>{% endif %}{% if selectable and not table.checkbox_after %}<td></td>{% endif %}
-            {% for column in table.columns %}
-            <td data-col="{{ column.name }}"{% if column.hidden_by_default %} data-hidden-default{% endif %}{% if column.visible_from %} data-visible-from="{{ column.visible_from }}"{% endif %}{% if column.hidden_from %} data-hidden-from="{{ column.hidden_from }}"{% endif %}>
-              {% if column.has_search %}
-              {{ nv.search_field(name="search." ~ column.name, id="nv-search-" ~ slug ~ "-" ~ column.name, value=column.search, size="sm", label=t(key="table-search-column", lang=lang, column=column.label), placeholder=t(key="table-search", lang=lang), attrs={"form": "nv-search-form-" ~ slug, "hx-get": list_url, "hx-include": "#nv-search-form-" ~ slug, "hx-trigger": table.search_trigger}) }}
-              {% endif %}
-            </td>
-            {% endfor %}
-            {% if table.has_actions and not table.actions_before %}<td data-trailing></td>{% endif %}{% if selectable and table.checkbox_after %}<td data-trailing></td>{% endif %}
-          </tr>
-          {% endif %}
         </thead>
         <tbody>
           {% for row in table.rows %}
-          <tr data-key="{{ row.key }}"{% if row.classes %} class="{{ row.classes }}"{% endif %}{% if row.url %} data-row-url="{{ row.url }}"{% endif %}>
-            {% if table.has_actions and table.actions_before %}<td class="nv-actions-cell" data-align="{{ table.actions_align }}">{% if row.actions %}{% include "navis::partials.row-actions" %}{% endif %}</td>{% endif %}
-            {% if selectable and not table.checkbox_after %}<td class="nv-select-cell">{% if row.selectable %}<input type="checkbox" class="nv-checkbox" name="records" value="{{ row.key }}" form="nv-bulk-{{ slug }}" data-select-row autocomplete="off" aria-label="{{ t(key='table-select-row', lang=lang) }}">{% endif %}</td>{% endif %}
+          <tr data-key="{{ row.key }}">
             {% for cell in row.cells %}
-            <td data-col="{{ cell.name }}" data-align="{{ cell.align }}"{% if cell.wrap %} data-wrap{% endif %}{% if cell.valign %} data-valign="{{ cell.valign }}"{% endif %}{% if cell.visible_from %} data-visible-from="{{ cell.visible_from }}"{% endif %}{% if cell.hidden_from %} data-hidden-from="{{ cell.hidden_from }}"{% endif %}{% if cell.style %} style="{{ cell.style }}"{% endif %}{% for attribute in cell.attributes %} {{ attribute.name }}="{{ attribute.value }}"{% endfor %}>
-              {% if cell.description and cell.description_above %}<span class="nv-cell-description is-above">{{ cell.description }}</span>{% endif %}
-              {#- The cell's own link, else the row's: a click on the row opens the record. -#}
-              {%- set link = cell.url if cell.url else row.url %}
-              {% if link and not cell.placeholder %}<a class="nv-cell-link{% if not cell.url %} is-row-link{% endif %}" href="{{ link }}"{% if cell.new_tab or (not cell.url and row.new_tab) %} target="_blank" rel="noopener noreferrer"{% else %} hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% endif %}>{% endif %}
-              {% if (cell.kind == "boolean" or cell.kind == "icon") and not cell.items %}
-                {% if cell.icon %}<span class="nv-cell-icon" data-color="{{ cell.icon_color }}" data-icon-size="{{ cell.icon_size }}" role="img" aria-label="{{ cell.icon_label }}"{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>{{ cell.icon | safe }}</span>{% elif cell.placeholder %}<span class="nv-cell-text is-placeholder"{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>{{ cell.text }}</span>{% endif %}
-              {% elif cell.kind == "view" %}
-                {% if cell.tooltip %}<span class="nv-cell-view" data-tooltip="{{ cell.tooltip }}">{{ cell.text | safe }}</span>{% else %}{{ cell.text | safe }}{% endif %}
-              {% elif cell.kind == "color" and cell.swatches %}
-                <span class="nv-swatches"{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>{% for color in cell.swatches %}<span class="nv-swatch" style="--nv-swatch: {{ color }}" role="img" aria-label="{{ color }}"></span>{% endfor %}</span>
-              {% elif cell.items %}
-                <span class="nv-cell-list" data-list="{{ cell.list_style }}"{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}{% if cell.list_expandable %} data-fold="closed" x-data="nvFold"{% endif %}>
-                  {%- for item in cell.items -%}
-                  <span class="nv-cell-list-item"{% if loop.index > cell.list_shown %}{% if cell.list_expandable %} x-show="open" x-cloak{% else %} hidden{% endif %}{% endif %}>
-                    {%- if cell.kind == "icon" -%}
-                    {% if item.icon %}<span class="nv-cell-icon" data-color="{{ item.color }}" data-icon-size="{{ cell.icon_size }}" role="img" aria-label="{{ item.text }}">{{ item.icon | safe }}</span>{% endif %}
-                    {%- elif cell.kind == "badge" -%}
-                    <span class="nv-badge" data-color="{{ item.color }}"{% if cell.size %} data-text-size="{{ cell.size }}"{% endif %}>{% if item.icon %}{{ item.icon | safe }}{% endif %}{{ item.text }}</span>
-                    {%- else -%}
-                    <span class="nv-cell-text"{% if item.color %} data-color="{{ item.color }}"{% endif %}{% if cell.weight %} data-weight="{{ cell.weight }}"{% endif %}{% if cell.font %} data-font="{{ cell.font }}"{% endif %}{% if cell.size %} data-text-size="{{ cell.size }}"{% endif %}>{% if item.icon %}<span class="nv-cell-text-icon" data-color="{{ cell.icon_color }}" data-icon-size="{{ cell.icon_size }}">{{ item.icon | safe }}</span>{% endif %}{% if item.html %}{{ item.text | safe }}{% else %}{{ item.text }}{% endif %}</span>
-                    {%- endif -%}
-                  </span>
-                  {%- endfor -%}
-                  {%- if cell.list_more -%}
-                  {%- if cell.list_expandable -%}
-                  <button type="button" class="nv-cell-list-toggle" x-on:click.prevent.stop="toggle" x-bind:aria-expanded="open"><span x-show="closed">{{ cell.list_more }}</span><span x-show="open" x-cloak>{{ cell.list_less }}</span></button>
-                  {%- else -%}
-                  <span class="nv-cell-list-more">{{ cell.list_more }}</span>
-                  {%- endif -%}
-                  {%- endif -%}
-                </span>
-              {% elif cell.kind == "badge" and not cell.placeholder and cell.text %}
-                <span class="nv-badge" data-color="{{ cell.color }}"{% if cell.size %} data-text-size="{{ cell.size }}"{% endif %}{% if cell.weight %} data-weight="{{ cell.weight }}"{% endif %}{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>{% if cell.icon and not cell.icon_after %}{{ cell.icon | safe }}{% endif %}{{ cell.text }}{% if cell.icon and cell.icon_after %}{{ cell.icon | safe }}{% endif %}</span>
+            <td data-col="{{ cell.name }}" data-align="{{ cell.align }}">
+              {% if cell.placeholder %}
+                <span class="nv-cell-text is-placeholder">{{ cell.text }}</span>
+              {% elif cell.kind == "icon" %}
+                <span class="nv-cell-icon" data-color="{{ cell.color }}" role="img" aria-label="{{ cell.text }}">{{ cell.icon | safe }}</span>
+              {% elif cell.kind == "badge" %}
+                <span class="nv-badge" data-color="{{ cell.color }}">{{ cell.text }}</span>
               {% else %}
-                <span class="nv-cell-text{% if cell.placeholder %} is-placeholder{% endif %}"{% if cell.color and not cell.placeholder %} data-color="{{ cell.color }}"{% endif %}{% if cell.weight %} data-weight="{{ cell.weight }}"{% endif %}{% if cell.font %} data-font="{{ cell.font }}"{% endif %}{% if cell.size %} data-text-size="{{ cell.size }}"{% endif %}{% if cell.line_clamp %} data-line-clamp style="--nv-line-clamp: {{ cell.line_clamp }}"{% endif %}{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>{% if cell.icon and not cell.icon_after and not cell.placeholder %}<span class="nv-cell-text-icon" data-color="{{ cell.icon_color }}" data-icon-size="{{ cell.icon_size }}">{{ cell.icon | safe }}</span>{% endif %}{% if cell.html %}<span class="nv-prose">{{ cell.text | safe }}</span>{% else %}{{ cell.text }}{% endif %}{% if cell.icon and cell.icon_after and not cell.placeholder %}<span class="nv-cell-text-icon" data-color="{{ cell.icon_color }}" data-icon-size="{{ cell.icon_size }}">{{ cell.icon | safe }}</span>{% endif %}</span>
+                <span class="nv-cell-text">{{ cell.text }}</span>
               {% endif %}
-              {% if link and not cell.placeholder %}</a>{% endif %}
               {% if cell.copy %}
-              <button type="button" class="nv-copy" data-copy="{{ cell.copy }}" aria-label="{{ t(key='table-copy', lang=lang) }}" data-tooltip="{{ t(key='table-copy', lang=lang) }}" data-copy-failed="{{ t(key='components-copy-failed', lang=lang) }}" data-copied="{{ cell.copy_message }}"{% if cell.copy_duration %} data-copied-for="{{ cell.copy_duration }}"{% endif %}>
+              <button type="button" class="nv-copy" data-copy="{{ cell.copy }}" aria-label="{{ t(key='table-copy') }}" data-tooltip="{{ t(key='table-copy') }}" data-copy-failed="{{ t(key='components-copy-failed') }}" data-copied="{{ t(key='table-copied') }}">
                 {{ svg_icon(alias="table.copy") }}
               </button>
               {% endif %}
-              {% if cell.description and not cell.description_above %}<span class="nv-cell-description">{{ cell.description }}</span>{% endif %}
             </td>
             {% endfor %}
-            {% if table.has_actions and not table.actions_before %}<td class="nv-actions-cell" data-align="{{ table.actions_align }}" data-trailing>{% if row.actions %}{% include "navis::partials.row-actions" %}{% endif %}</td>{% endif %}
-            {% if selectable and table.checkbox_after %}<td class="nv-select-cell" data-trailing>{% if row.selectable %}<input type="checkbox" class="nv-checkbox" name="records" value="{{ row.key }}" form="nv-bulk-{{ slug }}" data-select-row autocomplete="off" aria-label="{{ t(key='table-select-row', lang=lang) }}">{% endif %}</td>{% endif %}
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    {#- Nothing to show: the headers, sort links and column searches stay above, so a search
-        that found nothing can be changed in place. Read out as a status. #}
+    {#- Nothing to show: the headings and the search stay above, so a search that found nothing
+        can be changed in place. Read out as a status. #}
     {% if table.empty %}
     <div class="nv-table-empty" role="status">
     {%- if table.empty.searching -%}
-    {% set clear_search %}{{ nv.button(label=t(key="table-clear-search", lang=lang), href=table.clear_search_url, variant="outlined", color="gray", size="sm", icon="x") }}{% endset %}
+    {% set clear_search %}{{ nv.button(label=t(key="table-clear-search"), href=table.clear_search_url, variant="outlined", color="gray", size="sm", icon="x") }}{% endset %}
     {{ nv.empty_state(heading=table.empty.heading, description=table.empty.description, icon="search", icon_color="gray", heading_tag="p", compact=true, contained=false, actions=clear_search) }}
     {%- else -%}
-    {%- if table.empty.icon %}
-    {{ nv.empty_state(heading=table.empty.heading, description=table.empty.description, icon=table.empty.icon, heading_tag="p", compact=true, contained=false) }}
-    {%- else %}
     {{ nv.empty_state(heading=table.empty.heading, description=table.empty.description, icon_alias="table.empty-state", heading_tag="p", compact=true, contained=false) }}
-    {%- endif %}
     {%- endif %}
     </div>
     {% endif %}
 
-    {% if table.pagination.show %}{{ nv.pagination(pagination=table.pagination, url=list_url, keep=table.per_page_keep) }}{% endif %}
+    {% if table.pagination %}{{ nv.pagination(pagination=table.pagination, url=list_url, keep=table.per_page_keep) }}{% endif %}
   </div>
 </div>

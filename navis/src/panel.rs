@@ -1,5 +1,6 @@
 //! The panel: its settings and its service provider.
 
+use std::collections::BTreeMap;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
@@ -11,6 +12,7 @@ use laravel::view::minijinja::value::Kwargs;
 
 use crate::i18n::I18n;
 use crate::icon::{self, IconSet};
+use crate::resource::{self, AnyResource};
 use crate::routes;
 use crate::user::PanelUser;
 
@@ -53,6 +55,8 @@ pub(crate) struct Settings {
     pub i18n: Arc<I18n>,
     pub icons: Arc<IconSet>,
     pub login_attempts: u32,
+    /// The application's resources, by the part of the address that names them.
+    pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
 }
 
 /// The settings, shared with the panel's handlers.
@@ -180,6 +184,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             i18n: Arc::new(i18n),
             icons: Arc::new(icons),
             login_attempts: self.login_attempts,
+            resources: resource::all(),
         });
 
         app.views().namespace("navis", laravel::embed!("resources/views"));
@@ -210,6 +215,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                 route.post("/logout", routes::logout::<U>);
                 route.post("/language", routes::language);
                 route.get("/", routes::dashboard::<U>);
+                route.get("/{resource}", routes::list::<U>);
             });
         });
     }

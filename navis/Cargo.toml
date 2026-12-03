@@ -22,6 +22,15 @@ fluent-bundle = "0.16"
 fluent-langneg = "0.13"
 unic-langid = "0.9"
 tracing = "0.1"
+inventory = "0.3"
+navis-macros = { path = "../navis-macros" }
+icu_calendar = "2.4"
+icu_datetime = "2.4"
+icu_decimal = "2.4"
+icu_experimental = "0.7"
+icu_locale = "2.4"
+fixed_decimal = { version = "0.7", features = ["ryu"] }
+writeable = "0.6"
 
 [dev-dependencies]
 laravel-rust = { version = "0.1.6", default-features = false, features = ["database", "database-sqlite", "minijinja"] }

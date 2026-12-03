@@ -1,0 +1,640 @@
+//! A table's page of rows: what the address bar asks for, the query, and what the template draws.
+//!
+//! The table's state lives in the address: `?search=rope&sort=-price&page=2&per_page=50`, where a
+//! minus before the column sorts it largest first.
+
+use std::collections::{HashMap, HashSet};
+
+use laravel::db::{self, Condition, col};
+use laravel::model::Model;
+use serde::Serialize;
+
+use super::cell::{self, Cell, CellContext, Kind};
+use super::{ColumnSpec, Direction, Table};
+use crate::format::Formats;
+use crate::i18n::I18n;
+use crate::icon::IconSet;
+use crate::resource::Queries;
+use laravel::time::Timestamp;
+
+/// The page sizes a user may pick.
+pub(crate) const PAGE_SIZES: [u64; 4] = [10, 25, 50, 100];
+
+/// The longest search a table runs; the rest of a longer one is dropped.
+const SEARCH_LIMIT: usize = 200;
+
+/// A table's query string, as it arrives. Everything is text so a broken value is ignored instead
+/// of failing the page.
+#[laravel::query]
+pub(crate) struct ListParams {
+    search: Option<String>,
+    sort: Option<String>,
+    page: Option<String>,
+    per_page: Option<String>,
+}
+
+/// What the address bar asks a table for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ListState {
+    pub search: String,
+    pub sort: Option<(String, Direction)>,
+    pub page: u64,
+    pub per_page: Option<u64>,
+}
+
+impl ListState {
+    pub(crate) fn parse(params: &ListParams) -> Self {
+        let search: String = params
+            .search
+            .as_deref()
+            .unwrap_or("")
+            .trim()
+            .chars()
+            .take(SEARCH_LIMIT)
+            .collect();
+        let sort = params
+            .sort
+            .as_deref()
+            .filter(|sort| !sort.is_empty())
+            .map(|sort| match sort.strip_prefix('-') {
+                Some(name) => (name.to_owned(), Direction::Descending),
+                None => (sort.to_owned(), Direction::Ascending),
+            });
+        let number = |text: &Option<String>| text.as_deref().and_then(|text| text.parse::<u64>().ok());
+        Self {
+            search,
+            sort,
+            page: number(&params.page).filter(|page| *page > 0).unwrap_or(1),
+            per_page: number(&params.per_page).filter(|size| PAGE_SIZES.contains(size)),
+        }
+    }
+
+    /// The address of the table at `base` in this state. The first page and an empty search are
+    /// left out, so the plain address is the plain table.
+    pub(crate) fn url(&self, base: &str) -> String {
+        let mut pairs: Vec<(&str, String)> = Vec::new();
+        if !self.search.is_empty() {
+            pairs.push(("search", self.search.clone()));
+        }
+        if let Some((name, direction)) = &self.sort {
+            let sign = if *direction == Direction::Descending { "-" } else { "" };
+            pairs.push(("sort", format!("{sign}{name}")));
+        }
+        if let Some(size) = self.per_page {
+            pairs.push(("per_page", size.to_string()));
+        }
+        if self.page > 1 {
+            pairs.push(("page", self.page.to_string()));
+        }
+        if pairs.is_empty() {
+            return base.to_owned();
+        }
+        let query: Vec<String> = pairs
+            .iter()
+            .map(|(name, value)| format!("{name}={}", encode(value)))
+            .collect();
+        format!("{base}?{}", query.join("&"))
+    }
+
+    fn with_page(&self, page: u64) -> Self {
+        Self { page, ..self.clone() }
+    }
+}
+
+/// `text` as a query string value.
+fn encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(char::from(byte)),
+            b' ' => out.push('+'),
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
+}
+
+/// What a row told us about the model's columns: the framework's metadata doesn't say what a
+/// column holds, but every value does, even an empty one.
+pub(crate) struct Facts {
+    kinds: HashMap<&'static str, Kind>,
+    /// The columns the model shows in JSON. A generated table shows only these, so a password
+    /// hash marked `#[serde(skip)]` never appears by itself.
+    exposed: HashSet<&'static str>,
+}
+
+impl Facts {
+    pub(crate) fn learn<M: Model + Serialize>(model: &M) -> Self {
+        let json = serde_json::to_value(model).unwrap_or_default();
+        let mut kinds = HashMap::new();
+        let mut exposed = HashSet::new();
+        for field in M::META.columns {
+            kinds.insert(field.name, cell::read((field.value)(model)).0);
+            if json.get(field.field).is_some() {
+                exposed.insert(field.name);
+            }
+        }
+        Self { kinds, exposed }
+    }
+}
+
+/// A table with what is known about its columns: which are shown, searched and sorted.
+pub(crate) struct Shape<'a, M: Model> {
+    table: &'a Table<M>,
+    facts: Option<&'a Facts>,
+}
+
+impl<'a, M: Model> Shape<'a, M> {
+    pub(crate) fn new(table: &'a Table<M>, facts: Option<&'a Facts>) -> Self {
+        Self { table, facts }
+    }
+
+    fn kind(&self, column: &ColumnSpec<M>) -> Option<Kind> {
+        self.facts.and_then(|facts| facts.kinds.get(column.name).copied())
+    }
+
+    /// The columns shown: the named ones, or of the generated ones those the model exposes.
+    fn columns(&self) -> Vec<&'a ColumnSpec<M>> {
+        let shown = |column: &&ColumnSpec<M>| match self.facts {
+            Some(facts) if !self.table.is_named() => facts.exposed.contains(column.name),
+            _ => true,
+        };
+        self.table.columns().iter().filter(shown).collect()
+    }
+
+    /// A named table searches the columns it marked; a generated one searches its text columns.
+    fn is_searched(&self, column: &ColumnSpec<M>) -> bool {
+        match column.searchable {
+            Some(searched) => searched,
+            None => !self.table.is_named() && self.kind(column).is_none_or(|kind| kind == Kind::Text),
+        }
+    }
+
+    /// A named table sorts by the columns it marked; a generated one by anything with an order.
+    fn is_sorted(&self, column: &ColumnSpec<M>) -> bool {
+        match column.sortable {
+            Some(sorted) => sorted,
+            None => !self.table.is_named() && self.kind(column).is_none_or(|kind| kind != Kind::Other),
+        }
+    }
+
+    /// The conditions, one per searched column, of which a row must match one.
+    fn search(&self, term: &str) -> Vec<Condition> {
+        let mut conditions = Vec::new();
+        for column in self.columns() {
+            if !self.is_searched(column) {
+                continue;
+            }
+            match self.kind(column) {
+                Some(Kind::Text) => conditions.push(col(column.name).contains(term)),
+                // A whole number is found by the number itself, such as an id.
+                Some(Kind::Integer) => {
+                    if let Ok(number) = term.parse::<i64>() {
+                        conditions.push(col(column.name).eq(number));
+                    }
+                }
+                _ => {}
+            }
+        }
+        conditions
+    }
+
+    /// The order asked for when the column may be sorted by, else the table's own, else newest
+    /// first.
+    fn order(&self, state: &ListState) -> (&'static str, Direction) {
+        let asked = state.sort.as_ref().and_then(|(name, direction)| {
+            let column = self.columns().into_iter().find(|column| column.name == name)?;
+            self.is_sorted(column).then_some((column.name, *direction))
+        });
+        asked
+            .or(self.table.default_sort)
+            .unwrap_or((M::META.key.name(), Direction::Descending))
+    }
+}
+
+/// One page of a table's rows.
+pub(crate) struct Page<M> {
+    pub rows: Vec<M>,
+    /// How many rows match, when the table counts them.
+    pub total: Option<u64>,
+    pub has_more: bool,
+    /// The page shown: the one asked for, or the last one when that is past the end.
+    pub number: u64,
+    pub per_page: u64,
+}
+
+/// Loads the page of rows that `state` asks for.
+pub(crate) async fn load<R: Queries>(
+    shape: &Shape<'_, R::Model>,
+    state: &ListState,
+) -> laravel::Result<Page<R::Model>> {
+    let per_page = state.per_page.unwrap_or(shape.table.per_page);
+    let mut query = R::query();
+    if !state.search.is_empty() {
+        // `db::any` of nothing matches no row, which is right: nothing can be searched.
+        query = query.filter(db::any(shape.search(&state.search)));
+    }
+
+    let mut number = state.page;
+    let mut total = None;
+    if shape.table.counted {
+        let count = query.clone().count().await?;
+        // A page past the end shows the last one instead of an empty table.
+        number = number.min(count.div_ceil(per_page).max(1));
+        total = Some(count);
+    }
+
+    let (name, direction) = shape.order(state);
+    let order = if direction == Direction::Descending {
+        col(name).desc()
+    } else {
+        col(name).asc()
+    };
+    let key = <R::Model as Model>::META.key.name();
+    let mut query = query.order_by(order);
+    if name != key {
+        // Rows with equal values keep one order from page to page.
+        query = query.order_by(col(key).asc());
+    }
+    // One row more than the page holds tells whether another page follows.
+    let mut rows = query.offset((number - 1) * per_page).limit(per_page + 1).get().await?;
+    let has_more = rows.len() as u64 > per_page;
+    rows.truncate(usize::try_from(per_page).unwrap_or(usize::MAX));
+    Ok(Page {
+        rows,
+        total,
+        has_more,
+        number,
+        per_page,
+    })
+}
+
+/// A column's heading.
+#[derive(Debug, Serialize)]
+pub(crate) struct Header {
+    pub name: &'static str,
+    pub label: String,
+    pub align: &'static str,
+    /// The address that sorts by this column, or changes its direction, or stops sorting.
+    pub sort_url: Option<String>,
+    /// `asc` or `desc` when the table is sorted by this column.
+    pub sorted: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Row {
+    pub key: String,
+    pub cells: Vec<Cell>,
+}
+
+/// A hidden field that keeps a part of the table's state when a form is sent.
+#[derive(Debug, Serialize)]
+pub(crate) struct Keep {
+    pub name: &'static str,
+    pub value: String,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Empty {
+    pub heading: String,
+    pub description: String,
+    /// Nothing matched a search, as opposed to there being no rows at all.
+    pub searching: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct PageLink {
+    pub number: u64,
+    pub url: String,
+    pub current: bool,
+    /// A gap ("…") instead of a page.
+    pub gap: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Choice {
+    pub value: String,
+    pub label: String,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Pagination {
+    pub overview: String,
+    pub page_options: Vec<u64>,
+    pub per_page_choices: Vec<Choice>,
+    pub per_page_value: String,
+    pub first_url: Option<String>,
+    pub previous_url: Option<String>,
+    pub next_url: Option<String>,
+    pub last_url: Option<String>,
+    pub pages: Vec<PageLink>,
+    pub scroll_to_top: bool,
+}
+
+/// A table, as the list template draws it.
+#[derive(Debug, Serialize)]
+pub(crate) struct TableView {
+    pub columns: Vec<Header>,
+    pub rows: Vec<Row>,
+    pub searchable: bool,
+    pub search: String,
+    /// The state the search form keeps: the sort and the page size.
+    pub keep: Vec<Keep>,
+    /// The state the page size form keeps: the search and the sort.
+    pub per_page_keep: Vec<Keep>,
+    pub clear_search_url: String,
+    pub empty: Option<Empty>,
+    pub pagination: Option<Pagination>,
+}
+
+/// Where a table is and how to talk about it.
+pub(crate) struct ViewContext<'a> {
+    pub lang: &'a str,
+    pub i18n: &'a I18n,
+    pub icons: &'a IconSet,
+    pub now: Timestamp,
+    /// The table's own address, such as `/admin/products`.
+    pub url: &'a str,
+    /// The resource's plural label, for the empty state.
+    pub plural: &'a str,
+}
+
+/// The view of `page`.
+pub(crate) fn view<M: Model>(
+    shape: &Shape<'_, M>,
+    page: &Page<M>,
+    state: &ListState,
+    cx: &ViewContext<'_>,
+) -> TableView {
+    let text = |key: &str| cx.i18n.get(cx.lang, key, &[]);
+    let formats = Formats::new(cx.lang);
+    let cells = CellContext {
+        lang: cx.lang,
+        i18n: cx.i18n,
+        formats: &formats,
+        icons: cx.icons,
+        now: cx.now,
+    };
+    let columns = shape.columns();
+    // The state as shown: the page may have been pulled back to the last one.
+    let state = &state.with_page(page.number);
+    let (sorted_by, direction) = shape.order(state);
+    let sorted_by_request = state.sort.as_ref().is_some_and(|(name, _)| name == sorted_by);
+
+    let headers = columns
+        .iter()
+        .map(|column| {
+            let sorted = (sorted_by_request && column.name == sorted_by).then_some(direction);
+            // Sorting goes up, then down, then back to the table's own order.
+            let next = match sorted {
+                None => Some((column.name.to_owned(), Direction::Ascending)),
+                Some(Direction::Ascending) => Some((column.name.to_owned(), Direction::Descending)),
+                Some(Direction::Descending) => None,
+            };
+            Header {
+                name: column.name,
+                label: column
+                    .label
+                    .clone()
+                    .unwrap_or_else(|| crate::resource::words(column.name)),
+                align: cell::align_of(column, shape.kind(column)).as_str(),
+                sort_url: shape.is_sorted(column).then(|| {
+                    ListState {
+                        sort: next,
+                        page: 1,
+                        ..state.clone()
+                    }
+                    .url(cx.url)
+                }),
+                sorted: sorted.map(|direction| {
+                    if direction == Direction::Ascending {
+                        "asc"
+                    } else {
+                        "desc"
+                    }
+                }),
+            }
+        })
+        .collect();
+
+    let key = M::META.columns.iter().find(|field| field.name == M::META.key.name());
+    let rows: Vec<Row> = page
+        .rows
+        .iter()
+        .map(|model| Row {
+            key: key
+                .and_then(|field| cell::read((field.value)(model)).1)
+                .map(|key| key.plain())
+                .unwrap_or_default(),
+            cells: columns.iter().map(|column| cell::cell(column, model, &cells)).collect(),
+        })
+        .collect();
+
+    let searching = !state.search.is_empty();
+    let empty = rows.is_empty().then(|| {
+        if searching {
+            Empty {
+                heading: text("table-no-results-heading"),
+                description: text("table-no-results-description"),
+                searching,
+            }
+        } else {
+            let model = cx.plural.to_lowercase();
+            Empty {
+                heading: cx.i18n.get(cx.lang, "table-empty-heading", &[("model", model.into())]),
+                description: text("table-empty-description"),
+                searching,
+            }
+        }
+    });
+
+    let sort_field = state.sort.as_ref().map(|(name, direction)| {
+        let sign = if *direction == Direction::Descending { "-" } else { "" };
+        Keep {
+            name: "sort",
+            value: format!("{sign}{name}"),
+        }
+    });
+    let mut keep: Vec<Keep> = sort_field.into_iter().collect();
+    if let Some(size) = state.per_page {
+        keep.push(Keep {
+            name: "per_page",
+            value: size.to_string(),
+        });
+    }
+    let mut per_page_keep = Vec::new();
+    if searching {
+        per_page_keep.push(Keep {
+            name: "search",
+            value: state.search.clone(),
+        });
+    }
+    if let Some((name, direction)) = &state.sort {
+        let sign = if *direction == Direction::Descending { "-" } else { "" };
+        per_page_keep.push(Keep {
+            name: "sort",
+            value: format!("{sign}{name}"),
+        });
+    }
+
+    TableView {
+        columns: headers,
+        searchable: columns.iter().any(|column| shape.is_searched(column)),
+        search: state.search.clone(),
+        keep,
+        per_page_keep,
+        clear_search_url: ListState {
+            search: String::new(),
+            page: 1,
+            ..state.clone()
+        }
+        .url(cx.url),
+        empty,
+        pagination: (!rows.is_empty() || page.number > 1).then(|| pagination(page, state, cx, &formats)),
+        rows,
+    }
+}
+
+fn pagination<M>(page: &Page<M>, state: &ListState, cx: &ViewContext<'_>, formats: &Formats) -> Pagination {
+    let url = |number: u64| state.with_page(number).url(cx.url);
+    let (i18n, lang) = (cx.i18n, cx.lang);
+    let number = |value: u64| formats.number(to_f64(value), 0);
+    let first = (page.number - 1) * page.per_page + 1;
+    let last = first + page.rows.len() as u64 - 1;
+    let range = [("first", number(first).into()), ("last", number(last).into())];
+    let last_page = page.total.map(|total| total.div_ceil(page.per_page).max(1));
+
+    let overview = match page.total {
+        Some(total) => {
+            let mut args = range.to_vec();
+            args.push(("total", number(total).into()));
+            args.push(("count", to_f64(total).into()));
+            i18n.get(lang, "table-overview", &args)
+        }
+        None => i18n.get(lang, "table-overview-simple", &range),
+    };
+    Pagination {
+        overview,
+        page_options: PAGE_SIZES.to_vec(),
+        per_page_choices: PAGE_SIZES
+            .iter()
+            .map(|size| Choice {
+                value: size.to_string(),
+                label: size.to_string(),
+            })
+            .collect(),
+        per_page_value: page.per_page.to_string(),
+        first_url: None,
+        previous_url: (page.number > 1).then(|| url(page.number - 1)),
+        next_url: page.has_more.then(|| url(page.number + 1)),
+        last_url: None,
+        pages: last_page.map_or_else(Vec::new, |last_page| {
+            page_window(page.number, last_page)
+                .into_iter()
+                .map(|slot| match slot {
+                    Some(number) => PageLink {
+                        number,
+                        url: url(number),
+                        current: number == page.number,
+                        gap: false,
+                    },
+                    None => PageLink {
+                        number: 0,
+                        url: String::new(),
+                        current: false,
+                        gap: true,
+                    },
+                })
+                .collect()
+        }),
+        scroll_to_top: false,
+    }
+}
+
+/// Counts shown to people fit a float exactly far beyond any table's size.
+#[allow(clippy::cast_precision_loss)]
+fn to_f64(value: u64) -> f64 {
+    value as f64
+}
+
+/// The page numbers to offer: the first, the last, and two each side of the current one, with
+/// `None` where pages are left out. Up to seven pages are all shown.
+fn page_window(current: u64, last: u64) -> Vec<Option<u64>> {
+    if last <= 7 {
+        return (1..=last).map(Some).collect();
+    }
+    let from = current.saturating_sub(2).max(2);
+    let to = (current + 2).min(last - 1);
+    let mut pages = vec![Some(1)];
+    if from > 2 {
+        pages.push(None);
+    }
+    pages.extend((from..=to).map(Some));
+    if to < last - 1 {
+        pages.push(None);
+    }
+    pages.push(Some(last));
+    pages
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Direction, ListParams, ListState, page_window};
+
+    fn params(search: &str, sort: &str, page: &str, per_page: &str) -> ListParams {
+        let some = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+        ListParams {
+            search: some(search),
+            sort: some(sort),
+            page: some(page),
+            per_page: some(per_page),
+        }
+    }
+
+    #[test]
+    fn broken_values_fall_back_instead_of_failing() {
+        let state = ListState::parse(&params("  rope  ", "-price", "0", "7"));
+        assert_eq!(state.search, "rope");
+        assert_eq!(state.sort, Some(("price".into(), Direction::Descending)));
+        assert_eq!(state.page, 1, "there is no page 0");
+        assert_eq!(state.per_page, None, "7 is not a page size");
+        assert_eq!(
+            ListState::parse(&params("", "", "abc", "-5")),
+            ListState {
+                page: 1,
+                ..ListState::default()
+            }
+        );
+    }
+
+    #[test]
+    fn the_address_leaves_out_what_is_default() {
+        let base = "/admin/products";
+        assert_eq!(ListState::parse(&params("", "", "", "")).url(base), base);
+        assert_eq!(
+            ListState::parse(&params("rope & chain", "-price", "3", "50")).url(base),
+            "/admin/products?search=rope+%26+chain&sort=-price&per_page=50&page=3"
+        );
+        assert_eq!(
+            ListState::parse(&params("якір", "", "", "")).url(base),
+            "/admin/products?search=%D1%8F%D0%BA%D1%96%D1%80"
+        );
+    }
+
+    #[test]
+    fn page_numbers_keep_the_ends_and_the_neighbours() {
+        let numbers = |current, last| -> String {
+            page_window(current, last)
+                .iter()
+                .map(|slot| slot.map_or_else(|| "…".to_owned(), |number| number.to_string()))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(numbers(1, 1), "1");
+        assert_eq!(numbers(3, 7), "1 2 3 4 5 6 7");
+        assert_eq!(numbers(1, 20), "1 2 3 … 20");
+        assert_eq!(numbers(10, 20), "1 … 8 9 10 11 12 … 20");
+        assert_eq!(numbers(20, 20), "1 … 18 19 20");
+        assert_eq!(numbers(4, 20), "1 2 3 4 5 6 … 20");
+    }
+}
