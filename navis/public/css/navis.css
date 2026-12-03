@@ -2023,7 +2023,8 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 .nv-error-alone .nv-error-page { width: min(100%, 32rem); }
 
 /* An inline logo: its SVG fills the given height and draws in the text colour. */
-.nv-logo-inline { display: inline-flex; align-items: center; color: var(--nv-ink); }
+.nv-logo-inline { display: inline-flex; align-items: center; gap: 0.6rem; color: var(--nv-ink); }
+.nv-logo-inline svg { flex: none; }
 .nv-logo-inline svg { height: 100%; width: auto; }
 
 .nv-dd-form { display: contents; }

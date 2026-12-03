@@ -69,6 +69,15 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, lang: &str, user: Optio
         ],
     });
 
+    // The mark and the name side by side; the mark alone as an image for the folded sidebar and
+    // the tab's icon.
+    let logo = format!(
+        r#"{}<span class="nv-brand-name">{}</span>"#,
+        settings.mark,
+        crate::html::escape(&settings.brand)
+    );
+    let mark_url = format!("data:image/svg+xml,{}", data_url(&settings.mark));
+
     let languages: Vec<(String, String)> = settings.i18n.languages();
     let user_view = user.map(|user| json!({ "name": user.name(), "email": user.email() }));
     let name = user.map(PanelUser::name).unwrap_or_default();
@@ -99,12 +108,12 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, lang: &str, user: Optio
         "brand": {
             "name": settings.brand,
             "url": null,
-            "favicon": null,
-            "mark": null,
-            "logo_html": null,
+            "favicon": mark_url,
+            "mark": mark_url,
+            "logo_html": logo,
             "logo": null,
             "dark_logo": null,
-            "logo_height": "1.5rem",
+            "logo_height": "1.9rem",
         },
         "brand_initial": settings.brand.chars().next().map(|c| c.to_uppercase().to_string()),
         "user_density_switch": settings.density_switch,
@@ -128,6 +137,15 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, lang: &str, user: Optio
         "breadcrumbs": [],
         "heading": page.title,
     })
+}
+
+/// SVG markup as the data part of a `data:` address.
+fn data_url(svg: &str) -> String {
+    svg.replace('%', "%25")
+        .replace('#', "%23")
+        .replace('<', "%3C")
+        .replace('>', "%3E")
+        .replace('"', "'")
 }
 
 /// A hue (0–359) that stays the same for the same text, for avatars. FNV-1a, so it is stable

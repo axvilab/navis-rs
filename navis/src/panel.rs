@@ -36,11 +36,16 @@ impl Density {
     }
 }
 
+/// The mark the panel shows until the application sets its own: an anchor on the brand colour.
+const DEFAULT_MARK: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='#d9301a'/><g fill='none' stroke='#fff' stroke-width='2.4' stroke-linecap='round'><circle cx='16' cy='8.5' r='2.6'/><path d='M16 11v14M10.5 15h11M8 19.5c1.5 4 4.5 5.5 8 5.5s6.5-1.5 8-5.5'/></g></svg>";
+
 /// What every request of the panel reads.
 pub(crate) struct Settings {
     /// The panel's path, such as `/admin`.
     pub path: String,
     pub brand: String,
+    /// The brand's mark, as SVG markup.
+    pub mark: String,
     pub density: Density,
     pub density_switch: bool,
     pub theme_switch: bool,
@@ -57,6 +62,7 @@ pub(crate) struct State(pub Arc<Settings>);
 pub struct Panel<U> {
     path: String,
     brand: String,
+    mark: String,
     density: Density,
     density_switch: bool,
     theme_switch: bool,
@@ -79,6 +85,7 @@ impl<U: PanelUser> Panel<U> {
         Self {
             path: "/admin".into(),
             brand: "Navis".into(),
+            mark: DEFAULT_MARK.into(),
             density: Density::default(),
             density_switch: true,
             theme_switch: true,
@@ -100,6 +107,14 @@ impl<U: PanelUser> Panel<U> {
     #[must_use]
     pub fn brand(mut self, name: impl Into<String>) -> Self {
         self.brand = name.into();
+        self
+    }
+
+    /// The brand's mark as SVG markup you trust: shown beside the name, alone when the sidebar is
+    /// folded, and as the browser tab's icon. An anchor by default.
+    #[must_use]
+    pub fn mark(mut self, svg: impl Into<String>) -> Self {
+        self.mark = svg.into();
         self
     }
 
@@ -157,6 +172,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         let settings = Arc::new(Settings {
             path: self.path.clone(),
             brand: self.brand.clone(),
+            mark: self.mark.clone(),
             density: self.density,
             density_switch: self.density_switch,
             theme_switch: self.theme_switch,
