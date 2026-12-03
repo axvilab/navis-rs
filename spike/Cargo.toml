@@ -1,0 +1,13 @@
+[package]
+name = "navis-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+laravel-rust = { version = "0.1.6", default-features = false, features = ["database", "database-sqlite", "minijinja"] }
+inventory = "0.3"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
