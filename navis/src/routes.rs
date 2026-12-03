@@ -114,6 +114,7 @@ pub(crate) async fn list<U: PanelUser>(
         i18n: &state.0.i18n,
         icons: &state.0.icons,
         now: laravel::now().timestamp(),
+        zone: &state.0.timezone,
         url: &url,
         plural: &info.plural,
     };

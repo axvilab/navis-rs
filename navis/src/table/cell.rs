@@ -69,12 +69,12 @@ impl Scalar {
         }
     }
 
-    /// The date and time, in UTC for a moment.
-    fn as_date_time(&self) -> Option<DateTime> {
+    /// The date and time; a moment's as the clocks in `zone` show it.
+    fn as_date_time(&self, zone: &TimeZone) -> Option<DateTime> {
         match self {
             Self::Date(date) => Some(date.at(0, 0, 0, 0)),
             Self::DateTime(moment) => Some(*moment),
-            Self::Moment(moment) => Some(TimeZone::UTC.to_datetime(*moment)),
+            Self::Moment(moment) => Some(zone.to_datetime(*moment)),
             _ => None,
         }
     }
@@ -149,6 +149,8 @@ pub(crate) struct CellContext<'a> {
     pub formats: &'a Formats,
     pub icons: &'a IconSet,
     pub now: Timestamp,
+    /// The zone whose clocks moments are shown by.
+    pub zone: &'a TimeZone,
 }
 
 /// Where a column's cells sit: as it says, else numbers and money at the end.
@@ -211,19 +213,19 @@ pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -
         }
         Show::Date => {
             cell.text = value
-                .as_date_time()
+                .as_date_time(cx.zone)
                 .map_or_else(|| value.plain(), |moment| cx.formats.date(moment.date()));
         }
         Show::DateTime => {
             cell.text = value
-                .as_date_time()
+                .as_date_time(cx.zone)
                 .map_or_else(|| value.plain(), |moment| cx.formats.date_time(moment));
         }
         Show::Time => {
             cell.text = match &value {
                 Scalar::Time(time) => cx.formats.time(*time),
                 other => other
-                    .as_date_time()
+                    .as_date_time(cx.zone)
                     .map_or_else(|| other.plain(), |moment| cx.formats.time(moment.time())),
             };
         }
@@ -243,7 +245,7 @@ fn automatic(value: &Scalar, cx: &CellContext<'_>) -> String {
         Scalar::Date(date) => cx.formats.date(*date),
         Scalar::Time(time) => cx.formats.time(*time),
         Scalar::DateTime(moment) => cx.formats.date_time(*moment),
-        Scalar::Moment(moment) => cx.formats.date_time(TimeZone::UTC.to_datetime(*moment)),
+        Scalar::Moment(moment) => cx.formats.date_time(cx.zone.to_datetime(*moment)),
         // Whole numbers stay as they are: an id of 1234 is not "1,234".
         other => other.plain(),
     }

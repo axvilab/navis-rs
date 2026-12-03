@@ -16,6 +16,7 @@ use crate::i18n::I18n;
 use crate::icon::IconSet;
 use crate::resource::Queries;
 use laravel::time::Timestamp;
+use laravel::time::tz::TimeZone;
 
 /// The page sizes a user may pick.
 pub(crate) const PAGE_SIZES: [u64; 4] = [10, 25, 50, 100];
@@ -359,6 +360,7 @@ pub(crate) struct ViewContext<'a> {
     pub i18n: &'a I18n,
     pub icons: &'a IconSet,
     pub now: Timestamp,
+    pub zone: &'a TimeZone,
     /// The table's own address, such as `/admin/products`.
     pub url: &'a str,
     /// The resource's plural label, for the empty state.
@@ -381,6 +383,7 @@ pub(crate) fn view<M: Model>(
         formats: &formats,
         icons: cx.icons,
         now: cx.now,
+        zone: cx.zone,
     };
     let columns = shape.columns();
     // The state as shown: the page may have been pulled back to the last one.

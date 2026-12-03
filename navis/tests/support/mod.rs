@@ -112,7 +112,7 @@ impl AuditEntryPolicy {
     }
 }
 
-async fn tables(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn tables(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("users", |table| {
             table.id();

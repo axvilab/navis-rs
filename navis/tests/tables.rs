@@ -252,6 +252,47 @@ async fn only_those_who_may_enter_see_a_table(connection: ConnectionConfig) -> l
     Ok(())
 }
 
+/// Moments are kept in UTC and shown by the panel's clocks.
+#[tokio::test]
+async fn moments_are_shown_in_the_panels_time_zone() -> laravel::Result<()> {
+    use laravel::model;
+    use navis::Panel;
+
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_config(|config, _| {
+            config.database.default = "app".into();
+            config.database.add_connection("app", support::sqlite());
+        })
+        .with_auth(|auth, _| {
+            auth.session::<model::Users<User>>();
+        })
+        .with_providers(|providers| {
+            providers.add(Panel::<User>::new().timezone("Europe/Kyiv"));
+        })
+        .create();
+    app.travel_to("2026-12-03T22:41:00Z".parse::<laravel::time::Timestamp>()?);
+    let admin = app
+        .scope(async || {
+            laravel::db::transaction(async |tx| support::tables(tx).await).await?;
+            laravel::model::create!(User {
+                name: "A",
+                email: "a@example.com",
+                is_admin: true,
+                password: "x"
+            })
+            .await
+        })
+        .await?;
+    // 22:41 UTC on the 3rd is 00:41 on the 4th in Kyiv.
+    app.get("/admin/users")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Dec 4, 2026, 12:41:00");
+    Ok(())
+}
+
 on_each_database! {
     the_menu_lists_the_resources_in_their_groups => "navis_tables_1",
     a_generated_table_shows_what_the_model_shows => "navis_tables_2",

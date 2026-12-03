@@ -8,6 +8,7 @@ use laravel::config::{Config, Env};
 use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
 use laravel::http::middleware::Throttle;
+use laravel::time::tz::TimeZone;
 use laravel::view::minijinja::value::Kwargs;
 
 use crate::i18n::I18n;
@@ -55,6 +56,8 @@ pub(crate) struct Settings {
     pub i18n: Arc<I18n>,
     pub icons: Arc<IconSet>,
     pub login_attempts: u32,
+    /// The zone whose clocks times are shown by.
+    pub timezone: TimeZone,
     /// The application's resources, by the part of the address that names them.
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
 }
@@ -74,6 +77,7 @@ pub struct Panel<U> {
     language: String,
     languages: Vec<String>,
     login_attempts: u32,
+    timezone: String,
     require_policies: bool,
     user: PhantomData<fn() -> U>,
 }
@@ -98,6 +102,7 @@ impl<U: PanelUser> Panel<U> {
             language: "en".into(),
             languages: Vec::new(),
             login_attempts: 5,
+            timezone: "UTC".into(),
             require_policies: false,
             user: PhantomData,
         }
@@ -162,6 +167,14 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// The zone whose clocks times are shown by, such as `Europe/Kyiv`. The application keeps
+    /// its times in UTC; this only changes how the panel shows them. UTC by default.
+    #[must_use]
+    pub fn timezone(mut self, name: impl Into<String>) -> Self {
+        self.timezone = name.into();
+        self
+    }
+
     /// Refuses to start while a resource names no policy. Without this, everyone who may enter
     /// the panel may do everything with such a resource; turn it on when the panel has users
     /// with different rights, so a forgotten policy can't open a resource to all of them.
@@ -199,6 +212,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                 open.join(", ")
             );
         }
+        let timezone = TimeZone::get(&self.timezone)
+            .unwrap_or_else(|error| panic!("Navis: `{}` is not a time zone: {error}", self.timezone));
         let settings = Arc::new(Settings {
             path: self.path.clone(),
             brand: self.brand.clone(),
@@ -209,6 +224,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             i18n: Arc::new(i18n),
             icons: Arc::new(icons),
             login_attempts: self.login_attempts,
+            timezone,
             resources,
         });
 

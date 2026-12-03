@@ -12,7 +12,12 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<model::Users<User>>();
         })
         .with_providers(|providers| {
-            providers.add(Panel::<User>::new().brand("Harbor Supplies").languages(["en", "uk"]));
+            providers.add(
+                Panel::<User>::new()
+                    .brand("Harbor Supplies")
+                    .languages(["en", "uk"])
+                    .timezone("Europe/Kyiv"),
+            );
         })
         .with_routing(|routing, _| {
             routing.web(|route| {
