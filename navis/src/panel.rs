@@ -74,6 +74,7 @@ pub struct Panel<U> {
     language: String,
     languages: Vec<String>,
     login_attempts: u32,
+    require_policies: bool,
     user: PhantomData<fn() -> U>,
 }
 
@@ -97,6 +98,7 @@ impl<U: PanelUser> Panel<U> {
             language: "en".into(),
             languages: Vec::new(),
             login_attempts: 5,
+            require_policies: false,
             user: PhantomData,
         }
     }
@@ -160,6 +162,15 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// Refuses to start while a resource names no policy. Without this, everyone who may enter
+    /// the panel may do everything with such a resource; turn it on when the panel has users
+    /// with different rights, so a forgotten policy can't open a resource to all of them.
+    #[must_use]
+    pub fn require_policies(mut self) -> Self {
+        self.require_policies = true;
+        self
+    }
+
     /// How many sign-in attempts one address may make a minute. 5 by default.
     #[must_use]
     pub fn login_attempts(mut self, per_minute: u32) -> Self {
@@ -174,6 +185,20 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
     fn register(&self, app: &mut Registrar) {
         let i18n = I18n::new(&self.language, &self.languages, &[]).unwrap_or_else(|error| panic!("Navis: {error}"));
         let icons = IconSet::new(&[]).unwrap_or_else(|error| panic!("Navis: {error}"));
+        let resources = resource::all();
+        if self.require_policies {
+            let open: Vec<&str> = resources
+                .values()
+                .filter(|resource| !resource.has_policy())
+                .map(|resource| resource.info().plural.as_str())
+                .collect();
+            assert!(
+                open.is_empty(),
+                "Navis: the panel requires policies, and these resources name none: {}. \
+                 Write `#[navis::resource(policy = YourPolicy)]` on each.",
+                open.join(", ")
+            );
+        }
         let settings = Arc::new(Settings {
             path: self.path.clone(),
             brand: self.brand.clone(),
@@ -184,7 +209,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             i18n: Arc::new(i18n),
             icons: Arc::new(icons),
             login_attempts: self.login_attempts,
-            resources: resource::all(),
+            resources,
         });
 
         app.views().namespace("navis", laravel::embed!("resources/views"));
@@ -216,6 +241,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                 route.post("/language", routes::language);
                 route.get("/", routes::dashboard::<U>);
                 route.get("/{resource}", routes::list::<U>);
+                route.post("/{resource}/delete", routes::delete::<U>);
             });
         });
     }

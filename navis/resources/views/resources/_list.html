@@ -16,10 +16,23 @@
       <noscript>{{ nv.button(label=t(key="table-search"), type="submit", size="sm", variant="outlined", color="gray") }}</noscript>
     </form>
     {% endif %}
+    {%- if table.deletable %}
+    {#- The selected rows and what can be done with them; the script hides the bar while nothing
+        is selected. The boxes in the rows belong to this form. -#}
+    <form class="nv-bulk" id="nv-bulk" method="post" action="{{ list_url }}/delete" hx-target="body" hx-select="unset" hx-swap="morph:innerHTML" data-bulk hidden>
+      <input type="hidden" name="_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="{{ table.here_url }}">
+      <span class="nv-bulk-count" data-bulk-count aria-live="polite" data-one="{{ t(key='table-selected', count=1) }}" data-other="{{ t(key='table-selected', count=987654) }}"></span>
+      <div class="nv-bulk-actions" role="group" aria-label="{{ t(key='table-bulk-actions') }}">
+        {{ nv.button(label=t(key="action-delete-selected"), icon="trash", color="danger", variant="outlined", size="sm", type="submit", confirm=t(key="action-delete-selected-heading", plural=plural_lower), confirm_description=t(key="form-delete-description"), confirm_label=t(key="form-delete")) }}
+      </div>
+    </form>
+    {%- endif %}
     <div class="nv-table-scroll">
       <table class="nv-table">
         <thead>
           <tr>
+            {% if table.deletable %}<th scope="col" class="nv-select-cell"><input type="checkbox" class="nv-checkbox" data-select-all autocomplete="off" aria-label="{{ t(key='table-select-all') }}"></th>{% endif %}
             {% for column in table.columns %}
             <th scope="col" data-col="{{ column.name }}" data-align="{{ column.align }}"{% if column.sorted %} aria-sort="{{ 'ascending' if column.sorted == 'asc' else 'descending' }}"{% endif %}>
               {% if column.sort_url %}
@@ -30,11 +43,13 @@
               {% else %}{{ column.label }}{% endif %}
             </th>
             {% endfor %}
+            {% if table.deletable %}<th scope="col" class="nv-actions-cell" data-trailing><span class="nv-visually-hidden">{{ t(key="table-actions") }}</span></th>{% endif %}
           </tr>
         </thead>
         <tbody>
           {% for row in table.rows %}
           <tr data-key="{{ row.key }}">
+            {% if table.deletable %}<td class="nv-select-cell">{% if row.deletable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="nv-bulk" data-select-row autocomplete="off" aria-label="{{ t(key='table-select-row') }}">{% endif %}</td>{% endif %}
             {% for cell in row.cells %}
             <td data-col="{{ cell.name }}" data-align="{{ cell.align }}">
               {% if cell.placeholder %}
@@ -53,6 +68,16 @@
               {% endif %}
             </td>
             {% endfor %}
+            {% if table.deletable %}
+            <td class="nv-actions-cell" data-align="end" data-trailing>
+              {%- if row.deletable %}
+              <div class="nv-row-actions">
+                <form method="post" action="{{ list_url }}/delete" id="nv-delete-{{ row.key }}" class="nv-row-action-form" hx-target="body" hx-select="unset" hx-swap="morph:innerHTML" hidden><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="records[]" value="{{ row.key }}"><input type="hidden" name="back" value="{{ table.here_url }}"></form>
+                <button type="submit" form="nv-delete-{{ row.key }}" class="nv-row-action" data-style="icon-button" data-color="danger" data-confirm="{{ t(key='form-delete-heading', title=singular_lower) }}" data-confirm-description="{{ t(key='form-delete-description') }}" data-confirm-label="{{ t(key='form-delete') }}" data-confirm-color="danger" aria-label="{{ t(key='form-delete') }}" data-tooltip="{{ t(key='form-delete') }}">{{ svg_icon(name="trash") }}</button>
+              </div>
+              {%- endif %}
+            </td>
+            {% endif %}
           </tr>
           {% endfor %}
         </tbody>

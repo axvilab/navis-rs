@@ -1,6 +1,7 @@
 //! What the panel's layout needs on every page: the brand, the menu, the user and their menu.
 
 use laravel::prelude::*;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::Icon;
@@ -13,6 +14,60 @@ use crate::user::PanelUser;
 pub(crate) const LANGUAGE_KEY: &str = "navis.language";
 /// The session key of the page a guest wanted before they were sent to sign in.
 pub(crate) const NEXT_KEY: &str = "navis.next";
+
+/// The session key of the notices to show on the next page.
+pub(crate) const NOTICES_KEY: &str = "navis.notices";
+
+/// A message shown in the corner of the next page, such as "Deleted".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Notice {
+    pub title: String,
+    pub body: Option<String>,
+    pub tone: Tone,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Tone {
+    Success,
+    Warning,
+    Danger,
+}
+
+impl Notice {
+    pub(crate) fn new(tone: Tone, title: String) -> Self {
+        Self {
+            title,
+            body: None,
+            tone,
+        }
+    }
+
+    /// The notice as the page's script shows it. Bad news stays until it is closed.
+    fn view(&self) -> Value {
+        let (status, icon, duration) = match self.tone {
+            Tone::Success => ("success", Icon::CircleCheck, Some(6000)),
+            Tone::Warning => ("warning", Icon::TriangleExclamationPoint, None),
+            Tone::Danger => ("danger", Icon::CircleX, None),
+        };
+        json!({
+            "title": self.title,
+            "body": self.body,
+            "status": status,
+            "icon": icon.svg("nv-icon"),
+            "duration": duration,
+        })
+    }
+}
+
+/// Who is looking at the panel, and what surrounds every page they see.
+pub(crate) struct Visitor<'a, U> {
+    pub lang: &'a str,
+    /// `None` on the sign-in page.
+    pub user: Option<&'a U>,
+    /// The addresses of the resources the user may see, for the menu.
+    pub resources: &'a [String],
+    pub notices: &'a [Notice],
+}
 
 /// The language of this request: the one the user picked, else the browser's, else the panel's.
 pub(crate) fn language(settings: &Settings, request: &Request) -> String {
@@ -33,13 +88,15 @@ pub(crate) struct Page<'a> {
     pub current: &'a str,
 }
 
-/// The data of the layout for `page`. `user` is `None` on the sign-in page.
-pub(crate) fn context<U: PanelUser>(settings: &Settings, lang: &str, user: Option<&U>, page: &Page<'_>) -> Value {
+/// The data of the layout for `page`.
+pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U>, page: &Page<'_>) -> Value {
+    let (lang, user) = (visitor.lang, visitor.user);
     let text = |key: &str| settings.i18n.get(lang, key, &[]);
     let url = |path: &str| format!("{}{path}", settings.path);
     let home = url("/");
 
-    let navigation = navigation(settings, &text("dashboard-title"), page.current);
+    let navigation = navigation(settings, visitor.resources, &text("dashboard-title"), page.current);
+    let notices: Vec<Value> = visitor.notices.iter().map(Notice::view).collect();
 
     let sign_out = json!({
         "label": text("layout-sign-out"),
@@ -117,7 +174,8 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, lang: &str, user: Optio
         "user_initials": initials,
         "languages": languages,
         "notification_position": "top-end",
-        "flashed_notifications": "[]",
+        // Inside a <script>: "</" would end it early.
+        "flashed_notifications": Value::from(notices).to_string().replace("</", "<\\/"),
         "error_notifications": "true",
         "session_texts": "{}",
         "breadcrumbs": [],
@@ -125,9 +183,9 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, lang: &str, user: Optio
     })
 }
 
-/// The menu: the dashboard and the resources without a group first, then each group under its
+/// The menu: the dashboard and the resources the user may see, those without a group first, then each group under its
 /// heading, in the order the groups first appear.
-fn navigation(settings: &Settings, dashboard: &str, current: &str) -> Value {
+fn navigation(settings: &Settings, visible: &[String], dashboard: &str, current: &str) -> Value {
     let item = |path: &str, label: &str, icon: Icon| {
         json!({
             "url": format!("{}{path}", settings.path),
@@ -143,6 +201,9 @@ fn navigation(settings: &Settings, dashboard: &str, current: &str) -> Value {
     let mut groups: Vec<(Option<&str>, Vec<Value>)> = vec![(None, vec![item("/", dashboard, Icon::LayoutDashboard)])];
     for resource in settings.resources.values() {
         let info = resource.info();
+        if !visible.contains(&info.slug) {
+            continue;
+        }
         let entry = item(&format!("/{}", info.slug), &info.plural, info.icon);
         match groups.iter_mut().find(|(group, _)| *group == info.group) {
             Some((_, items)) => items.push(entry),

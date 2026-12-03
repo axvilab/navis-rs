@@ -1,5 +1,7 @@
 //! The panel's own pages: signing in and out, the language, the dashboard.
 
+use std::sync::Arc;
+
 use laravel::auth::Auth;
 use laravel::hash::Password;
 use laravel::http::Method;
@@ -8,13 +10,38 @@ use laravel::validation::{ValidRequest, invalid};
 use serde_json::Value;
 
 use crate::panel::State;
-use crate::shell::{self, LANGUAGE_KEY, NEXT_KEY, Page};
+use crate::resource::AnyResource;
+use crate::shell::{self, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, Tone, Visitor};
 use crate::table::list::{ListParams, ListState, ViewContext};
 use crate::user::PanelUser;
 
+/// Someone who may enter the panel, with what surrounds every page they see.
+struct Visit<U> {
+    user: U,
+    lang: String,
+    /// The addresses of the resources the user may see.
+    resources: Vec<String>,
+    notices: Vec<Notice>,
+}
+
+impl<U: PanelUser> Visit<U> {
+    fn visitor(&self) -> Visitor<'_, U> {
+        Visitor {
+            lang: &self.lang,
+            user: Some(&self.user),
+            resources: &self.resources,
+            notices: &self.notices,
+        }
+    }
+}
+
 /// The signed-in user who may enter the panel, or the response that sends everyone else away: a
 /// guest to the sign-in page (remembering where they were going), anyone else to a 403.
-async fn enter<U: PanelUser>(auth: &Auth<U>, state: &State, request: &Request) -> laravel::Result<Result<U, Response>> {
+async fn enter<U: PanelUser>(
+    auth: &Auth<U>,
+    state: &State,
+    request: &Request,
+) -> laravel::Result<Result<Visit<U>, Response>> {
     let Some(user) = auth.user().await? else {
         if request.method() == Method::GET {
             request.session()?.put(NEXT_KEY, local_part(&request.full_url()));
@@ -24,7 +51,18 @@ async fn enter<U: PanelUser>(auth: &Auth<U>, state: &State, request: &Request) -
     if !user.can_access_panel() {
         return Err(laravel::abort(403));
     }
-    Ok(Ok(user))
+    let mut resources = Vec::new();
+    for (slug, resource) in &state.0.resources {
+        if resource.may_view(request).await? {
+            resources.push(slug.clone());
+        }
+    }
+    Ok(Ok(Visit {
+        user,
+        lang: shell::language(&state.0, request),
+        resources,
+        notices: request.session()?.pull(NOTICES_KEY).unwrap_or_default(),
+    }))
 }
 
 /// `GET {panel}/`: the dashboard.
@@ -33,16 +71,27 @@ pub(crate) async fn dashboard<U: PanelUser>(
     state: Inject<State>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let user = match enter(&auth, &state, &request).await? {
-        Ok(user) => user,
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
-    let lang = shell::language(&state.0, &request);
-    let title = state.0.i18n.get(&lang, "dashboard-title", &[]);
-    let mut data = shell::context(&state.0, &lang, Some(&user), &Page { title, current: "/" });
+    let title = state.0.i18n.get(&visit.lang, "dashboard-title", &[]);
+    let mut data = shell::context(&state.0, &visit.visitor(), &Page { title, current: "/" });
     data["widgets"] = Value::Array(Vec::new());
     data["dashboard_columns"] = Value::from(2);
     Ok(view("navis::dashboard", data).into_response())
+}
+
+/// The resource at `slug` when the visitor may see it: a 404 when there is none, a 403 when they
+/// may not.
+fn resource_of<'a, U>(state: &'a State, visit: &Visit<U>, slug: &str) -> laravel::Result<&'a Arc<dyn AnyResource>> {
+    let Some(resource) = state.0.resources.get(slug) else {
+        return Err(laravel::abort(404));
+    };
+    if !visit.resources.iter().any(|visible| visible == slug) {
+        return Err(laravel::abort(403));
+    }
+    Ok(resource)
 }
 
 /// `GET {panel}/{resource}`: a resource's table, in the state the address asks for.
@@ -53,36 +102,85 @@ pub(crate) async fn list<U: PanelUser>(
     Query(params): Query<ListParams>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let user = match enter(&auth, &state, &request).await? {
-        Ok(user) => user,
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
-    let Some(resource) = state.0.resources.get(&slug) else {
-        return Err(laravel::abort(404));
-    };
+    let resource = resource_of(&state, &visit, &slug)?;
     let info = resource.info();
-    let lang = shell::language(&state.0, &request);
     let url = format!("{}/{}", state.0.path, info.slug);
     let cx = ViewContext {
-        lang: &lang,
+        lang: &visit.lang,
         i18n: &state.0.i18n,
         icons: &state.0.icons,
         now: laravel::now().timestamp(),
         url: &url,
         plural: &info.plural,
     };
-    let table = resource.list(&ListState::parse(&params), &cx).await?;
+    let table = resource.list(&request, &ListState::parse(&params), &cx).await?;
 
     let current = format!("/{}", info.slug);
     let page = Page {
         title: info.plural.clone(),
         current: &current,
     };
-    let mut data = shell::context(&state.0, &lang, Some(&user), &page);
+    let mut data = shell::context(&state.0, &visit.visitor(), &page);
     data["table"] = serde_json::to_value(table)?;
     data["list_url"] = Value::from(url);
     data["slug"] = Value::from(info.slug.as_str());
+    data["plural_lower"] = Value::from(info.plural.to_lowercase());
+    data["singular_lower"] = Value::from(info.label.to_lowercase());
     Ok(view("navis::resources.list", data).into_response())
+}
+
+/// What a delete sends: the records, and the table to come back to.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct DeleteRecords {
+    #[serde(default)]
+    records: Vec<String>,
+    #[serde(default)]
+    back: Option<String>,
+}
+
+/// `POST {panel}/{resource}/delete`: deletes the records the user may delete, from a row's button
+/// or from the selected rows, and goes back to the table.
+pub(crate) async fn delete<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params(slug): Params<String>,
+    input: ValidRequest<DeleteRecords>,
+) -> laravel::Result<Response> {
+    let (form, request) = input.into_parts();
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let done = resource.delete(&request, &form.records).await?;
+
+    let text = |key: &str| state.0.i18n.get(&visit.lang, key, &[]);
+    let mut notices = Vec::new();
+    if done.deleted > 0 {
+        notices.push(Notice::new(Tone::Success, text("form-deleted")));
+    }
+    if done.refused > 0 {
+        #[allow(clippy::cast_precision_loss)] // a count of selected rows
+        let count = done.refused as f64;
+        notices.push(Notice::new(
+            Tone::Warning,
+            state
+                .0
+                .i18n
+                .get(&visit.lang, "action-skipped", &[("count", count.into())]),
+        ));
+    }
+    request.session()?.flash(NOTICES_KEY, notices);
+
+    let table = format!("{}/{}", state.0.path, resource.info().slug);
+    // Only back to this table: never to an address a form could have planted.
+    let back = form.back.filter(|back| inside_panel(back, &table)).unwrap_or(table);
+    Ok(Redirect::to(back).into_response())
 }
 
 /// `GET {panel}/login`: the sign-in form. Someone already signed in goes to the dashboard.
@@ -100,7 +198,13 @@ pub(crate) async fn show_login<U: PanelUser>(
         title,
         current: "/login",
     };
-    Ok(view("navis::auth.login", shell::context::<U>(&state.0, &lang, None, &page)).into_response())
+    let visitor = Visitor::<U> {
+        lang: &lang,
+        user: None,
+        resources: &[],
+        notices: &[],
+    };
+    Ok(view("navis::auth.login", shell::context(&state.0, &visitor, &page)).into_response())
 }
 
 /// What the sign-in form sends.

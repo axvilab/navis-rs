@@ -32,10 +32,11 @@ pub use navis_macros::resource;
 /// What the code written by `#[navis::resource]` uses. Not for applications.
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::resource::{Queries, Registration};
+    pub use crate::resource::{Access, Action, Queries, Registration};
     pub use inventory;
     pub use laravel::Result;
     pub use laravel::db::Builder;
+    pub use laravel::http::Request;
     pub use laravel::model::Model;
 }
 pub use crate::user::PanelUser;

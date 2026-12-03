@@ -1,5 +1,6 @@
 //! The shop's resources in the panel.
 
+use laravel::auth::policy;
 use navis::{Color, Direction, Icon, Resource, Table};
 
 use crate::models::{Product, User};
@@ -49,10 +50,29 @@ impl Resource for Products {
     }
 }
 
-/// Generated from the model: every column the model shows.
+/// Generated from the model: every column the model shows. Its policy lets admins delete anyone
+/// but themselves.
 pub struct Users;
 
-#[navis::resource]
+pub struct UserPolicy;
+
+#[policy]
+impl UserPolicy {
+    pub fn view_any(user: &User) -> bool {
+        user.is_admin
+    }
+    pub fn create(user: &User) -> bool {
+        user.is_admin
+    }
+    pub fn update(user: &User, _other: &User) -> bool {
+        user.is_admin
+    }
+    pub fn delete(user: &User, other: &User) -> bool {
+        user.is_admin && user.id != other.id
+    }
+}
+
+#[navis::resource(policy = UserPolicy)]
 impl Resource for Users {
     type Model = User;
     const ICON: Icon = Icon::Users;

@@ -19,6 +19,9 @@ pub struct User {
     pub email: String,
     #[default]
     pub is_admin: bool,
+    /// May see the orders but not change them.
+    #[default]
+    pub is_clerk: bool,
     #[serde(skip)]
     pub password: PasswordHash,
     #[serde(skip)]
@@ -35,7 +38,7 @@ impl PanelUser for User {
         self.email.clone()
     }
     fn can_access_panel(&self) -> bool {
-        self.is_admin
+        self.is_admin || self.is_clerk
     }
 }
 
@@ -53,6 +56,62 @@ pub struct Product {
     pub updated_at: Option<Timestamp>,
 }
 
+#[model]
+pub struct Order {
+    pub id: i64,
+    pub reference: String,
+    #[default]
+    pub is_paid: bool,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
+/// Clerks see the orders; only admins change them, and nobody deletes a paid one.
+pub struct OrderPolicy;
+
+#[laravel::auth::policy]
+impl OrderPolicy {
+    pub fn view_any(user: &User) -> bool {
+        user.is_admin || user.is_clerk
+    }
+    pub fn create(user: &User) -> bool {
+        user.is_admin
+    }
+    pub fn update(user: &User, _order: &Order) -> bool {
+        user.is_admin
+    }
+    pub fn delete(user: &User, order: &Order) -> bool {
+        user.is_admin && !order.is_paid
+    }
+}
+
+/// Only admins see the audit log.
+#[model]
+pub struct AuditEntry {
+    pub id: i64,
+    pub what: String,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
+pub struct AuditEntryPolicy;
+
+#[laravel::auth::policy]
+impl AuditEntryPolicy {
+    pub fn view_any(user: &User) -> bool {
+        user.is_admin
+    }
+    pub fn create(_user: &User) -> bool {
+        false
+    }
+    pub fn update(_user: &User, _entry: &AuditEntry) -> bool {
+        false
+    }
+    pub fn delete(_user: &User, _entry: &AuditEntry) -> bool {
+        false
+    }
+}
+
 async fn tables(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("users", |table| {
@@ -60,8 +119,24 @@ async fn tables(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.string("name");
             table.string("email").unique();
             table.boolean("is_admin").default(false);
+            table.boolean("is_clerk").default(false);
             table.string("password");
             table.remember_token();
+            table.timestamps();
+        })
+        .await?;
+    tx.schema()
+        .create("orders", |table| {
+            table.id();
+            table.string("reference");
+            table.boolean("is_paid").default(false);
+            table.timestamps();
+        })
+        .await?;
+    tx.schema()
+        .create("audit_entries", |table| {
+            table.id();
+            table.string("what");
             table.timestamps();
         })
         .await?;

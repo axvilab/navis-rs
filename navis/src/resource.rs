@@ -18,6 +18,7 @@ use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 
 use laravel::db::Builder;
+use laravel::http::Request;
 use laravel::model::Model;
 use serde::Serialize;
 
@@ -60,6 +61,27 @@ pub trait Queries: Resource {
     fn query() -> Builder<Self::Model>;
     fn find(key: <Self::Model as Model>::Key) -> impl Future<Output = laravel::Result<Option<Self::Model>>> + Send;
     fn delete(model: Self::Model) -> impl Future<Output = laravel::Result<()>> + Send;
+    /// A record's key from the text it has in an address or a form.
+    fn parse_key(text: &str) -> Option<<Self::Model as Model>::Key>;
+}
+
+/// Something a user does with a resource, as its policy is asked about it.
+#[doc(hidden)]
+pub enum Action<'a, M> {
+    /// Seeing the resource at all: its place in the menu and its table.
+    ViewAny,
+    Create,
+    Update(&'a M),
+    Delete(&'a M),
+}
+
+/// Who may do what with a resource, which `#[navis::resource]` writes: the policy's answer when
+/// the resource names one, else "yes" for everyone who may enter the panel.
+#[doc(hidden)]
+pub trait Access: Resource {
+    const HAS_POLICY: bool;
+    fn allows(request: &Request, action: Action<'_, Self::Model>)
+    -> impl Future<Output = laravel::Result<bool>> + Send;
 }
 
 /// A resource added to the panel with `#[navis::resource]`.
@@ -70,7 +92,7 @@ pub struct Registration {
 
 impl Registration {
     #[must_use]
-    pub const fn of<R: Queries>() -> Self {
+    pub const fn of<R: Queries + Access>() -> Self {
         Self {
             build: || Arc::new(Handle::<R>::new()),
         }
@@ -83,7 +105,6 @@ inventory::collect!(Registration);
 #[derive(Clone, Debug)]
 pub(crate) struct Info {
     pub slug: String,
-    #[allow(dead_code)] // used by the forms, which come next
     pub label: String,
     pub plural: String,
     pub icon: Icon,
@@ -96,8 +117,25 @@ type Boxed<'a, T> = Pin<Box<dyn Future<Output = laravel::Result<T>> + Send + 'a>
 pub(crate) trait AnyResource: Send + Sync {
     fn info(&self) -> &Info;
 
-    /// The table at the state the address asks for.
-    fn list<'a>(&'a self, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, TableView>;
+    /// Whether the resource names a policy.
+    fn has_policy(&self) -> bool;
+
+    /// Whether the user of `request` may see the resource.
+    fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
+
+    /// The table at the state the address asks for, with what the user may do to each row.
+    fn list<'a>(&'a self, request: &'a Request, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, TableView>;
+
+    /// Deletes the records with these keys that exist and that the user may delete.
+    fn delete<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, Deleted>;
+}
+
+/// What a delete did.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Deleted {
+    pub deleted: u64,
+    /// Records the user may not delete, which were left alone.
+    pub refused: u64,
 }
 
 /// Every resource of the application, by slug.
@@ -119,14 +157,14 @@ pub(crate) fn all() -> BTreeMap<String, Arc<dyn AnyResource>> {
 }
 
 /// One resource with its definitions, built once.
-struct Handle<R: Queries> {
+struct Handle<R: Queries + Access> {
     info: Info,
     table: Table<R::Model>,
     /// What the first row seen told about the columns.
     facts: OnceLock<Facts>,
 }
 
-impl<R: Queries> Handle<R> {
+impl<R: Queries + Access> Handle<R> {
     fn new() -> Self {
         let name = short_name(std::any::type_name::<R>());
         Self {
@@ -154,16 +192,46 @@ impl<R: Queries> Handle<R> {
     }
 }
 
-impl<R: Queries> AnyResource for Handle<R> {
+impl<R: Queries + Access> AnyResource for Handle<R> {
     fn info(&self) -> &Info {
         &self.info
     }
 
-    fn list<'a>(&'a self, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, TableView> {
+    fn has_policy(&self) -> bool {
+        R::HAS_POLICY
+    }
+
+    fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
+        Box::pin(R::allows(request, Action::ViewAny))
+    }
+
+    fn list<'a>(&'a self, request: &'a Request, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, TableView> {
         Box::pin(async move {
             let shape = Shape::new(&self.table, self.facts().await?);
             let page = list::load::<R>(&shape, state).await?;
-            Ok(list::view(&shape, &page, state, cx))
+            let mut deletable = Vec::with_capacity(page.rows.len());
+            for row in &page.rows {
+                deletable.push(R::allows(request, Action::Delete(row)).await?);
+            }
+            Ok(list::view(&shape, &page, &deletable, state, cx))
+        })
+    }
+
+    fn delete<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, Deleted> {
+        Box::pin(async move {
+            let mut done = Deleted::default();
+            for key in keys {
+                // A key that isn't one, or a record already gone, is nothing to delete.
+                let Some(key) = R::parse_key(key) else { continue };
+                let Some(record) = R::find(key).await? else { continue };
+                if R::allows(request, Action::Delete(&record)).await? {
+                    R::delete(record).await?;
+                    done.deleted += 1;
+                } else {
+                    done.refused += 1;
+                }
+            }
+            Ok(done)
         })
     }
 }

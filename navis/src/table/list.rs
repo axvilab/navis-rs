@@ -285,6 +285,8 @@ pub(crate) struct Header {
 pub(crate) struct Row {
     pub key: String,
     pub cells: Vec<Cell>,
+    /// Whether the user may delete this record.
+    pub deletable: bool,
 }
 
 /// A hidden field that keeps a part of the table's state when a form is sent.
@@ -343,6 +345,10 @@ pub(crate) struct TableView {
     /// The state the page size form keeps: the search and the sort.
     pub per_page_keep: Vec<Keep>,
     pub clear_search_url: String,
+    /// The table as it is shown now, to come back to after an action.
+    pub here_url: String,
+    /// Whether the user may delete any of the rows shown.
+    pub deletable: bool,
     pub empty: Option<Empty>,
     pub pagination: Option<Pagination>,
 }
@@ -359,10 +365,11 @@ pub(crate) struct ViewContext<'a> {
     pub plural: &'a str,
 }
 
-/// The view of `page`.
+/// The view of `page`; `deletable` says for each of its rows whether the user may delete it.
 pub(crate) fn view<M: Model>(
     shape: &Shape<'_, M>,
     page: &Page<M>,
+    deletable: &[bool],
     state: &ListState,
     cx: &ViewContext<'_>,
 ) -> TableView {
@@ -421,12 +428,14 @@ pub(crate) fn view<M: Model>(
     let rows: Vec<Row> = page
         .rows
         .iter()
-        .map(|model| Row {
+        .zip(deletable)
+        .map(|(model, deletable)| Row {
             key: key
                 .and_then(|field| cell::read((field.value)(model)).1)
                 .map(|key| key.plain())
                 .unwrap_or_default(),
             cells: columns.iter().map(|column| cell::cell(column, model, &cells)).collect(),
+            deletable: *deletable,
         })
         .collect();
 
@@ -483,6 +492,8 @@ pub(crate) fn view<M: Model>(
         search: state.search.clone(),
         keep,
         per_page_keep,
+        here_url: state.url(cx.url),
+        deletable: deletable.contains(&true),
         clear_search_url: ListState {
             search: String::new(),
             page: 1,
