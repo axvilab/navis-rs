@@ -1,22 +1,24 @@
 {% import "navis::components" as nv %}
 {#- One field of a form: `field` is a FieldView. A failed save brings back what was typed. -#}
 {%- set problem = error(field.name) -%}
-<div class="nv-form-item" data-span="1">
+<div class="nv-form-item" data-span="{{ field.span }}">
 {%- if field.control == "checkbox" %}
   <div class="nv-field{% if problem %} is-invalid{% endif %}">
   {#- An unticked box sends nothing, so "0" goes first. -#}
   <input type="hidden" name="{{ field.name }}" value="0">
-  {{ nv.toggle(name=field.name, id=field.id, label=field.label, checked=old(field.name, field.value) == "1") }}
+  {{ nv.toggle(name=field.name, id=field.id, label=field.label, description=field.helper, checked=old(field.name, field.value) == "1") }}
   {%- if problem %}<p class="nv-field-error" id="{{ field.id }}-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
   </div>
 {%- else %}
-  {% call nv.field(label=field.label, for=field.id, required=field.required, error=problem) %}
+  {% call nv.field(label=field.label, for=field.id, required=field.required, helper=field.helper, error=problem) %}
   {%- if field.control == "select" %}
     {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), placeholder=t(key="form-select-placeholder"), invalid=true if problem else false, required=field.required) }}
+  {%- elif field.control == "textarea" %}
+    {{ nv.textarea(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if problem else false, required=field.required) }}
   {%- elif field.control == "password" %}
     {{ nv.input(name=field.name, id=field.id, type="password", autocomplete="new-password", invalid=true if problem else false, required=field.required) }}
   {%- else %}
-    {{ nv.input(name=field.name, id=field.id, type=field.control, value=old(field.name, field.value), step=field.step, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none) }}
+    {{ nv.input(name=field.name, id=field.id, type=field.control, value=old(field.name, field.value), placeholder=field.placeholder, step=field.step, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none) }}
   {%- endif %}
   {% endcall %}
 {%- endif %}

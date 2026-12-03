@@ -24,6 +24,7 @@ mod shell;
 pub mod table;
 mod user;
 
+pub use crate::form::Form;
 pub use crate::icon::{Icon, IconPosition, IconSize};
 pub use crate::panel::{Density, Panel};
 pub use crate::resource::Resource;

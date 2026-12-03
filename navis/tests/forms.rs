@@ -4,7 +4,7 @@ use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::time::civil::Date;
-use navis::Resource;
+use navis::{Form, Resource};
 use serde_json::json;
 use support::{Order, OrderPolicy, Product, User, app, on_each_database, products};
 
@@ -20,6 +20,8 @@ pub struct StoreProduct {
     pub status: String,
     pub in_stock: bool,
     pub released_on: Option<Date>,
+    #[validate(max_length(500))]
+    pub notes: Option<String>,
 }
 
 pub struct Products;
@@ -27,6 +29,21 @@ pub struct Products;
 #[navis::resource(input = StoreProduct)]
 impl Resource for Products {
     type Model = Product;
+
+    fn form(form: Form<Product>) -> Form<Product> {
+        form.field(Product::name)
+            .placeholder("Braided dock line")
+            .field(Product::price_cents)
+            .label("Price")
+            .helper("In cents.")
+            .section("Availability")
+            .section_description("Stock and dates.")
+            .field(Product::in_stock)
+            .section("Notes")
+            .field(Product::notes)
+            .textarea()
+            .wide()
+    }
 }
 
 /// The model fills `sku` itself, as an application would in a hook.
@@ -92,7 +109,20 @@ async fn the_form_has_a_field_for_each_field_of_the_input(connection: Connection
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see_in_order(&["Name", "Price cents", "Status", "In stock", "Released on"])
+        .assert_see_in_order(&[
+            "placeholder=\"Braided dock line\"",
+            "Price",
+            "In cents.",
+            "Status",
+            "Availability",
+            "Stock and dates.",
+            "In stock",
+            "Released on",
+            "Notes",
+            "data-span=\"full\"",
+            "<textarea",
+        ])
+        .assert_dont_see("Price cents")
         .assert_see("type=\"number\"")
         .assert_dont_see("name=\"sku\"");
     Ok(())

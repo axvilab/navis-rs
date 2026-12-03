@@ -24,7 +24,7 @@ use serde::Serialize;
 
 use crate::Icon;
 use crate::form::probe::Field;
-use crate::form::{self, FieldView};
+use crate::form::{self, Form, SectionView};
 use crate::table::Table;
 use crate::table::list::{self, Facts, ListState, RowRights, Shape, TableView, ViewContext};
 
@@ -54,6 +54,12 @@ pub trait Resource: Send + Sync + 'static {
     /// The table. It arrives generated from the model; return it changed.
     fn table(table: Table<Self::Model>) -> Table<Self::Model> {
         table
+    }
+
+    /// The form, when the resource names an input struct. It arrives generated from that struct;
+    /// return it changed.
+    fn form(form: Form<Self::Model>) -> Form<Self::Model> {
+        form
     }
 }
 
@@ -148,11 +154,11 @@ pub(crate) trait AnyResource: Send + Sync {
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
 
     /// The fields of the form for a new record.
-    fn new_form(&self) -> Boxed<'_, Vec<FieldView>>;
+    fn new_form(&self) -> Boxed<'_, Vec<SectionView>>;
 
     /// The fields of the form for the record with this key. `None` when there is no such record;
     /// a 403 when the user may not change it.
-    fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<Vec<FieldView>>>;
+    fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<Vec<SectionView>>>;
 
     /// Creates a record from the request's input when the user may. Invalid input is the error
     /// that sends the user back to the form.
@@ -196,8 +202,8 @@ pub(crate) fn all() -> BTreeMap<String, Arc<dyn AnyResource>> {
 struct Handle<R: Queries + Access + Writes> {
     info: Info,
     table: Table<R::Model>,
-    /// The form's fields, when the resource has a form.
-    fields: Option<Vec<Field>>,
+    /// The form, when the resource names an input struct.
+    form: Option<Form<R::Model>>,
     /// What the first row seen told about the columns.
     facts: OnceLock<Facts>,
 }
@@ -214,7 +220,7 @@ impl<R: Queries + Access + Writes> Handle<R> {
                 group: R::GROUP,
             },
             table: R::table(Table::generated()),
-            fields: R::fields(),
+            form: R::fields().map(|fields| checked_form::<R>(fields)),
             facts: OnceLock::new(),
         }
     }
@@ -222,7 +228,7 @@ impl<R: Queries + Access + Writes> Handle<R> {
     /// The record with this key when the user may change it: `None` when there is no such record
     /// or no form, a 403 when the policy refuses.
     async fn editable(&self, request: &Request, key: &str) -> laravel::Result<Option<R::Model>> {
-        if self.fields.is_none() {
+        if self.form.is_none() {
             return Ok(None);
         }
         let Some(key) = R::parse_key(key) else {
@@ -269,7 +275,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             let mut rights = Vec::with_capacity(page.rows.len());
             for row in &page.rows {
                 rights.push(RowRights {
-                    edit: self.fields.is_some() && R::allows(request, Action::Update(row)).await?,
+                    edit: self.form.is_some() && R::allows(request, Action::Update(row)).await?,
                     delete: R::allows(request, Action::Delete(row)).await?,
                 });
             }
@@ -278,27 +284,28 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
     }
 
     fn has_form(&self) -> bool {
-        self.fields.is_some()
+        self.form.is_some()
     }
 
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
-        Box::pin(async move { Ok(self.fields.is_some() && R::allows(request, Action::Create).await?) })
+        Box::pin(async move { Ok(self.form.is_some() && R::allows(request, Action::Create).await?) })
     }
 
-    fn new_form(&self) -> Boxed<'_, Vec<FieldView>> {
+    fn new_form(&self) -> Boxed<'_, Vec<SectionView>> {
         Box::pin(async move {
-            let fields = self.fields.as_deref().unwrap_or_default();
-            Ok(form::view::<R::Model>(fields, None, self.facts().await?))
+            let Some(form) = &self.form else {
+                return Ok(Vec::new());
+            };
+            Ok(form::view(form, None, self.facts().await?))
         })
     }
 
-    fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<Vec<FieldView>>> {
+    fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<Vec<SectionView>>> {
         Box::pin(async move {
             let Some(record) = self.editable(request, key).await? else {
                 return Ok(None);
             };
-            let fields = self.fields.as_deref().unwrap_or_default();
-            Ok(Some(form::view(fields, Some(&record), None)))
+            Ok(self.form.as_ref().map(|form| form::view(form, Some(&record), None)))
         })
     }
 
@@ -342,6 +349,28 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             Ok(done)
         })
     }
+}
+
+/// The resource's form, checked. A column the model requires and the form doesn't fill can't be
+/// told from one the application fills itself, so it is only reported, once, at start.
+fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>) -> Form<R::Model> {
+    let form = R::form(Form::generated(fields)).checked();
+    let meta = &<R::Model as Model>::META;
+    let missing: Vec<&str> = meta
+        .columns
+        .iter()
+        .filter(|column| column.required && !form.names().any(|name| name == column.name))
+        .map(|column| column.name)
+        .collect();
+    if !missing.is_empty() {
+        tracing::warn!(
+            model = meta.name,
+            columns = missing.join(", "),
+            "Navis: the form's input struct doesn't fill these required columns, so creating a record fails \
+             unless the application sets them"
+        );
+    }
+    form
 }
 
 /// The last part of a type's path: `app::admin::OrderItems` is `OrderItems`.

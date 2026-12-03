@@ -146,7 +146,7 @@ fn form_page<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
     resource: &dyn AnyResource,
-    fields: Vec<crate::form::FieldView>,
+    sections: Vec<crate::form::SectionView>,
     key: Option<&str>,
 ) -> laravel::Result<Response> {
     let info = resource.info();
@@ -175,7 +175,7 @@ fn form_page<U: PanelUser>(
         { "label": data["title"], "url": null },
     ]);
     data["back"] = serde_json::json!({ "label": info.plural, "url": table });
-    data["fields"] = serde_json::to_value(fields)?;
+    data["sections"] = serde_json::to_value(sections)?;
     data["action"] = Value::from(action);
     data["cancel_url"] = Value::from(table);
     data["editing"] = Value::from(key.is_some());

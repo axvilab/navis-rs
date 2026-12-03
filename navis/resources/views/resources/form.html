@@ -9,9 +9,19 @@
   {%- if errors %}
   {{ nv.callout(color="danger", heading=t(key="form-errors", count=errors | length)) }}
   {%- endif %}
+  {%- for section in sections %}
+  {%- if section.heading %}
+  {% call nv.section(heading=section.heading, description=section.description) %}
+    <div class="nv-form-grid" style="--nv-form-columns: 2">
+    {%- for field in section.fields %}{% include "navis::partials.form-field" %}{% endfor %}
+    </div>
+  {% endcall %}
+  {%- else %}
   <div class="nv-form-grid" style="--nv-form-columns: 2">
-  {%- for field in fields %}{% include "navis::partials.form-field" %}{% endfor %}
+  {%- for field in section.fields %}{% include "navis::partials.form-field" %}{% endfor %}
   </div>
+  {%- endif %}
+  {%- endfor %}
   <div class="nv-form-actions">
     {{ nv.button(label=t(key="form-save" if editing else "form-create"), type="submit", keys="mod+s") }}
     {{ nv.button(label=t(key="form-cancel"), href=cancel_url, variant="outlined", color="gray", attrs={"data-unsaved-skip": ""}) }}

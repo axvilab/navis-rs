@@ -2,7 +2,7 @@
 
 use laravel::auth::policy;
 use laravel::time::civil::Date;
-use navis::{Color, Direction, Icon, Resource, Table};
+use navis::{Color, Direction, Form, Icon, Resource, Table};
 
 use crate::models::{Category, Product, Status, User};
 
@@ -66,6 +66,24 @@ impl Resource for Products {
             .label("Updated")
             .since()
             .default_sort(Product::name, Direction::Ascending)
+    }
+
+    fn form(form: Form<Product>) -> Form<Product> {
+        form.field(Product::sku)
+            .label("SKU")
+            .helper("Printed on the label; it can't be reused.")
+            .section("Price and stock")
+            .field(Product::price_cents)
+            .label("Price")
+            .helper("In cents: 1999 is $19.99.")
+            .section("Visibility")
+            .section_description("Who sees the product in the shop, and since when.")
+            .field(Product::status)
+            .field(Product::is_featured)
+            .label("Featured")
+            .helper("Shown on the shop's front page.")
+            .field(Product::released_on)
+            .label("Released")
     }
 }
 
