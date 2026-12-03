@@ -1,0 +1,36 @@
+{% import "navis::components" as nv %}
+{#- A chart: Chart.js paints the canvas from the JSON beside it, in the panel's colours.
+    The canvas says nothing to screen readers: it is named by the heading, and the same
+    data sits in a table only they read. -#}
+<div class="nv-chart-widget"{% if collapsible %} data-persist="nv-chart:{{ key }}" data-fold="open" x-data="nvFold"{% endif %}>
+  <div class="nv-widget-head">
+    <div class="nv-widget-titles">
+      {%- if heading %}<h2 class="nv-widget-title" id="nv-chart-{{ key }}-heading">{{ label_text(text=heading, lang=lang) }}</h2>{% endif %}
+      {%- if description %}<p class="nv-widget-description">{{ label_text(text=description, lang=lang) }}</p>{% endif %}
+    </div>
+    {%- if filters %}
+    <div class="nv-chart-filter">{% call nv.select(name="filter", id="nv-chart-" ~ key ~ "-filter", size="sm", attrs={"aria-label": t(key="widgets-chart-filter", lang=lang), "hx-get": url, "hx-trigger": "change", "hx-target": "closest .nv-widget", "hx-swap": "outerHTML", "hx-push-url": "false"}) %}
+      {%- for filter in filters %}<option value="{{ filter[0] }}"{% if filter[0] == picked %} selected{% endif %}>{{ label_text(text=filter[1], lang=lang) }}</option>{% endfor %}
+    {% endcall %}</div>
+    {%- endif %}
+    {%- if collapsible %}
+    <button type="button" class="nv-chart-fold" x-on:click="toggle" x-bind:aria-expanded="open" aria-label="{{ t(key='widgets-chart-fold', lang=lang) }}">{{ svg_icon(name="chevron-down") }}</button>
+    {%- endif %}
+  </div>
+  <div class="nv-chart-body"{% if collapsible %} x-show="open"{% endif %}>
+    {%- if empty %}
+    {{ nv.empty_state(heading=label_text(text=empty_heading, lang=lang) if empty_heading else t(key="widgets-chart-empty", lang=lang), icon="chart-no-axes-column", icon_color="gray", heading_tag="p", compact=true, contained=false) }}
+    {%- else %}
+    <div class="nv-chart" role="img"{% if heading %} aria-labelledby="nv-chart-{{ key }}-heading"{% endif %}{% if max_height %} style="--nv-chart-height: {{ max_height }}"{% endif %}>
+      <canvas data-chart></canvas>
+      <script type="application/json" data-chart-config>{{ config | safe }}</script>
+    </div>
+    {%- if table.rows %}
+    <table class="nv-visually-hidden">
+      <thead><tr><th scope="col"></th>{% for column in table.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in table.rows %}<tr><th scope="row">{{ row.label }}</th>{% for value in row.values %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+    {%- endif %}
+    {%- endif %}
+  </div>
+</div>

@@ -1,0 +1,71 @@
+{% import "navis::components" as nv %}
+{# The user menu: the avatar opens a menu with the user, the app's items with a sort
+   below zero, the theme and density switches, the app's other items in groups, and
+   signing out. In the top bar it opens downwards; at the foot of the sidebar, upwards. #}
+{%- set menu_label = t(key="layout-user-menu", lang=lang) -%}
+{% set avatar_trigger %}<button type="button" class="nv-avatar-button" aria-label="{{ menu_label }}">{% include "navis::partials.avatar" %}</button>{% endset %}
+{{ slots.user_menu_before | default("") | safe }}
+<div class="nv-user-menu">
+{% call nv.dropdown(label=menu_label, trigger=avatar_trigger, placement="top-start" if user_menu_in_sidebar else "bottom-end", width="17rem") %}
+  {{ slots.user_menu_start | default("") | safe }}
+  <div class="nv-menu-header">
+    {% include "navis::partials.avatar" %}
+    <div class="nv-menu-who">
+      <span class="nv-menu-name">{{ user.name }}</span>
+      <span class="nv-menu-email">{{ user.email }}</span>
+    </div>
+  </div>
+  {{ slots.user_menu_profile_after | default("") | safe }}
+  {%- if user_menu.above %}
+  {% call nv.dropdown_list() %}{% for item in user_menu.above %}{% include "navis::partials.user-menu-item" %}{% endfor %}{% endcall %}
+  {%- endif %}
+
+  {% if theme.switcher %}
+  <div class="nv-menu-row">
+    <span class="nv-menu-label" id="nv-theme-label">{{ t(key="layout-theme", lang=lang) }}</span>
+    <div class="nv-segmented" role="group" aria-labelledby="nv-theme-label">
+      {%- for choice in ["light", "dark", "system"] %}
+      {%- set choice_label = t(key="layout-theme-" ~ choice, lang=lang) %}
+      <button type="button" role="menuitemradio" tabindex="-1" data-theme-choice="{{ choice }}" aria-label="{{ choice_label }}" data-tooltip="{{ choice_label }}">{{ svg_icon(alias="user-menu.theme-" ~ choice) }}</button>
+      {%- endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if user_density_switch %}
+  <div class="nv-menu-row">
+    <span class="nv-menu-label" id="nv-density-label">{{ t(key="layout-density", lang=lang) }}</span>
+    <div class="nv-segmented" role="group" aria-labelledby="nv-density-label">
+      {%- for choice in ["compact", "comfortable", "spacious"] %}
+      {%- set choice_label = t(key="layout-density-" ~ choice, lang=lang) %}
+      <button type="button" role="menuitemradio" tabindex="-1" data-density-choice="{{ choice }}" aria-label="{{ choice_label }}" data-tooltip="{{ choice_label }}">{{ svg_icon(alias="user-menu.density-" ~ choice) }}</button>
+      {%- endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {%- if languages | length > 1 %}
+  {#- The panel's language: a form per language, so it works without the script. -#}
+  <div class="nv-menu-row nv-menu-languages">
+    <span class="nv-menu-label" id="nv-language-label">{{ t(key="layout-language", lang=lang) }}</span>
+    <form method="post" action="{{ panel }}/language" class="nv-languages" role="group" aria-labelledby="nv-language-label" hx-boost="false">
+      <input type="hidden" name="_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="" data-language-back>
+      {%- for language in languages %}
+      <button type="submit" name="lang" value="{{ language[0] }}" role="menuitemradio" tabindex="-1" lang="{{ language[0] }}" aria-checked="{{ 'true' if language[0] == lang else 'false' }}" class="nv-language{% if language[0] == lang %} is-current{% endif %}">{{ language[1] }}</button>
+      {%- endfor %}
+    </form>
+  </div>
+  {%- endif %}
+
+  {%- for group in user_menu.groups %}
+  {% call nv.dropdown_list() %}{% for item in group %}{% include "navis::partials.user-menu-item" %}{% endfor %}{% endcall %}
+  {%- endfor %}
+
+  {{ slots.user_menu_end | default("") | safe }}
+  {%- if user_menu.sign_out %}
+  {% call nv.dropdown_list() %}{% set item = user_menu.sign_out %}{% include "navis::partials.user-menu-item" %}{% endcall %}
+  {%- endif %}
+{% endcall %}
+</div>
+{{ slots.user_menu_after | default("") | safe }}

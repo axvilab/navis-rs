@@ -1,0 +1,6 @@
+{#- A row of widgets above or below a page's content. -#}
+{%- if row %}
+<div class="nv-widgets nv-widget-row" style="--nv-dashboard-columns: {{ widget_columns }}">
+  {%- for widget in row %}{% include "navis::partials.widget" %}{% endfor %}
+</div>
+{%- endif %}

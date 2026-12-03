@@ -1,0 +1,169 @@
+//! What the panel's layout needs on every page: the brand, the menu, the user and their menu.
+
+use laravel::prelude::*;
+use serde_json::{Value, json};
+
+use crate::Icon;
+use crate::i18n;
+use crate::icon::alias;
+use crate::panel::Settings;
+use crate::user::PanelUser;
+
+/// The session key of the language a user picked.
+pub(crate) const LANGUAGE_KEY: &str = "navis.language";
+/// The session key of the page a guest wanted before they were sent to sign in.
+pub(crate) const NEXT_KEY: &str = "navis.next";
+
+/// The language of this request: the one the user picked, else the browser's, else the panel's.
+pub(crate) fn language(settings: &Settings, request: &Request) -> String {
+    let picked: Option<String> = request.session().ok().and_then(|session| session.get(LANGUAGE_KEY));
+    picked
+        .and_then(|code| settings.i18n.enabled(&code))
+        .unwrap_or_else(|| settings.i18n.pick(request.header("accept-language")))
+}
+
+/// One page of the panel, as its handler describes it.
+pub(crate) struct Page<'a> {
+    /// The page's title.
+    pub title: String,
+    /// The path of the menu item the page belongs to, relative to the panel.
+    pub current: &'a str,
+}
+
+/// The data of the layout for `page`. `user` is `None` on the sign-in page.
+pub(crate) fn context<U: PanelUser>(settings: &Settings, lang: &str, user: Option<&U>, page: &Page<'_>) -> Value {
+    let text = |key: &str| settings.i18n.get(lang, key, &[]);
+    let url = |path: &str| format!("{}{path}", settings.path);
+    let home = url("/");
+
+    let navigation = json!([{
+        "key": "",
+        "label": null,
+        "collapsible": false,
+        "collapsed": false,
+        "active": page.current == "/",
+        "icon": null,
+        "items": [{
+            "url": home,
+            "label": text("dashboard-title"),
+            "new_tab": false,
+            "active": page.current == "/",
+            "icon": Icon::LayoutDashboard.svg("nv-nav-icon"),
+            "badge": null,
+            "open": false,
+            "children": [],
+        }],
+    }]);
+
+    let sign_out = json!({
+        "label": text("layout-sign-out"),
+        "url": url("/logout"),
+        "icon": settings.icons.get(alias::USER_MENU_SIGN_OUT).map(|icon| icon.svg("nv-icon")),
+        "new_tab": false,
+        "color": "gray",
+        "post": true,
+        "confirm": [
+            text("auth-sign-out-confirm"),
+            text("auth-sign-out-confirm-description"),
+            text("layout-sign-out"),
+        ],
+    });
+
+    let languages: Vec<(String, String)> = settings.i18n.languages();
+    let user_view = user.map(|user| json!({ "name": user.name(), "email": user.email() }));
+    let name = user.map(PanelUser::name).unwrap_or_default();
+    let email = user.map(PanelUser::email).unwrap_or_default();
+    let initials = Some(initials_of(&name))
+        .filter(|initials| !initials.is_empty())
+        .unwrap_or_else(|| initials_of(&email));
+
+    json!({
+        "lang": lang,
+        "dir": if i18n::is_rtl(lang) { "rtl" } else { "ltr" },
+        "density": settings.density.as_str(),
+        "sidebar_mode": "rail",
+        "theme": {
+            "default_mode": "system",
+            "lock": null,
+            "css": "",
+            "stylesheets": [],
+            "scripts": [],
+            "switcher": settings.theme_switch,
+        },
+        "top_navigation": false,
+        "has_topbar": true,
+        "has_navigation": user.is_some(),
+        "slots": {},
+        "title": page.title,
+        "current": page.current,
+        "brand": {
+            "name": settings.brand,
+            "url": null,
+            "favicon": null,
+            "mark": null,
+            "logo_html": null,
+            "logo": null,
+            "dark_logo": null,
+            "logo_height": "1.5rem",
+        },
+        "brand_initial": settings.brand.chars().next().map(|c| c.to_uppercase().to_string()),
+        "user_density_switch": settings.density_switch,
+        "panel": settings.path,
+        "home": home,
+        "spa": false,
+        "spa_exceptions": "",
+        "navigation": navigation,
+        "user": user_view,
+        "has_user_menu": true,
+        "user_menu_in_sidebar": false,
+        "user_menu": { "above": [], "groups": [], "sign_out": sign_out },
+        "user_avatar_src": user.and_then(PanelUser::avatar_url),
+        "user_avatar_hue": hue_of(&email),
+        "user_initials": initials,
+        "languages": languages,
+        "notification_position": "top-end",
+        "flashed_notifications": "[]",
+        "error_notifications": "true",
+        "session_texts": "{}",
+        "breadcrumbs": [],
+        "heading": page.title,
+    })
+}
+
+/// A hue (0–359) that stays the same for the same text, for avatars. FNV-1a, so it is stable
+/// across Rust versions and platforms.
+fn hue_of(text: &str) -> u16 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    u16::try_from(hash % 360).unwrap_or(0)
+}
+
+/// Up to two initials, skipping punctuation that starts a word.
+fn initials_of(text: &str) -> String {
+    text.split_whitespace()
+        .filter_map(|word| word.chars().find(|c| c.is_alphanumeric()))
+        .take(2)
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{hue_of, initials_of};
+
+    #[test]
+    fn initials_skip_punctuation() {
+        assert_eq!(initials_of("[SYSTEM] admin"), "SA");
+        assert_eq!(initials_of("dana morgan smith"), "DM");
+        assert_eq!(initials_of(""), "");
+    }
+
+    #[test]
+    fn hues_are_stable() {
+        assert_eq!(hue_of("demo@example.com"), hue_of("demo@example.com"));
+        assert!(hue_of("a") < 360);
+    }
+}

@@ -1,0 +1,68 @@
+{% import "navis::components" as nv %}
+{# The component reference: every documented component with a live example, its code
+   and its arguments, read from the components' own definitions. #}
+{% extends "navis::page" %}
+{% block page %}
+<div class="nv-reference">
+  <nav class="nv-reference-toc" aria-label="{{ t(key="reference-title", lang=lang) }}">
+    {{ nv.search_field(name="filter", id="nv-reference-filter", label=t(key="reference-filter", lang=lang), placeholder=t(key="reference-filter-placeholder", lang=lang), size="sm", attrs={"data-reference-filter": ""}) }}
+    {%- for group in data.groups %}
+    <div class="nv-reference-toc-section">
+    <p class="nv-reference-toc-group">{{ group.name }}</p>
+    <ul>
+      {%- for component in group.components %}
+      <li data-reference-name="{{ component.name }}"><a href="#{{ component.name | replace(from='.', to='-') }}">{{ component.name }}</a></li>
+      {%- endfor %}
+    </ul>
+    </div>
+    {%- endfor %}
+    <p class="nv-reference-none" hidden>{{ t(key="reference-none", lang=lang) }}</p>
+  </nav>
+  <div class="nv-reference-body">
+    {%- for group in data.groups %}
+    <h2 class="nv-reference-group" id="{{ group.slug }}" data-reference-group>{{ group.name }}</h2>
+    {%- for component in group.components %}
+    {%- set anchor = component.name | replace(from=".", to="-") %}
+    <article class="nv-reference-item" data-reference-name="{{ component.name }}" id="{{ anchor }}" aria-labelledby="{{ anchor }}-name">
+      <header class="nv-reference-head">
+        <h3 class="nv-reference-name" id="{{ anchor }}-name"><code>{{ component.name }}</code></h3>
+        <p class="nv-reference-doc">{{ component.doc | safe }}</p>
+      </header>
+      {%- if component.error %}
+      <p class="nv-reference-error" role="alert">{{ t(key="reference-broken", lang=lang) }} {{ component.error }}</p>
+      {%- else %}
+      <div class="nv-reference-preview">{{ component.preview | safe }}</div>
+      {%- endif %}
+      <div class="nv-code">
+        <div class="nv-code-bar">
+          <span class="nv-code-lang">Tera</span>
+          {{ nv.copy(from="#" ~ anchor ~ "-code", variant="button", size="sm") }}
+        </div>
+        <pre class="nv-code-body" id="{{ anchor }}-code"><code>{{ component.code | safe }}</code></pre>
+      </div>
+      {%- if component.stale %}
+      <p class="nv-reference-error is-stale" role="alert">{{ t(key="reference-stale", lang=lang) }} {{ component.stale | join(sep=", ") }}</p>
+      {%- endif %}
+      {%- if component.args %}
+      <div class="nv-reference-args">
+        <table>
+          <thead><tr><th scope="col">{{ t(key="reference-argument", lang=lang) }}</th><th scope="col">{{ t(key="reference-type", lang=lang) }}</th><th scope="col">{{ t(key="reference-default", lang=lang) }}</th><th scope="col">{{ t(key="reference-what", lang=lang) }}</th></tr></thead>
+          <tbody>
+            {%- for arg in component.args %}
+            <tr{% if not arg.doc %} class="is-undocumented"{% endif %}>
+              <th scope="row"><code>{{ arg.name }}</code>{% if arg.required %} <span class="nv-badge" data-color="danger" data-size="xs">{{ t(key="reference-required", lang=lang) }}</span>{% endif %}{% if arg.html %} <span class="nv-badge" data-color="info" data-size="xs">{{ t(key="reference-html", lang=lang) }}</span>{% endif %}</th>
+              <td>{% if arg.values %}<span class="nv-reference-values">{% for value in arg.values %}<code>"{{ value }}"</code>{% endfor %}</span>{% else %}<code>{{ arg.kind }}</code>{% endif %}</td>
+              <td>{% if arg.default %}<code>{{ arg.default }}</code>{% else %}—{% endif %}</td>
+              <td>{% if arg.doc %}{{ arg.doc | safe }}{% else %}<em>{{ t(key="reference-undescribed", lang=lang) }}</em>{% endif %}</td>
+            </tr>
+            {%- endfor %}
+          </tbody>
+        </table>
+      </div>
+      {%- endif %}
+    </article>
+    {%- endfor %}
+    {%- endfor %}
+  </div>
+</div>
+{% endblock page %}

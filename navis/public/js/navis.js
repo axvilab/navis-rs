@@ -1,0 +1,1828 @@
+// Navis: small behaviours on top of server-rendered pages. Everything works
+// without this file; it only makes the panel nicer to use.
+(function () {
+  "use strict";
+
+  var root = document.documentElement;
+
+  // Theme: light, dark or following the system, remembered per browser.
+  var prefersDark = matchMedia("(prefers-color-scheme: dark)");
+
+  // A theme the panel fixes, else the user's, else the panel's default.
+  function currentTheme() {
+    return root.dataset.themeLock || localStorage.getItem("nv-theme") || root.dataset.themeDefault || "system";
+  }
+
+  function applyTheme() {
+    var theme = currentTheme();
+    var dark = theme === "dark" || (theme === "system" && prefersDark.matches);
+    root.dataset.theme = dark ? "dark" : "light";
+    document.querySelectorAll("[data-theme-choice]").forEach(function (button) {
+      button.setAttribute("aria-checked", String(button.dataset.themeChoice === theme));
+    });
+  }
+
+  function setTheme(theme) {
+    localStorage.setItem("nv-theme", theme);
+    applyTheme();
+  }
+
+  prefersDark.addEventListener("change", applyTheme);
+
+  // Density: compact, comfortable or spacious, remembered per browser.
+  function showDensity() {
+    document.querySelectorAll("[data-density-choice]").forEach(function (button) {
+      button.setAttribute("aria-checked", String(button.dataset.densityChoice === root.dataset.density));
+    });
+  }
+
+  function setDensity(density) {
+    root.dataset.density = density;
+    localStorage.setItem("nv-density", density);
+    showDensity();
+  }
+
+  // Sidebar: on wide screens its button folds it to a rail of icons or hides it, as
+  // the panel says (remembered); on narrow screens it slides in over the page.
+  var narrow = matchMedia("(max-width: 52rem)");
+
+  // The button that opened the drawer, to give the focus back to.
+  var drawerOpener = null;
+
+  // What the sidebar's buttons and screen readers see: whether it is open, and, on
+  // narrow screens, a closed drawer out of reach of the keyboard as well as the eye.
+  function syncSidebar() {
+    var sidebar = document.getElementById("nv-sidebar");
+    var open = narrow.matches
+      ? root.hasAttribute("data-sidebar-open")
+      : root.dataset.sidebar !== "collapsed" && root.dataset.sidebar !== "hidden";
+    if (sidebar) sidebar.inert = narrow.matches && !open;
+    document.querySelectorAll("[data-sidebar-toggle]").forEach(function (toggle) {
+      toggle.setAttribute("aria-expanded", String(open));
+    });
+  }
+
+  function visible(element) {
+    return element && element.getClientRects().length > 0 && !element.closest("[inert]");
+  }
+
+  function openDrawer(open, opener) {
+    var scrim = document.querySelector(".nv-scrim");
+    var main = document.querySelector(".nv-main");
+    var wasOpen = root.hasAttribute("data-sidebar-open");
+    if (open) root.setAttribute("data-sidebar-open", "");
+    else root.removeAttribute("data-sidebar-open");
+    if (scrim) scrim.hidden = !open;
+    // While the drawer is open the page behind it cannot be reached.
+    if (main) main.inert = open;
+    syncSidebar();
+    if (open) {
+      drawerOpener = opener || document.activeElement;
+      var first = document.querySelector("#nv-sidebar a, #nv-sidebar button");
+      if (first) first.focus();
+    } else if (wasOpen) {
+      // Back to the button that opened it, or else the first toggle that can be seen.
+      var back = visible(drawerOpener)
+        ? drawerOpener
+        : Array.prototype.find.call(document.querySelectorAll("[data-sidebar-toggle]"), visible);
+      if (back) back.focus();
+      drawerOpener = null;
+    }
+  }
+
+  function toggleSidebar(opener) {
+    if (narrow.matches) {
+      openDrawer(!root.hasAttribute("data-sidebar-open"), opener);
+      return;
+    }
+    var mode = root.dataset.sidebarMode;
+    if (mode === "fixed") return;
+    var folded = mode === "hidden" ? "hidden" : "collapsed";
+    var isFolded = root.dataset.sidebar === folded;
+    if (isFolded) delete root.dataset.sidebar;
+    else root.dataset.sidebar = folded;
+    localStorage.setItem("nv-sidebar", isFolded ? "expanded" : "collapsed");
+    hideTooltip();
+    syncSidebar();
+  }
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && root.hasAttribute("data-sidebar-open")) openDrawer(false);
+  });
+  // A drawer opened on a narrow window closes once the window is wide: the sidebar is
+  // back in the page then. The resize check covers browsers that skip the change
+  // event when the window goes wide and narrow again quickly.
+  narrow.addEventListener("change", function () {
+    openDrawer(false);
+    syncSidebar();
+  });
+  window.addEventListener("resize", function () {
+    if (!narrow.matches && root.hasAttribute("data-sidebar-open")) openDrawer(false);
+  });
+
+  // Tooltips: the rail's labels beside its items, and any `data-tooltip` above its
+  // element; on hover and keyboard focus.
+  var tooltip = null;
+
+  function tooltipFor(target) {
+    if (!target || !target.closest) return null;
+    var item = target.closest("#nv-sidebar [data-label]");
+    if (item && !narrow.matches && root.dataset.sidebar === "collapsed") {
+      return { element: item, text: item.dataset.label, beside: true };
+    }
+    // A copy button that just copied says so, whatever its usual tooltip.
+    var tipped = target.closest("[data-tooltip], [data-copy-feedback]");
+    return tipped ? { element: tipped, text: tipped.dataset.copyFeedback || tipped.dataset.tooltip, beside: false } : null;
+  }
+
+  function showTooltip(found) {
+    if (!found || !found.text) return;
+    if (!tooltip) {
+      tooltip = document.createElement("div");
+      tooltip.className = "nv-tooltip";
+      // Screen readers get the text from the element itself (see describeTooltips);
+      // this floating copy is for the eye.
+      tooltip.setAttribute("aria-hidden", "true");
+      document.body.appendChild(tooltip);
+    }
+    tooltip.textContent = found.text;
+    tooltip.hidden = false;
+    var box = found.element.getBoundingClientRect();
+    var rtl = getComputedStyle(found.element).direction === "rtl";
+    if (found.beside) {
+      tooltip.style.top = box.top + box.height / 2 - tooltip.offsetHeight / 2 + "px";
+      tooltip.style.left = rtl ? box.left - tooltip.offsetWidth - 8 + "px" : box.right + 8 + "px";
+      return;
+    }
+    // Above the element, centred, kept inside the window; below when there is no room.
+    var left = box.left + box.width / 2 - tooltip.offsetWidth / 2;
+    left = Math.max(8, Math.min(left, window.innerWidth - tooltip.offsetWidth - 8));
+    var top = box.top - tooltip.offsetHeight - 8;
+    if (top < 8) top = box.bottom + 8;
+    tooltip.style.left = left + "px";
+    tooltip.style.top = top + "px";
+  }
+
+  function hideTooltip() {
+    if (tooltip) tooltip.hidden = true;
+  }
+
+  ["mouseover", "focusin"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      var found = tooltipFor(event.target);
+      if (found && !(dropdownOf(found.element) && dropdownOf(found.element).classList.contains("is-open"))) showTooltip(found);
+    });
+  });
+  ["mouseout", "focusout"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      if (tooltipFor(event.target)) hideTooltip();
+    });
+  });
+  window.addEventListener("scroll", hideTooltip, { passive: true, capture: true });
+  // Escape hides a tooltip, as WAI-ARIA asks, and nothing else.
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && tooltip && !tooltip.hidden) hideTooltip();
+  });
+
+  // What a tooltip says, for screen readers too: the element is described by a
+  // hidden copy of the text inside it (hidden text is left out of its name, so a
+  // column keeps its name). A tooltip that repeats what the element already says
+  // adds nothing and is left alone.
+  var tooltipCount = 0;
+  function describeTooltips(scope) {
+    (scope || document).querySelectorAll("[data-tooltip]:not([data-tooltip-read])").forEach(function (element) {
+      element.setAttribute("data-tooltip-read", "");
+      var text = element.dataset.tooltip;
+      var said = ((element.getAttribute("aria-label") || "") + " " + element.textContent).trim();
+      if (!text || said.indexOf(text) !== -1 || element.matches("input, select, textarea, img")) return;
+      var copy = document.createElement("span");
+      copy.hidden = true;
+      copy.id = "nv-tooltip-text-" + ++tooltipCount;
+      copy.textContent = text;
+      element.appendChild(copy);
+      var described = element.getAttribute("aria-describedby");
+      element.setAttribute("aria-describedby", (described ? described + " " : "") + copy.id);
+    });
+  }
+  document.addEventListener("htmx:afterSettle", function (event) { describeTooltips(event.detail.elt); });
+  describeTooltips(document);
+
+  // A form being sent: its submit button shows a spinner, and pressing it again does
+  // nothing until the answer comes (HTMX) or the page leaves.
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (form.hasAttribute("data-submitting")) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    form.setAttribute("data-submitting", "");
+    var button = event.submitter || form.querySelector('[type="submit"]');
+    if (button) {
+      button.classList.add("is-submitting");
+      button.setAttribute("aria-busy", "true");
+    }
+    // A form that leaves the page as it is (a download, a request that never ends)
+    // is ready again after a while.
+    setTimeout(function () { formSent(form); }, 10000);
+  }, true);
+
+  function formSent(form) {
+    if (!form || !form.hasAttribute("data-submitting")) return;
+    form.removeAttribute("data-submitting");
+    // Its buttons, inside it or tied to it from elsewhere with `form="…"`.
+    Array.prototype.filter.call(document.querySelectorAll(".is-submitting"), function (button) {
+      return button.form === form || form.contains(button);
+    }).forEach(function (button) {
+      button.classList.remove("is-submitting");
+      button.removeAttribute("aria-busy");
+    });
+  }
+
+  // A table that asks for it scrolls back to its top when another page opens from its
+  // pager, so the user starts reading the new page from the start.
+  document.addEventListener("htmx:afterSettle", function (event) {
+    var source = event.detail.requestConfig && event.detail.requestConfig.elt;
+    if (!source || !source.closest || !source.closest(".nv-pages")) return;
+    var list = document.getElementById(event.detail.target && event.detail.target.id);
+    var pager = list && list.querySelector(".nv-pagination[data-scroll-to-top]");
+    if (!pager) return;
+    var top = list.getBoundingClientRect().top;
+    if (top < 0) list.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  });
+
+  // A table reloading by itself waits while nobody would see it, or while the user is
+  // in a menu, a dialog or the search field.
+  document.addEventListener("htmx:beforeRequest", function (event) {
+    if (!event.detail.elt.hasAttribute("data-poll")) return;
+    var busy = document.visibilityState !== "visible"
+      || document.querySelector("[data-dropdown-panel]:not([hidden])")
+      || document.querySelector("dialog[open]")
+      || document.querySelector("#nv-list .htmx-request");
+    if (busy) event.preventDefault();
+  });
+
+  document.addEventListener("htmx:afterRequest", function (event) {
+    formSent(event.detail.elt.closest && event.detail.elt.closest("form"));
+  });
+  // A page brought back with the Back button shows its forms ready again.
+  window.addEventListener("pageshow", function () {
+    document.querySelectorAll("form[data-submitting]").forEach(formSent);
+  });
+
+  // Whether a shortcut's element is on the page for the user: shown, or an item of a
+  // closed drop-down whose button is shown.
+  function reachable(element) {
+    if (element.offsetParent !== null) return true;
+    var panel = element.closest("[data-dropdown-panel]");
+    if (!panel) return false;
+    var trigger = panel.closest("[data-dropdown]").querySelector("[data-dropdown-trigger]");
+    return !!trigger && trigger.offsetParent !== null;
+  }
+
+  // Keyboard shortcuts: an element with data-keys="mod+s" (mod is Ctrl, or Cmd on a
+  // Mac) is clicked when they are pressed.
+  document.addEventListener("keydown", function (event) {
+    if (!event.key) return;
+    var pressed = [];
+    if (event.ctrlKey || event.metaKey) pressed.push("mod");
+    if (event.altKey) pressed.push("alt");
+    if (event.shiftKey) pressed.push("shift");
+    pressed.push(event.key.toLowerCase());
+    var combo = pressed.join("+");
+    var target = Array.prototype.find.call(document.querySelectorAll("[data-keys]"), function (element) {
+      return element.dataset.keys.split(",").map(function (keys) { return keys.trim().toLowerCase(); }).indexOf(combo) !== -1
+        && !element.disabled && reachable(element);
+    });
+    if (!target) return;
+    event.preventDefault();
+    target.click();
+  });
+
+  // The sidebar keeps its scroll position from page to page; on the first visit it
+  // scrolls the active item into view.
+  function restoreSidebarScroll() {
+    var sidebar = document.getElementById("nv-sidebar");
+    if (!sidebar) return;
+    sidebar.addEventListener("scroll", hideTooltip, { passive: true });
+    var saved = sessionStorage.getItem("nv-sidebar-scroll");
+    if (saved !== null) {
+      sidebar.scrollTop = Number(saved);
+      return;
+    }
+    var active = sidebar.querySelector('[aria-current="page"]');
+    if (active) active.scrollIntoView({ block: "nearest" });
+  }
+
+  window.addEventListener("pagehide", function () {
+    var sidebar = document.getElementById("nv-sidebar");
+    if (sidebar) sessionStorage.setItem("nv-sidebar-scroll", String(sidebar.scrollTop));
+  });
+
+  document.addEventListener("click", function (event) {
+    var target = event.target.closest(
+      "[data-theme-choice], [data-density-choice], [data-sidebar-toggle], [data-sidebar-close]"
+    );
+    if (!target) return;
+    if (target.hasAttribute("data-theme-choice")) setTheme(target.dataset.themeChoice);
+    else if (target.hasAttribute("data-sidebar-toggle")) toggleSidebar(target);
+    else if (target.hasAttribute("data-sidebar-close")) openDrawer(false);
+    else setDensity(target.dataset.densityChoice);
+  });
+
+  // Table columns: users hide, show and (when the table allows it) move them in the
+  // column manager; the choice is kept per table in this browser as
+  // { visible: { name: bool }, order: [key], groups: { key: [key] } }.
+  function columnChoices(table) {
+    var stored;
+    try {
+      stored = JSON.parse(localStorage.getItem("nv-columns:" + table) || "{}");
+    } catch (error) {
+      stored = {};
+    }
+    // Before order was kept, the store held the visibility alone.
+    if (!stored.visible) stored = { visible: stored };
+    stored.order = stored.order || [];
+    stored.groups = stored.groups || {};
+    return stored;
+  }
+
+  // A group's label spans the columns of the group that are shown right now: some
+  // may be turned off by the user or hidden on narrow screens.
+  function layoutGroups(list) {
+    list.querySelectorAll("[data-members]").forEach(function (cell) {
+      var shown = cell.dataset.members.split(" ").filter(function (name) {
+        var header = list.querySelector('thead th[data-col="' + name + '"]');
+        return header && getComputedStyle(header).display !== "none";
+      }).length;
+      cell.colSpan = Math.max(shown, 1);
+      cell.toggleAttribute("data-empty", shown === 0);
+    });
+  }
+
+  window.addEventListener("resize", function () {
+    document.querySelectorAll("[data-table]").forEach(layoutGroups);
+  });
+
+  function saveColumnChoices(table, choices) {
+    localStorage.setItem("nv-columns:" + table, JSON.stringify(choices));
+  }
+
+  function childItems(container) {
+    return Array.prototype.filter.call(container.children, function (child) {
+      return child.hasAttribute("data-manager-item");
+    });
+  }
+
+  // The manager's lists put in a stored order; entries it does not know stay last.
+  function orderManager(manager, choices) {
+    var arrange = function (container, keys) {
+      var items = childItems(container);
+      var rank = function (item) {
+        var at = keys.indexOf(item.dataset.managerItem);
+        return at === -1 ? keys.length + Number(item.dataset.index) : at;
+      };
+      items.sort(function (a, b) { return rank(a) - rank(b); }).forEach(function (item) {
+        container.appendChild(item);
+      });
+    };
+    var top = manager.querySelector(".nv-columns-list");
+    arrange(top, choices.order);
+    top.querySelectorAll(".nv-columns-group").forEach(function (group) {
+      arrange(group.querySelector(".nv-columns-children"), choices.groups[group.dataset.managerItem] || []);
+    });
+  }
+
+  // What the manager shows now, as choices to keep.
+  function managerChoices(manager) {
+    var choices = { visible: {}, order: [], groups: {} };
+    manager.querySelectorAll("[data-column-toggle]").forEach(function (box) {
+      choices.visible[box.dataset.columnToggle] = box.checked;
+    });
+    var top = manager.querySelector(".nv-columns-list");
+    childItems(top).forEach(function (item) {
+      choices.order.push(item.dataset.managerItem);
+      var children = item.querySelector(".nv-columns-children");
+      if (children) {
+        choices.groups[item.dataset.managerItem] = childItems(children).map(function (child) {
+          return child.dataset.managerItem;
+        });
+      }
+    });
+    return choices;
+  }
+
+  // A group's checkbox: on when all its columns are, half when some are.
+  function syncGroupBoxes(manager) {
+    manager.querySelectorAll("[data-column-group]").forEach(function (box) {
+      var group = box.closest(".nv-columns-group");
+      // Fixed columns count as shown: a group with one is never wholly off.
+      var members = group.querySelectorAll("[data-column-toggle], [data-column-fixed]");
+      var on = Array.prototype.filter.call(members, function (member) { return member.checked; }).length;
+      box.checked = on > 0;
+      box.indeterminate = on > 0 && on < members.length;
+    });
+  }
+
+  // The move buttons of an entry are off at the ends of its list.
+  function syncMoveButtons(manager) {
+    manager.querySelectorAll("[data-manager-item]").forEach(function (item) {
+      var siblings = childItems(item.parentElement);
+      var at = siblings.indexOf(item);
+      var own = item.querySelector(".nv-columns-move");
+      if (!own || own.closest("[data-manager-item]") !== item) return;
+      own.querySelector('[data-column-move="up"]').disabled = at === 0;
+      own.querySelector('[data-column-move="down"]').disabled = at === siblings.length - 1;
+    });
+  }
+
+  // The table's cells put in the manager's order: every row's cells by column, and the
+  // group row's labels by group.
+  function orderTable(list, manager) {
+    var names = [];
+    var top = manager.querySelector(".nv-columns-list");
+    childItems(top).forEach(function (item) {
+      var children = item.querySelector(".nv-columns-children");
+      (children ? childItems(children) : [item]).forEach(function (column) {
+        names.push(column.dataset.managerItem.slice(2));
+      });
+    });
+    if (!names.length) return;
+    var place = function (name) {
+      var at = names.indexOf(name);
+      return at === -1 ? names.length : at;
+    };
+    list.querySelectorAll("table tr").forEach(function (row) {
+      if (row.classList.contains("nv-group-row")) return;
+      var cells = Array.prototype.filter.call(row.children, function (cell) { return cell.dataset.col; });
+      if (cells.length < 2) return;
+      cells
+        .map(function (cell, at) { return { cell: cell, rank: place(cell.dataset.col) * 1000 + at }; })
+        .sort(function (a, b) { return a.rank - b.rank; })
+        .forEach(function (entry) { row.appendChild(entry.cell); });
+      // Cells after the columns, such as the row's actions, stay last.
+      row.querySelectorAll(":scope > [data-trailing]").forEach(function (cell) { row.appendChild(cell); });
+    });
+    var groupRow = list.querySelector(".nv-group-row");
+    if (groupRow) {
+      // One cell per group, and one per column outside a group, in the new order.
+      var groups = {};
+      groupRow.querySelectorAll("[data-group]").forEach(function (cell) { groups[cell.dataset.group] = cell; });
+      groupRow.querySelectorAll("td[data-members]").forEach(function (cell) { cell.remove(); });
+      childItems(top).forEach(function (item) {
+        var key = item.dataset.managerItem;
+        if (groups[key]) {
+          groupRow.appendChild(groups[key]);
+        } else {
+          var blank = document.createElement("td");
+          blank.dataset.members = key.slice(2);
+          groupRow.appendChild(blank);
+        }
+      });
+      groupRow.querySelectorAll(":scope > [data-trailing]").forEach(function (cell) { groupRow.appendChild(cell); });
+    }
+  }
+
+  function applyColumns(list) {
+    var table = list.dataset.table;
+    var choices = columnChoices(table);
+    var manager = list.querySelector("[data-column-manager]");
+    if (!manager) return;
+    list.querySelectorAll("[data-column-toggle]").forEach(function (box) {
+      var name = box.dataset.columnToggle;
+      if (name in choices.visible) box.checked = choices.visible[name];
+      // Attributes, not inline styles, so a column hidden on small screens stays
+      // hidden there even after the user turned it on.
+      list.querySelectorAll('[data-col="' + name + '"]').forEach(function (cell) {
+        cell.toggleAttribute("data-user-hidden", !box.checked);
+        cell.toggleAttribute("data-shown", box.checked);
+      });
+    });
+    orderManager(manager, choices);
+    if (manager.hasAttribute("data-reorderable")) orderTable(list, manager);
+    syncGroupBoxes(manager);
+    syncMoveButtons(manager);
+    layoutGroups(list);
+  }
+
+  // A change in the manager: kept and shown at once, or, with "Apply", only in the
+  // manager until then.
+  function managerChanged(manager) {
+    syncGroupBoxes(manager);
+    syncMoveButtons(manager);
+    if (manager.hasAttribute("data-deferred")) return;
+    commitManager(manager);
+  }
+
+  function commitManager(manager) {
+    var list = manager.closest("[data-table]");
+    saveColumnChoices(list.dataset.table, managerChoices(manager));
+    applyColumns(list);
+  }
+
+  document.addEventListener("change", function (event) {
+    var manager = event.target.closest && event.target.closest("[data-column-manager]");
+    if (!manager) return;
+    var group = event.target.closest("[data-column-group]");
+    if (group) {
+      var members = group.closest(".nv-columns-group").querySelectorAll("[data-column-toggle]");
+      // A half-on group turns all on; otherwise it follows its own box.
+      var on = group.dataset.wasIndeterminate === "true" ? true : group.checked;
+      members.forEach(function (member) { member.checked = on; });
+    }
+    if (event.target.closest("[data-column-toggle]") || group) managerChanged(manager);
+  });
+
+  // The group box's state before the click, which the click itself clears.
+  document.addEventListener("pointerdown", function (event) {
+    var group = event.target.closest && event.target.closest(".nv-columns-item.is-group");
+    var box = group && group.querySelector("[data-column-group]");
+    if (box) box.dataset.wasIndeterminate = String(box.indeterminate);
+  }, true);
+  document.addEventListener("keydown", function (event) {
+    var box = event.target.closest && event.target.closest("[data-column-group]");
+    if (box) box.dataset.wasIndeterminate = String(box.indeterminate);
+  }, true);
+
+  document.addEventListener("click", function (event) {
+    var move = event.target.closest && event.target.closest("[data-column-move]");
+    if (move) {
+      var item = move.closest("[data-manager-item]");
+      var manager = item.closest("[data-column-manager]");
+      var siblings = childItems(item.parentElement);
+      var at = siblings.indexOf(item);
+      if (move.dataset.columnMove === "up" && at > 0) item.parentElement.insertBefore(item, siblings[at - 1]);
+      if (move.dataset.columnMove === "down" && at < siblings.length - 1) item.parentElement.insertBefore(siblings[at + 1], item);
+      managerChanged(manager);
+      // The button may now be off: keep the focus on the entry's other button.
+      var buttons = item.querySelectorAll(".nv-columns-move-button");
+      if (move.disabled) {
+        var other = Array.prototype.find.call(buttons, function (button) { return !button.disabled; });
+        if (other) other.focus();
+      } else {
+        move.focus();
+      }
+      var place = childItems(item.parentElement).indexOf(item) + 1;
+      var label = item.querySelector(".nv-choice-label, .nv-columns-group-label");
+      var said = manager.querySelector("[data-columns-announce]");
+      if (said && label) {
+        said.textContent = (manager.dataset.movedText || "{column}: {position} / {count}")
+          .replace("{column}", label.textContent.trim())
+          .replace("{position}", place)
+          .replace("{count}", childItems(item.parentElement).length);
+      }
+      return;
+    }
+    var apply = event.target.closest && event.target.closest("[data-columns-apply]");
+    if (apply) {
+      var applied = apply.closest("[data-column-manager]");
+      commitManager(applied);
+      var dropdown = applied.closest("[data-dropdown]");
+      if (dropdown) closeDropdown(dropdown, true);
+      var dialog = applied.closest("dialog");
+      if (dialog) closeModal(dialog);
+      return;
+    }
+    var reset = event.target.closest && event.target.closest("[data-columns-reset]");
+    if (!reset) return;
+    var list = reset.closest("[data-table]");
+    var resetManager = reset.closest("[data-column-manager]");
+    localStorage.removeItem("nv-columns:" + list.dataset.table);
+    list.querySelectorAll("[data-column-toggle]").forEach(function (box) {
+      box.checked = box.dataset.default === "true";
+    });
+    orderManager(resetManager, { order: [], groups: {} });
+    // Back in the table's own order.
+    commitManager(resetManager);
+    localStorage.removeItem("nv-columns:" + list.dataset.table);
+  });
+
+  var dragLists = 0;
+
+  // Columns move by dragging their grip (SortableJS), each list on its own:
+  // groups among groups, columns within their group.
+  function setUpColumnDragging(scope) {
+    if (!window.Sortable) return;
+    scope.querySelectorAll("[data-column-manager][data-reorderable] [data-manager-list]").forEach(function (container) {
+      if (container.sortableReady) return;
+      container.sortableReady = true;
+      // Each list takes only its own entries' grips, so a column's grip inside a
+      // group never drags the whole group.
+      var list = "l" + ++dragLists;
+      childItems(container).forEach(function (item) {
+        var grip = item.querySelector(".nv-columns-drag");
+        if (grip && grip.closest("[data-manager-item]") === item) grip.dataset.dragList = list;
+      });
+      window.Sortable.create(container, {
+        handle: '[data-drag-list="' + list + '"]',
+        draggable: "[data-manager-item]",
+        // Pointer events rather than the browser's own drag and drop: the same with
+        // a mouse, a pen and a finger.
+        forceFallback: true,
+        fallbackOnBody: false,
+        animation: 150,
+        onEnd: function (event) {
+          var manager = container.closest("[data-column-manager]");
+          managerChanged(manager);
+          var label = event.item.querySelector(".nv-choice-label, .nv-columns-group-label");
+          var said = manager.querySelector("[data-columns-announce]");
+          if (said && label) {
+            said.textContent = (manager.dataset.movedText || "{column}: {position} / {count}")
+              .replace("{column}", label.textContent.trim())
+              .replace("{position}", event.newIndex + 1)
+              .replace("{count}", childItems(container).length);
+          }
+        },
+      });
+    });
+  }
+
+  function applyAllColumns() {
+    document.querySelectorAll("[data-table]").forEach(applyColumns);
+    setUpColumnDragging(document);
+  }
+
+  document.addEventListener("htmx:afterSettle", applyAllColumns);
+
+  // Copy buttons: the text in `data-copy`, or the text of the element `data-copy-from`
+  // points at. They say what happened in a tooltip and to screen readers, and say so
+  // when the browser does not allow copying (pages served over plain HTTP).
+  var copyAnnouncer = null;
+
+  function announce(message) {
+    if (!copyAnnouncer || !document.contains(copyAnnouncer)) {
+      copyAnnouncer = document.createElement("span");
+      copyAnnouncer.className = "nv-visually-hidden";
+      copyAnnouncer.setAttribute("role", "status");
+      copyAnnouncer.setAttribute("aria-live", "polite");
+      document.body.appendChild(copyAnnouncer);
+    }
+    copyAnnouncer.textContent = "";
+    setTimeout(function () { copyAnnouncer.textContent = message; }, 30);
+  }
+
+  function copyFeedback(button, ok) {
+    var message = ok ? button.dataset.copied || "Copied" : button.dataset.copyFailed || "Could not copy";
+    var state = ok ? "is-copied" : "is-copy-failed";
+    clearTimeout(button.copyTimer);
+    button.classList.remove("is-copied", "is-copy-failed");
+    button.classList.add(state);
+    button.dataset.copyFeedback = message;
+    showTooltip({ element: button, text: message, beside: false });
+    announce(message);
+    button.copyTimer = setTimeout(function () {
+      button.classList.remove(state);
+      delete button.dataset.copyFeedback;
+      hideTooltip();
+    }, Number(button.dataset.copiedFor) || 1500);
+  }
+
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest && event.target.closest("[data-copy], [data-copy-from]");
+    if (!button) return;
+    var source = button.dataset.copyFrom && document.querySelector(button.dataset.copyFrom);
+    var text = source ? source.textContent : button.getAttribute("data-copy");
+    if (!navigator.clipboard || text === null) {
+      copyFeedback(button, false);
+      return;
+    }
+    navigator.clipboard.writeText(text).then(
+      function () { copyFeedback(button, true); },
+      function () { copyFeedback(button, false); }
+    );
+  });
+
+  // Notifications: shown from the JSON the page carries (flashed after a redirect),
+  // from `navis:notify` events (an HTMX response's HX-Trigger header), and when a
+  // request fails. Each goes away after its duration unless pointed at.
+  function notificationArea() {
+    return document.querySelector(".nv-notifications");
+  }
+
+  function notify(notification) {
+    var area = notificationArea();
+    if (!area) return;
+    var item = document.createElement("div");
+    item.className = "nv-notification";
+    if (notification.status) item.dataset.status = notification.status;
+    if (notification.icon) {
+      var icon = document.createElement("span");
+      icon.className = "nv-notification-icon";
+      icon.innerHTML = notification.icon; // inline SVG made by the server
+      item.appendChild(icon);
+    }
+    var text = document.createElement("div");
+    text.className = "nv-notification-text";
+    var title = document.createElement("p");
+    title.className = "nv-notification-title";
+    title.textContent = notification.title;
+    text.appendChild(title);
+    if (notification.body) {
+      var body = document.createElement("p");
+      body.className = "nv-notification-body";
+      body.textContent = notification.body;
+      text.appendChild(body);
+    }
+    // A button that does something, such as "Stay signed in".
+    if (notification.action) {
+      var act = document.createElement("button");
+      act.type = "button";
+      act.className = "nv-notification-action";
+      act.textContent = notification.action.label;
+      act.addEventListener("click", function () {
+        dismiss(item);
+        notification.action.run();
+      });
+      text.appendChild(act);
+    }
+    item.appendChild(text);
+    var close = document.createElement("button");
+    close.type = "button";
+    close.className = "nv-notification-close";
+    close.setAttribute("aria-label", area.dataset.closeLabel || "Close");
+    close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    close.addEventListener("click", function () { dismiss(item); });
+    item.appendChild(close);
+    area.appendChild(item);
+
+    if (notification.duration) {
+      var left = notification.duration;
+      var started = Date.now();
+      var timer = setTimeout(function () { dismiss(item); }, left);
+      item.addEventListener("mouseenter", function () {
+        clearTimeout(timer);
+        left -= Date.now() - started;
+      });
+      item.addEventListener("mouseleave", function () {
+        started = Date.now();
+        timer = setTimeout(function () { dismiss(item); }, Math.max(left, 1000));
+      });
+    }
+    return item;
+  }
+
+  function dismiss(item) {
+    item.classList.add("is-leaving");
+    setTimeout(function () { item.remove(); }, 200);
+  }
+
+  function readJson(id) {
+    var element = document.getElementById(id);
+    if (!element) return null;
+    try {
+      return JSON.parse(element.textContent);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  document.addEventListener("navis:notify", function (event) {
+    (event.detail.notifications || []).forEach(notify);
+  });
+
+  function failed(texts, status) {
+    if (!texts) return;
+    var text = (status && texts[String(status)]) || texts["default"];
+    // The app asked for no notification for this status, and handles it itself.
+    if (text.hidden) return;
+    notify({ title: text.title, body: text.body, status: "danger", duration: 6000,
+      icon: '<svg class="nv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg>' });
+  }
+
+  document.addEventListener("htmx:responseError", function (event) {
+    var xhr = event.detail.xhr;
+    // An ended session or a stale token: the session code below takes care of it.
+    if (xhr.getResponseHeader("x-navis-session") || xhr.getResponseHeader("x-navis-csrf")) return;
+    failed(readJson("nv-error-notifications"), xhr.status);
+  });
+
+  // ---- Session -------------------------------------------------------------------
+  // A plain session ends after a while without activity. Before it does, the page
+  // offers to stay signed in. Once it has, any request leads to the sign-in page and
+  // back to this page afterwards. A stale CSRF token is replaced
+  // quietly. Tabs of the same panel keep each other informed.
+  var sessionTexts = readJson("nv-session-texts");
+  var panelBase = document.body.dataset.panel;
+  // When the session ends, by this browser's clock: the server says how many seconds
+  // are left, so a clock that is off does not matter.
+  function endsIn(left) {
+    return left ? Date.now() + Number(left) * 1000 : 0;
+  }
+  var sessionEnds = endsIn(document.body.dataset.sessionLeft);
+  var sessionEnded = false;
+  var warning = null;
+  var endedItem = null;
+  var warningTimer = null;
+  var endTimer = null;
+  var countdown = null;
+  var tabs = panelBase !== undefined && window.BroadcastChannel ? new BroadcastChannel("navis-session:" + panelBase) : null;
+  var WARN_BEFORE = 120000;
+
+  function setToken(token) {
+    if (!token) return;
+    document.body.dataset.csrf = token;
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta) meta.content = token;
+    document.querySelectorAll('input[name="_token"]').forEach(function (input) { input.value = token; });
+  }
+
+  // The sign-in page, coming back to this page afterwards.
+  function signInAgain() {
+    window.location.href = panelBase + "/login?next=" + encodeURIComponent(location.pathname + location.search);
+  }
+
+  function clock(ms) {
+    var seconds = Math.max(0, Math.ceil(ms / 1000));
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  }
+
+  function dropWarning() {
+    clearInterval(countdown);
+    if (warning) dismiss(warning);
+    warning = null;
+  }
+
+  function scheduleSession() {
+    clearTimeout(warningTimer);
+    clearTimeout(endTimer);
+    if (!sessionEnds || !sessionTexts || sessionEnded) return;
+    var left = sessionEnds - Date.now();
+    warningTimer = setTimeout(function () { checkThen(warnSession); }, Math.max(0, left - WARN_BEFORE));
+    endTimer = setTimeout(function () { checkThen(function () { endSession(); }); }, Math.max(0, left));
+  }
+
+  // Asks the server, without extending the session, whether it really ends when this
+  // tab thinks: another tab or window may have kept it alive. Then warns or ends only
+  // if it does.
+  function checkThen(then) {
+    fetch(panelBase + "/session?peek", { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (response) {
+        return response.json().then(function (answer) { return { ok: response.ok, answer: answer }; });
+      })
+      .then(function (reply) {
+        if (!reply.ok) return endSession();
+        var ends = endsIn(reply.answer.left);
+        if (!ends) {
+          // Remembered after all: nothing to warn about.
+          sessionEnds = 0;
+          return scheduleSession();
+        }
+        if (ends - Date.now() > WARN_BEFORE + 5000) {
+          sessionEnds = ends;
+          dropWarning();
+          return scheduleSession();
+        }
+        then();
+      }, function () { then(); });
+  }
+
+  function warnSession() {
+    if (warning || sessionEnded) return;
+    warning = notify({
+      title: sessionTexts.endingTitle,
+      body: sessionTexts.endingBody.replace("{time}", clock(sessionEnds - Date.now())),
+      status: "warning",
+      action: { label: sessionTexts.stay, run: staySignedIn },
+    });
+    var body = warning && warning.querySelector(".nv-notification-body");
+    countdown = setInterval(function () {
+      if (body) body.textContent = sessionTexts.endingBody.replace("{time}", clock(sessionEnds - Date.now()));
+    }, 1000);
+  }
+
+  // The session is gone: one notice that stays, leading to the sign-in page.
+  function endSession(text) {
+    dropWarning();
+    if (sessionEnded) return;
+    sessionEnded = true;
+    endedItem = notify({
+      title: text || sessionTexts.endedTitle,
+      body: sessionTexts.endedBody,
+      status: "warning",
+      action: { label: sessionTexts.signIn, run: signInAgain },
+    });
+  }
+
+  // The session as the server now has it, such as after signing in in another tab.
+  function sessionFrom(answer) {
+    if (answer.csrf) setToken(answer.csrf);
+    sessionEnds = endsIn(answer.left);
+    sessionEnded = false;
+    dropWarning();
+    if (endedItem) dismiss(endedItem);
+    endedItem = null;
+    scheduleSession();
+  }
+
+  function askSession() {
+    return fetch(panelBase + "/session", { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (response) {
+        return response.json().then(function (answer) { return { ok: response.ok, answer: answer }; });
+      });
+  }
+
+  function staySignedIn() {
+    askSession().then(function (reply) {
+      if (!reply.ok) return endSession();
+      sessionFrom(reply.answer);
+      if (tabs) tabs.postMessage({ type: "renewed", ends: sessionEnds, csrf: reply.answer.csrf });
+    }, function () { endSession(); });
+  }
+
+  document.addEventListener("htmx:responseError", function (event) {
+    var xhr = event.detail.xhr;
+    var elt = event.detail.elt;
+    // Signed out: to the sign-in page, and back here afterwards. A table that reloads
+    // by itself only says so, as nobody asked for anything.
+    if (xhr.getResponseHeader("x-navis-session")) {
+      if (elt.hasAttribute("data-poll")) endSession();
+      else signInAgain();
+      return;
+    }
+    if (xhr.getResponseHeader("x-navis-csrf")) {
+      // Replaced once, quietly, and sent again; a second refusal is a real error.
+      if (elt.dataset.csrfRetried) {
+        delete elt.dataset.csrfRetried;
+        failed(readJson("nv-error-notifications"), xhr.status);
+        return;
+      }
+      elt.dataset.csrfRetried = "true";
+      askSession().then(function (reply) {
+        if (!reply.ok) return signInAgain();
+        setToken(reply.answer.csrf);
+        if (elt.tagName === "FORM" && elt.requestSubmit) elt.requestSubmit();
+        else elt.click();
+      });
+    }
+  });
+
+  // The session's new end, after every request that renewed it.
+  document.addEventListener("htmx:afterRequest", function (event) {
+    var xhr = event.detail.xhr;
+    var left = xhr && xhr.getResponseHeader("x-navis-session-left");
+    if (event.detail.successful && event.detail.elt.dataset.csrfRetried) delete event.detail.elt.dataset.csrfRetried;
+    if (!left || sessionEnded) return;
+    sessionEnds = endsIn(left);
+    dropWarning();
+    scheduleSession();
+    if (tabs) tabs.postMessage({ type: "renewed", ends: sessionEnds });
+  });
+
+  // Picking a language comes back to the same page.
+  document.addEventListener("submit", function (event) {
+    var back = event.target.querySelector && event.target.querySelector("[data-language-back]");
+    if (back) back.value = location.pathname + location.search;
+  }, true);
+
+  // Signing out here tells the other tabs.
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (tabs && form.getAttribute("action") && /\/logout$/.test(form.getAttribute("action"))) {
+      tabs.postMessage({ type: "signed-out" });
+    }
+  }, true);
+
+  if (tabs) {
+    tabs.onmessage = function (message) {
+      var data = message.data || {};
+      if (data.type === "renewed") {
+        if (data.csrf) setToken(data.csrf);
+        if (sessionEnded) return;
+        sessionEnds = data.ends || 0;
+        dropWarning();
+        scheduleSession();
+      } else if (data.type === "signed-out") {
+        endSession(sessionTexts && sessionTexts.signedOutElsewhere);
+      }
+    };
+  }
+
+  // Polls wait while the session is gone.
+  document.addEventListener("htmx:beforeRequest", function (event) {
+    if (sessionEnded && event.detail.elt.hasAttribute("data-poll")) event.preventDefault();
+  });
+
+  scheduleSession();
+  // This page renewed the session: the other tabs learn when it now ends.
+  if (tabs && sessionEnds) tabs.postMessage({ type: "renewed", ends: sessionEnds });
+
+  // ---- Charts ----------------------------------------------------------------------
+  // Chart.js (shipped with the panel) loads the first time a chart is on the page, and
+  // paints each chart from the JSON beside its canvas in the panel's colours; it paints
+  // again when the theme changes. A chart taken off the page lets its Chart.js go.
+  var chartLoading = null;
+
+  function loadCharts() {
+    if (window.Chart) return Promise.resolve();
+    if (!chartLoading) {
+      chartLoading = new Promise(function (resolve, reject) {
+        var script = document.createElement("script");
+        script.src = document.body.dataset.chartSrc;
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.appendChild(script);
+      });
+    }
+    return chartLoading;
+  }
+
+  // A CSS colour as Chart.js reads it, rgba(): painted on a one-pixel canvas and read
+  // back, so any colour the browser knows (color-mix, oklch) works.
+  var colorCanvas = null;
+  function rgba(css) {
+    if (!colorCanvas) {
+      var canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      colorCanvas = canvas.getContext("2d", { willReadFrequently: true });
+    }
+    colorCanvas.clearRect(0, 0, 1, 1);
+    colorCanvas.fillStyle = "#000";
+    colorCanvas.fillStyle = css;
+    colorCanvas.fillRect(0, 0, 1, 1);
+    var pixel = colorCanvas.getImageData(0, 0, 1, 1).data;
+    return [pixel[0], pixel[1], pixel[2], pixel[3] / 255];
+  }
+
+  function plainColor(css) {
+    var c = rgba(css);
+    return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + c[3] + ")";
+  }
+
+  function withAlpha(color, alpha) {
+    var c = rgba(color);
+    return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + alpha + ")";
+  }
+
+  // The panel's colour by name (primary, success…), as the chart's element sees it.
+  function paletteColor(host, name) {
+    var probe = document.createElement("span");
+    probe.dataset.color = name;
+    probe.style.color = "var(--nv-c-solid)";
+    probe.hidden = true;
+    host.appendChild(probe);
+    var color = plainColor(getComputedStyle(probe).color);
+    probe.remove();
+    return color;
+  }
+
+  function mergeOptions(base, own) {
+    Object.keys(own || {}).forEach(function (key) {
+      var value = own[key];
+      if (value && typeof value === "object" && !Array.isArray(value) && base[key] && typeof base[key] === "object") {
+        mergeOptions(base[key], value);
+      } else {
+        base[key] = value;
+      }
+    });
+    return base;
+  }
+
+  function paintChart(canvas) {
+    var host = canvas.closest(".nv-chart");
+    var config;
+    try {
+      config = JSON.parse(host.querySelector("[data-chart-config]").textContent);
+    } catch (error) {
+      return;
+    }
+    var style = getComputedStyle(host);
+    var text = plainColor(style.getPropertyValue("--nv-muted"));
+    var grid = plainColor(style.getPropertyValue("--nv-line"));
+    var surface = plainColor(style.getPropertyValue("--nv-surface"));
+    var round = config.type === "pie" || config.type === "doughnut" || config.type === "polarArea";
+    config.data.datasets.forEach(function (dataset) {
+      var names = dataset.navisColor;
+      delete dataset.navisColor;
+      if (Array.isArray(names)) {
+        var colors = names.map(function (name) { return paletteColor(host, name); });
+        if (dataset.backgroundColor === undefined) dataset.backgroundColor = round && config.type === "polarArea" ? colors.map(function (c) { return withAlpha(c, 0.6); }) : colors;
+        if (dataset.borderColor === undefined) dataset.borderColor = surface;
+      } else if (names) {
+        var color = paletteColor(host, names);
+        if (dataset.borderColor === undefined) dataset.borderColor = color;
+        if (dataset.backgroundColor === undefined) {
+          dataset.backgroundColor = config.type === "bar" ? withAlpha(color, 0.8) : withAlpha(color, 0.14);
+        }
+        if (dataset.pointBackgroundColor === undefined) dataset.pointBackgroundColor = color;
+      }
+    });
+    var many = config.data.datasets.length > 1;
+    var quiet = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var options = {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: quiet ? false : { duration: 400 },
+      color: text,
+      font: { family: style.getPropertyValue("--nv-font") || undefined },
+      plugins: {
+        legend: { display: many || round, position: "bottom", labels: { color: text, usePointStyle: true, boxWidth: 8 } },
+        tooltip: { backgroundColor: plainColor(style.getPropertyValue("--nv-ink")), titleColor: surface, bodyColor: surface, padding: 10, cornerRadius: 6 },
+      },
+      elements: { line: { tension: 0.3, borderWidth: 2 }, point: { radius: 0, hoverRadius: 4 }, bar: { borderRadius: 4 } },
+    };
+    if (!round && config.type !== "radar") {
+      options.scales = {
+        x: { grid: { display: false }, ticks: { color: text }, border: { color: grid } },
+        y: { beginAtZero: true, grid: { color: grid }, ticks: { color: text }, border: { display: false } },
+      };
+    }
+    if (config.type === "radar") {
+      options.scales = { r: { grid: { color: grid }, angleLines: { color: grid }, pointLabels: { color: text }, ticks: { display: false } } };
+    }
+    if (canvas.navisChart) canvas.navisChart.destroy();
+    canvas.navisChart = new window.Chart(canvas, {
+      type: config.type,
+      data: config.data,
+      options: mergeOptions(options, config.options),
+    });
+  }
+
+  function paintCharts(scope, again) {
+    var canvases = Array.prototype.filter.call((scope || document).querySelectorAll("canvas[data-chart]"), function (canvas) {
+      return again || !canvas.navisChart;
+    });
+    if (!canvases.length) return;
+    loadCharts().then(function () { canvases.forEach(paintChart); });
+  }
+
+  document.addEventListener("htmx:afterSettle", function (event) { paintCharts(event.detail.elt); });
+  document.addEventListener("htmx:beforeCleanupElement", function (event) {
+    var elt = event.detail.elt;
+    if (!elt.querySelectorAll) return;
+    elt.querySelectorAll("canvas[data-chart]").forEach(function (canvas) {
+      if (canvas.navisChart) canvas.navisChart.destroy();
+    });
+  });
+  // The theme switched: the same charts in the other colours.
+  new MutationObserver(function () { paintCharts(document, true); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  paintCharts(document);
+
+
+  document.addEventListener("htmx:sendError", function () {
+    var texts = readJson("nv-error-notifications");
+    if (texts) failed({ "default": texts.offline }, null);
+  });
+
+  // HTMX swaps the list by morphing; Alpine owns some attributes (an `x-show`
+  // element's `style`, anything bound with `x-bind:`/`:`). Leave those alone, or a
+  // closed menu would reappear after every swap.
+  if (window.Idiomorph) {
+    window.Idiomorph.defaults.callbacks.beforeAttributeUpdated = function (name, element) {
+      if (name === "style" && element.hasAttribute("x-show")) return false;
+      if (element.hasAttribute("x-bind:" + name) || element.hasAttribute(":" + name)) return false;
+      return true;
+    };
+  }
+
+  // HTMX requests carry the CSRF token the server checks; list requests leave empty
+  // fields out, so a cleared search does not linger in the address as `search=`.
+  // Alpine's parts, registered by name: the panel loads Alpine's build without eval,
+  // so the logic lives here and the markup only names it (`x-data="nvFold"`).
+  document.addEventListener("alpine:init", function () {
+    // Something that folds: `data-fold` is "open" or "closed" to start with, and
+    // `data-persist` the key it keeps its state under in this browser, if any.
+    window.Alpine.data("nvFold", function () {
+      return {
+        open: true,
+        init: function () {
+          var saved = this.$el.dataset.persist && localStorage.getItem(this.$el.dataset.persist);
+          this.open = (saved || this.$el.dataset.fold || "open") === "open";
+        },
+        get closed() {
+          return !this.open;
+        },
+        toggle: function () {
+          this.open = !this.open;
+          var key = this.$root.dataset.persist;
+          if (key) localStorage.setItem(key, this.open ? "open" : "closed");
+        },
+      };
+    });
+    // Something the user can close, such as a callout.
+    window.Alpine.data("nvDismiss", function () {
+      return {
+        shown: true,
+        dismiss: function () {
+          this.shown = false;
+        },
+      };
+    });
+  });
+
+  // A morph never overwrites what the user is typing in the field they are in (the
+  // list's search box while its results arrive). Set here once, because a morph's
+  // options written in the markup (`morph:{…}`) are read with eval, which the
+  // panel's policy forbids.
+  if (window.Idiomorph) window.Idiomorph.defaults.ignoreActiveValue = true;
+  // That setting also keeps the focused element's content as it was, so a pressed
+  // button would keep its old label: only a field being typed in stays focused.
+  document.addEventListener("htmx:beforeSwap", function () {
+    var active = document.activeElement;
+    if (active && active !== document.body && !active.matches("input, textarea, select")) active.blur();
+  });
+
+  // A form sent back with what is wrong (422) is shown like any page; other errors
+  // are not swapped in, as HTMX does by default.
+  if (window.htmx) {
+    window.htmx.config.responseHandling = [
+      { code: "204", swap: false },
+      { code: "[23]..", swap: true },
+      { code: "422", swap: true },
+      { code: "[45]..", swap: false, error: true },
+      { code: "...", swap: true },
+    ];
+  }
+
+  // Leaving a form with changes not saved asks first, when the panel turns it on.
+  var unsavedForm = null;
+  document.addEventListener("input", function (event) {
+    var form = event.target.closest && event.target.closest("form[data-unsaved-alert]");
+    if (form) unsavedForm = form;
+  });
+  document.addEventListener("submit", function (event) {
+    if (event.target === unsavedForm) unsavedForm = null;
+  }, true);
+  function leavingUnsaved() {
+    return unsavedForm && document.contains(unsavedForm);
+  }
+  window.addEventListener("beforeunload", function (event) {
+    if (!leavingUnsaved()) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+  // Links inside the panel (HTMX moves without unloading) ask in words.
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest && event.target.closest("a[href]");
+    if (!link || !leavingUnsaved() || link.target === "_blank") return;
+    if (!window.confirm(unsavedForm.dataset.unsavedAlert)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    } else {
+      unsavedForm = null;
+    }
+  }, true);
+
+  // Selecting rows for bulk actions: the bar shows while any row is checked and says
+  // how many; the header's box checks or clears the page.
+  function syncBulk(list) {
+    var bar = list && list.querySelector("[data-bulk]");
+    if (!bar) return;
+    var rows = list.querySelectorAll("[data-select-row]");
+    var checked = list.querySelectorAll("[data-select-row]:checked").length;
+    // At the table's limit, the other rows cannot be added.
+    var max = Number(bar.dataset.maxSelectable) || Infinity;
+    rows.forEach(function (box) { box.disabled = !box.checked && checked >= max; });
+    bar.hidden = checked === 0;
+    var count = bar.querySelector("[data-bulk-count]");
+    if (count) count.textContent = checked === 1 ? count.dataset.one : count.dataset.other.replace("987654", String(checked));
+    var all = list.querySelector("[data-select-all]");
+    if (all) {
+      all.checked = checked > 0 && checked === rows.length;
+      all.indeterminate = checked > 0 && checked < rows.length;
+    }
+  }
+  document.addEventListener("change", function (event) {
+    var target = event.target;
+    if (!target.matches || !target.matches("[data-select-row], [data-select-all]")) return;
+    var list = target.closest(".nv-list");
+    if (target.matches("[data-select-all]")) {
+      var bar = list.querySelector("[data-bulk]");
+      var room = Number(bar && bar.dataset.maxSelectable) || Infinity;
+      list.querySelectorAll("[data-select-row]").forEach(function (box) {
+        if (!target.checked) box.checked = false;
+        else if (room > 0 && !box.checked) { box.checked = true; room -= 1; }
+        else if (box.checked) room -= 1;
+      });
+    }
+    syncBulk(list);
+  });
+  function syncAllBulk(scope) {
+    (scope || document).querySelectorAll(".nv-list").forEach(syncBulk);
+  }
+  document.addEventListener("htmx:afterSettle", function () { syncAllBulk(document); });
+  syncAllBulk(document);
+
+  // A click anywhere on a row with a link opens the record, as its cells' links do;
+  // not on its own controls (actions, checkbox, copy, links of its own). With Ctrl or
+  // Cmd, or the middle button, in a new tab.
+  function rowClick(event) {
+    var row = event.target.closest && event.target.closest("tr[data-row-url]");
+    if (!row || event.defaultPrevented) return;
+    if (event.target.closest("a, button, input, select, textarea, label, summary, [data-dropdown-panel], .nv-select-cell, .nv-actions-cell")) return;
+    if (window.getSelection && String(window.getSelection()).length) return;
+    var url = row.dataset.rowUrl;
+    var link = row.querySelector("a.is-row-link");
+    if (event.ctrlKey || event.metaKey || event.button === 1) {
+      window.open(url, "_blank", "noopener");
+    } else if (link) {
+      link.click();
+    } else {
+      location.href = url;
+    }
+  }
+  document.addEventListener("click", rowClick);
+  document.addEventListener("auxclick", function (event) { if (event.button === 1) rowClick(event); });
+
+  // HTMX never runs code from attributes (`hx-on`, `js:` values, trigger filters):
+  // markup that slipped into a page cannot turn into script through it.
+  if (window.htmx) window.htmx.config.allowEval = false;
+
+  document.addEventListener("htmx:configRequest", function (event) {
+    if (event.detail.verb === "get") {
+      var parameters = event.detail.parameters;
+      Object.keys(parameters).forEach(function (name) {
+        if (parameters[name] === "") delete parameters[name];
+      });
+    }
+    // The body carries the current token: SPA links replace the body, not the head.
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    var token = document.body.dataset.csrf || (meta && meta.content);
+    if (token) event.detail.headers["X-CSRF-Token"] = token;
+  });
+
+  // Drop-down menus: a trigger opens the panel beside it (flipping above when there
+  // is no room below); arrow keys move through the items, Escape and clicks outside
+  // close it, and the focus goes back to the trigger.
+  function dropdownOf(element) {
+    return element && element.closest ? element.closest("[data-dropdown]") : null;
+  }
+
+  function placeDropdown(dropdown) {
+    var trigger = dropdown.querySelector("[data-dropdown-trigger]");
+    var panel = dropdown.querySelector("[data-dropdown-panel]");
+    var box = trigger.getBoundingClientRect();
+    var placement = dropdown.dataset.placement || "bottom-start";
+    var above = placement.indexOf("top") === 0;
+    var room = { below: window.innerHeight - box.bottom, above: box.top };
+    if (!above && room.below < panel.offsetHeight + 12 && room.above > room.below) above = true;
+    if (above && room.above < panel.offsetHeight + 12 && room.below > room.above) above = false;
+    var rtl = getComputedStyle(dropdown).direction === "rtl";
+    var end = placement.slice(-3) === "end";
+    if (rtl) end = !end;
+    var left = end ? box.right - panel.offsetWidth : box.left;
+    left = Math.max(8, Math.min(left, window.innerWidth - panel.offsetWidth - 8));
+    var top = above ? box.top - panel.offsetHeight - 6 : box.bottom + 6;
+    // A fixed panel is placed against the window, unless an ancestor has a transform,
+    // filter or backdrop-filter (the top bar blurs what is under it): then against
+    // that ancestor. Measure where 0,0 lands and place from there.
+    panel.style.left = "0px";
+    panel.style.top = "0px";
+    var origin = panel.getBoundingClientRect();
+    panel.style.left = left - origin.left + "px";
+    panel.style.top = top - origin.top + "px";
+  }
+
+  function menuItems(dropdown) {
+    return Array.prototype.filter.call(
+      dropdown.querySelectorAll('[data-dropdown-panel] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"])'),
+      function (item) { return !item.disabled; }
+    );
+  }
+
+  function openDropdown(dropdown, focusFirst) {
+    document.querySelectorAll("[data-dropdown].is-open").forEach(function (other) {
+      if (other !== dropdown) closeDropdown(other, false);
+    });
+    var panel = dropdown.querySelector("[data-dropdown-panel]");
+    panel.hidden = false;
+    dropdown.classList.add("is-open");
+    // The trigger's tooltip would cover the menu.
+    hideTooltip();
+    var trigger = dropdown.querySelector("[data-dropdown-trigger] button, [data-dropdown-trigger] a");
+    if (trigger) trigger.setAttribute("aria-expanded", "true");
+    placeDropdown(dropdown);
+    if (focusFirst) {
+      var items = menuItems(dropdown);
+      if (items.length) items[0].focus();
+    }
+  }
+
+  function closeDropdown(dropdown, refocus) {
+    var panel = dropdown.querySelector("[data-dropdown-panel]");
+    if (panel.hidden) return;
+    panel.hidden = true;
+    dropdown.classList.remove("is-open");
+    var trigger = dropdown.querySelector("[data-dropdown-trigger] button, [data-dropdown-trigger] a");
+    if (trigger) {
+      trigger.setAttribute("aria-expanded", "false");
+      if (refocus) trigger.focus();
+    }
+  }
+
+  function setUpDropdowns(scope) {
+    scope.querySelectorAll("[data-dropdown]").forEach(function (dropdown) {
+      var trigger = dropdown.querySelector("[data-dropdown-trigger] button, [data-dropdown-trigger] a");
+      var panel = dropdown.querySelector("[data-dropdown-panel]");
+      if (!trigger || !panel) return;
+      if (!panel.id) panel.id = "nv-dd-" + Math.random().toString(36).slice(2, 9);
+      trigger.setAttribute("aria-haspopup", "menu");
+      trigger.setAttribute("aria-expanded", "false");
+      trigger.setAttribute("aria-controls", panel.id);
+    });
+  }
+
+  document.addEventListener("click", function (event) {
+    var trigger = event.target.closest && event.target.closest("[data-dropdown-trigger]");
+    var dropdown = dropdownOf(event.target);
+    if (trigger) {
+      var parent = dropdownOf(trigger);
+      var panel = parent.querySelector("[data-dropdown-panel]");
+      if (panel.hidden) openDropdown(parent, event.detail === 0);
+      else closeDropdown(parent, false);
+      return;
+    }
+    // A click on an item closes its menu; a click outside closes every menu.
+    document.querySelectorAll("[data-dropdown].is-open").forEach(function (open) {
+      if (open !== dropdown || event.target.closest('[role="menuitem"]')) closeDropdown(open, false);
+    });
+  });
+
+  document.addEventListener("keydown", function (event) {
+    var dropdown = dropdownOf(document.activeElement);
+    if (!dropdown) return;
+    var panel = dropdown.querySelector("[data-dropdown-panel]");
+    var items = menuItems(dropdown);
+    var index = items.indexOf(document.activeElement);
+    if (event.key === "Escape" && !panel.hidden) {
+      event.preventDefault();
+      closeDropdown(dropdown, true);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (panel.hidden) openDropdown(dropdown, false);
+      if (!items.length) return;
+      var step = event.key === "ArrowDown" ? 1 : -1;
+      items[(index + step + items.length) % items.length].focus();
+    } else if ((event.key === "Home" || event.key === "End") && index !== -1) {
+      event.preventDefault();
+      items[event.key === "Home" ? 0 : items.length - 1].focus();
+    } else if (event.key === "Tab" && !panel.hidden) {
+      closeDropdown(dropdown, false);
+    }
+  });
+
+  window.addEventListener("resize", function () {
+    document.querySelectorAll("[data-dropdown].is-open").forEach(placeDropdown);
+  });
+  // Lists swapped in by HTMX bring new menus.
+  document.addEventListener("htmx:afterSettle", function (event) {
+    setUpDropdowns(event.detail.elt || document);
+    showKeyHints(event.detail.elt || document);
+  });
+  window.addEventListener("scroll", function () {
+    document.querySelectorAll("[data-dropdown].is-open").forEach(placeDropdown);
+  }, { passive: true, capture: true });
+
+  // Modal dialogs on <dialog>: opened by data-modal-open, Navis.openModal or an HTMX
+  // `navis:open-modal` event; the focus returns to what opened them.
+  var modalOpeners = new WeakMap();
+
+  function openModal(id, opener) {
+    var dialog = document.getElementById(id);
+    if (!dialog || dialog.open || typeof dialog.showModal !== "function") return;
+    modalOpeners.set(dialog, opener || document.activeElement);
+    dialog.showModal();
+    // The browser focuses the first control, the close button; the window takes the
+    // focus instead, unless a control asks for it with autofocus.
+    var window_ = dialog.querySelector(".nv-modal-window");
+    if (window_ && !dialog.querySelector("[autofocus]")) window_.focus({ preventScroll: true });
+  }
+
+  function closeModal(dialog) {
+    if (dialog && dialog.open) dialog.close();
+  }
+
+  document.addEventListener("click", function (event) {
+    var opener = event.target.closest && event.target.closest("[data-modal-open]");
+    if (opener) {
+      event.preventDefault();
+      openModal(opener.dataset.modalOpen, opener);
+      return;
+    }
+    var closer = event.target.closest && event.target.closest("[data-modal-close]");
+    if (closer) {
+      closeModal(closer.closest("dialog"));
+      return;
+    }
+    // A click on the dimmed page around the window.
+    var dialog = event.target;
+    if (dialog.tagName === "DIALOG" && dialog.hasAttribute("data-close-on-backdrop")) {
+      var box = dialog.getBoundingClientRect();
+      var inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+      if (!inside) closeModal(dialog);
+    }
+  });
+
+  document.addEventListener("cancel", function (event) {
+    if (event.target.hasAttribute && event.target.hasAttribute("data-keep-on-escape")) event.preventDefault();
+  }, true);
+
+  document.addEventListener("close", function (event) {
+    var dialog = event.target;
+    if (dialog.tagName !== "DIALOG") return;
+    var opener = modalOpeners.get(dialog);
+    if (opener && document.contains(opener) && opener.focus) opener.focus();
+  }, true);
+
+  document.addEventListener("navis:open-modal", function (event) {
+    if (event.detail && event.detail.id) openModal(event.detail.id);
+  });
+  document.addEventListener("navis:close-modal", function (event) {
+    if (event.detail && event.detail.id) closeModal(document.getElementById(event.detail.id));
+  });
+
+  // Confirmation: a click on anything with `data-confirm` (a link, a submit button, an
+  // HTMX trigger, a shortcut's click) first asks in the panel's dialog. Caught while
+  // capturing, before HTMX, Alpine or the browser act; "Confirm" clicks it again.
+  var confirmedClick = null;
+  var confirmDefaults = null;
+
+  function labelOf(element) {
+    var label = element.querySelector(".nv-btn-label, .nv-dd-label, span");
+    return (element.getAttribute("aria-label") || (label && label.textContent) || element.textContent || "").trim();
+  }
+
+  function askToConfirm(element) {
+    var dialog = document.getElementById("nv-confirm");
+    if (!dialog) return false;
+    // The texts the page rendered, in its language, before any question replaced them.
+    if (!confirmDefaults) {
+      confirmDefaults = {
+        description: dialog.querySelector(".nv-modal-description").textContent,
+        confirm: dialog.querySelector("[data-confirm-yes] .nv-btn-label").textContent,
+      };
+    }
+    var defaults = confirmDefaults;
+    var color = element.dataset.confirmColor || element.dataset.color || "primary";
+    if (color === "gray") color = "primary";
+    dialog.querySelector(".nv-modal-heading").textContent = element.dataset.confirm || labelOf(element);
+    dialog.querySelector(".nv-modal-description").textContent = element.dataset.confirmDescription || defaults.description;
+    var yes = dialog.querySelector("[data-confirm-yes]");
+    yes.querySelector(".nv-btn-label").textContent = element.dataset.confirmLabel || defaults.confirm;
+    yes.dataset.color = color;
+    dialog.querySelector(".nv-icon-tile").dataset.color = color;
+    dialog.confirmFor = element;
+    openModal("nv-confirm", element);
+    yes.focus();
+    return true;
+  }
+
+  document.addEventListener("click", function (event) {
+    var yes = event.target.closest && event.target.closest("[data-confirm-yes]");
+    if (yes) {
+      var dialog = yes.closest("dialog");
+      var element = dialog.confirmFor;
+      dialog.confirmFor = null;
+      closeModal(dialog);
+      if (element && document.contains(element)) {
+        confirmedClick = element;
+        element.click();
+      }
+      return;
+    }
+    var asking = event.target.closest && event.target.closest("[data-confirm]");
+    if (!asking || asking.disabled || asking.tagName === "DIALOG") return;
+    if (confirmedClick === asking) {
+      confirmedClick = null;
+      return;
+    }
+    if (askToConfirm(asking)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+
+  // Tabs that show panels in place: a click or the arrow keys move between them.
+  function selectTab(tab) {
+    var list = tab.closest("[data-tabs]");
+    list.querySelectorAll('[role="tab"]').forEach(function (other) {
+      var selected = other === tab;
+      other.setAttribute("aria-selected", String(selected));
+      other.tabIndex = selected ? 0 : -1;
+      var panel = other.dataset.tabPanel && document.getElementById(other.dataset.tabPanel);
+      if (panel) panel.hidden = !selected;
+    });
+  }
+
+  document.addEventListener("click", function (event) {
+    var tab = event.target.closest && event.target.closest("[data-tabs] [data-tab-panel]");
+    if (tab) selectTab(tab);
+  });
+
+  document.addEventListener("keydown", function (event) {
+    var tab = event.target.closest && event.target.closest('[data-tabs] [role="tab"]');
+    if (!tab) return;
+    var list = tab.closest("[data-tabs]");
+    var vertical = list.getAttribute("aria-orientation") === "vertical";
+    var keys = vertical ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+    var tabs = Array.prototype.slice.call(list.querySelectorAll('[role="tab"]'));
+    var index = tabs.indexOf(tab);
+    var next = null;
+    if (event.key === keys[1]) next = tabs[(index + 1) % tabs.length];
+    else if (event.key === keys[0]) next = tabs[(index - 1 + tabs.length) % tabs.length];
+    else if (event.key === "Home") next = tabs[0];
+    else if (event.key === "End") next = tabs[tabs.length - 1];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+    if (next.dataset.tabPanel) selectTab(next);
+  });
+
+  // One-time codes: a digit per box, the focus moves on and back, a paste fills every
+  // box, and the hidden field carries the whole code.
+  function otpBoxes(box) {
+    return Array.prototype.slice.call(box.closest("[data-otp]").querySelectorAll("[data-otp-box]"));
+  }
+
+  function otpSync(group) {
+    var code = Array.prototype.map.call(group.querySelectorAll("[data-otp-box]"), function (box) { return box.value; }).join("");
+    group.querySelector("[data-otp-value]").value = code;
+  }
+
+  document.addEventListener("input", function (event) {
+    var box = event.target.closest && event.target.closest("[data-otp-box]");
+    if (!box) return;
+    box.value = box.value.replace(/\D/g, "").slice(-1);
+    var boxes = otpBoxes(box);
+    if (box.value && boxes.indexOf(box) < boxes.length - 1) boxes[boxes.indexOf(box) + 1].focus();
+    otpSync(box.closest("[data-otp]"));
+  });
+
+  document.addEventListener("keydown", function (event) {
+    var box = event.target.closest && event.target.closest("[data-otp-box]");
+    if (!box) return;
+    var boxes = otpBoxes(box);
+    var index = boxes.indexOf(box);
+    if (event.key === "Backspace" && !box.value && index > 0) {
+      event.preventDefault();
+      boxes[index - 1].value = "";
+      boxes[index - 1].focus();
+      otpSync(box.closest("[data-otp]"));
+    } else if (event.key === "ArrowLeft" && index > 0) {
+      boxes[index - 1].focus();
+    } else if (event.key === "ArrowRight" && index < boxes.length - 1) {
+      boxes[index + 1].focus();
+    }
+  });
+
+  document.addEventListener("paste", function (event) {
+    var box = event.target.closest && event.target.closest("[data-otp-box]");
+    if (!box) return;
+    var digits = (event.clipboardData.getData("text") || "").replace(/\D/g, "");
+    if (!digits) return;
+    event.preventDefault();
+    var boxes = otpBoxes(box);
+    boxes.forEach(function (each, index) { each.value = digits.charAt(index) || ""; });
+    boxes[Math.min(digits.length, boxes.length) - 1].focus();
+    otpSync(box.closest("[data-otp]"));
+  });
+
+  // The eye button beside a password shows it as text and back.
+  document.addEventListener("click", function (event) {
+    var toggle = event.target.closest && event.target.closest("[data-password-toggle]");
+    if (!toggle) return;
+    var field = document.getElementById(toggle.getAttribute("aria-controls"));
+    if (!field) return;
+    var shown = field.type === "password";
+    field.type = shown ? "text" : "password";
+    toggle.setAttribute("aria-pressed", String(shown));
+  });
+
+  // Text areas that grow with what is typed.
+  function autosize(area) {
+    area.style.height = "auto";
+    area.style.height = area.scrollHeight + "px";
+  }
+  document.addEventListener("input", function (event) {
+    if (event.target.matches && event.target.matches("textarea[data-autosize]")) autosize(event.target);
+  });
+
+  // The component reference's filter: shows the components whose name has the text.
+  document.addEventListener("input", function (event) {
+    if (!event.target.matches || !event.target.matches("[data-reference-filter]")) return;
+    var text = event.target.value.trim().toLowerCase();
+    var shown = 0;
+    document.querySelectorAll("[data-reference-name]").forEach(function (element) {
+      var match = element.dataset.referenceName.toLowerCase().indexOf(text) !== -1;
+      element.hidden = !match;
+      if (match && element.tagName === "LI") shown += 1;
+    });
+    document.querySelectorAll(".nv-reference-toc-section").forEach(function (section) {
+      section.hidden = !section.querySelector("li:not([hidden])");
+    });
+    document.querySelectorAll("[data-reference-group]").forEach(function (heading) {
+      var next = heading.nextElementSibling;
+      var any = false;
+      while (next && !next.hasAttribute("data-reference-group")) {
+        if (!next.hidden) any = true;
+        next = next.nextElementSibling;
+      }
+      heading.hidden = !any;
+    });
+    var none = document.querySelector(".nv-reference-none");
+    if (none) none.hidden = shown > 0;
+  });
+
+  // A list loading: busy for screen readers at once; dimmed, with a spinner in the
+  // search field that asked, only when the answer takes a moment, so quick ones do
+  // not flicker.
+  var LOADING_DELAY = 150;
+
+  document.addEventListener("htmx:beforeRequest", function (event) {
+    var list = event.detail.elt && event.detail.elt.closest && event.detail.elt.closest(".nv-list");
+    if (!list) return;
+    list.setAttribute("aria-busy", "true");
+    var field = event.detail.elt.closest(".nv-search-field");
+    clearTimeout(list.loadingTimer);
+    list.loadingTimer = setTimeout(function () {
+      list.classList.add("is-loading");
+      if (field) field.classList.add("is-searching");
+    }, LOADING_DELAY);
+  });
+
+  document.addEventListener("htmx:afterRequest", function (event) {
+    var list = event.detail.elt && event.detail.elt.closest && event.detail.elt.closest(".nv-list");
+    // After a swap the list is a new element: settle the one now on the page.
+    [list, document.getElementById("nv-list")].forEach(function (each) {
+      if (!each) return;
+      clearTimeout(each.loadingTimer);
+      each.removeAttribute("aria-busy");
+      each.classList.remove("is-loading");
+      each.querySelectorAll(".nv-search-field.is-searching").forEach(function (field) {
+        field.classList.remove("is-searching");
+      });
+    });
+  });
+
+  // Key hints: "mod" is ⌘ on a Mac and Ctrl elsewhere.
+  var mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  function showKeyHints(scope) {
+    scope.querySelectorAll("[data-kbd]").forEach(function (hint) {
+      hint.textContent = hint.dataset.kbd
+        .split("+")
+        .map(function (key) {
+          if (key === "mod") return mac ? "⌘" : "Ctrl";
+          if (key === "shift") return mac ? "⇧" : "Shift";
+          if (key === "alt") return mac ? "⌥" : "Alt";
+          return key.length === 1 ? key.toUpperCase() : key;
+        })
+        .join(mac ? "" : "+");
+    });
+  }
+
+  // What a new page needs, after a full load or an SPA link.
+  function pageReady() {
+    syncSidebar();
+    setUpDropdowns(document);
+    showKeyHints(document);
+    document.querySelectorAll("textarea[data-autosize]").forEach(autosize);
+    document.querySelectorAll("dialog[data-open-on-load]").forEach(function (dialog) {
+      openModal(dialog.id);
+    });
+    applyTheme();
+    showDensity();
+    applyAllColumns();
+    (readJson("nv-flashed-notifications") || []).forEach(notify);
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    pageReady();
+    restoreSidebarScroll();
+  });
+
+  // SPA links: a thin bar while the next page loads; pages listed as exceptions load
+  // the usual way; the new page gets ready like a loaded one.
+  function isPageLoad(event) {
+    return event.detail.boosted || event.detail.target === document.body;
+  }
+
+  document.addEventListener("htmx:confirm", function (event) {
+    if (!event.detail.elt || !event.detail.elt.hasAttribute || !document.body.hasAttribute("hx-boost")) return;
+    var exceptions = (document.body.dataset.spaExceptions || "").split(" ").filter(Boolean);
+    var path = event.detail.path || "";
+    var link = event.detail.elt.closest("a[href]");
+    if (link && exceptions.some(function (prefix) { return path.indexOf(prefix) === 0; })) {
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  });
+  document.addEventListener("htmx:beforeRequest", function (event) {
+    if (isPageLoad(event)) root.setAttribute("data-navigating", "");
+  });
+  document.addEventListener("htmx:afterRequest", function () {
+    root.removeAttribute("data-navigating");
+  });
+  document.addEventListener("htmx:afterSettle", function (event) {
+    if (event.detail.target === document.body) {
+      openDrawer(false);
+      hideTooltip();
+      pageReady();
+    }
+  });
+
+  window.Navis = {
+    notify: notify,
+    openModal: function (id) { openModal(id); },
+    closeModal: function (id) { closeModal(document.getElementById(id)); },
+  };
+})();

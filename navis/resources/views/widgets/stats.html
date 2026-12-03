@@ -1,0 +1,29 @@
+{#- Figures in a row: label, value, a line about it and its trend (an SVG drawn on the
+    server, decorative: the figures say it in words). -#}
+<div class="nv-stats">
+  {%- if heading %}
+  <div class="nv-widget-head">
+    <h2 class="nv-widget-title">{{ label_text(text=heading, lang=lang) }}</h2>
+    {%- if description %}<p class="nv-widget-description">{{ label_text(text=description, lang=lang) }}</p>{% endif %}
+  </div>
+  {%- endif %}
+  <div class="nv-stats-grid" style="--nv-stats-columns: {{ columns }}">
+    {%- for stat in stats %}
+    {%- if stat.url %}<a class="nv-stat is-link" href="{{ stat.url }}"{% if stat.new_tab %} target="_blank" rel="noopener"{% endif %}>{% else %}<div class="nv-stat">{% endif %}
+      <div class="nv-stat-label">{% if stat.icon %}<span class="nv-stat-icon">{{ stat.icon | safe }}</span>{% endif %}<span>{{ label_text(text=stat.label, lang=lang) }}</span></div>
+      <div class="nv-stat-value">{{ stat.value }}</div>
+      {%- if stat.description %}
+      <div class="nv-stat-description" data-color="{{ stat.description_color }}">
+        {%- if stat.description_icon and stat.description_icon_before %}{{ stat.description_icon | safe }}{% endif %}<span>{{ label_text(text=stat.description, lang=lang) }}</span>{% if stat.description_icon and not stat.description_icon_before %}{{ stat.description_icon | safe }}{% endif %}
+      </div>
+      {%- endif %}
+      {%- if stat.chart %}
+      <svg class="nv-stat-chart" data-color="{{ stat.chart_color }}" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <path class="nv-stat-chart-area" d="{{ stat.chart.area }}"/>
+        <path class="nv-stat-chart-line" d="{{ stat.chart.line }}" vector-effect="non-scaling-stroke"/>
+      </svg>
+      {%- endif %}
+    {%- if stat.url %}</a>{% else %}</div>{% endif %}
+    {%- endfor %}
+  </div>
+</div>

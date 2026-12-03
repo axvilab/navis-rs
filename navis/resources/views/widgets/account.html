@@ -1,0 +1,13 @@
+{% import "navis::components" as nv %}
+{#- The signed-in user's card: who they are, and signing out. -#}
+<div class="nv-account-widget">
+  {{ nv.avatar(name=user.name, src=avatar, size="lg") }}
+  <div class="nv-account-widget-text">
+    <p class="nv-account-widget-greeting">{{ t(key="widgets-account-welcome", lang=lang) }}</p>
+    <p class="nv-account-widget-name">{{ user.name }}</p>
+  </div>
+  <form method="post" action="{{ panel }}/logout" class="nv-account-widget-form">
+    <input type="hidden" name="_token" value="{{ csrf_token() }}">
+    {{ nv.button(label=t(key="layout-sign-out", lang=lang), type="submit", variant="outlined", color="gray", size="sm", icon_alias="user-menu.sign-out", confirm=t(key="auth-sign-out-confirm", lang=lang), confirm_description=t(key="auth-sign-out-confirm-description", lang=lang), confirm_label=t(key="layout-sign-out", lang=lang)) }}
+  </form>
+</div>

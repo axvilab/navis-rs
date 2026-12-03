@@ -1,0 +1,7 @@
+//! Harbor Supplies: a small shop to try Navis in.
+
+pub mod app;
+pub mod models;
+
+#[path = "../database/seeders/mod.rs"]
+pub mod seeders;

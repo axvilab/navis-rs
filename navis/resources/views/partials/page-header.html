@@ -1,0 +1,16 @@
+{% import "navis::components" as nv %}
+{# The page's breadcrumbs, heading and subheading. On small screens the breadcrumbs
+   give way to one link back to the level above. #}
+<header class="nv-page-header">
+  <div class="nv-page-heading">
+    {% if breadcrumbs %}{{ nv.breadcrumbs(crumbs=breadcrumbs, back=back) }}{% endif %}
+    {{ slots.page_heading_before | default("") | safe }}
+    <h1 class="nv-page-title">{{ heading | default(title) }}</h1>
+    {% if subheading %}<p class="nv-page-subheading">{{ subheading }}</p>{% endif %}
+    {{ slots.page_heading_after | default("") | safe }}
+  </div>
+  {%- set own = header_action | default(none) %}
+  {% if own or slots.page_actions or slots.page_header_actions_before or slots.page_header_actions_after %}{% call nv.actions(align="end") %}{{ slots.page_header_actions_before | default("") | safe }}
+    {%- if own %}{{ nv.button(label=own.label, href=own.url, color=own.color, variant=own.variant, icon=own.icon, type=own.type, confirm=own.confirm, confirm_description=own.confirm_description, confirm_label=own.confirm_label, attrs=own.attrs) }}{% endif %}
+    {{- slots.page_actions | default("") | safe }}{{ slots.page_header_actions_after | default("") | safe }}{% endcall %}{% endif %}
+</header>

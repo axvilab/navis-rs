@@ -1,0 +1,12 @@
+{% extends "navis::layout" %}
+{% import "navis::components" as nv %}
+{% block content %}
+{% include "navis::partials.page-header" %}
+{%- if widgets %}
+<div class="nv-widgets" style="--nv-dashboard-columns: {{ dashboard_columns }}">
+  {%- for widget in widgets %}{% include "navis::partials.widget" %}{% endfor %}
+</div>
+{%- else %}
+{{ nv.empty_state(heading=t(key="dashboard-empty-heading", lang=lang), description=t(key="dashboard-empty-description", lang=lang), icon="layout-dashboard") }}
+{%- endif %}
+{% endblock content %}

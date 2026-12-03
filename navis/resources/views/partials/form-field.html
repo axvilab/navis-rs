@@ -1,0 +1,45 @@
+{% import "navis::components" as nv %}
+{#- One field of a resource form: `field` is a FieldView. -#}
+{%- if field.control == "hidden" -%}
+<input type="hidden" name="{{ field.name }}" id="{{ field.id }}" value="{{ field.value }}">
+{%- else -%}
+<div class="nv-form-item" data-span="{{ field.span }}">
+{%- if field.control == "checkbox" or field.control == "toggle" %}
+  <div class="nv-field{% if field.error %} is-invalid{% endif %}">
+  {%- if field.control == "checkbox" %}
+  {{ nv.checkbox(name=field.name, id=field.id, label=field.label, checked=field.checked, description=field.helper, invalid=true if field.error else false, disabled=field.disabled, attrs=field.attrs) }}
+  {%- else %}
+  {{ nv.toggle(name=field.name, id=field.id, label=field.label, checked=field.checked, description=field.helper, disabled=field.disabled, attrs=field.attrs) }}
+  {%- endif %}
+  {%- if field.error %}<p class="nv-field-error" id="{{ field.id }}-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ field.error }}</span></p>{% endif %}
+  </div>
+{%- elif field.control == "radio" %}
+  {% call nv.fieldset(label=field.label, required=field.required, contained=false) %}
+    <div class="nv-radio-group{% if field.inline %} is-inline{% endif %}">
+    {%- for option in field.options %}
+      {{ nv.radio(name=field.name, id=field.id ~ "-" ~ loop.index, value=option.value, label=option.label, checked=option.value == field.value, invalid=true if field.error else false, disabled=field.disabled, attrs=field.attrs) }}
+    {%- endfor %}
+    </div>
+    {%- if field.helper %}<p class="nv-field-helper" id="{{ field.id }}-helper">{{ field.helper }}</p>{% endif %}
+    {%- if field.error %}<p class="nv-field-error" id="{{ field.id }}-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ field.error }}</span></p>{% endif %}
+  {% endcall %}
+{%- else %}
+  {% call nv.field(label=field.label, for=field.id, required=field.required, hint=field.hint, helper=field.helper, error=field.error) %}
+  {%- if field.control == "textarea" %}
+    {{ nv.textarea(name=field.name, id=field.id, value=field.value, placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if field.error else false, disabled=field.disabled, readonly=field.readonly, required=field.required, maxlength=field.maxlength, described_by=field.described_by, attrs=field.attrs) }}
+  {%- elif field.control == "select" %}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=field.value, placeholder=field.placeholder if field.placeholder else t(key="form-select-placeholder", lang=lang), prefix_icon=field.prefix_icon, invalid=true if field.error else false, disabled=field.disabled, required=field.required, described_by=field.described_by, attrs=field.attrs) }}
+  {%- elif field.control == "password" and field.revealable %}
+    {% call nv.input_wrapper(invalid=true if field.error else false, disabled=field.disabled) %}
+      <input class="nv-control-input" id="{{ field.id }}" name="{{ field.name }}" type="password" autocomplete="new-password"{% if field.required %} required{% endif %}{% if field.disabled %} disabled{% endif %}{% if field.error %} aria-invalid="true"{% endif %}{% if field.described_by %} aria-describedby="{{ field.described_by }}"{% endif %}{% if field.maxlength %} maxlength="{{ field.maxlength }}"{% endif %}>
+      <button type="button" class="nv-affix-button" data-password-toggle aria-pressed="false" aria-controls="{{ field.id }}" aria-label="{{ t(key="auth-show-password", lang=lang) }}">
+        <span class="is-show">{{ svg_icon(alias="auth.password-show") }}</span><span class="is-hide">{{ svg_icon(alias="auth.password-hide") }}</span>
+      </button>
+    {% endcall %}
+  {%- else %}
+    {{ nv.input(name=field.name, id=field.id, type=field.control, value=field.value, placeholder=field.placeholder, prefix=field.prefix, suffix=field.suffix, prefix_icon=field.prefix_icon, invalid=true if field.error else false, disabled=field.disabled, readonly=field.readonly, required=field.required, autofocus=field.autofocus, autocomplete=field.autocomplete, inputmode=field.inputmode, min=field.min, max=field.max, step=field.step, maxlength=field.maxlength, described_by=field.described_by, attrs=field.attrs) }}
+  {%- endif %}
+  {% endcall %}
+{%- endif %}
+</div>
+{%- endif -%}

@@ -1,0 +1,1 @@
+<form method="post" action="{{ table.action_url }}/actions/{{ act.name }}" id="{{ form_id }}" class="nv-row-action-form" hx-target="body" hx-select="unset" hx-swap="morph:innerHTML" hidden><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="record" value="{{ row.key }}"><input type="hidden" name="back" value="{{ table.here_url }}"></form>

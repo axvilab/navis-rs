@@ -1,0 +1,9 @@
+{#- One user menu item: a link, or a form that posts with the CSRF token. -#}
+{%- if item.post -%}
+<form method="post" action="{{ item.url }}" class="nv-dd-form">
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  <button type="submit" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ item.color }}"{% if item.confirm %} data-confirm="{{ item.confirm[0] }}" data-confirm-description="{{ item.confirm[1] }}" data-confirm-label="{{ item.confirm[2] }}" data-confirm-color="primary"{% endif %}>{% if item.icon %}{{ item.icon | safe }}{% endif %}<span class="nv-dd-label">{{ item.label }}</span></button>
+</form>
+{%- else -%}
+<a class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ item.color }}" href="{{ item.url }}"{% if item.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}>{% if item.icon %}{{ item.icon | safe }}{% endif %}<span class="nv-dd-label">{{ item.label }}</span></a>
+{%- endif -%}

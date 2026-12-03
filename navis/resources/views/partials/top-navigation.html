@@ -1,0 +1,33 @@
+{% import "navis::components" as nv %}
+{# The menu in the top bar, on wide screens: items as links, each group as a
+   drop-down menu. Phones keep the drawer. #}
+<nav class="nv-top-nav" aria-label="{{ t(key="layout-main-navigation", lang=lang) }}">
+  {% for group in navigation %}
+    {% if group.label %}
+    {% set group_trigger %}<button type="button" class="nv-top-nav-item{% if group.active %} is-active{% endif %}">{% if group.icon %}{{ group.icon | safe }}{% endif %}<span>{{ group.label }}</span>{{ svg_icon(name="chevron-down", class="nv-nav-group-chevron") }}</button>{% endset %}
+    {% call nv.dropdown(label=group.label, trigger=group_trigger, placement="bottom-start", width="15rem") %}
+      {% call nv.dropdown_list() %}
+      {% for item in group.items %}
+        {% if item.url %}<a class="nv-dd-item" role="menuitem" tabindex="-1" data-color="gray" href="{{ item.url }}"{% if item.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}{% if item.active %} aria-current="page"{% endif %}>{% else %}<span class="nv-dd-item is-heading">{% endif %}
+          {{ item.icon | safe }}<span class="nv-dd-label">{{ item.label }}</span>
+          {% if item.badge %}<span class="nv-badge" data-color="{{ item.badge.color }}" data-size="xs"{% if item.badge.tooltip %} data-tooltip="{{ item.badge.tooltip }}"{% endif %}>{{ item.badge.text }}{% if item.badge.tooltip %}<span class="nv-visually-hidden"> ({{ item.badge.tooltip }})</span>{% endif %}</span>{% endif %}
+        {% if item.url %}</a>{% else %}</span>{% endif %}
+        {% for child in item.children %}
+        <a class="nv-dd-item is-child" role="menuitem" tabindex="-1" data-color="gray" href="{{ child.url }}"{% if child.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}{% if child.active %} aria-current="page"{% endif %}>
+          {{ child.icon | safe }}<span class="nv-dd-label">{{ child.label }}</span>
+          {% if child.badge %}<span class="nv-badge" data-color="{{ child.badge.color }}" data-size="xs"{% if child.badge.tooltip %} data-tooltip="{{ child.badge.tooltip }}"{% endif %}>{{ child.badge.text }}{% if child.badge.tooltip %}<span class="nv-visually-hidden"> ({{ child.badge.tooltip }})</span>{% endif %}</span>{% endif %}
+        </a>
+        {% endfor %}
+      {% endfor %}
+      {% endcall %}
+    {% endcall %}
+    {% else %}
+      {% for item in group.items %}{% if item.url %}
+      <a class="nv-top-nav-item" href="{{ item.url }}"{% if item.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}{% if item.active %} aria-current="page"{% endif %}>
+        {{ item.icon | safe }}<span>{{ item.label }}</span>
+        {% if item.badge %}<span class="nv-badge nv-nav-badge" data-color="{{ item.badge.color }}"{% if item.badge.tooltip %} data-tooltip="{{ item.badge.tooltip }}"{% endif %}>{{ item.badge.text }}{% if item.badge.tooltip %}<span class="nv-visually-hidden"> ({{ item.badge.tooltip }})</span>{% endif %}</span>{% endif %}
+      </a>
+      {% endif %}{% endfor %}
+    {% endif %}
+  {% endfor %}
+</nav>

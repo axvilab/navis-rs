@@ -1,0 +1,31 @@
+{% import "navis::components" as nv %}
+{#- A row's actions: links, forms that post to the action, and menus of them. Each
+    form carries the record and the list's address to come back to. -#}
+<div class="nv-row-actions">
+{%- for action in row.actions %}
+  {%- if action.group %}
+  {%- set menu_id = "nv-row-menu-" ~ row.key ~ "-" ~ loop.index %}
+  {% set menu_trigger %}{{ nv.icon_button(label=action.label, icon=action.icon, size="sm", loading=false) }}{% endset %}
+  {% call nv.dropdown(label=action.label, trigger=menu_trigger, placement="bottom-end", id=menu_id) %}{% call nv.dropdown_list() %}
+    {%- for item in action.group %}
+    {%- if item.url %}
+    {{ nv.dropdown_item(label=item.label, icon=item.icon, color=item.color, href=item.url, target="_blank" if item.new_tab else none, tooltip=item.tooltip, disabled=item.disabled) }}
+    {%- else %}
+    {%- set form_id = "nv-act-" ~ row.key ~ "-" ~ item.name %}
+    {{ nv.dropdown_item(label=item.label, icon=item.icon, color=item.color, type="submit", tooltip=item.tooltip, disabled=item.disabled, confirm=item.confirm, confirm_description=item.confirm_description, confirm_label=item.confirm_label, attrs={"form": form_id}) }}
+    {%- endif %}
+    {%- endfor %}
+  {% endcall %}{% endcall %}
+  {%- for item in action.group %}{% if not item.url %}{% set form_id = "nv-act-" ~ row.key ~ "-" ~ item.name %}{% set act = item %}{% include "navis::partials.row-action-form" %}{% endif %}{% endfor %}
+  {%- elif action.disabled or action.url %}
+  {%- if action.disabled %}
+  <span class="nv-row-action is-disabled" data-style="{{ action.style }}" aria-disabled="true"{% if action.tooltip or action.style == "icon-button" %} data-tooltip="{{ action.tooltip if action.tooltip else action.label }}"{% endif %}{% if action.style == "icon-button" %} aria-label="{{ action.label }}"{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}{% if action.style != "icon-button" %}<span>{{ action.label }}</span>{% endif %}</span>
+  {%- elif action.url %}
+  <a class="nv-row-action" data-style="{{ action.style }}" data-color="{{ action.color }}" href="{{ action.url }}"{% if action.new_tab %} target="_blank" rel="noopener noreferrer"{% else %} hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% endif %}{% if action.style == "icon-button" %} aria-label="{{ action.label }}"{% endif %}{% if action.tooltip or action.style == "icon-button" %} data-tooltip="{{ action.tooltip if action.tooltip else action.label }}"{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}{% if action.style != "icon-button" %}<span>{{ action.label }}</span>{% endif %}</a>
+  {%- endif %}
+  {%- else %}
+  {%- set form_id = "nv-act-" ~ row.key ~ "-" ~ action.name %}{% set act = action %}{% include "navis::partials.row-action-form" %}
+  <button type="submit" form="{{ form_id }}" class="nv-row-action" data-style="{{ action.style }}" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.confirm_description %} data-confirm-description="{{ action.confirm_description }}"{% endif %}{% if action.confirm_label %} data-confirm-label="{{ action.confirm_label }}"{% endif %} data-confirm-color="{{ action.color }}"{% endif %}{% if action.style == "icon-button" %} aria-label="{{ action.label }}"{% endif %}{% if action.tooltip or action.style == "icon-button" %} data-tooltip="{{ action.tooltip if action.tooltip else action.label }}"{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}{% if action.style != "icon-button" %}<span>{{ action.label }}</span>{% endif %}</button>
+  {%- endif %}
+{%- endfor %}
+</div>

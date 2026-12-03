@@ -1,0 +1,15 @@
+{% import "navis::components" as nv %}
+{#- One widget in the dashboard's grid: its HTML, a placeholder while it loads right
+    after the page, or a note that it could not load. Polling and loading fetch the same
+    frame again from the widget's address. -#}
+<section class="nv-widget" id="nv-widget-{{ widget.key }}" style="--nv-widget-span: {{ widget.span }}"
+  {%- if widget.html is none and not widget.failed %} hx-get="{{ widget.url }}" hx-trigger="load" hx-swap="outerHTML" hx-push-url="false"{% endif %}>
+  {%- if widget.poll %}<span hidden data-poll hx-get="{{ widget.url }}" hx-trigger="every {{ widget.poll }}" hx-target="closest .nv-widget" hx-swap="outerHTML" hx-push-url="false"></span>{% endif %}
+  {%- if widget.failed %}
+  {{ nv.empty_state(heading=t(key="widgets-failed", lang=lang), icon="circle-exclamation-point", icon_color="danger", heading_tag="p", compact=true, contained=false) }}
+  {%- elif widget.html is none %}
+  {{ nv.skeleton(shape="card") }}
+  {%- else %}
+  {{ widget.html | safe }}
+  {%- endif %}
+</section>

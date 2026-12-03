@@ -1,0 +1,539 @@
+{#- Navis components: buttons, links, badges, avatars, loading indicators.
+
+    Every component reads its size from the panel's density unless given one
+    (`size="sm|md|lg"`), its colour from the palette (`color="primary|gray|success|
+    warning|danger|info"` or the app's own), and passes extra HTML attributes on with
+    `attrs={ {"hx-get": "/x", "x-on:click": "open = true"} }` (names with dashes and
+    colons cannot be written as arguments). -#}
+
+{#- An icon by Lucide name (`name="trash"`) or alias (`alias="table.copy"`). -#}
+{% macro icon(name=none, alias=none, size=none, label=none) -%}
+<span class="nv-ico"{% if size %} data-icon-size="{{ size }}"{% endif %}{% if label %} role="img" aria-label="{{ label }}"{% endif %}>{% if alias %}{{ svg_icon(alias=alias) }}{% else %}{{ svg_icon(name=name) }}{% endif %}</span>
+{%- endmacro %}
+
+{#- A button, or a link that looks like one with `href`. `variant` is `solid`, `soft`,
+    `outlined` or `ghost`; `loading` shows a spinner while an HTMX request it sends
+    runs; `keys` such as "mod+s" press it from the keyboard. -#}
+{% macro button(label=none, color="primary", variant="solid", size=none, icon=none, icon_alias=none, icon_after=false, href=none, target=none, type="button", disabled=false, loading=true, badge=none, badge_color="danger", tooltip=none, keys=none, label_hidden=false, labeled_from=none, class=none, confirm=none, confirm_description=none, confirm_label=none, attrs={}) -%}
+{%- set tag = "a" if href and not disabled else "button" -%}
+<{{ tag }} class="nv-btn{% if class %} {{ class }}{% endif %}" data-variant="{{ variant }}" data-color="{{ color }}"
+  {%- if size %} data-size="{{ size }}"{% endif %}
+  {%- if tag == "a" %} href="{{ href }}"{% if target %} target="{{ target }}"{% if target == "_blank" %} rel="noopener noreferrer"{% endif %}{% endif %}{% else %} type="{{ type }}"{% endif %}
+  {%- if disabled %} disabled aria-disabled="true"{% endif %}
+  {%- if loading %} data-loading-indicator{% endif %}
+  {%- if tooltip %} data-tooltip="{{ tooltip }}"{% endif %}
+  {%- if keys %} data-keys="{{ keys }}"{% endif %}
+  {%- if label_hidden or labeled_from %} aria-label="{{ label }}"{% endif %}
+  {%- if labeled_from %} data-labeled-from="{{ labeled_from }}"{% endif %}
+  {%- if confirm %} data-confirm="{% if confirm != true %}{{ confirm }}{% endif %}"{% if confirm_description %} data-confirm-description="{{ confirm_description }}"{% endif %}{% if confirm_label %} data-confirm-label="{{ confirm_label }}"{% endif %}{% endif %}
+  {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
+  {%- if icon or icon_alias %}<span class="nv-btn-icon{% if icon_after %} is-after{% endif %}">{% if icon_alias %}{{ svg_icon(alias=icon_alias) }}{% else %}{{ svg_icon(name=icon) }}{% endif %}</span>{% endif -%}
+  <span class="nv-btn-spinner" aria-hidden="true"></span>
+  {%- if not label_hidden %}<span class="nv-btn-label">{{ label }}</span>{% endif -%}
+  {%- if badge %}<span class="nv-badge nv-btn-badge" data-color="{{ badge_color }}" data-size="xs">{{ badge }}</span>{% endif -%}
+</{{ tag }}>
+{%- endmacro %}
+
+{#- A square button with only an icon; `label` names it for screen readers and the
+    tooltip. -#}
+{% macro icon_button(label=none, icon=none, icon_alias=none, color="gray", variant="ghost", size=none, href=none, target=none, type="button", disabled=false, loading=true, badge=none, badge_color="danger", tooltip=true, keys=none, class=none, confirm=none, confirm_description=none, confirm_label=none, attrs={}) -%}
+{%- set tag = "a" if href and not disabled else "button" -%}
+<{{ tag }} class="nv-btn is-square{% if class %} {{ class }}{% endif %}" data-variant="{{ variant }}" data-color="{{ color }}" aria-label="{{ label }}"
+  {%- if size %} data-size="{{ size }}"{% endif %}
+  {%- if tag == "a" %} href="{{ href }}"{% if target %} target="{{ target }}"{% if target == "_blank" %} rel="noopener noreferrer"{% endif %}{% endif %}{% else %} type="{{ type }}"{% endif %}
+  {%- if disabled %} disabled aria-disabled="true"{% endif %}
+  {%- if loading %} data-loading-indicator{% endif %}
+  {%- if tooltip %} data-tooltip="{{ label }}"{% endif %}
+  {%- if keys %} data-keys="{{ keys }}"{% endif %}
+  {%- if confirm %} data-confirm="{% if confirm != true %}{{ confirm }}{% endif %}"{% if confirm_description %} data-confirm-description="{{ confirm_description }}"{% endif %}{% if confirm_label %} data-confirm-label="{{ confirm_label }}"{% endif %}{% endif %}
+  {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
+  <span class="nv-btn-icon">{% if icon_alias %}{{ svg_icon(alias=icon_alias) }}{% else %}{{ svg_icon(name=icon) }}{% endif %}</span>
+  <span class="nv-btn-spinner" aria-hidden="true"></span>
+  {%- if badge %}<span class="nv-badge nv-btn-badge is-corner" data-color="{{ badge_color }}" data-size="xs">{{ badge }}</span>{% endif -%}
+</{{ tag }}>
+{%- endmacro %}
+
+{#- A text link in a palette colour, optionally with an icon; a button with no `href`. -#}
+{% macro link(label=none, href=none, color="primary", size=none, icon=none, icon_after=false, target=none, weight=none, confirm=none, confirm_description=none, confirm_label=none, attrs={}) -%}
+{%- set tag = "a" if href else "button" -%}
+<{{ tag }} class="nv-link" data-color="{{ color }}"
+  {%- if size %} data-size="{{ size }}"{% endif %}
+  {%- if weight %} data-weight="{{ weight }}"{% endif %}
+  {%- if tag == "a" %} href="{{ href }}"{% if target %} target="{{ target }}"{% if target == "_blank" %} rel="noopener noreferrer"{% endif %}{% endif %}{% else %} type="button"{% endif %}
+  {%- if confirm %} data-confirm="{% if confirm != true %}{{ confirm }}{% endif %}"{% if confirm_description %} data-confirm-description="{{ confirm_description }}"{% endif %}{% if confirm_label %} data-confirm-label="{{ confirm_label }}"{% endif %}{% endif %}
+  {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
+  {%- if icon and not icon_after %}{{ svg_icon(name=icon) }}{% endif %}<span>{{ label }}</span>{% if icon and icon_after %}{{ svg_icon(name=icon) }}{% endif -%}
+</{{ tag }}>
+{%- endmacro %}
+
+{#- Buttons that touch: the body holds `nv.button`s. -#}
+{% macro button_group(label=none) -%}
+<div class="nv-btn-group" role="group"{% if label %} aria-label="{{ label }}"{% endif %}>{{ caller() }}</div>
+{%- endmacro %}
+
+{#- A short label in a colour: `dot` puts a coloured dot before the text, `href` makes
+    it a link, `remove_label` adds a remove button (with `remove_attrs` for what it does). -#}
+{% macro badge(label=none, color="gray", size="md", icon=none, dot=false, href=none, tooltip=none, remove_label=none, remove_attrs={}, attrs={}) -%}
+{%- set tag = "a" if href else "span" -%}
+<{{ tag }} class="nv-badge{% if dot %} has-dot{% endif %}" data-color="{{ color }}" data-size="{{ size }}"
+  {%- if href %} href="{{ href }}"{% endif %}
+  {%- if tooltip %} data-tooltip="{{ tooltip }}"{% endif %}
+  {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
+  {%- if icon %}{{ svg_icon(name=icon) }}{% endif %}{{ label }}
+  {%- if remove_label %}<button type="button" class="nv-badge-remove" aria-label="{{ remove_label }}"{% for attr, attr_value in remove_attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>{{ svg_icon(name="x") }}</button>{% endif -%}
+</{{ tag }}>
+{%- endmacro %}
+
+{#- A picture of a person or thing; without `src`, the initials of `name` on a colour
+    worked out from the name. -#}
+{% macro avatar(name=none, src=none, size="md", square=false) -%}
+{%- if src -%}
+<img class="nv-avatar{% if square %} is-square{% endif %}" data-avatar-size="{{ size }}" src="{{ src }}" alt="{{ name }}">
+{%- else -%}
+<span class="nv-avatar{% if square %} is-square{% endif %}" data-avatar-size="{{ size }}" role="img" aria-label="{{ name }}" style="--nv-avatar-hue: {{ initials_hue(name=name) }}">{{ initials(name=name) }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{#- Something is on its way: a sonar ping. `label` names it for screen readers. -#}
+{% macro loading_indicator(size="md", label=none, lang="en") -%}
+<span class="nv-sonar" data-sonar-size="{{ size }}" role="status"><span class="nv-visually-hidden">{% if label %}{{ label }}{% else %}{{ t(key="components-loading", lang=lang) }}{% endif %}</span></span>
+{%- endmacro %}
+
+{#- Copies a text, or the text of another element, to the clipboard: as a square icon
+    button, a button with its label, or the text itself (an id, a key) that copies when
+    clicked. It says so in a tooltip and to screen readers, and says when it could not. -#}
+{% macro copy(text=none, from=none, variant="icon", label=none, copied_label=none, failed_label=none, duration=1500, size=none, lang="en") -%}
+{%- set name = label if label else t(key="components-copy", lang=lang) -%}
+{%- set tag_class = "nv-copy-inline" if variant == "inline" else ("nv-btn is-square" if variant == "icon" else "nv-btn") -%}
+<button type="button" class="{{ tag_class }} nv-copy-button"{% if variant != "inline" %} data-variant="ghost" data-color="gray"{% endif %}{% if size %} data-size="{{ size }}"{% endif %}
+  {%- if from %} data-copy-from="{{ from }}"{% else %} data-copy="{{ text }}"{% endif %}
+  {%- if variant != "button" %} aria-label="{{ name }}"{% endif %}{% if variant == "icon" %} data-tooltip="{{ name }}"{% endif %}
+  data-copied="{{ copied_label if copied_label else t(key="components-copied", lang=lang) }}"
+  data-copy-failed="{{ failed_label if failed_label else t(key="components-copy-failed", lang=lang) }}"
+  data-copied-for="{{ duration }}">
+  {%- if variant == "inline" %}<code>{{ text }}</code>{% endif -%}
+  <span class="nv-copy-icon">{{ svg_icon(name="copy") }}</span><span class="nv-copy-done">{{ svg_icon(name="check") }}</span>
+  {%- if variant == "button" %}<span class="nv-btn-label">{{ name }}</span>{% endif -%}
+</button>
+{%- endmacro %}
+
+{#- Navis components: sections, cards, fieldsets, callouts, empty states, loading
+    sections.
+
+    Parts beside the body, such as a section's header actions or footer, go in as HTML
+    captured with `{% set actions %}…{% endset %}` and passed as `actions={actions}`. -#}
+
+{#- A titled block of content. `aside` puts the heading and description in a column
+    beside the content (settings pages); `collapsible` lets users fold it, remembered
+    in this browser under `persist` when given; `secondary` sets it back a little. -#}
+{% macro section(heading=none, description=none, icon=none, icon_color="primary", heading_tag="h2", collapsible=false, collapsed=false, persist=none, compact=false, contained=true, aside=false, secondary=false, actions=none, footer=none, id=none) -%}
+{%- set has_header = heading or description or icon or actions -%}
+{%- set key = "nv-section:" ~ persist if persist else none -%}
+<section class="nv-section{% if not contained %} is-plain{% endif %}{% if compact %} is-compact{% endif %}{% if aside %} is-aside{% endif %}{% if secondary %} is-secondary{% endif %}"
+  {%- if id %} id="{{ id }}"{% endif %}
+  {%- if collapsible %}{% if key %} data-persist="{{ key }}"{% endif %} data-fold="{% if collapsed %}closed{% else %}open{% endif %}" x-data="nvFold"{% endif %}>
+  {%- if has_header %}
+  <header class="nv-section-header">
+    {%- if icon %}<span class="nv-icon-tile" data-color="{{ icon_color }}">{{ svg_icon(name=icon) }}</span>{% endif %}
+    <div class="nv-section-titles">
+      {%- if heading %}<{{ heading_tag }} class="nv-section-heading">
+        {%- if collapsible %}<button type="button" class="nv-section-toggle" x-on:click="toggle" x-bind:aria-expanded="open">{{ heading }}{{ svg_icon(name="chevron-down", class="nv-section-chevron") }}</button>
+        {%- else %}{{ heading }}{% endif -%}
+      </{{ heading_tag }}>{% endif %}
+      {%- if description %}<p class="nv-section-description">{{ description }}</p>{% endif %}
+    </div>
+    {%- if actions %}<div class="nv-section-actions">{{ actions | safe }}</div>{% endif %}
+  </header>
+  {%- endif %}
+  <div class="nv-section-body"{% if collapsible %} x-show="open"{% if collapsed %} x-cloak{% endif %}{% endif %}>{{ caller() }}</div>
+  {%- if footer %}<footer class="nv-section-footer"{% if collapsible %} x-show="open"{% if collapsed %} x-cloak{% endif %}{% endif %}>{{ footer | safe }}</footer>{% endif %}
+</section>
+{%- endmacro %}
+
+{#- A plain surface for content, without a header. -#}
+{% macro card(compact=false, href=none) -%}
+{%- if href -%}
+<a class="nv-card is-link{% if compact %} is-compact{% endif %}" href="{{ href }}">{{ caller() }}</a>
+{%- else -%}
+<div class="nv-card{% if compact %} is-compact{% endif %}">{{ caller() }}</div>
+{%- endif -%}
+{%- endmacro %}
+
+{#- Fields that belong together, under a label. -#}
+{% macro fieldset(label=none, label_hidden=false, required=false, contained=true) -%}
+<fieldset class="nv-fieldset{% if not contained %} is-plain{% endif %}">
+  <legend class="nv-fieldset-legend{% if label_hidden %} nv-visually-hidden{% endif %}">{{ label }}{% if required %}<sup class="nv-required" aria-hidden="true">*</sup>{% endif %}</legend>
+  {{ caller() }}
+</fieldset>
+{%- endmacro %}
+
+{#- A message set apart from the page: a note, a warning, an error. `dismiss_label`
+    adds a button that closes it (for this page view). -#}
+{% macro callout(heading=none, description=none, color="gray", icon=none, actions=none, footer=none, dismiss_label=none) -%}
+{%- if icon %}{% set shown_icon = icon %}
+{%- elif color == "success" %}{% set shown_icon = "circle-check" %}
+{%- elif color == "warning" %}{% set shown_icon = "triangle-exclamation-point" %}
+{%- elif color == "danger" %}{% set shown_icon = "circle-x" %}
+{%- else %}{% set shown_icon = "info" %}{% endif -%}
+{%- set inner = body | default("") -%}
+<div class="nv-callout" data-color="{{ color }}" role="{% if color == "danger" or color == "warning" %}alert{% else %}note{% endif %}"{% if dismiss_label %} x-data="nvDismiss" x-show="shown"{% endif %}>
+  <span class="nv-icon-tile" data-color="{{ color }}">{{ svg_icon(name=shown_icon) }}</span>
+  <div class="nv-callout-text">
+    {%- if heading %}<p class="nv-callout-heading">{{ heading }}</p>{% endif %}
+    {%- if description %}<p class="nv-callout-description">{{ description }}</p>{% endif %}
+    {%- if inner %}<div class="nv-callout-body">{{ inner | safe }}</div>{% endif %}
+    {%- if actions %}<div class="nv-callout-actions">{{ actions | safe }}</div>{% endif %}
+    {%- if footer %}<div class="nv-callout-footer">{{ footer | safe }}</div>{% endif %}
+  </div>
+  {%- if dismiss_label %}<button type="button" class="nv-callout-dismiss" aria-label="{{ dismiss_label }}" x-on:click="dismiss">{{ svg_icon(name="x") }}</button>{% endif %}
+</div>
+{%- endmacro %}
+
+{#- Nothing here yet: an icon in sonar rings, a heading, what to do next. -#}
+{% macro empty_state(heading=none, description=none, icon="inbox", icon_alias=none, icon_color="primary", heading_tag="h2", compact=false, contained=true, actions=none) -%}
+<div class="nv-empty-state{% if compact %} is-compact{% endif %}{% if not contained %} is-plain{% endif %}">
+  <span class="nv-empty-state-rings" data-color="{{ icon_color }}" aria-hidden="true">{% if icon_alias %}{{ svg_icon(alias=icon_alias) }}{% else %}{{ svg_icon(name=icon) }}{% endif %}</span>
+  <{{ heading_tag }} class="nv-empty-state-heading">{{ heading }}</{{ heading_tag }}>
+  {%- if description %}<p class="nv-empty-state-description">{{ description }}</p>{% endif %}
+  {%- if actions %}<div class="nv-empty-state-actions">{{ actions | safe }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{#- A place that is loading, such as content an HTMX request fills in later. -#}
+{% macro loading_section(height="8rem", label=none, lang="en") -%}
+<div class="nv-loading-section" style="min-height: {{ height }}">{% if label %}{{ loading_indicator(size="lg", label=label) }}{% else %}{{ loading_indicator(size="lg") }}{% endif %}</div>
+{%- endmacro %}
+
+{#- Grey shapes where content is on its way: lines of text, a block, a circle, a card
+    or a table. Put one inside an element that HTMX fills when the page has loaded:
+    `<div hx-get="/admin/stats" hx-trigger="load" hx-swap="outerHTML">…</div>`. -#}
+{% macro skeleton(shape="text", lines=3, rows=4, columns=4, width=none, height=none, label=none, lang="en") -%}
+<div class="nv-skeleton" data-shape="{{ shape }}" role="status" aria-busy="true"
+  {%- if width or height %} style="{% if width %}--nv-skeleton-width: {{ width }};{% endif %}{% if height %} --nv-skeleton-height: {{ height }};{% endif %}"{% endif %}>
+  <span class="nv-visually-hidden">{{ label if label else t(key="components-loading", lang=lang) }}</span>
+  {%- if shape == "text" %}
+  {%- for line in range(end=lines) %}<span class="nv-skeleton-bone is-line" aria-hidden="true"></span>{% endfor %}
+  {%- elif shape == "block" or shape == "circle" %}
+  <span class="nv-skeleton-bone is-{{ shape }}" aria-hidden="true"></span>
+  {%- elif shape == "card" %}
+  <span class="nv-skeleton-card" aria-hidden="true">
+    <span class="nv-skeleton-bone is-circle"></span>
+    <span class="nv-skeleton-lines"><span class="nv-skeleton-bone is-line"></span><span class="nv-skeleton-bone is-line"></span></span>
+  </span>
+  <span class="nv-skeleton-bone is-block" aria-hidden="true"></span>
+  {%- elif shape == "table" %}
+  <span class="nv-skeleton-table" aria-hidden="true" style="--nv-skeleton-columns: {{ columns }}">
+    {%- for column in range(end=columns) %}<span class="nv-skeleton-bone is-line is-head"></span>{% endfor %}
+    {%- for cell in range(end=rows * columns) %}<span class="nv-skeleton-bone is-line"></span>{% endfor %}
+  </span>
+  {%- endif %}
+</div>
+{%- endmacro %}
+
+{#- Navis components: fields and inputs. `nv.field` gives any control a label, a hint,
+    help and an error, tied to the control for screen readers by `id`. -#}
+
+{#- A labelled field around a control (the body). Pass the control's `id` as `for`;
+    the help and error get ids from it, which the control lists in `described_by`. -#}
+{% macro field(label=none, for=none, required=false, hint=none, helper=none, error=none, inline=false, label_hidden=false) -%}
+<div class="nv-field{% if inline %} is-inline{% endif %}{% if error %} is-invalid{% endif %}">
+  <div class="nv-field-top{% if label_hidden %} nv-visually-hidden{% endif %}">
+    <label class="nv-field-label" for="{{ for }}">{{ label }}{% if required %}<sup class="nv-required" aria-hidden="true">*</sup>{% endif %}</label>
+    {%- if hint %}<span class="nv-field-hint">{{ hint }}</span>{% endif %}
+  </div>
+  <div class="nv-field-control">
+    {{ caller() }}
+    {%- if helper %}<p class="nv-field-helper" id="{{ for }}-helper">{{ helper }}</p>{% endif %}
+    {%- if error %}<p class="nv-field-error" id="{{ for }}-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ error }}</span></p>{% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{#- The box around a control, with text or icons before and after it; an icon is
+    named (`prefix_icon`) or given by a panel icon alias (`prefix_icon_alias`), which
+    apps can replace. Its arguments
+    have no types, so other components can pass theirs on, empty or not. -#}
+{% macro input_wrapper(prefix=none, suffix=none, prefix_icon=none, suffix_icon=none, prefix_icon_alias=none, suffix_icon_alias=none, prefix_icon_color="gray", suffix_icon_color="gray", inline_prefix=false, inline_suffix=false, invalid=false, disabled=false, size=none) -%}
+<div class="nv-control{% if invalid %} is-invalid{% endif %}{% if disabled %} is-disabled{% endif %}"{% if size %} data-size="{{ size }}"{% endif %}>
+  {%- if prefix_icon or prefix_icon_alias or prefix %}<span class="nv-affix is-prefix{% if inline_prefix %} is-inline{% endif %}"{% if prefix_icon or prefix_icon_alias %} data-color="{{ prefix_icon_color }}"{% endif %}>{% if prefix_icon_alias %}{{ svg_icon(alias=prefix_icon_alias) }}{% elif prefix_icon %}{{ svg_icon(name=prefix_icon) }}{% endif %}{% if prefix %}<span>{{ prefix }}</span>{% endif %}</span>{% endif -%}
+  {{ caller() }}
+  {%- if suffix_icon or suffix_icon_alias or suffix %}<span class="nv-affix is-suffix{% if inline_suffix %} is-inline{% endif %}"{% if suffix_icon or suffix_icon_alias %} data-color="{{ suffix_icon_color }}"{% endif %}>{% if suffix %}<span>{{ suffix }}</span>{% endif %}{% if suffix_icon_alias %}{{ svg_icon(alias=suffix_icon_alias) }}{% elif suffix_icon %}{{ svg_icon(name=suffix_icon) }}{% endif %}</span>{% endif -%}
+</div>
+{%- endmacro %}
+
+{#- A text input in its box. `described_by` lists ids of help and error texts
+    (`nv.field` makes `{id}-helper` and `{id}-error`). -#}
+{% macro input(name=none, id=none, type="text", value=none, placeholder=none, prefix=none, suffix=none, prefix_icon=none, suffix_icon=none, inline_prefix=false, inline_suffix=false, invalid=false, disabled=false, readonly=false, required=false, autofocus=false, autocomplete=none, inputmode=none, min=none, max=none, step=none, maxlength=none, described_by=none, size=none, attrs={}) -%}
+{% call input_wrapper(prefix=prefix, suffix=suffix, prefix_icon=prefix_icon, suffix_icon=suffix_icon, inline_prefix=inline_prefix, inline_suffix=inline_suffix, invalid=invalid, disabled=disabled, size=size) %}
+<input class="nv-control-input" name="{{ name }}" id="{{ id if id else name }}" type="{{ type }}"
+  {%- if value %} value="{{ value }}"{% endif %}
+  {%- if placeholder %} placeholder="{{ placeholder }}"{% endif %}
+  {%- if invalid %} aria-invalid="true"{% endif %}
+  {%- if described_by %} aria-describedby="{{ described_by }}"{% endif %}
+  {%- if disabled %} disabled{% endif %}{% if readonly %} readonly{% endif %}{% if required %} required{% endif %}{% if autofocus %} autofocus{% endif %}
+  {%- if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %}
+  {%- if inputmode %} inputmode="{{ inputmode }}"{% endif %}
+  {%- if min %} min="{{ min }}"{% endif %}{% if max %} max="{{ max }}"{% endif %}{% if step %} step="{{ step }}"{% endif %}
+  {%- if maxlength %} maxlength="{{ maxlength }}"{% endif %}
+  {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
+{% endcall %}
+{%- endmacro %}
+
+{#- Several lines of text; `autosize` grows it with its content. -#}
+{% macro textarea(name=none, id=none, value=none, placeholder=none, rows=3, autosize=false, invalid=false, disabled=false, readonly=false, required=false, maxlength=none, described_by=none, attrs={}) -%}
+{% call input_wrapper(invalid=invalid, disabled=disabled) %}
+<textarea class="nv-control-input" name="{{ name }}" id="{{ id if id else name }}" rows="{{ rows }}"
+  {%- if autosize %} data-autosize{% endif %}
+  {%- if placeholder %} placeholder="{{ placeholder }}"{% endif %}
+  {%- if invalid %} aria-invalid="true"{% endif %}
+  {%- if described_by %} aria-describedby="{{ described_by }}"{% endif %}
+  {%- if disabled %} disabled{% endif %}{% if readonly %} readonly{% endif %}{% if required %} required{% endif %}
+  {%- if maxlength %} maxlength="{{ maxlength }}"{% endif %}
+  {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>{% if value %}{{ value }}{% endif %}</textarea>
+{% endcall %}
+{%- endmacro %}
+
+{#- A native select. Options come as `[{"value": "a", "label": "A"}, …]`, or as
+    `<option>` elements in the body. -#}
+{% macro select(name=none, id=none, options=[], value=none, placeholder=none, prefix_icon=none, invalid=false, disabled=false, required=false, described_by=none, size=none, attrs={}) -%}
+{%- set extra = body | default("") -%}
+{% call input_wrapper(prefix_icon=prefix_icon, invalid=invalid, disabled=disabled, size=size) %}
+<select class="nv-control-input nv-control-select" name="{{ name }}" id="{{ id if id else name }}"
+  {%- if invalid %} aria-invalid="true"{% endif %}
+  {%- if described_by %} aria-describedby="{{ described_by }}"{% endif %}
+  {%- if disabled %} disabled{% endif %}{% if required %} required{% endif %}
+  {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
+  {%- if placeholder %}<option value=""{% if not value %} selected{% endif %}{% if required %} disabled{% endif %}>{{ placeholder }}</option>{% endif %}
+  {%- for option in options %}<option value="{{ option.value }}"{% if value and option.value == value %} selected{% endif %}{% if option.disabled %} disabled{% endif %}>{{ option.label }}</option>{% endfor %}
+  {{- extra | safe -}}
+</select>
+<span class="nv-select-chevron" aria-hidden="true">{{ svg_icon(name="chevron-down") }}</span>
+{% endcall %}
+{%- endmacro %}
+
+{#- A checkbox with its label and an optional line under it. Without `name` it is not
+    sent with its form: a control for the page itself, such as showing a column. -#}
+{% macro checkbox(label=none, name=none, id=none, value="1", checked=false, description=none, invalid=false, disabled=false, required=false, attrs={}) -%}
+{%- set own_id = id if id else name ~ "-" ~ value -%}
+<label class="nv-choice{% if disabled %} is-disabled{% endif %}{% if invalid %} is-invalid{% endif %}" for="{{ own_id }}">
+  <input class="nv-checkbox" type="checkbox"{% if name %} name="{{ name }}"{% endif %} id="{{ own_id }}" value="{{ value }}"
+    {%- if checked %} checked{% endif %}{% if disabled %} disabled{% endif %}{% if required %} required{% endif %}
+    {%- if invalid %} aria-invalid="true"{% endif %}
+    {%- if description %} aria-describedby="{{ own_id }}-description"{% endif %}
+    {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
+  <span class="nv-choice-text"><span class="nv-choice-label">{{ label }}</span>{% if description %}<span class="nv-choice-description" id="{{ own_id }}-description">{{ description }}</span>{% endif %}</span>
+</label>
+{%- endmacro %}
+
+{#- A radio button with its label; put several with one `name` in an `nv.fieldset`. -#}
+{% macro radio(name=none, value=none, label=none, id=none, checked=false, description=none, invalid=false, disabled=false, attrs={}) -%}
+{%- set own_id = id if id else name ~ "-" ~ value -%}
+<label class="nv-choice{% if disabled %} is-disabled{% endif %}{% if invalid %} is-invalid{% endif %}" for="{{ own_id }}">
+  <input class="nv-radio" type="radio" name="{{ name }}" id="{{ own_id }}" value="{{ value }}"
+    {%- if checked %} checked{% endif %}{% if disabled %} disabled{% endif %}
+    {%- if invalid %} aria-invalid="true"{% endif %}
+    {%- if description %} aria-describedby="{{ own_id }}-description"{% endif %}
+    {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
+  <span class="nv-choice-text"><span class="nv-choice-label">{{ label }}</span>{% if description %}<span class="nv-choice-description" id="{{ own_id }}-description">{{ description }}</span>{% endif %}</span>
+</label>
+{%- endmacro %}
+
+{#- An on/off switch: a checkbox with the `switch` role. -#}
+{% macro toggle(name=none, label=none, id=none, value="1", checked=false, description=none, on_color="primary", on_icon=none, off_icon=none, disabled=false, label_hidden=false, attrs={}) -%}
+{%- set own_id = id if id else name -%}
+<label class="nv-choice nv-toggle-choice{% if disabled %} is-disabled{% endif %}" for="{{ own_id }}">
+  <span class="nv-toggle" data-color="{{ on_color }}">
+    <input class="nv-toggle-input" type="checkbox" role="switch" name="{{ name }}" id="{{ own_id }}" value="{{ value }}"
+      {%- if checked %} checked{% endif %}{% if disabled %} disabled{% endif %}
+      {%- if description %} aria-describedby="{{ own_id }}-description"{% endif %}
+      {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
+    <span class="nv-toggle-track" aria-hidden="true"><span class="nv-toggle-knob">
+      {%- if on_icon %}<span class="nv-toggle-on">{{ svg_icon(name=on_icon) }}</span>{% endif -%}
+      {%- if off_icon %}<span class="nv-toggle-off">{{ svg_icon(name=off_icon) }}</span>{% endif -%}
+    </span></span>
+  </span>
+  <span class="nv-choice-text{% if label_hidden %} nv-visually-hidden{% endif %}"><span class="nv-choice-label">{{ label }}</span>{% if description %}<span class="nv-choice-description" id="{{ own_id }}-description">{{ description }}</span>{% endif %}</span>
+</label>
+{%- endmacro %}
+
+{#- A code from an email or an app, one box per digit; pasting fills every box. The
+    code goes to the server as one `name` field. -#}
+{% macro one_time_code(name=none, label=none, length=6, invalid=false, autofocus=false, lang="en") -%}
+<fieldset class="nv-otp{% if invalid %} is-invalid{% endif %}" data-otp>
+  <legend class="nv-visually-hidden">{{ label }}</legend>
+  <input type="hidden" name="{{ name }}" data-otp-value>
+  {%- for index in range(end=length) %}
+  <input class="nv-otp-box" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" data-otp-box
+    autocomplete="{% if loop.first %}one-time-code{% else %}off{% endif %}"
+    aria-label="{{ t(key="components-otp-digit", lang=lang, position=index + 1, count=length) }}"
+    {%- if invalid %} aria-invalid="true"{% endif %}{% if autofocus and loop.first %} autofocus{% endif %}>
+  {%- endfor %}
+</fieldset>
+{%- endmacro %}
+
+{#- A search box with a magnifier; it searches as the user types when given HTMX
+    attributes in `attrs`. -#}
+{% macro search_field(name="search", label=none, id=none, value=none, placeholder=none, size=none, icon_alias="table.search", maxlength=1000, attrs={}) -%}
+<label class="nv-search-field">
+  <span class="nv-visually-hidden">{{ label }}</span>
+  {% call input_wrapper(prefix_icon_alias=icon_alias, inline_prefix=true, size=size) %}
+  <span class="nv-search-spinner" aria-hidden="true"></span>
+  <input class="nv-control-input" type="search" name="{{ name }}" id="{{ id if id else name }}" autocomplete="off" maxlength="{{ maxlength }}"
+    {%- if value %} value="{{ value }}"{% endif %}
+    placeholder="{{ placeholder if placeholder else label }}"
+    {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
+  {% endcall %}
+</label>
+{%- endmacro %}
+
+{#- Navis components: breadcrumbs, pagination and rows of actions. -#}
+
+{#- The way to the page: `crumbs` is `[{"label": "Products", "url": "/admin/products"},
+    …]`, the last one being the page itself. On small screens one link back (`back`)
+    shows instead. -#}
+{% macro breadcrumbs(crumbs=none, back=none, lang="en") -%}
+<nav class="nv-breadcrumbs" aria-label="{{ t(key='breadcrumbs-label', lang=lang) }}">
+  <ol>
+    {%- for crumb in crumbs %}
+    <li>
+      {%- if not loop.first %}{{ svg_icon(alias="breadcrumbs.separator", class="nv-breadcrumbs-separator is-ltr") }}{{ svg_icon(alias="breadcrumbs.separator-rtl", class="nv-breadcrumbs-separator is-rtl") }}{% endif %}
+      {%- if crumb.url and not loop.last %}<a href="{{ crumb.url }}">{{ crumb.label }}</a>{% else %}<span{% if loop.last %} aria-current="page"{% endif %}>{{ crumb.label }}</span>{% endif -%}
+    </li>
+    {%- endfor %}
+  </ol>
+</nav>
+{%- if back %}<a class="nv-breadcrumbs-back" href="{{ back.url }}">{{ svg_icon(alias="breadcrumbs.back") }}{{ back.label }}</a>{% endif %}
+{%- endmacro %}
+
+{#- Pages of a list: an overview ("Showing 1 to 10 of 54"), the rows-per-page choice
+    and the page links. `pagination` is the table's pagination view; `url` the list's
+    address; `keep` the fields the rows-per-page form sends along (search, sort…). -#}
+{% macro pagination(pagination=none, url=none, keep=[], lang="en") -%}
+<nav class="nv-pagination" aria-label="{{ t(key='table-pagination', lang=lang) }}"{% if pagination.scroll_to_top %} data-scroll-to-top{% endif %}>
+  <p class="nv-pagination-overview">{{ pagination.overview }}</p>
+  {%- if pagination.page_options | length > 1 %}
+  <form class="nv-per-page" method="get" action="{{ url }}" hx-get="{{ url }}" hx-trigger="change">
+    {%- for field in keep %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
+    <label class="nv-per-page-label" for="nv-per-page">{{ t(key="table-per-page", lang=lang) }}</label>
+    {{ select(name="per_page", id="nv-per-page", size="sm", options=pagination.per_page_choices, value=pagination.per_page_value) }}
+    <noscript>{{ button(label=t(key="components-apply", lang=lang), size="sm", variant="outlined", color="gray", type="submit") }}</noscript>
+  </form>
+  {%- endif %}
+  <div class="nv-pages">
+    {%- if pagination.first_url %}<a class="nv-page" href="{{ pagination.first_url }}" hx-get="{{ pagination.first_url }}" rel="first" aria-label="{{ t(key='table-first', lang=lang) }}">{{ svg_icon(alias="table.first", class="nv-icon nv-flip-rtl") }}</a>{% endif %}
+    {%- if pagination.previous_url %}<a class="nv-page" href="{{ pagination.previous_url }}" hx-get="{{ pagination.previous_url }}" rel="prev" aria-label="{{ t(key='table-previous', lang=lang) }}">{{ svg_icon(alias="table.previous", class="nv-icon nv-flip-rtl") }}</a>{% endif %}
+    {%- for link in pagination.pages %}
+      {%- if link.gap %}<span class="nv-page is-gap" aria-hidden="true">…</span>
+      {%- elif link.current %}<span class="nv-page is-current" aria-current="page">{{ link.number }}</span>
+      {%- else %}<a class="nv-page" href="{{ link.url }}" hx-get="{{ link.url }}" aria-label="{{ t(key='table-page', lang=lang, page=link.number) }}">{{ link.number }}</a>{% endif %}
+    {%- endfor %}
+    {%- if pagination.next_url %}<a class="nv-page" href="{{ pagination.next_url }}" hx-get="{{ pagination.next_url }}" rel="next" aria-label="{{ t(key='table-next', lang=lang) }}">{{ svg_icon(alias="table.next", class="nv-icon nv-flip-rtl") }}</a>{% endif %}
+    {%- if pagination.last_url %}<a class="nv-page" href="{{ pagination.last_url }}" hx-get="{{ pagination.last_url }}" rel="last" aria-label="{{ t(key='table-last', lang=lang) }}">{{ svg_icon(alias="table.last", class="nv-icon nv-flip-rtl") }}</a>{% endif %}
+  </div>
+</nav>
+{%- endmacro %}
+
+{#- A row of buttons: `align` is `start`, `center`, `end` or `between`; `full_width`
+    stretches them to share the row. -#}
+{% macro actions(align="start", full_width=false) -%}
+<div class="nv-actions{% if full_width %} is-full{% endif %}" data-align="{{ align }}">{{ caller() }}</div>
+{%- endmacro %}
+
+{#- Navis components: drop-down menus, modal dialogs and tabs. Their behaviour (opening,
+    closing, keys, focus) comes from navis.js, keyed on data attributes. -#}
+
+{#- A menu that opens from a trigger. `role` is `menu` for a list of actions (arrow keys
+    move through them) or `dialog` for a panel of controls, such as checkboxes. The trigger is captured HTML of a button
+    (`{% set trigger %}{{ icon_button(…) }}{% endset %}`) or, without one, a button
+    with `label`. `placement`: `bottom-start`, `bottom-end`, `top-start`, `top-end`; it
+    flips when there is no room. -#}
+{% macro dropdown(label=none, trigger=none, placement="bottom-start", width="14rem", max_height=none, role="menu", id=none) -%}
+<div class="nv-dd" data-dropdown data-placement="{{ placement }}"{% if id %} id="{{ id }}"{% endif %}>
+  <div class="nv-dd-trigger" data-dropdown-trigger>
+    {%- if trigger %}{{ trigger | safe }}{% else %}{{ button(label=label, variant="outlined", color="gray", icon="chevron-down", icon_after=true) }}{% endif -%}
+  </div>
+  <div class="nv-dd-panel" data-dropdown-panel role="{{ role }}" aria-label="{{ label }}" tabindex="-1" hidden style="--nv-dd-width: {{ width }}{% if max_height %}; --nv-dd-max-height: {{ max_height }}{% endif %}">{{ caller() }}</div>
+</div>
+{%- endmacro %}
+
+{#- A heading inside a menu, such as the signed-in user's name. -#}
+{% macro dropdown_header(label=none, icon=none, color="gray") -%}
+<div class="nv-dd-header" data-color="{{ color }}">{% if icon %}{{ svg_icon(name=icon) }}{% endif %}<span>{{ label }}</span></div>
+{%- endmacro %}
+
+{#- A list of menu items; lists in one menu are set apart by a line. -#}
+{% macro dropdown_list() -%}
+<div class="nv-dd-list" role="group">{{ caller() }}</div>
+{%- endmacro %}
+
+{#- One menu item: a link with `href`, else a button (add what it does with `attrs`). -#}
+{% macro dropdown_item(label=none, href=none, target=none, icon=none, color="gray", disabled=false, badge=none, badge_color="primary", tooltip=none, keys=none, image=none, type="button", confirm=none, confirm_description=none, confirm_label=none, attrs={}) -%}
+{%- set tag = "a" if href and not disabled else "button" -%}
+<{{ tag }} class="nv-dd-item" role="menuitem" data-color="{{ color }}" tabindex="-1"
+  {%- if tag == "a" %} href="{{ href }}"{% if target %} target="{{ target }}"{% if target == "_blank" %} rel="noopener noreferrer"{% endif %}{% endif %}{% else %} type="{{ type }}"{% endif %}
+  {%- if disabled %} disabled aria-disabled="true"{% endif %}
+  {%- if tooltip %} data-tooltip="{{ tooltip }}"{% endif %}
+  {%- if keys %} data-keys="{{ keys }}"{% endif %}
+  {%- if confirm %} data-confirm="{% if confirm != true %}{{ confirm }}{% endif %}"{% if confirm_description %} data-confirm-description="{{ confirm_description }}"{% endif %}{% if confirm_label %} data-confirm-label="{{ confirm_label }}"{% endif %}{% endif %}
+  {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
+  {%- if image %}<img class="nv-dd-image" src="{{ image }}" alt="">{% elif icon %}{{ svg_icon(name=icon) }}{% endif -%}
+  <span class="nv-dd-label">{{ label }}</span>
+  {%- if keys %}<kbd class="nv-kbd" data-kbd="{{ keys }}">{{ keys }}</kbd>{% endif -%}
+  {%- if badge %}<span class="nv-badge" data-color="{{ badge_color }}" data-size="xs">{{ badge }}</span>{% endif -%}
+</{{ tag }}>
+{%- endmacro %}
+
+{#- A dialog over the page, on the browser's own `<dialog>`: it keeps the focus inside
+    and closes with Escape. Open it with `data-modal-open="{id}"` on any button,
+    `Navis.openModal("{id}")`, or an HTMX response's `HX-Trigger: {"navis:open-modal":
+    {"id": "{id}"}}`; close it with `data-modal-close` inside. `width`: `xs`…`7xl` or
+    `screen`; `slide_over` makes it a panel from the side; `alert` a centred warning. -#}
+{% macro modal(id=none, heading=none, description=none, eyebrow=none, icon=none, icon_color="primary", width="md", slide_over=false, slide_from="end", alert=false, close_button=true, close_by_clicking_away=true, close_by_escaping=true, sticky_header=false, sticky_footer=false, footer=none, footer_align="end", open=false, lang="en") -%}
+<dialog class="nv-modal{% if slide_over %} is-slide-over{% endif %}{% if alert %} is-alert{% endif %}" id="{{ id }}" data-modal data-width="{{ width }}"
+  {%- if slide_over %} data-slide-from="{{ slide_from }}"{% endif %}
+  {%- if heading %} aria-labelledby="{{ id }}-heading"{% endif %}
+  {%- if description %} aria-describedby="{{ id }}-description"{% endif %}
+  {%- if alert %} role="alertdialog"{% endif %}
+  {%- if close_by_clicking_away %} data-close-on-backdrop{% endif %}
+  {%- if not close_by_escaping %} data-keep-on-escape{% endif %}
+  {%- if open %} data-open-on-load{% endif %}>
+  <div class="nv-modal-window" tabindex="-1">
+    {%- if heading or icon or close_button %}
+    <header class="nv-modal-header{% if sticky_header %} is-sticky{% endif %}">
+      {%- if icon %}<span class="nv-icon-tile" data-color="{{ icon_color }}">{{ svg_icon(name=icon) }}</span>{% endif %}
+      <div class="nv-modal-titles">
+        {%- if eyebrow %}<p class="nv-modal-eyebrow">{{ eyebrow }}</p>{% endif %}
+        {%- if heading %}<h2 class="nv-modal-heading" id="{{ id }}-heading">{{ heading }}</h2>{% endif %}
+        {%- if description %}<p class="nv-modal-description" id="{{ id }}-description">{{ description }}</p>{% endif %}
+      </div>
+      {%- if close_button %}<button type="button" class="nv-modal-close" data-modal-close aria-label="{{ t(key="components-close", lang=lang) }}">{{ svg_icon(name="x") }}</button>{% endif %}
+    </header>
+    {%- endif %}
+    {%- set inner = body | default("") -%}
+    {%- if inner %}<div class="nv-modal-body">{{ inner | safe }}</div>{% endif %}
+    {%- if footer %}<footer class="nv-modal-footer{% if sticky_footer %} is-sticky{% endif %}" data-align="{{ footer_align }}">{{ footer | safe }}</footer>{% endif %}
+  </div>
+</dialog>
+{%- endmacro %}
+
+{#- A row of tabs. Tabs with `href` lead to pages (server-side tabs); tabs with
+    `panel` show the `nv.tab_panel` with that id in place. `contained` puts them in a
+    pill; `vertical` stacks them. -#}
+{% macro tabs(label=none, contained=false, vertical=false) -%}
+<div class="nv-tabs{% if contained %} is-contained{% endif %}{% if vertical %} is-vertical{% endif %}" role="tablist" aria-label="{{ label }}"{% if vertical %} aria-orientation="vertical"{% endif %} data-tabs>{{ caller() }}</div>
+{%- endmacro %}
+
+{% macro tab(label=none, active=false, href=none, panel=none, icon=none, badge=none, badge_color="gray", badge_tooltip=none, attrs={}) -%}
+{%- set tag = "a" if href else "button" -%}
+<{{ tag }} class="nv-tab" role="tab" aria-selected="{% if active %}true{% else %}false{% endif %}"{% if not active %} tabindex="-1"{% endif %}
+  {%- if href %} href="{{ href }}"{% if active %} aria-current="page"{% endif %}{% else %} type="button"{% endif %}
+  {%- if panel %} id="{{ panel }}-tab" aria-controls="{{ panel }}" data-tab-panel="{{ panel }}"{% endif %}
+  {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
+  {%- if icon %}{{ svg_icon(name=icon) }}{% endif %}<span>{{ label }}</span>
+  {%- if badge %}<span class="nv-badge" data-color="{{ badge_color }}" data-size="xs"{% if badge_tooltip %} data-tooltip="{{ badge_tooltip }}"{% endif %}>{{ badge }}</span>{% endif -%}
+</{{ tag }}>
+{%- endmacro %}
+
+{% macro tab_panel(id=none, active=false) -%}
+<div class="nv-tab-panel" role="tabpanel" id="{{ id }}" aria-labelledby="{{ id }}-tab" tabindex="0"{% if not active %} hidden{% endif %}>{{ caller() }}</div>
+{%- endmacro %}

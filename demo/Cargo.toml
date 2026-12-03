@@ -1,0 +1,18 @@
+[package]
+name = "demo"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "demo"
+path = "src/main.rs"
+
+[dependencies]
+laravel-rust = { version = "0.1.6", default-features = false, features = ["database-sqlite", "minijinja"] }
+navis = { path = "../navis" }
+serde = { version = "1", features = ["derive"] }

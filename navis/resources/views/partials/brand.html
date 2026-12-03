@@ -1,0 +1,9 @@
+{# The brand: the logo (with its dark-theme version) or the name. #}
+{% if brand.logo_html %}
+  <span class="nv-logo nv-logo-inline" role="img" aria-label="{{ brand.name }}" style="height: {{ brand.logo_height }}">{{ brand.logo_html | safe }}</span>
+{% elif brand.logo %}
+  <img class="nv-logo{% if brand.dark_logo %} nv-logo-light{% endif %}" src="{{ brand.logo }}" alt="{{ brand.name }}" style="height: {{ brand.logo_height }}">
+  {% if brand.dark_logo %}<img class="nv-logo nv-logo-dark" src="{{ brand.dark_logo }}" alt="{{ brand.name }}" style="height: {{ brand.logo_height }}">{% endif %}
+{% else %}
+  <span class="nv-brand-name">{{ brand.name }}</span>
+{% endif %}

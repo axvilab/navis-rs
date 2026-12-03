@@ -1,2 +1,5 @@
 /target
 /.cargo-docker
+demo/storage/
+demo/.env
+spike/Cargo.lock
