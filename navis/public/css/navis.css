@@ -1800,8 +1800,8 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 
 .nv-search-field { display: block; }
 
-/* The column manager: its heading, groups and columns (in several columns for long
-   lists), buttons to move them, and its foot. */
+/* The column manager: its heading, groups and columns (in two columns for long lists),
+   and buttons to move them. */
 .nv-columns { display: grid; gap: 0.2rem; }
 .nv-columns-header { justify-content: space-between; color: var(--nv-ink); }
 .nv-columns-list {
@@ -1824,19 +1824,8 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 .nv-columns-group-label { font-weight: 600; }
 .nv-columns-group-label { color: var(--nv-muted); font-size: calc(var(--fs) * 0.9); }
 .nv-columns-move { display: inline-flex; align-items: center; gap: 0.1rem; }
-/* The arrows are for keyboards and screen readers: out of sight until focused, the
-   grip is what a mouse or a finger uses. */
-.nv-columns-move:not(:focus-within) .nv-columns-move-button {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.nv-columns-drag { display: inline-grid; place-items: center; width: 1.3rem; color: var(--nv-muted); cursor: grab; touch-action: none; }
-.nv-columns-drag svg { width: 1rem; height: 1rem; }
-.nv-columns-item.sortable-chosen, [data-manager-item].sortable-ghost { background: var(--nv-surface-2); }
-[data-manager-item].sortable-ghost { opacity: 0.5; }
+/* The arrows stay quiet until the pointer or the focus is on their entry. */
+.nv-columns-item:not(:hover, :focus-within) .nv-columns-move-button:not(:disabled) { opacity: 0.45; }
 .nv-columns-move-button {
   display: inline-grid;
   place-items: center;
@@ -1853,13 +1842,6 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 .nv-columns-move-button:disabled { opacity: 0.3; cursor: default; }
 .nv-columns-move-button:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 1px; }
 .nv-columns-move-button svg { width: 1rem; height: 1rem; }
-.nv-columns-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.4rem;
-  padding: 0.5rem 0.6rem 0.3rem;
-  border-top: 1px solid var(--nv-line);
-}
 /* Rows per page: the label beside its select. */
 .nv-per-page { display: flex; align-items: center; gap: calc(var(--gap) * 0.5); }
 .nv-per-page-label { color: var(--nv-muted); font-size: calc(var(--fs) * 0.9); white-space: nowrap; }

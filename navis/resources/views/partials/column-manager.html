@@ -1,11 +1,12 @@
 {% import "navis::components" as nv %}
+{%- set manager = table.manager %}
 {#- The column manager's content: groups and columns to show, hide and, when the
-    table allows it, move; "Reset", and "Apply" when changes wait for it. The page's
-    script keeps the choice in this browser. -#}
-<div class="nv-columns" data-column-manager data-moved-text="{{ __(":column: position :position of :count", lang=lang, column='{column}', position='{position}', count='{count}') }}"{% if manager.deferred %} data-deferred{% endif %}{% if manager.reorderable %} data-reorderable{% endif %} style="--nv-columns-count: {{ manager.columns }}">
+    table allows it, move, and "Reset". The page's script shows a change at once and sends
+    it to the server, which keeps it for this browser. -#}
+<div class="nv-columns" data-column-manager data-save="{{ list_url }}/columns" data-choices="{{ manager.choices }}" data-moved-text="{{ __(":column: position :position of :count", column='{column}', position='{position}', count='{count}') }}"{% if manager.reorderable %} data-reorderable{% endif %} style="--nv-columns-count: {{ manager.columns }}">
   <div class="nv-dd-header nv-columns-header">
-    <span>{{ __("Columns", lang=lang) }}</span>
-    {%- if not manager.reset_footer %}{{ nv.link(label=__("Reset", lang=lang), color="danger", size="sm", attrs={"data-columns-reset": ""}) }}{% endif %}
+    <span>{{ __("Columns") }}</span>
+    {{ nv.link(label=__("Reset"), color="danger", size="sm", attrs={"data-columns-reset": ""}) }}
   </div>
   <div class="nv-columns-list" data-manager-list>
     {%- for item in manager.items %}
@@ -13,7 +14,7 @@
     <div class="nv-columns-group" data-manager-item="{{ item.key }}" data-index="{{ item.index }}">
       <div class="nv-columns-item is-group">
         {%- if item.toggleable %}
-        {{ nv.checkbox(value=item.key, id="nv-column-" ~ slug ~ "-group-" ~ item.name, label=item.label, checked=true, attrs={"data-column-group": item.key}) }}
+        {{ nv.checkbox(value=item.key, id="nv-column-" ~ slug ~ "-group-" ~ item.name, label=item.label, checked=not item.hidden, attrs={"data-column-group": item.key}) }}
         {%- else %}
         <span class="nv-columns-group-label">{{ item.label }}</span>
         {%- endif %}
@@ -28,11 +29,5 @@
     {%- endif %}
     {%- endfor %}
   </div>
-  {%- if manager.deferred or manager.reset_footer %}
-  <div class="nv-columns-footer">
-    {%- if manager.reset_footer %}{{ nv.button(label=__("Reset", lang=lang), color="danger", variant="soft", size="sm", loading=false, attrs={"data-columns-reset": ""}) }}{% endif %}
-    {%- if manager.deferred %}{{ nv.button(label=__("Apply", lang=lang), size="sm", loading=false, attrs={"data-columns-apply": ""}) }}{% endif %}
-  </div>
-  {%- endif %}
   <span class="nv-visually-hidden" role="status" aria-live="polite" data-columns-announce></span>
 </div>

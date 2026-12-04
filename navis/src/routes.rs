@@ -17,7 +17,9 @@ use crate::i18n::Reader;
 use crate::panel::State;
 use crate::resource::{AnyResource, Saved};
 use crate::shell::{self, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, Tone, Visitor};
+use crate::table::columns::{self, Choices};
 use crate::table::list::{ListParams, ListState, ViewContext};
+use laravel::cookie::Cookie;
 use crate::user::PanelUser;
 
 /// Someone who may enter the panel, with what surrounds every page they see.
@@ -135,6 +137,7 @@ pub(crate) async fn list<U: PanelUser>(
         info.plural(&state.0.i18n, &visit.lang),
     );
     let url = format!("{}/{}", state.0.path, info.slug);
+    let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
     let cx = ViewContext {
         lang: &visit.lang,
         i18n: &state.0.i18n,
@@ -143,6 +146,7 @@ pub(crate) async fn list<U: PanelUser>(
         zone: &state.0.timezone,
         url: &url,
         plural: &plural,
+        columns: &choices,
     };
     let table = resource.list(&request, &ListState::parse(&params), &cx).await?;
 
@@ -805,6 +809,38 @@ pub(crate) async fn markdown<U: PanelUser>(
     }
     let sent: MarkdownText = request.validate().await?;
     Ok(laravel::view::Html::raw(crate::markdown::to_html(&sent.text)).into_response())
+}
+
+/// What the column manager sends: the user's choice as JSON, or nothing to forget it.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct ColumnChoices {
+    #[validate(max_length(2000))]
+    choices: Option<String>,
+}
+
+/// `POST {panel}/{resource}/columns`: keeps what the user chose in the table's column manager,
+/// for this browser, in a cookie the table's page reads.
+pub(crate) async fn columns<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params(slug): Params<String>,
+    input: ValidRequest<ColumnChoices>,
+) -> laravel::Result<Response> {
+    let (form, request) = input.into_parts();
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let name = columns::cookie_name(&resource.info().slug);
+    let choices = Choices::parse(form.choices.as_deref());
+    let response = Response::new("").with_status(StatusCode::NO_CONTENT);
+    if choices == Choices::default() {
+        return Ok(response.without_cookie(Cookie::new(name, "").path(&state.0.path)));
+    }
+    let kept = serde_json::to_string(&choices)?;
+    Ok(response.with_cookie(Cookie::new(name, kept).path(&state.0.path).forever()))
 }
 
 /// What the language buttons in the user menu send.

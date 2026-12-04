@@ -10,6 +10,7 @@ use laravel::model::Model;
 use serde::Serialize;
 
 use super::cell::{self, Cell, CellContext, Kind};
+use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::{ColumnSpec, Direction, Table};
 use crate::format::Formats;
 use crate::i18n::I18n;
@@ -280,6 +281,8 @@ pub(crate) struct Header {
     pub sort_url: Option<String>,
     /// `asc` or `desc` when the table is sorted by this column.
     pub sorted: Option<&'static str>,
+    /// The user hid the column; its cells are sent all the same, to show it again at once.
+    pub hidden: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -351,6 +354,9 @@ pub(crate) struct Pagination {
 #[derive(Debug, Serialize)]
 pub(crate) struct TableView {
     pub columns: Vec<Header>,
+    /// The headings over groups of columns.
+    pub groups: Option<Vec<GroupCell>>,
+    pub manager: Option<Manager>,
     pub rows: Vec<Row>,
     pub searchable: bool,
     pub search: String,
@@ -380,6 +386,8 @@ pub(crate) struct ViewContext<'a> {
     pub url: &'a str,
     /// The resource's plural label, for the empty state.
     pub plural: &'a str,
+    /// What the user chose in the column manager.
+    pub columns: &'a Choices,
 }
 
 /// The view of `page`; `rights` says for each of its rows what the user may do with it.
@@ -400,11 +408,12 @@ pub(crate) fn view<M: Model>(
         now: cx.now,
         zone: cx.zone,
     };
-    let columns = shape.columns();
     let names = crate::i18n::Names {
         i18n: cx.i18n,
         lang: cx.lang,
     };
+    let arranged = Arranged::new(shape.table, shape.columns(), cx.columns);
+    let columns = arranged.columns();
     // The state as shown: the page may have been pulled back to the last one.
     let state = &state.with_page(page.number);
     let (sorted_by, direction) = shape.order(state);
@@ -439,6 +448,7 @@ pub(crate) fn view<M: Model>(
                         "desc"
                     }
                 }),
+                hidden: arranged.hides(column),
             }
         })
         .collect();
@@ -509,6 +519,8 @@ pub(crate) fn view<M: Model>(
 
     TableView {
         columns: headers,
+        groups: arranged.group_row(&names),
+        manager: arranged.manager(&names),
         searchable: columns.iter().any(|column| shape.is_searched(column)),
         search: state.search.clone(),
         keep,

@@ -331,17 +331,17 @@
   });
 
   // Table columns: users hide, show and (when the table allows it) move them in the
-  // column manager; the choice is kept per table in this browser as
+  // column manager. The server keeps the choice for this browser and draws the table by
+  // it; the manager starts from it as
   // { visible: { name: bool }, order: [key], groups: { key: [key] } }.
-  function columnChoices(table) {
+  function columnChoices(manager) {
     var stored;
     try {
-      stored = JSON.parse(localStorage.getItem("nv-columns:" + table) || "{}");
+      stored = JSON.parse(manager.dataset.choices || "{}");
     } catch (error) {
       stored = {};
     }
-    // Before order was kept, the store held the visibility alone.
-    if (!stored.visible) stored = { visible: stored };
+    stored.visible = stored.visible || {};
     stored.order = stored.order || [];
     stored.groups = stored.groups || {};
     return stored;
@@ -364,8 +364,19 @@
     document.querySelectorAll("[data-table]").forEach(layoutGroups);
   });
 
-  function saveColumnChoices(table, choices) {
-    localStorage.setItem("nv-columns:" + table, JSON.stringify(choices));
+  // Sends the choice to keep; an empty one forgets it. The table is already shown by it.
+  function saveColumnChoices(manager, choices) {
+    var kept = choices ? JSON.stringify(choices) : "";
+    manager.dataset.choices = kept || "{}";
+    var body = new URLSearchParams();
+    body.set("_token", document.body.dataset.csrf || "");
+    if (kept) body.set("choices", kept);
+    fetch(manager.dataset.save, {
+      method: "POST",
+      body: body,
+      credentials: "same-origin",
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    }).catch(function () {});
   }
 
   function childItems(container) {
@@ -484,10 +495,9 @@
   }
 
   function applyColumns(list) {
-    var table = list.dataset.table;
-    var choices = columnChoices(table);
     var manager = list.querySelector("[data-column-manager]");
     if (!manager) return;
+    var choices = columnChoices(manager);
     list.querySelectorAll("[data-column-toggle]").forEach(function (box) {
       var name = box.dataset.columnToggle;
       if (name in choices.visible) box.checked = choices.visible[name];
@@ -505,19 +515,11 @@
     layoutGroups(list);
   }
 
-  // A change in the manager: kept and shown at once, or, with "Apply", only in the
-  // manager until then.
+  // A change in the manager: shown at once and kept.
   function managerChanged(manager) {
-    syncGroupBoxes(manager);
-    syncMoveButtons(manager);
-    if (manager.hasAttribute("data-deferred")) return;
-    commitManager(manager);
-  }
-
-  function commitManager(manager) {
-    var list = manager.closest("[data-table]");
-    saveColumnChoices(list.dataset.table, managerChoices(manager));
-    applyColumns(list);
+    var choices = managerChoices(manager);
+    saveColumnChoices(manager, choices);
+    applyColumns(manager.closest("[data-table]"));
   }
 
   document.addEventListener("change", function (event) {
@@ -573,73 +575,20 @@
       }
       return;
     }
-    var apply = event.target.closest && event.target.closest("[data-columns-apply]");
-    if (apply) {
-      var applied = apply.closest("[data-column-manager]");
-      commitManager(applied);
-      var dropdown = applied.closest("[data-dropdown]");
-      if (dropdown) closeDropdown(dropdown, true);
-      var dialog = applied.closest("dialog");
-      if (dialog) closeModal(dialog);
-      return;
-    }
     var reset = event.target.closest && event.target.closest("[data-columns-reset]");
     if (!reset) return;
-    var list = reset.closest("[data-table]");
     var resetManager = reset.closest("[data-column-manager]");
-    localStorage.removeItem("nv-columns:" + list.dataset.table);
-    list.querySelectorAll("[data-column-toggle]").forEach(function (box) {
+    resetManager.querySelectorAll("[data-column-toggle]").forEach(function (box) {
       box.checked = box.dataset.default === "true";
     });
-    orderManager(resetManager, { order: [], groups: {} });
     // Back in the table's own order.
-    commitManager(resetManager);
-    localStorage.removeItem("nv-columns:" + list.dataset.table);
+    orderManager(resetManager, { order: [], groups: {} });
+    saveColumnChoices(resetManager, null);
+    applyColumns(resetManager.closest("[data-table]"));
   });
-
-  var dragLists = 0;
-
-  // Columns move by dragging their grip (SortableJS), each list on its own:
-  // groups among groups, columns within their group.
-  function setUpColumnDragging(scope) {
-    if (!window.Sortable) return;
-    scope.querySelectorAll("[data-column-manager][data-reorderable] [data-manager-list]").forEach(function (container) {
-      if (container.sortableReady) return;
-      container.sortableReady = true;
-      // Each list takes only its own entries' grips, so a column's grip inside a
-      // group never drags the whole group.
-      var list = "l" + ++dragLists;
-      childItems(container).forEach(function (item) {
-        var grip = item.querySelector(".nv-columns-drag");
-        if (grip && grip.closest("[data-manager-item]") === item) grip.dataset.dragList = list;
-      });
-      window.Sortable.create(container, {
-        handle: '[data-drag-list="' + list + '"]',
-        draggable: "[data-manager-item]",
-        // Pointer events rather than the browser's own drag and drop: the same with
-        // a mouse, a pen and a finger.
-        forceFallback: true,
-        fallbackOnBody: false,
-        animation: 150,
-        onEnd: function (event) {
-          var manager = container.closest("[data-column-manager]");
-          managerChanged(manager);
-          var label = event.item.querySelector(".nv-choice-label, .nv-columns-group-label");
-          var said = manager.querySelector("[data-columns-announce]");
-          if (said && label) {
-            said.textContent = (manager.dataset.movedText || "{column}: {position} / {count}")
-              .replace("{column}", label.textContent.trim())
-              .replace("{position}", event.newIndex + 1)
-              .replace("{count}", childItems(container).length);
-          }
-        },
-      });
-    });
-  }
 
   function applyAllColumns() {
     document.querySelectorAll("[data-table]").forEach(applyColumns);
-    setUpColumnDragging(document);
   }
 
   document.addEventListener("htmx:afterSettle", applyAllColumns);

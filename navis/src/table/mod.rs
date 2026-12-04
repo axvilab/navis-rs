@@ -14,6 +14,7 @@
 //! ```
 
 pub(crate) mod cell;
+pub(crate) mod columns;
 pub(crate) mod list;
 
 use laravel::db::Value;
@@ -120,6 +121,22 @@ pub(crate) struct ColumnSpec<M> {
     pub limit: Option<usize>,
     /// What an empty value shows as.
     pub placeholder: Option<String>,
+    /// Whether users may hide the column, and whether it starts hidden.
+    pub toggle: Toggle,
+    /// The group the column belongs to, by its place in [`Table::groups`].
+    pub group: Option<usize>,
+}
+
+/// Whether users may hide a column in the column manager.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Toggle {
+    /// Always shown.
+    #[default]
+    Fixed,
+    /// Shown until the user hides it.
+    Shown,
+    /// Hidden until the user shows it.
+    Hidden,
 }
 
 impl<M> ColumnSpec<M> {
@@ -136,6 +153,8 @@ impl<M> ColumnSpec<M> {
             align: None,
             limit: None,
             placeholder: None,
+            toggle: Toggle::Fixed,
+            group: None,
         }
     }
 }
@@ -150,6 +169,10 @@ pub struct Table<M: Model> {
     pub(crate) default_sort: Option<(&'static str, Direction)>,
     /// Whether the table counts its rows to show page numbers and a total.
     pub(crate) counted: bool,
+    /// The headings over groups of columns, as given.
+    pub(crate) groups: Vec<String>,
+    /// Whether users may put the columns in their own order.
+    pub(crate) reorderable: bool,
 }
 
 impl<M: Model> Table<M> {
@@ -165,6 +188,8 @@ impl<M: Model> Table<M> {
             per_page: 25,
             default_sort: None,
             counted: true,
+            groups: Vec::new(),
+            reorderable: false,
         }
     }
 
@@ -332,11 +357,67 @@ impl<M: Model> Table<M> {
         self
     }
 
-    /// What an empty value shows as: text, or the id of a message in the application's
-    /// translations. A dash by default.
+    /// What an empty value shows as, translated as the panel's other texts are. A dash by
+    /// default.
     #[must_use]
     pub fn placeholder(mut self, text: impl Into<String>) -> Self {
         self.last().placeholder = Some(text.into());
+        self
+    }
+
+    /// Lets users hide the column in the column manager.
+    #[must_use]
+    pub fn toggleable(mut self) -> Self {
+        self.last().toggle = Toggle::Shown;
+        self
+    }
+
+    /// Hides the column until a user shows it in the column manager: for details that only some
+    /// people need.
+    #[must_use]
+    pub fn hidden_by_default(mut self) -> Self {
+        self.last().toggle = Toggle::Hidden;
+        self
+    }
+
+    /// Puts the columns `columns` names under one heading, which users may also hide and move
+    /// as one in the column manager:
+    ///
+    /// ```ignore
+    /// table
+    ///     .column(Product::name)
+    ///     .group("Stock", |group| group.column(Product::stock).column(Product::reserved))
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When a group is put inside another, or names no column.
+    #[must_use]
+    pub fn group(mut self, heading: impl Into<String>, columns: impl FnOnce(Self) -> Self) -> Self {
+        let heading = heading.into();
+        let model = M::META.name;
+        let from = self.named.len();
+        let group = self.groups.len();
+        self.groups.push(heading.clone());
+        let mut table = columns(self);
+        assert!(
+            table.named.len() > from,
+            "Navis: the group `{heading}` of the table of `{model}` names no column"
+        );
+        for column in &mut table.named[from..] {
+            assert!(
+                column.group.is_none(),
+                "Navis: the table of `{model}` puts a group inside the group `{heading}`"
+            );
+            column.group = Some(group);
+        }
+        table
+    }
+
+    /// Lets users put the columns in their own order in the column manager.
+    #[must_use]
+    pub fn reorderable_columns(mut self) -> Self {
+        self.reorderable = true;
         self
     }
 
