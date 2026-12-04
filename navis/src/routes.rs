@@ -96,6 +96,23 @@ fn resource_of<'a, U>(state: &'a State, visit: &Visit<U>, slug: &str) -> laravel
     Ok(resource)
 }
 
+/// `GET {panel}/components`: every component, for checking the look. Debug builds only.
+pub(crate) async fn gallery<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let page = Page {
+        title: "Components".into(),
+        current: "/components",
+    };
+    Ok(view("navis::gallery", shell::context(&state.0, &visit.visitor(), &page)).into_response())
+}
+
 /// `GET {panel}/{resource}`: a resource's table, in the state the address asks for.
 pub(crate) async fn list<U: PanelUser>(
     auth: Auth<U>,

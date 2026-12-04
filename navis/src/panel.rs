@@ -9,6 +9,7 @@ use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
 use laravel::http::middleware::Throttle;
 use laravel::time::tz::TimeZone;
+use laravel::view::minijinja::Error;
 use laravel::view::minijinja::value::Kwargs;
 
 use crate::i18n::I18n;
@@ -242,6 +243,17 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             environment.add_function("label_text", move |kwargs: Kwargs| {
                 crate::i18n::text_function(&texts, &kwargs)
             });
+            // An avatar without a picture: up to two initials on a colour picked by the name.
+            environment.add_function("initials", |kwargs: Kwargs| -> Result<String, Error> {
+                let name: Option<&str> = kwargs.get("name")?;
+                kwargs.assert_all_used()?;
+                Ok(crate::shell::initials_of(name.unwrap_or_default()))
+            });
+            environment.add_function("initials_hue", |kwargs: Kwargs| -> Result<u16, Error> {
+                let name: Option<&str> = kwargs.get("name")?;
+                kwargs.assert_all_used()?;
+                Ok(crate::shell::hue_of(name.unwrap_or_default()))
+            });
         });
         app.instance(State(settings.clone()));
 
@@ -256,6 +268,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                 route.post("/logout", routes::logout::<U>);
                 route.post("/language", routes::language);
                 route.get("/", routes::dashboard::<U>);
+                if cfg!(debug_assertions) {
+                    route.get("/components", routes::gallery::<U>);
+                }
                 route.get("/{resource}", routes::list::<U>);
                 route.post("/{resource}/delete", routes::delete::<U>);
                 route.get("/{resource}/create", routes::create::<U>);

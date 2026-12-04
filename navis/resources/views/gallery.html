@@ -1,0 +1,133 @@
+{% extends "navis::layout" %}
+{% import "navis::components" as nv %}
+{#- Every component in its main variants, for checking the look in both themes and all three
+    densities. Shown only in debug builds, at {panel}/components. -#}
+{% block content %}
+{% include "navis::partials.page-header" %}
+<div class="nv-gallery">
+
+{% call nv.section(heading="Buttons") %}
+  {%- for variant in ["solid", "soft", "outlined", "ghost"] %}
+  <div class="nv-gallery-row">
+    {%- for color in ["primary", "gray", "success", "warning", "danger", "info"] %}
+    {{ nv.button(label=color | title, color=color, variant=variant) }}
+    {%- endfor %}
+  </div>
+  {%- endfor %}
+  <div class="nv-gallery-row">
+    {{ nv.button(label="Small", size="sm") }}
+    {{ nv.button(label="Medium", size="md") }}
+    {{ nv.button(label="Large", size="lg") }}
+    {{ nv.button(label="With icon", icon="plus") }}
+    {{ nv.button(label="Icon after", icon="arrow-right", icon_after=true, variant="outlined", color="gray") }}
+    {{ nv.button(label="Disabled", disabled=true) }}
+    {{ nv.button(label="Inbox", variant="ghost", color="gray", badge="3") }}
+    {{ nv.button(label="Link", href="#", variant="soft") }}
+    {{ nv.button(label="Delete", color="danger", icon="trash", confirm="Delete this product?") }}
+  </div>
+  <div class="nv-gallery-row">
+    {{ nv.icon_button(label="Edit", icon="pencil") }}
+    {{ nv.icon_button(label="Delete", icon="trash", color="danger") }}
+    {{ nv.icon_button(label="Settings", icon="settings", variant="outlined") }}
+    {{ nv.icon_button(label="Add", icon="plus", variant="solid", color="primary") }}
+    {{ nv.icon_button(label="Notifications", icon="bell", badge="5") }}
+    {% call nv.button_group(label="View") %}{{ nv.button(label="Day", variant="outlined", color="gray") }}{{ nv.button(label="Week", variant="outlined", color="gray") }}{{ nv.button(label="Month", variant="outlined", color="gray") }}{% endcall %}
+  </div>
+  <div class="nv-gallery-row">
+    {{ nv.link(label="A link", href="#") }}
+    {{ nv.link(label="A gray link with an icon", href="#", color="gray", icon="external-link", icon_after=true) }}
+    {{ nv.copy(text="HS-1140", variant="button", label="Copy SKU") }}
+    {{ nv.loading_indicator(label="Loading") }}
+  </div>
+{% endcall %}
+
+{% call nv.section(heading="Badges and avatars") %}
+  <div class="nv-gallery-row">
+    {%- for color in ["primary", "gray", "success", "warning", "danger", "info"] %}
+    {{ nv.badge(label=color, color=color) }}
+    {%- endfor %}
+    {{ nv.badge(label="with dot", color="success", dot=true) }}
+    {{ nv.badge(label="with icon", color="info", icon="star") }}
+    {{ nv.badge(label="small", size="sm") }}
+    {{ nv.badge(label="removable", color="primary", remove_label="Remove") }}
+  </div>
+  <div class="nv-gallery-row">
+    {{ nv.avatar(name="Demo Admin", size="sm") }}
+    {{ nv.avatar(name="Casey Customer") }}
+    {{ nv.avatar(name="Emma Stone", size="lg") }}
+    {{ nv.avatar(name="Square", square=true) }}
+  </div>
+{% endcall %}
+
+{% call nv.section(heading="Fields") %}
+  <div class="nv-form-grid" style="--nv-form-columns: 2">
+    <div class="nv-form-item">{% call nv.field(label="Name", for="g-name", required=true, helper="As it appears in the shop.") %}{{ nv.input(name="g-name", placeholder="Braided dock line") }}{% endcall %}</div>
+    <div class="nv-form-item">{% call nv.field(label="Price", for="g-price", hint="USD") %}{{ nv.input(name="g-price", type="number", prefix="$", suffix=".00", value="19") }}{% endcall %}</div>
+    <div class="nv-form-item">{% call nv.field(label="Email", for="g-email", error="This email is already taken.") %}{{ nv.input(name="g-email", type="email", value="demo@example.com", invalid=true, prefix_icon="mail") }}{% endcall %}</div>
+    <div class="nv-form-item">{% call nv.field(label="Disabled", for="g-disabled") %}{{ nv.input(name="g-disabled", value="Can't change this", disabled=true) }}{% endcall %}</div>
+    <div class="nv-form-item">{% call nv.field(label="Status", for="g-status", required=true) %}{{ nv.select(name="g-status", options=[{"value": "active", "label": "Active"}, {"value": "draft", "label": "Draft"}, {"value": "archived", "label": "Archived"}], placeholder="Select an option", required=true) }}{% endcall %}</div>
+    <div class="nv-form-item">{% call nv.field(label="Category", for="g-category") %}{{ nv.select(name="g-category", options=[{"value": "rope", "label": "Rope"}, {"value": "anchors", "label": "Anchors"}, {"value": "navigation", "label": "Navigation"}], value="anchors", prefix_icon="tag") }}{% endcall %}</div>
+    <div class="nv-form-item">{% call nv.field(label="Released", for="g-date") %}{{ nv.input(name="g-date", type="date", value="2026-12-04") }}{% endcall %}</div>
+    <div class="nv-form-item">{% call nv.field(label="Opens at", for="g-time") %}{{ nv.input(name="g-time", type="time", value="09:30") }}{% endcall %}</div>
+    <div class="nv-form-item" data-span="full">{% call nv.field(label="Notes", for="g-notes") %}{{ nv.textarea(name="g-notes", value="Several lines of text.\nThe box grows with them.", autosize=true) }}{% endcall %}</div>
+    <div class="nv-form-item">{{ nv.checkbox(name="g-check", label="Featured", description="Shown on the front page.", checked=true) }}</div>
+    <div class="nv-form-item">{{ nv.toggle(name="g-toggle", label="In stock", description="Customers can order it.", checked=true) }}</div>
+    <div class="nv-form-item">
+      {% call nv.fieldset(label="Shipping", contained=false) %}
+      <div class="nv-radio-group">
+        {{ nv.radio(name="g-ship", value="post", label="Post", checked=true) }}
+        {{ nv.radio(name="g-ship", value="courier", label="Courier", description="Next day.") }}
+      </div>
+      {% endcall %}
+    </div>
+    <div class="nv-form-item">{{ nv.search_field(name="g-search", label="Search", placeholder="Search") }}</div>
+    <div class="nv-form-item">{{ nv.one_time_code(name="g-code", label="Code") }}</div>
+  </div>
+{% endcall %}
+
+{% call nv.section(heading="Messages") %}
+  {%- for color in ["info", "success", "warning", "danger", "gray"] %}
+  {{ nv.callout(heading=color | title ~ " callout", description="A line that says a little more.", color=color) }}
+  {%- endfor %}
+  <div class="nv-gallery-row">
+    <button type="button" class="nv-btn" data-variant="outlined" data-color="gray" onclick="Navis.notify({title: 'Saved', status: 'success', duration: 4000})">Notify: saved</button>
+    <button type="button" class="nv-btn" data-variant="outlined" data-color="gray" onclick="Navis.notify({title: 'Something went wrong', body: 'Nothing was changed.', status: 'danger'})">Notify: error</button>
+    {{ nv.button(label="Open a modal", variant="outlined", color="gray", attrs={"data-modal-open": "g-modal"}) }}
+    {{ nv.button(label="Open a drawer", variant="outlined", color="gray", attrs={"data-modal-open": "g-drawer"}) }}
+  </div>
+  {% set g_footer %}{{ nv.button(label="Cancel", variant="outlined", color="gray", attrs={"data-modal-close": ""}) }}{{ nv.button(label="Save") }}{% endset %}
+  {% call nv.modal(id="g-modal", heading="A modal window", description="With a footer.", width="lg", footer=g_footer) %}<p>Some content in the window.</p>{% endcall %}
+  {% call nv.modal(id="g-drawer", heading="A drawer", width="lg", slide_over=true) %}<p>Content in the drawer.</p>{% endcall %}
+{% endcall %}
+
+{% call nv.section(heading="Containers") %}
+  <div class="nv-form-grid" style="--nv-form-columns: 2">
+    <div class="nv-form-item">{% call nv.card() %}<p>A card.</p>{% endcall %}</div>
+    <div class="nv-form-item">{% call nv.card(href="#") %}<p>A card that is a link.</p>{% endcall %}</div>
+  </div>
+  {% call nv.section(heading="A collapsible section", description="Inside another one.", collapsible=true, icon="package") %}<p>Its content.</p>{% endcall %}
+  {{ nv.empty_state(heading="No products yet", description="Records appear here as soon as they are created.", icon="package") }}
+  {{ nv.skeleton(shape="table", rows=3, columns=4) }}
+{% endcall %}
+
+{% call nv.section(heading="Navigation") %}
+  {{ nv.breadcrumbs(crumbs=[{"label": "Products", "url": "#"}, {"label": "Edit", "url": none}]) }}
+  {% call nv.tabs(label="Product") %}{{ nv.tab(label="Details", active=true, href="#") }}{{ nv.tab(label="Orders", href="#", badge="12") }}{{ nv.tab(label="History", href="#") }}{% endcall %}
+  {% call nv.tabs(label="Contained", contained=true) %}{{ nv.tab(label="Day", active=true, href="#") }}{{ nv.tab(label="Week", href="#") }}{{ nv.tab(label="Month", href="#") }}{% endcall %}
+  <div class="nv-gallery-row">
+    {% set g_trigger %}{{ nv.button(label="Menu", variant="outlined", color="gray", icon="chevron-down", icon_after=true) }}{% endset %}
+    {% call nv.dropdown(label="Menu", trigger=g_trigger) %}
+      {{ nv.dropdown_header(label="Product") }}
+      {% call nv.dropdown_list() %}
+        {{ nv.dropdown_item(label="Edit", icon="pencil", href="#") }}
+        {{ nv.dropdown_item(label="Duplicate", icon="copy", href="#", keys="mod+d") }}
+        {{ nv.dropdown_item(label="Archived", icon="archive", disabled=true) }}
+      {% endcall %}
+      {% call nv.dropdown_list() %}{{ nv.dropdown_item(label="Delete", icon="trash", color="danger", href="#") }}{% endcall %}
+    {% endcall %}
+  </div>
+  {{ nv.pagination(pagination={"overview": "Showing 26 to 50 of 60 results", "page_options": [10, 25], "per_page_choices": [{"value": "10", "label": "10"}, {"value": "25", "label": "25"}], "per_page_value": "25", "previous_url": "#", "next_url": "#", "pages": [{"number": 1, "url": "#", "current": false, "gap": false}, {"number": 2, "url": "#", "current": true, "gap": false}, {"number": 3, "url": "#", "current": false, "gap": false}]}, url="#") }}
+{% endcall %}
+
+</div>
+{% endblock content %}

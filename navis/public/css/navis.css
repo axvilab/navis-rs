@@ -835,9 +835,16 @@ a.nv-page:hover { background: var(--nv-surface-2); }
 
 /* ---- Notifications ----------------------------------------------------------- */
 
+/* A popover, so notifications show above an open dialog too; the browser's popover box is undone. */
 .nv-notifications {
   position: fixed;
   z-index: 60;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  overflow: visible;
   display: grid;
   gap: calc(var(--gap) * 0.75);
   width: min(24rem, calc(100vw - 2rem));
@@ -1680,6 +1687,49 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 }
 .nv-select-chevron svg { width: 1.05em; height: 1.05em; }
 
+/* The list a select opens. Where the browser lets it be styled, it looks like the panel's menus;
+   elsewhere the browser's own list at least takes the theme's colours. */
+.nv-control-select option { background-color: var(--nv-surface); color: var(--nv-ink); }
+@supports (appearance: base-select) {
+  .nv-control-select,
+  .nv-control-select::picker(select) { appearance: base-select; }
+  .nv-control-select {
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    padding-block: 0;
+    border: 0;
+    background: none;
+  }
+  .nv-control-select::picker-icon { display: none; }
+  .nv-control-select::picker(select) {
+    margin-block: 0.35rem;
+    max-height: min(20rem, calc(100vh - 2rem));
+    padding: 0.3rem;
+    border: 1px solid var(--nv-line);
+    border-radius: calc(var(--r) * 1.2);
+    background: var(--nv-surface);
+    color: var(--nv-ink);
+    box-shadow: 0 12px 32px rgb(21 35 45 / 0.16), 0 2px 6px rgb(21 35 45 / 0.08);
+  }
+  .nv-control-select option {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: calc(var(--h) * 0.92);
+    padding: 0 0.6rem;
+    border-radius: var(--r);
+    background: none;
+    cursor: pointer;
+  }
+  .nv-control-select option:hover,
+  .nv-control-select option:focus-visible { background: var(--nv-surface-2); outline: none; }
+  .nv-control-select option:checked { background: var(--nv-primary-bg); color: var(--nv-primary-fg); font-weight: 500; }
+  .nv-control-select option::checkmark { order: 1; margin-inline-start: auto; color: var(--nv-primary-fg); }
+  /* The "Select an option" line of a required select is a hint, not a choice. */
+  .nv-control-select option[value=""]:disabled { display: none; }
+}
+
 /* Checkboxes and radios: the browser's own, larger and in the brand colour. */
 .nv-choice { display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer; }
 .nv-choice.is-disabled { cursor: not-allowed; opacity: 0.55; }
@@ -2278,3 +2328,9 @@ tr:has(.is-row-link):hover > td { background: var(--nv-surface-2); }
    box, not stretching the page on phones. */
 .nv-table-scroll { position: relative; }
 
+
+/* The component gallery, a page for checking the look. */
+.nv-gallery { display: grid; gap: var(--nv-gap, 1.25rem); }
+.nv-gallery-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.nv-gallery .nv-section-body { display: grid; gap: var(--gap); }
+.nv-gallery .nv-tabs.is-contained { justify-self: start; }

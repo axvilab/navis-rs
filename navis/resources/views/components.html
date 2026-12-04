@@ -212,7 +212,7 @@
   {%- if width or height %} style="{% if width %}--nv-skeleton-width: {{ width }};{% endif %}{% if height %} --nv-skeleton-height: {{ height }};{% endif %}"{% endif %}>
   <span class="nv-visually-hidden">{{ label if label else t(key="components-loading", lang=lang) }}</span>
   {%- if shape == "text" %}
-  {%- for line in range(end=lines) %}<span class="nv-skeleton-bone is-line" aria-hidden="true"></span>{% endfor %}
+  {%- for line in range(lines) %}<span class="nv-skeleton-bone is-line" aria-hidden="true"></span>{% endfor %}
   {%- elif shape == "block" or shape == "circle" %}
   <span class="nv-skeleton-bone is-{{ shape }}" aria-hidden="true"></span>
   {%- elif shape == "card" %}
@@ -223,8 +223,8 @@
   <span class="nv-skeleton-bone is-block" aria-hidden="true"></span>
   {%- elif shape == "table" %}
   <span class="nv-skeleton-table" aria-hidden="true" style="--nv-skeleton-columns: {{ columns }}">
-    {%- for column in range(end=columns) %}<span class="nv-skeleton-bone is-line is-head"></span>{% endfor %}
-    {%- for cell in range(end=rows * columns) %}<span class="nv-skeleton-bone is-line"></span>{% endfor %}
+    {%- for column in range(columns) %}<span class="nv-skeleton-bone is-line is-head"></span>{% endfor %}
+    {%- for cell in range(rows * columns) %}<span class="nv-skeleton-bone is-line"></span>{% endfor %}
   </span>
   {%- endif %}
 </div>
@@ -362,7 +362,7 @@
 <fieldset class="nv-otp{% if invalid %} is-invalid{% endif %}" data-otp>
   <legend class="nv-visually-hidden">{{ label }}</legend>
   <input type="hidden" name="{{ name }}" data-otp-value>
-  {%- for index in range(end=length) %}
+  {%- for index in range(length) %}
   <input class="nv-otp-box" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" data-otp-box
     autocomplete="{% if loop.first %}one-time-code{% else %}off{% endif %}"
     aria-label="{{ t(key="components-otp-digit", lang=lang, position=index + 1, count=length) }}"

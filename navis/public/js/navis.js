@@ -702,13 +702,23 @@
   function notify(notification) {
     var area = notificationArea();
     if (!area) return;
+    // The area is a popover in the top layer, above any open dialog; shown again so it also
+    // lands above a dialog opened after it.
+    if (area.showPopover) {
+      if (area.matches(":popover-open")) area.hidePopover();
+      area.showPopover();
+    }
     var item = document.createElement("div");
     item.className = "nv-notification";
     if (notification.status) item.dataset.status = notification.status;
-    if (notification.icon) {
+    // The server sends an icon; a notification made here takes its status's icon from the page.
+    var icons = document.getElementById("nv-status-icons");
+    var statusIcon = icons && notification.status && icons.content.querySelector('[data-status="' + notification.status + '"]');
+    if (notification.icon || statusIcon) {
       var icon = document.createElement("span");
       icon.className = "nv-notification-icon";
-      icon.innerHTML = notification.icon; // inline SVG made by the server
+      if (notification.icon) icon.innerHTML = notification.icon; // inline SVG made by the server
+      else icon.appendChild(statusIcon.firstElementChild.cloneNode(true));
       item.appendChild(icon);
     }
     var text = document.createElement("div");

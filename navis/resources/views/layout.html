@@ -151,8 +151,15 @@
 {% endblock body %}
 {#- Where a form fetched into a dialog goes. -#}
 <div id="nv-overlay"></div>
-<div class="nv-notifications" data-position="{{ notification_position }}" role="status" aria-live="polite" aria-atomic="false"
+<div class="nv-notifications" popover="manual" data-position="{{ notification_position }}" role="status" aria-live="polite" aria-atomic="false"
      data-close-label="{{ t(key='notifications-close', lang=lang) }}"></div>
+{#- The icon of each kind of notification, for those the script makes itself. -#}
+<template id="nv-status-icons">
+  <span data-status="success">{{ svg_icon(name="circle-check") }}</span>
+  <span data-status="info">{{ svg_icon(name="info") }}</span>
+  <span data-status="warning">{{ svg_icon(name="triangle-exclamation-point") }}</span>
+  <span data-status="danger">{{ svg_icon(name="circle-x") }}</span>
+</template>
 <script type="application/json" id="nv-flashed-notifications">{{ flashed_notifications | safe }}</script>
 <script type="application/json" id="nv-error-notifications">{{ error_notifications | safe }}</script>
 {#- The one dialog that asks before an action marked with `confirm`; navis.js fills in

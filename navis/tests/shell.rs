@@ -103,3 +103,18 @@ async fn signing_out_and_assets() -> laravel::Result<()> {
     app.get("/vendor/navis/js/navis.js").await.assert_ok();
     Ok(())
 }
+
+/// Every component renders: the gallery uses each of them, in debug builds.
+#[tokio::test]
+async fn the_component_gallery_renders() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    app.get("/admin/components")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Buttons")
+        .assert_see("nv-avatar")
+        .assert_see("nv-otp-box")
+        .assert_see("nv-pagination");
+    Ok(())
+}

@@ -237,7 +237,7 @@ fn data_url(svg: &str) -> String {
 
 /// A hue (0–359) that stays the same for the same text, for avatars. FNV-1a, so it is stable
 /// across Rust versions and platforms.
-fn hue_of(text: &str) -> u16 {
+pub(crate) fn hue_of(text: &str) -> u16 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in text.bytes() {
         hash ^= u64::from(byte);
@@ -247,7 +247,7 @@ fn hue_of(text: &str) -> u16 {
 }
 
 /// Up to two initials, skipping punctuation that starts a word.
-fn initials_of(text: &str) -> String {
+pub(crate) fn initials_of(text: &str) -> String {
     text.split_whitespace()
         .filter_map(|word| word.chars().find(|c| c.is_alphanumeric()))
         .take(2)
