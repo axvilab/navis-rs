@@ -148,6 +148,14 @@ pub(crate) struct Cell {
     pub placeholder: bool,
     /// What the copy button copies.
     pub copy: Option<String>,
+    /// A quieter line under the value.
+    pub description: Option<String>,
+    /// Where the value leads, and whether in a new tab.
+    pub url: Option<String>,
+    pub new_tab: bool,
+    pub tooltip: Option<String>,
+    /// The icon before the value, as SVG.
+    pub lead: Option<String>,
 }
 
 /// What a cell needs to show a value in the reader's language.
@@ -173,7 +181,7 @@ pub(crate) fn align_of<M>(column: &ColumnSpec<M>, kind: Option<Kind>) -> Align {
 
 /// The cell of `column` for one model.
 pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -> Cell {
-    let (kind, value) = read((column.read)(model));
+    let (kind, value) = read(column.read.value(model));
     let mut cell = Cell {
         name: column.name,
         align: align_of(column, Some(kind)).as_str(),
@@ -183,6 +191,11 @@ pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -
         icon: None,
         placeholder: false,
         copy: None,
+        description: column.description.as_ref().map(|text| text(model)).filter(|text| !text.is_empty()),
+        url: column.url.as_ref().map(|address| address(model)).filter(|address| !address.is_empty()),
+        new_tab: column.new_tab,
+        tooltip: column.tooltip.as_ref().map(|text| text(model)).filter(|text| !text.is_empty()),
+        lead: None,
     };
     let Some(value) = value else {
         cell.text = column
@@ -195,13 +208,20 @@ pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -
     if column.copyable {
         cell.copy = Some(value.plain());
     }
+    let plain = value.plain();
+    let lead = column
+        .icons
+        .iter()
+        .find(|(text, _)| *text == plain)
+        .map(|(_, icon)| *icon)
+        .or(column.icon);
+    cell.lead = lead.map(|icon| icon.svg("nv-icon"));
     match &column.show {
         Show::Auto => match &value {
             Scalar::Boolean(flag) => boolean(&mut cell, *flag, cx),
             other => cell.text = limited(automatic(other, cx), column.limit),
         },
         Show::Badge => {
-            let plain = value.plain();
             let color = column
                 .colors
                 .iter()

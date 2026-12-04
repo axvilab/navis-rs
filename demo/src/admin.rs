@@ -59,13 +59,20 @@ impl Resource for Products {
             .column(Product::name)
             .searchable()
             .sortable()
+            .description(|product: &Product| product.sku.clone())
+            .tooltip(|product: &Product| first_line(product.description.as_deref()))
             .column(Product::sku)
             .label("SKU")
             .searchable()
             .copyable()
+            .hidden_by_default()
             .column(Product::category)
             .badge()
             .sortable()
+            .icon_for(Category::Rope, Icon::Cable)
+            .icon_for(Category::Anchors, Icon::Anchor)
+            .icon_for(Category::Navigation, Icon::Compass)
+            .icon_for(Category::Safety, Icon::LifeBuoy)
             .group("Price and stock", |group| {
                 group
                     .column(Product::price_cents)
@@ -76,6 +83,12 @@ impl Resource for Products {
                     .numeric(0)
                     .sortable()
                     .toggleable()
+                    .computed("stock_value", |product: &Product| {
+                        product.price_cents * i64::from(product.stock)
+                    })
+                    .label("Stock value")
+                    .money_minor("USD")
+                    .hidden_by_default()
             })
             .column(Product::status)
             .badge()
@@ -164,4 +177,11 @@ impl UserPolicy {
 impl Resource for Users {
     type Model = User;
     const ICON: Icon = Icon::Users;
+}
+
+/// The first line of a text, for a tooltip; nothing when there is no text.
+fn first_line(text: Option<&str>) -> String {
+    text.and_then(|text| text.lines().find(|line| !line.trim().is_empty()))
+        .map(|line| line.trim_start_matches(['#', ' ']).to_owned())
+        .unwrap_or_default()
 }

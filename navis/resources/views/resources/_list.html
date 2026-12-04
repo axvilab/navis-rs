@@ -67,31 +67,35 @@
         </thead>
         <tbody>
           {% for row in table.rows %}
-          <tr data-key="{{ row.key }}">
+          <tr data-key="{{ row.key }}"{% if row.url or row.editable %} data-row-click{% endif %}>
             {% if table.deletable %}<td class="nv-select-cell">{% if row.deletable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="nv-bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% endif %}</td>{% endif %}
             {% for cell in row.cells %}
             <td data-col="{{ cell.name }}" data-align="{{ cell.align }}"{% if table.columns[loop.index0].hidden %} data-user-hidden{% endif %}>
-              {% if cell.placeholder %}
-                <span class="nv-cell-text is-placeholder">{{ cell.text }}</span>
-              {% elif cell.kind == "icon" %}
-                <span class="nv-cell-icon" data-color="{{ cell.color }}" role="img" aria-label="{{ cell.text }}">{{ cell.icon | safe }}</span>
-              {% elif cell.kind == "badge" %}
-                <span class="nv-badge" data-color="{{ cell.color }}">{{ cell.text }}</span>
-              {% else %}
-                <span class="nv-cell-text">{{ cell.text }}</span>
-              {% endif %}
+              {%- set lead %}{% if cell.lead %}<span class="nv-cell-text-icon">{{ cell.lead | safe }}</span>{% endif %}{% endset %}
+              {%- set value %}
+              {%- if cell.placeholder %}<span class="nv-cell-text is-placeholder">{{ cell.text }}</span>
+              {%- elif cell.kind == "icon" %}<span class="nv-cell-icon" data-color="{{ cell.color }}" role="img" aria-label="{{ cell.text }}">{{ cell.icon | safe }}</span>
+              {%- elif cell.kind == "badge" %}<span class="nv-badge" data-color="{{ cell.color }}">{% if cell.lead %}{{ cell.lead | safe }}{% endif %}{{ cell.text }}</span>
+              {%- else %}{{ lead }}<span class="nv-cell-text">{{ cell.text }}</span>
+              {%- endif %}
+              {%- endset %}
+              <span class="nv-cell-main"{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>
+              {%- if cell.url %}<a class="nv-cell-link" href="{{ cell.url }}"{% if cell.new_tab %} target="_blank" rel="noopener noreferrer"{% else %} hx-boost="false"{% endif %}>{{ value }}</a>{% else %}{{ value }}{% endif -%}
+              </span>
               {% if cell.copy %}
               <button type="button" class="nv-copy" data-copy="{{ cell.copy }}" aria-label="{{ __("Copy") }}" data-tooltip="{{ __("Copy") }}" data-copy-failed="{{ __("Could not copy") }}" data-copied="{{ __("Copied") }}">
                 {{ svg_icon(alias="table.copy") }}
               </button>
               {% endif %}
+              {%- if cell.description %}<span class="nv-cell-description">{{ cell.description }}</span>{% endif %}
+              {%- if loop.first and row.url %}<a href="{{ row.url }}" hx-boost="false" data-row-link hidden tabindex="-1" aria-hidden="true"></a>{% endif %}
             </td>
             {% endfor %}
             {% if table.has_actions %}
             <td class="nv-actions-cell" data-align="end" data-trailing>
               <div class="nv-row-actions">
                 {%- if row.editable %}
-                <a class="nv-row-action" data-style="icon-button" data-color="gray" href="{{ list_url }}/{{ row.key }}/edit" {% if edit_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ list_url }}/{{ row.key }}/edit" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %} aria-label="{{ __("Edit") }}" data-tooltip="{{ __("Edit") }}">{{ svg_icon(name="pencil") }}</a>
+                <a class="nv-row-action" data-style="icon-button" data-color="gray"{% if not row.url %} data-row-link{% endif %} href="{{ list_url }}/{{ row.key }}/edit" {% if edit_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ list_url }}/{{ row.key }}/edit" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %} aria-label="{{ __("Edit") }}" data-tooltip="{{ __("Edit") }}">{{ svg_icon(name="pencil") }}</a>
                 {%- endif %}
                 {%- if row.deletable %}
                 <form method="post" action="{{ list_url }}/delete" id="nv-delete-{{ row.key }}" class="nv-row-action-form" hx-target="body" hx-select="unset" hx-swap="morph:innerHTML" hidden><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="records[]" value="{{ row.key }}"><input type="hidden" name="back" value="{{ table.here_url }}"></form>

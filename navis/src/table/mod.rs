@@ -17,8 +17,32 @@ pub(crate) mod cell;
 pub(crate) mod columns;
 pub(crate) mod list;
 
+use std::sync::Arc;
+
 use laravel::db::Value;
 use laravel::model::{Column, Model};
+
+use crate::icon::Icon;
+
+/// Text worked out from a row, such as a description or an address.
+pub(crate) type RowText<M> = Arc<dyn Fn(&M) -> String + Send + Sync>;
+
+/// Where a column's value comes from.
+pub(crate) enum Read<M> {
+    /// A column of the model.
+    Field(for<'a> fn(&'a M) -> Value<'a>),
+    /// Worked out from the row; never searched or sorted by, as the database doesn't hold it.
+    Computed(Arc<dyn Fn(&M) -> Value<'static> + Send + Sync>),
+}
+
+impl<M> Read<M> {
+    pub(crate) fn value<'a>(&self, model: &'a M) -> Value<'a> {
+        match self {
+            Self::Field(read) => read(model),
+            Self::Computed(read) => read(model),
+        }
+    }
+}
 
 /// A colour from the panel's palette.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -108,7 +132,7 @@ pub(crate) struct ColumnSpec<M> {
     /// The column's name in the database, which is also its name in the address bar.
     pub name: &'static str,
     pub label: Option<String>,
-    pub read: for<'a> fn(&'a M) -> Value<'a>,
+    pub read: Read<M>,
     pub show: Show,
     /// A badge's colour for each value, as the value's text.
     pub colors: Vec<(String, Color)>,
@@ -125,6 +149,16 @@ pub(crate) struct ColumnSpec<M> {
     pub toggle: Toggle,
     /// The group the column belongs to, by its place in [`Table::groups`].
     pub group: Option<usize>,
+    /// A second, quieter line under the value.
+    pub description: Option<RowText<M>>,
+    /// Where the value leads, and whether in a new tab.
+    pub url: Option<RowText<M>>,
+    pub new_tab: bool,
+    /// Shown when the pointer rests on the value.
+    pub tooltip: Option<RowText<M>>,
+    /// The icon before the value, and the icons of particular values, as the value's text.
+    pub icon: Option<Icon>,
+    pub icons: Vec<(String, Icon)>,
 }
 
 /// Whether users may hide a column in the column manager.
@@ -140,7 +174,11 @@ pub(crate) enum Toggle {
 }
 
 impl<M> ColumnSpec<M> {
-    fn new(name: &'static str, read: for<'a> fn(&'a M) -> Value<'a>) -> Self {
+    pub(crate) const fn is_computed(&self) -> bool {
+        matches!(self.read, Read::Computed(_))
+    }
+
+    fn new(name: &'static str, read: Read<M>) -> Self {
         Self {
             name,
             label: None,
@@ -155,6 +193,12 @@ impl<M> ColumnSpec<M> {
             placeholder: None,
             toggle: Toggle::Fixed,
             group: None,
+            description: None,
+            url: None,
+            new_tab: false,
+            tooltip: None,
+            icon: None,
+            icons: Vec::new(),
         }
     }
 }
@@ -173,6 +217,8 @@ pub struct Table<M: Model> {
     pub(crate) groups: Vec<String>,
     /// Whether users may put the columns in their own order.
     pub(crate) reorderable: bool,
+    /// Where a click on a row leads, instead of the row's form.
+    pub(crate) row_url: Option<RowText<M>>,
 }
 
 impl<M: Model> Table<M> {
@@ -182,7 +228,7 @@ impl<M: Model> Table<M> {
             generated: M::META
                 .columns
                 .iter()
-                .map(|field| ColumnSpec::new(field.name, field.value))
+                .map(|field| ColumnSpec::new(field.name, Read::Field(field.value)))
                 .collect(),
             named: Vec::new(),
             per_page: 25,
@@ -190,6 +236,7 @@ impl<M: Model> Table<M> {
             counted: true,
             groups: Vec::new(),
             reorderable: false,
+            row_url: None,
         }
     }
 
@@ -226,7 +273,37 @@ impl<M: Model> Table<M> {
             panic!("Navis: `{}` has no column `{name}`", M::META.name);
         };
         let field = &M::META.columns[at];
-        self.named.push(ColumnSpec::new(field.name, field.value));
+        self.named.push(ColumnSpec::new(field.name, Read::Field(field.value)));
+        self
+    }
+
+    /// Shows a value worked out from the row rather than read from a column, such as a total
+    /// or a name put together; text, a number, a flag, a date or an `Option` of one. The
+    /// options that show values apply to it as to any column, but it can't be searched or
+    /// sorted by: the database doesn't hold it.
+    ///
+    /// ```ignore
+    /// table.computed("value", |product: &Product| product.price_cents * i64::from(product.stock))
+    ///     .label("Stock value")
+    ///     .money_minor("USD")
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the name is taken by another column of the table.
+    #[must_use]
+    pub fn computed<V>(mut self, name: &'static str, value: impl Fn(&M) -> V + Send + Sync + 'static) -> Self
+    where
+        V: Into<Value<'static>>,
+    {
+        assert!(
+            self.named.iter().all(|named| named.name != name)
+                && self.generated.iter().all(|generated| generated.name != name),
+            "Navis: the table of `{}` names the column `{name}` twice",
+            M::META.name
+        );
+        let read: Arc<dyn Fn(&M) -> Value<'static> + Send + Sync> = Arc::new(move |model| value(model).into());
+        self.named.push(ColumnSpec::new(name, Read::Computed(read)));
         self
     }
 
@@ -236,6 +313,17 @@ impl<M: Model> Table<M> {
         self.named
             .last_mut()
             .unwrap_or_else(|| panic!("Navis: the table of `{model}` sets a column option before naming a column"))
+    }
+
+    /// Stops at start when the column being described is computed, so can't be `done`.
+    fn stored(&mut self, done: &str) {
+        let model = M::META.name;
+        let column = self.last();
+        assert!(
+            !column.is_computed(),
+            "Navis: the computed column `{}` of the table of `{model}` can't be {done}: the database doesn't hold it",
+            column.name
+        );
     }
 
     fn show(mut self, show: Show) -> Self {
@@ -251,15 +339,25 @@ impl<M: Model> Table<M> {
     }
 
     /// Lets the table's search look in this column.
+    ///
+    /// # Panics
+    ///
+    /// On a [computed](Self::computed) column.
     #[must_use]
     pub fn searchable(mut self) -> Self {
+        self.stored("searched");
         self.last().searchable = Some(true);
         self
     }
 
     /// Lets the table be sorted by this column.
+    ///
+    /// # Panics
+    ///
+    /// On a [computed](Self::computed) column.
     #[must_use]
     pub fn sortable(mut self) -> Self {
+        self.stored("sorted by");
         self.last().sortable = Some(true);
         self
     }
@@ -285,12 +383,7 @@ impl<M: Model> Table<M> {
     /// When the value doesn't serialize to text or a number.
     #[must_use]
     pub fn color(mut self, value: impl serde::Serialize, color: Color) -> Self {
-        let text = match serde_json::to_value(value) {
-            Ok(serde_json::Value::String(text)) => text,
-            Ok(serde_json::Value::Number(number)) => number.to_string(),
-            Ok(serde_json::Value::Bool(flag)) => flag.to_string(),
-            other => panic!("Navis: a badge's colour is given for a text or a number, not {other:?}"),
-        };
+        let text = value_text(value);
         self.last().colors.push((text, color));
         self
     }
@@ -365,6 +458,55 @@ impl<M: Model> Table<M> {
         self
     }
 
+    /// A second, quieter line under the value, worked out from the row:
+    /// `.description(|product: &Product| product.sku.clone())`.
+    #[must_use]
+    pub fn description(mut self, text: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
+        self.last().description = Some(Arc::new(text));
+        self
+    }
+
+    /// Makes the value a link to the address worked out from the row.
+    #[must_use]
+    pub fn url(mut self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
+        self.last().url = Some(Arc::new(address));
+        self
+    }
+
+    /// Opens the column's [link](Self::url) in a new tab.
+    #[must_use]
+    pub fn open_in_new_tab(mut self) -> Self {
+        self.last().new_tab = true;
+        self
+    }
+
+    /// Text shown when the pointer rests on the value, worked out from the row.
+    #[must_use]
+    pub fn tooltip(mut self, text: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
+        self.last().tooltip = Some(Arc::new(text));
+        self
+    }
+
+    /// An icon before every value of the column.
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.last().icon = Some(icon);
+        self
+    }
+
+    /// The icon before one value, given as for [`color`](Self::color):
+    /// `.icon_for(Status::Draft, Icon::Pencil)`. Other values show [`icon`](Self::icon), if any.
+    ///
+    /// # Panics
+    ///
+    /// When the value doesn't serialize to text or a number.
+    #[must_use]
+    pub fn icon_for(mut self, value: impl serde::Serialize, icon: Icon) -> Self {
+        let text = value_text(value);
+        self.last().icons.push((text, icon));
+        self
+    }
+
     /// Lets users hide the column in the column manager.
     #[must_use]
     pub fn toggleable(mut self) -> Self {
@@ -414,6 +556,14 @@ impl<M: Model> Table<M> {
         table
     }
 
+    /// Where a click on a row leads, worked out from the row. Without it a row the user may
+    /// change opens its form, as its edit button does.
+    #[must_use]
+    pub fn row_url(mut self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
+        self.row_url = Some(Arc::new(address));
+        self
+    }
+
     /// Lets users put the columns in their own order in the column manager.
     #[must_use]
     pub fn reorderable_columns(mut self) -> Self {
@@ -449,5 +599,16 @@ impl<M: Model> Table<M> {
     pub fn without_count(mut self) -> Self {
         self.counted = false;
         self
+    }
+}
+
+/// A value given for a badge's colour or an icon, as the text its column's values are
+/// compared by.
+fn value_text(value: impl serde::Serialize) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(text)) => text,
+        Ok(serde_json::Value::Number(number)) => number.to_string(),
+        Ok(serde_json::Value::Bool(flag)) => flag.to_string(),
+        other => panic!("Navis: a value of a column is given as a text or a number, not {other:?}"),
     }
 }

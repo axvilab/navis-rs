@@ -295,6 +295,8 @@ pub(crate) struct Row {
     pub editable: bool,
     /// Whether the user may delete this record.
     pub deletable: bool,
+    /// Where a click on the row leads, when not to its form.
+    pub url: Option<String>,
 }
 
 /// What the user may do with a row.
@@ -419,7 +421,7 @@ pub(crate) fn view<M: Model>(
     let (sorted_by, direction) = shape.order(state);
     let sorted_by_request = state.sort.as_ref().is_some_and(|(name, _)| name == sorted_by);
 
-    let headers = columns
+    let mut headers: Vec<Header> = columns
         .iter()
         .map(|column| {
             let sorted = (sorted_by_request && column.name == sorted_by).then_some(direction);
@@ -467,8 +469,18 @@ pub(crate) fn view<M: Model>(
             cells: columns.iter().map(|column| cell::cell(column, model, &cells)).collect(),
             editable: rights.edit,
             deletable: rights.delete,
+            url: shape.table.row_url.as_ref().map(|address| address(model)),
         })
         .collect();
+
+    // A computed column's kind shows only in its values: its heading sits where they do.
+    if let Some(row) = rows.first() {
+        for ((header, column), cell) in headers.iter_mut().zip(&columns).zip(&row.cells) {
+            if column.is_computed() {
+                header.align = cell.align;
+            }
+        }
+    }
 
     let searching = !state.search.is_empty();
     let empty = rows.is_empty().then(|| {

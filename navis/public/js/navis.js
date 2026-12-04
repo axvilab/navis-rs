@@ -579,6 +579,23 @@
     applyColumns(resetManager.closest("[data-table]"));
   });
 
+  // A click on a row, outside its links, buttons and boxes, does what the row's link does:
+  // opens its form, or goes where the table sends it. Selecting text is not a click, and a
+  // click with Ctrl or Cmd opens a new tab.
+  document.addEventListener("click", function (event) {
+    var row = event.target.closest && event.target.closest("tr[data-row-click]");
+    if (!row || event.button !== 0) return;
+    if (event.target.closest("a, button, input, label, select, textarea, [data-tooltip-trigger]")) return;
+    if (String(window.getSelection && window.getSelection()).trim()) return;
+    var link = row.querySelector("[data-row-link]");
+    if (!link) return;
+    if (event.ctrlKey || event.metaKey) {
+      window.open(link.href, "_blank", "noopener");
+      return;
+    }
+    link.click();
+  });
+
   // Tells screen readers where an entry of the manager now is.
   function announceMove(manager, item) {
     var label = item.querySelector(".nv-choice-label, .nv-columns-group-label");

@@ -617,6 +617,9 @@ button.nv-nav-group:hover { color: var(--nv-ink); }
 }
 .nv-table tbody tr:last-child td { border-bottom: 0; }
 .nv-table tbody tr:hover td { background: color-mix(in oklab, var(--nv-surface-2) 70%, transparent); }
+/* A row that opens something when clicked anywhere outside its own controls. */
+.nv-table tbody tr[data-row-click] { cursor: pointer; }
+.nv-table tbody tr[data-row-click] :is(a, button, input, label) { cursor: revert; }
 .nv-table-striped tbody tr:nth-child(even) td { background: var(--nv-surface-2); }
 .nv-table [data-align="center"] { text-align: center; }
 .nv-table [data-align="end"] { text-align: end; }
@@ -1630,6 +1633,9 @@ a.nv-badge:hover { filter: brightness(0.96); }
   position: relative;
   display: flex;
   align-items: stretch;
+  /* Never wider than its column: a text box keeps a width of its own, which with a prefix or
+     a suffix beside it would push past the column's edge. */
+  min-width: 0;
   min-height: var(--h);
   border: 1px solid var(--nv-line-strong);
   border-radius: var(--r);
