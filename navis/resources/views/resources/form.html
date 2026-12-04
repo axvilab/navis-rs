@@ -1,30 +1,6 @@
 {% extends "navis::layout" %}
-{% import "navis::components" as nv %}
-{#- A resource's create or edit page. What the user typed comes back after a failed save, with
-    each field's error under it. -#}
+{#- A resource's form on a page of its own. -#}
 {% block content %}
 {% include "navis::partials.page-header" %}
-<form method="post" action="{{ action }}" class="nv-form" novalidate data-unsaved-alert="{{ t(key='form-unsaved') }}">
-  <input type="hidden" name="_token" value="{{ csrf_token() }}">
-  {%- if errors %}
-  {{ nv.callout(color="danger", heading=t(key="form-errors", count=errors | length)) }}
-  {%- endif %}
-  {%- for section in sections %}
-  {%- if section.heading %}
-  {% call nv.section(heading=section.heading, description=section.description) %}
-    <div class="nv-form-grid" style="--nv-form-columns: 2">
-    {%- for field in section.fields %}{% include "navis::partials.form-field" %}{% endfor %}
-    </div>
-  {% endcall %}
-  {%- else %}
-  <div class="nv-form-grid" style="--nv-form-columns: 2">
-  {%- for field in section.fields %}{% include "navis::partials.form-field" %}{% endfor %}
-  </div>
-  {%- endif %}
-  {%- endfor %}
-  <div class="nv-form-actions">
-    {{ nv.button(label=t(key="form-save" if editing else "form-create"), type="submit", keys="mod+s") }}
-    {{ nv.button(label=t(key="form-cancel"), href=cancel_url, variant="outlined", color="gray", attrs={"data-unsaved-skip": ""}) }}
-  </div>
-</form>
+{% include "navis::resources._form" %}
 {% endblock content %}

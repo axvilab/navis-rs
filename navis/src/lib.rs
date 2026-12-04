@@ -24,7 +24,7 @@ mod shell;
 pub mod table;
 mod user;
 
-pub use crate::form::Form;
+pub use crate::form::{Form, Place};
 pub use crate::icon::{Icon, IconPosition, IconSize};
 pub use crate::panel::{Density, Panel};
 pub use crate::resource::Resource;
@@ -35,12 +35,13 @@ pub use navis_macros::resource;
 #[doc(hidden)]
 pub mod __private {
     pub use crate::form::probe::{Field, fields};
-    pub use crate::resource::{Access, Action, Queries, Registration, Writes};
+    pub use crate::resource::{Access, Action, Checked, Queries, Registration, Writes};
     pub use inventory;
     pub use laravel::Result;
     pub use laravel::db::Builder;
     pub use laravel::http::Request;
     pub use laravel::model::Model;
+    pub use laravel::validation::ValidationError;
 
     /// The answer of a resource without a form to a request to save one.
     pub fn not_found() -> laravel::Error {

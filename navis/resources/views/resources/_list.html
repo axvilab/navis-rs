@@ -72,7 +72,7 @@
             <td class="nv-actions-cell" data-align="end" data-trailing>
               <div class="nv-row-actions">
                 {%- if row.editable %}
-                <a class="nv-row-action" data-style="icon-button" data-color="gray" href="{{ list_url }}/{{ row.key }}/edit" hx-target="body" hx-select="unset" hx-swap="morph:innerHTML" aria-label="{{ t(key='form-edit') }}" data-tooltip="{{ t(key='form-edit') }}">{{ svg_icon(name="pencil") }}</a>
+                <a class="nv-row-action" data-style="icon-button" data-color="gray" href="{{ list_url }}/{{ row.key }}/edit" {% if edit_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ list_url }}/{{ row.key }}/edit" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %} aria-label="{{ t(key='form-edit') }}" data-tooltip="{{ t(key='form-edit') }}">{{ svg_icon(name="pencil") }}</a>
                 {%- endif %}
                 {%- if row.deletable %}
                 <form method="post" action="{{ list_url }}/delete" id="nv-delete-{{ row.key }}" class="nv-row-action-form" hx-target="body" hx-select="unset" hx-swap="morph:innerHTML" hidden><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="records[]" value="{{ row.key }}"><input type="hidden" name="back" value="{{ table.here_url }}"></form>

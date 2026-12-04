@@ -1,0 +1,34 @@
+{% import "navis::components" as nv %}
+{#- The form itself, the same on its own page and in a dialog. In a dialog the script sends it and
+    puts the answer in its place: the same form with what is wrong, or the table it came from.
+    `back` is that table, with its search, sort and page. -#}
+<form method="post" action="{{ action }}" class="nv-form" novalidate
+  {%- if in_dialog %} id="nv-dialog-form" hx-post="{{ action }}" hx-target="this" hx-select="#nv-dialog-form" hx-swap="outerHTML"
+  {%- else %} data-unsaved-alert="{{ t(key='form-unsaved') }}"{% endif %}>
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="back" value="{{ old('back', back_url) }}">
+  {%- if errors %}
+  {{ nv.callout(color="danger", heading=t(key="form-errors", count=errors | length)) }}
+  {%- endif %}
+  {%- for section in sections %}
+  {%- if section.heading %}
+  {% call nv.section(heading=section.heading, description=section.description) %}
+    <div class="nv-form-grid" style="--nv-form-columns: 2">
+    {%- for field in section.fields %}{% include "navis::partials.form-field" %}{% endfor %}
+    </div>
+  {% endcall %}
+  {%- else %}
+  <div class="nv-form-grid" style="--nv-form-columns: 2">
+  {%- for field in section.fields %}{% include "navis::partials.form-field" %}{% endfor %}
+  </div>
+  {%- endif %}
+  {%- endfor %}
+  <div class="nv-form-actions">
+    {{ nv.button(label=t(key="form-save" if editing else "form-create"), type="submit", keys="mod+s") }}
+    {%- if in_dialog %}
+    {{ nv.button(label=t(key="form-cancel"), variant="outlined", color="gray", loading=false, attrs={"data-modal-close": ""}) }}
+    {%- else %}
+    {{ nv.button(label=t(key="form-cancel"), href=back_url, variant="outlined", color="gray", attrs={"data-unsaved-skip": ""}) }}
+    {%- endif %}
+  </div>
+</form>

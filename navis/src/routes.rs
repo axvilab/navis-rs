@@ -6,11 +6,13 @@ use laravel::auth::Auth;
 use laravel::hash::Password;
 use laravel::http::Method;
 use laravel::prelude::*;
-use laravel::validation::{ValidRequest, invalid};
+use laravel::validation::{ValidRequest, ValidationError, invalid};
+use laravel::view::View;
 use serde_json::Value;
 
+use crate::form::Place;
 use crate::panel::State;
-use crate::resource::AnyResource;
+use crate::resource::{AnyResource, Saved};
 use crate::shell::{self, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, Tone, Visitor};
 use crate::table::list::{ListParams, ListState, ViewContext};
 use crate::user::PanelUser;
@@ -131,24 +133,63 @@ pub(crate) async fn list<U: PanelUser>(
     data["slug"] = Value::from(info.slug.as_str());
     data["plural_lower"] = Value::from(info.plural.to_lowercase());
     data["singular_lower"] = Value::from(info.label.to_lowercase());
+    data["edit_in"] = Value::from(resource.place(true).as_str());
     if resource.may_create(&request).await? {
+        let url = format!("{}/create", data["list_url"].as_str().unwrap_or_default());
+        // A form that opens in a dialog is fetched into the overlay; the link still leads to
+        // the form's page without the script.
+        let attrs = match resource.place(false) {
+            Place::Page => serde_json::json!({}),
+            Place::Modal | Place::Drawer => serde_json::json!({
+                "hx-get": url,
+                "hx-target": "#nv-overlay",
+                "hx-swap": "innerHTML",
+                "hx-push-url": "false",
+            }),
+        };
         data["header_action"] = serde_json::json!({
             "label": state.0.i18n.get(&visit.lang, "form-new", &[("label", info.label.to_lowercase().into())]),
-            "url": format!("{}/create", data["list_url"].as_str().unwrap_or_default()),
+            "url": url,
             "icon": "plus",
+            "attrs": attrs,
         });
     }
     Ok(view("navis::resources.list", data).into_response())
 }
 
-/// The page with a resource's form: `fields` filled for a new record or an existing one.
-fn form_page<U: PanelUser>(
+/// Whether the request came from a form in a modal or a drawer: the script fetches the form into
+/// the page's overlay and sends it from there.
+fn from_dialog(request: &Request) -> bool {
+    request.header("hx-request") == Some("true")
+        && matches!(request.header("hx-target"), Some("nv-overlay" | "nv-dialog-form"))
+}
+
+/// The table to come back to after a form: the address in `back` when it is this resource's
+/// table, with its search, sort and page; else the plain table.
+fn back_to(state: &State, resource: &dyn AnyResource, back: Option<&str>) -> String {
+    let table = format!("{}/{}", state.0.path, resource.info().slug);
+    back.map(local_part)
+        .filter(|local| *local == table || local.starts_with(&format!("{table}?")))
+        .map_or(table, str::to_owned)
+}
+
+/// The address the user came to a form from: the page that fetched it, else the one that linked
+/// to it.
+fn came_from(request: &Request) -> Option<&str> {
+    request.header("hx-current-url").or_else(|| request.header("referer"))
+}
+
+/// A resource's form for a new record, or for the record with `key`: a page of its own, or a
+/// dialog when the request came from one.
+fn form_view<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
     resource: &dyn AnyResource,
     sections: Vec<crate::form::SectionView>,
     key: Option<&str>,
-) -> laravel::Result<Response> {
+    back: &str,
+    dialog: bool,
+) -> laravel::Result<View> {
     let info = resource.info();
     let table = format!("{}/{}", state.0.path, info.slug);
     let label = info.label.to_lowercase();
@@ -161,25 +202,39 @@ fn form_page<U: PanelUser>(
         message,
         &[("label", label.clone().into()), ("title", label.into())],
     );
-    let current = format!("/{}", info.slug);
-    let mut data = shell::context(
-        &state.0,
-        &visit.visitor(),
-        &Page {
-            title,
-            current: &current,
-        },
-    );
-    data["breadcrumbs"] = serde_json::json!([
-        { "label": info.plural, "url": table },
-        { "label": data["title"], "url": null },
-    ]);
-    data["back"] = serde_json::json!({ "label": info.plural, "url": table });
+    let place = resource.place(key.is_some());
+
+    let mut data = if dialog {
+        serde_json::json!({ "lang": visit.lang, "title": title })
+    } else {
+        let current = format!("/{}", info.slug);
+        let mut data = shell::context(
+            &state.0,
+            &visit.visitor(),
+            &Page {
+                title,
+                current: &current,
+            },
+        );
+        data["breadcrumbs"] = serde_json::json!([
+            { "label": info.plural, "url": table },
+            { "label": data["title"], "url": null },
+        ]);
+        data["back"] = serde_json::json!({ "label": info.plural, "url": back });
+        data
+    };
     data["sections"] = serde_json::to_value(sections)?;
     data["action"] = Value::from(action);
-    data["cancel_url"] = Value::from(table);
+    data["back_url"] = Value::from(back);
     data["editing"] = Value::from(key.is_some());
-    Ok(view("navis::resources.form", data).into_response())
+    data["in_dialog"] = Value::from(dialog);
+    data["drawer"] = Value::from(place == Place::Drawer);
+    let template = if dialog {
+        "navis::resources.form-dialog"
+    } else {
+        "navis::resources.form"
+    };
+    Ok(view(template, data))
 }
 
 /// `GET {panel}/{resource}/create`: the form for a new record.
@@ -200,23 +255,18 @@ pub(crate) async fn create<U: PanelUser>(
     if !resource.may_create(&request).await? {
         return Err(laravel::abort(403));
     }
-    form_page(&state, &visit, resource.as_ref(), resource.new_form().await?, None)
-}
-
-/// `POST {panel}/{resource}`: creates a record from the form.
-pub(crate) async fn store<U: PanelUser>(
-    auth: Auth<U>,
-    state: Inject<State>,
-    Params(slug): Params<String>,
-    request: Request,
-) -> laravel::Result<Response> {
-    let visit = match enter(&auth, &state, &request).await? {
-        Ok(visit) => visit,
-        Err(response) => return Ok(response),
-    };
-    let resource = resource_of(&state, &visit, &slug)?;
-    resource.store(&request).await?;
-    saved(&state, &visit, resource.as_ref(), &request, "form-created")
+    let back = back_to(&state, resource.as_ref(), came_from(&request));
+    let sections = resource.new_form().await?;
+    let form = form_view(
+        &state,
+        &visit,
+        resource.as_ref(),
+        sections,
+        None,
+        &back,
+        from_dialog(&request),
+    )?;
+    Ok(form.into_response())
 }
 
 /// `GET {panel}/{resource}/{key}/edit`: the form for a record.
@@ -231,10 +281,44 @@ pub(crate) async fn edit<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let Some(fields) = resource.edit_form(&request, &key).await? else {
+    let Some(sections) = resource.edit_form(&request, &key).await? else {
         return Err(laravel::abort(404));
     };
-    form_page(&state, &visit, resource.as_ref(), fields, Some(&key))
+    let back = back_to(&state, resource.as_ref(), came_from(&request));
+    let form = form_view(
+        &state,
+        &visit,
+        resource.as_ref(),
+        sections,
+        Some(&key),
+        &back,
+        from_dialog(&request),
+    )?;
+    Ok(form.into_response())
+}
+
+/// The table a form sends the user back to, which the form carries in `back`.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct Back {
+    #[serde(default)]
+    back: Option<String>,
+}
+
+/// `POST {panel}/{resource}`: creates a record from the form.
+pub(crate) async fn store<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params(slug): Params<String>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let saved = resource.store(&request).await?;
+    answer(&state, &visit, resource.as_ref(), &request, saved, None).await
 }
 
 /// `POST {panel}/{resource}/{key}`: saves a record from the form.
@@ -249,23 +333,52 @@ pub(crate) async fn update<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    if !resource.update(&request, &key).await? {
-        return Err(laravel::abort(404));
-    }
-    saved(&state, &visit, resource.as_ref(), &request, "form-saved")
+    let saved = resource.update(&request, &key).await?;
+    answer(&state, &visit, resource.as_ref(), &request, saved, Some(&key)).await
 }
 
-/// Back to the table, saying what was done.
-fn saved<U: PanelUser>(
+/// The answer to a sent form.
+///
+/// - Saved: back to the table, saying so. A page form is redirected; a dialog asks the script to
+///   load the table in place, so the page doesn't reload.
+/// - Invalid: a page form goes back to itself with the errors, the framework's way; a dialog gets
+///   its form again with the errors, which the script puts in place of the one sent.
+async fn answer<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
     resource: &dyn AnyResource,
     request: &Request,
-    message: &str,
+    saved: Saved,
+    key: Option<&str>,
 ) -> laravel::Result<Response> {
-    let notice = Notice::new(Tone::Success, state.0.i18n.get(&visit.lang, message, &[]));
-    request.session()?.flash(NOTICES_KEY, vec![notice]);
-    Ok(Redirect::to(format!("{}/{}", state.0.path, resource.info().slug)).into_response())
+    let sent: Back = request.validate().await?;
+    let back = back_to(state, resource, sent.back.as_deref());
+    match saved {
+        Saved::Missing => Err(laravel::abort(404)),
+        Saved::Invalid(errors) if from_dialog(request) => {
+            let sections = match key {
+                Some(key) => resource.edit_form(request, key).await?.unwrap_or_default(),
+                None => resource.new_form().await?,
+            };
+            let form = form_view(state, visit, resource, sections, key, &back, true)?;
+            Ok(form
+                .with_errors(errors)
+                .with_input(request)
+                .with_status(StatusCode::UNPROCESSABLE_ENTITY)
+                .into_response())
+        }
+        Saved::Invalid(errors) => Err(ValidationError::Invalid(errors).into()),
+        Saved::Done => {
+            let message = if key.is_some() { "form-saved" } else { "form-created" };
+            let notice = Notice::new(Tone::Success, state.0.i18n.get(&visit.lang, message, &[]));
+            request.session()?.flash(NOTICES_KEY, vec![notice]);
+            if from_dialog(request) {
+                let location = serde_json::json!({ "path": back, "target": "body", "swap": "morph:innerHTML" });
+                return Ok(().into_response().with_header("hx-location", location.to_string()));
+            }
+            Ok(Redirect::to(back).into_response())
+        }
+    }
 }
 
 /// What a delete sends: the records, and the table to come back to.
@@ -312,10 +425,8 @@ pub(crate) async fn delete<U: PanelUser>(
     }
     request.session()?.flash(NOTICES_KEY, notices);
 
-    let table = format!("{}/{}", state.0.path, resource.info().slug);
     // Only back to this table: never to an address a form could have planted.
-    let back = form.back.filter(|back| inside_panel(back, &table)).unwrap_or(table);
-    Ok(Redirect::to(back).into_response())
+    Ok(Redirect::to(back_to(&state, resource.as_ref(), form.back.as_deref())).into_response())
 }
 
 /// `GET {panel}/login`: the sign-in form. Someone already signed in goes to the dashboard.

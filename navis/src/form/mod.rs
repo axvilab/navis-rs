@@ -30,6 +30,28 @@ use crate::resource::words;
 use crate::table::cell::{self, Kind, Scalar};
 use crate::table::list::{Choice, Facts};
 
+/// Where a form opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Place {
+    /// A page of its own.
+    #[default]
+    Page,
+    /// A window over the table, which stays where it was.
+    Modal,
+    /// A panel that slides in from the side, the full height of the window.
+    Drawer,
+}
+
+impl Place {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Page => "page",
+            Self::Modal => "modal",
+            Self::Drawer => "drawer",
+        }
+    }
+}
+
 /// How one field of a form is shown.
 struct FieldSpec {
     field: Field,
@@ -51,6 +73,8 @@ pub struct Form<M: Model> {
     current: Option<usize>,
     /// A section announced with [`section`](Self::section), waiting for its first field.
     pending_section: Option<(String, Option<String>)>,
+    create_in: Place,
+    edit_in: Place,
     model: PhantomData<fn() -> M>,
 }
 
@@ -73,8 +97,35 @@ impl<M: Model> Form<M> {
             fields,
             current: None,
             pending_section: None,
+            create_in: Place::Page,
+            edit_in: Place::Page,
             model: PhantomData,
         }
+    }
+
+    /// Where the form for a new record opens. A page by default.
+    #[must_use]
+    pub fn create_in(mut self, place: Place) -> Self {
+        self.create_in = place;
+        self
+    }
+
+    /// Where the form for an existing record opens. A page by default.
+    #[must_use]
+    pub fn edit_in(mut self, place: Place) -> Self {
+        self.edit_in = place;
+        self
+    }
+
+    /// Where both forms open.
+    #[must_use]
+    pub fn open_in(self, place: Place) -> Self {
+        self.create_in(place).edit_in(place)
+    }
+
+    /// Where the form opens: for an existing record when `editing`.
+    pub(crate) const fn place(&self, editing: bool) -> Place {
+        if editing { self.edit_in } else { self.create_in }
     }
 
     /// Names the field that fills this column. The methods that follow change this field.

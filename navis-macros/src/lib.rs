@@ -114,13 +114,29 @@ fn writes(resource: &Type, model: &Type, input: Option<&Type>) -> proc_macro2::T
         Some(input) => (
             quote! { ::std::option::Option::Some(::navis::__private::fields::<#input>()) },
             quote! {
-                let input: #input = request.validate().await?;
-                <#model>::create().fill(input).await
+                let input: #input = match request.validate().await {
+                    ::std::result::Result::Ok(input) => input,
+                    ::std::result::Result::Err(::navis::__private::ValidationError::Invalid(errors)) => {
+                        return ::std::result::Result::Ok(::std::result::Result::Err(errors));
+                    }
+                    ::std::result::Result::Err(::navis::__private::ValidationError::Failed(error)) => {
+                        return ::std::result::Result::Err(error);
+                    }
+                };
+                ::std::result::Result::Ok(::std::result::Result::Ok(<#model>::create().fill(input).await?))
             },
             quote! {
-                let input: #input = request.validate().await?;
+                let input: #input = match request.validate().await {
+                    ::std::result::Result::Ok(input) => input,
+                    ::std::result::Result::Err(::navis::__private::ValidationError::Invalid(errors)) => {
+                        return ::std::result::Result::Ok(::std::result::Result::Err(errors));
+                    }
+                    ::std::result::Result::Err(::navis::__private::ValidationError::Failed(error)) => {
+                        return ::std::result::Result::Err(error);
+                    }
+                };
                 record.update().fill(input).await?;
-                ::std::result::Result::Ok(record)
+                ::std::result::Result::Ok(::std::result::Result::Ok(record))
             },
         ),
         None => (
@@ -136,7 +152,9 @@ fn writes(resource: &Type, model: &Type, input: Option<&Type>) -> proc_macro2::T
             }
 
             #[allow(unused_variables)]
-            async fn create(request: &::navis::__private::Request) -> ::navis::__private::Result<#model> {
+            async fn create(
+                request: &::navis::__private::Request,
+            ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
                 #create
             }
 
@@ -144,7 +162,7 @@ fn writes(resource: &Type, model: &Type, input: Option<&Type>) -> proc_macro2::T
             async fn update(
                 request: &::navis::__private::Request,
                 mut record: #model,
-            ) -> ::navis::__private::Result<#model> {
+            ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
                 #update
             }
         }

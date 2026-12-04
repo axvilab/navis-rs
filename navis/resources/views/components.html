@@ -95,14 +95,14 @@
 {%- endmacro %}
 
 {#- Something is on its way: a sonar ping. `label` names it for screen readers. -#}
-{% macro loading_indicator(size="md", label=none, lang="en") -%}
+{% macro loading_indicator(size="md", label=none, lang=none) -%}
 <span class="nv-sonar" data-sonar-size="{{ size }}" role="status"><span class="nv-visually-hidden">{% if label %}{{ label }}{% else %}{{ t(key="components-loading", lang=lang) }}{% endif %}</span></span>
 {%- endmacro %}
 
 {#- Copies a text, or the text of another element, to the clipboard: as a square icon
     button, a button with its label, or the text itself (an id, a key) that copies when
     clicked. It says so in a tooltip and to screen readers, and says when it could not. -#}
-{% macro copy(text=none, from=none, variant="icon", label=none, copied_label=none, failed_label=none, duration=1500, size=none, lang="en") -%}
+{% macro copy(text=none, from=none, variant="icon", label=none, copied_label=none, failed_label=none, duration=1500, size=none, lang=none) -%}
 {%- set name = label if label else t(key="components-copy", lang=lang) -%}
 {%- set tag_class = "nv-copy-inline" if variant == "inline" else ("nv-btn is-square" if variant == "icon" else "nv-btn") -%}
 <button type="button" class="{{ tag_class }} nv-copy-button"{% if variant != "inline" %} data-variant="ghost" data-color="gray"{% endif %}{% if size %} data-size="{{ size }}"{% endif %}
@@ -175,7 +175,7 @@
 {%- elif color == "warning" %}{% set shown_icon = "triangle-exclamation-point" %}
 {%- elif color == "danger" %}{% set shown_icon = "circle-x" %}
 {%- else %}{% set shown_icon = "info" %}{% endif -%}
-{%- set inner = body | default("") -%}
+{%- set inner = caller() if caller is defined else "" -%}
 <div class="nv-callout" data-color="{{ color }}" role="{% if color == "danger" or color == "warning" %}alert{% else %}note{% endif %}"{% if dismiss_label %} x-data="nvDismiss" x-show="shown"{% endif %}>
   <span class="nv-icon-tile" data-color="{{ color }}">{{ svg_icon(name=shown_icon) }}</span>
   <div class="nv-callout-text">
@@ -200,14 +200,14 @@
 {%- endmacro %}
 
 {#- A place that is loading, such as content an HTMX request fills in later. -#}
-{% macro loading_section(height="8rem", label=none, lang="en") -%}
+{% macro loading_section(height="8rem", label=none, lang=none) -%}
 <div class="nv-loading-section" style="min-height: {{ height }}">{% if label %}{{ loading_indicator(size="lg", label=label) }}{% else %}{{ loading_indicator(size="lg") }}{% endif %}</div>
 {%- endmacro %}
 
 {#- Grey shapes where content is on its way: lines of text, a block, a circle, a card
     or a table. Put one inside an element that HTMX fills when the page has loaded:
     `<div hx-get="/admin/stats" hx-trigger="load" hx-swap="outerHTML">…</div>`. -#}
-{% macro skeleton(shape="text", lines=3, rows=4, columns=4, width=none, height=none, label=none, lang="en") -%}
+{% macro skeleton(shape="text", lines=3, rows=4, columns=4, width=none, height=none, label=none, lang=none) -%}
 <div class="nv-skeleton" data-shape="{{ shape }}" role="status" aria-busy="true"
   {%- if width or height %} style="{% if width %}--nv-skeleton-width: {{ width }};{% endif %}{% if height %} --nv-skeleton-height: {{ height }};{% endif %}"{% endif %}>
   <span class="nv-visually-hidden">{{ label if label else t(key="components-loading", lang=lang) }}</span>
@@ -296,7 +296,7 @@
 {#- A native select. Options come as `[{"value": "a", "label": "A"}, …]`, or as
     `<option>` elements in the body. -#}
 {% macro select(name=none, id=none, options=[], value=none, placeholder=none, prefix_icon=none, invalid=false, disabled=false, required=false, described_by=none, size=none, attrs={}) -%}
-{%- set extra = body | default("") -%}
+{%- set extra = caller() if caller is defined else "" -%}
 {% call input_wrapper(prefix_icon=prefix_icon, invalid=invalid, disabled=disabled, size=size) %}
 <select class="nv-control-input nv-control-select" name="{{ name }}" id="{{ id if id else name }}"
   {%- if invalid %} aria-invalid="true"{% endif %}
@@ -358,7 +358,7 @@
 
 {#- A code from an email or an app, one box per digit; pasting fills every box. The
     code goes to the server as one `name` field. -#}
-{% macro one_time_code(name=none, label=none, length=6, invalid=false, autofocus=false, lang="en") -%}
+{% macro one_time_code(name=none, label=none, length=6, invalid=false, autofocus=false, lang=none) -%}
 <fieldset class="nv-otp{% if invalid %} is-invalid{% endif %}" data-otp>
   <legend class="nv-visually-hidden">{{ label }}</legend>
   <input type="hidden" name="{{ name }}" data-otp-value>
@@ -391,7 +391,7 @@
 {#- The way to the page: `crumbs` is `[{"label": "Products", "url": "/admin/products"},
     …]`, the last one being the page itself. On small screens one link back (`back`)
     shows instead. -#}
-{% macro breadcrumbs(crumbs=none, back=none, lang="en") -%}
+{% macro breadcrumbs(crumbs=none, back=none, lang=none) -%}
 <nav class="nv-breadcrumbs" aria-label="{{ t(key='breadcrumbs-label', lang=lang) }}">
   <ol>
     {%- for crumb in crumbs %}
@@ -408,7 +408,7 @@
 {#- Pages of a list: an overview ("Showing 1 to 10 of 54"), the rows-per-page choice
     and the page links. `pagination` is the table's pagination view; `url` the list's
     address; `keep` the fields the rows-per-page form sends along (search, sort…). -#}
-{% macro pagination(pagination=none, url=none, keep=[], lang="en") -%}
+{% macro pagination(pagination=none, url=none, keep=[], lang=none) -%}
 <nav class="nv-pagination" aria-label="{{ t(key='table-pagination', lang=lang) }}"{% if pagination.scroll_to_top %} data-scroll-to-top{% endif %}>
   <p class="nv-pagination-overview">{{ pagination.overview }}</p>
   {%- if pagination.page_options | length > 1 %}
@@ -488,7 +488,7 @@
     `Navis.openModal("{id}")`, or an HTMX response's `HX-Trigger: {"navis:open-modal":
     {"id": "{id}"}}`; close it with `data-modal-close` inside. `width`: `xs`…`7xl` or
     `screen`; `slide_over` makes it a panel from the side; `alert` a centred warning. -#}
-{% macro modal(id=none, heading=none, description=none, eyebrow=none, icon=none, icon_color="primary", width="md", slide_over=false, slide_from="end", alert=false, close_button=true, close_by_clicking_away=true, close_by_escaping=true, sticky_header=false, sticky_footer=false, footer=none, footer_align="end", open=false, lang="en") -%}
+{% macro modal(id=none, heading=none, description=none, eyebrow=none, icon=none, icon_color="primary", width="md", slide_over=false, slide_from="end", alert=false, close_button=true, close_by_clicking_away=true, close_by_escaping=true, sticky_header=false, sticky_footer=false, footer=none, footer_align="end", open=false, lang=none) -%}
 <dialog class="nv-modal{% if slide_over %} is-slide-over{% endif %}{% if alert %} is-alert{% endif %}" id="{{ id }}" data-modal data-width="{{ width }}"
   {%- if slide_over %} data-slide-from="{{ slide_from }}"{% endif %}
   {%- if heading %} aria-labelledby="{{ id }}-heading"{% endif %}
@@ -509,7 +509,7 @@
       {%- if close_button %}<button type="button" class="nv-modal-close" data-modal-close aria-label="{{ t(key="components-close", lang=lang) }}">{{ svg_icon(name="x") }}</button>{% endif %}
     </header>
     {%- endif %}
-    {%- set inner = body | default("") -%}
+    {%- set inner = caller() if caller is defined else "" -%}
     {%- if inner %}<div class="nv-modal-body">{{ inner | safe }}</div>{% endif %}
     {%- if footer %}<footer class="nv-modal-footer{% if sticky_footer %} is-sticky{% endif %}" data-align="{{ footer_align }}">{{ footer | safe }}</footer>{% endif %}
   </div>

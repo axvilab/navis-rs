@@ -2,7 +2,7 @@
 
 use laravel::auth::policy;
 use laravel::time::civil::Date;
-use navis::{Color, Direction, Form, Icon, Resource, Table};
+use navis::{Color, Direction, Form, Icon, Place, Resource, Table};
 
 use crate::models::{Category, Product, Status, User};
 
@@ -69,7 +69,9 @@ impl Resource for Products {
     }
 
     fn form(form: Form<Product>) -> Form<Product> {
-        form.field(Product::sku)
+        form.create_in(Place::Modal)
+            .edit_in(Place::Drawer)
+            .field(Product::sku)
             .label("SKU")
             .helper("Printed on the label; it can't be reused.")
             .section("Price and stock")

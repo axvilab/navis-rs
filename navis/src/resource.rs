@@ -20,11 +20,12 @@ use std::sync::{Arc, OnceLock};
 use laravel::db::Builder;
 use laravel::http::Request;
 use laravel::model::Model;
+use laravel::validation::InvalidInput;
 use serde::Serialize;
 
 use crate::Icon;
 use crate::form::probe::Field;
-use crate::form::{self, Form, SectionView};
+use crate::form::{self, Form, Place, SectionView};
 use crate::table::Table;
 use crate::table::list::{self, Facts, ListState, RowRights, Shape, TableView, ViewContext};
 
@@ -92,6 +93,10 @@ pub trait Access: Resource {
     -> impl Future<Output = laravel::Result<bool>> + Send;
 }
 
+/// The record a form saved, or what was wrong with the form's input.
+#[doc(hidden)]
+pub type Checked<M> = Result<M, InvalidInput>;
+
 /// Saving a record from a form, which `#[navis::resource]` writes: through the input struct the
 /// resource names, with that struct's validation.
 #[doc(hidden)]
@@ -99,9 +104,12 @@ pub trait Writes: Resource {
     /// The form's fields, or `None` when the resource names no input struct.
     fn fields() -> Option<Vec<Field>>;
     /// Validates the request's input and creates a record from it.
-    fn create(request: &Request) -> impl Future<Output = laravel::Result<Self::Model>> + Send;
+    fn create(request: &Request) -> impl Future<Output = laravel::Result<Checked<Self::Model>>> + Send;
     /// Validates the request's input and updates `record` from it.
-    fn update(request: &Request, record: Self::Model) -> impl Future<Output = laravel::Result<Self::Model>> + Send;
+    fn update(
+        request: &Request,
+        record: Self::Model,
+    ) -> impl Future<Output = laravel::Result<Checked<Self::Model>>> + Send;
 }
 
 /// A resource added to the panel with `#[navis::resource]`.
@@ -149,6 +157,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Whether the resource has a form to create and edit records with.
     fn has_form(&self) -> bool;
 
+    /// Where the form opens: for an existing record when `editing`.
+    fn place(&self, editing: bool) -> Place;
+
     /// Whether the user of `request` may create a record: the resource has a form and its policy
     /// agrees.
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
@@ -160,16 +171,23 @@ pub(crate) trait AnyResource: Send + Sync {
     /// a 403 when the user may not change it.
     fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<Vec<SectionView>>>;
 
-    /// Creates a record from the request's input when the user may. Invalid input is the error
-    /// that sends the user back to the form.
-    fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, ()>;
+    /// Creates a record from the request's input when the user may.
+    fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved>;
 
-    /// Updates the record with this key from the request's input. `false` when there is no such
-    /// record.
-    fn update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
+    /// Updates the record with this key from the request's input.
+    fn update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Saved>;
 
     /// Deletes the records with these keys that exist and that the user may delete.
     fn delete<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, Deleted>;
+}
+
+/// What saving a form did.
+pub(crate) enum Saved {
+    Done,
+    /// The input broke the input struct's rules; nothing was written.
+    Invalid(InvalidInput),
+    /// There is no record with that key.
+    Missing,
 }
 
 /// What a delete did.
@@ -287,6 +305,10 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         self.form.is_some()
     }
 
+    fn place(&self, editing: bool) -> Place {
+        self.form.as_ref().map_or(Place::Page, |form| form.place(editing))
+    }
+
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
         Box::pin(async move { Ok(self.form.is_some() && R::allows(request, Action::Create).await?) })
     }
@@ -309,7 +331,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         })
     }
 
-    fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, ()> {
+    fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved> {
         Box::pin(async move {
             if !self.has_form() {
                 return Err(laravel::abort(404));
@@ -317,18 +339,16 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             if !self.may_create(request).await? {
                 return Err(laravel::abort(403));
             }
-            R::create(request).await?;
-            Ok(())
+            Ok(saved(R::create(request).await?))
         })
     }
 
-    fn update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool> {
+    fn update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Saved> {
         Box::pin(async move {
             let Some(record) = self.editable(request, key).await? else {
-                return Ok(false);
+                return Ok(Saved::Missing);
             };
-            R::update(request, record).await?;
-            Ok(true)
+            Ok(saved(R::update(request, record).await?))
         })
     }
 
@@ -348,6 +368,13 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             }
             Ok(done)
         })
+    }
+}
+
+fn saved<M>(checked: Checked<M>) -> Saved {
+    match checked {
+        Ok(_) => Saved::Done,
+        Err(errors) => Saved::Invalid(errors),
     }
 }
 

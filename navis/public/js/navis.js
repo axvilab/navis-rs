@@ -1524,6 +1524,21 @@
     if (opener && document.contains(opener) && opener.focus) opener.focus();
   }, true);
 
+  // A form fetched into the page's overlay opens as a dialog as soon as it arrives, and goes
+  // away once closed, so the next one starts from what the server sends.
+  document.addEventListener("htmx:afterSettle", function () {
+    var overlay = document.getElementById("nv-overlay");
+    if (!overlay) return;
+    overlay.querySelectorAll("textarea[data-autosize]").forEach(autosize);
+    overlay.querySelectorAll("dialog[data-open-on-load]").forEach(function (dialog) {
+      openModal(dialog.id);
+    });
+  });
+  document.addEventListener("close", function (event) {
+    var dialog = event.target;
+    if (dialog.tagName === "DIALOG" && dialog.parentNode && dialog.parentNode.id === "nv-overlay") dialog.remove();
+  }, true);
+
   document.addEventListener("navis:open-modal", function (event) {
     if (event.detail && event.detail.id) openModal(event.detail.id);
   });

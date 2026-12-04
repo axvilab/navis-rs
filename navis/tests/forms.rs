@@ -2,9 +2,10 @@ mod support;
 
 use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
+use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 use laravel::time::civil::Date;
-use navis::{Form, Resource};
+use navis::{Form, Place, Resource};
 use serde_json::json;
 use support::{Order, OrderPolicy, Product, User, app, on_each_database, products};
 
@@ -70,9 +71,14 @@ pub struct StoreOrder {
 
 pub struct Orders;
 
+/// Orders open in a window to create and in a drawer to edit.
 #[navis::resource(input = StoreOrder, policy = OrderPolicy)]
 impl Resource for Orders {
     type Model = Order;
+
+    fn form(form: Form<Order>) -> Form<Order> {
+        form.create_in(Place::Modal).edit_in(Place::Drawer)
+    }
 }
 
 /// No input struct: the users can be seen and deleted, not created or edited.
@@ -326,6 +332,163 @@ async fn the_policy_decides_who_creates_and_edits(connection: ConnectionConfig) 
     Ok(())
 }
 
+/// A request the script sends from a dialog.
+fn from_dialog(request: TestRequest, target: &str) -> TestRequest {
+    request
+        .header("hx-request", "true")
+        .header("hx-target", target)
+        .header("hx-current-url", "http://localhost/admin/orders?sort=reference")
+}
+
+async fn forms_open_where_the_resource_says(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 1).await?;
+    app.scope(async || create!(Order { reference: "ORD-1" }).await).await?;
+
+    // The openers fetch the form into the overlay; their address still leads to its page.
+    app.get("/admin/orders")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("href=\"/admin/orders/create\"")
+        .assert_see("hx-get=\"/admin/orders/create\"")
+        .assert_see("hx-get=\"/admin/orders/1/edit\" hx-target=\"#nv-overlay\"")
+        .assert_see("<div id=\"nv-overlay\"></div>");
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_see("href=\"/admin/products/1/edit\" hx-target=\"body\"")
+        .assert_dont_see("hx-get=\"/admin/products/create\"");
+
+    let window = from_dialog(app.get("/admin/orders/create").acting_as(&admin), "nv-overlay").await;
+    window
+        .assert_ok()
+        .assert_see("<dialog class=\"nv-modal\" id=\"nv-form-dialog\"")
+        .assert_see("data-open-on-load")
+        .assert_see("Create order")
+        .assert_see("id=\"nv-dialog-form\" hx-post=\"/admin/orders\"")
+        .assert_see("name=\"back\" value=\"/admin/orders?sort=reference\"")
+        .assert_see("data-modal-close")
+        .assert_dont_see("<html")
+        .assert_dont_see("nv-sidebar");
+
+    from_dialog(app.get("/admin/orders/1/edit").acting_as(&admin), "nv-overlay")
+        .await
+        .assert_ok()
+        .assert_see("is-slide-over")
+        .assert_see("value=\"ORD-1\"")
+        .assert_see("hx-post=\"/admin/orders/1\"");
+
+    // Without the script, the same address is a page.
+    app.get("/admin/orders/create")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("<html")
+        .assert_dont_see("id=\"nv-dialog-form\"");
+    Ok(())
+}
+
+async fn a_dialog_shows_its_errors_in_place(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.scope(async || create!(Order { reference: "ORD-1" }).await).await?;
+
+    let refused = from_dialog(app.post("/admin/orders").acting_as(&admin), "nv-dialog-form")
+        .form([
+            ("reference", ""),
+            ("is_paid", "0"),
+            ("back", "/admin/orders?sort=reference"),
+        ])
+        .await;
+    refused
+        .assert_unprocessable()
+        .assert_see("id=\"nv-dialog-form\"")
+        .assert_see("nv-field-error")
+        .assert_see("One field needs your attention.")
+        .assert_see("value=\"/admin/orders?sort=reference\"");
+    app.assert_database_count("orders", 1).await;
+
+    from_dialog(app.post("/admin/orders/1").acting_as(&admin), "nv-dialog-form")
+        .form([("reference", ""), ("is_paid", "1")])
+        .await
+        .assert_unprocessable()
+        .assert_see("is-slide-over")
+        .assert_see("nv-field-error");
+    app.assert_database_has("orders", json!({ "id": 1, "reference": "ORD-1", "is_paid": false }))
+        .await;
+    Ok(())
+}
+
+async fn a_saved_dialog_brings_back_the_table_it_came_from(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let saved = from_dialog(app.post("/admin/orders").acting_as(&admin), "nv-dialog-form")
+        .form([
+            ("reference", "ORD-9"),
+            ("is_paid", "0"),
+            ("back", "/admin/orders?sort=reference&page=2"),
+        ])
+        .await;
+    saved
+        .assert_ok()
+        .assert_header_contains("hx-location", "\"path\":\"/admin/orders?sort=reference&page=2\"")
+        .assert_header_contains("hx-location", "\"target\":\"body\"");
+    app.assert_database_has("orders", json!({ "reference": "ORD-9" })).await;
+    app.get("/admin/orders")
+        .acting_as(&admin)
+        .with_cookies_from(&saved)
+        .await
+        .assert_see("Created");
+
+    // Only this resource's table: another address falls back to the plain table.
+    for back in [
+        "https://evil.example/admin/orders",
+        "/admin/products",
+        "/admin/orders/1/edit",
+        "//evil.example",
+    ] {
+        from_dialog(app.post("/admin/orders/1").acting_as(&admin), "nv-dialog-form")
+            .form([("reference", "ORD-10"), ("is_paid", "0"), ("back", back)])
+            .await
+            .assert_ok()
+            .assert_header_contains("hx-location", "\"path\":\"/admin/orders\"");
+    }
+    Ok(())
+}
+
+async fn a_page_form_goes_back_to_the_table_it_came_from(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 2).await?;
+    app.get("/admin/products/2/edit")
+        .acting_as(&admin)
+        .header("referer", "http://localhost/admin/products?sort=name&page=2")
+        .await
+        .assert_ok()
+        .assert_see("name=\"back\" value=\"/admin/products?sort=name&amp;page=2\"")
+        .assert_see("href=\"/admin/products?sort=name&amp;page=2\"");
+
+    let form = [
+        ("name", "Hawser"),
+        ("price_cents", "100"),
+        ("status", "active"),
+        ("in_stock", "0"),
+    ];
+    let mut sent = form.to_vec();
+    sent.push(("back", "/admin/products?sort=name&page=2"));
+    app.post("/admin/products/2")
+        .acting_as(&admin)
+        .form(sent)
+        .await
+        .assert_redirect_to("/admin/products?sort=name&page=2");
+    let mut planted = form.to_vec();
+    planted.push(("back", "https://evil.example/admin/products"));
+    app.post("/admin/products/2")
+        .acting_as(&admin)
+        .form(planted)
+        .await
+        .assert_redirect_to("/admin/products");
+    Ok(())
+}
+
 on_each_database! {
     the_form_has_a_field_for_each_field_of_the_input => "navis_forms_1",
     a_valid_form_creates_a_record => "navis_forms_2",
@@ -333,4 +496,8 @@ on_each_database! {
     the_edit_form_shows_the_record_and_saves_it => "navis_forms_4",
     a_resource_without_an_input_has_no_form => "navis_forms_5",
     the_policy_decides_who_creates_and_edits => "navis_forms_6",
+    forms_open_where_the_resource_says => "navis_forms_7",
+    a_dialog_shows_its_errors_in_place => "navis_forms_8",
+    a_saved_dialog_brings_back_the_table_it_came_from => "navis_forms_9",
+    a_page_form_goes_back_to_the_table_it_came_from => "navis_forms_10",
 }
