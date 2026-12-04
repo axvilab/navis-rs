@@ -81,7 +81,7 @@ impl Resource for Products {
             .section("products-price-and-stock")
             .field(Product::price_cents)
             .label("Price")
-            .helper("products-price-help")
+            .money_minor("USD")
             .section("products-visibility")
             .section_description("products-visibility-help")
             .field(Product::status)

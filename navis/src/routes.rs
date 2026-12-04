@@ -1,6 +1,6 @@
 //! The panel's own pages: signing in and out, the language, the dashboard.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use laravel::auth::Auth;
 use laravel::hash::Password;
@@ -12,7 +12,7 @@ use laravel::validation::{ValidRequest, ValidationError, invalid};
 use laravel::view::View;
 use serde_json::Value;
 
-use crate::form::{Place, SectionView};
+use crate::form::{self, Money, Place, SectionView};
 use crate::i18n::Reader;
 use crate::panel::State;
 use crate::resource::{AnyResource, Saved};
@@ -406,9 +406,11 @@ pub(crate) async fn store<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let moments = resource.moment_fields();
-    on_the_panels_clock(&mut request, moments, &state.0.timezone);
+    let typed = as_the_input_struct_reads_it(&mut request, resource.as_ref(), &state.0.timezone);
     let saved = resource.store(&request).await?;
+    if matches!(saved, Saved::Invalid(_)) {
+        typed.put_back(&mut request);
+    }
     answer(&state, &visit, resource.as_ref(), &request, saved, None).await
 }
 
@@ -424,10 +426,12 @@ pub(crate) async fn update<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let moments = resource.moment_fields();
-    on_the_panels_clock(&mut request, moments, &state.0.timezone);
+    let typed = as_the_input_struct_reads_it(&mut request, resource.as_ref(), &state.0.timezone);
     let sent: Sent = request.validate().await?;
     let saved = resource.update(&request, &key, sent.remove).await?;
+    if matches!(saved, Saved::Invalid(_)) {
+        typed.put_back(&mut request);
+    }
     answer(&state, &visit, resource.as_ref(), &request, saved, Some(&key)).await
 }
 
@@ -435,6 +439,84 @@ pub(crate) async fn update<U: PanelUser>(
 /// date-and-time control writes them (`2026-12-04T10:30`), into moments in time
 /// (`2026-12-04T08:30:00Z` on Kyiv's winter clock), which a `Timestamp` field reads. Anything
 /// else, such as an empty field or a value with its own zone, is left as it is.
+/// What the form sent, written as its input struct reads it: moments on the panel's clock in
+/// UTC, and amounts of money in the units the field holds. Returns what was typed in those
+/// fields, so a form sent back with what is wrong shows it as typed.
+fn as_the_input_struct_reads_it(request: &mut Request, resource: &dyn AnyResource, zone: &TimeZone) -> Typed {
+    let mut fields = resource.moment_fields();
+    fields.extend(resource.money_fields().iter().map(|money| money.field));
+    let typed = Typed::of(request, fields);
+    on_the_panels_clock(request, resource.moment_fields(), zone);
+    in_the_fields_units(request, resource.money_fields());
+    typed
+}
+
+/// What the user typed in the fields the panel rewrites before the input struct reads them.
+struct Typed(Arc<Mutex<Vec<(&'static str, Value)>>>);
+
+impl Typed {
+    fn of(request: &mut Request, fields: Vec<&'static str>) -> Self {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        if !fields.is_empty() {
+            let into = Arc::clone(&kept);
+            request.transform_input(move |input| {
+                let mut kept = into.lock().unwrap_or_else(PoisonError::into_inner);
+                for field in &fields {
+                    if let Some(value) = input.get(*field) {
+                        kept.push((*field, value.clone()));
+                    }
+                }
+            });
+        }
+        Self(kept)
+    }
+
+    fn put_back(self, request: &mut Request) {
+        let typed = std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner));
+        if typed.is_empty() {
+            return;
+        }
+        request.transform_input(move |input| {
+            for (field, value) in &typed {
+                input.insert((*field).to_owned(), value.clone());
+            }
+        });
+    }
+}
+
+/// Amounts typed as people write them (`1 234,50`) as the field takes them: `123450` for a field
+/// that holds cents, `1234.50` for one that holds the amount. An amount that can't be read is
+/// left as typed, for the input struct's rules to report.
+fn in_the_fields_units(request: &mut Request, fields: Vec<Money>) {
+    if fields.is_empty() {
+        return;
+    }
+    // A currency's decimals don't depend on the language.
+    let formats = crate::format::Formats::new("en");
+    let fields: Vec<(Money, u32)> = fields
+        .into_iter()
+        .map(|money| {
+            let digits = formats.currency_digits(&money.currency);
+            (money, digits)
+        })
+        .collect();
+    request.transform_input(move |input| {
+        for (money, digits) in &fields {
+            let Some(Value::String(text)) = input.get_mut(money.field) else {
+                continue;
+            };
+            let Some(amount) = form::in_smallest_units(text, *digits) else {
+                continue;
+            };
+            *text = if money.minor {
+                amount.to_string()
+            } else {
+                form::in_whole_units(i128::from(amount), *digits)
+            };
+        }
+    });
+}
+
 fn on_the_panels_clock(request: &mut Request, fields: Vec<&'static str>, zone: &TimeZone) {
     if fields.is_empty() {
         return;

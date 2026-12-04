@@ -635,6 +635,13 @@ async fn moments_are_written_on_the_panels_clock(connection: ConnectionConfig) -
         .assert_redirect_to("/admin/orders");
     let order = app.scope(async || Order::find(1).await).await?.expect("the order");
     assert_eq!(order.ships_at, Some("2026-12-05T00:00:00Z".parse::<Timestamp>()?));
+
+    // A form sent back with what is wrong shows the moment as it was typed, not in UTC.
+    from_dialog(app.post("/admin/orders/1").acting_as(&admin), "nv-dialog-form")
+        .form([("reference", ""), ("is_paid", "0"), ("ships_at", "2026-12-06T09:15")])
+        .await
+        .assert_status(422)
+        .assert_see("value=\"2026-12-06T09:15\"");
     Ok(())
 }
 

@@ -26,7 +26,7 @@ use serde::Serialize;
 use crate::Icon;
 use crate::form::probe::Field;
 use crate::form::upload::{FileView, Uploads};
-use crate::form::{self, Form, Place, SectionView};
+use crate::form::{self, Form, Money, Place, SectionView};
 use crate::i18n::Reader;
 use crate::table::list::{self, Facts, ListState, RowRights, Shape, TableView, ViewContext};
 use crate::table::{Table, cell};
@@ -212,6 +212,8 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The form's fields that hold a moment in time: the browser sends them on the panel's clock,
     /// without a zone.
     fn moment_fields(&self) -> Vec<&'static str>;
+    /// The fields that hold money.
+    fn money_fields(&self) -> Vec<Money>;
 
     /// Creates a record from the request's input when the user may.
     fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved>;
@@ -424,6 +426,10 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
 
     fn moment_fields(&self) -> Vec<&'static str> {
         self.form.as_ref().map(Form::moments).unwrap_or_default()
+    }
+
+    fn money_fields(&self) -> Vec<Money> {
+        self.form.as_ref().map(Form::money_fields).unwrap_or_default()
     }
 
     fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved> {

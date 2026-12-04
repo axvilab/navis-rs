@@ -28,6 +28,7 @@ use laravel::time::tz::TimeZone;
 use serde::Serialize;
 
 use self::probe::{Field, FieldKind};
+use crate::format::Formats;
 use crate::i18n::Names;
 use crate::resource::words;
 use crate::table::cell::{self, Scalar};
@@ -72,6 +73,16 @@ struct FieldSpec {
     disk: String,
     directory: Option<String>,
     accept: Option<String>,
+    /// Money in this currency; `minor` when the field takes the currency's smallest unit.
+    money: Option<Money>,
+}
+
+/// A money field's currency, an ISO 4217 code, and whether the field holds its smallest unit.
+#[derive(Clone, Debug)]
+pub(crate) struct Money {
+    pub field: &'static str,
+    pub currency: String,
+    pub minor: bool,
 }
 
 /// The definition of a resource's form. See the [module](self) for how it is written.
@@ -102,6 +113,7 @@ impl<M: Model> Form<M> {
                 disk: "public".into(),
                 directory: None,
                 accept: None,
+                money: None,
             })
             .collect();
         Self {
@@ -212,6 +224,60 @@ impl<M: Model> Form<M> {
     pub fn wide(mut self) -> Self {
         self.last().wide = true;
         self
+    }
+
+    /// Edits an amount of money in `currency`, an ISO 4217 code such as `USD`, with its symbol
+    /// beside the box. The field holds the amount: a decimal, or text a decimal is read from.
+    ///
+    /// # Panics
+    ///
+    /// When the field holds neither a number nor text.
+    #[must_use]
+    pub fn money(mut self, currency: impl Into<String>) -> Self {
+        let model = M::META.name;
+        let spec = self.last();
+        assert!(
+            matches!(
+                spec.field.kind,
+                FieldKind::Integer | FieldKind::Number | FieldKind::Text
+            ),
+            "Navis: the form of `{model}` edits `{}` as money, which holds no number",
+            spec.field.name
+        );
+        spec.money = Some(Money {
+            field: spec.field.name,
+            currency: currency.into(),
+            minor: false,
+        });
+        self
+    }
+
+    /// Edits money the field keeps in the currency's smallest unit, such as cents: the user
+    /// types `19.99` and the field gets `1999`; yen have no smaller unit, so `500` stays `500`.
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't a whole number.
+    #[must_use]
+    pub fn money_minor(mut self, currency: impl Into<String>) -> Self {
+        let model = M::META.name;
+        let spec = self.last();
+        assert!(
+            spec.field.kind == FieldKind::Integer,
+            "Navis: the form of `{model}` keeps `{}` in a currency's smallest unit, which needs a whole number",
+            spec.field.name
+        );
+        spec.money = Some(Money {
+            field: spec.field.name,
+            currency: currency.into(),
+            minor: true,
+        });
+        self
+    }
+
+    /// The money fields.
+    pub(crate) fn money_fields(&self) -> Vec<Money> {
+        self.fields.iter().filter_map(|spec| spec.money.clone()).collect()
     }
 
     fn file_field(&mut self, option: &str) -> &mut FieldSpec {
@@ -353,6 +419,9 @@ pub(crate) struct FieldView {
     /// For a file field: the kinds of file offered, and the file stored now.
     pub accept: Option<String>,
     pub file: Option<upload::FileView>,
+    /// What stands before and after the box, such as a money field's `$`.
+    pub prefix: Option<String>,
+    pub suffix: Option<String>,
 }
 
 /// A run of fields under one heading; the fields before the first section have none.
@@ -403,13 +472,27 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
     let read = record
         .zip(column)
         .map(|(record, column)| cell::read((column.value)(record)));
-    let control = if spec.rows.is_some() && field.kind == FieldKind::Text {
+    let control = if spec.money.is_some() {
+        "money"
+    } else if spec.rows.is_some() && field.kind == FieldKind::Text {
         "textarea"
     } else {
         control(field)
     };
+    let formats = Formats::new(names.lang);
+    let affixes = spec
+        .money
+        .as_ref()
+        .map(|money| formats.currency_affixes(&money.currency));
+    let minor_money = spec.money.as_ref().filter(|money| money.minor);
     let value = match read.and_then(|(_, value)| value) {
         Some(_) if control == "password" => String::new(),
+        // Money kept in its smallest unit is edited in whole units, with the language's decimal
+        // separator: 1999 cents as 19.99, or 19,99.
+        Some(Scalar::Integer(amount)) if let Some(money) = minor_money => {
+            let digits = formats.currency_digits(&money.currency);
+            in_whole_units(amount, digits).replace('.', &formats.decimal_separator().to_string())
+        }
         Some(Scalar::Boolean(flag)) => if flag { "1" } else { "0" }.to_owned(),
         // What the browser's date and time controls take: the panel's clock, to the minute.
         Some(Scalar::Moment(moment)) => zone.to_datetime(moment).strftime(LOCAL).to_string(),
@@ -445,7 +528,64 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         span: if spec.wide { "full" } else { "1" },
         accept: spec.accept.clone(),
         file: None,
+        prefix: affixes
+            .as_ref()
+            .map(|(before, _)| before.clone())
+            .filter(|text| !text.is_empty()),
+        suffix: affixes.map(|(_, after)| after).filter(|text| !text.is_empty()),
     }
+}
+
+/// An amount kept in a currency's smallest unit, written in whole units with `digits` decimals:
+/// `1999` with 2 is `19.99`, `-5` is `-0.05`, `500` with 0 is `500`.
+pub(crate) fn in_whole_units(amount: i128, digits: u32) -> String {
+    if digits == 0 {
+        return amount.to_string();
+    }
+    let unit = 10_u128.pow(digits);
+    let sign = if amount < 0 { "-" } else { "" };
+    let amount = amount.unsigned_abs();
+    format!(
+        "{sign}{}.{:0width$}",
+        amount / unit,
+        amount % unit,
+        width = digits as usize
+    )
+}
+
+/// What the user typed as an amount, in the currency's smallest unit: `19.99`, `19,99` and
+/// `1 234.5` are read with `digits` decimals as `1999`, `1999` and `123450`. `None` when it isn't
+/// an amount, or has more decimals than the currency, so the input struct's rules say so.
+pub(crate) fn in_smallest_units(typed: &str, digits: u32) -> Option<i64> {
+    let compact: String = typed.chars().filter(|c| !c.is_whitespace() && *c != '\'').collect();
+    // The last separator is the decimal one; any before it group thousands.
+    let point = compact.rfind(['.', ',']);
+    let (whole, fraction) = match point {
+        Some(at) => (&compact[..at], &compact[at + 1..]),
+        None => (compact.as_str(), ""),
+    };
+    let whole: String = whole.chars().filter(|c| *c != '.' && *c != ',').collect();
+    let (negative, whole) = match whole.strip_prefix('-') {
+        Some(rest) => (true, rest.to_owned()),
+        None => (false, whole),
+    };
+    let digits_only = |text: &str| text.chars().all(|c| c.is_ascii_digit());
+    if whole.is_empty() && fraction.is_empty()
+        || !digits_only(&whole)
+        || !digits_only(fraction)
+        || fraction.len() > digits as usize
+    {
+        return None;
+    }
+    let unit = 10_i64.checked_pow(digits)?;
+    let whole: i64 = if whole.is_empty() { 0 } else { whole.parse().ok()? };
+    let fraction: i64 = if fraction.is_empty() {
+        0
+    } else {
+        format!("{fraction:0<width$}", width = digits as usize).parse().ok()?
+    };
+    let amount = whole.checked_mul(unit)?.checked_add(fraction)?;
+    Some(if negative { -amount } else { amount })
 }
 
 /// How a date with a time is written in a form: what `<input type="datetime-local">` sends.
@@ -463,5 +603,42 @@ fn control(field: &Field) -> &'static str {
         FieldKind::DateTime | FieldKind::Moment => "datetime-local",
         _ if field.name.ends_with("password") => "password",
         _ => "text",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{in_smallest_units, in_whole_units};
+
+    #[test]
+    fn money_is_edited_in_whole_units() {
+        assert_eq!(in_whole_units(1999, 2), "19.99");
+        assert_eq!(in_whole_units(5, 2), "0.05");
+        assert_eq!(in_whole_units(-5, 2), "-0.05");
+        assert_eq!(in_whole_units(500, 0), "500");
+        assert_eq!(in_whole_units(1234, 3), "1.234");
+    }
+
+    #[test]
+    fn typed_amounts_are_read_in_the_smallest_unit() {
+        assert_eq!(in_smallest_units("19.99", 2), Some(1999));
+        assert_eq!(in_smallest_units("19,99", 2), Some(1999));
+        assert_eq!(in_smallest_units("19.9", 2), Some(1990));
+        assert_eq!(in_smallest_units("19", 2), Some(1900));
+        assert_eq!(in_smallest_units(".5", 2), Some(50));
+        assert_eq!(in_smallest_units("1 234,50", 2), Some(123_450));
+        assert_eq!(in_smallest_units("1,234.50", 2), Some(123_450));
+        assert_eq!(in_smallest_units("1\u{a0}234", 2), Some(123_400));
+        assert_eq!(in_smallest_units("-3.10", 2), Some(-310));
+        assert_eq!(in_smallest_units("500", 0), Some(500));
+        assert_eq!(
+            in_smallest_units("19.999", 2),
+            None,
+            "more decimals than the currency has"
+        );
+        assert_eq!(in_smallest_units("5.5", 0), None);
+        assert_eq!(in_smallest_units("abc", 2), None);
+        assert_eq!(in_smallest_units("", 2), None);
+        assert_eq!(in_smallest_units("-", 2), None);
     }
 }

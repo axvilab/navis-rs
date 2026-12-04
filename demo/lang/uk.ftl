@@ -32,7 +32,6 @@ users-updated_at = Змінено
 
 products-sku-help = Друкується на етикетці; повторно не використовується.
 products-price-and-stock = Ціна і склад
-products-price-help = У центах: 1999 — це $19.99.
 products-visibility = Видимість
 products-visibility-help = Хто бачить товар у магазині й відколи.
 products-featured-help = Показується на головній сторінці магазину.
