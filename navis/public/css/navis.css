@@ -563,10 +563,105 @@ button.nv-nav-group:hover { color: var(--nv-ink); }
   padding: calc(var(--px) * 0.7) var(--px);
   border-bottom: 1px solid var(--nv-line);
 }
+.nv-table-header-start { flex: 1 1 20rem; min-width: 0; }
 .nv-table-header-start:empty { display: none; }
+
+/* Filters: a chip each, dashed until set; a set one says its value and has a button that
+   clears it. Its form opens under it. */
+.nv-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.nv-filter { display: inline-flex; align-items: stretch; border-radius: 999px; }
+.nv-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: calc(var(--h) * 0.82);
+  padding: 0 0.7rem;
+  border: 1px dashed var(--nv-line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--nv-muted);
+  font: inherit;
+  font-size: calc(var(--fs) * 0.92);
+  cursor: pointer;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
+}
+.nv-filter-chip:hover { border-color: color-mix(in oklab, var(--nv-ink) 35%, var(--nv-line-strong)); color: var(--nv-ink); }
+.nv-filter-chip:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 1px; }
+.nv-filter-chip-icon { width: calc(var(--fs) * 0.95); height: calc(var(--fs) * 0.95); flex: none; }
+.nv-filter.is-active .nv-filter-chip {
+  border: 1px solid color-mix(in oklab, var(--nv-brand) 35%, transparent);
+  border-inline-end: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+  padding-inline-end: 0.45rem;
+  background: var(--nv-brand-soft);
+  color: var(--nv-ink);
+}
+.nv-filter.is-active .nv-filter-label { color: var(--nv-muted); }
+.nv-filter.is-active .nv-filter-label::after { content: ":"; }
+.nv-filter-value { max-width: 16rem; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.nv-filter-clear {
+  display: inline-grid;
+  place-items: center;
+  padding: 0 0.5rem 0 0.35rem;
+  border: 1px solid color-mix(in oklab, var(--nv-brand) 35%, transparent);
+  border-inline-start: 0;
+  border-start-end-radius: 999px;
+  border-end-end-radius: 999px;
+  background: var(--nv-brand-soft);
+  color: var(--nv-muted);
+}
+.nv-filter-clear:hover { color: var(--nv-brand-ink); }
+.nv-filter-clear:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 1px; }
+.nv-filter-clear svg { width: calc(var(--fs) * 0.95); height: calc(var(--fs) * 0.95); }
+.nv-filter-header { justify-content: space-between; color: var(--nv-ink); }
+.nv-filter-list { display: grid; gap: 0.1rem; padding-bottom: 0.35rem; }
+.nv-filter-list[hidden] { display: none; }
+.nv-filter-find { padding: 0 0.6rem 0.3rem; }
+.nv-filter-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.1rem;
+  margin: 0 0.3rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--nv-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.nv-filter-item[hidden] { display: none; }
+.nv-filter-item:hover, .nv-filter-item:focus-visible { background: var(--nv-surface-2); outline: none; }
+.nv-filter-item-label { flex: 1 1 auto; min-width: 0; }
+.nv-filter-item-value { max-width: 50%; overflow: hidden; color: var(--nv-brand-ink); font-size: calc(var(--fs) * 0.88); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.nv-filter-item .nv-filter-chip-icon { color: var(--nv-muted); }
+.nv-filter-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-inline-start: -0.3rem;
+  padding: 0.1rem 0.3rem;
+  border: 0;
+  border-radius: calc(var(--r) * 0.7);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.nv-filter-back:hover { background: var(--nv-surface-2); }
+.nv-filter-back svg { width: calc(var(--fs) * 1.05); height: calc(var(--fs) * 1.05); color: var(--nv-muted); }
+.nv-filter-body { display: grid; gap: 0.35rem; padding: 0.3rem 0.6rem 0.6rem; }
+.nv-filter-range { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.nv-filter-end { display: grid; gap: 0.25rem; min-width: 0; }
+.nv-filter-end-label { color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); }
+.nv-filter-foot { display: flex; justify-content: flex-end; padding: 0 0.6rem 0.6rem; }
 .nv-table-header-end {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+  margin-inline-start: auto;
   align-items: center;
   justify-content: flex-end;
   gap: calc(var(--gap) * 0.75);

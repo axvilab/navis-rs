@@ -1,0 +1,146 @@
+mod support;
+
+use laravel::config::database::ConnectionConfig;
+use laravel::testing::prelude::*;
+use navis::{Icon, Resource, Table};
+use support::{Product, app, on_each_database, products};
+
+/// A table filtered by its columns' types.
+pub struct Products;
+
+#[navis::resource]
+impl Resource for Products {
+    type Model = Product;
+    const ICON: Icon = Icon::Package;
+
+    fn table(table: Table<Product>) -> Table<Product> {
+        table
+            .column(Product::name)
+            .sortable()
+            .column(Product::price_cents)
+            .label("Price")
+            .money_minor("USD")
+            .column(Product::status)
+            .filter(Product::status)
+            .filter(Product::in_stock)
+            .filter(Product::price_cents)
+            .filter(Product::released_on)
+            .filter(Product::sku)
+            .default_sort(Product::name, navis::Direction::Ascending)
+    }
+}
+
+// The seeded products: 01 to 06, priced 10.99 to 60.99; every third a draft; even ones in
+// stock; every fourth not released, the rest on 2026-01-05.
+
+async fn every_filter_waits_in_the_menu_until_set(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 2).await?;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("id=\"nv-filter-menu\"")
+        .assert_see_in_order(&["data-filter-open=\"status\"", "data-filter-open=\"in_stock\"", "data-filter-open=\"price_cents\""])
+        .assert_dont_see("class=\"nv-filter is-active\"");
+    Ok(())
+}
+
+async fn filters_narrow_the_rows(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 6).await?;
+    let names = |page: &laravel::testing::TestResponse| -> Vec<String> {
+        (1..=6)
+            .map(|number| format!("Product {number:02}"))
+            .filter(|name| page.text().contains(name.as_str()))
+            .collect()
+    };
+    let draft = app.get("/admin/products?status=draft").acting_as(&admin).await;
+    draft.assert_ok();
+    assert_eq!(names(&draft), ["Product 03", "Product 06"]);
+
+    let stocked = app.get("/admin/products?in_stock=yes").acting_as(&admin).await;
+    assert_eq!(names(&stocked), ["Product 02", "Product 04", "Product 06"]);
+
+    // In whole dollars, though the column keeps cents.
+    let priced = app.get("/admin/products?price_cents=20..40").acting_as(&admin).await;
+    assert_eq!(names(&priced), ["Product 02", "Product 03"]);
+
+    let released = app
+        .get("/admin/products?released_on=2026-01-01..2026-01-31")
+        .acting_as(&admin)
+        .await;
+    assert_eq!(names(&released), ["Product 01", "Product 02", "Product 03", "Product 05", "Product 06"]);
+
+    let worded = app.get("/admin/products?sku=005").acting_as(&admin).await;
+    assert_eq!(names(&worded), ["Product 05"]);
+
+    let together = app
+        .get("/admin/products?status=active&in_stock=no")
+        .acting_as(&admin)
+        .await;
+    assert_eq!(names(&together), ["Product 01", "Product 05"]);
+    Ok(())
+}
+
+async fn a_set_filter_is_a_chip_and_stays_in_every_address(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 3).await?;
+    app.get("/admin/products?in_stock=1&price_cents%3Afrom=20&sort=name")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("class=\"nv-filter is-active\"")
+        .assert_see("<span class=\"nv-filter-value\">Yes</span>")
+        .assert_see("<span class=\"nv-filter-value\">From $20.00</span>")
+        // Sorting keeps the filters, written as the table writes them.
+        .assert_see_html("?in_stock=yes&amp;price_cents=20..&amp;sort=-name\"")
+        // A chip clears its own filter only.
+        .assert_see("href=\"/admin/products?price_cents=20..&amp;sort=name\"");
+    Ok(())
+}
+
+async fn what_no_filter_understands_is_ignored(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 2).await?;
+    app.get("/admin/products?in_stock=maybe&price_cents=x..y&released_on=soon&color=red")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Product 01")
+        .assert_see("Product 02")
+        .assert_dont_see("class=\"nv-filter is-active\"");
+    Ok(())
+}
+
+async fn nothing_left_says_so_with_a_way_back(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 2).await?;
+    app.get("/admin/products?price_cents=1000..")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Nothing matches these filters")
+        .assert_see("Clear filters");
+    Ok(())
+}
+
+async fn a_swap_puts_the_tables_own_address_in_the_bar(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.get("/admin/products?released_on%3Afrom=2026-01-01")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .await
+        .assert_ok()
+        .assert_header("HX-Push-Url", "/admin/products?released_on=2026-01-01..");
+    Ok(())
+}
+
+on_each_database! {
+    every_filter_waits_in_the_menu_until_set => "navis_filters_1",
+    filters_narrow_the_rows => "navis_filters_2",
+    a_set_filter_is_a_chip_and_stays_in_every_address => "navis_filters_3",
+    what_no_filter_understands_is_ignored => "navis_filters_4",
+    nothing_left_says_so_with_a_way_back => "navis_filters_5",
+    a_swap_puts_the_tables_own_address_in_the_bar => "navis_filters_6",
+}

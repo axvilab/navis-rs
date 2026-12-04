@@ -11,7 +11,8 @@ use serde::Serialize;
 
 use super::cell::{self, Cell, CellContext, Kind};
 use super::columns::{Arranged, Choices, GroupCell, Manager};
-use super::{ColumnSpec, Direction, Table};
+use super::filter::{self, Chosen, FilterKind, FilterSpec, Units};
+use super::{ColumnSpec, Direction, Show, Table};
 use crate::format::Formats;
 use crate::i18n::I18n;
 use crate::icon::IconSet;
@@ -42,10 +43,14 @@ pub(crate) struct ListState {
     pub sort: Option<(String, Direction)>,
     pub page: u64,
     pub per_page: Option<u64>,
+    /// The filters set, by name, as the address writes them: what it gave until the table has
+    /// read them, then only what the table understood.
+    pub filters: Vec<(String, String)>,
 }
 
 impl ListState {
-    pub(crate) fn parse(params: &ListParams) -> Self {
+    /// The state `params` and the rest of the query string ask for.
+    pub(crate) fn parse(params: &ListParams, query: Option<&str>) -> Self {
         let search: String = params
             .search
             .as_deref()
@@ -68,6 +73,7 @@ impl ListState {
             sort,
             page: number(&params.page).filter(|page| *page > 0).unwrap_or(1),
             per_page: number(&params.per_page).filter(|size| PAGE_SIZES.contains(size)),
+            filters: filter::raw(query),
         }
     }
 
@@ -77,6 +83,9 @@ impl ListState {
         let mut pairs: Vec<(&str, String)> = Vec::new();
         if !self.search.is_empty() {
             pairs.push(("search", self.search.clone()));
+        }
+        for (name, value) in &self.filters {
+            pairs.push((name.as_str(), value.clone()));
         }
         if let Some((name, direction)) = &self.sort {
             let sign = if *direction == Direction::Descending { "-" } else { "" };
@@ -108,7 +117,8 @@ pub(crate) fn encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for byte in text.bytes() {
         match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(char::from(byte)),
+            // Commas too, which join a filter's values: `status=active,draft`.
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b',' => out.push(char::from(byte)),
             b' ' => out.push('+'),
             other => out.push_str(&format!("%{other:02X}")),
         }
@@ -201,6 +211,47 @@ impl<'a, M: Model> Shape<'a, M> {
         conditions
     }
 
+    /// `state` with only the filters this table has, each written as the table understood it.
+    pub(crate) fn clean(&self, state: &ListState) -> ListState {
+        let filters = self
+            .chosen(state)
+            .into_iter()
+            .map(|(filter, chosen)| (filter.name.to_owned(), chosen.text()))
+            .collect();
+        ListState {
+            filters,
+            ..state.clone()
+        }
+    }
+
+    /// The filters `state` sets, in the table's order.
+    fn chosen(&self, state: &ListState) -> Vec<(&'a FilterSpec, Chosen)> {
+        self.table
+            .filters
+            .iter()
+            .filter_map(|filter| {
+                let (_, text) = state.filters.iter().find(|(name, _)| name == filter.name)?;
+                Some((filter, filter::read(filter, text)?))
+            })
+            .collect()
+    }
+
+    /// The table's column of the filter's name, which lends it a heading and its money.
+    fn column_of(&self, filter: &FilterSpec) -> Option<&'a ColumnSpec<M>> {
+        self.table.columns().iter().find(|column| column.name == filter.name)
+    }
+
+    fn units(&self, filter: &FilterSpec, formats: &Formats) -> Units {
+        let minor_digits = self.column_of(filter).and_then(|column| match &column.show {
+            Show::Money { currency, minor: true } => Some(formats.currency_digits(currency)),
+            _ => None,
+        });
+        Units {
+            whole: matches!(filter.kind, FilterKind::Number { whole: true }),
+            minor_digits,
+        }
+    }
+
     /// The order asked for when the column may be sorted by, else the table's own, else newest
     /// first.
     fn order(&self, state: &ListState) -> (&'static str, Direction) {
@@ -229,12 +280,25 @@ pub(crate) struct Page<M> {
 pub(crate) async fn load<R: Queries>(
     shape: &Shape<'_, R::Model>,
     state: &ListState,
+    zone: &TimeZone,
 ) -> laravel::Result<Page<R::Model>> {
     let per_page = state.per_page.unwrap_or(shape.table.per_page);
     let mut query = R::query();
     if !state.search.is_empty() {
         // `db::any` of nothing matches no row, which is right: nothing can be searched.
         query = query.filter(db::any(shape.search(&state.search)));
+    }
+    // In a block of its own: the formatter isn't sent between threads, as the queries are.
+    let conditions: Vec<_> = {
+        let formats = Formats::new("en");
+        shape
+            .chosen(state)
+            .into_iter()
+            .filter_map(|(filter, chosen)| filter::condition(filter, &chosen, shape.units(filter, &formats), zone))
+            .collect()
+    };
+    for condition in conditions {
+        query = query.filter(condition);
     }
 
     let mut number = state.page;
@@ -311,16 +375,180 @@ pub(crate) struct RowRights {
 /// A hidden field that keeps a part of the table's state when a form is sent.
 #[derive(Debug, Serialize)]
 pub(crate) struct Keep {
-    pub name: &'static str,
+    pub name: String,
     pub value: String,
+}
+
+/// The fields a form of the table keeps for the state it doesn't change itself: the search, the
+/// filters, the sort and the page size, all but `own`. A form starts again on the first page.
+fn keeps(state: &ListState, own: &str) -> Vec<Keep> {
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    if !state.search.is_empty() {
+        pairs.push(("search".into(), state.search.clone()));
+    }
+    pairs.extend(state.filters.iter().cloned());
+    if let Some((name, direction)) = &state.sort {
+        let sign = if *direction == Direction::Descending { "-" } else { "" };
+        pairs.push(("sort".into(), format!("{sign}{name}")));
+    }
+    if let Some(size) = state.per_page {
+        pairs.push(("per_page".into(), size.to_string()));
+    }
+    pairs
+        .into_iter()
+        .filter(|(name, _)| name != own)
+        .map(|(name, value)| Keep { name, value })
+        .collect()
+}
+
+/// A filter, as the toolbar draws it: a chip saying what it is set to, which opens its form.
+#[derive(Debug, Serialize)]
+pub(crate) struct FilterView {
+    pub name: &'static str,
+    pub label: String,
+    /// `choice`, `boolean`, `range` or `text`.
+    pub kind: &'static str,
+    /// The type of a range's boxes: `date` or `number`.
+    pub input: &'static str,
+    pub active: bool,
+    /// What it is set to, in words.
+    pub summary: String,
+    /// The values to tick: an enum's, or yes and no.
+    pub options: Vec<FilterOption>,
+    pub from: String,
+    pub to: String,
+    pub text: String,
+    /// The rest of the table's state, which the filter's form sends along.
+    pub keep: Vec<Keep>,
+    /// The table without this filter.
+    pub clear_url: String,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct FilterOption {
+    pub value: &'static str,
+    pub label: String,
+    pub checked: bool,
+}
+
+fn filter_view<M: Model>(
+    shape: &Shape<'_, M>,
+    filter: &FilterSpec,
+    state: &ListState,
+    cx: &ViewContext<'_>,
+    names: &crate::i18n::Names<'_>,
+    formats: &Formats,
+) -> FilterView {
+    let chosen = shape.chosen(state).into_iter().find(|(spec, _)| spec.name == filter.name).map(|(_, chosen)| chosen);
+    let column = shape.column_of(filter);
+    let words = |value: &str| cx.i18n.get(cx.lang, &crate::resource::words(value), &[]);
+    let text = |key: &str| cx.i18n.get(cx.lang, key, &[]);
+    let mut view = FilterView {
+        name: filter.name,
+        label: names.field(filter.name, column.and_then(|column| column.label.as_deref())),
+        kind: "range",
+        input: "number",
+        active: chosen.is_some(),
+        summary: String::new(),
+        options: Vec::new(),
+        from: String::new(),
+        to: String::new(),
+        text: String::new(),
+        keep: keeps(state, filter.name),
+        clear_url: ListState {
+            filters: state.filters.iter().filter(|(name, _)| name != filter.name).cloned().collect(),
+            page: 1,
+            ..state.clone()
+        }
+        .url(cx.url),
+    };
+    match &filter.kind {
+        FilterKind::Choice(values) => {
+            view.kind = "choice";
+            let ticked: &[&str] = match &chosen {
+                Some(Chosen::Choices(ticked)) => ticked,
+                _ => &[],
+            };
+            view.options = values
+                .iter()
+                .map(|value| FilterOption {
+                    value,
+                    label: words(value),
+                    checked: ticked.contains(value),
+                })
+                .collect();
+            let labels: Vec<String> = ticked.iter().map(|value| words(value)).collect();
+            view.summary = match labels.len() {
+                0..=2 => labels.join(", "),
+                more => format!("{}, +{}", labels[0], more - 1),
+            };
+        }
+        FilterKind::Boolean => {
+            view.kind = "boolean";
+            let flag = match chosen {
+                Some(Chosen::Flag(flag)) => Some(flag),
+                _ => None,
+            };
+            view.options = [("", "Any", None), ("yes", "Yes", Some(true)), ("no", "No", Some(false))]
+                .into_iter()
+                .map(|(value, label, means)| FilterOption {
+                    value,
+                    label: text(label),
+                    checked: flag == means,
+                })
+                .collect();
+            view.summary = flag.map(|flag| text(if flag { "Yes" } else { "No" })).unwrap_or_default();
+        }
+        FilterKind::Text => {
+            view.kind = "text";
+            if let Some(Chosen::Text(words)) = chosen {
+                view.summary = format!("“{words}”");
+                view.text = words;
+            }
+        }
+        FilterKind::Date | FilterKind::Moment | FilterKind::Number { .. } => {
+            let dates = !matches!(filter.kind, FilterKind::Number { .. });
+            view.input = if dates { "date" } else { "number" };
+            if let Some(Chosen::Range { from, to }) = chosen {
+                let money = column.and_then(|column| match &column.show {
+                    Show::Money { currency, .. } => Some(currency.as_str()),
+                    _ => None,
+                });
+                let shown = |end: &str| {
+                    if dates {
+                        end.parse().map_or_else(|_| end.to_owned(), |date| formats.date(date))
+                    } else {
+                        let number: f64 = end.replace(',', ".").parse().unwrap_or_default();
+                        money.map_or_else(
+                            || formats.number_between(number, 0, 2),
+                            |currency| formats.money(number, currency),
+                        )
+                    }
+                };
+                view.summary = match (&from, &to) {
+                    (Some(from), Some(to)) if from == to => shown(from),
+                    (Some(from), Some(to)) => format!("{} – {}", shown(from), shown(to)),
+                    (Some(from), None) => cx.i18n.get(cx.lang, "From :value", &[("value", shown(from))]),
+                    (None, Some(to)) => cx.i18n.get(cx.lang, "Up to :value", &[("value", shown(to))]),
+                    (None, None) => String::new(),
+                };
+                view.from = from.unwrap_or_default();
+                view.to = to.unwrap_or_default();
+            }
+        }
+    }
+    view
 }
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Empty {
     pub heading: String,
     pub description: String,
-    /// Nothing matched a search, as opposed to there being no rows at all.
+    /// Nothing matched a search or the filters, as opposed to there being no rows at all.
     pub searching: bool,
+    /// The button that clears what found nothing.
+    pub clear_label: String,
+    pub clear_url: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -366,7 +594,10 @@ pub(crate) struct TableView {
     pub keep: Vec<Keep>,
     /// The state the page size form keeps: the search and the sort.
     pub per_page_keep: Vec<Keep>,
-    pub clear_search_url: String,
+    /// The filters, set or not.
+    pub filters: Vec<FilterView>,
+    /// The table without its filters, when some are set.
+    pub clear_filters_url: Option<String>,
     /// The table as it is shown now, to come back to after an action.
     pub here_url: String,
     /// Whether the user may delete any of the rows shown.
@@ -483,12 +714,34 @@ pub(crate) fn view<M: Model>(
     }
 
     let searching = !state.search.is_empty();
+    let filtered = !state.filters.is_empty();
+    let clear_filters_url = ListState {
+        filters: Vec::new(),
+        page: 1,
+        ..state.clone()
+    }
+    .url(cx.url);
     let empty = rows.is_empty().then(|| {
-        if searching {
+        if filtered {
+            Empty {
+                heading: text("Nothing matches these filters"),
+                description: text("Try other values, or clear the filters."),
+                searching: true,
+                clear_label: text("Clear filters"),
+                clear_url: clear_filters_url.clone(),
+            }
+        } else if searching {
             Empty {
                 heading: text("Nothing matches your search"),
                 description: text("Try other words, or clear the search."),
                 searching,
+                clear_label: text("Clear search"),
+                clear_url: ListState {
+                    search: String::new(),
+                    page: 1,
+                    ..state.clone()
+                }
+                .url(cx.url),
             }
         } else {
             let model = cx.plural.to_lowercase();
@@ -496,38 +749,17 @@ pub(crate) fn view<M: Model>(
                 heading: cx.i18n.get(cx.lang, "No :model yet", &[("model", model)]),
                 description: text("Records appear here as soon as they are created."),
                 searching,
+                clear_label: String::new(),
+                clear_url: String::new(),
             }
         }
     });
-
-    let sort_field = state.sort.as_ref().map(|(name, direction)| {
-        let sign = if *direction == Direction::Descending { "-" } else { "" };
-        Keep {
-            name: "sort",
-            value: format!("{sign}{name}"),
-        }
-    });
-    let mut keep: Vec<Keep> = sort_field.into_iter().collect();
-    if let Some(size) = state.per_page {
-        keep.push(Keep {
-            name: "per_page",
-            value: size.to_string(),
-        });
-    }
-    let mut per_page_keep = Vec::new();
-    if searching {
-        per_page_keep.push(Keep {
-            name: "search",
-            value: state.search.clone(),
-        });
-    }
-    if let Some((name, direction)) = &state.sort {
-        let sign = if *direction == Direction::Descending { "-" } else { "" };
-        per_page_keep.push(Keep {
-            name: "sort",
-            value: format!("{sign}{name}"),
-        });
-    }
+    let filters = shape
+        .table
+        .filters
+        .iter()
+        .map(|filter| filter_view(shape, filter, state, cx, &names, &formats))
+        .collect();
 
     TableView {
         columns: headers,
@@ -535,17 +767,13 @@ pub(crate) fn view<M: Model>(
         manager: arranged.manager(&names),
         searchable: columns.iter().any(|column| shape.is_searched(column)),
         search: state.search.clone(),
-        keep,
-        per_page_keep,
+        keep: keeps(state, "search"),
+        per_page_keep: keeps(state, "per_page"),
+        filters,
+        clear_filters_url: filtered.then_some(clear_filters_url),
         here_url: state.url(cx.url),
         deletable: rights.iter().any(|rights| rights.delete),
         has_actions: rights.iter().any(|rights| rights.edit || rights.delete),
-        clear_search_url: ListState {
-            search: String::new(),
-            page: 1,
-            ..state.clone()
-        }
-        .url(cx.url),
         empty,
         pagination: (!rows.is_empty() || page.number > 1).then(|| pagination(page, state, cx, &formats)),
         rows,
@@ -649,13 +877,13 @@ mod tests {
 
     #[test]
     fn broken_values_fall_back_instead_of_failing() {
-        let state = ListState::parse(&params("  rope  ", "-price", "0", "7"));
+        let state = ListState::parse(&params("  rope  ", "-price", "0", "7"), None);
         assert_eq!(state.search, "rope");
         assert_eq!(state.sort, Some(("price".into(), Direction::Descending)));
         assert_eq!(state.page, 1, "there is no page 0");
         assert_eq!(state.per_page, None, "7 is not a page size");
         assert_eq!(
-            ListState::parse(&params("", "", "abc", "-5")),
+            ListState::parse(&params("", "", "abc", "-5"), None),
             ListState {
                 page: 1,
                 ..ListState::default()
@@ -666,13 +894,13 @@ mod tests {
     #[test]
     fn the_address_leaves_out_what_is_default() {
         let base = "/admin/products";
-        assert_eq!(ListState::parse(&params("", "", "", "")).url(base), base);
+        assert_eq!(ListState::parse(&params("", "", "", ""), None).url(base), base);
         assert_eq!(
-            ListState::parse(&params("rope & chain", "-price", "3", "50")).url(base),
+            ListState::parse(&params("rope & chain", "-price", "3", "50"), None).url(base),
             "/admin/products?search=rope+%26+chain&sort=-price&per_page=50&page=3"
         );
         assert_eq!(
-            ListState::parse(&params("якір", "", "", "")).url(base),
+            ListState::parse(&params("якір", "", "", ""), None).url(base),
             "/admin/products?search=%D1%8F%D0%BA%D1%96%D1%80"
         );
     }

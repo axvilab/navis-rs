@@ -63,6 +63,11 @@ pub fn fields<T: DeserializeOwned>() -> Vec<Field> {
     }
 }
 
+/// What kind of value `T` is, and whether it is an `Option`: a model column's type, for one.
+pub(crate) fn kind_of<T: DeserializeOwned>() -> (FieldKind, bool) {
+    describe::<T>(&mut Vec::new())
+}
+
 /// How deep lists, maps and structs inside each other are followed, which also stops a type
 /// that holds itself.
 const DEEPEST: usize = 6;

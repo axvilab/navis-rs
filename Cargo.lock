@@ -2735,6 +2735,7 @@ version = "0.1.0-dev"
 dependencies = [
  "ammonia",
  "fixed_decimal",
+ "form_urlencoded",
  "icu_calendar",
  "icu_datetime",
  "icu_decimal",

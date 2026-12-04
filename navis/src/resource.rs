@@ -373,7 +373,8 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
     fn list<'a>(&'a self, request: &'a Request, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, TableView> {
         Box::pin(async move {
             let shape = Shape::new(&self.table, self.facts().await?);
-            let page = list::load::<R>(&shape, state).await?;
+            let state = &shape.clean(state);
+            let page = list::load::<R>(&shape, state, cx.zone).await?;
             let mut rights = Vec::with_capacity(page.rows.len());
             for row in &page.rows {
                 rights.push(RowRights {

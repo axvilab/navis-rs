@@ -176,7 +176,14 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "notification_position": "top-end",
         // Inside a <script>: "</" would end it early.
         "flashed_notifications": Value::from(notices).to_string().replace("</", "<\\/"),
-        "error_notifications": "true",
+        // What a failed request in the page says, by status, else "default". Inside a <script>.
+        "error_notifications": json!({
+            "default": { "title": text("Something went wrong"), "body": text("Nothing was changed. Try again in a moment.") },
+            "403": { "title": text("You may not do this"), "body": "" },
+            "404": { "title": text("This record is gone"), "body": text("Someone may have deleted it. Reload the page to see what is left.") },
+        })
+        .to_string()
+        .replace("</", "<\\/"),
         "session_texts": "{}",
         "breadcrumbs": [],
         "heading": page.title,

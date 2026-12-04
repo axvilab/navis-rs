@@ -15,6 +15,7 @@
 
 pub(crate) mod cell;
 pub(crate) mod columns;
+pub(crate) mod filter;
 pub(crate) mod list;
 
 use std::sync::Arc;
@@ -219,6 +220,7 @@ pub struct Table<M: Model> {
     pub(crate) reorderable: bool,
     /// Where a click on a row leads, instead of the row's form.
     pub(crate) row_url: Option<RowText<M>>,
+    pub(crate) filters: Vec<filter::FilterSpec>,
 }
 
 impl<M: Model> Table<M> {
@@ -237,6 +239,7 @@ impl<M: Model> Table<M> {
             groups: Vec::new(),
             reorderable: false,
             row_url: None,
+            filters: Vec::new(),
         }
     }
 
@@ -554,6 +557,31 @@ impl<M: Model> Table<M> {
             column.group = Some(group);
         }
         table
+    }
+
+    /// Lets users narrow the rows by this column of the model, with what its type asks for: any
+    /// of an enum's values, yes or no, a range of dates or of numbers, or words in a text. The
+    /// filter takes its heading and its money from the table's column of the same name, if the
+    /// table shows one.
+    ///
+    /// ```ignore
+    /// table.filter(Product::status).filter(Product::released_on).filter(Product::price_cents)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the column holds a kind of value no filter is made for, such as a list, or is
+    /// filtered by twice.
+    #[must_use]
+    pub fn filter<T: serde::de::DeserializeOwned>(mut self, column: Column<M, T>) -> Self {
+        let name = column.name();
+        assert!(
+            self.filters.iter().all(|filter| filter.name != name),
+            "Navis: the table of `{}` filters by `{name}` twice",
+            M::META.name
+        );
+        self.filters.push(filter::FilterSpec::of::<T>(name, M::META.name));
+        self
     }
 
     /// Where a click on a row leads, worked out from the row. Without it a row the user may

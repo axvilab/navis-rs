@@ -108,6 +108,12 @@ impl Resource for Products {
             .since()
             .hidden_by_default()
             .reorderable_columns()
+            .filter(Product::status)
+            .filter(Product::category)
+            .filter(Product::is_featured)
+            .filter(Product::price_cents)
+            .filter(Product::released_on)
+            .filter(Product::updated_at)
             .default_sort(Product::name, Direction::Ascending)
     }
 

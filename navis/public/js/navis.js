@@ -596,6 +596,16 @@
     link.click();
   });
 
+  // A filter's answer may arrive while the user goes on typing in another of its boxes: the
+  // morph keeps what they typed, and this sends it, as the swap dropped the waiting request.
+  document.addEventListener("htmx:afterSettle", function () {
+    var field = document.activeElement;
+    if (!field || !field.closest || !field.closest(".nv-filter-form")) return;
+    if ("defaultValue" in field && field.value !== field.defaultValue) {
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+
   // Tells screen readers where an entry of the manager now is.
   function announceMove(manager, item) {
     var label = item.querySelector(".nv-choice-label, .nv-columns-group-label");
@@ -829,7 +839,7 @@
     if (!texts) return;
     var text = (status && texts[String(status)]) || texts["default"];
     // The app asked for no notification for this status, and handles it itself.
-    if (text.hidden) return;
+    if (!text || text.hidden) return;
     notify({ title: text.title, body: text.body, status: "danger", duration: 6000,
       icon: '<svg class="nv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg>' });
   }
@@ -1489,8 +1499,12 @@
     if (trigger) {
       var parent = dropdownOf(trigger);
       var panel = parent.querySelector("[data-dropdown-panel]");
-      if (panel.hidden) openDropdown(parent, event.detail === 0);
-      else closeDropdown(parent, false);
+      if (panel.hidden) {
+        openDropdown(parent, event.detail === 0);
+        showFilterPane(parent, null);
+      } else {
+        closeDropdown(parent, false);
+      }
       return;
     }
     // A click on an item closes its menu; a click outside closes every menu.
@@ -1508,7 +1522,8 @@
     if (event.key === "Escape" && !panel.hidden) {
       event.preventDefault();
       closeDropdown(dropdown, true);
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !event.target.closest("input, select, textarea")) {
+      // Fields in a panel, such as a filter's, keep their own arrows.
       event.preventDefault();
       if (panel.hidden) openDropdown(dropdown, false);
       if (!items.length) return;
@@ -1517,18 +1532,96 @@
     } else if ((event.key === "Home" || event.key === "End") && index !== -1) {
       event.preventDefault();
       items[event.key === "Home" ? 0 : items.length - 1].focus();
-    } else if (event.key === "Tab" && !panel.hidden) {
+    } else if (event.key === "Tab" && !panel.hidden && panel.getAttribute("role") !== "dialog") {
+      // A menu closes on Tab; a panel of fields, such as a filter's, is moved through.
       closeDropdown(dropdown, false);
     }
+  });
+
+  // The focus moving out of a panel of fields closes it.
+  document.addEventListener("focusin", function (event) {
+    document.querySelectorAll("[data-dropdown].is-open").forEach(function (open) {
+      if (!open.contains(event.target)) closeDropdown(open, false);
+    });
   });
 
   window.addEventListener("resize", function () {
     document.querySelectorAll("[data-dropdown].is-open").forEach(placeDropdown);
   });
-  // Lists swapped in by HTMX bring new menus.
+  // Lists swapped in by HTMX bring new menus. A menu open while its list is swapped, such as
+  // a filter's being changed, stays open.
+  var openBeforeSwap = [];
+  var focusBeforeSwap = null;
+  document.addEventListener("htmx:beforeSwap", function () {
+    openBeforeSwap = Array.prototype.map.call(document.querySelectorAll("[data-dropdown].is-open[id]"), function (open) {
+      var pane = open.querySelector("[data-filter-pane]:not([hidden])");
+      return { id: open.id, pane: pane && pane.dataset.filterPane };
+    });
+    var focused = document.activeElement;
+    focusBeforeSwap = focused && focused.id && focused.closest("[data-dropdown]") ? focused.id : null;
+  });
   document.addEventListener("htmx:afterSettle", function (event) {
     setUpDropdowns(event.detail.elt || document);
     showKeyHints(event.detail.elt || document);
+    openBeforeSwap.forEach(function (open) {
+      // A filter set from the menu now has its chip: its form goes on there.
+      var chip = open.pane && document.getElementById("nv-filter-" + open.pane);
+      var dropdown = chip || document.getElementById(open.id);
+      if (!dropdown) return;
+      openDropdown(dropdown, false);
+      if (!chip && open.pane) showFilterPane(dropdown, open.pane);
+    });
+    openBeforeSwap = [];
+    var field = focusBeforeSwap && document.getElementById(focusBeforeSwap);
+    if (field && field !== document.activeElement) field.focus();
+    focusBeforeSwap = null;
+  });
+
+  // The filter menu: a list of the table's filters, and a pane with each one's form.
+  function showFilterPane(dropdown, name) {
+    var menu = dropdown.querySelector("[data-filter-menu]");
+    if (!menu) return;
+    menu.querySelector("[data-filter-list]").hidden = Boolean(name);
+    menu.querySelectorAll("[data-filter-pane]").forEach(function (pane) {
+      pane.hidden = pane.dataset.filterPane !== name;
+    });
+    placeDropdown(dropdown);
+  }
+
+  document.addEventListener("click", function (event) {
+    var open = event.target.closest && event.target.closest("[data-filter-open]");
+    var back = event.target.closest && event.target.closest("[data-filter-back]");
+    if (!open && !back) return;
+    var dropdown = dropdownOf(event.target);
+    if (back) {
+      var from = back.closest("[data-filter-pane]").dataset.filterPane;
+      showFilterPane(dropdown, null);
+      var item = dropdown.querySelector('[data-filter-open="' + from + '"]');
+      if (item) item.focus();
+      return;
+    }
+    var name = open.dataset.filterOpen;
+    var chip = document.getElementById("nv-filter-" + name);
+    if (chip) {
+      closeDropdown(dropdown, false);
+      openDropdown(chip, false);
+      var first = chip.querySelector("[data-dropdown-panel] input:not([type=hidden])");
+      if (first) first.focus();
+      return;
+    }
+    showFilterPane(dropdown, name);
+    var field = dropdown.querySelector('[data-filter-pane="' + name + '"] input:not([type=hidden])');
+    if (field) field.focus();
+  });
+
+  // A long list of filters is searched by name.
+  document.addEventListener("input", function (event) {
+    var find = event.target.closest && event.target.closest("[data-filter-find]");
+    if (!find) return;
+    var words = find.value.trim().toLowerCase();
+    find.closest("[data-filter-list]").querySelectorAll("[data-filter-open]").forEach(function (item) {
+      item.hidden = words !== "" && item.textContent.toLowerCase().indexOf(words) === -1;
+    });
   });
   window.addEventListener("scroll", function () {
     document.querySelectorAll("[data-dropdown].is-open").forEach(placeDropdown);

@@ -148,7 +148,7 @@ pub(crate) async fn list<U: PanelUser>(
         plural: &plural,
         columns: &choices,
     };
-    let table = resource.list(&request, &ListState::parse(&params), &cx).await?;
+    let table = resource.list(&request, &ListState::parse(&params, request.uri().query()), &cx).await?;
 
     let current = format!("/{}", info.slug);
     let page = Page {
@@ -182,7 +182,14 @@ pub(crate) async fn list<U: PanelUser>(
             "attrs": attrs,
         });
     }
-    Ok(view("navis::resources.list", data).into_response())
+    // The address the table is shown at, as the table writes it: a filter's form sends a range
+    // as two fields, which the address bar shouldn't keep.
+    let here = data["table"]["here_url"].as_str().unwrap_or_default().to_owned();
+    let response = view("navis::resources.list", data).into_response();
+    if request.header("hx-request") == Some("true") && !here.is_empty() {
+        return Ok(response.with_header("HX-Push-Url", here));
+    }
+    Ok(response)
 }
 
 /// Whether the request came from a form in a modal or a drawer: the script fetches the form into
