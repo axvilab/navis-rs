@@ -177,6 +177,25 @@ fn resource(code: &str, source: &str) -> Result<FluentResource, String> {
         .map_err(|(_, errors)| format!("the `{code}` translations do not parse: {errors:?}"))
 }
 
+/// Who reads a page: their language and the clock times are shown by.
+#[derive(Clone, Copy)]
+pub(crate) struct Reader<'a> {
+    pub i18n: &'a I18n,
+    pub lang: &'a str,
+    pub zone: &'a laravel::time::tz::TimeZone,
+}
+
+impl<'a> Reader<'a> {
+    /// What the application calls the columns of the resource at `slug`.
+    pub(crate) const fn names(self, slug: &'a str) -> Names<'a> {
+        Names {
+            i18n: self.i18n,
+            lang: self.lang,
+            slug,
+        }
+    }
+}
+
 /// What the application calls a resource's columns, fields and values in the reader's language.
 ///
 /// The application translates them in its own Fluent files, added with

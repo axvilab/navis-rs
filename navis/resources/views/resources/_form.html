@@ -25,10 +25,24 @@
   {%- endfor %}
   <div class="nv-form-actions">
     {{ nv.button(label=t(key="form-save" if editing else "form-create"), type="submit", keys="mod+s") }}
+    {%- if not editing %}
+    {{ nv.button(label=t(key="form-create-another"), type="submit", variant="outlined", color="gray", attrs={"name": "_another", "value": "1"}) }}
+    {%- endif %}
     {%- if in_dialog %}
     {{ nv.button(label=t(key="form-cancel"), variant="outlined", color="gray", loading=false, attrs={"data-modal-close": ""}) }}
     {%- else %}
     {{ nv.button(label=t(key="form-cancel"), href=back_url, variant="outlined", color="gray", attrs={"data-unsaved-skip": ""}) }}
     {%- endif %}
+    {%- if delete is defined %}
+    {#- The record's own delete form follows this one: forms can't hold forms. -#}
+    {{ nv.button(label=t(key="form-delete"), type="submit", color="danger", variant="ghost", icon="trash", class="nv-form-delete", confirm=delete.question, confirm_description=t(key="form-delete-description"), confirm_label=t(key="form-delete"), attrs={"form": "nv-delete-record"}) }}
+    {%- endif %}
   </div>
 </form>
+{%- if delete is defined %}
+<form method="post" action="{{ delete.url }}" id="nv-delete-record" hidden>
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="records[]" value="{{ delete.key }}">
+  <input type="hidden" name="back" value="{{ back_url }}">
+</form>
+{%- endif %}

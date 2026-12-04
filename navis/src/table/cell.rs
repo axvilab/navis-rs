@@ -179,7 +179,10 @@ pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -
         copy: None,
     };
     let Some(value) = value else {
-        cell.text = column.placeholder.clone().unwrap_or_else(|| "—".into());
+        cell.text = column
+            .placeholder
+            .as_deref()
+            .map_or_else(|| "—".into(), |text| cx.i18n.text_or(cx.lang, text));
         cell.placeholder = true;
         return cell;
     };

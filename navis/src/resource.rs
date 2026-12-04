@@ -26,7 +26,7 @@ use serde::Serialize;
 use crate::Icon;
 use crate::form::probe::Field;
 use crate::form::{self, Form, Place, SectionView};
-use crate::i18n::{I18n, Names};
+use crate::i18n::Reader;
 use crate::table::Table;
 use crate::table::list::{self, Facts, ListState, RowRights, Shape, TableView, ViewContext};
 
@@ -195,18 +195,16 @@ pub(crate) trait AnyResource: Send + Sync {
     /// agrees.
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
 
-    /// The fields of the form for a new record.
-    fn new_form<'a>(&'a self, i18n: &'a I18n, lang: &'a str) -> Boxed<'a, Vec<SectionView>>;
+    /// The form for a new record.
+    fn new_form<'a>(&'a self, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>>;
 
-    /// The fields of the form for the record with this key. `None` when there is no such record;
-    /// a 403 when the user may not change it.
-    fn edit_form<'a>(
-        &'a self,
-        request: &'a Request,
-        key: &'a str,
-        i18n: &'a I18n,
-        lang: &'a str,
-    ) -> Boxed<'a, Option<(String, Vec<SectionView>)>>;
+    /// The form for the record with this key. `None` when there is no such record; a 403 when
+    /// the user may not change it.
+    fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str, reader: Reader<'a>) -> Boxed<'a, Option<EditForm>>;
+
+    /// The form's fields that hold a moment in time: the browser sends them on the panel's clock,
+    /// without a zone. Known from the record with this key, else from any record seen.
+    fn moment_fields<'a>(&'a self, key: Option<&'a str>) -> Boxed<'a, Vec<&'static str>>;
 
     /// Creates a record from the request's input when the user may.
     fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved>;
@@ -216,6 +214,15 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// Deletes the records with these keys that exist and that the user may delete.
     fn delete<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, Deleted>;
+}
+
+/// The form for an existing record.
+pub(crate) struct EditForm {
+    /// What the record is called.
+    pub title: String,
+    pub sections: Vec<SectionView>,
+    /// Whether the user may delete the record, so the form offers it.
+    pub deletable: bool,
 }
 
 /// What saving a form did.
@@ -351,41 +358,55 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         Box::pin(async move { Ok(self.form.is_some() && R::allows(request, Action::Create).await?) })
     }
 
-    fn new_form<'a>(&'a self, i18n: &'a I18n, lang: &'a str) -> Boxed<'a, Vec<SectionView>> {
+    fn new_form<'a>(&'a self, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>> {
         Box::pin(async move {
             let Some(form) = &self.form else {
                 return Ok(Vec::new());
             };
-            let names = Names {
-                i18n,
-                lang,
-                slug: &self.info.slug,
-            };
-            Ok(form::view(form, None, self.facts().await?, &names))
+            let names = reader.names(&self.info.slug);
+            Ok(form::view(form, None, self.facts().await?, &names, reader.zone))
         })
     }
 
-    fn edit_form<'a>(
-        &'a self,
-        request: &'a Request,
-        key: &'a str,
-        i18n: &'a I18n,
-        lang: &'a str,
-    ) -> Boxed<'a, Option<(String, Vec<SectionView>)>> {
+    fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str, reader: Reader<'a>) -> Boxed<'a, Option<EditForm>> {
         Box::pin(async move {
-            let Some(record) = self.editable(request, key).await? else {
+            let (Some(form), Some(record)) = (&self.form, self.editable(request, key).await?) else {
                 return Ok(None);
             };
-            let names = Names {
-                i18n,
-                lang,
-                slug: &self.info.slug,
+            let names = reader.names(&self.info.slug);
+            Ok(Some(EditForm {
+                title: R::title(&record),
+                sections: form::view(form, Some(&record), None, &names, reader.zone),
+                deletable: R::allows(request, Action::Delete(&record)).await?,
+            }))
+        })
+    }
+
+    fn moment_fields<'a>(&'a self, key: Option<&'a str>) -> Boxed<'a, Vec<&'static str>> {
+        Box::pin(async move {
+            let Some(form) = &self.form else {
+                return Ok(Vec::new());
             };
-            let title = R::title(&record);
-            Ok(self
-                .form
-                .as_ref()
-                .map(|form| (title, form::view(form, Some(&record), None, &names))))
+            let record = match key.and_then(R::parse_key) {
+                Some(key) => R::find(key).await?,
+                None => None,
+            };
+            let facts = if record.is_none() { self.facts().await? } else { None };
+            let moments = form
+                .names()
+                .filter(|name| {
+                    let column = <R::Model as Model>::META
+                        .columns
+                        .iter()
+                        .find(|column| column.name == *name);
+                    let kind = match (&record, column) {
+                        (Some(record), Some(column)) => Some(crate::table::cell::read((column.value)(record)).0),
+                        _ => facts.and_then(|facts| facts.kind_of(name)),
+                    };
+                    kind == Some(crate::table::cell::Kind::Moment)
+                })
+                .collect();
+            Ok(moments)
         })
     }
 

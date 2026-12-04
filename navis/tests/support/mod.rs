@@ -63,6 +63,7 @@ pub struct Order {
     pub reference: String,
     #[default]
     pub is_paid: bool,
+    pub ships_at: Option<Timestamp>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
@@ -131,6 +132,7 @@ pub async fn tables(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.id();
             table.string("reference");
             table.boolean("is_paid").default(false);
+            table.timestamp("ships_at").nullable();
             table.timestamps();
         })
         .await?;
@@ -255,7 +257,8 @@ pub async fn app(connection: ConnectionConfig) -> laravel::Result<(Application, 
                 Panel::<User>::new()
                     .brand("Harbor Supplies")
                     .languages(["en", "uk"])
-                    .translations("uk", UKRAINIAN),
+                    .translations("uk", UKRAINIAN)
+                    .timezone("Europe/Kyiv"),
             );
         })
         .create();

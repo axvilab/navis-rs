@@ -332,7 +332,8 @@ impl<M: Model> Table<M> {
         self
     }
 
-    /// What an empty value shows as. A dash by default.
+    /// What an empty value shows as: text, or the id of a message in the application's
+    /// translations. A dash by default.
     #[must_use]
     pub fn placeholder(mut self, text: impl Into<String>) -> Self {
         self.last().placeholder = Some(text.into());

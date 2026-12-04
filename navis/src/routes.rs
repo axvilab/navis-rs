@@ -6,11 +6,14 @@ use laravel::auth::Auth;
 use laravel::hash::Password;
 use laravel::http::Method;
 use laravel::prelude::*;
+use laravel::time::civil;
+use laravel::time::tz::TimeZone;
 use laravel::validation::{ValidRequest, ValidationError, invalid};
 use laravel::view::View;
 use serde_json::Value;
 
-use crate::form::Place;
+use crate::form::{Place, SectionView};
+use crate::i18n::Reader;
 use crate::panel::State;
 use crate::resource::{AnyResource, Saved};
 use crate::shell::{self, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, Tone, Visitor};
@@ -201,51 +204,52 @@ fn came_from(request: &Request) -> Option<&str> {
     request.header("hx-current-url").or_else(|| request.header("referer"))
 }
 
-/// The record a form edits: its key and what it is called.
+/// The record a form edits.
 #[derive(Clone, Copy)]
 struct Editing<'a> {
     key: &'a str,
+    /// What the record is called, such as "Casey Customer".
     title: &'a str,
+    /// Whether the user may delete it, so the form offers that too.
+    deletable: bool,
 }
 
-/// A resource's form for a new record, or for the record with `key`: a page of its own, or a
+/// Who reads the panel's pages: their language and the panel's clock.
+fn reader<'a, U>(state: &'a State, visit: &'a Visit<U>) -> Reader<'a> {
+    Reader {
+        i18n: &state.0.i18n,
+        lang: &visit.lang,
+        zone: &state.0.timezone,
+    }
+}
+
+/// A resource's form for a new record, or for the one being edited: a page of its own, or a
 /// dialog when the request came from one.
 fn form_view<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
     resource: &dyn AnyResource,
-    sections: Vec<crate::form::SectionView>,
+    sections: Vec<SectionView>,
     editing: Option<Editing<'_>>,
     back: &str,
     dialog: bool,
 ) -> laravel::Result<View> {
-    let key = editing.map(|editing| editing.key);
     let info = resource.info();
     let table = format!("{}/{}", state.0.path, info.slug);
     let name = info.label(&state.0.i18n, &visit.lang);
     let plural = info.plural(&state.0.i18n, &visit.lang);
     let label = name.to_lowercase();
-    let (message, action) = match key {
-        Some(key) => ("form-edit-title", format!("{table}/{key}")),
-        None => ("form-create-title", table.clone()),
+    let (message, action, record) = match editing {
+        Some(editing) => ("form-edit-title", format!("{table}/{}", editing.key), editing.title),
+        None => ("form-create-title", table.clone(), label.as_str()),
     };
-    let title = state.0.i18n.get(
-        &visit.lang,
-        message,
-        &[
-            ("label", label.clone().into()),
-            // An existing record by what it is called, such as "Casey Customer".
-            (
-                "title",
-                editing
-                    .map_or(label.as_str(), |editing| editing.title)
-                    .to_owned()
-                    .into(),
-            ),
-            ("name", name.into()),
-        ],
-    );
-    let place = resource.place(key.is_some());
+    let args = [
+        ("label", label.clone().into()),
+        ("title", record.to_owned().into()),
+        ("name", name.into()),
+    ];
+    let title = state.0.i18n.get(&visit.lang, message, &args);
+    let place = resource.place(editing.is_some());
 
     let mut data = if dialog {
         serde_json::json!({ "lang": visit.lang, "title": title })
@@ -269,9 +273,16 @@ fn form_view<U: PanelUser>(
     data["sections"] = serde_json::to_value(sections)?;
     data["action"] = Value::from(action);
     data["back_url"] = Value::from(back);
-    data["editing"] = Value::from(key.is_some());
+    data["editing"] = Value::from(editing.is_some());
     data["in_dialog"] = Value::from(dialog);
     data["drawer"] = Value::from(place == Place::Drawer);
+    if let Some(editing) = editing.filter(|editing| editing.deletable) {
+        data["delete"] = serde_json::json!({
+            "url": format!("{table}/delete"),
+            "key": editing.key,
+            "question": state.0.i18n.get(&visit.lang, "form-delete-heading", &[("title", editing.title.to_owned().into())]),
+        });
+    }
     let template = if dialog {
         "navis::resources.form-dialog"
     } else {
@@ -280,11 +291,19 @@ fn form_view<U: PanelUser>(
     Ok(view(template, data))
 }
 
+/// The address to come back to that the request names: the form's `back` field when it was sent,
+/// else `?back=` for a form opened again after "create and create another".
+#[laravel::query]
+pub(crate) struct BackQuery {
+    back: Option<String>,
+}
+
 /// `GET {panel}/{resource}/create`: the form for a new record.
 pub(crate) async fn create<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params(slug): Params<String>,
+    Query(query): Query<BackQuery>,
     request: Request,
 ) -> laravel::Result<Response> {
     let visit = match enter(&auth, &state, &request).await? {
@@ -298,8 +317,12 @@ pub(crate) async fn create<U: PanelUser>(
     if !resource.may_create(&request).await? {
         return Err(laravel::abort(403));
     }
-    let back = back_to(&state, resource.as_ref(), came_from(&request));
-    let sections = resource.new_form(&state.0.i18n, &visit.lang).await?;
+    let back = back_to(
+        &state,
+        resource.as_ref(),
+        query.back.as_deref().or_else(|| came_from(&request)),
+    );
+    let sections = resource.new_form(reader(&state, &visit)).await?;
     let form = form_view(
         &state,
         &visit,
@@ -324,31 +347,36 @@ pub(crate) async fn edit<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let Some((record, sections)) = resource.edit_form(&request, &key, &state.0.i18n, &visit.lang).await? else {
+    let Some(form) = resource.edit_form(&request, &key, reader(&state, &visit)).await? else {
         return Err(laravel::abort(404));
     };
     let back = back_to(&state, resource.as_ref(), came_from(&request));
-    let form = form_view(
+    let editing = Editing {
+        key: &key,
+        title: &form.title,
+        deletable: form.deletable,
+    };
+    let view = form_view(
         &state,
         &visit,
         resource.as_ref(),
-        sections,
-        Some(Editing {
-            key: &key,
-            title: &record,
-        }),
+        form.sections,
+        Some(editing),
         &back,
         from_dialog(&request),
     )?;
-    Ok(form.into_response())
+    Ok(view.into_response())
 }
 
-/// The table a form sends the user back to, which the form carries in `back`.
+/// What a form sends besides its fields: the table to come back to, and whether to open the
+/// form again for another record.
 #[laravel::input]
 #[validate(anyone)]
-pub(crate) struct Back {
+pub(crate) struct Sent {
     #[serde(default)]
     back: Option<String>,
+    #[serde(default, rename = "_another")]
+    another: Option<String>,
 }
 
 /// `POST {panel}/{resource}`: creates a record from the form.
@@ -356,13 +384,15 @@ pub(crate) async fn store<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params(slug): Params<String>,
-    request: Request,
+    mut request: Request,
 ) -> laravel::Result<Response> {
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
+    let moments = resource.moment_fields(None).await?;
+    on_the_panels_clock(&mut request, moments, &state.0.timezone);
     let saved = resource.store(&request).await?;
     answer(&state, &visit, resource.as_ref(), &request, saved, None).await
 }
@@ -372,21 +402,66 @@ pub(crate) async fn update<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, key)): Params<(String, String)>,
-    request: Request,
+    mut request: Request,
 ) -> laravel::Result<Response> {
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
+    let moments = resource.moment_fields(Some(&key)).await?;
+    on_the_panels_clock(&mut request, moments, &state.0.timezone);
     let saved = resource.update(&request, &key).await?;
     answer(&state, &visit, resource.as_ref(), &request, saved, Some(&key)).await
 }
 
+/// Turns the moments a form sends, written on the panel's clock without a zone as the browser's
+/// date-and-time control writes them (`2026-12-04T10:30`), into moments in time
+/// (`2026-12-04T08:30:00Z` on Kyiv's winter clock), which a `Timestamp` field reads. Anything
+/// else, such as an empty field or a value with its own zone, is left as it is.
+fn on_the_panels_clock(request: &mut Request, fields: Vec<&'static str>, zone: &TimeZone) {
+    if fields.is_empty() {
+        return;
+    }
+    let zone = zone.clone();
+    request.transform_input(move |input| {
+        for field in &fields {
+            let Some(Value::String(text)) = input.get_mut(*field) else {
+                continue;
+            };
+            let Ok(local) = text.parse::<civil::DateTime>() else {
+                continue;
+            };
+            if let Ok(moment) = zone.to_timestamp(local) {
+                *text = moment.to_string();
+            }
+        }
+    });
+}
+
+/// JSON for a response header, such as htmx's: a header holds ASCII only, so every other
+/// character is written as a JSON escape (`"Створено"` as `"\u0421\u0442…"`), which reads back
+/// as the same text.
+fn header_json(value: &Value) -> String {
+    let mut out = String::new();
+    for ch in value.to_string().chars() {
+        if ch.is_ascii() {
+            out.push(ch);
+        } else {
+            let mut units = [0; 2];
+            for unit in ch.encode_utf16(&mut units) {
+                out.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+    }
+    out
+}
+
 /// The answer to a sent form.
 ///
-/// - Saved: back to the table, saying so. A page form is redirected; a dialog asks the script to
-///   load the table in place, so the page doesn't reload.
+/// - Saved: back to the table, saying so; or, after "create and create another", the empty form
+///   again. A page form is redirected; a dialog asks the script to load the table in place, or
+///   gets its empty form.
 /// - Invalid: a page form goes back to itself with the errors, the framework's way; a dialog gets
 ///   its form again with the errors, which the script puts in place of the one sent.
 async fn answer<U: PanelUser>(
@@ -397,20 +472,24 @@ async fn answer<U: PanelUser>(
     saved: Saved,
     key: Option<&str>,
 ) -> laravel::Result<Response> {
-    let sent: Back = request.validate().await?;
+    let sent: Sent = request.validate().await?;
     let back = back_to(state, resource, sent.back.as_deref());
+    let dialog = from_dialog(request);
     match saved {
         Saved::Missing => Err(laravel::abort(404)),
-        Saved::Invalid(errors) if from_dialog(request) => {
-            let (record, sections) = match key {
-                Some(key) => resource
-                    .edit_form(request, key, &state.0.i18n, &visit.lang)
-                    .await?
-                    .map(|(record, sections)| (Some(record), sections))
-                    .unwrap_or_default(),
-                None => (None, resource.new_form(&state.0.i18n, &visit.lang).await?),
+        Saved::Invalid(errors) if dialog => {
+            let (editing, sections) = match key {
+                Some(key) => match resource.edit_form(request, key, reader(state, visit)).await? {
+                    Some(form) => (Some((key, form.title, form.deletable)), form.sections),
+                    None => return Err(laravel::abort(404)),
+                },
+                None => (None, resource.new_form(reader(state, visit)).await?),
             };
-            let editing = key.zip(record.as_deref()).map(|(key, title)| Editing { key, title });
+            let editing = editing.as_ref().map(|(key, title, deletable)| Editing {
+                key,
+                title,
+                deletable: *deletable,
+            });
             let form = form_view(state, visit, resource, sections, editing, &back, true)?;
             Ok(form
                 .with_errors(errors)
@@ -422,10 +501,23 @@ async fn answer<U: PanelUser>(
         Saved::Done => {
             let message = if key.is_some() { "form-saved" } else { "form-created" };
             let notice = Notice::new(Tone::Success, state.0.i18n.get(&visit.lang, message, &[]));
+            let another = key.is_none() && sent.another.is_some();
+            if another && dialog {
+                // The empty form in place of the one sent, and the notice right away.
+                let sections = resource.new_form(reader(state, visit)).await?;
+                let form = form_view(state, visit, resource, sections, None, &back, true)?;
+                let trigger = serde_json::json!({ "navis:notify": { "notifications": [notice.view()] } });
+                return Ok(form.into_response().with_header("hx-trigger", header_json(&trigger)));
+            }
             request.session()?.flash(NOTICES_KEY, vec![notice]);
-            if from_dialog(request) {
+            if another {
+                let table = format!("{}/{}", state.0.path, resource.info().slug);
+                let again = format!("{table}/create?back={}", crate::table::list::encode(&back));
+                return Ok(Redirect::to(again).into_response());
+            }
+            if dialog {
                 let location = serde_json::json!({ "path": back, "target": "body", "swap": "morph:innerHTML" });
-                return Ok(().into_response().with_header("hx-location", location.to_string()));
+                return Ok(().into_response().with_header("hx-location", header_json(&location)));
             }
             Ok(Redirect::to(back).into_response())
         }
@@ -592,5 +684,13 @@ mod tests {
         assert!(!inside_panel("/", "/admin"));
         assert!(!inside_panel("https://evil.example/admin/x", "/admin"));
         assert!(!inside_panel("//evil.example/admin", "/admin"));
+    }
+
+    #[test]
+    fn header_json_keeps_to_ascii_and_reads_back() {
+        let value = serde_json::json!({ "title": "Створено 🚢" });
+        let header = super::header_json(&value);
+        assert!(header.is_ascii(), "{header}");
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&header).unwrap(), value);
     }
 }

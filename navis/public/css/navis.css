@@ -2329,6 +2329,9 @@ tr:has(.is-row-link):hover > td { background: var(--nv-surface-2); }
 .nv-table-scroll { position: relative; }
 
 
+/* A record's delete button sits at the far end of its form's buttons. */
+.nv-form-actions .nv-form-delete { margin-inline-start: auto; }
+
 /* The component gallery, a page for checking the look. */
 .nv-gallery { display: grid; gap: var(--nv-gap, 1.25rem); }
 .nv-gallery-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }

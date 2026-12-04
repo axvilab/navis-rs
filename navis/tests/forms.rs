@@ -4,6 +4,7 @@ use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use navis::{Form, Place, Resource};
 use serde_json::json;
@@ -67,6 +68,7 @@ pub struct StoreOrder {
     #[validate(required)]
     pub reference: String,
     pub is_paid: bool,
+    pub ships_at: Option<Timestamp>,
 }
 
 pub struct Orders;
@@ -512,6 +514,129 @@ async fn records_are_called_by_their_names(connection: ConnectionConfig) -> lara
     Ok(())
 }
 
+async fn an_edit_form_offers_to_delete_what_the_user_may_delete(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.scope(async || {
+        create!(Order { reference: "ORD-1" }).await?;
+        create!(Order {
+            reference: "ORD-2",
+            is_paid: true
+        })
+        .await
+    })
+    .await?;
+    app.get("/admin/orders/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("form=\"nv-delete-record\"")
+        .assert_see("data-confirm=\"Delete Order ORD-1?\"")
+        .assert_see("<form method=\"post\" action=\"/admin/orders/delete\" id=\"nv-delete-record\" hidden>")
+        .assert_see("name=\"records[]\" value=\"1\"");
+    // The policy keeps paid orders.
+    app.get("/admin/orders/2/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("nv-delete-record");
+    // A new record has nothing to delete.
+    app.get("/admin/orders/create")
+        .acting_as(&admin)
+        .await
+        .assert_dont_see("nv-delete-record");
+    Ok(())
+}
+
+async fn create_another_opens_the_form_again(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.get("/admin/products/create")
+        .acting_as(&admin)
+        .await
+        .assert_see("name=\"_another\" value=\"1\"");
+    let again = app
+        .post("/admin/orders")
+        .acting_as(&admin)
+        .form([
+            ("reference", "ORD-4"),
+            ("is_paid", "0"),
+            ("_another", "1"),
+            ("back", "/admin/orders?sort=reference"),
+        ])
+        .await;
+    again.assert_redirect_to("/admin/orders/create?back=%2Fadmin%2Forders%3Fsort%3Dreference");
+    app.get("/admin/orders/create?back=%2Fadmin%2Forders%3Fsort%3Dreference")
+        .acting_as(&admin)
+        .with_cookies_from(&again)
+        .await
+        .assert_ok()
+        .assert_see("Created")
+        .assert_see("name=\"back\" value=\"/admin/orders?sort=reference\"");
+
+    // In a dialog, the empty form comes back in place, with the notice.
+    let in_place = from_dialog(app.post("/admin/orders").acting_as(&admin), "nv-dialog-form")
+        .form([("reference", "ORD-5"), ("is_paid", "0"), ("_another", "1")])
+        .await;
+    in_place
+        .assert_ok()
+        .assert_see("id=\"nv-dialog-form\"")
+        .assert_dont_see("value=\"ORD-5\"")
+        .assert_header_contains("hx-trigger", "navis:notify")
+        .assert_header_contains("hx-trigger", "Created");
+    // A notice in another language still fits in the header.
+    from_dialog(app.post("/admin/orders").acting_as(&admin), "nv-dialog-form")
+        .header("accept-language", "uk")
+        .form([("reference", "ORD-6"), ("is_paid", "0"), ("_another", "1")])
+        .await
+        .assert_ok()
+        .assert_header_contains("hx-trigger", "\\u0421\\u0442\\u0432\\u043e\\u0440\\u0435\\u043d\\u043e");
+    app.assert_database_count("orders", 3).await;
+    Ok(())
+}
+
+async fn moments_are_written_on_the_panels_clock(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    from_dialog(app.post("/admin/orders").acting_as(&admin), "nv-dialog-form")
+        .form([("reference", "ORD-1"), ("is_paid", "0"), ("ships_at", "")])
+        .await
+        .assert_ok();
+
+    // Once a record shows what the column holds, the form edits it on the panel's clock (Kyiv).
+    app.get("/admin/orders/create")
+        .acting_as(&admin)
+        .await
+        .assert_see("type=\"datetime-local\"");
+    app.post("/admin/orders/1")
+        .acting_as(&admin)
+        .form([
+            ("reference", "ORD-1"),
+            ("is_paid", "0"),
+            ("ships_at", "2026-12-04T10:30"),
+        ])
+        .await
+        .assert_redirect_to("/admin/orders");
+    let order = app.scope(async || Order::find(1).await).await?.expect("the order");
+    assert_eq!(order.ships_at, Some("2026-12-04T08:30:00Z".parse::<Timestamp>()?));
+    app.get("/admin/orders/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_see("type=\"datetime-local\"")
+        .assert_see("value=\"2026-12-04T10:30\"");
+
+    // A moment with its own zone is read as it is.
+    app.post("/admin/orders/1")
+        .acting_as(&admin)
+        .form([
+            ("reference", "ORD-1"),
+            ("is_paid", "0"),
+            ("ships_at", "2026-12-05T00:00:00Z"),
+        ])
+        .await
+        .assert_redirect_to("/admin/orders");
+    let order = app.scope(async || Order::find(1).await).await?.expect("the order");
+    assert_eq!(order.ships_at, Some("2026-12-05T00:00:00Z".parse::<Timestamp>()?));
+    Ok(())
+}
+
 async fn a_page_form_goes_back_to_the_table_it_came_from(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
     products(&app, 2).await?;
@@ -559,4 +684,7 @@ on_each_database! {
     a_page_form_goes_back_to_the_table_it_came_from => "navis_forms_10",
     forms_speak_the_language_of_the_request => "navis_forms_11",
     records_are_called_by_their_names => "navis_forms_12",
+    an_edit_form_offers_to_delete_what_the_user_may_delete => "navis_forms_13",
+    create_another_opens_the_form_again => "navis_forms_14",
+    moments_are_written_on_the_panels_clock => "navis_forms_15",
 }

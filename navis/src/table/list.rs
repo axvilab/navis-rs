@@ -103,7 +103,7 @@ impl ListState {
 }
 
 /// `text` as a query string value.
-fn encode(text: &str) -> String {
+pub(crate) fn encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for byte in text.bytes() {
         match byte {

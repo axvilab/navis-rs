@@ -23,6 +23,7 @@ pub mod probe;
 use std::marker::PhantomData;
 
 use laravel::model::{Column, Model};
+use laravel::time::tz::TimeZone;
 use serde::Serialize;
 
 use self::probe::{Field, FieldKind};
@@ -175,7 +176,8 @@ impl<M: Model> Form<M> {
         self
     }
 
-    /// A line of help under the field.
+    /// A line of help under the field: text, or the id of a message in the application's
+    /// translations, as are a section's heading and description and a field's placeholder.
     #[must_use]
     pub fn helper(mut self, text: impl Into<String>) -> Self {
         self.last().helper = Some(text.into());
@@ -279,6 +281,7 @@ pub(crate) fn view<M: Model>(
     record: Option<&M>,
     facts: Option<&Facts>,
     names: &Names<'_>,
+    zone: &TimeZone,
 ) -> Vec<SectionView> {
     let mut sections = vec![SectionView {
         heading: None,
@@ -287,9 +290,10 @@ pub(crate) fn view<M: Model>(
     }];
     for spec in &form.fields {
         if let Some((heading, description)) = &spec.section {
+            let text = |text: &str| names.i18n.text_or(names.lang, text);
             sections.push(SectionView {
-                heading: Some(heading.clone()),
-                description: description.clone(),
+                heading: Some(text(heading)),
+                description: description.as_deref().map(text),
                 fields: Vec::new(),
             });
         }
@@ -297,14 +301,20 @@ pub(crate) fn view<M: Model>(
             continue;
         }
         if let Some(section) = sections.last_mut() {
-            section.fields.push(field_view(spec, record, facts, names));
+            section.fields.push(field_view(spec, record, facts, names, zone));
         }
     }
     sections.retain(|section| !section.fields.is_empty());
     sections
 }
 
-fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, facts: Option<&Facts>, names: &Names<'_>) -> FieldView {
+fn field_view<M: Model>(
+    spec: &FieldSpec,
+    record: Option<&M>,
+    facts: Option<&Facts>,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> FieldView {
     let field = &spec.field;
     // The column of the same name says what the model holds there.
     let column = M::META.columns.iter().find(|column| column.name == field.name);
@@ -323,6 +333,10 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, facts: Option<&Fac
     let value = match read.and_then(|(_, value)| value) {
         Some(_) if control == "password" => String::new(),
         Some(Scalar::Boolean(flag)) => if flag { "1" } else { "0" }.to_owned(),
+        // What the browser's date and time controls take: the panel's clock, to the minute.
+        Some(Scalar::Moment(moment)) => zone.to_datetime(moment).strftime(LOCAL).to_string(),
+        Some(Scalar::DateTime(moment)) => moment.strftime(LOCAL).to_string(),
+        Some(Scalar::Time(time)) => time.strftime("%H:%M").to_string(),
         Some(value) => value.plain(),
         None => String::new(),
     };
@@ -344,12 +358,18 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, facts: Option<&Fac
                 .collect(),
             _ => Vec::new(),
         },
-        helper: spec.helper.clone(),
-        placeholder: spec.placeholder.clone(),
+        helper: spec.helper.as_deref().map(|text| names.i18n.text_or(names.lang, text)),
+        placeholder: spec
+            .placeholder
+            .as_deref()
+            .map(|text| names.i18n.text_or(names.lang, text)),
         rows: spec.rows,
         span: if spec.wide { "full" } else { "1" },
     }
 }
+
+/// How a date with a time is written in a form: what `<input type="datetime-local">` sends.
+pub(crate) const LOCAL: &str = "%Y-%m-%dT%H:%M";
 
 /// The control a field is edited with.
 fn control(field: &Field, column: Option<Kind>) -> &'static str {
@@ -359,6 +379,8 @@ fn control(field: &Field, column: Option<Kind>) -> &'static str {
         FieldKind::Choice(_) => "select",
         _ if field.name.ends_with("password") => "password",
         _ if column == Some(Kind::Date) => "date",
+        _ if matches!(column, Some(Kind::DateTime | Kind::Moment)) => "datetime-local",
+        _ if column == Some(Kind::Time) => "time",
         _ => "text",
     }
 }

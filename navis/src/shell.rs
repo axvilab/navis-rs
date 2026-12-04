@@ -43,7 +43,7 @@ impl Notice {
     }
 
     /// The notice as the page's script shows it. Bad news stays until it is closed.
-    fn view(&self) -> Value {
+    pub(crate) fn view(&self) -> Value {
         let (status, icon, duration) = match self.tone {
             Tone::Success => ("success", Icon::CircleCheck, Some(6000)),
             Tone::Warning => ("warning", Icon::TriangleExclamationPoint, None),
