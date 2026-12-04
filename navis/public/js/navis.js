@@ -564,15 +564,7 @@
       } else {
         move.focus();
       }
-      var place = childItems(item.parentElement).indexOf(item) + 1;
-      var label = item.querySelector(".nv-choice-label, .nv-columns-group-label");
-      var said = manager.querySelector("[data-columns-announce]");
-      if (said && label) {
-        said.textContent = (manager.dataset.movedText || "{column}: {position} / {count}")
-          .replace("{column}", label.textContent.trim())
-          .replace("{position}", place)
-          .replace("{count}", childItems(item.parentElement).length);
-      }
+      announceMove(manager, item);
       return;
     }
     var reset = event.target.closest && event.target.closest("[data-columns-reset]");
@@ -585,6 +577,83 @@
     orderManager(resetManager, { order: [], groups: {} });
     saveColumnChoices(resetManager, null);
     applyColumns(resetManager.closest("[data-table]"));
+  });
+
+  // Tells screen readers where an entry of the manager now is.
+  function announceMove(manager, item) {
+    var label = item.querySelector(".nv-choice-label, .nv-columns-group-label");
+    var said = manager.querySelector("[data-columns-announce]");
+    if (!said || !label) return;
+    var siblings = childItems(item.parentElement);
+    said.textContent = (manager.dataset.movedText || "{column}: {position} / {count}")
+      .replace("{column}", label.textContent.trim())
+      .replace("{position}", siblings.indexOf(item) + 1)
+      .replace("{count}", siblings.length);
+  }
+
+  // Entries move by dragging their grip, each within its own list: groups among groups,
+  // columns within their group. Pointer events, so a mouse, a pen and a finger work alike;
+  // the others slide out of the way.
+  document.addEventListener("pointerdown", function (event) {
+    var grip = event.target.closest && event.target.closest(".nv-columns-drag");
+    if (!grip || event.button !== 0) return;
+    var item = grip.closest("[data-manager-item]");
+    var list = item.parentElement;
+    var manager = item.closest("[data-column-manager]");
+    var from = childItems(list).indexOf(item);
+    event.preventDefault();
+    item.classList.add("is-dragging");
+
+    // The other entry of this list under the pointer, by where the entries are laid out
+    // rather than where they are seen: the ones sliding aside are still on their way.
+    var entryAt = function (x, y) {
+      var frame = item.offsetParent;
+      var origin = frame.getBoundingClientRect();
+      var left = x - origin.left - frame.clientLeft + frame.scrollLeft;
+      var top = y - origin.top - frame.clientTop + frame.scrollTop;
+      return childItems(list).find(function (entry) {
+        return entry !== item
+          && left >= entry.offsetLeft && left < entry.offsetLeft + entry.offsetWidth
+          && top >= entry.offsetTop && top < entry.offsetTop + entry.offsetHeight;
+      }) || null;
+    };
+    var slide = function (change) {
+      var siblings = childItems(list);
+      var before = siblings.map(function (sibling) { return sibling.getBoundingClientRect(); });
+      change();
+      siblings.forEach(function (sibling, at) {
+        var now = sibling.getBoundingClientRect();
+        var dx = before[at].left - now.left;
+        var dy = before[at].top - now.top;
+        if (!dx && !dy) return;
+        sibling.animate([{ transform: "translate(" + dx + "px, " + dy + "px)" }, { transform: "none" }], {
+          duration: 150,
+          easing: "ease-out",
+        });
+      });
+    };
+    var move = function (moved) {
+      var target = entryAt(moved.clientX, moved.clientY);
+      if (!target) return;
+      var siblings = childItems(list);
+      var forward = siblings.indexOf(target) > siblings.indexOf(item);
+      slide(function () { list.insertBefore(item, forward ? target.nextSibling : target); });
+    };
+    var end = function (ended) {
+      // A quick hand may let go before the last move arrives.
+      if (ended.type === "pointerup") move(ended);
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", end);
+      document.removeEventListener("pointercancel", end);
+      item.classList.remove("is-dragging");
+      if (childItems(list).indexOf(item) === from) return;
+      managerChanged(manager);
+      announceMove(manager, item);
+    };
+    // On the document: moving the entry in the page ends a pointer capture on its grip.
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", end);
+    document.addEventListener("pointercancel", end);
   });
 
   function applyAllColumns() {
