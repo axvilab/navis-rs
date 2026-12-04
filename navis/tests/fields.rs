@@ -36,6 +36,7 @@ impl Resource for Products {
             .label("Price")
             .money_minor("USD")
             .field(Product::notes)
+            .markdown()
             .visible_when(Product::in_stock, true)
     }
 }
@@ -320,7 +321,36 @@ async fn a_field_shows_while_another_holds_a_value(connection: ConnectionConfig)
     Ok(())
 }
 
+async fn markdown_is_written_with_marks_and_previewed_safely(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.get("/admin/products/create")
+        .acting_as(&admin)
+        .await
+        .assert_see("data-markdown-tool=\"bold\"")
+        .assert_see("data-markdown-input=\"\"")
+        .assert_see("name=\"notes\" id=\"nv-field-notes\" rows=\"10\"");
+
+    // The preview is the panel's: cleaned, and only for people inside it.
+    app.post("/admin/markdown")
+        .acting_as(&admin)
+        .form([(
+            "text",
+            "**Dry** rope <script>alert(1)</script> [x](javascript:alert(1))",
+        )])
+        .await
+        .assert_ok()
+        .assert_see("<strong>Dry</strong>")
+        .assert_dont_see("<script")
+        .assert_dont_see("javascript:");
+    app.post("/admin/markdown")
+        .form([("text", "**Dry**")])
+        .await
+        .assert_redirect_to("/admin/login");
+    Ok(())
+}
+
 on_each_database! {
+    markdown_is_written_with_marks_and_previewed_safely => "navis_fields_6",
     a_field_shows_while_another_holds_a_value => "navis_fields_5",
     lists_are_edited_and_kept_as_json => "navis_fields_3",
     what_is_wrong_in_a_list_is_shown_where_it_is => "navis_fields_4",

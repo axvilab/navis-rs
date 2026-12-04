@@ -52,3 +52,4 @@ products-contents-item = Предмет
 products-contents-quantity = Кількість
 products-contents-spare = Запасний
 products-specs = Характеристики
+products-description = Опис

@@ -17,6 +17,7 @@ mod format;
 mod html;
 mod i18n;
 pub mod icon;
+pub mod markdown;
 mod panel;
 pub mod resource;
 mod routes;

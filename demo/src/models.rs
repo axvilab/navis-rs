@@ -55,6 +55,8 @@ pub struct Product {
     pub is_featured: bool,
     pub released_on: Option<Date>,
     pub photo: Option<String>,
+    /// What the shop page says about it, in markdown.
+    pub description: Option<String>,
     /// Words people search the shop by.
     pub tags: Option<Json<Vec<String>>>,
     pub finishes: Option<Json<Vec<Finish>>>,

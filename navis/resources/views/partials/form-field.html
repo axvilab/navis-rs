@@ -37,6 +37,8 @@
     {% include "navis::partials.list-tags" %}
   {%- elif field.control == "file" %}
     {% include "navis::partials.upload" %}
+  {%- elif field.control == "markdown" %}
+    {% include "navis::partials.markdown" %}
   {%- elif field.control == "textarea" %}
     {{ nv.textarea(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if problem else false, required=field.required) }}
   {%- elif field.control == "password" %}

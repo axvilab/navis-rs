@@ -78,6 +78,8 @@ struct FieldSpec {
     money: Option<Money>,
     /// Shown only while another field holds one of these values, as the form sends them.
     when: Option<(&'static str, Vec<String>)>,
+    /// Edited as markdown, with buttons for its marks and a preview.
+    markdown: bool,
 }
 
 /// A money field's currency, an ISO 4217 code, and whether the field holds its smallest unit.
@@ -118,6 +120,7 @@ impl<M: Model> Form<M> {
                 accept: None,
                 money: None,
                 when: None,
+                markdown: false,
             })
             .collect();
         Self {
@@ -220,6 +223,28 @@ impl<M: Model> Form<M> {
     #[must_use]
     pub fn textarea(mut self) -> Self {
         self.last().rows = Some(4);
+        self
+    }
+
+    /// Edits the text as markdown: a box with buttons for bold, links, lists and the rest, their
+    /// keys (Ctrl+B, Ctrl+I, Ctrl+K), and a preview of how it reads. The field takes the form's
+    /// whole width.
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't text.
+    #[must_use]
+    pub fn markdown(mut self) -> Self {
+        let model = M::META.name;
+        let spec = self.last();
+        assert!(
+            spec.field.kind == FieldKind::Text,
+            "Navis: the form of `{model}` edits `{}` as markdown, which isn't text",
+            spec.field.name
+        );
+        spec.markdown = true;
+        spec.rows = Some(10);
+        spec.wide = true;
         self
     }
 
@@ -568,7 +593,9 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
     let read = record
         .zip(column)
         .map(|(record, column)| cell::read((column.value)(record)));
-    let control = if spec.money.is_some() {
+    let control = if spec.markdown {
+        "markdown"
+    } else if spec.money.is_some() {
         "money"
     } else if spec.rows.is_some() && field.kind == FieldKind::Text {
         "textarea"

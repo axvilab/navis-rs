@@ -1816,6 +1816,162 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", followAllConditions);
   else followAllConditions();
 
+  // Markdown fields: buttons and keys put marks around the selection or before its lines, Enter
+  // goes on with a list, and the preview is drawn by the panel, cleaned, never in the page.
+  function typeInto(area, text, selectFrom, selectTo) {
+    area.focus();
+    // Typed through the browser, so Ctrl+Z takes it back.
+    if (!document.execCommand || !document.execCommand("insertText", false, text)) {
+      area.setRangeText(text, area.selectionStart, area.selectionEnd, "end");
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (selectFrom !== undefined) area.setSelectionRange(selectFrom, selectTo);
+  }
+  function wrapSelection(area, before, after) {
+    var start = area.selectionStart;
+    var end = area.selectionEnd;
+    var value = area.value;
+    var selected = value.slice(start, end);
+    // Marks already around the selection come off.
+    if (value.slice(start - before.length, start) === before && value.slice(end, end + after.length) === after) {
+      area.setSelectionRange(start - before.length, end + after.length);
+      typeInto(area, selected, start - before.length, start - before.length + selected.length);
+      return;
+    }
+    typeInto(area, before + selected + after, start + before.length, start + before.length + selected.length);
+  }
+  var lineMarks = {
+    "heading-2": { pattern: /^#{1,6} /, mark: function () { return "## "; } },
+    "text-quote": { pattern: /^> ?/, mark: function () { return "> "; } },
+    "list": { pattern: /^[-*] (?!\[[ xX]\] )/, mark: function () { return "- "; } },
+    "list-ordered": { pattern: /^\d+\. /, mark: function (index) { return index + 1 + ". "; } },
+    "list-todo": { pattern: /^[-*] \[[ xX]\] /, mark: function () { return "- [ ] "; } },
+  };
+  function markLines(area, kind) {
+    var value = area.value;
+    var from = value.lastIndexOf("\n", area.selectionStart - 1) + 1;
+    var to = value.indexOf("\n", area.selectionEnd);
+    if (to === -1) to = value.length;
+    var lines = value.slice(from, to).split("\n");
+    var marks = lineMarks[kind];
+    var marked = lines.every(function (line) { return marks.pattern.test(line); });
+    var text = lines.map(function (line, index) {
+      return marked ? line.replace(marks.pattern, "") : marks.mark(index) + line;
+    }).join("\n");
+    area.setSelectionRange(from, to);
+    // The caret goes after the block, ready for the words that follow the mark.
+    typeInto(area, text, from + text.length, from + text.length);
+  }
+  function markdownTool(area, tool) {
+    if (tool === "bold") return wrapSelection(area, "**", "**");
+    if (tool === "italic") return wrapSelection(area, "_", "_");
+    if (tool === "strikethrough") return wrapSelection(area, "~~", "~~");
+    if (tool === "code") {
+      var selected = area.value.slice(area.selectionStart, area.selectionEnd);
+      return selected.indexOf("\n") === -1 ? wrapSelection(area, "`", "`") : wrapSelection(area, "```\n", "\n```");
+    }
+    if (tool === "link") {
+      var start = area.selectionStart;
+      var text = area.value.slice(start, area.selectionEnd);
+      if (/^https?:\/\/\S+$/.test(text) || !text) {
+        // An address chosen, or nothing: the words go in the brackets first.
+        typeInto(area, "[](" + (text || "https://") + ")", start + 1, start + 1);
+      } else {
+        // Words chosen: the address is chosen next, ready to be typed over.
+        typeInto(area, "[" + text + "](https://)", start + text.length + 3, start + text.length + 11);
+      }
+      return;
+    }
+    if (lineMarks[tool]) markLines(area, tool);
+  }
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest && event.target.closest("[data-markdown-tool]");
+    if (!button) return;
+    markdownTool(button.closest("[data-markdown]").querySelector("[data-markdown-input]"), button.dataset.markdownTool);
+  });
+  document.addEventListener("keydown", function (event) {
+    var area = event.target;
+    if (!area.matches || !area.matches("[data-markdown-input]") || event.isComposing) return;
+    var key = event.key.toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+      var tool = { b: "bold", i: "italic", k: "link", e: "code" }[key];
+      if (tool) {
+        event.preventDefault();
+        markdownTool(area, tool);
+      }
+      return;
+    }
+    if (key !== "enter" || event.shiftKey || event.ctrlKey || event.metaKey || area.selectionStart !== area.selectionEnd) return;
+    // Enter in a list item starts the next one; in an empty one, ends the list with a blank
+    // line, so what follows isn't read as part of the last item.
+    var value = area.value;
+    var caret = area.selectionStart;
+    var lineStart = value.lastIndexOf("\n", caret - 1) + 1;
+    var line = value.slice(lineStart, caret);
+    var found = /^(\s*)([-*] \[[ xX]\] |[-*] |(\d+)\. |> )/.exec(line);
+    if (!found) return;
+    event.preventDefault();
+    if (line === found[0]) {
+      area.setSelectionRange(lineStart, caret);
+      typeInto(area, "\n", lineStart + 1, lineStart + 1);
+      return;
+    }
+    var mark = found[3] ? Number(found[3]) + 1 + ". " : found[2].replace(/\[[xX]\]/, "[ ]");
+    typeInto(area, "\n" + found[1] + mark);
+  });
+  document.addEventListener("click", function (event) {
+    var mode = event.target.closest && event.target.closest("[data-markdown-write], [data-markdown-preview]");
+    if (!mode) return;
+    var box = mode.closest("[data-markdown]");
+    var previewing = mode.matches("[data-markdown-preview]");
+    var output = box.querySelector("[data-markdown-output]");
+    box.querySelector("[data-markdown-write]").setAttribute("aria-selected", String(!previewing));
+    box.querySelector("[data-markdown-preview]").setAttribute("aria-selected", String(previewing));
+    box.querySelector("[data-markdown-editor]").hidden = previewing;
+    box.querySelector(".nv-markdown-tools").hidden = previewing;
+    output.hidden = !previewing;
+    if (!previewing) {
+      box.querySelector("[data-markdown-input]").focus();
+      return;
+    }
+    var text = box.querySelector("[data-markdown-input]").value;
+    if (!text.trim()) {
+      output.innerHTML = "";
+      output.textContent = output.dataset.empty;
+      output.classList.add("is-empty");
+      return;
+    }
+    output.classList.remove("is-empty");
+    output.setAttribute("aria-busy", "true");
+    fetch(document.body.dataset.panel + "/markdown", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Accept": "text/html",
+        "X-CSRF-Token": document.body.dataset.csrf || "",
+      },
+      body: new URLSearchParams({ text: text }),
+    }).then(function (response) {
+      if (!response.ok) throw new Error(String(response.status));
+      return response.text();
+    }).then(function (html) {
+      // The panel cleaned it: no scripts, no handlers, links that open safely.
+      output.innerHTML = html;
+    }).catch(function () {
+      output.textContent = output.dataset.failed;
+      output.classList.add("is-empty");
+    }).finally(function () {
+      output.removeAttribute("aria-busy");
+    });
+  });
+  function showMarkdownBars() {
+    document.querySelectorAll("[data-markdown-bar][hidden]").forEach(function (bar) { bar.hidden = false; });
+  }
+  document.addEventListener("htmx:afterSettle", showMarkdownBars);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showMarkdownBars);
+  else showMarkdownBars();
+
   // A form fetched into the page's overlay opens as a dialog as soon as it arrives, and goes
   // away once closed, so the next one starts from what the server sends.
   document.addEventListener("htmx:afterSettle", function () {

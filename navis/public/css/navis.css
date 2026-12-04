@@ -2333,6 +2333,63 @@ tr:has(.is-row-link):hover > td { background: var(--nv-surface-2); }
 .nv-table-scroll { position: relative; }
 
 
+/* A markdown field: modes and buttons above its text, and a preview in its place. */
+.nv-markdown { display: grid; gap: 0.35rem; }
+.nv-markdown-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem 0.75rem; }
+.nv-markdown-bar[hidden] { display: none; }
+.nv-markdown-modes { display: inline-flex; padding: 0.15rem; border-radius: calc(var(--r) * 0.9); background: var(--nv-surface-2); box-shadow: inset 0 0 0 1px var(--nv-line); }
+.nv-markdown-mode {
+  padding: 0.2rem 0.7rem;
+  border: 0;
+  border-radius: calc(var(--r) * 0.7);
+  background: transparent;
+  color: var(--nv-muted);
+  font: inherit;
+  font-size: calc(var(--fs) * 0.9);
+  font-weight: 500;
+  cursor: pointer;
+}
+.nv-markdown-mode[aria-selected="true"] { background: var(--nv-surface); color: var(--nv-ink); box-shadow: 0 1px 2px rgb(21 35 45 / 0.12); }
+.nv-markdown-mode:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 1px; }
+.nv-markdown-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.05rem; }
+.nv-markdown-tools[hidden] { display: none; }
+.nv-markdown-gap { width: 1px; height: 1.1rem; margin-inline: 0.3rem; background: var(--nv-line-strong); }
+.nv-markdown [data-markdown-editor][hidden] { display: none; }
+.nv-markdown .nv-control-input[data-markdown-input] { font-family: var(--nv-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: calc(var(--fs) * 0.95); line-height: 1.6; }
+.nv-markdown-output {
+  min-height: 10rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--nv-line);
+  border-radius: var(--r);
+  background: var(--nv-surface);
+}
+.nv-markdown-output[hidden] { display: none; }
+.nv-markdown-output[aria-busy="true"] { opacity: 0.55; }
+.nv-markdown-output.is-empty { color: var(--nv-muted); }
+.nv-markdown-output:focus-visible { outline: 2px solid var(--nv-focus); }
+
+/* What people wrote, as the panel shows it. */
+.nv-prose { line-height: 1.6; overflow-wrap: anywhere; }
+.nv-prose > :first-child { margin-top: 0; }
+.nv-prose > :last-child { margin-bottom: 0; }
+.nv-prose :is(p, ul, ol, blockquote, pre, table) { margin: 0 0 0.75em; }
+.nv-prose :is(h1, h2, h3, h4, h5, h6) { margin: 1.1em 0 0.45em; line-height: 1.3; }
+.nv-prose h1 { font-size: 1.45em; }
+.nv-prose h2 { font-size: 1.25em; }
+.nv-prose h3 { font-size: 1.1em; }
+.nv-prose :is(ul, ol) { padding-inline-start: 1.4em; }
+.nv-prose li:has(> input[type="checkbox"]) { list-style: none; margin-inline-start: -1.3em; }
+.nv-prose li > input[type="checkbox"] { margin-inline-end: 0.4em; vertical-align: -0.1em; }
+.nv-prose a { color: var(--nv-primary-fg); text-decoration: underline; text-underline-offset: 2px; }
+.nv-prose blockquote { padding: 0.1em 0 0.1em 0.9em; border-inline-start: 3px solid var(--nv-line-strong); color: var(--nv-muted); }
+.nv-prose code { padding: 0.1em 0.35em; border-radius: 0.3em; background: var(--nv-surface-2); font-family: var(--nv-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 0.9em; }
+.nv-prose pre { overflow-x: auto; padding: 0.7em 0.9em; border-radius: var(--r); background: var(--nv-surface-2); }
+.nv-prose pre code { padding: 0; background: none; }
+.nv-prose table { border-collapse: collapse; }
+.nv-prose :is(th, td) { padding: 0.3em 0.6em; border: 1px solid var(--nv-line); text-align: start; }
+.nv-prose hr { margin: 1.2em 0; border: 0; border-top: 1px solid var(--nv-line); }
+.nv-prose img { max-width: 100%; }
+
 /* Lists in a form: chips added one by one, ticks, rows, and named values. */
 .nv-tags { flex-wrap: wrap; align-items: center; gap: 0.3rem; padding: 0.25rem 0.35rem; cursor: text; }
 .nv-tags-list { display: contents; margin: 0; padding: 0; list-style: none; }

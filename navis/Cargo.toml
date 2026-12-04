@@ -31,6 +31,8 @@ icu_experimental = "0.7"
 icu_locale = "2.4"
 fixed_decimal = { version = "0.7", features = ["ryu"] }
 writeable = "0.6"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+ammonia = "4.2"
 
 [dev-dependencies]
 laravel-rust = { version = "0.2", default-features = false, features = ["database", "database-sqlite", "minijinja"] }

@@ -290,6 +290,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     .middleware(Throttle::per_minute(attempts).bucket("navis-login"));
                 route.post("/logout", routes::logout::<U>);
                 route.post("/language", routes::language);
+                route.post("/markdown", routes::markdown::<U>);
                 route.get("/", routes::dashboard::<U>);
                 if cfg!(debug_assertions) {
                     route.get("/components", routes::gallery::<U>);

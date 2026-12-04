@@ -25,6 +25,8 @@ pub struct StoreProduct {
     pub status: Status,
     pub is_featured: bool,
     pub released_on: Option<Date>,
+    #[validate(max_length(10_000))]
+    pub description: Option<String>,
     #[fill(skip)]
     #[validate(image, max_kilobytes(4096))]
     pub photo: Option<UploadedFile>,
@@ -106,6 +108,8 @@ impl Resource for Products {
             .visible_when(Product::status, Status::Active)
             .section("products-details")
             .section_description("products-details-help")
+            .field(Product::description)
+            .markdown()
             .field(Product::tags)
             .helper("products-tags-help")
             .field(Product::finishes)

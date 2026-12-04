@@ -1,0 +1,38 @@
+{#- A markdown field: its text, buttons for the marks above it, and a preview the panel draws.
+    Without the script it is the text alone. -#}
+{% import "navis::components" as nv %}
+{%- set tools = [
+  ("bold", t(key="markdown-bold"), "Ctrl+B"),
+  ("italic", t(key="markdown-italic"), "Ctrl+I"),
+  ("strikethrough", t(key="markdown-strike"), none),
+  ("heading-2", t(key="markdown-heading"), none),
+  ("link", t(key="markdown-link"), "Ctrl+K"),
+  ("text-quote", t(key="markdown-quote"), none),
+  ("code", t(key="markdown-code"), "Ctrl+E"),
+  ("list", t(key="markdown-bullets"), none),
+  ("list-ordered", t(key="markdown-numbers"), none),
+  ("list-todo", t(key="markdown-tasks"), none),
+] %}
+<div class="nv-markdown{% if problem %} is-invalid{% endif %}" data-markdown>
+  <div class="nv-markdown-bar" data-markdown-bar hidden>
+    <div class="nv-markdown-modes" role="tablist" aria-label="{{ field.label }}">
+      <button type="button" class="nv-markdown-mode" role="tab" aria-selected="true" data-markdown-write>{{ t(key="markdown-write") }}</button>
+      <button type="button" class="nv-markdown-mode" role="tab" aria-selected="false" data-markdown-preview>{{ t(key="markdown-preview") }}</button>
+    </div>
+    <div class="nv-markdown-tools" role="toolbar" aria-label="{{ t(key="markdown-tools") }}" aria-controls="{{ field.id }}">
+      {%- for tool, label, keys in tools %}
+      <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="gray" data-size="sm" data-markdown-tool="{{ tool }}" aria-label="{{ label }}" data-tooltip="{{ label }}{% if keys %} · {{ keys }}{% endif %}">
+        <span class="nv-btn-icon">
+        {%- if tool == "bold" %}<svg class="nv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg>
+        {%- else %}{{ svg_icon(name=tool) }}{% endif -%}
+        </span>
+      </button>
+      {%- if tool in ["strikethrough", "heading-2", "code"] %}<span class="nv-markdown-gap" aria-hidden="true"></span>{% endif %}
+      {%- endfor %}
+    </div>
+  </div>
+  <div data-markdown-editor>
+  {{ nv.textarea(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if problem else false, required=field.required, attrs={"data-markdown-input": "", "spellcheck": "true"}) }}
+  </div>
+  <div class="nv-markdown-output nv-prose" data-markdown-output data-empty="{{ t(key="markdown-empty") }}" data-failed="{{ t(key="markdown-failed") }}" tabindex="0" hidden></div>
+</div>

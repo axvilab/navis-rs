@@ -766,6 +766,28 @@ pub(crate) async fn logout<U: PanelUser>(auth: Auth<U>, state: Inject<State>) ->
     Ok(Redirect::to(format!("{}/login", state.0.path)))
 }
 
+/// What a markdown field sends for its preview.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct MarkdownText {
+    #[serde(default)]
+    #[validate(max_length(200_000))]
+    text: String,
+}
+
+/// `POST {panel}/markdown`: what a markdown field's text looks like, as safe HTML.
+pub(crate) async fn markdown<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    request: Request,
+) -> laravel::Result<Response> {
+    if let Err(response) = enter(&auth, &state, &request).await? {
+        return Ok(response);
+    }
+    let sent: MarkdownText = request.validate().await?;
+    Ok(laravel::view::Html::raw(crate::markdown::to_html(&sent.text)).into_response())
+}
+
 /// What the language buttons in the user menu send.
 #[laravel::input]
 #[validate(anyone)]
