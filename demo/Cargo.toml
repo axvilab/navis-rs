@@ -13,6 +13,6 @@ name = "demo"
 path = "src/main.rs"
 
 [dependencies]
-laravel-rust = { version = "0.1.6", default-features = false, features = ["database-sqlite", "minijinja"] }
+laravel-rust = { version = "0.2", default-features = false, features = ["database-sqlite", "minijinja"] }
 navis = { path = "../navis" }
 serde = { version = "1", features = ["derive"] }

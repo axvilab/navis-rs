@@ -15,7 +15,7 @@ postgres = ["laravel-rust/database-postgres"]
 mysql = ["laravel-rust/database-mysql"]
 
 [dependencies]
-laravel-rust = { version = "0.1.6", default-features = false, features = ["database", "minijinja"] }
+laravel-rust = { version = "0.2", default-features = false, features = ["database", "minijinja"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 fluent-bundle = "0.16"
@@ -33,6 +33,6 @@ fixed_decimal = { version = "0.7", features = ["ryu"] }
 writeable = "0.6"
 
 [dev-dependencies]
-laravel-rust = { version = "0.1.6", default-features = false, features = ["database", "database-sqlite", "minijinja"] }
+laravel-rust = { version = "0.2", default-features = false, features = ["database", "database-sqlite", "minijinja"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 fluent-syntax = "0.12"
