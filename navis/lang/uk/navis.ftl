@@ -154,8 +154,8 @@ language-name = Українська
 layout-language = Мова
 layout-skip-to-content = Перейти до вмісту
 
-form-new = { $label }: створити
-form-create-title = { $label }: створення
+form-new = Створити
+form-create-title = { $name }: новий запис
 form-edit = Редагувати
 form-edit-title = Редагування: { $title }
 breadcrumbs-create = Створення
@@ -213,4 +213,4 @@ table-selected = { $count ->
 table-bulk-actions = Масові дії
 table-actions = Дії
 action-delete-selected = Видалити вибрані
-action-delete-selected-heading = Видалити вибрані записи: { $plural }
+action-delete-selected-heading = Видалити вибрані записи?

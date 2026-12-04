@@ -76,7 +76,7 @@
                 {%- endif %}
                 {%- if row.deletable %}
                 <form method="post" action="{{ list_url }}/delete" id="nv-delete-{{ row.key }}" class="nv-row-action-form" hx-target="body" hx-select="unset" hx-swap="morph:innerHTML" hidden><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="records[]" value="{{ row.key }}"><input type="hidden" name="back" value="{{ table.here_url }}"></form>
-                <button type="submit" form="nv-delete-{{ row.key }}" class="nv-row-action" data-style="icon-button" data-color="danger" data-confirm="{{ t(key='form-delete-heading', title=singular_lower) }}" data-confirm-description="{{ t(key='form-delete-description') }}" data-confirm-label="{{ t(key='form-delete') }}" data-confirm-color="danger" aria-label="{{ t(key='form-delete') }}" data-tooltip="{{ t(key='form-delete') }}">{{ svg_icon(name="trash") }}</button>
+                <button type="submit" form="nv-delete-{{ row.key }}" class="nv-row-action" data-style="icon-button" data-color="danger" data-confirm="{{ t(key='form-delete-heading', title=row.title) }}" data-confirm-description="{{ t(key='form-delete-description') }}" data-confirm-label="{{ t(key='form-delete') }}" data-confirm-color="danger" aria-label="{{ t(key='form-delete') }}" data-tooltip="{{ t(key='form-delete') }}">{{ svg_icon(name="trash") }}</button>
                 {%- endif %}
               </div>
             </td>

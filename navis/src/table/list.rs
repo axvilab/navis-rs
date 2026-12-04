@@ -289,6 +289,8 @@ pub(crate) struct Header {
 #[derive(Debug, Serialize)]
 pub(crate) struct Row {
     pub key: String,
+    /// What the record is called.
+    pub title: String,
     pub cells: Vec<Cell>,
     /// Whether the user may change this record.
     pub editable: bool,
@@ -297,8 +299,10 @@ pub(crate) struct Row {
 }
 
 /// What the user may do with a row.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct RowRights {
+    /// What the record is called, for the question before deleting it.
+    pub title: String,
     pub edit: bool,
     pub delete: bool,
 }
@@ -378,6 +382,8 @@ pub(crate) struct ViewContext<'a> {
     pub zone: &'a TimeZone,
     /// The table's own address, such as `/admin/products`.
     pub url: &'a str,
+    /// The resource's address within the panel, such as `products`.
+    pub slug: &'a str,
     /// The resource's plural label, for the empty state.
     pub plural: &'a str,
 }
@@ -399,8 +405,14 @@ pub(crate) fn view<M: Model>(
         icons: cx.icons,
         now: cx.now,
         zone: cx.zone,
+        slug: cx.slug,
     };
     let columns = shape.columns();
+    let names = crate::i18n::Names {
+        i18n: cx.i18n,
+        lang: cx.lang,
+        slug: cx.slug,
+    };
     // The state as shown: the page may have been pulled back to the last one.
     let state = &state.with_page(page.number);
     let (sorted_by, direction) = shape.order(state);
@@ -418,10 +430,7 @@ pub(crate) fn view<M: Model>(
             };
             Header {
                 name: column.name,
-                label: column
-                    .label
-                    .clone()
-                    .unwrap_or_else(|| crate::resource::words(column.name)),
+                label: names.field(column.name, column.label.as_deref()),
                 align: cell::align_of(column, shape.kind(column)).as_str(),
                 sort_url: shape.is_sorted(column).then(|| {
                     ListState {
@@ -448,6 +457,7 @@ pub(crate) fn view<M: Model>(
         .iter()
         .zip(rights)
         .map(|(model, rights)| Row {
+            title: rights.title.clone(),
             key: key
                 .and_then(|field| cell::read((field.value)(model)).1)
                 .map(|key| key.plain())

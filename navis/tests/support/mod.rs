@@ -230,6 +230,15 @@ pub async fn fresh_database(url: &str, name: &str) -> laravel::Result<Connection
     Ok(ConnectionConfig::new(format!("{server}/{name}")))
 }
 
+/// The test application's own Ukrainian names.
+const UKRAINIAN: &str = "
+products-label = Товар
+products-plural = Товари
+products-name = Назва
+products-status-active = Активний
+group-shop = Магазин
+";
+
 /// A test application on `connection` with the panel, an admin and a customer.
 pub async fn app(connection: ConnectionConfig) -> laravel::Result<(Application, User, User)> {
     let app = Application::configure()
@@ -242,7 +251,12 @@ pub async fn app(connection: ConnectionConfig) -> laravel::Result<(Application, 
             auth.session::<model::Users<User>>();
         })
         .with_providers(|providers| {
-            providers.add(Panel::<User>::new().brand("Harbor Supplies").languages(["en", "uk"]));
+            providers.add(
+                Panel::<User>::new()
+                    .brand("Harbor Supplies")
+                    .languages(["en", "uk"])
+                    .translations("uk", UKRAINIAN),
+            );
         })
         .create();
     let users = app

@@ -131,6 +131,12 @@ impl I18n {
         }
     }
 
+    /// The message `key` in `lang` when the panel or the application has one.
+    pub fn find(&self, lang: &str, key: &str) -> Option<String> {
+        let known = self.bundle(lang).is_some_and(|bundle| bundle.has_message(key));
+        known.then(|| self.get(lang, key, &[]))
+    }
+
     fn bundle(&self, lang: &str) -> Option<&Bundle> {
         let language: LanguageIdentifier = lang.parse().ok()?;
         self.bundles.get(&language).or_else(|| self.bundles.get(&self.default))
@@ -169,6 +175,40 @@ fn bundle(language: &LanguageIdentifier, extra: &[(String, String)]) -> Result<B
 fn resource(code: &str, source: &str) -> Result<FluentResource, String> {
     FluentResource::try_new(source.to_string())
         .map_err(|(_, errors)| format!("the `{code}` translations do not parse: {errors:?}"))
+}
+
+/// What the application calls a resource's columns, fields and values in the reader's language.
+///
+/// The application translates them in its own Fluent files, added with
+/// [`Panel::translations`](crate::Panel::translations), under ids made of the resource's address
+/// and the column: `products-price_cents = Ціна` for a column or field, and
+/// `products-status-active = Активний` for one of a column's values.
+pub(crate) struct Names<'a> {
+    pub i18n: &'a I18n,
+    pub lang: &'a str,
+    /// The resource's address, such as `products`.
+    pub slug: &'a str,
+}
+
+impl Names<'_> {
+    /// A column's or a field's label: the application's message for it in this language, else
+    /// the label given in code (which may itself be a message id), else its name in words.
+    pub(crate) fn field(&self, name: &str, given: Option<&str>) -> String {
+        if let Some(message) = self.i18n.find(self.lang, &format!("{}-{name}", self.slug)) {
+            return message;
+        }
+        given.map_or_else(
+            || crate::resource::words(name),
+            |given| self.i18n.text_or(self.lang, given),
+        )
+    }
+
+    /// How one of a column's values reads: the application's message for it, else `fallback`.
+    pub(crate) fn value(&self, name: &str, value: &str, fallback: impl FnOnce() -> String) -> String {
+        self.i18n
+            .find(self.lang, &format!("{}-{name}-{value}", self.slug))
+            .unwrap_or_else(fallback)
+    }
 }
 
 /// Where a request keeps its language for the templates it renders.

@@ -151,6 +151,8 @@ pub(crate) struct CellContext<'a> {
     pub now: Timestamp,
     /// The zone whose clocks moments are shown by.
     pub zone: &'a TimeZone,
+    /// The resource's address, for the application's names of values.
+    pub slug: &'a str,
 }
 
 /// Where a column's cells sit: as it says, else numbers and money at the end.
@@ -198,7 +200,13 @@ pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -
                 .map_or(Color::Gray, |(_, color)| *color);
             cell.kind = "badge";
             cell.color = Some(color.as_str());
-            cell.text = plain;
+            // The colour follows the stored value; the text is the application's name for it.
+            let names = crate::i18n::Names {
+                i18n: cx.i18n,
+                lang: cx.lang,
+                slug: cx.slug,
+            };
+            cell.text = names.value(column.name, &plain, || plain.clone());
         }
         Show::Money { currency, minor } => {
             cell.text = value.as_number().map_or_else(

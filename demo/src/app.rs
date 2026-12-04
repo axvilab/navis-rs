@@ -18,6 +18,7 @@ pub fn configure() -> ApplicationBuilder {
                 Panel::<User>::new()
                     .brand("Harbor Supplies")
                     .languages(["en", "uk"])
+                    .translations("uk", include_str!("../lang/uk.ftl"))
                     .timezone("Europe/Kyiv"),
             );
         })

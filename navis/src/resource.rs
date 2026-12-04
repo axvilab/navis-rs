@@ -26,6 +26,7 @@ use serde::Serialize;
 use crate::Icon;
 use crate::form::probe::Field;
 use crate::form::{self, Form, Place, SectionView};
+use crate::i18n::{I18n, Names};
 use crate::table::Table;
 use crate::table::list::{self, Facts, ListState, RowRights, Shape, TableView, ViewContext};
 
@@ -51,6 +52,13 @@ pub trait Resource: Send + Sync + 'static {
 
     /// The heading of the menu group the resource sits in. Without one it sits at the top.
     const GROUP: Option<&'static str> = None;
+
+    /// What a record is called in the panel: in the question before deleting it, in its form's
+    /// title. By default the first of its `name`, `title`, `label`, `subject`, `reference`, `sku`
+    /// or `email` columns that has text, else its key.
+    fn title(record: &Self::Model) -> String {
+        default_title(record)
+    }
 
     /// The table. It arrives generated from the model; return it changed.
     fn table(table: Table<Self::Model>) -> Table<Self::Model> {
@@ -129,6 +137,29 @@ impl Registration {
 
 inventory::collect!(Registration);
 
+impl Info {
+    /// The name of one record in `lang`: the application's `{slug}-label` message, else the
+    /// resource's own.
+    pub(crate) fn label(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
+        i18n.find(lang, &format!("{}-label", self.slug))
+            .unwrap_or_else(|| self.label.clone())
+    }
+
+    /// The name of many records in `lang`: the application's `{slug}-plural` message, else the
+    /// resource's own.
+    pub(crate) fn plural(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
+        i18n.find(lang, &format!("{}-plural", self.slug))
+            .unwrap_or_else(|| self.plural.clone())
+    }
+}
+
+/// A menu group's heading in `lang`: the application's `group-{name}` message, such as
+/// `group-shop`, else the group as the resource names it.
+pub(crate) fn group_label(group: &str, i18n: &crate::i18n::I18n, lang: &str) -> String {
+    let key = format!("group-{}", group.to_lowercase().replace(' ', "-"));
+    i18n.find(lang, &key).unwrap_or_else(|| group.to_owned())
+}
+
 /// What the panel shows of a resource outside its own screens.
 #[derive(Clone, Debug)]
 pub(crate) struct Info {
@@ -165,11 +196,17 @@ pub(crate) trait AnyResource: Send + Sync {
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
 
     /// The fields of the form for a new record.
-    fn new_form(&self) -> Boxed<'_, Vec<SectionView>>;
+    fn new_form<'a>(&'a self, i18n: &'a I18n, lang: &'a str) -> Boxed<'a, Vec<SectionView>>;
 
     /// The fields of the form for the record with this key. `None` when there is no such record;
     /// a 403 when the user may not change it.
-    fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<Vec<SectionView>>>;
+    fn edit_form<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        i18n: &'a I18n,
+        lang: &'a str,
+    ) -> Boxed<'a, Option<(String, Vec<SectionView>)>>;
 
     /// Creates a record from the request's input when the user may.
     fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved>;
@@ -293,6 +330,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             let mut rights = Vec::with_capacity(page.rows.len());
             for row in &page.rows {
                 rights.push(RowRights {
+                    title: R::title(row),
                     edit: self.form.is_some() && R::allows(request, Action::Update(row)).await?,
                     delete: R::allows(request, Action::Delete(row)).await?,
                 });
@@ -313,21 +351,41 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         Box::pin(async move { Ok(self.form.is_some() && R::allows(request, Action::Create).await?) })
     }
 
-    fn new_form(&self) -> Boxed<'_, Vec<SectionView>> {
+    fn new_form<'a>(&'a self, i18n: &'a I18n, lang: &'a str) -> Boxed<'a, Vec<SectionView>> {
         Box::pin(async move {
             let Some(form) = &self.form else {
                 return Ok(Vec::new());
             };
-            Ok(form::view(form, None, self.facts().await?))
+            let names = Names {
+                i18n,
+                lang,
+                slug: &self.info.slug,
+            };
+            Ok(form::view(form, None, self.facts().await?, &names))
         })
     }
 
-    fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<Vec<SectionView>>> {
+    fn edit_form<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        i18n: &'a I18n,
+        lang: &'a str,
+    ) -> Boxed<'a, Option<(String, Vec<SectionView>)>> {
         Box::pin(async move {
             let Some(record) = self.editable(request, key).await? else {
                 return Ok(None);
             };
-            Ok(self.form.as_ref().map(|form| form::view(form, Some(&record), None)))
+            let names = Names {
+                i18n,
+                lang,
+                slug: &self.info.slug,
+            };
+            let title = R::title(&record);
+            Ok(self
+                .form
+                .as_ref()
+                .map(|form| (title, form::view(form, Some(&record), None, &names))))
         })
     }
 
@@ -398,6 +456,24 @@ fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>) -> Form<R::Mod
         );
     }
     form
+}
+
+/// A record's title when the resource gives none: a column that usually names a record, else the
+/// key, as `#12`.
+fn default_title<M: Model>(record: &M) -> String {
+    const NAMING: [&str; 7] = ["name", "title", "label", "subject", "reference", "sku", "email"];
+    let text = |name: &str| {
+        let column = M::META.columns.iter().find(|column| column.name == name)?;
+        match crate::table::cell::read((column.value)(record)).1? {
+            crate::table::cell::Scalar::Text(text) if !text.trim().is_empty() => Some(text),
+            _ => None,
+        }
+    };
+    NAMING.iter().find_map(|name| text(name)).unwrap_or_else(|| {
+        let key = M::META.columns.iter().find(|column| column.name == M::META.key.name());
+        let key = key.and_then(|column| crate::table::cell::read((column.value)(record)).1);
+        format!("#{}", key.map(|key| key.plain()).unwrap_or_default())
+    })
 }
 
 /// The last part of a type's path: `app::admin::OrderItems` is `OrderItems`.

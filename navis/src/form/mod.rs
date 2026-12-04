@@ -26,6 +26,7 @@ use laravel::model::{Column, Model};
 use serde::Serialize;
 
 use self::probe::{Field, FieldKind};
+use crate::i18n::Names;
 use crate::resource::words;
 use crate::table::cell::{self, Kind, Scalar};
 use crate::table::list::{Choice, Facts};
@@ -273,7 +274,12 @@ pub(crate) struct SectionView {
 
 /// The form for `record`, or for a new record when there is none. Fields the form can't draw
 /// yet (lists, nested structs) are left out.
-pub(crate) fn view<M: Model>(form: &Form<M>, record: Option<&M>, facts: Option<&Facts>) -> Vec<SectionView> {
+pub(crate) fn view<M: Model>(
+    form: &Form<M>,
+    record: Option<&M>,
+    facts: Option<&Facts>,
+    names: &Names<'_>,
+) -> Vec<SectionView> {
     let mut sections = vec![SectionView {
         heading: None,
         description: None,
@@ -291,14 +297,14 @@ pub(crate) fn view<M: Model>(form: &Form<M>, record: Option<&M>, facts: Option<&
             continue;
         }
         if let Some(section) = sections.last_mut() {
-            section.fields.push(field_view(spec, record, facts));
+            section.fields.push(field_view(spec, record, facts, names));
         }
     }
     sections.retain(|section| !section.fields.is_empty());
     sections
 }
 
-fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, facts: Option<&Facts>) -> FieldView {
+fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, facts: Option<&Facts>, names: &Names<'_>) -> FieldView {
     let field = &spec.field;
     // The column of the same name says what the model holds there.
     let column = M::META.columns.iter().find(|column| column.name == field.name);
@@ -323,7 +329,7 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, facts: Option<&Fac
     FieldView {
         name: field.name,
         id: format!("nv-field-{}", field.name),
-        label: spec.label.clone().unwrap_or_else(|| words(field.name)),
+        label: names.field(field.name, spec.label.as_deref()),
         control,
         value,
         required: !field.optional && control != "checkbox",
@@ -333,7 +339,7 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, facts: Option<&Fac
                 .iter()
                 .map(|value| Choice {
                     value: (*value).to_owned(),
-                    label: words(value),
+                    label: names.value(field.name, value, || words(value)),
                 })
                 .collect(),
             _ => Vec::new(),

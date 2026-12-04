@@ -71,10 +71,14 @@ pub struct StoreOrder {
 
 pub struct Orders;
 
-/// Orders open in a window to create and in a drawer to edit.
+/// Orders open in a window to create and in a drawer to edit, and are called by their reference.
 #[navis::resource(input = StoreOrder, policy = OrderPolicy)]
 impl Resource for Orders {
     type Model = Order;
+
+    fn title(order: &Order) -> String {
+        format!("Order {}", order.reference)
+    }
 
     fn form(form: Form<Order>) -> Form<Order> {
         form.create_in(Place::Modal).edit_in(Place::Drawer)
@@ -203,7 +207,7 @@ async fn the_edit_form_shows_the_record_and_saves_it(connection: ConnectionConfi
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("<title>Edit product · Harbor Supplies</title>")
+        .assert_see("<title>Edit Product 02 · Harbor Supplies</title>")
         .assert_see("action=\"/admin/products/2\"")
         .assert_see("value=\"Product 02\"")
         .assert_see("value=\"2099\"")
@@ -455,6 +459,59 @@ async fn a_saved_dialog_brings_back_the_table_it_came_from(connection: Connectio
     Ok(())
 }
 
+async fn forms_speak_the_language_of_the_request(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .header("accept-language", "uk")
+        .await
+        .assert_ok()
+        .assert_see("<span class=\"nv-btn-label\">Створити</span>")
+        .assert_dont_see("product:")
+        .assert_dont_see(">product");
+    app.get("/admin/products/create")
+        .acting_as(&admin)
+        .header("accept-language", "uk")
+        .await
+        .assert_ok()
+        .assert_see("<title>Товар: новий запис · Harbor Supplies</title>")
+        .assert_see(">Назва<");
+    Ok(())
+}
+
+async fn records_are_called_by_their_names(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 1).await?;
+    app.scope(async || create!(Order { reference: "ORD-7" }).await).await?;
+
+    // By default, by a column that usually names a record; else by the key.
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_see("data-confirm=\"Delete Product 01?\"");
+    app.get("/admin/users")
+        .acting_as(&admin)
+        .await
+        .assert_see("data-confirm=\"Delete Demo Admin?\"")
+        .assert_see("data-confirm=\"Delete Casey Customer?\"");
+    app.get("/admin/users")
+        .acting_as(&admin)
+        .header("accept-language", "uk")
+        .await
+        .assert_see("data-confirm=\"Видалити «Casey Customer»?\"");
+
+    // As the resource says.
+    app.get("/admin/orders")
+        .acting_as(&admin)
+        .await
+        .assert_see("data-confirm=\"Delete Order ORD-7?\"");
+    app.get("/admin/orders/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_see("<title>Edit Order ORD-7 · Harbor Supplies</title>");
+    Ok(())
+}
+
 async fn a_page_form_goes_back_to_the_table_it_came_from(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
     products(&app, 2).await?;
@@ -500,4 +557,6 @@ on_each_database! {
     a_dialog_shows_its_errors_in_place => "navis_forms_8",
     a_saved_dialog_brings_back_the_table_it_came_from => "navis_forms_9",
     a_page_form_goes_back_to_the_table_it_came_from => "navis_forms_10",
+    forms_speak_the_language_of_the_request => "navis_forms_11",
+    records_are_called_by_their_names => "navis_forms_12",
 }

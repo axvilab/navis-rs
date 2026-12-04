@@ -95,7 +95,13 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
     let url = |path: &str| format!("{}{path}", settings.path);
     let home = url("/");
 
-    let navigation = navigation(settings, visitor.resources, &text("dashboard-title"), page.current);
+    let navigation = navigation(
+        settings,
+        lang,
+        visitor.resources,
+        &text("dashboard-title"),
+        page.current,
+    );
     let notices: Vec<Value> = visitor.notices.iter().map(Notice::view).collect();
 
     let sign_out = json!({
@@ -185,7 +191,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
 
 /// The menu: the dashboard and the resources the user may see, those without a group first, then each group under its
 /// heading, in the order the groups first appear.
-fn navigation(settings: &Settings, visible: &[String], dashboard: &str, current: &str) -> Value {
+fn navigation(settings: &Settings, lang: &str, visible: &[String], dashboard: &str, current: &str) -> Value {
     let item = |path: &str, label: &str, icon: Icon| {
         json!({
             "url": format!("{}{path}", settings.path),
@@ -204,7 +210,11 @@ fn navigation(settings: &Settings, visible: &[String], dashboard: &str, current:
         if !visible.contains(&info.slug) {
             continue;
         }
-        let entry = item(&format!("/{}", info.slug), &info.plural, info.icon);
+        let entry = item(
+            &format!("/{}", info.slug),
+            &info.plural(&settings.i18n, lang),
+            info.icon,
+        );
         match groups.iter_mut().find(|(group, _)| *group == info.group) {
             Some((_, items)) => items.push(entry),
             None => groups.push((info.group, vec![entry])),
@@ -212,10 +222,10 @@ fn navigation(settings: &Settings, visible: &[String], dashboard: &str, current:
     }
     groups
         .into_iter()
-        .map(|(label, items)| {
+        .map(|(group, items)| {
             json!({
-                "key": label.unwrap_or(""),
-                "label": label,
+                "key": group.unwrap_or(""),
+                "label": group.map(|group| crate::resource::group_label(group, &settings.i18n, lang)),
                 "collapsible": false,
                 "collapsed": false,
                 "active": items.iter().any(|item| item["active"] == true),

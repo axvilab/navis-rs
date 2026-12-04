@@ -127,6 +127,10 @@ pub(crate) async fn list<U: PanelUser>(
     };
     let resource = resource_of(&state, &visit, &slug)?;
     let info = resource.info();
+    let (label, plural) = (
+        info.label(&state.0.i18n, &visit.lang),
+        info.plural(&state.0.i18n, &visit.lang),
+    );
     let url = format!("{}/{}", state.0.path, info.slug);
     let cx = ViewContext {
         lang: &visit.lang,
@@ -135,21 +139,22 @@ pub(crate) async fn list<U: PanelUser>(
         now: laravel::now().timestamp(),
         zone: &state.0.timezone,
         url: &url,
-        plural: &info.plural,
+        slug: &info.slug,
+        plural: &plural,
     };
     let table = resource.list(&request, &ListState::parse(&params), &cx).await?;
 
     let current = format!("/{}", info.slug);
     let page = Page {
-        title: info.plural.clone(),
+        title: plural.clone(),
         current: &current,
     };
     let mut data = shell::context(&state.0, &visit.visitor(), &page);
     data["table"] = serde_json::to_value(table)?;
     data["list_url"] = Value::from(url);
     data["slug"] = Value::from(info.slug.as_str());
-    data["plural_lower"] = Value::from(info.plural.to_lowercase());
-    data["singular_lower"] = Value::from(info.label.to_lowercase());
+    data["plural_lower"] = Value::from(plural.to_lowercase());
+    data["singular_lower"] = Value::from(label.to_lowercase());
     data["edit_in"] = Value::from(resource.place(true).as_str());
     if resource.may_create(&request).await? {
         let url = format!("{}/create", data["list_url"].as_str().unwrap_or_default());
@@ -165,7 +170,7 @@ pub(crate) async fn list<U: PanelUser>(
             }),
         };
         data["header_action"] = serde_json::json!({
-            "label": state.0.i18n.get(&visit.lang, "form-new", &[("label", info.label.to_lowercase().into())]),
+            "label": state.0.i18n.get(&visit.lang, "form-new", &[("label", label.to_lowercase().into()), ("name", label.clone().into())]),
             "url": url,
             "icon": "plus",
             "attrs": attrs,
@@ -196,6 +201,13 @@ fn came_from(request: &Request) -> Option<&str> {
     request.header("hx-current-url").or_else(|| request.header("referer"))
 }
 
+/// The record a form edits: its key and what it is called.
+#[derive(Clone, Copy)]
+struct Editing<'a> {
+    key: &'a str,
+    title: &'a str,
+}
+
 /// A resource's form for a new record, or for the record with `key`: a page of its own, or a
 /// dialog when the request came from one.
 fn form_view<U: PanelUser>(
@@ -203,13 +215,16 @@ fn form_view<U: PanelUser>(
     visit: &Visit<U>,
     resource: &dyn AnyResource,
     sections: Vec<crate::form::SectionView>,
-    key: Option<&str>,
+    editing: Option<Editing<'_>>,
     back: &str,
     dialog: bool,
 ) -> laravel::Result<View> {
+    let key = editing.map(|editing| editing.key);
     let info = resource.info();
     let table = format!("{}/{}", state.0.path, info.slug);
-    let label = info.label.to_lowercase();
+    let name = info.label(&state.0.i18n, &visit.lang);
+    let plural = info.plural(&state.0.i18n, &visit.lang);
+    let label = name.to_lowercase();
     let (message, action) = match key {
         Some(key) => ("form-edit-title", format!("{table}/{key}")),
         None => ("form-create-title", table.clone()),
@@ -217,7 +232,18 @@ fn form_view<U: PanelUser>(
     let title = state.0.i18n.get(
         &visit.lang,
         message,
-        &[("label", label.clone().into()), ("title", label.into())],
+        &[
+            ("label", label.clone().into()),
+            // An existing record by what it is called, such as "Casey Customer".
+            (
+                "title",
+                editing
+                    .map_or(label.as_str(), |editing| editing.title)
+                    .to_owned()
+                    .into(),
+            ),
+            ("name", name.into()),
+        ],
     );
     let place = resource.place(key.is_some());
 
@@ -234,10 +260,10 @@ fn form_view<U: PanelUser>(
             },
         );
         data["breadcrumbs"] = serde_json::json!([
-            { "label": info.plural, "url": table },
+            { "label": plural, "url": table },
             { "label": data["title"], "url": null },
         ]);
-        data["back"] = serde_json::json!({ "label": info.plural, "url": back });
+        data["back"] = serde_json::json!({ "label": plural, "url": back });
         data
     };
     data["sections"] = serde_json::to_value(sections)?;
@@ -273,7 +299,7 @@ pub(crate) async fn create<U: PanelUser>(
         return Err(laravel::abort(403));
     }
     let back = back_to(&state, resource.as_ref(), came_from(&request));
-    let sections = resource.new_form().await?;
+    let sections = resource.new_form(&state.0.i18n, &visit.lang).await?;
     let form = form_view(
         &state,
         &visit,
@@ -298,7 +324,7 @@ pub(crate) async fn edit<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let Some(sections) = resource.edit_form(&request, &key).await? else {
+    let Some((record, sections)) = resource.edit_form(&request, &key, &state.0.i18n, &visit.lang).await? else {
         return Err(laravel::abort(404));
     };
     let back = back_to(&state, resource.as_ref(), came_from(&request));
@@ -307,7 +333,10 @@ pub(crate) async fn edit<U: PanelUser>(
         &visit,
         resource.as_ref(),
         sections,
-        Some(&key),
+        Some(Editing {
+            key: &key,
+            title: &record,
+        }),
         &back,
         from_dialog(&request),
     )?;
@@ -373,11 +402,16 @@ async fn answer<U: PanelUser>(
     match saved {
         Saved::Missing => Err(laravel::abort(404)),
         Saved::Invalid(errors) if from_dialog(request) => {
-            let sections = match key {
-                Some(key) => resource.edit_form(request, key).await?.unwrap_or_default(),
-                None => resource.new_form().await?,
+            let (record, sections) = match key {
+                Some(key) => resource
+                    .edit_form(request, key, &state.0.i18n, &visit.lang)
+                    .await?
+                    .map(|(record, sections)| (Some(record), sections))
+                    .unwrap_or_default(),
+                None => (None, resource.new_form(&state.0.i18n, &visit.lang).await?),
             };
-            let form = form_view(state, visit, resource, sections, key, &back, true)?;
+            let editing = key.zip(record.as_deref()).map(|(key, title)| Editing { key, title });
+            let form = form_view(state, visit, resource, sections, editing, &back, true)?;
             Ok(form
                 .with_errors(errors)
                 .with_input(request)

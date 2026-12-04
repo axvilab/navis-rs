@@ -77,6 +77,7 @@ pub struct Panel<U> {
     theme_switch: bool,
     language: String,
     languages: Vec<String>,
+    translations: Vec<(String, String)>,
     login_attempts: u32,
     timezone: String,
     require_policies: bool,
@@ -102,6 +103,7 @@ impl<U: PanelUser> Panel<U> {
             theme_switch: true,
             language: "en".into(),
             languages: Vec::new(),
+            translations: Vec::new(),
             login_attempts: 5,
             timezone: "UTC".into(),
             require_policies: false,
@@ -185,6 +187,26 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// The application's own texts in a language, as a Fluent source: what it calls its resources,
+    /// menu groups, columns and values, and any of the panel's texts it words differently.
+    ///
+    /// ```ftl
+    /// products-label = Товар
+    /// products-plural = Товари
+    /// products-price_cents = Ціна
+    /// products-status-active = Активний
+    /// group-shop = Магазин
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// At start, when the source doesn't parse.
+    #[must_use]
+    pub fn translations(mut self, language: impl Into<String>, source: impl Into<String>) -> Self {
+        self.translations.push((language.into(), source.into()));
+        self
+    }
+
     /// How many sign-in attempts one address may make a minute. 5 by default.
     #[must_use]
     pub fn login_attempts(mut self, per_minute: u32) -> Self {
@@ -197,7 +219,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
     fn config(&self, _config: &mut Config, _env: &Env) {}
 
     fn register(&self, app: &mut Registrar) {
-        let i18n = I18n::new(&self.language, &self.languages, &[]).unwrap_or_else(|error| panic!("Navis: {error}"));
+        let i18n = I18n::new(&self.language, &self.languages, &self.translations)
+            .unwrap_or_else(|error| panic!("Navis: {error}"));
         let icons = IconSet::new(&[]).unwrap_or_else(|error| panic!("Navis: {error}"));
         let resources = resource::all();
         if self.require_policies {

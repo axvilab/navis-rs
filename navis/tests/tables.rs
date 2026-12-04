@@ -237,7 +237,13 @@ async fn the_table_speaks_the_language_of_the_request(connection: ConnectionConf
         .assert_ok()
         .assert_see("Показано з 1 по 10 з 12")
         .assert_see("aria-label=\"Так\"")
-        .assert_see("placeholder=\"Пошук\"");
+        .assert_see("placeholder=\"Пошук\"")
+        // The application's own names for its resource, group, column and values.
+        .assert_see("<title>Товари · Harbor Supplies</title>")
+        .assert_see("Магазин")
+        .assert_see("Назва")
+        .assert_see("<span class=\"nv-badge\" data-color=\"success\">Активний</span>")
+        .assert_see("<span class=\"nv-badge\" data-color=\"gray\">draft</span>");
     Ok(())
 }
 
