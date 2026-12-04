@@ -1,0 +1,52 @@
+{#- A field of several files. The stored ones are cards, each with a way to open it and to remove
+    it on save. Files chosen or dropped join a list below them, each with its size, and can be
+    taken back one by one; choosing again adds to them. Without the script it is a plain input
+    that takes several files, and removing works as checkboxes. -#}
+<div class="nv-upload is-many" data-upload data-upload-many>
+  {%- if field.files %}
+  <ul class="nv-upload-cards">
+    {%- for file in field.files %}
+    <li class="nv-upload-card" data-upload-current>
+      {%- if file.image and file.url %}
+      <img class="nv-upload-card-thumb" src="{{ file.url }}" alt="" loading="lazy">
+      {%- else %}
+      <span class="nv-upload-card-thumb is-doc" aria-hidden="true">{{ svg_icon(name="file") }}<span class="nv-upload-ext">{{ file.extension }}</span></span>
+      {%- endif %}
+      <span class="nv-upload-card-name" title="{{ file.name }}">{{ file.name }}</span>
+      <span class="nv-upload-note is-warning" data-upload-removed-note hidden>{{ t(key="upload-removed-short") }}</span>
+      <div class="nv-upload-card-actions">
+        {%- if file.url %}
+        <a class="nv-btn is-square" data-variant="ghost" data-color="gray" data-size="sm" href="{{ file.url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ t(key="upload-open") }}: {{ file.name }}" data-tooltip="{{ t(key="upload-open") }}"><span class="nv-btn-icon">{{ svg_icon(name="external-link") }}</span></a>
+        {%- endif %}
+        <label class="nv-btn is-square nv-upload-remove" data-variant="ghost" data-color="danger" data-size="sm" data-tooltip="{{ t(key="upload-remove") }}">
+          <input type="checkbox" name="_drop[]" value="{{ file.path }}" data-upload-remove aria-label="{{ t(key="upload-remove") }}: {{ file.name }}">
+          <span class="nv-btn-icon" data-upload-remove-label>{{ svg_icon(name="trash") }}</span>
+          <span class="nv-btn-icon" data-upload-keep-label hidden>{{ svg_icon(name="rotate-ccw") }}</span>
+        </label>
+      </div>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- endif %}
+  <ul class="nv-upload-chosen" data-upload-chosen-list></ul>
+  <template data-upload-chosen-template>
+    <li class="nv-upload-file is-chosen">
+      <img class="nv-upload-thumb" data-upload-preview alt="" hidden>
+      <span class="nv-upload-thumb is-doc" data-upload-doc aria-hidden="true" hidden>{{ svg_icon(name="file") }}<span class="nv-upload-ext" data-upload-ext></span></span>
+      <div class="nv-upload-meta">
+        <span class="nv-upload-name" data-upload-name></span>
+        <span class="nv-upload-note" data-upload-size></span>
+      </div>
+      <div class="nv-upload-actions">
+        <button type="button" class="nv-btn" data-variant="ghost" data-color="gray" data-size="sm" data-upload-unchoose><span class="nv-btn-icon">{{ svg_icon(name="x") }}</span><span class="nv-btn-label">{{ t(key="upload-clear") }}</span></button>
+      </div>
+    </li>
+  </template>
+  <label class="nv-upload-drop" data-upload-drop>
+    <input class="nv-upload-input" type="file" name="{{ field.name }}[]" id="{{ field.id }}" multiple
+      {%- if field.accept %} accept="{{ field.accept }}"{% endif %}
+      {%- if error(field.name) %} aria-invalid="true" aria-describedby="{{ field.id }}-error"{% endif %} data-upload-input>
+    <span class="nv-upload-icon" aria-hidden="true">{{ svg_icon(name="cloud-upload") }}</span>
+    <span class="nv-upload-text">{{ t(key="upload-drop-many") }} <span class="nv-upload-choose">{{ t(key="upload-choose-many") }}</span></span>
+  </label>
+</div>

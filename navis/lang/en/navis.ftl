@@ -247,3 +247,7 @@ markdown-numbers = Numbered list
 markdown-tasks = Checklist
 markdown-empty = Nothing to preview yet.
 markdown-failed = The preview couldn't be drawn. Try again.
+
+upload-drop-many = Drop files here or
+upload-choose-many = choose them
+upload-removed-short = Goes when you save

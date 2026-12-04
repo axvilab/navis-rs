@@ -15,3 +15,4 @@ products-finishes-galvanized = Galvanized
 products-contents-item = Item
 products-contents-spare = Spare
 products-specs = Specifications
+products-gallery-help = Up to 8 more photos, 4 MB each.

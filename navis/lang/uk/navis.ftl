@@ -251,3 +251,7 @@ markdown-numbers = Нумерований список
 markdown-tasks = Список завдань
 markdown-empty = Поки нічого показати.
 markdown-failed = Не вдалося показати перегляд. Спробуйте ще раз.
+
+upload-drop-many = Перетягніть файли сюди або
+upload-choose-many = оберіть
+upload-removed-short = Зникне після збереження

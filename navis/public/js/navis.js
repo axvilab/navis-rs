@@ -1553,7 +1553,51 @@
     }
     return new Intl.NumberFormat(lang, { style: "unit", unit: "byte" }).format(bytes);
   }
+  // A field of several files keeps what was chosen so far: choosing or dropping more adds to it,
+  // and each can be taken back. The input always holds the whole list.
+  function chooseFiles(box, files, adding) {
+    var input = box.querySelector("[data-upload-input]");
+    var chosen = adding ? (box.chosenFiles || []).slice() : [];
+    Array.prototype.forEach.call(files, function (file) {
+      var again = chosen.some(function (other) {
+        return other.name === file.name && other.size === file.size && other.lastModified === file.lastModified;
+      });
+      if (!again) chosen.push(file);
+    });
+    var transfer = new DataTransfer();
+    chosen.forEach(function (file) { transfer.items.add(file); });
+    input.files = transfer.files;
+    box.chosenFiles = chosen;
+    var list = box.querySelector("[data-upload-chosen-list]");
+    list.querySelectorAll("img[src]").forEach(function (image) { URL.revokeObjectURL(image.src); });
+    list.textContent = "";
+    chosen.forEach(function (file, index) {
+      var row = box.querySelector("[data-upload-chosen-template]").content.firstElementChild.cloneNode(true);
+      row.querySelector("[data-upload-name]").textContent = file.name;
+      row.querySelector("[data-upload-size]").textContent = fileSize(file.size);
+      row.querySelector("[data-upload-unchoose]").dataset.index = String(index);
+      var picture = /^image\/(png|jpeg|gif|webp|avif)$/.test(file.type);
+      var preview = row.querySelector("[data-upload-preview]");
+      preview.hidden = !picture;
+      row.querySelector("[data-upload-doc]").hidden = picture;
+      if (picture) preview.src = URL.createObjectURL(file);
+      else row.querySelector("[data-upload-ext]").textContent = (file.name.split(".").pop() || "").toUpperCase().slice(0, 4);
+      list.appendChild(row);
+    });
+  }
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest && event.target.closest("[data-upload-unchoose]");
+    if (!button) return;
+    var box = button.closest("[data-upload]");
+    var rest = (box.chosenFiles || []).filter(function (_, index) { return String(index) !== button.dataset.index; });
+    chooseFiles(box, rest, false);
+    box.querySelector("[data-upload-input]").focus();
+  });
   function showChosenFile(box) {
+    if (box.matches("[data-upload-many]")) {
+      chooseFiles(box, box.querySelector("[data-upload-input]").files, false);
+      return;
+    }
     var input = box.querySelector("[data-upload-input]");
     var chosen = box.querySelector("[data-upload-chosen]");
     var current = box.querySelector("[data-upload-current]");
@@ -1578,7 +1622,11 @@
   document.addEventListener("change", function (event) {
     var target = event.target;
     if (!target.matches) return;
-    if (target.matches("[data-upload-input]")) showChosenFile(target.closest("[data-upload]"));
+    if (target.matches("[data-upload-input]")) {
+      var box = target.closest("[data-upload]");
+      if (box.matches("[data-upload-many]")) chooseFiles(box, target.files, true);
+      else showChosenFile(box);
+    }
     if (target.matches("[data-upload-remove]")) {
       var row = target.closest("[data-upload-current]");
       row.classList.toggle("is-removed", target.checked);
@@ -1611,9 +1659,13 @@
       event.preventDefault();
       drop.classList.remove("is-over");
       if (type === "drop" && event.dataTransfer && event.dataTransfer.files.length) {
-        var input = drop.querySelector("[data-upload-input]");
-        input.files = event.dataTransfer.files;
-        showChosenFile(drop.closest("[data-upload]"));
+        var box = drop.closest("[data-upload]");
+        if (box.matches("[data-upload-many]")) {
+          chooseFiles(box, event.dataTransfer.files, true);
+        } else {
+          drop.querySelector("[data-upload-input]").files = event.dataTransfer.files;
+          showChosenFile(box);
+        }
       }
     });
   });

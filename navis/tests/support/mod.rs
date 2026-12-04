@@ -166,6 +166,7 @@ pub async fn tables(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.json("finishes");
             table.json("parts");
             table.json("specs");
+            table.json("photos").nullable();
             table.timestamps();
         })
         .await
@@ -199,6 +200,7 @@ pub struct Bundle {
     pub finishes: Json<Vec<Finish>>,
     pub parts: Json<Vec<Part>>,
     pub specs: Json<std::collections::BTreeMap<String, String>>,
+    pub photos: Option<Json<Vec<String>>>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }

@@ -53,3 +53,5 @@ products-contents-quantity = Кількість
 products-contents-spare = Запасний
 products-specs = Характеристики
 products-description = Опис
+products-gallery = Галерея
+products-gallery-help = До 8 додаткових фото, по 4 МБ.

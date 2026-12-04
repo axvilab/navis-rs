@@ -14,9 +14,14 @@
 //! named in the resource's attribute, `#[navis::resource(input = StoreProduct, files(photo))]`.
 //! The panel stores the file and writes where it went into the model's column of the same name,
 //! an `Option<String>`. A new file replaces the old one, which is deleted once the record is saved.
+//!
+//! A field of several files, `photos: Vec<UploadedFile>`, fills a `Json<Vec<String>>` column: new
+//! files join the ones kept, and each stored file can be removed on its own.
 
+use std::marker::PhantomData;
 use std::sync::{Mutex, PoisonError};
 
+use laravel::db::Json;
 use laravel::http::UploadedFile;
 use laravel::storage;
 
@@ -34,17 +39,25 @@ pub struct Uploads {
     shelves: Vec<Shelf>,
     /// The fields whose file the user asked to remove.
     removed: Vec<String>,
+    /// The stored files the user asked to remove from a field of several.
+    dropped: Vec<String>,
     /// The files stored during this request, as (field, path), to delete if the record isn't saved.
     stored: Mutex<Vec<(&'static str, String)>>,
 }
 
 impl Uploads {
-    pub(crate) fn new(shelves: Vec<Shelf>, removed: Vec<String>) -> Self {
+    pub(crate) fn new(shelves: Vec<Shelf>, removed: Vec<String>, dropped: Vec<String>) -> Self {
         Self {
             shelves,
             removed,
+            dropped,
             stored: Mutex::default(),
         }
+    }
+
+    /// Whether the field keeps the stored file at `path`: the user didn't remove it.
+    fn keeps(&self, field: &str, path: &str) -> bool {
+        !self.removed(field) && !self.dropped.iter().any(|dropped| dropped == path)
     }
 
     fn shelf(&self, field: &str) -> laravel::Result<&Shelf> {
@@ -128,46 +141,146 @@ pub(crate) fn stored_name(sent: &str, detected: Option<&str>, random: &str) -> S
     }
 }
 
-/// A file field of an input struct: an optional file, or one the form requires.
+/// A file field of an input struct: one file, an optional one, or several.
 #[doc(hidden)]
 pub trait UploadField {
-    /// The file sent, taken out of the struct so the rest of it can fill the model.
-    fn take_upload(&mut self) -> Option<UploadedFile>;
+    /// What the model's column is written with: where the file went, or a list of those.
+    type Column;
+    /// A new file takes the old one's place, rather than joining the others.
+    const ONE: bool;
+    /// The files sent, taken out of the struct so the rest of it can fill the model.
+    fn take_uploads(&mut self) -> Vec<UploadedFile>;
+    /// The column's value for the files it holds now, in order.
+    fn column(paths: Vec<String>) -> Self::Column;
 }
 
 impl UploadField for Option<UploadedFile> {
-    fn take_upload(&mut self) -> Option<UploadedFile> {
-        self.take()
+    type Column = Option<String>;
+    const ONE: bool = true;
+    fn take_uploads(&mut self) -> Vec<UploadedFile> {
+        self.take().into_iter().collect()
+    }
+    fn column(paths: Vec<String>) -> Self::Column {
+        paths.into_iter().next()
     }
 }
 
 impl UploadField for UploadedFile {
-    fn take_upload(&mut self) -> Option<UploadedFile> {
-        Some(self.clone())
+    type Column = String;
+    const ONE: bool = true;
+    fn take_uploads(&mut self) -> Vec<UploadedFile> {
+        vec![self.clone()]
+    }
+    fn column(paths: Vec<String>) -> Self::Column {
+        paths.into_iter().next().unwrap_or_default()
     }
 }
 
-/// A model column that holds where a file was stored.
+impl UploadField for Vec<UploadedFile> {
+    type Column = Json<Vec<String>>;
+    const ONE: bool = false;
+    fn take_uploads(&mut self) -> Vec<UploadedFile> {
+        std::mem::take(self)
+    }
+    fn column(paths: Vec<String>) -> Self::Column {
+        Json(paths)
+    }
+}
+
+impl UploadField for Option<Vec<UploadedFile>> {
+    type Column = Option<Json<Vec<String>>>;
+    const ONE: bool = false;
+    fn take_uploads(&mut self) -> Vec<UploadedFile> {
+        self.take().unwrap_or_default()
+    }
+    fn column(paths: Vec<String>) -> Self::Column {
+        Some(Json(paths))
+    }
+}
+
+/// The files of one field, taken out of the input struct before it fills the model.
 #[doc(hidden)]
-pub trait StoredPath {
-    fn stored_path(&self) -> Option<String>;
+pub struct Taken<F> {
+    files: Vec<UploadedFile>,
+    field: PhantomData<fn() -> F>,
 }
 
-impl StoredPath for String {
-    fn stored_path(&self) -> Option<String> {
-        (!self.is_empty()).then(|| self.clone())
+impl<F: UploadField> Taken<F> {
+    pub fn of(field: &mut F) -> Self {
+        Self {
+            files: field.take_uploads(),
+            field: PhantomData,
+        }
+    }
+
+    /// Of the files the record points at now, the ones it keeps: none when a new file takes the
+    /// only one's place, else those the user didn't remove.
+    fn kept(&self, uploads: &Uploads, name: &str, old: &[String]) -> Vec<String> {
+        if F::ONE && !self.files.is_empty() {
+            return Vec::new();
+        }
+        old.iter().filter(|path| uploads.keeps(name, path)).cloned().collect()
+    }
+
+    /// Stores the new files and returns what the column is written with: the files kept, then
+    /// the new ones. `None` when nothing changed.
+    pub async fn write(&self, uploads: &Uploads, name: &str, old: &[String]) -> laravel::Result<Option<F::Column>> {
+        let mut paths = self.kept(uploads, name, old);
+        if self.files.is_empty() && paths.len() == old.len() {
+            return Ok(None);
+        }
+        for file in &self.files {
+            paths.push(uploads.store(name, file).await?);
+        }
+        Ok(Some(F::column(paths)))
+    }
+
+    /// The files the record stops pointing at, to delete once it is saved.
+    pub fn gone(&self, uploads: &Uploads, name: &str, old: &[String]) -> Vec<String> {
+        let kept = self.kept(uploads, name, old);
+        old.iter().filter(|path| !kept.contains(path)).cloned().collect()
     }
 }
 
-impl StoredPath for Option<String> {
-    fn stored_path(&self) -> Option<String> {
-        self.as_ref().and_then(StoredPath::stored_path)
+/// A model column that holds where files were stored.
+#[doc(hidden)]
+pub trait StoredPaths {
+    fn stored_paths(&self) -> Vec<String>;
+}
+
+impl StoredPaths for String {
+    fn stored_paths(&self) -> Vec<String> {
+        if self.is_empty() {
+            Vec::new()
+        } else {
+            vec![self.clone()]
+        }
+    }
+}
+
+impl StoredPaths for Option<String> {
+    fn stored_paths(&self) -> Vec<String> {
+        self.as_ref().map(StoredPaths::stored_paths).unwrap_or_default()
+    }
+}
+
+impl StoredPaths for Json<Vec<String>> {
+    fn stored_paths(&self) -> Vec<String> {
+        self.0.iter().filter(|path| !path.is_empty()).cloned().collect()
+    }
+}
+
+impl StoredPaths for Option<Json<Vec<String>>> {
+    fn stored_paths(&self) -> Vec<String> {
+        self.as_ref().map(StoredPaths::stored_paths).unwrap_or_default()
     }
 }
 
 /// A stored file as a form shows it.
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct FileView {
+    /// Where it is stored, which a field of several files sends back to remove it.
+    pub path: String,
     /// The stored file's name, such as `3f9c….png`.
     pub name: String,
     /// Where it can be opened, when its disk serves files.
@@ -191,6 +304,7 @@ impl FileView {
         };
         let image = matches!(extension.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif");
         Self {
+            path: path.to_owned(),
             name,
             url,
             extension: extension.to_uppercase(),

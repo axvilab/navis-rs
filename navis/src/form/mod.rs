@@ -359,7 +359,7 @@ impl<M: Model> Form<M> {
         let model = M::META.name;
         let spec = self.last();
         assert!(
-            spec.field.kind == FieldKind::File,
+            is_file(&spec.field.kind),
             "Navis: the form of `{model}` sets `{option}` on `{}`, which isn't a file field",
             spec.field.name
         );
@@ -406,7 +406,7 @@ impl<M: Model> Form<M> {
     pub(crate) fn shelves(&self, slug: &str) -> Vec<upload::Shelf> {
         self.fields
             .iter()
-            .filter(|spec| spec.field.kind == FieldKind::File)
+            .filter(|spec| is_file(&spec.field.kind))
             .map(|spec| upload::Shelf {
                 field: spec.field.name,
                 disk: spec.disk.clone(),
@@ -435,11 +435,20 @@ impl<M: Model> Form<M> {
             .collect()
     }
 
-    /// The input struct's file fields.
+    /// The fields of several files.
+    pub(crate) fn file_lists(&self) -> Vec<&'static str> {
+        self.fields
+            .iter()
+            .filter(|spec| matches!(&spec.field.kind, FieldKind::List(item) if **item == FieldKind::File))
+            .map(|spec| spec.field.name)
+            .collect()
+    }
+
+    /// The input struct's file fields, of one file or several.
     pub(crate) fn files(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.fields
             .iter()
-            .filter(|spec| spec.field.kind == FieldKind::File)
+            .filter(|spec| is_file(&spec.field.kind))
             .map(|spec| spec.field.name)
     }
 
@@ -514,6 +523,8 @@ pub(crate) struct FieldView {
     /// For a file field: the kinds of file offered, and the file stored now.
     pub accept: Option<String>,
     pub file: Option<upload::FileView>,
+    /// For a field of several files: the files stored now.
+    pub files: Vec<upload::FileView>,
     /// What stands before and after the box, such as a money field's `$`.
     pub prefix: Option<String>,
     pub suffix: Option<String>,
@@ -610,11 +621,11 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
     let minor_money = spec.money.as_ref().filter(|money| money.minor);
     let read = read.and_then(|(_, value)| value);
     // A list or map, as the template walks it.
-    let items = match (&read, list_shape(&field.kind)) {
-        (_, None) => serde_json::Value::Null,
-        (Some(Scalar::Json(json)), Some(_)) => json.clone(),
-        (_, Some(ListShape::Pairs)) => serde_json::Value::Object(serde_json::Map::new()),
-        (_, Some(_)) => serde_json::Value::Array(Vec::new()),
+    let items = match (&read, &field.kind) {
+        (Some(Scalar::Json(json)), FieldKind::List(_) | FieldKind::Map(_)) => json.clone(),
+        (_, FieldKind::Map(_)) => serde_json::Value::Object(serde_json::Map::new()),
+        (_, FieldKind::List(_)) => serde_json::Value::Array(Vec::new()),
+        _ => serde_json::Value::Null,
     };
     let value = match read {
         Some(_) if control == "password" => String::new(),
@@ -640,7 +651,7 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         control,
         value,
         // A list may be left empty; its own rules say otherwise.
-        required: !field.optional && !matches!(control, "checkbox" | "tags" | "choices" | "rows" | "pairs"),
+        required: !field.optional && !matches!(control, "checkbox" | "tags" | "choices" | "rows" | "pairs" | "files"),
         step: (field.kind == FieldKind::Number).then_some("any"),
         options: match &field.kind {
             FieldKind::Choice(values) => choices(names, field.name, values),
@@ -667,6 +678,7 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         },
         accept: spec.accept.clone(),
         file: None,
+        files: Vec::new(),
         prefix: affixes
             .as_ref()
             .map(|(before, _)| before.clone())
@@ -791,6 +803,7 @@ fn control(field: &Field) -> Option<&'static str> {
         FieldKind::Date => "date",
         FieldKind::Time => "time",
         FieldKind::DateTime | FieldKind::Moment => "datetime-local",
+        FieldKind::List(item) if **item == FieldKind::File => "files",
         FieldKind::List(_) | FieldKind::Map(_) => match list_shape(&field.kind)? {
             ListShape::Tags => "tags",
             ListShape::Choices => "choices",
@@ -801,6 +814,15 @@ fn control(field: &Field) -> Option<&'static str> {
         FieldKind::Text if field.name.ends_with("password") => "password",
         FieldKind::Text => "text",
     })
+}
+
+/// A field of one file or of several.
+fn is_file(kind: &FieldKind) -> bool {
+    match kind {
+        FieldKind::File => true,
+        FieldKind::List(item) => **item == FieldKind::File,
+        _ => false,
+    }
 }
 
 /// How a list or map is edited, which also says how the panel tidies what it sends.

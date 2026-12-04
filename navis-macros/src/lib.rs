@@ -206,16 +206,24 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
         .map(|field| quote::format_ident!("__navis_{}", field))
         .collect();
     let take = quote! {
-        #( let #taken = ::navis::__private::UploadField::take_upload(&mut input.#files); )*
+        #( let #taken = ::navis::__private::Taken::of(&mut input.#files); )*
         #( let #json_taken = ::std::mem::take(&mut input.#json); )*
     };
     let write_json = quote! {
         #( write = write.#json(::navis::__private::AsJson::into_json(#json_taken)); )*
     };
+    let olds: Vec<syn::Ident> = files
+        .iter()
+        .map(|file| quote::format_ident!("__navis_old_{}", file))
+        .collect();
+    let gones: Vec<syn::Ident> = files
+        .iter()
+        .map(|file| quote::format_ident!("__navis_gone_{}", file))
+        .collect();
     let store_new = quote! {
         #(
-            if let ::std::option::Option::Some(file) = &#taken {
-                write = write.#files(uploads.store(#names, file).await?);
+            if let ::std::option::Option::Some(value) = #taken.write(uploads, #names, &[]).await? {
+                write = write.#files(value);
             }
         )*
     };
@@ -265,23 +273,18 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
             ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
                 #validate
                 #take
-                // The files the record points at now, to delete once it points elsewhere.
-                let mut replaced: ::std::vec::Vec<(&'static str, ::std::string::String)> = ::std::vec::Vec::new();
+                // The files the record points at now, and those it stops pointing at, to delete
+                // once it is saved.
                 #(
-                    let old = ::navis::__private::StoredPath::stored_path(&record.#files);
-                    let changed = #taken.is_some() || uploads.removed(#names);
-                    if let (true, ::std::option::Option::Some(old)) = (changed, old) {
-                        replaced.push((#names, old));
-                    }
+                    let #olds = ::navis::__private::StoredPaths::stored_paths(&record.#files);
+                    let #gones = #taken.gone(uploads, #names, &#olds);
                 )*
                 let saved = async {
                     let mut write = record.update().fill(input);
                     #write_json
                     #(
-                        if let ::std::option::Option::Some(file) = &#taken {
-                            write = write.#files(uploads.store(#names, file).await?);
-                        } else if uploads.removed(#names) {
-                            write = write.#files(::std::option::Option::None::<::std::string::String>);
+                        if let ::std::option::Option::Some(value) = #taken.write(uploads, #names, &#olds).await? {
+                            write = write.#files(value);
                         }
                     )*
                     write.await
@@ -292,9 +295,11 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
                     uploads.undo().await;
                     return ::std::result::Result::Err(error);
                 }
-                for (field, path) in replaced {
-                    uploads.forget(field, &path).await;
-                }
+                #(
+                    for path in &#gones {
+                        uploads.forget(#names, path).await;
+                    }
+                )*
                 ::std::result::Result::Ok(::std::result::Result::Ok(record))
             }
         }

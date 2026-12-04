@@ -1,6 +1,7 @@
 mod support;
 
 use laravel::config::database::ConnectionConfig;
+use laravel::db::Json;
 use laravel::http::UploadedFile;
 use laravel::http::client::Attachment;
 use laravel::model::create;
@@ -8,7 +9,7 @@ use laravel::storage;
 use laravel::stream::TryStreamExt;
 use laravel::testing::prelude::*;
 use navis::{Form, Resource};
-use support::{Product, app, on_each_database};
+use support::{Bundle, Product, app, on_each_database};
 
 /// A product form with a photo.
 #[laravel::input(fills = Product)]
@@ -34,6 +35,28 @@ impl Resource for Products {
     fn form(form: Form<Product>) -> Form<Product> {
         form.field(Product::photo).accept("image/*")
     }
+}
+
+/// A bundle shows several photos.
+#[laravel::input(fills = Bundle)]
+#[validate(anyone)]
+pub struct StoreBundle {
+    pub name: String,
+    #[fill(skip)]
+    #[validate(max_items(3), each(image, max_kilobytes(512)))]
+    pub photos: Vec<UploadedFile>,
+}
+
+pub struct Bundles;
+
+#[navis::resource(input = StoreBundle, files(photos))]
+impl Resource for Bundles {
+    type Model = Bundle;
+}
+
+async fn photos_of(app: &Application, id: i64) -> laravel::Result<Vec<String>> {
+    let bundle = app.scope(async || Bundle::find(id).await).await?.expect("the bundle");
+    Ok(bundle.photos.map(|Json(paths)| paths).unwrap_or_default())
 }
 
 const FIELDS: [(&str, &str); 5] = [
@@ -274,7 +297,94 @@ async fn a_record_without_a_file_shows_the_drop_place(connection: ConnectionConf
     Ok(())
 }
 
+async fn a_field_of_several_files_adds_keeps_and_drops_them(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let disk = app.scope(async || storage::fake("public")).await?;
+    // The other columns a bundle needs, as a hook would fill them.
+    app.scope(async || {
+        Bundle::create()
+            .name("Kit")
+            .tags(Json(Vec::new()))
+            .finishes(Json(Vec::new()))
+            .parts(Json(Vec::new()))
+            .specs(Json(std::collections::BTreeMap::new()))
+            .await
+    })
+    .await?;
+
+    app.get("/admin/bundles/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("type=\"file\" name=\"photos[]\" id=\"nv-field-photos\" multiple")
+        .assert_see("Drop files here or");
+
+    app.post("/admin/bundles/1")
+        .acting_as(&admin)
+        .form([("name", "Kit")])
+        .attach("photos[]", Attachment::fake_image("bow.png", 10, 10))
+        .attach("photos[]", Attachment::fake_image("stern.png", 10, 10))
+        .await
+        .assert_redirect_to("/admin/bundles");
+    let two = photos_of(&app, 1).await?;
+    assert_eq!(two.len(), 2, "{two:?}");
+    assert!(
+        two[0].starts_with("bundles/bow-") && two[1].starts_with("bundles/stern-"),
+        "{two:?}"
+    );
+
+    // The form shows them as cards that can each be removed.
+    app.get("/admin/bundles/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_see(&format!("name=\"_drop[]\" value=\"{}\"", two[0]))
+        .assert_see(&format!("name=\"_drop[]\" value=\"{}\"", two[1]));
+
+    // A new one joins them; one removed goes, from the record and from the disk.
+    app.post("/admin/bundles/1")
+        .acting_as(&admin)
+        .form([("name", "Kit"), ("_drop[]", two[0].as_str())])
+        .attach("photos[]", Attachment::fake_image("deck.png", 10, 10))
+        .await
+        .assert_redirect_to("/admin/bundles");
+    let now = photos_of(&app, 1).await?;
+    assert_eq!(now.len(), 2, "{now:?}");
+    assert_eq!(now[0], two[1]);
+    assert!(now[1].starts_with("bundles/deck-"), "{now:?}");
+    app.scope(async || disk.assert_missing(&two[0]).await).await;
+
+    // Saving without files keeps them; too many is refused.
+    app.post("/admin/bundles/1")
+        .acting_as(&admin)
+        .form([("name", "Kit")])
+        .await
+        .assert_redirect_to("/admin/bundles");
+    assert_eq!(photos_of(&app, 1).await?, now);
+    app.post("/admin/bundles/1")
+        .acting_as(&admin)
+        .from("/admin/bundles/1/edit")
+        .form([("name", "Kit")])
+        .attach("photos[]", Attachment::fake_image("a.png", 10, 10))
+        .attach("photos[]", Attachment::fake_image("b.png", 10, 10))
+        .attach("photos[]", Attachment::fake_image("c.png", 10, 10))
+        .attach("photos[]", Attachment::fake_image("d.png", 10, 10))
+        .await
+        .assert_redirect_back_with_errors(&["photos"]);
+    assert_eq!(photos_of(&app, 1).await?, now);
+
+    // Deleting the bundle deletes them all.
+    app.post("/admin/bundles/delete")
+        .acting_as(&admin)
+        .form([("records[]", "1")])
+        .await;
+    for path in &now {
+        app.scope(async || disk.assert_missing(path).await).await;
+    }
+    Ok(())
+}
+
 on_each_database! {
+    a_field_of_several_files_adds_keeps_and_drops_them => "navis_uploads_7",
     a_file_field_takes_a_file_and_keeps_it => "navis_uploads_1",
     the_input_structs_rules_decide_what_is_kept => "navis_uploads_2",
     a_new_file_replaces_the_old_one => "navis_uploads_3",

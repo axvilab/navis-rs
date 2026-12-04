@@ -2559,6 +2559,53 @@ tr:has(.is-row-link):hover > td { background: var(--nv-surface-2); }
 .nv-upload-icon svg { width: 1.4em; height: 1.4em; }
 .nv-upload-choose { color: var(--nv-primary-fg); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 
+/* A field of several files: the stored ones as cards, the chosen ones as rows. */
+.nv-upload-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nv-upload-card {
+  position: relative;
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.4rem;
+  border: 1px solid var(--nv-line);
+  border-radius: var(--r);
+  background: var(--nv-surface-2);
+}
+.nv-upload-card-thumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: calc(var(--r) * 0.75);
+  object-fit: cover;
+  background: var(--nv-surface);
+  box-shadow: 0 0 0 1px var(--nv-line);
+}
+.nv-upload-card-thumb.is-doc { display: grid; place-items: center; align-content: center; gap: 0.15rem; color: var(--nv-muted); }
+.nv-upload-card-thumb.is-doc svg { width: 1.6em; height: 1.6em; }
+.nv-upload-card-name { overflow: hidden; font-size: calc(var(--fs) * 0.88); text-overflow: ellipsis; white-space: nowrap; }
+.nv-upload-card-actions {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  display: flex;
+  gap: 0.15rem;
+  padding: 0.1rem;
+  border-radius: calc(var(--r) * 0.8);
+  background: color-mix(in oklab, var(--nv-surface) 88%, transparent);
+  box-shadow: 0 1px 3px rgb(21 35 45 / 0.18);
+}
+.nv-upload-card.is-removed .nv-upload-card-thumb { opacity: 0.35; filter: grayscale(1); }
+.nv-upload-card.is-removed .nv-upload-card-name { opacity: 0.5; text-decoration: line-through; }
+.nv-upload-chosen { display: grid; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.nv-upload-chosen:empty { display: none; }
+/* What a button shows in one state and not the other. */
+.nv-btn [hidden] { display: none; }
+
 /* A record's delete button sits at the far end of its form's buttons. */
 .nv-form-actions .nv-form-delete { margin-inline-start: auto; }
 

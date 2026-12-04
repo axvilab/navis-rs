@@ -31,6 +31,9 @@ pub struct StoreProduct {
     #[validate(image, max_kilobytes(4096))]
     pub photo: Option<UploadedFile>,
     #[fill(skip)]
+    #[validate(max_items(8), each(image, max_kilobytes(4096)))]
+    pub gallery: Vec<UploadedFile>,
+    #[fill(skip)]
     #[validate(max_items(8), distinct, each(max_length(24)))]
     pub tags: Vec<String>,
     #[fill(skip)]
@@ -45,7 +48,7 @@ pub struct StoreProduct {
 
 pub struct Products;
 
-#[navis::resource(input = StoreProduct, files(photo), json(tags, finishes, contents, specs))]
+#[navis::resource(input = StoreProduct, files(photo, gallery), json(tags, finishes, contents, specs))]
 impl Resource for Products {
     type Model = Product;
     const ICON: Icon = Icon::Package;
@@ -118,6 +121,10 @@ impl Resource for Products {
             .field(Product::photo)
             .accept("image/*")
             .helper("products-photo-help")
+            .wide()
+            .field(Product::gallery)
+            .accept("image/*")
+            .helper("products-gallery-help")
             .wide()
     }
 }

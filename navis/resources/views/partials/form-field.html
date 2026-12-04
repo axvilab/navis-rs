@@ -35,6 +35,8 @@
   {%- elif field.control == "tags" %}
     {%- set items = old(field.name, field.items) %}
     {% include "navis::partials.list-tags" %}
+  {%- elif field.control == "files" %}
+    {% include "navis::partials.upload-many" %}
   {%- elif field.control == "file" %}
     {% include "navis::partials.upload" %}
   {%- elif field.control == "markdown" %}

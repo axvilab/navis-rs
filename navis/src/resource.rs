@@ -218,16 +218,26 @@ pub(crate) trait AnyResource: Send + Sync {
     fn money_fields(&self) -> Vec<Money>;
     /// The lists and maps the form edits, and how.
     fn list_shapes(&self) -> Vec<(&'static str, ListShape)>;
+    /// The fields of several files.
+    fn file_lists(&self) -> Vec<&'static str>;
 
     /// Creates a record from the request's input when the user may.
     fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved>;
 
     /// Updates the record with this key from the request's input; `removed` names the file
     /// fields whose file the user asked to remove.
-    fn update<'a>(&'a self, request: &'a Request, key: &'a str, removed: Vec<String>) -> Boxed<'a, Saved>;
+    fn update<'a>(&'a self, request: &'a Request, key: &'a str, removed: Removed) -> Boxed<'a, Saved>;
 
     /// Deletes the records with these keys that exist and that the user may delete.
     fn delete<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, Deleted>;
+}
+
+/// What the user asked to remove from a record's file fields: the file of a field of one, and
+/// stored files of a field of several.
+#[derive(Debug, Default)]
+pub(crate) struct Removed {
+    pub fields: Vec<String>,
+    pub files: Vec<String>,
 }
 
 /// The form for an existing record.
@@ -323,23 +333,22 @@ impl<R: Queries + Access + Writes> Handle<R> {
     fn stored_files(&self, record: &R::Model) -> Vec<(&'static str, String)> {
         let Some(form) = &self.form else { return Vec::new() };
         form.files()
-            .filter_map(|field| {
-                let column = R::Model::META.columns.iter().find(|column| column.name == field)?;
-                let (_, value) = cell::read((column.value)(record));
-                let path = value?.plain();
-                (!path.is_empty()).then_some((field, path))
+            .flat_map(|field| {
+                let column = R::Model::META.columns.iter().find(|column| column.name == field);
+                let value = column.and_then(|column| cell::read((column.value)(record)).1);
+                stored_paths(value).into_iter().map(move |path| (field, path))
             })
             .collect()
     }
 
     /// The form's file fields for one request.
-    fn uploads(&self, removed: Vec<String>) -> Uploads {
+    fn uploads(&self, removed: Removed) -> Uploads {
         let shelves = self
             .form
             .as_ref()
             .map(|form| form.shelves(&self.info.slug))
             .unwrap_or_default();
-        Uploads::new(shelves, removed)
+        Uploads::new(shelves, removed.fields, removed.files)
     }
 
     /// What is known about the columns, asking the table for one row the first time.
@@ -415,8 +424,14 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             // The files stored now, with where they can be opened.
             let shelves = form.shelves(&self.info.slug);
             for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
-                let shelf = shelves.iter().find(|shelf| shelf.field == field.name);
-                if let (Some(shelf), false) = (shelf, field.value.is_empty()) {
+                let Some(shelf) = shelves.iter().find(|shelf| shelf.field == field.name) else {
+                    continue;
+                };
+                if field.control == "files" {
+                    for path in stored_paths(Some(cell::Scalar::Json(field.items.clone()))) {
+                        field.files.push(FileView::of(&path, &shelf.disk).await);
+                    }
+                } else if !field.value.is_empty() {
                     field.file = Some(FileView::of(&field.value, &shelf.disk).await);
                 }
             }
@@ -440,6 +455,10 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         self.form.as_ref().map(Form::list_shapes).unwrap_or_default()
     }
 
+    fn file_lists(&self) -> Vec<&'static str> {
+        self.form.as_ref().map(Form::file_lists).unwrap_or_default()
+    }
+
     fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved> {
         Box::pin(async move {
             if !self.has_form() {
@@ -448,11 +467,11 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             if !self.may_create(request).await? {
                 return Err(laravel::abort(403));
             }
-            Ok(saved(R::create(request, &self.uploads(Vec::new())).await?))
+            Ok(saved(R::create(request, &self.uploads(Removed::default())).await?))
         })
     }
 
-    fn update<'a>(&'a self, request: &'a Request, key: &'a str, removed: Vec<String>) -> Boxed<'a, Saved> {
+    fn update<'a>(&'a self, request: &'a Request, key: &'a str, removed: Removed) -> Boxed<'a, Saved> {
         Box::pin(async move {
             let Some(record) = self.editable(request, key).await? else {
                 return Ok(Saved::Missing);
@@ -472,7 +491,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
                     // Its files go with it, once the record is gone.
                     let files = self.stored_files(&record);
                     R::delete(record).await?;
-                    let uploads = self.uploads(Vec::new());
+                    let uploads = self.uploads(Removed::default());
                     for (field, path) in files {
                         uploads.forget(field, &path).await;
                     }
@@ -483,6 +502,22 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             }
             Ok(done)
         })
+    }
+}
+
+/// Where a file column says its files are: one path, or a JSON list of them.
+fn stored_paths(value: Option<cell::Scalar>) -> Vec<String> {
+    match value {
+        None => Vec::new(),
+        Some(cell::Scalar::Json(serde_json::Value::Array(paths))) => paths
+            .into_iter()
+            .filter_map(|path| path.as_str().map(str::to_owned))
+            .filter(|path| !path.is_empty())
+            .collect(),
+        Some(value) => {
+            let path = value.plain();
+            if path.is_empty() { Vec::new() } else { vec![path] }
+        }
     }
 }
 

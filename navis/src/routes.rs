@@ -280,7 +280,7 @@ fn form_view<U: PanelUser>(
     let multipart = sections
         .iter()
         .flat_map(|section| &section.fields)
-        .any(|field| field.control == "file");
+        .any(|field| matches!(field.control, "file" | "files"));
     data["multipart"] = Value::from(multipart);
     data["sections"] = serde_json::to_value(sections)?;
     data["action"] = Value::from(action);
@@ -392,6 +392,9 @@ pub(crate) struct Sent {
     /// The file fields whose file the user asked to remove.
     #[serde(default, rename = "_remove")]
     remove: Vec<String>,
+    /// The stored files the user asked to remove from fields of several files.
+    #[serde(default, rename = "_drop")]
+    drop: Vec<String>,
 }
 
 /// `POST {panel}/{resource}`: creates a record from the form.
@@ -428,7 +431,11 @@ pub(crate) async fn update<U: PanelUser>(
     let resource = resource_of(&state, &visit, &slug)?;
     let typed = as_the_input_struct_reads_it(&mut request, resource.as_ref(), &state.0.timezone);
     let sent: Sent = request.validate().await?;
-    let saved = resource.update(&request, &key, sent.remove).await?;
+    let removed = crate::resource::Removed {
+        fields: sent.remove,
+        files: sent.drop,
+    };
+    let saved = resource.update(&request, &key, removed).await?;
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
     }
@@ -449,7 +456,23 @@ fn as_the_input_struct_reads_it(request: &mut Request, resource: &dyn AnyResourc
     on_the_panels_clock(request, resource.moment_fields(), zone);
     in_the_fields_units(request, resource.money_fields());
     as_lists(request, resource.list_shapes());
+    without_new_files(request, resource.file_lists());
     typed
+}
+
+/// A field of several files with no new one sent: a browser leaves it out, and the input
+/// struct reads it as an empty list.
+fn without_new_files(request: &mut Request, fields: Vec<&'static str>) {
+    if fields.is_empty() {
+        return;
+    }
+    request.transform_input(move |input| {
+        for field in &fields {
+            input
+                .entry((*field).to_owned())
+                .or_insert_with(|| Value::Array(Vec::new()));
+        }
+    });
 }
 
 /// Lists and maps as their input struct reads them; see [`form::tidy_list`]. A form sent back
