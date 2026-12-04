@@ -203,8 +203,8 @@ pub(crate) trait AnyResource: Send + Sync {
     fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str, reader: Reader<'a>) -> Boxed<'a, Option<EditForm>>;
 
     /// The form's fields that hold a moment in time: the browser sends them on the panel's clock,
-    /// without a zone. Known from the record with this key, else from any record seen.
-    fn moment_fields<'a>(&'a self, key: Option<&'a str>) -> Boxed<'a, Vec<&'static str>>;
+    /// without a zone.
+    fn moment_fields(&self) -> Vec<&'static str>;
 
     /// Creates a record from the request's input when the user may.
     fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved>;
@@ -364,7 +364,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
                 return Ok(Vec::new());
             };
             let names = reader.names(&self.info.slug);
-            Ok(form::view(form, None, self.facts().await?, &names, reader.zone))
+            Ok(form::view(form, None, &names, reader.zone))
         })
     }
 
@@ -376,38 +376,14 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             let names = reader.names(&self.info.slug);
             Ok(Some(EditForm {
                 title: R::title(&record),
-                sections: form::view(form, Some(&record), None, &names, reader.zone),
+                sections: form::view(form, Some(&record), &names, reader.zone),
                 deletable: R::allows(request, Action::Delete(&record)).await?,
             }))
         })
     }
 
-    fn moment_fields<'a>(&'a self, key: Option<&'a str>) -> Boxed<'a, Vec<&'static str>> {
-        Box::pin(async move {
-            let Some(form) = &self.form else {
-                return Ok(Vec::new());
-            };
-            let record = match key.and_then(R::parse_key) {
-                Some(key) => R::find(key).await?,
-                None => None,
-            };
-            let facts = if record.is_none() { self.facts().await? } else { None };
-            let moments = form
-                .names()
-                .filter(|name| {
-                    let column = <R::Model as Model>::META
-                        .columns
-                        .iter()
-                        .find(|column| column.name == *name);
-                    let kind = match (&record, column) {
-                        (Some(record), Some(column)) => Some(crate::table::cell::read((column.value)(record)).0),
-                        _ => facts.and_then(|facts| facts.kind_of(name)),
-                    };
-                    kind == Some(crate::table::cell::Kind::Moment)
-                })
-                .collect();
-            Ok(moments)
-        })
+    fn moment_fields(&self) -> Vec<&'static str> {
+        self.form.as_ref().map(Form::moments).unwrap_or_default()
     }
 
     fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved> {

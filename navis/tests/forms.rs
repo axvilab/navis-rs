@@ -595,16 +595,17 @@ async fn create_another_opens_the_form_again(connection: ConnectionConfig) -> la
 
 async fn moments_are_written_on_the_panels_clock(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
+    // The field's own type says it is a moment, so even the first record gets the date-and-time
+    // control, on the panel's clock (Kyiv).
+    app.get("/admin/orders/create")
+        .acting_as(&admin)
+        .await
+        .assert_see("name=\"ships_at\" id=\"nv-field-ships_at\" type=\"datetime-local\"");
     from_dialog(app.post("/admin/orders").acting_as(&admin), "nv-dialog-form")
         .form([("reference", "ORD-1"), ("is_paid", "0"), ("ships_at", "")])
         .await
         .assert_ok();
 
-    // Once a record shows what the column holds, the form edits it on the panel's clock (Kyiv).
-    app.get("/admin/orders/create")
-        .acting_as(&admin)
-        .await
-        .assert_see("type=\"datetime-local\"");
     app.post("/admin/orders/1")
         .acting_as(&admin)
         .form([

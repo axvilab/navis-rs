@@ -29,8 +29,8 @@ use serde::Serialize;
 use self::probe::{Field, FieldKind};
 use crate::i18n::Names;
 use crate::resource::words;
-use crate::table::cell::{self, Kind, Scalar};
-use crate::table::list::{Choice, Facts};
+use crate::table::cell::{self, Scalar};
+use crate::table::list::Choice;
 
 /// Where a form opens.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -239,6 +239,15 @@ impl<M: Model> Form<M> {
         self
     }
 
+    /// The fields that hold a moment in time.
+    pub(crate) fn moments(&self) -> Vec<&'static str> {
+        self.fields
+            .iter()
+            .filter(|spec| spec.field.kind == FieldKind::Moment)
+            .map(|spec| spec.field.name)
+            .collect()
+    }
+
     /// The names of the input struct's fields.
     pub(crate) fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.fields.iter().map(|spec| spec.field.name)
@@ -279,7 +288,6 @@ pub(crate) struct SectionView {
 pub(crate) fn view<M: Model>(
     form: &Form<M>,
     record: Option<&M>,
-    facts: Option<&Facts>,
     names: &Names<'_>,
     zone: &TimeZone,
 ) -> Vec<SectionView> {
@@ -301,34 +309,24 @@ pub(crate) fn view<M: Model>(
             continue;
         }
         if let Some(section) = sections.last_mut() {
-            section.fields.push(field_view(spec, record, facts, names, zone));
+            section.fields.push(field_view(spec, record, names, zone));
         }
     }
     sections.retain(|section| !section.fields.is_empty());
     sections
 }
 
-fn field_view<M: Model>(
-    spec: &FieldSpec,
-    record: Option<&M>,
-    facts: Option<&Facts>,
-    names: &Names<'_>,
-    zone: &TimeZone,
-) -> FieldView {
+fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>, zone: &TimeZone) -> FieldView {
     let field = &spec.field;
     // The column of the same name says what the model holds there.
     let column = M::META.columns.iter().find(|column| column.name == field.name);
     let read = record
         .zip(column)
         .map(|(record, column)| cell::read((column.value)(record)));
-    let kind = read
-        .as_ref()
-        .map(|(kind, _)| *kind)
-        .or_else(|| facts.and_then(|facts| facts.kind_of(field.name)));
     let control = if spec.rows.is_some() && field.kind == FieldKind::Text {
         "textarea"
     } else {
-        control(field, kind)
+        control(field)
     };
     let value = match read.and_then(|(_, value)| value) {
         Some(_) if control == "password" => String::new(),
@@ -372,15 +370,15 @@ fn field_view<M: Model>(
 pub(crate) const LOCAL: &str = "%Y-%m-%dT%H:%M";
 
 /// The control a field is edited with.
-fn control(field: &Field, column: Option<Kind>) -> &'static str {
+fn control(field: &Field) -> &'static str {
     match &field.kind {
         FieldKind::Boolean => "checkbox",
         FieldKind::Integer | FieldKind::Number => "number",
         FieldKind::Choice(_) => "select",
+        FieldKind::Date => "date",
+        FieldKind::Time => "time",
+        FieldKind::DateTime | FieldKind::Moment => "datetime-local",
         _ if field.name.ends_with("password") => "password",
-        _ if column == Some(Kind::Date) => "date",
-        _ if matches!(column, Some(Kind::DateTime | Kind::Moment)) => "datetime-local",
-        _ if column == Some(Kind::Time) => "time",
         _ => "text",
     }
 }

@@ -12,8 +12,16 @@ use serde::de::{self, DeserializeOwned, Deserializer, MapAccess, Visitor};
 /// What kind of value a field takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FieldKind {
-    /// Text, and everything written as text: dates, passwords, decimals.
+    /// Text, and what else is written as text, such as passwords and decimals.
     Text,
+    /// A calendar date.
+    Date,
+    /// A time of day.
+    Time,
+    /// A date and a time of day, without a zone.
+    DateTime,
+    /// A point in time.
+    Moment,
     Integer,
     /// A number with a fraction.
     Number,
@@ -187,8 +195,6 @@ impl<'de> Deserializer<'de> for Kind<'_> {
         deserialize_f32 => FieldKind::Number,
         deserialize_f64 => FieldKind::Number,
         deserialize_char => FieldKind::Text,
-        deserialize_str => FieldKind::Text,
-        deserialize_string => FieldKind::Text,
         deserialize_bytes => FieldKind::Other,
         deserialize_byte_buf => FieldKind::Other,
         deserialize_unit => FieldKind::Other,
@@ -196,8 +202,22 @@ impl<'de> Deserializer<'de> for Kind<'_> {
         deserialize_map => FieldKind::Other,
         deserialize_identifier => FieldKind::Text,
         deserialize_ignored_any => FieldKind::Other,
-        // A type that takes whatever comes is shown as text.
-        deserialize_any => FieldKind::Text,
+    }
+
+    fn deserialize_str<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Stop> {
+        let kind = written_as_text(&visitor);
+        self.heard(kind)
+    }
+
+    fn deserialize_string<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Stop> {
+        let kind = written_as_text(&visitor);
+        self.heard(kind)
+    }
+
+    // A type that takes whatever comes is shown as text.
+    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Stop> {
+        let kind = written_as_text(&visitor);
+        self.heard(kind)
     }
 
     fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Stop> {
@@ -246,6 +266,26 @@ impl<'de> Deserializer<'de> for Kind<'_> {
     }
 }
 
+/// What a value written as text is, by what its type says it expects. The framework's date and
+/// time types (from `jiff`) say "a date string", "a timestamp string" and so on.
+fn written_as_text<'de, V: Visitor<'de>>(visitor: &V) -> FieldKind {
+    struct Expecting<'a, V>(&'a V);
+
+    impl<'de, V: Visitor<'de>> fmt::Display for Expecting<'_, V> {
+        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            self.0.expecting(formatter)
+        }
+    }
+
+    match Expecting(visitor).to_string().as_str() {
+        "a date string" => FieldKind::Date,
+        "a time string" => FieldKind::Time,
+        "a datetime string" => FieldKind::DateTime,
+        "a timestamp string" => FieldKind::Moment,
+        _ => FieldKind::Text,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Field, FieldKind, fields};
@@ -273,6 +313,8 @@ mod tests {
         status: Status,
         released_on: Option<Date>,
         published_at: Option<Timestamp>,
+        opens_at: laravel::time::civil::Time,
+        starts: laravel::time::civil::DateTime,
         password: Password,
         #[serde(default)]
         tag_ids: Vec<i64>,
@@ -289,8 +331,10 @@ mod tests {
                 field("weight", FieldKind::Number, true),
                 field("is_featured", FieldKind::Boolean, false),
                 field("status", FieldKind::Choice(vec!["active", "on_hold"]), false),
-                field("released_on", FieldKind::Text, true),
-                field("published_at", FieldKind::Text, true),
+                field("released_on", FieldKind::Date, true),
+                field("published_at", FieldKind::Moment, true),
+                field("opens_at", FieldKind::Time, false),
+                field("starts", FieldKind::DateTime, false),
                 field("password", FieldKind::Text, false),
                 field("tag_ids", FieldKind::List, false),
             ]

@@ -391,7 +391,7 @@ pub(crate) async fn store<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let moments = resource.moment_fields(None).await?;
+    let moments = resource.moment_fields();
     on_the_panels_clock(&mut request, moments, &state.0.timezone);
     let saved = resource.store(&request).await?;
     answer(&state, &visit, resource.as_ref(), &request, saved, None).await
@@ -409,7 +409,7 @@ pub(crate) async fn update<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let moments = resource.moment_fields(Some(&key)).await?;
+    let moments = resource.moment_fields();
     on_the_panels_clock(&mut request, moments, &state.0.timezone);
     let saved = resource.update(&request, &key).await?;
     answer(&state, &visit, resource.as_ref(), &request, saved, Some(&key)).await

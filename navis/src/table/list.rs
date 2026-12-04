@@ -125,10 +125,6 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
-    pub(crate) fn kind_of(&self, column: &str) -> Option<Kind> {
-        self.kinds.get(column).copied()
-    }
-
     pub(crate) fn learn<M: Model + Serialize>(model: &M) -> Self {
         let json = serde_json::to_value(model).unwrap_or_default();
         let mut kinds = HashMap::new();
