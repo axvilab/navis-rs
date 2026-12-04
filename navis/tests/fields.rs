@@ -21,6 +21,8 @@ pub struct StoreProduct {
     pub price_cents: i64,
     pub status: String,
     pub in_stock: bool,
+    /// Only for a product in stock; hidden, it isn't sent.
+    pub notes: Option<String>,
 }
 
 pub struct Products;
@@ -30,7 +32,11 @@ impl Resource for Products {
     type Model = Product;
 
     fn form(form: Form<Product>) -> Form<Product> {
-        form.field(Product::price_cents).label("Price").money_minor("USD")
+        form.field(Product::price_cents)
+            .label("Price")
+            .money_minor("USD")
+            .field(Product::notes)
+            .visible_when(Product::in_stock, true)
     }
 }
 
@@ -266,7 +272,56 @@ async fn what_is_wrong_in_a_list_is_shown_where_it_is(connection: ConnectionConf
     Ok(())
 }
 
+async fn a_field_shows_while_another_holds_a_value(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let notes = "data-visible-when=\"in_stock\" data-visible-values='[\"1\"]'";
+    // A new product isn't in stock, so its notes wait.
+    app.get("/admin/products/create")
+        .acting_as(&admin)
+        .await
+        .assert_see(&format!("{notes} hidden>"));
+
+    app.scope(async || {
+        create!(Product {
+            name: "Rope",
+            sku: "SKU-1",
+            price_cents: 100,
+            status: "active",
+            in_stock: true
+        })
+        .await
+    })
+    .await?;
+    app.get("/admin/products/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_see(&format!("{notes}>"));
+
+    // A form sent back follows what was sent, not the record.
+    let mut sent = fields("1").to_vec();
+    sent[0] = ("name", "");
+    app.post("/admin/products/1")
+        .acting_as(&admin)
+        .header("hx-request", "true")
+        .header("hx-target", "nv-dialog-form")
+        .form(sent)
+        .await
+        .assert_status(422)
+        .assert_see(&format!("{notes} hidden>"));
+
+    // Hidden, it isn't sent, and the struct lets it be missing.
+    app.post("/admin/products/1")
+        .acting_as(&admin)
+        .form(fields("1"))
+        .await
+        .assert_redirect_to("/admin/products");
+    app.assert_database_has("products", json!({ "id": 1, "in_stock": false, "notes": null }))
+        .await;
+    Ok(())
+}
+
 on_each_database! {
+    a_field_shows_while_another_holds_a_value => "navis_fields_5",
     lists_are_edited_and_kept_as_json => "navis_fields_3",
     what_is_wrong_in_a_list_is_shown_where_it_is => "navis_fields_4",
     money_is_typed_in_whole_units_and_kept_in_cents => "navis_fields_1",

@@ -103,6 +103,7 @@ impl Resource for Products {
             .helper("products-featured-help")
             .field(Product::released_on)
             .label("Released")
+            .visible_when(Product::status, Status::Active)
             .section("products-details")
             .section_description("products-details-help")
             .field(Product::tags)

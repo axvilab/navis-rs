@@ -2265,6 +2265,10 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
   align-items: start;
 }
 .nv-form-item { grid-column: span min(var(--span, 1), var(--nv-form-columns, 2)); min-width: 0; }
+/* A section whose every field waits for another field's value hides with them. */
+.nv-form .nv-section:has(.nv-form-grid):not(:has(.nv-form-item:not([hidden]))) { display: none; }
+.nv-form-item.is-appearing { animation: nv-field-appear 0.25s ease-out; }
+@keyframes nv-field-appear { from { opacity: 0; transform: translateY(-0.25rem); } }
 .nv-form-item[data-span="2"] { --span: 2; }
 .nv-form-item[data-span="3"] { --span: 3; }
 .nv-form-item[data-span="4"] { --span: 4; }

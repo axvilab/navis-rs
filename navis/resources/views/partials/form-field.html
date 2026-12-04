@@ -1,7 +1,12 @@
 {% import "navis::components" as nv %}
 {#- One field of a form: `field` is a FieldView. A failed save brings back what was typed. -#}
 {%- set problem = error(field.name) -%}
-<div class="nv-form-item" data-span="{{ field.span }}">
+{#- A field shown only while another holds some value: hidden from the start when it doesn't,
+    by what was sent or else by the record; the script follows the other field from there. -#}
+{%- set shown = (old(field.when.field, field.when.current) | string) in field.when.values if field.when else true -%}
+<div class="nv-form-item" data-span="{{ field.span }}"
+  {%- if field.when %} data-visible-when="{{ field.when.field }}" data-visible-values='{{ field.when.values | tojson }}'{% endif %}
+  {%- if not shown %} hidden{% endif %}>
 {%- if field.control == "checkbox" %}
   <div class="nv-field{% if problem %} is-invalid{% endif %}">
   {#- An unticked box sends nothing, so "0" goes first. -#}

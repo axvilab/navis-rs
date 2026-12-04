@@ -1766,6 +1766,56 @@
     box.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
+  // Fields shown only while another field holds some value follow that field as it changes.
+  // A hidden field's controls are switched off, so the form doesn't send them.
+  function sentValue(form, name) {
+    var value = "";
+    form.querySelectorAll("[name]").forEach(function (control) {
+      if (control.name !== name || control.disabled) return;
+      if (control.type === "checkbox" || control.type === "radio") {
+        if (control.checked) value = control.value;
+      } else {
+        value = control.value;
+      }
+    });
+    return value;
+  }
+  function followConditions(form) {
+    form.querySelectorAll("[data-visible-when]").forEach(function (item) {
+      var values = JSON.parse(item.dataset.visibleValues || "[]");
+      var shown = values.indexOf(sentValue(form, item.dataset.visibleWhen)) !== -1;
+      if (shown && item.hidden) {
+        item.classList.remove("is-appearing");
+        void item.offsetWidth;
+        item.classList.add("is-appearing");
+      }
+      item.hidden = !shown;
+      item.querySelectorAll("input, select, textarea, button").forEach(function (control) {
+        if (!shown && !control.disabled) {
+          control.disabled = true;
+          control.dataset.hiddenOff = "";
+        } else if (shown && control.hasAttribute("data-hidden-off")) {
+          control.disabled = false;
+          delete control.dataset.hiddenOff;
+        }
+      });
+    });
+  }
+  function followAllConditions() {
+    document.querySelectorAll("form").forEach(function (form) {
+      if (form.querySelector("[data-visible-when]")) followConditions(form);
+    });
+  }
+  ["input", "change"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      var form = event.target.closest && event.target.closest("form");
+      if (form && form.querySelector("[data-visible-when]")) followConditions(form);
+    });
+  });
+  document.addEventListener("htmx:afterSettle", followAllConditions);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", followAllConditions);
+  else followAllConditions();
+
   // A form fetched into the page's overlay opens as a dialog as soon as it arrives, and goes
   // away once closed, so the next one starts from what the server sends.
   document.addEventListener("htmx:afterSettle", function () {

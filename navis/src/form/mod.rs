@@ -76,6 +76,8 @@ struct FieldSpec {
     accept: Option<String>,
     /// Money in this currency; `minor` when the field takes the currency's smallest unit.
     money: Option<Money>,
+    /// Shown only while another field holds one of these values, as the form sends them.
+    when: Option<(&'static str, Vec<String>)>,
 }
 
 /// A money field's currency, an ISO 4217 code, and whether the field holds its smallest unit.
@@ -115,6 +117,7 @@ impl<M: Model> Form<M> {
                 directory: None,
                 accept: None,
                 money: None,
+                when: None,
             })
             .collect();
         Self {
@@ -281,6 +284,52 @@ impl<M: Model> Form<M> {
         self.fields.iter().filter_map(|spec| spec.money.clone()).collect()
     }
 
+    /// Shows the field only while another field holds `value`: a box ticked (`true`), a choice
+    /// made (`Status::Draft`), a word typed. Called again for the same field, any of the values
+    /// shows it. While hidden the field isn't sent, so the input struct must let it be missing:
+    /// an `Option`, or a rule such as `required_if`.
+    ///
+    /// ```ignore
+    /// form.field(Product::released_on).visible_when(Product::status, Status::Active)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the input struct has no field for that column, or the field shows itself.
+    #[must_use]
+    pub fn visible_when<T: Serialize>(mut self, column: Column<M, T>, value: T) -> Self {
+        let model = M::META.name;
+        let other = column.name();
+        let Some(other) = self
+            .fields
+            .iter()
+            .map(|spec| spec.field.name)
+            .find(|name| *name == other)
+        else {
+            panic!(
+                "Navis: the form of `{model}` shows a field when `{other}` has a value, but its input struct has no `{other}`"
+            );
+        };
+        let sent = match serde_json::to_value(&value) {
+            Ok(serde_json::Value::Bool(flag)) => if flag { "1" } else { "0" }.to_owned(),
+            Ok(serde_json::Value::String(text)) => text,
+            Ok(other) => other.to_string(),
+            Err(error) => {
+                panic!("Navis: the form of `{model}` shows a field when `{other}` has a value it can't write: {error}")
+            }
+        };
+        let spec = self.last();
+        assert!(
+            spec.field.name != other,
+            "Navis: the form of `{model}` shows `{other}` only when `{other}` itself has a value"
+        );
+        match &mut spec.when {
+            Some((field, values)) if *field == other => values.push(sent),
+            when => *when = Some((other, vec![sent])),
+        }
+        self
+    }
+
     fn file_field(&mut self, option: &str) -> &mut FieldSpec {
         let model = M::META.name;
         let spec = self.last();
@@ -445,6 +494,8 @@ pub(crate) struct FieldView {
     pub suffix: Option<String>,
     /// A list's items or a map's entries, as JSON.
     pub items: serde_json::Value,
+    /// Shown only while another field holds one of some values.
+    pub when: Option<WhenView>,
     /// For a list of rows: the fields of a row.
     pub columns: Vec<ColumnView>,
 }
@@ -487,6 +538,26 @@ pub(crate) fn view<M: Model>(
         }
     }
     sections.retain(|section| !section.fields.is_empty());
+    // A field shown while another holds a value starts from that field's value in the record.
+    let values: std::collections::HashMap<&str, String> = sections
+        .iter()
+        .flat_map(|section| &section.fields)
+        .map(|field| (field.name, field.value.clone()))
+        .collect();
+    let whens: std::collections::HashMap<&str, &(&'static str, Vec<String>)> = form
+        .fields
+        .iter()
+        .filter_map(|spec| Some((spec.field.name, spec.when.as_ref()?)))
+        .collect();
+    for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
+        if let Some((other, shown)) = whens.get(field.name) {
+            field.when = Some(WhenView {
+                field: other,
+                values: shown.clone(),
+                current: values.get(other).cloned().unwrap_or_default(),
+            });
+        }
+    }
     sections
 }
 
@@ -553,6 +624,7 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
             _ => Vec::new(),
         },
         items,
+        when: None,
         columns: columns(field, names),
         helper: spec.helper.as_deref().map(|text| names.i18n.text_or(names.lang, text)),
         placeholder: spec
@@ -812,6 +884,15 @@ pub(crate) fn tidy_list(sent: Option<serde_json::Value>, shape: &ListShape) -> s
                 .collect(),
         ),
     }
+}
+
+/// When a field is shown: while `field` holds one of `values`. `current` is that field's value
+/// in the record, for a form that hasn't been sent back.
+#[derive(Debug, Serialize)]
+pub(crate) struct WhenView {
+    pub field: &'static str,
+    pub values: Vec<String>,
+    pub current: String,
 }
 
 /// One field of a row in a list of rows, as the template draws it.
