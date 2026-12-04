@@ -189,6 +189,12 @@ fn from_dialog(request: &Request) -> bool {
         && matches!(request.header("hx-target"), Some("nv-overlay" | "nv-dialog-form"))
 }
 
+/// Whether the script sent a form on its own page: one with a file field, so that a form sent
+/// back with what is wrong keeps the files chosen. It wants the form alone back, or where to go.
+fn from_page_script(request: &Request) -> bool {
+    request.header("hx-request") == Some("true") && request.header("hx-target") == Some("nv-page-form")
+}
+
 /// The table to come back to after a form: the address in `back` when it is this resource's
 /// table, with its search, sort and page; else the plain table.
 fn back_to(state: &State, resource: &dyn AnyResource, back: Option<&str>) -> String {
@@ -485,9 +491,10 @@ async fn answer<U: PanelUser>(
     let sent: Sent = request.validate().await?;
     let back = back_to(state, resource, sent.back.as_deref());
     let dialog = from_dialog(request);
+    let script = dialog || from_page_script(request);
     match saved {
         Saved::Missing => Err(laravel::abort(404)),
-        Saved::Invalid(errors) if dialog => {
+        Saved::Invalid(errors) if script => {
             let (editing, sections) = match key {
                 Some(key) => match resource.edit_form(request, key, reader(state, visit)).await? {
                     Some(form) => (Some((key, form.title, form.deletable)), form.sections),
@@ -500,7 +507,7 @@ async fn answer<U: PanelUser>(
                 title,
                 deletable: *deletable,
             });
-            let form = form_view(state, visit, resource, sections, editing, &back, true)?;
+            let form = form_view(state, visit, resource, sections, editing, &back, dialog)?;
             Ok(form
                 .with_errors(errors)
                 .with_input(request)
@@ -520,16 +527,17 @@ async fn answer<U: PanelUser>(
                 return Ok(form.into_response().with_header("hx-trigger", header_json(&trigger)));
             }
             request.session()?.flash(NOTICES_KEY, vec![notice]);
-            if another {
+            let next = if another {
                 let table = format!("{}/{}", state.0.path, resource.info().slug);
-                let again = format!("{table}/create?back={}", crate::table::list::encode(&back));
-                return Ok(Redirect::to(again).into_response());
-            }
-            if dialog {
-                let location = serde_json::json!({ "path": back, "target": "body", "swap": "morph:innerHTML" });
+                format!("{table}/create?back={}", crate::table::list::encode(&back))
+            } else {
+                back
+            };
+            if script {
+                let location = serde_json::json!({ "path": next, "target": "body", "swap": "morph:innerHTML" });
                 return Ok(().into_response().with_header("hx-location", header_json(&location)));
             }
-            Ok(Redirect::to(back).into_response())
+            Ok(Redirect::to(next).into_response())
         }
     }
 }

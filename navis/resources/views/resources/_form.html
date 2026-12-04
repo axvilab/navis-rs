@@ -5,7 +5,10 @@
 <form method="post" action="{{ action }}" class="nv-form" novalidate
   {%- if multipart %} enctype="multipart/form-data" hx-encoding="multipart/form-data"{% endif %}
   {%- if in_dialog %} id="nv-dialog-form" hx-post="{{ action }}" hx-target="this" hx-select="#nv-dialog-form" hx-swap="outerHTML"
-  {%- else %} data-unsaved-alert="{{ t(key='form-unsaved') }}"{% endif %}>
+  {%- else %} id="nv-page-form" data-unsaved-alert="{{ t(key='form-unsaved') }}"
+  {#- A browser can't bring a chosen file back into a page it loads again, so a form with a file
+      field is sent by the script, and a form with what is wrong comes back in place. -#}
+  {%- if multipart %} hx-post="{{ action }}" hx-target="this" hx-select="#nv-page-form" hx-swap="outerHTML"{% endif %}{% endif %}>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
   <input type="hidden" name="back" value="{{ old('back', back_url) }}">
   {%- if errors %}

@@ -1253,6 +1253,13 @@
   document.addEventListener("submit", function (event) {
     if (event.target === unsavedForm) unsavedForm = null;
   }, true);
+  // A form sent by the script that comes back with what is wrong still holds what was typed.
+  document.addEventListener("htmx:afterSwap", function (event) {
+    var form = document.getElementById("nv-page-form");
+    if (form && event.detail.target && event.detail.target.id === "nv-page-form" && event.detail.xhr && event.detail.xhr.status === 422) {
+      unsavedForm = form;
+    }
+  });
   function leavingUnsaved() {
     return unsavedForm && document.contains(unsavedForm);
   }
@@ -1608,6 +1615,39 @@
         input.files = event.dataTransfer.files;
         showChosenFile(drop.closest("[data-upload]"));
       }
+    });
+  });
+
+  // A form sent back with what is wrong is a new form: the files chosen in the one sent, and the
+  // files marked to be removed, are put back into it.
+  var keptUploads = null;
+  document.addEventListener("htmx:beforeSwap", function (event) {
+    var form = event.detail.target;
+    keptUploads = null;
+    if (!form || !form.matches || !form.matches("#nv-dialog-form, #nv-page-form")) return;
+    keptUploads = { id: form.id, files: {}, removed: [] };
+    form.querySelectorAll("[data-upload-input]").forEach(function (input) {
+      if (input.files && input.files.length) keptUploads.files[input.name] = input.files;
+    });
+    form.querySelectorAll("[data-upload-remove]:checked").forEach(function (box) {
+      keptUploads.removed.push(box.value);
+    });
+  });
+  document.addEventListener("htmx:afterSwap", function () {
+    if (!keptUploads) return;
+    var form = document.getElementById(keptUploads.id);
+    var kept = keptUploads;
+    keptUploads = null;
+    if (!form) return;
+    form.querySelectorAll("[data-upload-input]").forEach(function (input) {
+      if (!kept.files[input.name]) return;
+      input.files = kept.files[input.name];
+      showChosenFile(input.closest("[data-upload]"));
+    });
+    form.querySelectorAll("[data-upload-remove]").forEach(function (box) {
+      if (kept.removed.indexOf(box.value) === -1) return;
+      box.checked = true;
+      box.dispatchEvent(new Event("change", { bubbles: true }));
     });
   });
 

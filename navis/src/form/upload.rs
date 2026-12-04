@@ -15,6 +15,8 @@
 //! The panel stores the file and writes where it went into the model's column of the same name,
 //! an `Option<String>`. A new file replaces the old one, which is deleted once the record is saved.
 
+use std::sync::{Mutex, PoisonError};
+
 use laravel::http::UploadedFile;
 use laravel::storage;
 
@@ -32,11 +34,17 @@ pub struct Uploads {
     shelves: Vec<Shelf>,
     /// The fields whose file the user asked to remove.
     removed: Vec<String>,
+    /// The files stored during this request, as (field, path), to delete if the record isn't saved.
+    stored: Mutex<Vec<(&'static str, String)>>,
 }
 
 impl Uploads {
     pub(crate) fn new(shelves: Vec<Shelf>, removed: Vec<String>) -> Self {
-        Self { shelves, removed }
+        Self {
+            shelves,
+            removed,
+            stored: Mutex::default(),
+        }
     }
 
     fn shelf(&self, field: &str) -> laravel::Result<&Shelf> {
@@ -51,9 +59,23 @@ impl Uploads {
     pub async fn store(&self, field: &str, file: &UploadedFile) -> laravel::Result<String> {
         let shelf = self.shelf(field)?;
         let name = stored_name(file.client_name(), file.extension(), &laravel::str::random(6));
-        file.store_as(shelf.directory.as_str(), name)
+        let path = file
+            .store_as(shelf.directory.as_str(), name)
             .disk(shelf.disk.as_str())
-            .await
+            .await?;
+        self.stored
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((shelf.field, path.clone()));
+        Ok(path)
+    }
+
+    /// Deletes the files stored during this request: the record they were for wasn't saved.
+    pub async fn undo(&self) {
+        let stored = std::mem::take(&mut *self.stored.lock().unwrap_or_else(PoisonError::into_inner));
+        for (field, path) in stored {
+            self.forget(field, &path).await;
+        }
     }
 
     /// Whether the user asked to remove the field's file.
@@ -73,7 +95,7 @@ impl Uploads {
             Err(error) => Err(error),
         };
         if let Err(error) = deleted {
-            tracing::warn!(field, path, %error, "Navis: a replaced file was not deleted");
+            tracing::warn!(field, path, %error, "Navis: a file the record no longer points at was not deleted");
         }
     }
 }

@@ -212,9 +212,20 @@ fn writes(
             ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
                 #validate
                 #take
-                let mut write = <#model>::create().fill(input);
-                #store_new
-                ::std::result::Result::Ok(::std::result::Result::Ok(write.await?))
+                // Files stored for a record that then isn't saved are deleted again.
+                let saved = async {
+                    let mut write = <#model>::create().fill(input);
+                    #store_new
+                    write.await
+                }
+                .await;
+                match saved {
+                    ::std::result::Result::Ok(record) => ::std::result::Result::Ok(::std::result::Result::Ok(record)),
+                    ::std::result::Result::Err(error) => {
+                        uploads.undo().await;
+                        ::std::result::Result::Err(error)
+                    }
+                }
             }
 
             #[allow(unused_mut)]
@@ -234,15 +245,23 @@ fn writes(
                         replaced.push((#names, old));
                     }
                 )*
-                let mut write = record.update().fill(input);
-                #(
-                    if let ::std::option::Option::Some(file) = &#taken {
-                        write = write.#files(uploads.store(#names, file).await?);
-                    } else if uploads.removed(#names) {
-                        write = write.#files(::std::option::Option::None::<::std::string::String>);
-                    }
-                )*
-                write.await?;
+                let saved = async {
+                    let mut write = record.update().fill(input);
+                    #(
+                        if let ::std::option::Option::Some(file) = &#taken {
+                            write = write.#files(uploads.store(#names, file).await?);
+                        } else if uploads.removed(#names) {
+                            write = write.#files(::std::option::Option::None::<::std::string::String>);
+                        }
+                    )*
+                    write.await
+                }
+                .await;
+                if let ::std::result::Result::Err(error) = saved {
+                    // The record still points at its old files; the new ones go.
+                    uploads.undo().await;
+                    return ::std::result::Result::Err(error);
+                }
                 for (field, path) in replaced {
                     uploads.forget(field, &path).await;
                 }

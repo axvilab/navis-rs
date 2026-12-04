@@ -28,8 +28,8 @@ use crate::form::probe::Field;
 use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Form, Place, SectionView};
 use crate::i18n::Reader;
-use crate::table::Table;
 use crate::table::list::{self, Facts, ListState, RowRights, Shape, TableView, ViewContext};
+use crate::table::{Table, cell};
 
 /// A model's screens in the panel. Implement it on a unit struct, with `#[navis::resource]` on
 /// the `impl`.
@@ -313,6 +313,19 @@ impl<R: Queries + Access + Writes> Handle<R> {
         Ok(Some(record))
     }
 
+    /// The files a record points at, as (field, path).
+    fn stored_files(&self, record: &R::Model) -> Vec<(&'static str, String)> {
+        let Some(form) = &self.form else { return Vec::new() };
+        form.files()
+            .filter_map(|field| {
+                let column = R::Model::META.columns.iter().find(|column| column.name == field)?;
+                let (_, value) = cell::read((column.value)(record));
+                let path = value?.plain();
+                (!path.is_empty()).then_some((field, path))
+            })
+            .collect()
+    }
+
     /// The form's file fields for one request.
     fn uploads(&self, removed: Vec<String>) -> Uploads {
         let shelves = self
@@ -442,7 +455,13 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
                 let Some(key) = R::parse_key(key) else { continue };
                 let Some(record) = R::find(key).await? else { continue };
                 if R::allows(request, Action::Delete(&record)).await? {
+                    // Its files go with it, once the record is gone.
+                    let files = self.stored_files(&record);
                     R::delete(record).await?;
+                    let uploads = self.uploads(Vec::new());
+                    for (field, path) in files {
+                        uploads.forget(field, &path).await;
+                    }
                     done.deleted += 1;
                 } else {
                     done.refused += 1;
