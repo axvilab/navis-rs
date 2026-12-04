@@ -40,6 +40,8 @@ pub(crate) enum Scalar {
     Time(Time),
     DateTime(DateTime),
     Moment(Timestamp),
+    /// What a JSON column holds: a list, a map, or anything else.
+    Json(serde_json::Value),
 }
 
 impl Scalar {
@@ -54,6 +56,7 @@ impl Scalar {
             Self::Time(time) => time.to_string(),
             Self::DateTime(moment) => moment.to_string(),
             Self::Moment(moment) => moment.to_string(),
+            Self::Json(json) => json.to_string(),
         }
     }
 
@@ -110,7 +113,12 @@ pub(crate) fn read(value: Value<'_>) -> (Kind, Option<Scalar>) {
         }
         Value::Uuid(value) => (Kind::Other, value.map(|id| Scalar::Text(id.to_string()))),
         Value::Ulid(value) => (Kind::Text, value.map(|id| Scalar::Text(id.to_string()))),
-        Value::Json(value) => (Kind::Other, value.map(|json| Scalar::Text(format!("{json:?}")))),
+        Value::Json(value) => (
+            Kind::Other,
+            value
+                .and_then(|json| serde_json::to_value(&json).ok())
+                .map(Scalar::Json),
+        ),
         Value::Binary(value) => (
             Kind::Other,
             value.map(|bytes| Scalar::Text(format!("{} bytes", bytes.len()))),

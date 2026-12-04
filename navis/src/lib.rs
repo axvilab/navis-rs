@@ -34,6 +34,7 @@ pub use navis_macros::resource;
 /// What the code written by `#[navis::resource]` uses. Not for applications.
 #[doc(hidden)]
 pub mod __private {
+    pub use crate::form::json::AsJson;
     pub use crate::form::probe::{Field, fields};
     pub use crate::form::upload::{StoredPath, UploadField, Uploads};
     pub use crate::resource::{Access, Action, Checked, Queries, Registration, Writes};

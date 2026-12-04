@@ -17,6 +17,7 @@
 //! }
 //! ```
 
+pub mod json;
 #[doc(hidden)]
 pub mod probe;
 pub mod upload;
@@ -340,6 +341,26 @@ impl<M: Model> Form<M> {
             .collect()
     }
 
+    /// The input struct's lists and maps, which go into JSON columns. A list of files is not one.
+    pub(crate) fn lists(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.fields
+            .iter()
+            .filter(|spec| match &spec.field.kind {
+                FieldKind::List(item) => **item != FieldKind::File,
+                FieldKind::Map(_) => true,
+                _ => false,
+            })
+            .map(|spec| spec.field.name)
+    }
+
+    /// The lists and maps a form edits, and how.
+    pub(crate) fn list_shapes(&self) -> Vec<(&'static str, ListShape)> {
+        self.fields
+            .iter()
+            .filter_map(|spec| Some((spec.field.name, list_shape(&spec.field.kind)?)))
+            .collect()
+    }
+
     /// The input struct's file fields.
     pub(crate) fn files(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.fields
@@ -422,6 +443,10 @@ pub(crate) struct FieldView {
     /// What stands before and after the box, such as a money field's `$`.
     pub prefix: Option<String>,
     pub suffix: Option<String>,
+    /// A list's items or a map's entries, as JSON.
+    pub items: serde_json::Value,
+    /// For a list of rows: the fields of a row.
+    pub columns: Vec<ColumnView>,
 }
 
 /// A run of fields under one heading; the fields before the first section have none.
@@ -454,10 +479,7 @@ pub(crate) fn view<M: Model>(
                 fields: Vec::new(),
             });
         }
-        if matches!(
-            spec.field.kind,
-            FieldKind::List(_) | FieldKind::Map(_) | FieldKind::Group(_) | FieldKind::Other
-        ) {
+        if control(&spec.field).is_none() {
             continue;
         }
         if let Some(section) = sections.last_mut() {
@@ -480,7 +502,7 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
     } else if spec.rows.is_some() && field.kind == FieldKind::Text {
         "textarea"
     } else {
-        control(field)
+        control(field).unwrap_or("text")
     };
     let formats = Formats::new(names.lang);
     let affixes = spec
@@ -488,8 +510,17 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         .as_ref()
         .map(|money| formats.currency_affixes(&money.currency));
     let minor_money = spec.money.as_ref().filter(|money| money.minor);
-    let value = match read.and_then(|(_, value)| value) {
+    let read = read.and_then(|(_, value)| value);
+    // A list or map, as the template walks it.
+    let items = match (&read, list_shape(&field.kind)) {
+        (_, None) => serde_json::Value::Null,
+        (Some(Scalar::Json(json)), Some(_)) => json.clone(),
+        (_, Some(ListShape::Pairs)) => serde_json::Value::Object(serde_json::Map::new()),
+        (_, Some(_)) => serde_json::Value::Array(Vec::new()),
+    };
+    let value = match read {
         Some(_) if control == "password" => String::new(),
+        Some(Scalar::Json(_)) => String::new(),
         // Money kept in its smallest unit is edited in whole units, with the language's decimal
         // separator: 1999 cents as 19.99, or 19,99.
         Some(Scalar::Integer(amount)) if let Some(money) = minor_money => {
@@ -510,25 +541,31 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         label: names.field(field.name, spec.label.as_deref()),
         control,
         value,
-        required: !field.optional && control != "checkbox",
+        // A list may be left empty; its own rules say otherwise.
+        required: !field.optional && !matches!(control, "checkbox" | "tags" | "choices" | "rows" | "pairs"),
         step: (field.kind == FieldKind::Number).then_some("any"),
         options: match &field.kind {
-            FieldKind::Choice(values) => values
-                .iter()
-                .map(|value| Choice {
-                    value: (*value).to_owned(),
-                    label: names.value(field.name, value, || words(value)),
-                })
-                .collect(),
+            FieldKind::Choice(values) => choices(names, field.name, values),
+            FieldKind::List(item) => match &**item {
+                FieldKind::Choice(values) => choices(names, field.name, values),
+                _ => Vec::new(),
+            },
             _ => Vec::new(),
         },
+        items,
+        columns: columns(field, names),
         helper: spec.helper.as_deref().map(|text| names.i18n.text_or(names.lang, text)),
         placeholder: spec
             .placeholder
             .as_deref()
             .map(|text| names.i18n.text_or(names.lang, text)),
         rows: spec.rows,
-        span: if spec.wide { "full" } else { "1" },
+        // Rows and named values need the room.
+        span: if spec.wide || matches!(control, "rows" | "pairs") {
+            "full"
+        } else {
+            "1"
+        },
         accept: spec.accept.clone(),
         file: None,
         prefix: affixes
@@ -537,6 +574,55 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
             .filter(|text| !text.is_empty()),
         suffix: affixes.map(|(_, after)| after).filter(|text| !text.is_empty()),
     }
+}
+
+/// An enum's values to choose from, each by the application's name for it.
+fn choices(names: &Names<'_>, field: &str, values: &[&'static str]) -> Vec<Choice> {
+    values
+        .iter()
+        .map(|value| Choice {
+            value: (*value).to_owned(),
+            label: names.value(field, value, || words(value)),
+        })
+        .collect()
+}
+
+/// The fields of each row of a list of rows. A row field's label and values are the
+/// application's messages `{resource}-{list}-{field}`, as in `bundles-parts-quantity`.
+fn columns(field: &Field, names: &Names<'_>) -> Vec<ColumnView> {
+    let FieldKind::List(item) = &field.kind else {
+        return Vec::new();
+    };
+    let FieldKind::Group(fields) = &**item else {
+        return Vec::new();
+    };
+    fields
+        .iter()
+        .map(|column| {
+            let name = format!("{}-{}", field.name, column.name);
+            let label = names
+                .i18n
+                .find(names.lang, &format!("{}-{name}", names.slug))
+                .unwrap_or_else(|| words(column.name));
+            let control = control(column).unwrap_or("text");
+            ColumnView {
+                name: column.name,
+                label,
+                control,
+                required: !column.optional && control != "checkbox",
+                step: (column.kind == FieldKind::Number).then_some("any"),
+                options: match &column.kind {
+                    FieldKind::Choice(values) => choices(names, &name, values),
+                    _ => Vec::new(),
+                },
+                width: match control {
+                    "checkbox" => "max-content",
+                    "text" => "minmax(0, 2fr)",
+                    _ => "minmax(0, 1fr)",
+                },
+            }
+        })
+        .collect()
 }
 
 /// An amount kept in a currency's smallest unit, written in whole units with `digits` decimals:
@@ -595,8 +681,10 @@ pub(crate) fn in_smallest_units(typed: &str, digits: u32) -> Option<i64> {
 pub(crate) const LOCAL: &str = "%Y-%m-%dT%H:%M";
 
 /// The control a field is edited with.
-fn control(field: &Field) -> &'static str {
-    match &field.kind {
+/// The control a field is edited with, or `None` for one a form can't edit yet, such as a
+/// struct inside the input struct.
+fn control(field: &Field) -> Option<&'static str> {
+    Some(match &field.kind {
         FieldKind::Boolean => "checkbox",
         FieldKind::Integer | FieldKind::Number => "number",
         FieldKind::Choice(_) => "select",
@@ -604,14 +692,196 @@ fn control(field: &Field) -> &'static str {
         FieldKind::Date => "date",
         FieldKind::Time => "time",
         FieldKind::DateTime | FieldKind::Moment => "datetime-local",
-        _ if field.name.ends_with("password") => "password",
-        _ => "text",
+        FieldKind::List(_) | FieldKind::Map(_) => match list_shape(&field.kind)? {
+            ListShape::Tags => "tags",
+            ListShape::Choices => "choices",
+            ListShape::Rows { .. } => "rows",
+            ListShape::Pairs => "pairs",
+        },
+        FieldKind::Group(_) | FieldKind::Other => return None,
+        FieldKind::Text if field.name.ends_with("password") => "password",
+        FieldKind::Text => "text",
+    })
+}
+
+/// How a list or map is edited, which also says how the panel tidies what it sends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ListShape {
+    /// Words or numbers added one by one: a `Vec<String>`.
+    Tags,
+    /// Some of an enum's values, ticked: a `Vec<Status>`.
+    Choices,
+    /// Rows of a struct's fields, such as a `Vec<Part>`; `booleans` are its yes-or-no fields.
+    Rows { booleans: Vec<&'static str> },
+    /// Values under names the user types: a `BTreeMap<String, String>`.
+    Pairs,
+}
+
+/// How a field of this kind is edited as a list, when it is one a form can edit.
+pub(crate) fn list_shape(kind: &FieldKind) -> Option<ListShape> {
+    let plain = |kind: &FieldKind| matches!(kind, FieldKind::Text | FieldKind::Integer | FieldKind::Number);
+    match kind {
+        FieldKind::List(item) if plain(item) => Some(ListShape::Tags),
+        FieldKind::List(item) if matches!(**item, FieldKind::Choice(_)) => Some(ListShape::Choices),
+        FieldKind::List(item) => match &**item {
+            // A row holds fields edited in one box each.
+            FieldKind::Group(fields)
+                if !fields.is_empty()
+                    && fields.iter().all(|field| {
+                        matches!(
+                            field.kind,
+                            FieldKind::Text
+                                | FieldKind::Integer
+                                | FieldKind::Number
+                                | FieldKind::Boolean
+                                | FieldKind::Choice(_)
+                                | FieldKind::Date
+                                | FieldKind::Time
+                        )
+                    }) =>
+            {
+                Some(ListShape::Rows {
+                    booleans: fields
+                        .iter()
+                        .filter(|field| field.kind == FieldKind::Boolean)
+                        .map(|field| field.name)
+                        .collect(),
+                })
+            }
+            _ => None,
+        },
+        FieldKind::Map(value) if plain(value) => Some(ListShape::Pairs),
+        _ => None,
     }
+}
+
+/// What a form sent for a list or map, as its input struct reads it. A form sends a list as an
+/// array or as an object keyed by position, and leaves out a list with nothing in it; it sends
+/// named values as rows of a name and a value. Empty items, blank rows and rows without a name
+/// are dropped, and a row's unticked boxes are `0`.
+pub(crate) fn tidy_list(sent: Option<serde_json::Value>, shape: &ListShape) -> serde_json::Value {
+    use serde_json::Value;
+
+    let blank = |value: &Value| match value {
+        Value::Null => true,
+        Value::String(text) => text.trim().is_empty(),
+        _ => false,
+    };
+    let items: Vec<Value> = match sent {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(items)) => items,
+        // Named values a client sends as they are.
+        Some(Value::Object(map)) if *shape == ListShape::Pairs && !map.values().all(Value::is_object) => {
+            return Value::Object(map);
+        }
+        Some(Value::Object(map)) => {
+            let mut entries: Vec<(String, Value)> = map.into_iter().collect();
+            entries.sort_by_key(|(key, _)| key.parse::<u64>().unwrap_or(u64::MAX));
+            entries.into_iter().map(|(_, item)| item).collect()
+        }
+        Some(item) => vec![item],
+    };
+    match shape {
+        ListShape::Tags | ListShape::Choices => Value::Array(items.into_iter().filter(|item| !blank(item)).collect()),
+        ListShape::Rows { booleans } => Value::Array(
+            items
+                .into_iter()
+                .filter_map(|row| {
+                    let Value::Object(mut row) = row else { return None };
+                    let typed = row
+                        .iter()
+                        .any(|(name, value)| !booleans.contains(&name.as_str()) && !blank(value));
+                    if !typed {
+                        return None;
+                    }
+                    for name in booleans {
+                        row.entry(*name).or_insert_with(|| Value::from("0"));
+                    }
+                    Some(Value::Object(row))
+                })
+                .collect(),
+        ),
+        ListShape::Pairs => Value::Object(
+            items
+                .into_iter()
+                .filter_map(|row| {
+                    let key = row.get("key")?.as_str()?.trim().to_owned();
+                    let value = row.get("value").cloned().unwrap_or(Value::from(""));
+                    (!key.is_empty()).then_some((key, value))
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// One field of a row in a list of rows, as the template draws it.
+#[derive(Debug, Serialize)]
+pub(crate) struct ColumnView {
+    pub name: &'static str,
+    pub label: String,
+    pub control: &'static str,
+    pub required: bool,
+    pub step: Option<&'static str>,
+    pub options: Vec<Choice>,
+    /// Its share of the row: text the most, numbers and dates less, a box to tick its own size.
+    pub width: &'static str,
 }
 
 #[cfg(test)]
 mod tests {
     use super::{in_smallest_units, in_whole_units};
+
+    #[test]
+    fn what_a_form_sends_for_a_list_is_tidied() {
+        use super::{ListShape, tidy_list};
+        use serde_json::json;
+
+        assert_eq!(tidy_list(None, &ListShape::Tags), json!([]));
+        assert_eq!(
+            tidy_list(Some(json!(["rope", " ", "", "knot"])), &ListShape::Tags),
+            json!(["rope", "knot"])
+        );
+        assert_eq!(tidy_list(Some(json!("rope")), &ListShape::Tags), json!(["rope"]));
+        assert_eq!(
+            tidy_list(Some(json!({ "1": "b", "0": "a" })), &ListShape::Choices),
+            json!(["a", "b"])
+        );
+
+        let rows = ListShape::Rows {
+            booleans: vec!["spare"],
+        };
+        assert_eq!(
+            tidy_list(
+                Some(json!([
+                    { "name": "Shackle", "quantity": "2", "spare": "1" },
+                    { "name": "", "quantity": "" },
+                    { "name": "Rope", "quantity": "" },
+                ])),
+                &rows
+            ),
+            json!([
+                { "name": "Shackle", "quantity": "2", "spare": "1" },
+                { "name": "Rope", "quantity": "", "spare": "0" },
+            ])
+        );
+
+        assert_eq!(
+            tidy_list(
+                Some(json!([
+                    { "key": "Colour", "value": "Red" },
+                    { "key": " ", "value": "lost" },
+                    { "key": "Length", "value": "10 m" },
+                ])),
+                &ListShape::Pairs
+            ),
+            json!({ "Colour": "Red", "Length": "10 m" })
+        );
+        assert_eq!(
+            tidy_list(Some(json!({ "Colour": "Red" })), &ListShape::Pairs),
+            json!({ "Colour": "Red" })
+        );
+        assert_eq!(tidy_list(None, &ListShape::Pairs), json!({}));
+    }
 
     #[test]
     fn money_is_edited_in_whole_units() {

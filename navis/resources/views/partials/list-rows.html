@@ -1,0 +1,45 @@
+{#- Rows of a struct's fields: one line each, with buttons to move it and to remove it, and a
+    button that adds an empty one. A row's fields are named `parts[0][quantity]`; the script
+    numbers them again whenever rows move. -#}
+{% macro row(field, index, values) -%}
+<li class="nv-row" data-repeat-row>
+  {%- for column in field.columns %}
+  {%- set name = field.name ~ "[" ~ index ~ "][" ~ column.name ~ "]" %}
+  {%- set id = field.id ~ "-" ~ index ~ "-" ~ column.name %}
+  {%- set value = values[column.name] if column.name in values else "" %}
+  {%- set problem = error(field.name ~ "." ~ index ~ "." ~ column.name) %}
+  <div class="nv-row-cell{% if problem %} is-invalid{% endif %}" data-control="{{ column.control }}">
+    <label class="nv-row-label" for="{{ id }}">{{ column.label }}{% if column.required %}<sup class="nv-required" aria-hidden="true">*</sup>{% endif %}</label>
+    {%- if column.control == "checkbox" %}
+    <span class="nv-row-check"><input class="nv-checkbox" type="checkbox" name="{{ name }}" id="{{ id }}" value="1"{% if value in [true, 1, "1", "true"] %} checked{% endif %}></span>
+    {%- elif column.control == "select" %}
+    <div class="nv-control{% if problem %} is-invalid{% endif %}"><select class="nv-control-input nv-control-select" name="{{ name }}" id="{{ id }}"{% if problem %} aria-invalid="true"{% endif %}>
+      <option value="">{{ t(key="form-select-placeholder") }}</option>
+      {%- for option in column.options %}<option value="{{ option.value }}"{% if option.value == value | string %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
+    </select></div>
+    {%- else %}
+    <div class="nv-control{% if problem %} is-invalid{% endif %}"><input class="nv-control-input" type="{{ column.control }}" name="{{ name }}" id="{{ id }}" value="{{ value }}"{% if column.step %} step="{{ column.step }}"{% endif %}{% if problem %} aria-invalid="true"{% endif %}></div>
+    {%- endif %}
+    {%- if problem %}<p class="nv-field-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
+  </div>
+  {%- endfor %}
+  <div class="nv-row-actions">
+    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="gray" data-size="sm" data-repeat-up aria-label="{{ t(key="rows-up") }}" data-tooltip="{{ t(key="rows-up") }}"><span class="nv-btn-icon">{{ svg_icon(name="arrow-up") }}</span></button>
+    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="gray" data-size="sm" data-repeat-down aria-label="{{ t(key="rows-down") }}" data-tooltip="{{ t(key="rows-down") }}"><span class="nv-btn-icon">{{ svg_icon(name="arrow-down") }}</span></button>
+    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="danger" data-size="sm" data-repeat-remove aria-label="{{ t(key="rows-remove") }}" data-tooltip="{{ t(key="rows-remove") }}"><span class="nv-btn-icon">{{ svg_icon(name="trash") }}</span></button>
+  </div>
+</li>
+{%- endmacro %}
+<div class="nv-rows" data-repeat data-repeat-name="{{ field.name }}" data-repeat-id="{{ field.id }}" style="--nv-row-template: {{ field.columns | map(attribute="width") | join(" ") }}">
+  <div class="nv-rows-head" aria-hidden="true">
+    {%- for column in field.columns %}<span>{{ column.label }}{% if column.required %}<sup class="nv-required">*</sup>{% endif %}</span>{% endfor %}<span></span>
+  </div>
+  <ol class="nv-rows-list" data-repeat-list>
+    {%- for values in items %}
+    {{ row(field, loop.index0, values) }}
+    {%- endfor %}
+  </ol>
+  <p class="nv-rows-empty">{{ t(key="rows-empty") }}</p>
+  <template data-repeat-template>{{ row(field, "__index__", {}) }}</template>
+  <button type="button" class="nv-btn nv-rows-add" data-variant="soft" data-color="gray" data-size="sm" data-repeat-add><span class="nv-btn-icon">{{ svg_icon(name="plus") }}</span><span class="nv-btn-label">{{ t(key="rows-add") }}</span></button>
+</div>

@@ -219,3 +219,15 @@ upload-remove = Remove
 upload-keep = Keep it
 upload-removed = It will be removed when you save.
 upload-clear = Take back
+
+tags-placeholder = Type and press Enter
+tags-remove = Remove { $name }
+rows-add = Add a row
+rows-remove = Remove the row
+rows-up = Move up
+rows-down = Move down
+rows-empty = No rows yet.
+pairs-key = Name
+pairs-value = Value
+pairs-add = Add a value
+pairs-empty = Nothing named yet.

@@ -223,3 +223,15 @@ upload-remove = Видалити
 upload-keep = Залишити
 upload-removed = Файл буде видалено, коли збережете.
 upload-clear = Прибрати
+
+tags-placeholder = Введіть і натисніть Enter
+tags-remove = Прибрати { $name }
+rows-add = Додати рядок
+rows-remove = Видалити рядок
+rows-up = Вище
+rows-down = Нижче
+rows-empty = Рядків ще немає.
+pairs-key = Назва
+pairs-value = Значення
+pairs-add = Додати значення
+pairs-empty = Значень ще немає.

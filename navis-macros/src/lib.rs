@@ -19,7 +19,7 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 /// attribute, which sees the concrete model, writes the few lines that call them. It also adds the
 /// resource to the panel's list, so there is nowhere else to name it.
 ///
-/// Two settings go in the attribute:
+/// The settings that go in the attribute:
 ///
 /// - `input = StoreProduct` names the struct a form of the resource fills the model from, the
 ///   application's own `#[laravel::input(fills = Product)]`. The resource then has pages to
@@ -28,6 +28,9 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 /// - `files(photo, manual)` names the input struct's file fields (`UploadedFile` with
 ///   `#[fill(skip)]`). The panel stores each file and writes where it went into the model's
 ///   column of the same name, an `Option<String>`; a new file replaces the old one.
+/// - `json(tags, parts)` names the input struct's lists and maps (`Vec<String>`, `Vec<Part>`,
+///   `BTreeMap<String, String>`, with `#[fill(skip)]`) that fill a JSON column of the same name,
+///   such as `Json<Vec<String>>`: the panel writes them there.
 /// - `policy = ProductPolicy` asks the model's policy who may do what. Without it, everyone who
 ///   may enter the panel may do everything with the resource. The policy needs `view_any(user)`,
 ///   `create(user)`, `update(user, record)` and `delete(user, record)`.
@@ -50,7 +53,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
     };
 
     let access = access(resource, model, settings.policy.as_ref());
-    let writes = match writes(resource, model, settings.input.as_ref(), &settings.files) {
+    let writes = match writes(resource, model, &settings) {
         Ok(writes) => writes,
         Err(error) => return error.to_compile_error().into(),
     };
@@ -95,6 +98,7 @@ struct Settings {
     input: Option<Type>,
     policy: Option<Path>,
     files: Vec<syn::Ident>,
+    json: Vec<syn::Ident>,
 }
 
 impl Settings {
@@ -114,9 +118,19 @@ impl Settings {
                     settings.files.push(name.clone());
                     Ok(())
                 })?;
+            } else if meta.path.is_ident("json") {
+                meta.parse_nested_meta(|field| {
+                    let name = field
+                        .path
+                        .get_ident()
+                        .ok_or_else(|| field.error("a field is named by its field name"))?;
+                    settings.json.push(name.clone());
+                    Ok(())
+                })?;
             } else {
-                return Err(meta
-                    .error("the settings here are `input = YourInput`, `files(field, ..)` and `policy = YourPolicy`"));
+                return Err(meta.error(
+                    "the settings here are `input = YourInput`, `files(field, ..)`, `json(field, ..)` and `policy = YourPolicy`",
+                ));
             }
             Ok(())
         });
@@ -128,17 +142,14 @@ impl Settings {
 /// Saving a record from a form: through the input struct, or not at all without one. Each file
 /// field is taken out of the struct before it fills the model, stored, and its path written into
 /// the column of the same name.
-fn writes(
-    resource: &Type,
-    model: &Type,
-    input: Option<&Type>,
-    files: &[syn::Ident],
-) -> syn::Result<proc_macro2::TokenStream> {
-    let Some(input) = input else {
-        if let Some(file) = files.first() {
+fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<proc_macro2::TokenStream> {
+    let files = &settings.files;
+    let json = &settings.json;
+    let Some(input) = settings.input.as_ref() else {
+        if let Some(field) = files.first().or(json.first()) {
             return Err(syn::Error::new_spanned(
-                file,
-                "file fields belong to a form: name its `input = ..` too",
+                field,
+                "these fields belong to a form: name its `input = ..` too",
             ));
         }
         return Ok(quote! {
@@ -148,6 +159,10 @@ fn writes(
                 }
 
                 fn files() -> &'static [&'static str] {
+                    &[]
+                }
+
+                fn json() -> &'static [&'static str] {
                     &[]
                 }
 
@@ -185,8 +200,17 @@ fn writes(
         .iter()
         .map(|file| quote::format_ident!("__navis_{}", file))
         .collect();
+    let json_names: Vec<String> = json.iter().map(ToString::to_string).collect();
+    let json_taken: Vec<syn::Ident> = json
+        .iter()
+        .map(|field| quote::format_ident!("__navis_{}", field))
+        .collect();
     let take = quote! {
         #( let #taken = ::navis::__private::UploadField::take_upload(&mut input.#files); )*
+        #( let #json_taken = ::std::mem::take(&mut input.#json); )*
+    };
+    let write_json = quote! {
+        #( write = write.#json(::navis::__private::AsJson::into_json(#json_taken)); )*
     };
     let store_new = quote! {
         #(
@@ -205,6 +229,10 @@ fn writes(
                 &[#(#names),*]
             }
 
+            fn json() -> &'static [&'static str] {
+                &[#(#json_names),*]
+            }
+
             #[allow(unused_mut)]
             async fn create(
                 request: &::navis::__private::Request,
@@ -215,6 +243,7 @@ fn writes(
                 // Files stored for a record that then isn't saved are deleted again.
                 let saved = async {
                     let mut write = <#model>::create().fill(input);
+                    #write_json
                     #store_new
                     write.await
                 }
@@ -247,6 +276,7 @@ fn writes(
                 )*
                 let saved = async {
                     let mut write = record.update().fill(input);
+                    #write_json
                     #(
                         if let ::std::option::Option::Some(file) = &#taken {
                             write = write.#files(uploads.store(#names, file).await?);

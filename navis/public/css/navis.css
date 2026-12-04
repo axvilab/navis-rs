@@ -2329,6 +2329,112 @@ tr:has(.is-row-link):hover > td { background: var(--nv-surface-2); }
 .nv-table-scroll { position: relative; }
 
 
+/* Lists in a form: chips added one by one, ticks, rows, and named values. */
+.nv-tags { flex-wrap: wrap; align-items: center; gap: 0.3rem; padding: 0.25rem 0.35rem; cursor: text; }
+.nv-tags-list { display: contents; margin: 0; padding: 0; list-style: none; }
+.nv-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  max-width: 100%;
+  padding: 0.05rem 0.2rem 0.05rem 0.6rem;
+  border-radius: 999px;
+  background: var(--nv-brand-soft);
+  color: var(--nv-ink);
+  font-size: calc(var(--fs) * 0.92);
+  line-height: 1.6;
+}
+.nv-tag.is-invalid { background: color-mix(in oklab, var(--nv-danger) 14%, transparent); box-shadow: inset 0 0 0 1px var(--nv-danger); }
+.nv-tag.is-again { animation: nv-tag-again 0.7s ease-out; }
+@keyframes nv-tag-again { 40% { background: color-mix(in oklab, var(--nv-brand) 45%, transparent); } }
+.nv-tag-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-tag-remove {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.2rem;
+  height: 1.2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--nv-muted);
+  cursor: pointer;
+}
+.nv-tag-remove:hover { background: color-mix(in oklab, var(--nv-ink) 12%, transparent); color: var(--nv-ink); }
+.nv-tag-remove:focus-visible { outline: 2px solid var(--nv-focus); }
+.nv-tag-remove svg { width: 0.75rem; height: 0.75rem; }
+.nv-tags-input {
+  flex: 1;
+  min-width: 9rem;
+  height: calc(var(--h) - 0.6rem);
+  padding: 0 0.3rem;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.nv-choices { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; padding-block: 0.25rem; }
+
+.nv-rows { display: grid; gap: 0.5rem; container-type: inline-size; }
+.nv-rows-head,
+.nv-row {
+  display: grid;
+  grid-template-columns: var(--nv-row-template) auto;
+  gap: 0.5rem;
+  align-items: start;
+}
+.nv-rows-head { padding-inline: 0.1rem; color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); font-weight: 500; }
+.nv-rows-list { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.nv-row-cell { position: relative; display: grid; gap: 0.2rem; min-width: 0; }
+.nv-row-cell .nv-field-error { margin: 0; }
+.nv-row-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.nv-row-check { display: flex; align-items: center; justify-content: center; min-height: var(--h); }
+.nv-row-actions { display: flex; align-items: center; gap: 0.1rem; min-height: var(--h); }
+.nv-row:first-child [data-repeat-up],
+.nv-row:last-child [data-repeat-down] { visibility: hidden; }
+.nv-rows-empty {
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px dashed var(--nv-line-strong);
+  border-radius: var(--r);
+  color: var(--nv-muted);
+  text-align: center;
+}
+.nv-rows:has(.nv-rows-list .nv-row) .nv-rows-empty,
+.nv-rows:not(:has(.nv-rows-list .nv-row)) .nv-rows-head { display: none; }
+.nv-rows-add { justify-self: start; }
+.nv-row.is-new { animation: nv-row-new 0.5s ease-out; }
+@keyframes nv-row-new { from { background: var(--nv-brand-soft); } }
+/* Narrow, as in a drawer: each row is a card with its labels. */
+@container (max-width: 32rem) {
+  .nv-rows-head { display: none; }
+  .nv-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    padding: 0.6rem 0.7rem;
+    border: 1px solid var(--nv-line);
+    border-radius: var(--r);
+    background: var(--nv-surface-2);
+  }
+  .nv-row-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: calc(var(--fs) * 0.85); font-weight: 500; }
+  /* Text takes the card's width; numbers, dates and choices sit two to a line. */
+  .nv-row-cell[data-control="text"] { grid-column: 1 / -1; }
+  /* A box to tick sits after its label on one line, at the bottom of its place. */
+  .nv-row-cell[data-control="checkbox"] { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; align-self: end; gap: 0.5rem; min-height: var(--h); }
+  .nv-row-cell[data-control="checkbox"] .nv-row-check { min-height: 0; }
+  .nv-row-actions { grid-column: 1 / -1; justify-content: flex-end; min-height: 0; margin-block: -0.2rem -0.3rem; }
+}
+
 /* A file field: the stored or chosen file as a row, and a place to drop one. */
 .nv-upload { display: grid; gap: calc(var(--gap) * 0.6); }
 .nv-upload-file {

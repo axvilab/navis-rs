@@ -5,7 +5,9 @@ use laravel::http::UploadedFile;
 use laravel::time::civil::Date;
 use navis::{Color, Direction, Form, Icon, Place, Resource, Table};
 
-use crate::models::{Category, Product, Status, User};
+use std::collections::BTreeMap;
+
+use crate::models::{BoxItem, Category, Finish, Product, Status, User};
 
 /// What the product form may write.
 #[laravel::input(fills = Product)]
@@ -26,11 +28,22 @@ pub struct StoreProduct {
     #[fill(skip)]
     #[validate(image, max_kilobytes(4096))]
     pub photo: Option<UploadedFile>,
+    #[fill(skip)]
+    #[validate(max_items(8), distinct, each(max_length(24)))]
+    pub tags: Vec<String>,
+    #[fill(skip)]
+    pub finishes: Vec<Finish>,
+    #[fill(skip)]
+    #[validate(max_items(20))]
+    pub contents: Vec<BoxItem>,
+    #[fill(skip)]
+    #[validate(each(max_length(60)))]
+    pub specs: BTreeMap<String, String>,
 }
 
 pub struct Products;
 
-#[navis::resource(input = StoreProduct, files(photo))]
+#[navis::resource(input = StoreProduct, files(photo), json(tags, finishes, contents, specs))]
 impl Resource for Products {
     type Model = Product;
     const ICON: Icon = Icon::Package;
@@ -90,6 +103,13 @@ impl Resource for Products {
             .helper("products-featured-help")
             .field(Product::released_on)
             .label("Released")
+            .section("products-details")
+            .section_description("products-details-help")
+            .field(Product::tags)
+            .helper("products-tags-help")
+            .field(Product::finishes)
+            .field(Product::contents)
+            .field(Product::specs)
             .field(Product::photo)
             .accept("image/*")
             .helper("products-photo-help")

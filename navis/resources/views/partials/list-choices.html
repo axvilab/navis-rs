@@ -1,0 +1,7 @@
+{#- Some of an enum's values, ticked. -#}
+{% import "navis::components" as nv %}
+<div class="nv-choices">
+  {%- for option in field.options %}
+  {{ nv.checkbox(label=option.label, name=field.name ~ "[]", id=field.id ~ "-" ~ option.value, value=option.value, checked=option.value in items, invalid=true if problem else false) }}
+  {%- endfor %}
+</div>

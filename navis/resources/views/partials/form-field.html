@@ -9,6 +9,17 @@
   {{ nv.toggle(name=field.name, id=field.id, label=field.label, description=field.helper, checked=old(field.name, field.value) == "1") }}
   {%- if problem %}<p class="nv-field-error" id="{{ field.id }}-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
   </div>
+{%- elif field.control in ["choices", "rows", "pairs"] %}
+  {#- Several controls under one label: a group the label names. -#}
+  {%- set items = old(field.name, field.items) %}
+  <div class="nv-field{% if problem %} is-invalid{% endif %}" role="group" aria-labelledby="{{ field.id }}-label"{% if field.helper %} aria-describedby="{{ field.id }}-helper"{% endif %}>
+    <div class="nv-field-top"><span class="nv-field-label" id="{{ field.id }}-label">{{ field.label }}</span></div>
+    <div class="nv-field-control">
+      {% include "navis::partials.list-" ~ field.control %}
+      {%- if field.helper %}<p class="nv-field-helper" id="{{ field.id }}-helper">{{ field.helper }}</p>{% endif %}
+      {%- if problem %}<p class="nv-field-error" id="{{ field.id }}-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
+    </div>
+  </div>
 {%- else %}
   {% call nv.field(label=field.label, for=field.id, required=field.required, helper=field.helper, error=problem) %}
   {%- if field.control == "select" %}
@@ -16,6 +27,9 @@
   {%- elif field.control == "money" %}
     {#- Text, not a number box: people write amounts their own way, `1 234,50`. -#}
     {{ nv.input(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, inputmode="decimal", autocomplete="off", prefix=field.prefix, suffix=field.suffix, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none) }}
+  {%- elif field.control == "tags" %}
+    {%- set items = old(field.name, field.items) %}
+    {% include "navis::partials.list-tags" %}
   {%- elif field.control == "file" %}
     {% include "navis::partials.upload" %}
   {%- elif field.control == "textarea" %}

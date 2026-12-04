@@ -1651,6 +1651,121 @@
     });
   });
 
+  // Words added one by one: Enter or a comma turns what was typed into a chip, Backspace in the
+  // empty box takes the last one back, and pasted words separated by commas or lines each become
+  // one. A word already there blinks instead of coming twice.
+  function addTag(box, text) {
+    var value = text.trim();
+    if (!value) return;
+    var same = Array.prototype.find.call(box.querySelectorAll("[data-tag] input"), function (input) {
+      return input.value === value;
+    });
+    if (same) {
+      var chip = same.closest("[data-tag]");
+      chip.classList.remove("is-again");
+      void chip.offsetWidth;
+      chip.classList.add("is-again");
+      return;
+    }
+    var chip = box.querySelector("[data-tags-template]").content.firstElementChild.cloneNode(true);
+    chip.querySelector(".nv-tag-text").textContent = value;
+    chip.querySelector("input").value = value;
+    var label = box.querySelector("[data-tags-input]").dataset.removeLabel || "";
+    chip.querySelector("[data-tags-remove]").setAttribute("aria-label", label.replace("{name}", value));
+    box.querySelector("[data-tags-list]").appendChild(chip);
+  }
+  document.addEventListener("keydown", function (event) {
+    var input = event.target;
+    if (!input.matches || !input.matches("[data-tags-input]")) return;
+    var box = input.closest("[data-tags]");
+    if (event.key === "Enter" || event.key === ",") {
+      event.preventDefault();
+      addTag(box, input.value);
+      input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    } else if (event.key === "Backspace" && input.value === "") {
+      var chips = box.querySelectorAll("[data-tag]");
+      if (!chips.length) return;
+      event.preventDefault();
+      input.value = chips[chips.length - 1].querySelector("input").value;
+      chips[chips.length - 1].remove();
+    }
+  });
+  document.addEventListener("paste", function (event) {
+    var input = event.target;
+    if (!input.matches || !input.matches("[data-tags-input]")) return;
+    var text = (event.clipboardData || window.clipboardData).getData("text");
+    if (!/[,\n]/.test(text)) return;
+    event.preventDefault();
+    var box = input.closest("[data-tags]");
+    text.split(/[,\n]/).forEach(function (word) { addTag(box, word); });
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  document.addEventListener("click", function (event) {
+    var remove = event.target.closest && event.target.closest("[data-tags-remove]");
+    if (remove) {
+      var box = remove.closest("[data-tags]");
+      remove.closest("[data-tag]").remove();
+      box.querySelector("[data-tags-input]").focus();
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    // A click anywhere in the box is a click in its text box.
+    var tags = event.target.closest && event.target.closest("[data-tags]");
+    if (tags && event.target === tags) tags.querySelector("[data-tags-input]").focus();
+  });
+
+  // Rows: added from the template, removed, moved up and down. Their fields are numbered again
+  // after each change, `parts[0][name]` for the first row, so the form sends them in the order
+  // shown.
+  function renumberRows(box) {
+    var name = box.dataset.repeatName;
+    var id = box.dataset.repeatId;
+    box.querySelectorAll("[data-repeat-list] > [data-repeat-row]").forEach(function (row, index) {
+      row.querySelectorAll("[name]").forEach(function (input) {
+        input.name = input.name.replace(/^[^\[]+\[[^\]]*\]/, name + "[" + index + "]");
+      });
+      ["id", "for"].forEach(function (attribute) {
+        row.querySelectorAll("[" + attribute + "]").forEach(function (element) {
+          var value = element.getAttribute(attribute);
+          if (value.indexOf(id + "-") !== 0) return;
+          var rest = value.slice(id.length + 1);
+          element.setAttribute(attribute, id + "-" + index + rest.slice(rest.indexOf("-")));
+        });
+      });
+    });
+  }
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest && event.target.closest("[data-repeat-add], [data-repeat-remove], [data-repeat-up], [data-repeat-down]");
+    if (!button) return;
+    var box = button.closest("[data-repeat]");
+    var list = box.querySelector("[data-repeat-list]");
+    var row = button.closest("[data-repeat-row]");
+    if (button.matches("[data-repeat-add]")) {
+      row = box.querySelector("[data-repeat-template]").content.firstElementChild.cloneNode(true);
+      row.classList.add("is-new");
+      list.appendChild(row);
+      renumberRows(box);
+      var first = row.querySelector("input:not([type=hidden]), select");
+      if (first) first.focus();
+    } else if (button.matches("[data-repeat-remove]")) {
+      var next = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      renumberRows(box);
+      var focus = next && next.querySelector("[data-repeat-remove]");
+      (focus || box.querySelector("[data-repeat-add]")).focus();
+    } else if (button.matches("[data-repeat-up]") && row.previousElementSibling) {
+      list.insertBefore(row, row.previousElementSibling);
+      renumberRows(box);
+      button.focus();
+    } else if (button.matches("[data-repeat-down]") && row.nextElementSibling) {
+      list.insertBefore(row.nextElementSibling, row);
+      renumberRows(box);
+      button.focus();
+    }
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
   // A form fetched into the page's overlay opens as a dialog as soon as it arrives, and goes
   // away once closed, so the next one starts from what the server sends.
   document.addEventListener("htmx:afterSettle", function () {

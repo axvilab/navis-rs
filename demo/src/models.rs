@@ -1,5 +1,8 @@
+use std::collections::BTreeMap;
+
 use laravel::Enum;
 use laravel::auth::{Authenticatable, RememberToken};
+use laravel::db::Json;
 use laravel::hash::PasswordHash;
 use laravel::model::model;
 use laravel::time::Timestamp;
@@ -52,6 +55,13 @@ pub struct Product {
     pub is_featured: bool,
     pub released_on: Option<Date>,
     pub photo: Option<String>,
+    /// Words people search the shop by.
+    pub tags: Option<Json<Vec<String>>>,
+    pub finishes: Option<Json<Vec<Finish>>>,
+    /// What comes in the box.
+    pub contents: Option<Json<Vec<BoxItem>>>,
+    /// Named details: length, colour, load.
+    pub specs: Option<Json<BTreeMap<String, String>>>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
@@ -62,6 +72,27 @@ pub enum Category {
     Anchors,
     Navigation,
     Safety,
+}
+
+/// What a product's metal parts are made of.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Finish {
+    Galvanized,
+    Stainless,
+    Bronze,
+    Brass,
+}
+
+/// One thing in a product's box.
+#[laravel::input]
+#[derive(Clone, Debug, PartialEq, Serialize, laravel::db::Json)]
+pub struct BoxItem {
+    #[validate(required, max_length(60))]
+    pub item: String,
+    #[validate(min_value(1))]
+    pub quantity: i64,
+    pub spare: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

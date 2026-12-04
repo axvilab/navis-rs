@@ -448,7 +448,23 @@ fn as_the_input_struct_reads_it(request: &mut Request, resource: &dyn AnyResourc
     let typed = Typed::of(request, fields);
     on_the_panels_clock(request, resource.moment_fields(), zone);
     in_the_fields_units(request, resource.money_fields());
+    as_lists(request, resource.list_shapes());
     typed
+}
+
+/// Lists and maps as their input struct reads them; see [`form::tidy_list`]. A form sent back
+/// with what is wrong shows them tidied, so an error about the second row is about the row
+/// shown second.
+fn as_lists(request: &mut Request, shapes: Vec<(&'static str, form::ListShape)>) {
+    if shapes.is_empty() {
+        return;
+    }
+    request.transform_input(move |input| {
+        for (field, shape) in &shapes {
+            let tidy = form::tidy_list(input.remove(*field), shape);
+            input.insert((*field).to_owned(), tidy);
+        }
+    });
 }
 
 /// What the user typed in the fields the panel rewrites before the input struct reads them.

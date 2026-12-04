@@ -26,7 +26,7 @@ use serde::Serialize;
 use crate::Icon;
 use crate::form::probe::Field;
 use crate::form::upload::{FileView, Uploads};
-use crate::form::{self, Form, Money, Place, SectionView};
+use crate::form::{self, Form, ListShape, Money, Place, SectionView};
 use crate::i18n::Reader;
 use crate::table::list::{self, Facts, ListState, RowRights, Shape, TableView, ViewContext};
 use crate::table::{Table, cell};
@@ -114,6 +114,8 @@ pub trait Writes: Resource {
     fn fields() -> Option<Vec<Field>>;
     /// The file fields the attribute names in `files(..)`.
     fn files() -> &'static [&'static str];
+    /// The lists and maps the attribute names in `json(..)`.
+    fn json() -> &'static [&'static str];
     /// Validates the request's input and creates a record from it.
     fn create(
         request: &Request,
@@ -214,6 +216,8 @@ pub(crate) trait AnyResource: Send + Sync {
     fn moment_fields(&self) -> Vec<&'static str>;
     /// The fields that hold money.
     fn money_fields(&self) -> Vec<Money>;
+    /// The lists and maps the form edits, and how.
+    fn list_shapes(&self) -> Vec<(&'static str, ListShape)>;
 
     /// Creates a record from the request's input when the user may.
     fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved>;
@@ -432,6 +436,10 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         self.form.as_ref().map(Form::money_fields).unwrap_or_default()
     }
 
+    fn list_shapes(&self) -> Vec<(&'static str, ListShape)> {
+        self.form.as_ref().map(Form::list_shapes).unwrap_or_default()
+    }
+
     fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved> {
         Box::pin(async move {
             if !self.has_form() {
@@ -496,6 +504,20 @@ fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>) -> Form<R::Mod
         assert!(
             R::files().contains(&file),
             "Navis: `{file}` of `{resource}`'s input is a file field; name it in the attribute: `files({file})`"
+        );
+    }
+    // A list or map the attribute doesn't name would never be written, and a name that isn't one
+    // can't be.
+    for field in form.lists() {
+        assert!(
+            R::json().contains(&field),
+            "Navis: `{field}` of `{resource}`'s input is a list or map; give it `#[fill(skip)]` and name it in the attribute: `json({field})`"
+        );
+    }
+    for field in R::json() {
+        assert!(
+            form.lists().any(|list| list == *field),
+            "Navis: `json({field})` on `{resource}` names no list or map of its input"
         );
     }
     for file in R::files() {
