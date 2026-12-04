@@ -35,6 +35,7 @@ pub use navis_macros::resource;
 #[doc(hidden)]
 pub mod __private {
     pub use crate::form::probe::{Field, fields};
+    pub use crate::form::upload::{StoredPath, UploadField, Uploads};
     pub use crate::resource::{Access, Action, Checked, Queries, Registration, Writes};
     pub use inventory;
     pub use laravel::Result;

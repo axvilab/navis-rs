@@ -13,6 +13,8 @@
   {% call nv.field(label=field.label, for=field.id, required=field.required, helper=field.helper, error=problem) %}
   {%- if field.control == "select" %}
     {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), placeholder=t(key="form-select-placeholder"), invalid=true if problem else false, required=field.required) }}
+  {%- elif field.control == "file" %}
+    {% include "navis::partials.upload" %}
   {%- elif field.control == "textarea" %}
     {{ nv.textarea(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if problem else false, required=field.required) }}
   {%- elif field.control == "password" %}

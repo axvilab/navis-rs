@@ -22,6 +22,8 @@ pub enum FieldKind {
     DateTime,
     /// A point in time.
     Moment,
+    /// An uploaded file.
+    File,
     Integer,
     /// A number with a fraction.
     Number,
@@ -227,6 +229,10 @@ impl<'de> Deserializer<'de> for Kind<'_> {
     }
 
     fn deserialize_newtype_struct<V: Visitor<'de>>(self, _name: &'static str, visitor: V) -> Result<V::Value, Stop> {
+        // The framework's uploaded file is read as a newtype that says what it is.
+        if expecting(&visitor) == "an uploaded file" {
+            return self.heard(FieldKind::File);
+        }
         visitor.visit_newtype_struct(self)
     }
 
@@ -266,9 +272,8 @@ impl<'de> Deserializer<'de> for Kind<'_> {
     }
 }
 
-/// What a value written as text is, by what its type says it expects. The framework's date and
-/// time types (from `jiff`) say "a date string", "a timestamp string" and so on.
-fn written_as_text<'de, V: Visitor<'de>>(visitor: &V) -> FieldKind {
+/// What a type says it expects, such as "a date string".
+fn expecting<'de, V: Visitor<'de>>(visitor: &V) -> String {
     struct Expecting<'a, V>(&'a V);
 
     impl<'de, V: Visitor<'de>> fmt::Display for Expecting<'_, V> {
@@ -277,7 +282,13 @@ fn written_as_text<'de, V: Visitor<'de>>(visitor: &V) -> FieldKind {
         }
     }
 
-    match Expecting(visitor).to_string().as_str() {
+    Expecting(visitor).to_string()
+}
+
+/// What a value written as text is, by what its type says it expects. The framework's date and
+/// time types (from `jiff`) say "a date string", "a timestamp string" and so on.
+fn written_as_text<'de, V: Visitor<'de>>(visitor: &V) -> FieldKind {
+    match expecting(visitor).as_str() {
         "a date string" => FieldKind::Date,
         "a time string" => FieldKind::Time,
         "a datetime string" => FieldKind::DateTime,
@@ -316,6 +327,7 @@ mod tests {
         opens_at: laravel::time::civil::Time,
         starts: laravel::time::civil::DateTime,
         password: Password,
+        photo: Option<laravel::http::UploadedFile>,
         #[serde(default)]
         tag_ids: Vec<i64>,
     }
@@ -336,6 +348,7 @@ mod tests {
                 field("opens_at", FieldKind::Time, false),
                 field("starts", FieldKind::DateTime, false),
                 field("password", FieldKind::Text, false),
+                field("photo", FieldKind::File, true),
                 field("tag_ids", FieldKind::List, false),
             ]
         );

@@ -25,6 +25,9 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 ///   application's own `#[laravel::input(fills = Product)]`. The resource then has pages to
 ///   create and edit records, with a field for each field of the struct and the struct's
 ///   validation. Without it the resource only shows and deletes.
+/// - `files(photo, manual)` names the input struct's file fields (`UploadedFile` with
+///   `#[fill(skip)]`). The panel stores each file and writes where it went into the model's
+///   column of the same name, an `Option<String>`; a new file replaces the old one.
 /// - `policy = ProductPolicy` asks the model's policy who may do what. Without it, everyone who
 ///   may enter the panel may do everything with the resource. The policy needs `view_any(user)`,
 ///   `create(user)`, `update(user, record)` and `delete(user, record)`.
@@ -47,7 +50,10 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
     };
 
     let access = access(resource, model, settings.policy.as_ref());
-    let writes = writes(resource, model, settings.input.as_ref());
+    let writes = match writes(resource, model, settings.input.as_ref(), &settings.files) {
+        Ok(writes) => writes,
+        Err(error) => return error.to_compile_error().into(),
+    };
 
     quote! {
         #item
@@ -88,6 +94,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
 struct Settings {
     input: Option<Type>,
     policy: Option<Path>,
+    files: Vec<syn::Ident>,
 }
 
 impl Settings {
@@ -98,8 +105,18 @@ impl Settings {
                 settings.input = Some(meta.value()?.parse()?);
             } else if meta.path.is_ident("policy") {
                 settings.policy = Some(meta.value()?.parse()?);
+            } else if meta.path.is_ident("files") {
+                meta.parse_nested_meta(|file| {
+                    let name = file
+                        .path
+                        .get_ident()
+                        .ok_or_else(|| file.error("a file field is named by its field name"))?;
+                    settings.files.push(name.clone());
+                    Ok(())
+                })?;
             } else {
-                return Err(meta.error("the settings here are `input = YourInput` and `policy = YourPolicy`"));
+                return Err(meta
+                    .error("the settings here are `input = YourInput`, `files(field, ..)` and `policy = YourPolicy`"));
             }
             Ok(())
         });
@@ -108,65 +125,131 @@ impl Settings {
     }
 }
 
-/// Saving a record from a form: through the input struct, or not at all without one.
-fn writes(resource: &Type, model: &Type, input: Option<&Type>) -> proc_macro2::TokenStream {
-    let (fields, create, update) = match input {
-        Some(input) => (
-            quote! { ::std::option::Option::Some(::navis::__private::fields::<#input>()) },
-            quote! {
-                let input: #input = match request.validate().await {
-                    ::std::result::Result::Ok(input) => input,
-                    ::std::result::Result::Err(::navis::__private::ValidationError::Invalid(errors)) => {
-                        return ::std::result::Result::Ok(::std::result::Result::Err(errors));
-                    }
-                    ::std::result::Result::Err(::navis::__private::ValidationError::Failed(error)) => {
-                        return ::std::result::Result::Err(error);
-                    }
-                };
-                ::std::result::Result::Ok(::std::result::Result::Ok(<#model>::create().fill(input).await?))
-            },
-            quote! {
-                let input: #input = match request.validate().await {
-                    ::std::result::Result::Ok(input) => input,
-                    ::std::result::Result::Err(::navis::__private::ValidationError::Invalid(errors)) => {
-                        return ::std::result::Result::Ok(::std::result::Result::Err(errors));
-                    }
-                    ::std::result::Result::Err(::navis::__private::ValidationError::Failed(error)) => {
-                        return ::std::result::Result::Err(error);
-                    }
-                };
-                record.update().fill(input).await?;
-                ::std::result::Result::Ok(::std::result::Result::Ok(record))
-            },
-        ),
-        None => (
-            quote! { ::std::option::Option::None },
-            quote! { ::std::result::Result::Err(::navis::__private::not_found()) },
-            quote! { ::std::result::Result::Err(::navis::__private::not_found()) },
-        ),
+/// Saving a record from a form: through the input struct, or not at all without one. Each file
+/// field is taken out of the struct before it fills the model, stored, and its path written into
+/// the column of the same name.
+fn writes(
+    resource: &Type,
+    model: &Type,
+    input: Option<&Type>,
+    files: &[syn::Ident],
+) -> syn::Result<proc_macro2::TokenStream> {
+    let Some(input) = input else {
+        if let Some(file) = files.first() {
+            return Err(syn::Error::new_spanned(
+                file,
+                "file fields belong to a form: name its `input = ..` too",
+            ));
+        }
+        return Ok(quote! {
+            impl ::navis::__private::Writes for #resource {
+                fn fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
+                    ::std::option::Option::None
+                }
+
+                fn files() -> &'static [&'static str] {
+                    &[]
+                }
+
+                async fn create(
+                    _request: &::navis::__private::Request,
+                    _uploads: &::navis::__private::Uploads,
+                ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
+                    ::std::result::Result::Err(::navis::__private::not_found())
+                }
+
+                async fn update(
+                    _request: &::navis::__private::Request,
+                    _record: #model,
+                    _uploads: &::navis::__private::Uploads,
+                ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
+                    ::std::result::Result::Err(::navis::__private::not_found())
+                }
+            }
+        });
     };
-    quote! {
+
+    let validate = quote! {
+        let mut input: #input = match request.validate().await {
+            ::std::result::Result::Ok(input) => input,
+            ::std::result::Result::Err(::navis::__private::ValidationError::Invalid(errors)) => {
+                return ::std::result::Result::Ok(::std::result::Result::Err(errors));
+            }
+            ::std::result::Result::Err(::navis::__private::ValidationError::Failed(error)) => {
+                return ::std::result::Result::Err(error);
+            }
+        };
+    };
+    let names: Vec<String> = files.iter().map(ToString::to_string).collect();
+    let taken: Vec<syn::Ident> = files
+        .iter()
+        .map(|file| quote::format_ident!("__navis_{}", file))
+        .collect();
+    let take = quote! {
+        #( let #taken = ::navis::__private::UploadField::take_upload(&mut input.#files); )*
+    };
+    let store_new = quote! {
+        #(
+            if let ::std::option::Option::Some(file) = &#taken {
+                write = write.#files(uploads.store(#names, file).await?);
+            }
+        )*
+    };
+    Ok(quote! {
         impl ::navis::__private::Writes for #resource {
             fn fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
-                #fields
+                ::std::option::Option::Some(::navis::__private::fields::<#input>())
             }
 
-            #[allow(unused_variables)]
+            fn files() -> &'static [&'static str] {
+                &[#(#names),*]
+            }
+
+            #[allow(unused_mut)]
             async fn create(
                 request: &::navis::__private::Request,
+                uploads: &::navis::__private::Uploads,
             ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
-                #create
+                #validate
+                #take
+                let mut write = <#model>::create().fill(input);
+                #store_new
+                ::std::result::Result::Ok(::std::result::Result::Ok(write.await?))
             }
 
-            #[allow(unused_variables, unused_mut)]
+            #[allow(unused_mut)]
             async fn update(
                 request: &::navis::__private::Request,
                 mut record: #model,
+                uploads: &::navis::__private::Uploads,
             ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
-                #update
+                #validate
+                #take
+                // The files the record points at now, to delete once it points elsewhere.
+                let mut replaced: ::std::vec::Vec<(&'static str, ::std::string::String)> = ::std::vec::Vec::new();
+                #(
+                    let old = ::navis::__private::StoredPath::stored_path(&record.#files);
+                    let changed = #taken.is_some() || uploads.removed(#names);
+                    if let (true, ::std::option::Option::Some(old)) = (changed, old) {
+                        replaced.push((#names, old));
+                    }
+                )*
+                let mut write = record.update().fill(input);
+                #(
+                    if let ::std::option::Option::Some(file) = &#taken {
+                        write = write.#files(uploads.store(#names, file).await?);
+                    } else if uploads.removed(#names) {
+                        write = write.#files(::std::option::Option::None::<::std::string::String>);
+                    }
+                )*
+                write.await?;
+                for (field, path) in replaced {
+                    uploads.forget(field, &path).await;
+                }
+                ::std::result::Result::Ok(::std::result::Result::Ok(record))
             }
         }
-    }
+    })
 }
 
 /// Who may do what: the policy's answer, or "yes" when the resource names no policy.

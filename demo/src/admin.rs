@@ -1,6 +1,7 @@
 //! The shop's resources in the panel.
 
 use laravel::auth::policy;
+use laravel::http::UploadedFile;
 use laravel::time::civil::Date;
 use navis::{Color, Direction, Form, Icon, Place, Resource, Table};
 
@@ -22,11 +23,14 @@ pub struct StoreProduct {
     pub status: Status,
     pub is_featured: bool,
     pub released_on: Option<Date>,
+    #[fill(skip)]
+    #[validate(image, max_kilobytes(4096))]
+    pub photo: Option<UploadedFile>,
 }
 
 pub struct Products;
 
-#[navis::resource(input = StoreProduct)]
+#[navis::resource(input = StoreProduct, files(photo))]
 impl Resource for Products {
     type Model = Product;
     const ICON: Icon = Icon::Package;
@@ -86,6 +90,10 @@ impl Resource for Products {
             .helper("products-featured-help")
             .field(Product::released_on)
             .label("Released")
+            .field(Product::photo)
+            .accept("image/*")
+            .helper("products-photo-help")
+            .wide()
     }
 }
 

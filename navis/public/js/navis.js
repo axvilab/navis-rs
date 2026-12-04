@@ -1534,6 +1534,83 @@
     if (opener && document.contains(opener) && opener.focus) opener.focus();
   }, true);
 
+  // File fields: a chosen or dropped file shows as a row with its picture or kind, its name and
+  // size, and can be taken back; a stored file can be marked to be removed on save, and kept again.
+  function fileSize(bytes) {
+    var lang = document.documentElement.lang || "en";
+    var units = [["gigabyte", 1e9], ["megabyte", 1e6], ["kilobyte", 1e3]];
+    for (var i = 0; i < units.length; i++) {
+      if (bytes >= units[i][1]) {
+        return new Intl.NumberFormat(lang, { style: "unit", unit: units[i][0], maximumFractionDigits: 1 }).format(bytes / units[i][1]);
+      }
+    }
+    return new Intl.NumberFormat(lang, { style: "unit", unit: "byte" }).format(bytes);
+  }
+  function showChosenFile(box) {
+    var input = box.querySelector("[data-upload-input]");
+    var chosen = box.querySelector("[data-upload-chosen]");
+    var current = box.querySelector("[data-upload-current]");
+    var preview = chosen.querySelector("[data-upload-preview]");
+    var file = input.files && input.files[0];
+    if (preview.getAttribute("src")) {
+      URL.revokeObjectURL(preview.src);
+      preview.removeAttribute("src");
+    }
+    chosen.hidden = !file;
+    box.querySelector("[data-upload-drop]").hidden = Boolean(file);
+    if (current) current.hidden = Boolean(file);
+    if (!file) return;
+    chosen.querySelector("[data-upload-name]").textContent = file.name;
+    chosen.querySelector("[data-upload-size]").textContent = fileSize(file.size);
+    var picture = /^image\/(png|jpeg|gif|webp|avif)$/.test(file.type);
+    preview.hidden = !picture;
+    chosen.querySelector("[data-upload-doc]").hidden = picture;
+    if (picture) preview.src = URL.createObjectURL(file);
+    else chosen.querySelector("[data-upload-ext]").textContent = (file.name.split(".").pop() || "").toUpperCase().slice(0, 4);
+  }
+  document.addEventListener("change", function (event) {
+    var target = event.target;
+    if (!target.matches) return;
+    if (target.matches("[data-upload-input]")) showChosenFile(target.closest("[data-upload]"));
+    if (target.matches("[data-upload-remove]")) {
+      var row = target.closest("[data-upload-current]");
+      row.classList.toggle("is-removed", target.checked);
+      row.querySelector("[data-upload-removed-note]").hidden = !target.checked;
+      row.querySelector("[data-upload-remove-label]").hidden = target.checked;
+      row.querySelector("[data-upload-keep-label]").hidden = !target.checked;
+    }
+  });
+  document.addEventListener("click", function (event) {
+    var clear = event.target.closest && event.target.closest("[data-upload-clear]");
+    if (!clear) return;
+    var box = clear.closest("[data-upload]");
+    var input = box.querySelector("[data-upload-input]");
+    input.value = "";
+    showChosenFile(box);
+    input.focus();
+  });
+  ["dragenter", "dragover"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      var drop = event.target.closest && event.target.closest("[data-upload-drop]");
+      if (!drop) return;
+      event.preventDefault();
+      drop.classList.add("is-over");
+    });
+  });
+  ["dragleave", "drop"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      var drop = event.target.closest && event.target.closest("[data-upload-drop]");
+      if (!drop) return;
+      event.preventDefault();
+      drop.classList.remove("is-over");
+      if (type === "drop" && event.dataTransfer && event.dataTransfer.files.length) {
+        var input = drop.querySelector("[data-upload-input]");
+        input.files = event.dataTransfer.files;
+        showChosenFile(drop.closest("[data-upload]"));
+      }
+    });
+  });
+
   // A form fetched into the page's overlay opens as a dialog as soon as it arrives, and goes
   // away once closed, so the next one starts from what the server sends.
   document.addEventListener("htmx:afterSettle", function () {

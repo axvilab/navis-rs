@@ -2329,6 +2329,69 @@ tr:has(.is-row-link):hover > td { background: var(--nv-surface-2); }
 .nv-table-scroll { position: relative; }
 
 
+/* A file field: the stored or chosen file as a row, and a place to drop one. */
+.nv-upload { display: grid; gap: calc(var(--gap) * 0.6); }
+.nv-upload-file {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--gap) * 0.9);
+  padding: calc(var(--px) * 0.55);
+  border: 1px solid var(--nv-line);
+  border-radius: var(--r);
+  background: var(--nv-surface-2);
+}
+.nv-upload-file[hidden] { display: none; }
+.nv-upload-file.is-removed .nv-upload-thumb,
+.nv-upload-file.is-removed .nv-upload-name { opacity: 0.45; }
+.nv-upload-file.is-removed .nv-upload-name { text-decoration: line-through; }
+.nv-upload-thumb {
+  flex: none;
+  width: calc(var(--h) * 1.35);
+  height: calc(var(--h) * 1.35);
+  border-radius: calc(var(--r) * 0.8);
+  object-fit: cover;
+  background: var(--nv-surface);
+  box-shadow: 0 0 0 1px var(--nv-line);
+}
+.nv-upload-thumb.is-doc { display: grid; place-items: center; align-content: center; gap: 0.1rem; color: var(--nv-muted); }
+.nv-upload-thumb.is-doc[hidden] { display: none; }
+.nv-upload-thumb.is-doc svg { width: 1.2em; height: 1.2em; }
+.nv-upload-ext { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; }
+.nv-upload-meta { display: grid; flex: 1; min-width: 0; gap: 0.1rem; }
+.nv-upload-name { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.nv-upload-note { color: var(--nv-muted); font-size: calc(var(--fs) * 0.9); }
+.nv-upload-note.is-warning { color: var(--nv-danger-fg); }
+.nv-upload-note[hidden] { display: none; }
+.nv-upload-actions { display: flex; flex: none; gap: 0.25rem; }
+.nv-upload-remove { cursor: pointer; }
+.nv-upload-remove input { position: absolute; opacity: 0; pointer-events: none; }
+.nv-upload-remove:has(input:focus-visible) { box-shadow: 0 0 0 2px var(--nv-focus); }
+.nv-upload-drop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: calc(var(--h) * 2);
+  padding: calc(var(--px) * 0.8) var(--px);
+  border: 1px dashed var(--nv-line-strong);
+  border-radius: var(--r);
+  background: var(--nv-surface);
+  color: var(--nv-muted);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.12s, background-color 0.12s;
+}
+.nv-upload-drop[hidden] { display: none; }
+.nv-upload-drop:hover,
+.nv-upload-drop.is-over { border-color: var(--nv-brand-ink); background: var(--nv-brand-soft); color: var(--nv-ink); }
+.nv-upload-drop:focus-within { border-style: solid; border-color: var(--nv-brand-ink); box-shadow: 0 0 0 3px var(--nv-focus); }
+.nv-field.is-invalid .nv-upload-drop { border-color: var(--nv-danger); }
+.nv-upload-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.nv-upload-icon { display: inline-grid; color: var(--nv-brand-ink); }
+.nv-upload-icon svg { width: 1.4em; height: 1.4em; }
+.nv-upload-choose { color: var(--nv-primary-fg); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+
 /* A record's delete button sits at the far end of its form's buttons. */
 .nv-form-actions .nv-form-delete { margin-inline-start: auto; }
 

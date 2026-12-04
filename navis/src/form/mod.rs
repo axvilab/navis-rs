@@ -19,6 +19,7 @@
 
 #[doc(hidden)]
 pub mod probe;
+pub mod upload;
 
 use std::marker::PhantomData;
 
@@ -66,6 +67,11 @@ struct FieldSpec {
     wide: bool,
     /// A section that starts with this field: its heading and description.
     section: Option<(String, Option<String>)>,
+    /// For a file field: the disk and directory its files go to (the resource's address by
+    /// default), and the kinds of file the browser offers.
+    disk: String,
+    directory: Option<String>,
+    accept: Option<String>,
 }
 
 /// The definition of a resource's form. See the [module](self) for how it is written.
@@ -93,6 +99,9 @@ impl<M: Model> Form<M> {
                 rows: None,
                 wide: false,
                 section: None,
+                disk: "public".into(),
+                directory: None,
+                accept: None,
             })
             .collect();
         Self {
@@ -205,6 +214,74 @@ impl<M: Model> Form<M> {
         self
     }
 
+    fn file_field(&mut self, option: &str) -> &mut FieldSpec {
+        let model = M::META.name;
+        let spec = self.last();
+        assert!(
+            spec.field.kind == FieldKind::File,
+            "Navis: the form of `{model}` sets `{option}` on `{}`, which isn't a file field",
+            spec.field.name
+        );
+        spec
+    }
+
+    /// The disk a file field keeps its files on. `public` by default, whose files the
+    /// application serves at `/storage`.
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't a file field.
+    #[must_use]
+    pub fn disk(mut self, disk: impl Into<String>) -> Self {
+        self.file_field("disk").disk = disk.into();
+        self
+    }
+
+    /// The directory on the disk a file field keeps its files in. The resource's address, such
+    /// as `products`, by default.
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't a file field.
+    #[must_use]
+    pub fn directory(mut self, directory: impl Into<String>) -> Self {
+        self.file_field("directory").directory = Some(directory.into());
+        self
+    }
+
+    /// The kinds of file the browser offers to choose, such as `image/*` or `.pdf,.docx`. It only
+    /// helps the user pick: the input struct's rules decide what is accepted.
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't a file field.
+    #[must_use]
+    pub fn accept(mut self, kinds: impl Into<String>) -> Self {
+        self.file_field("accept").accept = Some(kinds.into());
+        self
+    }
+
+    /// Where each file field keeps its files; `slug` is the default directory.
+    pub(crate) fn shelves(&self, slug: &str) -> Vec<upload::Shelf> {
+        self.fields
+            .iter()
+            .filter(|spec| spec.field.kind == FieldKind::File)
+            .map(|spec| upload::Shelf {
+                field: spec.field.name,
+                disk: spec.disk.clone(),
+                directory: spec.directory.clone().unwrap_or_else(|| slug.to_owned()),
+            })
+            .collect()
+    }
+
+    /// The input struct's file fields.
+    pub(crate) fn files(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.fields
+            .iter()
+            .filter(|spec| spec.field.kind == FieldKind::File)
+            .map(|spec| spec.field.name)
+    }
+
     /// Starts a section at the field named next; it runs to the next section or the form's end.
     #[must_use]
     pub fn section(mut self, heading: impl Into<String>) -> Self {
@@ -273,6 +350,9 @@ pub(crate) struct FieldView {
     pub rows: Option<u8>,
     /// `full` for the form's whole width, else `1`.
     pub span: &'static str,
+    /// For a file field: the kinds of file offered, and the file stored now.
+    pub accept: Option<String>,
+    pub file: Option<upload::FileView>,
 }
 
 /// A run of fields under one heading; the fields before the first section have none.
@@ -363,6 +443,8 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
             .map(|text| names.i18n.text_or(names.lang, text)),
         rows: spec.rows,
         span: if spec.wide { "full" } else { "1" },
+        accept: spec.accept.clone(),
+        file: None,
     }
 }
 
@@ -375,6 +457,7 @@ fn control(field: &Field) -> &'static str {
         FieldKind::Boolean => "checkbox",
         FieldKind::Integer | FieldKind::Number => "number",
         FieldKind::Choice(_) => "select",
+        FieldKind::File => "file",
         FieldKind::Date => "date",
         FieldKind::Time => "time",
         FieldKind::DateTime | FieldKind::Moment => "datetime-local",

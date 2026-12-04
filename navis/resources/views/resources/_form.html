@@ -3,6 +3,7 @@
     puts the answer in its place: the same form with what is wrong, or the table it came from.
     `back` is that table, with its search, sort and page. -#}
 <form method="post" action="{{ action }}" class="nv-form" novalidate
+  {%- if multipart %} enctype="multipart/form-data" hx-encoding="multipart/form-data"{% endif %}
   {%- if in_dialog %} id="nv-dialog-form" hx-post="{{ action }}" hx-target="this" hx-select="#nv-dialog-form" hx-swap="outerHTML"
   {%- else %} data-unsaved-alert="{{ t(key='form-unsaved') }}"{% endif %}>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">

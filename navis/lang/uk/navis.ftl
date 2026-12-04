@@ -214,3 +214,12 @@ table-bulk-actions = Масові дії
 table-actions = Дії
 action-delete-selected = Видалити вибрані
 action-delete-selected-heading = Видалити вибрані записи?
+
+upload-drop = Перетягніть файл сюди або
+upload-replace = Перетягніть новий файл сюди або
+upload-choose = оберіть
+upload-open = Відкрити
+upload-remove = Видалити
+upload-keep = Залишити
+upload-removed = Файл буде видалено, коли збережете.
+upload-clear = Прибрати

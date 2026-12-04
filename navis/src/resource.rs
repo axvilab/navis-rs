@@ -25,6 +25,7 @@ use serde::Serialize;
 
 use crate::Icon;
 use crate::form::probe::Field;
+use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Form, Place, SectionView};
 use crate::i18n::Reader;
 use crate::table::Table;
@@ -111,12 +112,18 @@ pub type Checked<M> = Result<M, InvalidInput>;
 pub trait Writes: Resource {
     /// The form's fields, or `None` when the resource names no input struct.
     fn fields() -> Option<Vec<Field>>;
+    /// The file fields the attribute names in `files(..)`.
+    fn files() -> &'static [&'static str];
     /// Validates the request's input and creates a record from it.
-    fn create(request: &Request) -> impl Future<Output = laravel::Result<Checked<Self::Model>>> + Send;
+    fn create(
+        request: &Request,
+        uploads: &Uploads,
+    ) -> impl Future<Output = laravel::Result<Checked<Self::Model>>> + Send;
     /// Validates the request's input and updates `record` from it.
     fn update(
         request: &Request,
         record: Self::Model,
+        uploads: &Uploads,
     ) -> impl Future<Output = laravel::Result<Checked<Self::Model>>> + Send;
 }
 
@@ -209,8 +216,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Creates a record from the request's input when the user may.
     fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved>;
 
-    /// Updates the record with this key from the request's input.
-    fn update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Saved>;
+    /// Updates the record with this key from the request's input; `removed` names the file
+    /// fields whose file the user asked to remove.
+    fn update<'a>(&'a self, request: &'a Request, key: &'a str, removed: Vec<String>) -> Boxed<'a, Saved>;
 
     /// Deletes the records with these keys that exist and that the user may delete.
     fn delete<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, Deleted>;
@@ -305,6 +313,16 @@ impl<R: Queries + Access + Writes> Handle<R> {
         Ok(Some(record))
     }
 
+    /// The form's file fields for one request.
+    fn uploads(&self, removed: Vec<String>) -> Uploads {
+        let shelves = self
+            .form
+            .as_ref()
+            .map(|form| form.shelves(&self.info.slug))
+            .unwrap_or_default();
+        Uploads::new(shelves, removed)
+    }
+
     /// What is known about the columns, asking the table for one row the first time.
     async fn facts(&self) -> laravel::Result<Option<&Facts>> {
         if self.facts.get().is_none()
@@ -374,9 +392,18 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
                 return Ok(None);
             };
             let names = reader.names(&self.info.slug);
+            let mut sections = form::view(form, Some(&record), &names, reader.zone);
+            // The files stored now, with where they can be opened.
+            let shelves = form.shelves(&self.info.slug);
+            for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
+                let shelf = shelves.iter().find(|shelf| shelf.field == field.name);
+                if let (Some(shelf), false) = (shelf, field.value.is_empty()) {
+                    field.file = Some(FileView::of(&field.value, &shelf.disk).await);
+                }
+            }
             Ok(Some(EditForm {
                 title: R::title(&record),
-                sections: form::view(form, Some(&record), &names, reader.zone),
+                sections,
                 deletable: R::allows(request, Action::Delete(&record)).await?,
             }))
         })
@@ -394,16 +421,16 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             if !self.may_create(request).await? {
                 return Err(laravel::abort(403));
             }
-            Ok(saved(R::create(request).await?))
+            Ok(saved(R::create(request, &self.uploads(Vec::new())).await?))
         })
     }
 
-    fn update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Saved> {
+    fn update<'a>(&'a self, request: &'a Request, key: &'a str, removed: Vec<String>) -> Boxed<'a, Saved> {
         Box::pin(async move {
             let Some(record) = self.editable(request, key).await? else {
                 return Ok(Saved::Missing);
             };
-            Ok(saved(R::update(request, record).await?))
+            Ok(saved(R::update(request, record, &self.uploads(removed)).await?))
         })
     }
 
@@ -437,6 +464,21 @@ fn saved<M>(checked: Checked<M>) -> Saved {
 /// told from one the application fills itself, so it is only reported, once, at start.
 fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>) -> Form<R::Model> {
     let form = R::form(Form::generated(fields)).checked();
+    let resource = short_name(std::any::type_name::<R>());
+    // A file field the attribute doesn't name would be dropped without a word, and a name that
+    // isn't a file field can't be stored.
+    for file in form.files() {
+        assert!(
+            R::files().contains(&file),
+            "Navis: `{file}` of `{resource}`'s input is a file field; name it in the attribute: `files({file})`"
+        );
+    }
+    for file in R::files() {
+        assert!(
+            form.files().any(|field| field == *file),
+            "Navis: `files({file})` on `{resource}` names no `UploadedFile` field of its input"
+        );
+    }
     let meta = &<R::Model as Model>::META;
     let missing: Vec<&str> = meta
         .columns

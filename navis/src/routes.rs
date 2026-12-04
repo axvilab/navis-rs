@@ -270,6 +270,12 @@ fn form_view<U: PanelUser>(
         data["back"] = serde_json::json!({ "label": plural, "url": back });
         data
     };
+    // A form with a file field sends the file too.
+    let multipart = sections
+        .iter()
+        .flat_map(|section| &section.fields)
+        .any(|field| field.control == "file");
+    data["multipart"] = Value::from(multipart);
     data["sections"] = serde_json::to_value(sections)?;
     data["action"] = Value::from(action);
     data["back_url"] = Value::from(back);
@@ -377,6 +383,9 @@ pub(crate) struct Sent {
     back: Option<String>,
     #[serde(default, rename = "_another")]
     another: Option<String>,
+    /// The file fields whose file the user asked to remove.
+    #[serde(default, rename = "_remove")]
+    remove: Vec<String>,
 }
 
 /// `POST {panel}/{resource}`: creates a record from the form.
@@ -411,7 +420,8 @@ pub(crate) async fn update<U: PanelUser>(
     let resource = resource_of(&state, &visit, &slug)?;
     let moments = resource.moment_fields();
     on_the_panels_clock(&mut request, moments, &state.0.timezone);
-    let saved = resource.update(&request, &key).await?;
+    let sent: Sent = request.validate().await?;
+    let saved = resource.update(&request, &key, sent.remove).await?;
     answer(&state, &visit, resource.as_ref(), &request, saved, Some(&key)).await
 }
 

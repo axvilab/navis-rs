@@ -37,3 +37,5 @@ products-visibility = Видимість
 products-visibility-help = Хто бачить товар у магазині й відколи.
 products-featured-help = Показується на головній сторінці магазину.
 products-not-released = Ще ні
+products-photo = Фото
+products-photo-help = PNG, JPG або WebP, до 4 МБ.

@@ -210,3 +210,12 @@ table-bulk-actions = Bulk actions
 table-actions = Actions
 action-delete-selected = Delete selected
 action-delete-selected-heading = Delete selected { $plural }
+
+upload-drop = Drop a file here or
+upload-replace = Drop a new file here or
+upload-choose = choose one
+upload-open = Open
+upload-remove = Remove
+upload-keep = Keep it
+upload-removed = It will be removed when you save.
+upload-clear = Take back

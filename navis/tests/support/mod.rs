@@ -53,6 +53,7 @@ pub struct Product {
     pub in_stock: bool,
     pub released_on: Option<Date>,
     pub notes: Option<String>,
+    pub photo: Option<String>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
@@ -153,6 +154,7 @@ pub async fn tables(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.boolean("in_stock").default(false);
             table.date("released_on").nullable();
             table.text("notes").nullable();
+            table.string("photo").nullable();
             table.timestamps();
         })
         .await

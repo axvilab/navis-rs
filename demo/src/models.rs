@@ -51,6 +51,7 @@ pub struct Product {
     #[default]
     pub is_featured: bool,
     pub released_on: Option<Date>,
+    pub photo: Option<String>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
