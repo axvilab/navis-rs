@@ -1,6 +1,6 @@
 {#- Buttons that move an entry of the column manager one place up or down. -#}
 <span class="nv-columns-move">
-  <span class="nv-columns-drag" aria-hidden="true" data-tooltip="{{ t(key='table-column-drag', lang=lang) }}">{{ svg_icon(name="grip-vertical") }}</span>
-  <button type="button" class="nv-columns-move-button" data-column-move="up" aria-label="{{ t(key='table-column-move-up', lang=lang, column=entry.label) }}" data-tooltip="{{ t(key='table-column-move-up', lang=lang, column=entry.label) }}">{{ svg_icon(name="chevron-up") }}</button>
-  <button type="button" class="nv-columns-move-button" data-column-move="down" aria-label="{{ t(key='table-column-move-down', lang=lang, column=entry.label) }}" data-tooltip="{{ t(key='table-column-move-down', lang=lang, column=entry.label) }}">{{ svg_icon(name="chevron-down") }}</button>
+  <span class="nv-columns-drag" aria-hidden="true" data-tooltip="{{ __("Drag to move", lang=lang) }}">{{ svg_icon(name="grip-vertical") }}</span>
+  <button type="button" class="nv-columns-move-button" data-column-move="up" aria-label="{{ __("Move :column up", lang=lang, column=entry.label) }}" data-tooltip="{{ __("Move :column up", lang=lang, column=entry.label) }}">{{ svg_icon(name="chevron-up") }}</button>
+  <button type="button" class="nv-columns-move-button" data-column-move="down" aria-label="{{ __("Move :column down", lang=lang, column=entry.label) }}" data-tooltip="{{ __("Move :column down", lang=lang, column=entry.label) }}">{{ svg_icon(name="chevron-down") }}</button>
 </span>

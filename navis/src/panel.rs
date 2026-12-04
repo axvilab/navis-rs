@@ -187,20 +187,17 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
-    /// The application's own texts in a language, as a Fluent source: what it calls its resources,
-    /// menu groups, columns and values, and any of the panel's texts it words differently.
+    /// The application's own texts in a language, as JSON keyed by the English text: what it calls
+    /// its resources, menu groups, columns and values, and any of the panel's texts it words
+    /// differently. A column's English text is its label, else its name in words.
     ///
-    /// ```ftl
-    /// products-label = Товар
-    /// products-plural = Товари
-    /// products-price_cents = Ціна
-    /// products-status-active = Активний
-    /// group-shop = Магазин
+    /// ```json
+    /// { "Product": "Товар", "Products": "Товари", "Price": "Ціна", "Active": "Активний", "Shop": "Магазин" }
     /// ```
     ///
     /// # Panics
     ///
-    /// At start, when the source doesn't parse.
+    /// At start, when the source isn't a JSON object of texts.
     #[must_use]
     pub fn translations(mut self, language: impl Into<String>, source: impl Into<String>) -> Self {
         self.translations.push((language.into(), source.into()));
@@ -254,17 +251,18 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
 
         app.views().namespace("navis", laravel::embed!("resources/views"));
         app.routing().assets("navis", laravel::embed!("public"));
-        let (icons, translations, texts) = (settings.icons.clone(), settings.i18n.clone(), settings.i18n.clone());
+        let (icons, texts, choices) = (settings.icons.clone(), settings.i18n.clone(), settings.i18n.clone());
         app.views().minijinja(move |environment| {
             let icons = icons.clone();
             environment.add_function("svg_icon", move |kwargs: Kwargs| icon::icon_function(&icons, &kwargs));
-            let translations = translations.clone();
-            environment.add_function("t", move |kwargs: Kwargs| {
-                crate::i18n::translate_function(&translations, &kwargs)
-            });
+            // `__` and `trans_choice`, as the framework's coming translations name them.
             let texts = texts.clone();
-            environment.add_function("label_text", move |kwargs: Kwargs| {
-                crate::i18n::text_function(&texts, &kwargs)
+            environment.add_function("__", move |text: &str, kwargs: Kwargs| {
+                crate::i18n::get_function(&texts, text, &kwargs)
+            });
+            let choices = choices.clone();
+            environment.add_function("trans_choice", move |text: &str, count: Option<i64>, kwargs: Kwargs| {
+                crate::i18n::choice_function(&choices, text, count, &kwargs)
             });
             // An avatar without a picture: up to two initials on a colour picked by the name.
             environment.add_function("initials", |kwargs: Kwargs| -> Result<String, Error> {

@@ -2,7 +2,7 @@
 {# The user menu: the avatar opens a menu with the user, the app's items with a sort
    below zero, the theme and density switches, the app's other items in groups, and
    signing out. In the top bar it opens downwards; at the foot of the sidebar, upwards. #}
-{%- set menu_label = t(key="layout-user-menu", lang=lang) -%}
+{%- set menu_label = __("User menu", lang=lang) -%}
 {% set avatar_trigger %}<button type="button" class="nv-avatar-button" aria-label="{{ menu_label }}">{% include "navis::partials.avatar" %}</button>{% endset %}
 {{ slots.user_menu_before | default("") | safe }}
 <div class="nv-user-menu">
@@ -22,10 +22,10 @@
 
   {% if theme.switcher %}
   <div class="nv-menu-row">
-    <span class="nv-menu-label" id="nv-theme-label">{{ t(key="layout-theme", lang=lang) }}</span>
+    <span class="nv-menu-label" id="nv-theme-label">{{ __("Theme", lang=lang) }}</span>
     <div class="nv-segmented" role="group" aria-labelledby="nv-theme-label">
-      {%- for choice in ["light", "dark", "system"] %}
-      {%- set choice_label = t(key="layout-theme-" ~ choice, lang=lang) %}
+      {%- for choice, wording in [("light", "Light"), ("dark", "Dark"), ("system", "System")] %}
+      {%- set choice_label = __(wording, lang=lang) %}
       <button type="button" role="menuitemradio" tabindex="-1" data-theme-choice="{{ choice }}" aria-label="{{ choice_label }}" data-tooltip="{{ choice_label }}">{{ svg_icon(alias="user-menu.theme-" ~ choice) }}</button>
       {%- endfor %}
     </div>
@@ -34,10 +34,10 @@
 
   {% if user_density_switch %}
   <div class="nv-menu-row">
-    <span class="nv-menu-label" id="nv-density-label">{{ t(key="layout-density", lang=lang) }}</span>
+    <span class="nv-menu-label" id="nv-density-label">{{ __("Density", lang=lang) }}</span>
     <div class="nv-segmented" role="group" aria-labelledby="nv-density-label">
-      {%- for choice in ["compact", "comfortable", "spacious"] %}
-      {%- set choice_label = t(key="layout-density-" ~ choice, lang=lang) %}
+      {%- for choice, wording in [("compact", "Compact"), ("comfortable", "Comfortable"), ("spacious", "Spacious")] %}
+      {%- set choice_label = __(wording, lang=lang) %}
       <button type="button" role="menuitemradio" tabindex="-1" data-density-choice="{{ choice }}" aria-label="{{ choice_label }}" data-tooltip="{{ choice_label }}">{{ svg_icon(alias="user-menu.density-" ~ choice) }}</button>
       {%- endfor %}
     </div>
@@ -47,7 +47,7 @@
   {%- if languages | length > 1 %}
   {#- The panel's language: a form per language, so it works without the script. -#}
   <div class="nv-menu-row nv-menu-languages">
-    <span class="nv-menu-label" id="nv-language-label">{{ t(key="layout-language", lang=lang) }}</span>
+    <span class="nv-menu-label" id="nv-language-label">{{ __("Language", lang=lang) }}</span>
     <form method="post" action="{{ panel }}/language" class="nv-languages" role="group" aria-labelledby="nv-language-label" hx-boost="false">
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="" data-language-back>

@@ -1,79 +1,78 @@
-//! Translations of the panel's own texts, in [Fluent](https://projectfluent.org/).
+//! Translations of the panel's texts, the way Laravel Rust's coming `lang` module does them: the
+//! English text is the key, and each language is a JSON file that maps it to the translation.
 //!
-//! Each language is a `.ftl` file built into the crate. An app can replace any message
-//! or add a language, and templates call `{{ t(key="auth-email", lang=lang) }}`, with any
-//! other argument passed to the message: `t(key="...", lang=lang, name=user.name)`.
+//! ```json
+//! { "Saved": "Збережено", "Showing :first to :last of :total results": "Показано з :first по :last з :total" }
+//! ```
+//!
+//! Text without a translation reads as it is written, in English. Placeholders start with a colon
+//! (`:name`; `:Name` capitalizes the value, `:NAME` writes it in capitals), and a text that
+//! depends on a count lists its forms between bars, as Laravel's `trans_choice` does:
+//! `"Вибрано :count запис|Вибрано :count записи|Вибрано :count записів"`. Templates call
+//! `__("Saved")` and `trans_choice("1 record selected|:count records selected", count)`.
+//!
+//! The panel's own Ukrainian is built in; an application adds its texts, and words any of the
+//! panel's differently, with [`Panel::translations`](crate::Panel::translations). When the
+//! framework ships its own translations, this module gives way to them.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use fluent_bundle::concurrent::FluentBundle;
-use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
-use fluent_langneg::{NegotiationStrategy, negotiate_languages, parse_accepted_languages};
 use laravel::view::minijinja::Error;
 use laravel::view::minijinja::value::{Kwargs, Value};
-use unic_langid::LanguageIdentifier;
 
-/// The languages built into the crate, by code.
-const BUILT_IN: &[(&str, &str)] = &[
-    ("en", include_str!("../lang/en/navis.ftl")),
-    ("uk", include_str!("../lang/uk/navis.ftl")),
-];
+/// The languages built into the crate, by code. English needs no file: it is the keys.
+const BUILT_IN: &[(&str, &str)] = &[("uk", include_str!("../lang/uk.json"))];
 
-/// The language every other one falls back to for missing messages.
+/// The language texts are written in.
 pub const FALLBACK: &str = "en";
 
-type Bundle = FluentBundle<FluentResource>;
-
-/// The panel's languages: one bundle per language, each falling back to English.
+/// The panel's languages and their texts.
 pub struct I18n {
-    default: LanguageIdentifier,
-    available: Vec<LanguageIdentifier>,
-    bundles: HashMap<LanguageIdentifier, Bundle>,
+    default: String,
+    available: Vec<String>,
+    /// For each language, its translations: the panel's, with the application's laid over them.
+    texts: HashMap<String, HashMap<String, String>>,
 }
 
 impl I18n {
-    /// Bundles for `default` and every language in `enabled`, with `extra` `.ftl`
-    /// sources (language code, source) laid over the built-in ones.
+    /// The panel's `default` language and the `enabled` others, with the application's `extra`
+    /// translations (language code, JSON) laid over the built-in ones.
     ///
     /// # Errors
     ///
-    /// When a language code or an `.ftl` source does not parse.
+    /// When a language code isn't one, or a source isn't a JSON object of texts.
     pub fn new(default: &str, enabled: &[String], extra: &[(String, String)]) -> Result<Self, String> {
-        let default = parse_language(default)?;
+        let default = language_code(default)?;
         let mut available = vec![default.clone()];
         for code in enabled {
-            let language = parse_language(code)?;
-            if !available.contains(&language) {
-                available.push(language);
+            let code = language_code(code)?;
+            if !available.contains(&code) {
+                available.push(code);
             }
         }
-        let mut bundles = HashMap::new();
-        for language in &available {
-            bundles.insert(language.clone(), bundle(language, extra)?);
+        let mut texts: HashMap<String, HashMap<String, String>> = HashMap::new();
+        let sources = BUILT_IN.iter().map(|(code, source)| ((*code).to_owned(), *source));
+        let extra = extra.iter().map(|(code, source)| (code.clone(), source.as_str()));
+        for (code, source) in sources.chain(extra) {
+            let code = language_code(&code)?;
+            let parsed: HashMap<String, String> = serde_json::from_str(source)
+                .map_err(|error| format!("the `{code}` translations aren't a JSON object of texts: {error}"))?;
+            texts.entry(code).or_default().extend(parsed);
         }
         Ok(Self {
             default,
             available,
-            bundles,
+            texts,
         })
     }
 
-    /// The panel's languages: each code with its name in its own language (its
-    /// `language-name` message, else the code), in the order they were enabled.
+    /// The panel's languages: each code with the language's own name for itself, in the order
+    /// they were enabled.
     pub fn languages(&self) -> Vec<(String, String)> {
         self.available
             .iter()
-            .map(|code| {
-                let code = code.to_string();
-                let name = self.get(&code, "language-name", &[]);
-                let name = if name == "language-name" {
-                    code.to_uppercase()
-                } else {
-                    name
-                };
-                (code, name)
-            })
+            .map(|code| (code.clone(), autonym(code)))
             .collect()
     }
 
@@ -81,100 +80,163 @@ impl I18n {
     pub fn enabled(&self, code: &str) -> Option<String> {
         self.available
             .iter()
-            .find(|own| own.to_string().eq_ignore_ascii_case(code))
-            .map(ToString::to_string)
+            .find(|own| own.eq_ignore_ascii_case(code))
+            .cloned()
     }
 
-    /// The language for a request: the best match for its `Accept-Language` header
-    /// among the enabled languages, else the default.
+    /// The language for a request: the one its `Accept-Language` header prefers most among the
+    /// enabled ones (`uk-UA` gets `uk`), else the default.
     pub fn pick(&self, accept_language: Option<&str>) -> String {
-        let requested = accept_language.map_or_else(Vec::new, parse_accepted_languages);
-        negotiate_languages(
-            &requested,
-            &self.available,
-            Some(&self.default),
-            NegotiationStrategy::Lookup,
-        )
-        .first()
-        .map_or_else(|| self.default.to_string(), ToString::to_string)
+        let mut wanted: Vec<(f32, &str)> = accept_language
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|part| {
+                let mut pieces = part.split(';');
+                let tag = pieces.next()?.trim();
+                let weight = pieces
+                    .find_map(|piece| piece.trim().strip_prefix("q="))
+                    .and_then(|q| q.parse().ok())
+                    .unwrap_or(1.0);
+                (!tag.is_empty() && weight > 0.0).then_some((weight, tag))
+            })
+            .collect();
+        wanted.sort_by(|a, b| b.0.total_cmp(&a.0));
+        wanted
+            .iter()
+            .find_map(|(_, tag)| self.enabled(tag).or_else(|| self.enabled(base(tag))))
+            .unwrap_or_else(|| self.default.clone())
     }
 
-    /// The message `key` in `lang`, with `args` filled in. A missing message shows as
-    /// its key, so the page still renders and the gap is easy to spot.
-    pub fn get(&self, lang: &str, key: &str, args: &[(&str, FluentValue<'_>)]) -> String {
-        let Some(bundle) = self.bundle(lang) else {
-            return key.to_string();
-        };
-        let Some(pattern) = bundle.get_message(key).and_then(|message| message.value()) else {
-            return key.to_string();
-        };
-        let mut fluent_args = FluentArgs::new();
-        for (name, value) in args {
-            fluent_args.set(*name, value.clone());
-        }
-        let mut errors = Vec::new();
-        let text = bundle.format_pattern(pattern, Some(&fluent_args), &mut errors);
-        if !errors.is_empty() {
-            tracing::warn!(key, lang, ?errors, "a Navis message did not format cleanly");
-        }
-        text.into_owned()
+    /// `text` in `lang`, with its placeholders filled in from `args`. A text no file translates
+    /// reads as written.
+    pub fn get(&self, lang: &str, text: &str, args: &[(&str, String)]) -> String {
+        fill(self.translated(lang, text), args)
     }
 
-    /// `text` translated when it is the id of a message, else `text` itself: labels
-    /// given in code can be plain text or message ids.
-    pub fn text_or(&self, lang: &str, text: &str) -> String {
-        let known = self.bundle(lang).is_some_and(|bundle| bundle.has_message(text));
-        if known {
-            self.get(lang, text, &[])
-        } else {
-            text.to_string()
-        }
+    /// The form of `text` for `count` in `lang`, with `:count` and the other placeholders filled
+    /// in. The forms are separated by bars, as many as the language has: two in English (one,
+    /// other), three in Ukrainian (one, few, many).
+    pub fn choice(&self, lang: &str, text: &str, count: i64, args: &[(&str, String)]) -> String {
+        let translated = self.translated(lang, text);
+        let forms: Vec<&str> = translated.split('|').collect();
+        // The forms are the language's they come from: English when nothing translated them.
+        let rules = if translated == text { FALLBACK } else { lang };
+        let form = forms[plural_index(rules, count).min(forms.len() - 1)];
+        let mut all = vec![("count", count.to_string())];
+        all.extend(args.iter().map(|(name, value)| (*name, value.clone())));
+        fill(form, &all)
     }
 
-    /// The message `key` in `lang` when the panel or the application has one.
-    pub fn find(&self, lang: &str, key: &str) -> Option<String> {
-        let known = self.bundle(lang).is_some_and(|bundle| bundle.has_message(key));
-        known.then(|| self.get(lang, key, &[]))
-    }
-
-    fn bundle(&self, lang: &str) -> Option<&Bundle> {
-        let language: LanguageIdentifier = lang.parse().ok()?;
-        self.bundles.get(&language).or_else(|| self.bundles.get(&self.default))
+    /// `text` as `lang`, its language without a region and then the default translate it.
+    fn translated<'a>(&'a self, lang: &str, text: &'a str) -> &'a str {
+        [lang, base(lang), self.default.as_str()]
+            .iter()
+            .find_map(|code| self.texts.get(*code)?.get(text))
+            .map_or(text, String::as_str)
     }
 }
 
-fn parse_language(code: &str) -> Result<LanguageIdentifier, String> {
-    code.parse()
-        .map_err(|error| format!("`{code}` is not a language code: {error}"))
+/// A language code as the panel writes it: `uk`, `pt_BR`.
+fn language_code(code: &str) -> Result<String, String> {
+    let code = code.trim().replace('-', "_");
+    let valid = !code.is_empty()
+        && code.len() <= 12
+        && code
+            .split('_')
+            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric()));
+    if valid {
+        Ok(code)
+    } else {
+        Err(format!("`{code}` is not a language code"))
+    }
 }
 
-/// One language's bundle: English first, then the language itself over it, then the
-/// app's own sources for both.
-fn bundle(language: &LanguageIdentifier, extra: &[(String, String)]) -> Result<Bundle, String> {
-    let fallback: LanguageIdentifier = FALLBACK.parse().map_err(|_| "the fallback language")?;
-    let mut bundle = Bundle::new_concurrent(vec![language.clone(), fallback.clone()]);
-    // Bidi isolation marks around arguments would end up inside HTML attributes.
-    bundle.set_use_isolating(false);
-    let mut codes = vec![fallback.to_string()];
-    if *language != fallback {
-        codes.push(language.to_string());
-    }
-    for code in &codes {
-        if let Some((_, source)) = BUILT_IN.iter().find(|(built_in, _)| built_in == code) {
-            bundle.add_resource_overriding(resource(code, source)?);
+/// A language without its region: `pt` for `pt_BR` or `pt-BR`.
+fn base(code: &str) -> &str {
+    code.split(['-', '_']).next().unwrap_or(code)
+}
+
+/// `text` with `:name`, `:Name` and `:NAME` replaced by the values in `args`.
+fn fill(text: &str, args: &[(&str, String)]) -> String {
+    let mut args: Vec<&(&str, String)> = args.iter().collect();
+    // `:counter` before `:count`.
+    args.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
+    let mut out = text.to_owned();
+    for (name, value) in args {
+        let mut capital = String::new();
+        let mut chars = value.chars();
+        if let Some(first) = chars.next() {
+            capital.extend(first.to_uppercase());
+            capital.push_str(chars.as_str());
         }
-        for (extra_code, source) in extra {
-            if extra_code == code {
-                bundle.add_resource_overriding(resource(code, source)?);
+        let upper_name = name.to_uppercase();
+        let mut title_name = (*name).to_owned();
+        if let Some(first) = title_name.get_mut(0..1) {
+            first.make_ascii_uppercase();
+        }
+        out = out
+            .replace(&format!(":{upper_name}"), &value.to_uppercase())
+            .replace(&format!(":{title_name}"), &capital)
+            .replace(&format!(":{name}"), value);
+    }
+    out
+}
+
+/// Which of a text's forms a count takes in a language, by the rules Laravel's `trans_choice`
+/// follows.
+fn plural_index(lang: &str, count: i64) -> usize {
+    let n = count.unsigned_abs();
+    match base(lang) {
+        "uk" | "ru" | "be" | "bs" | "hr" | "sr" => {
+            if n % 10 == 1 && n % 100 != 11 {
+                0
+            } else if (2..=4).contains(&(n % 10)) && !(12..=14).contains(&(n % 100)) {
+                1
+            } else {
+                2
             }
         }
+        "pl" => {
+            if n == 1 {
+                0
+            } else if (2..=4).contains(&(n % 10)) && !(12..=14).contains(&(n % 100)) {
+                1
+            } else {
+                2
+            }
+        }
+        "cs" | "sk" => match n {
+            1 => 0,
+            2..=4 => 1,
+            _ => 2,
+        },
+        "fr" | "pt" if lang != "pt" => usize::from(n > 1),
+        "ja" | "ko" | "zh" | "tr" | "th" | "vi" | "id" | "ka" => 0,
+        _ => usize::from(n != 1),
     }
-    Ok(bundle)
 }
 
-fn resource(code: &str, source: &str) -> Result<FluentResource, String> {
-    FluentResource::try_new(source.to_string())
-        .map_err(|(_, errors)| format!("the `{code}` translations do not parse: {errors:?}"))
+/// A language's name for itself, as the language menu shows it.
+fn autonym(code: &str) -> String {
+    let name = match base(code) {
+        "en" => "English",
+        "uk" => "Українська",
+        "de" => "Deutsch",
+        "fr" => "Français",
+        "es" => "Español",
+        "it" => "Italiano",
+        "pl" => "Polski",
+        "pt" => "Português",
+        "nl" => "Nederlands",
+        "cs" => "Čeština",
+        "ja" => "日本語",
+        "zh" => "中文",
+        "ar" => "العربية",
+        "he" => "עברית",
+        "tr" => "Türkçe",
+        _ => return code.to_uppercase(),
+    };
+    name.to_owned()
 }
 
 /// Who reads a page: their language and the clock times are shown by.
@@ -186,47 +248,38 @@ pub(crate) struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    /// What the application calls the columns of the resource at `slug`.
-    pub(crate) const fn names(self, slug: &'a str) -> Names<'a> {
+    /// What the application calls columns, fields and their values.
+    pub(crate) const fn names(self) -> Names<'a> {
         Names {
             i18n: self.i18n,
             lang: self.lang,
-            slug,
         }
     }
 }
 
-/// What the application calls a resource's columns, fields and values in the reader's language.
-///
-/// The application translates them in its own Fluent files, added with
-/// [`Panel::translations`](crate::Panel::translations), under ids made of the resource's address
-/// and the column: `products-price_cents = Ціна` for a column or field, and
-/// `products-status-active = Активний` for one of a column's values.
+/// What the application calls a resource's columns, fields and values in the reader's language:
+/// a label given in code, else the name in words (`price_cents` reads "Price cents"), translated
+/// like any other text. The same words translate a field's name in a validation message.
 pub(crate) struct Names<'a> {
     pub i18n: &'a I18n,
     pub lang: &'a str,
-    /// The resource's address, such as `products`.
-    pub slug: &'a str,
 }
 
 impl Names<'_> {
-    /// A column's or a field's label: the application's message for it in this language, else
-    /// the label given in code (which may itself be a message id), else its name in words.
+    /// A column's or a field's label.
     pub(crate) fn field(&self, name: &str, given: Option<&str>) -> String {
-        if let Some(message) = self.i18n.find(self.lang, &format!("{}-{name}", self.slug)) {
-            return message;
-        }
-        given.map_or_else(
-            || crate::resource::words(name),
-            |given| self.i18n.text_or(self.lang, given),
-        )
+        let text = given.map_or_else(|| crate::resource::words(name), str::to_owned);
+        self.i18n.get(self.lang, &text, &[])
     }
 
-    /// How one of a column's values reads: the application's message for it, else `fallback`.
-    pub(crate) fn value(&self, name: &str, value: &str, fallback: impl FnOnce() -> String) -> String {
-        self.i18n
-            .find(self.lang, &format!("{}-{name}-{value}", self.slug))
-            .unwrap_or_else(fallback)
+    /// How one of a column's values reads, from its English wording.
+    pub(crate) fn value(&self, wording: impl FnOnce() -> String) -> String {
+        self.i18n.get(self.lang, &wording(), &[])
+    }
+
+    /// Text given in code, such as a section's heading or a field's help.
+    pub(crate) fn text(&self, text: &str) -> String {
+        self.i18n.get(self.lang, text, &[])
     }
 }
 
@@ -238,38 +291,51 @@ fn request_language() -> String {
     laravel::context::get_hidden(REQUEST_LANGUAGE).unwrap_or_else(|| FALLBACK.to_owned())
 }
 
-/// `text(text=…, lang=…)` in templates: a message when `text` is a message id, else
-/// `text` as it is; for labels an app gives as either.
-pub(crate) fn text_function(i18n: &Arc<I18n>, kwargs: &Kwargs) -> Result<String, Error> {
-    let text: &str = kwargs.get("text")?;
-    let lang: Option<&str> = kwargs.get("lang")?;
-    kwargs.assert_all_used()?;
-    Ok(i18n.text_or(&lang.map_or_else(request_language, str::to_owned), text))
-}
-
-/// The `t` function for templates: `t(key=…, lang=…)`, with any other argument passed to the
-/// message.
-pub(crate) fn translate_function(i18n: &Arc<I18n>, kwargs: &Kwargs) -> Result<String, Error> {
-    let key: &str = kwargs.get("key")?;
-    let lang: Option<&str> = kwargs.get("lang")?;
-    let mut args: Vec<(String, FluentValue<'static>)> = Vec::new();
+/// A template's named arguments as placeholder values, leaving out `lang`, and `count` when it
+/// picks a form.
+fn placeholders(kwargs: &Kwargs, counting: bool) -> Result<Vec<(String, String)>, Error> {
+    let mut args = Vec::new();
     for name in kwargs.args() {
-        if name == "key" || name == "lang" {
+        if name == "lang" || (counting && name == "count") {
             continue;
         }
         let value: Value = kwargs.get(name)?;
-        let value = match f64::try_from(value.clone()) {
-            Ok(number) if value.is_number() => FluentValue::from(number),
-            _ => FluentValue::from(value.as_str().map_or_else(|| value.to_string(), str::to_string)),
-        };
-        args.push((name.to_string(), value));
+        let text = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
+        args.push((name.to_owned(), text));
     }
+    Ok(args)
+}
+
+/// `__("Saved")` in templates, with placeholder values as named arguments:
+/// `__("Delete “:title”?", title=record.title)`. `lang=` picks a language other than the request's.
+pub(crate) fn get_function(i18n: &Arc<I18n>, text: &str, kwargs: &Kwargs) -> Result<String, Error> {
+    let lang: Option<String> = kwargs.get("lang")?;
+    let args = placeholders(kwargs, false)?;
     kwargs.assert_all_used()?;
-    let borrowed: Vec<(&str, FluentValue<'static>)> = args
+    let borrowed: Vec<(&str, String)> = args
         .iter()
         .map(|(name, value)| (name.as_str(), value.clone()))
         .collect();
-    Ok(i18n.get(&lang.map_or_else(request_language, str::to_owned), key, &borrowed))
+    Ok(i18n.get(&lang.unwrap_or_else(request_language), text, &borrowed))
+}
+
+/// `trans_choice("1 record selected|:count records selected", count)` in templates.
+pub(crate) fn choice_function(
+    i18n: &Arc<I18n>,
+    text: &str,
+    count: Option<i64>,
+    kwargs: &Kwargs,
+) -> Result<String, Error> {
+    let lang: Option<String> = kwargs.get("lang")?;
+    let named: Option<i64> = kwargs.get("count")?;
+    let args = placeholders(kwargs, true)?;
+    kwargs.assert_all_used()?;
+    let borrowed: Vec<(&str, String)> = args
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.clone()))
+        .collect();
+    let count = count.or(named).unwrap_or_default();
+    Ok(i18n.choice(&lang.unwrap_or_else(request_language), text, count, &borrowed))
 }
 
 /// Whether `lang` is written right to left: Arabic, Hebrew, Persian, Urdu and the
@@ -284,118 +350,157 @@ pub fn is_rtl(lang: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{BUILT_IN, I18n};
-    use fluent_bundle::FluentResource;
-    use fluent_bundle::FluentValue;
+    use super::{BUILT_IN, I18n, fill, plural_index};
 
-    fn message_ids(source: &str) -> Vec<String> {
-        let resource = FluentResource::try_new(source.to_string()).expect("parses");
-        resource
-            .entries()
-            .filter_map(|entry| match entry {
-                fluent_syntax::ast::Entry::Message(message) => Some(message.id.name.to_string()),
-                _ => None,
-            })
-            .collect()
+    fn ukrainian() -> I18n {
+        I18n::new("en", &["uk".to_owned()], &[]).unwrap()
     }
 
     #[test]
-    fn every_language_parses_and_has_every_english_message() {
-        let english = message_ids(BUILT_IN[0].1);
-        for (code, source) in BUILT_IN {
-            let ids = message_ids(source);
-            for id in &english {
-                assert!(ids.contains(id), "{code} lacks {id}");
-            }
-        }
-    }
-
-    #[test]
-    fn messages_fall_back_to_english_and_can_be_replaced() {
-        let extra = vec![("uk".to_string(), "auth-heading = Вхід до панелі".to_string())];
-        let i18n = I18n::new("en", &["uk".to_string()], &extra).unwrap();
-
-        assert_eq!(i18n.get("uk", "auth-heading", &[]), "Вхід до панелі");
-        assert_eq!(i18n.get("uk", "no-such-message", &[]), "no-such-message");
+    fn english_is_the_key_and_reads_as_written() {
+        let i18n = ukrainian();
+        assert_eq!(i18n.get("uk", "Saved", &[]), "Збережено");
+        assert_eq!(i18n.get("en", "Saved", &[]), "Saved");
+        assert_eq!(i18n.get("uk", "Nothing like this", &[]), "Nothing like this");
         assert_eq!(
-            i18n.get("de", "auth-email", &[]),
-            "Email",
-            "unknown languages use the default"
+            i18n.get("uk_UA", "Saved", &[]),
+            "Збережено",
+            "a region falls back to its language"
         );
     }
 
     #[test]
-    fn labels_are_translated_only_when_they_are_message_ids() {
-        let extra = vec![("uk".to_string(), "products = Товари".to_string())];
-        let i18n = I18n::new("en", &["uk".to_string()], &extra).unwrap();
-
-        assert_eq!(i18n.text_or("uk", "products"), "Товари");
-        assert_eq!(i18n.text_or("uk", "Price"), "Price");
+    fn the_application_adds_and_rewords() {
+        let extra = vec![("uk".to_owned(), r#"{ "Price": "Ціна", "Saved": "Готово" }"#.to_owned())];
+        let i18n = I18n::new("en", &["uk".to_owned()], &extra).unwrap();
+        assert_eq!(i18n.get("uk", "Price", &[]), "Ціна");
+        assert_eq!(i18n.get("uk", "Saved", &[]), "Готово");
     }
 
     #[test]
-    fn plurals_follow_each_language() {
-        let i18n = I18n::new("en", &["uk".to_string()], &[]).unwrap();
-        let throttled =
-            |lang, seconds: i64| i18n.get(lang, "auth-throttled", &[("seconds", FluentValue::from(seconds))]);
+    fn placeholders_are_filled_and_capitalized() {
+        let args = [("name", "taylor".to_owned()), ("names", "all".to_owned())];
+        assert_eq!(fill(":Name and :names, :NAME", &args), "Taylor and all, TAYLOR");
+    }
 
-        assert_eq!(
-            throttled("en", 1),
-            "Too many login attempts. Please try again in 1 second."
-        );
-        assert_eq!(
-            throttled("en", 42),
-            "Too many login attempts. Please try again in 42 seconds."
-        );
-        assert!(throttled("uk", 1).ends_with("1 секунду."), "{}", throttled("uk", 1));
-        assert!(throttled("uk", 3).ends_with("3 секунди."), "{}", throttled("uk", 3));
-        assert!(throttled("uk", 11).ends_with("11 секунд."), "{}", throttled("uk", 11));
+    #[test]
+    fn counts_pick_each_language_s_form() {
+        let i18n = ukrainian();
+        let selected = |lang, count| i18n.choice(lang, "1 record selected|:count records selected", count, &[]);
+        assert_eq!(selected("en", 1), "1 record selected");
+        assert_eq!(selected("en", 5), "5 records selected");
+        assert_eq!(selected("uk", 1), "Вибрано 1 запис");
+        assert_eq!(selected("uk", 3), "Вибрано 3 записи");
+        assert_eq!(selected("uk", 11), "Вибрано 11 записів");
+        assert_eq!(selected("uk", 21), "Вибрано 21 запис");
+        // Text no file translates keeps English's forms.
+        assert_eq!(i18n.choice("uk", "one apple|:count apples", 3, &[]), "3 apples");
+        assert_eq!(plural_index("pl", 22), 1);
+        assert_eq!(plural_index("ja", 5), 0);
     }
 
     #[test]
     fn the_browser_language_is_picked_among_the_enabled_ones() {
-        let i18n = I18n::new("en", &["uk".to_string()], &[]).unwrap();
-
+        let i18n = ukrainian();
         assert_eq!(i18n.pick(Some("uk-UA,uk;q=0.9,en;q=0.8")), "uk");
+        assert_eq!(i18n.pick(Some("de-DE,de;q=0.9,uk;q=0.5")), "uk");
         assert_eq!(i18n.pick(Some("de-DE,de;q=0.9")), "en");
         assert_eq!(i18n.pick(None), "en");
+        assert_eq!(I18n::new("uk", &[], &[]).unwrap().pick(Some("en")), "uk");
+    }
 
-        let only_default = I18n::new("uk", &[], &[]).unwrap();
-        assert_eq!(only_default.pick(Some("en")), "uk");
+    #[test]
+    fn languages_name_themselves() {
+        assert_eq!(
+            ukrainian().languages(),
+            vec![
+                ("en".to_owned(), "English".to_owned()),
+                ("uk".to_owned(), "Українська".to_owned())
+            ]
+        );
     }
 
     #[test]
     fn bad_sources_are_reported() {
         assert!(I18n::new("not a language!", &[], &[]).is_err());
-        let broken = vec![("en".to_string(), "= no id".to_string())];
-        assert!(I18n::new("en", &[], &broken).is_err());
-    }
-}
-
-#[cfg(test)]
-mod built_in_tests {
-    use super::BUILT_IN;
-
-    fn keys(source: &str) -> std::collections::BTreeSet<&str> {
-        source
-            .lines()
-            .filter_map(|line| line.split_once(" = ").map(|(key, _)| key.trim()))
-            .filter(|key| !key.is_empty() && !key.starts_with('#') && !key.starts_with(' '))
-            .collect()
+        assert!(I18n::new("en", &[], &[("uk".to_owned(), "[1, 2]".to_owned())]).is_err());
     }
 
-    /// Every built-in language has every message, and no message English lacks, so no
-    /// text ever shows up untranslated.
+    /// Every text the panel shows is translated into every built-in language.
     #[test]
-    fn every_built_in_language_has_every_message() {
-        let english = keys(BUILT_IN[0].1);
-        assert!(english.len() > 50);
-        for (code, source) in &BUILT_IN[1..] {
-            let own = keys(source);
-            let missing: Vec<_> = english.difference(&own).collect();
-            let extra: Vec<_> = own.difference(&english).collect();
+    fn built_in_translations_are_whole() {
+        let english_texts = english_texts();
+        for (code, source) in BUILT_IN {
+            let texts: std::collections::HashMap<String, String> = serde_json::from_str(source).unwrap();
+            let missing: Vec<&String> = english_texts.iter().filter(|text| !texts.contains_key(*text)).collect();
             assert!(missing.is_empty(), "`{code}` lacks {missing:?}");
-            assert!(extra.is_empty(), "`{code}` has messages English lacks: {extra:?}");
+            // A translation may leave a placeholder out, but never names one English lacks:
+            // that is a typo, and would show as written.
+            for (english, translated) in &texts {
+                let known = placeholder_names(english);
+                for name in placeholder_names(translated) {
+                    assert!(
+                        known.contains(&name),
+                        "`{code}`: {translated:?} has :{name}, which {english:?} lacks"
+                    );
+                }
+            }
         }
+    }
+
+    /// The English texts the panel's templates and code show.
+    fn english_texts() -> Vec<String> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut found = Vec::new();
+        let mut files = vec![root.join("resources/views"), root.join("src")];
+        while let Some(path) = files.pop() {
+            if path.is_dir() {
+                files.extend(std::fs::read_dir(&path).unwrap().map(|entry| entry.unwrap().path()));
+                continue;
+            }
+            // This file's examples aren't texts the panel shows.
+            if path.ends_with("i18n.rs") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap_or_default();
+            // `__("…"` and `trans_choice("…"` in templates.
+            for opener in ["__(\"", "trans_choice(\""] {
+                for piece in source.split(opener).skip(1) {
+                    if let Some(end) = piece.find('"') {
+                        found.push(piece[..end].to_owned());
+                    }
+                }
+            }
+            // `i18n.get(lang, "…"` and `i18n.choice(lang, "…"` in code: the language comes first.
+            for opener in [".get(", ".choice("] {
+                for piece in source.split(opener).skip(1) {
+                    let Some(at) = piece.find("lang,").filter(|at| *at < 40) else {
+                        continue;
+                    };
+                    let Some(text) = piece[at + 5..].trim_start().strip_prefix('"') else {
+                        continue;
+                    };
+                    if let Some(end) = text.find('"') {
+                        found.push(text[..end].to_owned());
+                    }
+                }
+            }
+        }
+        found.sort();
+        found.dedup();
+        found
+    }
+
+    fn placeholder_names(text: &str) -> Vec<String> {
+        text.split(':')
+            .skip(1)
+            .map(|rest| {
+                rest.chars()
+                    .take_while(char::is_ascii_alphabetic)
+                    .collect::<String>()
+                    .to_lowercase()
+            })
+            .filter(|name| !name.is_empty())
+            .collect()
     }
 }

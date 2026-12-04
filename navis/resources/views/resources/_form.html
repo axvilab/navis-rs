@@ -5,14 +5,14 @@
 <form method="post" action="{{ action }}" class="nv-form" novalidate
   {%- if multipart %} enctype="multipart/form-data" hx-encoding="multipart/form-data"{% endif %}
   {%- if in_dialog %} id="nv-dialog-form" hx-post="{{ action }}" hx-target="this" hx-select="#nv-dialog-form" hx-swap="outerHTML"
-  {%- else %} id="nv-page-form" data-unsaved-alert="{{ t(key='form-unsaved') }}"
+  {%- else %} id="nv-page-form" data-unsaved-alert="{{ __("You have unsaved changes. Leave this page?") }}"
   {#- A browser can't bring a chosen file back into a page it loads again, so a form with a file
       field is sent by the script, and a form with what is wrong comes back in place. -#}
   {%- if multipart %} hx-post="{{ action }}" hx-target="this" hx-select="#nv-page-form" hx-swap="outerHTML"{% endif %}{% endif %}>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
   <input type="hidden" name="back" value="{{ old('back', back_url) }}">
   {%- if errors %}
-  {{ nv.callout(color="danger", heading=t(key="form-errors", count=errors | length)) }}
+  {{ nv.callout(color="danger", heading=trans_choice("One field needs your attention.|:count fields need your attention.", count=errors | length)) }}
   {%- endif %}
   {%- for section in sections %}
   {%- if section.heading %}
@@ -28,18 +28,18 @@
   {%- endif %}
   {%- endfor %}
   <div class="nv-form-actions">
-    {{ nv.button(label=t(key="form-save" if editing else "form-create"), type="submit", keys="mod+s") }}
+    {{ nv.button(label=__("Save changes" if editing else "Create"), type="submit", keys="mod+s") }}
     {%- if not editing %}
-    {{ nv.button(label=t(key="form-create-another"), type="submit", variant="outlined", color="gray", attrs={"name": "_another", "value": "1"}) }}
+    {{ nv.button(label=__("Create & create another"), type="submit", variant="outlined", color="gray", attrs={"name": "_another", "value": "1"}) }}
     {%- endif %}
     {%- if in_dialog %}
-    {{ nv.button(label=t(key="form-cancel"), variant="outlined", color="gray", loading=false, attrs={"data-modal-close": ""}) }}
+    {{ nv.button(label=__("Cancel"), variant="outlined", color="gray", loading=false, attrs={"data-modal-close": ""}) }}
     {%- else %}
-    {{ nv.button(label=t(key="form-cancel"), href=back_url, variant="outlined", color="gray", attrs={"data-unsaved-skip": ""}) }}
+    {{ nv.button(label=__("Cancel"), href=back_url, variant="outlined", color="gray", attrs={"data-unsaved-skip": ""}) }}
     {%- endif %}
     {%- if delete is defined %}
     {#- The record's own delete form follows this one: forms can't hold forms. -#}
-    {{ nv.button(label=t(key="form-delete"), type="submit", color="danger", variant="ghost", icon="trash", class="nv-form-delete", confirm=delete.question, confirm_description=t(key="form-delete-description"), confirm_label=t(key="form-delete"), attrs={"form": "nv-delete-record"}) }}
+    {{ nv.button(label=__("Delete"), type="submit", color="danger", variant="ghost", icon="trash", class="nv-form-delete", confirm=delete.question, confirm_description=__("Are you sure you would like to do this?"), confirm_label=__("Delete"), attrs={"form": "nv-delete-record"}) }}
     {%- endif %}
   </div>
 </form>

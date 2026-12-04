@@ -95,26 +95,20 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
     let url = |path: &str| format!("{}{path}", settings.path);
     let home = url("/");
 
-    let navigation = navigation(
-        settings,
-        lang,
-        visitor.resources,
-        &text("dashboard-title"),
-        page.current,
-    );
+    let navigation = navigation(settings, lang, visitor.resources, &text("Dashboard"), page.current);
     let notices: Vec<Value> = visitor.notices.iter().map(Notice::view).collect();
 
     let sign_out = json!({
-        "label": text("layout-sign-out"),
+        "label": text("Sign out"),
         "url": url("/logout"),
         "icon": settings.icons.get(alias::USER_MENU_SIGN_OUT).map(|icon| icon.svg("nv-icon")),
         "new_tab": false,
         "color": "gray",
         "post": true,
         "confirm": [
-            text("auth-sign-out-confirm"),
-            text("auth-sign-out-confirm-description"),
-            text("layout-sign-out"),
+            text("Sign out?"),
+            text("Anything not saved on this page will be lost."),
+            text("Sign out"),
         ],
     });
 

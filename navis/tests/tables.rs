@@ -88,8 +88,8 @@ async fn cells_show_values_as_their_columns_ask(connection: ConnectionConfig) ->
             "Released on",
         ])
         .assert_see("$40.99")
-        .assert_see("<span class=\"nv-badge\" data-color=\"success\">active</span>")
-        .assert_see("<span class=\"nv-badge\" data-color=\"gray\">draft</span>")
+        .assert_see("<span class=\"nv-badge\" data-color=\"success\">Active</span>")
+        .assert_see("<span class=\"nv-badge\" data-color=\"gray\">Draft</span>")
         .assert_see("aria-label=\"Yes\"")
         .assert_see("aria-label=\"No\"")
         .assert_see("Jan 5, 2026")
@@ -243,7 +243,7 @@ async fn the_table_speaks_the_language_of_the_request(connection: ConnectionConf
         .assert_see("Магазин")
         .assert_see("Назва")
         .assert_see("<span class=\"nv-badge\" data-color=\"success\">Активний</span>")
-        .assert_see("<span class=\"nv-badge\" data-color=\"gray\">draft</span>");
+        .assert_see("<span class=\"nv-badge\" data-color=\"gray\">Draft</span>");
     Ok(())
 }
 

@@ -559,7 +559,7 @@ pub(crate) fn view<M: Model>(
     }];
     for spec in &form.fields {
         if let Some((heading, description)) = &spec.section {
-            let text = |text: &str| names.i18n.text_or(names.lang, text);
+            let text = |text: &str| names.text(text);
             sections.push(SectionView {
                 heading: Some(text(heading)),
                 description: description.as_deref().map(text),
@@ -654,9 +654,9 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         required: !field.optional && !matches!(control, "checkbox" | "tags" | "choices" | "rows" | "pairs" | "files"),
         step: (field.kind == FieldKind::Number).then_some("any"),
         options: match &field.kind {
-            FieldKind::Choice(values) => choices(names, field.name, values),
+            FieldKind::Choice(values) => choices(names, values),
             FieldKind::List(item) => match &**item {
-                FieldKind::Choice(values) => choices(names, field.name, values),
+                FieldKind::Choice(values) => choices(names, values),
                 _ => Vec::new(),
             },
             _ => Vec::new(),
@@ -664,11 +664,8 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         items,
         when: None,
         columns: columns(field, names),
-        helper: spec.helper.as_deref().map(|text| names.i18n.text_or(names.lang, text)),
-        placeholder: spec
-            .placeholder
-            .as_deref()
-            .map(|text| names.i18n.text_or(names.lang, text)),
+        helper: spec.helper.as_deref().map(|text| names.text(text)),
+        placeholder: spec.placeholder.as_deref().map(|text| names.text(text)),
         rows: spec.rows,
         // Rows and named values need the room.
         span: if spec.wide || matches!(control, "rows" | "pairs") {
@@ -687,13 +684,13 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
     }
 }
 
-/// An enum's values to choose from, each by the application's name for it.
-fn choices(names: &Names<'_>, field: &str, values: &[&'static str]) -> Vec<Choice> {
+/// An enum's values to choose from, each in words, translated.
+fn choices(names: &Names<'_>, values: &[&'static str]) -> Vec<Choice> {
     values
         .iter()
         .map(|value| Choice {
             value: (*value).to_owned(),
-            label: names.value(field, value, || words(value)),
+            label: names.value(|| words(value)),
         })
         .collect()
 }
@@ -710,11 +707,7 @@ fn columns(field: &Field, names: &Names<'_>) -> Vec<ColumnView> {
     fields
         .iter()
         .map(|column| {
-            let name = format!("{}-{}", field.name, column.name);
-            let label = names
-                .i18n
-                .find(names.lang, &format!("{}-{name}", names.slug))
-                .unwrap_or_else(|| words(column.name));
+            let label = names.field(column.name, None);
             let control = control(column).unwrap_or("text");
             ColumnView {
                 name: column.name,
@@ -723,7 +716,7 @@ fn columns(field: &Field, names: &Names<'_>) -> Vec<ColumnView> {
                 required: !column.optional && control != "checkbox",
                 step: (column.kind == FieldKind::Number).then_some("any"),
                 options: match &column.kind {
-                    FieldKind::Choice(values) => choices(names, &name, values),
+                    FieldKind::Choice(values) => choices(names, values),
                     _ => Vec::new(),
                 },
                 width: match control {

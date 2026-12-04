@@ -1,2 +1,2 @@
 {# The user's avatar image, or their initials. #}
-{% if user_avatar_src %}<img class="nv-avatar" src="{{ user_avatar_src }}" alt="{{ t(key="layout-avatar-alt", lang=lang, name=user.name) }}">{% else %}<span class="nv-avatar" style="--nv-avatar-hue: {{ user_avatar_hue }}" aria-hidden="true">{{ user_initials }}</span>{% endif %}
+{% if user_avatar_src %}<img class="nv-avatar" src="{{ user_avatar_src }}" alt="{{ __("Avatar of :name", lang=lang, name=user.name) }}">{% else %}<span class="nv-avatar" style="--nv-avatar-hue: {{ user_avatar_hue }}" aria-hidden="true">{{ user_initials }}</span>{% endif %}

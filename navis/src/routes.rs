@@ -80,7 +80,7 @@ pub(crate) async fn dashboard<U: PanelUser>(
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
-    let title = state.0.i18n.get(&visit.lang, "dashboard-title", &[]);
+    let title = state.0.i18n.get(&visit.lang, "Dashboard", &[]);
     let mut data = shell::context(&state.0, &visit.visitor(), &Page { title, current: "/" });
     data["widgets"] = Value::Array(Vec::new());
     data["dashboard_columns"] = Value::from(2);
@@ -142,7 +142,6 @@ pub(crate) async fn list<U: PanelUser>(
         now: laravel::now().timestamp(),
         zone: &state.0.timezone,
         url: &url,
-        slug: &info.slug,
         plural: &plural,
     };
     let table = resource.list(&request, &ListState::parse(&params), &cx).await?;
@@ -173,7 +172,7 @@ pub(crate) async fn list<U: PanelUser>(
             }),
         };
         data["header_action"] = serde_json::json!({
-            "label": state.0.i18n.get(&visit.lang, "form-new", &[("label", label.to_lowercase().into()), ("name", label.clone().into())]),
+            "label": state.0.i18n.get(&visit.lang, "New :label", &[("label", label.to_lowercase())]),
             "url": url,
             "icon": "plus",
             "attrs": attrs,
@@ -246,14 +245,10 @@ fn form_view<U: PanelUser>(
     let plural = info.plural(&state.0.i18n, &visit.lang);
     let label = name.to_lowercase();
     let (message, action, record) = match editing {
-        Some(editing) => ("form-edit-title", format!("{table}/{}", editing.key), editing.title),
-        None => ("form-create-title", table.clone(), label.as_str()),
+        Some(editing) => ("Edit :title", format!("{table}/{}", editing.key), editing.title),
+        None => ("Create :label", table.clone(), label.as_str()),
     };
-    let args = [
-        ("label", label.clone().into()),
-        ("title", record.to_owned().into()),
-        ("name", name.into()),
-    ];
+    let args = [("label", label.clone()), ("title", record.to_owned())];
     let title = state.0.i18n.get(&visit.lang, message, &args);
     let place = resource.place(editing.is_some());
 
@@ -292,7 +287,7 @@ fn form_view<U: PanelUser>(
         data["delete"] = serde_json::json!({
             "url": format!("{table}/delete"),
             "key": editing.key,
-            "question": state.0.i18n.get(&visit.lang, "form-delete-heading", &[("title", editing.title.to_owned().into())]),
+            "question": state.0.i18n.get(&visit.lang, "Delete :title?", &[("title", editing.title.to_owned())]),
         });
     }
     let template = if dialog {
@@ -637,7 +632,7 @@ async fn answer<U: PanelUser>(
         }
         Saved::Invalid(errors) => Err(ValidationError::Invalid(errors).into()),
         Saved::Done => {
-            let message = if key.is_some() { "form-saved" } else { "form-created" };
+            let message = if key.is_some() { "Saved" } else { "Created" };
             let notice = Notice::new(Tone::Success, state.0.i18n.get(&visit.lang, message, &[]));
             let another = key.is_none() && sent.another.is_some();
             if another && dialog {
@@ -692,17 +687,18 @@ pub(crate) async fn delete<U: PanelUser>(
     let text = |key: &str| state.0.i18n.get(&visit.lang, key, &[]);
     let mut notices = Vec::new();
     if done.deleted > 0 {
-        notices.push(Notice::new(Tone::Success, text("form-deleted")));
+        notices.push(Notice::new(Tone::Success, text("Deleted")));
     }
     if done.refused > 0 {
-        #[allow(clippy::cast_precision_loss)] // a count of selected rows
-        let count = done.refused as f64;
+        let count = i64::try_from(done.refused).unwrap_or(i64::MAX);
         notices.push(Notice::new(
             Tone::Warning,
-            state
-                .0
-                .i18n
-                .get(&visit.lang, "action-skipped", &[("count", count.into())]),
+            state.0.i18n.choice(
+                &visit.lang,
+                "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.",
+                count,
+                &[],
+            ),
         ));
     }
     request.session()?.flash(NOTICES_KEY, notices);
@@ -721,7 +717,7 @@ pub(crate) async fn show_login<U: PanelUser>(
         return Ok(Redirect::to(format!("{}/", state.0.path)).into_response());
     }
     let lang = shell::language(&state.0, &request);
-    let title = state.0.i18n.get(&lang, "auth-heading", &[]);
+    let title = state.0.i18n.get(&lang, "Please sign in", &[]);
     let page = Page {
         title,
         current: "/login",

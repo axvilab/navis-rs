@@ -6,14 +6,14 @@
     <li class="nv-tag{% if error(field.name ~ "." ~ loop.index0) %} is-invalid{% endif %}" data-tag>
       <span class="nv-tag-text">{{ tag }}</span>
       <input type="hidden" name="{{ field.name }}[]" value="{{ tag }}">
-      <button type="button" class="nv-tag-remove" data-tags-remove aria-label="{{ t(key="tags-remove", name=tag | string) }}">{{ svg_icon(name="x") }}</button>
+      <button type="button" class="nv-tag-remove" data-tags-remove aria-label="{{ __("Remove :name", name=tag | string) }}">{{ svg_icon(name="x") }}</button>
     </li>
     {%- endfor %}
   </ul>
   <input class="nv-tags-input" type="text" name="{{ field.name }}[]" id="{{ field.id }}" autocomplete="off"
-    placeholder="{{ field.placeholder if field.placeholder else t(key="tags-placeholder") }}"
+    placeholder="{{ field.placeholder if field.placeholder else __("Type and press Enter") }}"
     {%- if field.helper %} aria-describedby="{{ field.id }}-helper"{% endif %} data-tags-input
-    data-remove-label="{{ t(key="tags-remove", name="{name}") }}">
+    data-remove-label="{{ __("Remove :name", name="{name}") }}">
   <template data-tags-template>
     <li class="nv-tag" data-tag>
       <span class="nv-tag-text"></span>

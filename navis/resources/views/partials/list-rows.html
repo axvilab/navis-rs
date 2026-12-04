@@ -14,7 +14,7 @@
     <span class="nv-row-check"><input class="nv-checkbox" type="checkbox" name="{{ name }}" id="{{ id }}" value="1"{% if value in [true, 1, "1", "true"] %} checked{% endif %}></span>
     {%- elif column.control == "select" %}
     <div class="nv-control{% if problem %} is-invalid{% endif %}"><select class="nv-control-input nv-control-select" name="{{ name }}" id="{{ id }}"{% if problem %} aria-invalid="true"{% endif %}>
-      <option value="">{{ t(key="form-select-placeholder") }}</option>
+      <option value="">{{ __("Select an option") }}</option>
       {%- for option in column.options %}<option value="{{ option.value }}"{% if option.value == value | string %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
     </select></div>
     {%- else %}
@@ -24,9 +24,9 @@
   </div>
   {%- endfor %}
   <div class="nv-row-actions">
-    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="gray" data-size="sm" data-repeat-up aria-label="{{ t(key="rows-up") }}" data-tooltip="{{ t(key="rows-up") }}"><span class="nv-btn-icon">{{ svg_icon(name="arrow-up") }}</span></button>
-    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="gray" data-size="sm" data-repeat-down aria-label="{{ t(key="rows-down") }}" data-tooltip="{{ t(key="rows-down") }}"><span class="nv-btn-icon">{{ svg_icon(name="arrow-down") }}</span></button>
-    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="danger" data-size="sm" data-repeat-remove aria-label="{{ t(key="rows-remove") }}" data-tooltip="{{ t(key="rows-remove") }}"><span class="nv-btn-icon">{{ svg_icon(name="trash") }}</span></button>
+    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="gray" data-size="sm" data-repeat-up aria-label="{{ __("Move up") }}" data-tooltip="{{ __("Move up") }}"><span class="nv-btn-icon">{{ svg_icon(name="arrow-up") }}</span></button>
+    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="gray" data-size="sm" data-repeat-down aria-label="{{ __("Move down") }}" data-tooltip="{{ __("Move down") }}"><span class="nv-btn-icon">{{ svg_icon(name="arrow-down") }}</span></button>
+    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="danger" data-size="sm" data-repeat-remove aria-label="{{ __("Remove the row") }}" data-tooltip="{{ __("Remove the row") }}"><span class="nv-btn-icon">{{ svg_icon(name="trash") }}</span></button>
   </div>
 </li>
 {%- endmacro %}
@@ -39,7 +39,7 @@
     {{ row(field, loop.index0, values) }}
     {%- endfor %}
   </ol>
-  <p class="nv-rows-empty">{{ t(key="rows-empty") }}</p>
+  <p class="nv-rows-empty">{{ __("No rows yet.") }}</p>
   <template data-repeat-template>{{ row(field, "__index__", {}) }}</template>
-  <button type="button" class="nv-btn nv-rows-add" data-variant="soft" data-color="gray" data-size="sm" data-repeat-add><span class="nv-btn-icon">{{ svg_icon(name="plus") }}</span><span class="nv-btn-label">{{ t(key="rows-add") }}</span></button>
+  <button type="button" class="nv-btn nv-rows-add" data-variant="soft" data-color="gray" data-size="sm" data-repeat-add><span class="nv-btn-icon">{{ svg_icon(name="plus") }}</span><span class="nv-btn-label">{{ __("Add a row") }}</span></button>
 </div>

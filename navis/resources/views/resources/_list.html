@@ -11,9 +11,9 @@
       {% for field in table.keep %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
       <div class="nv-table-header-start"></div>
       <div class="nv-table-header-end">
-        {{ nv.search_field(label=t(key="table-search"), id="nv-search", value=table.search, attrs={"hx-get": list_url, "hx-include": "#nv-search-form", "hx-trigger": "input changed delay:500ms, search"}) }}
+        {{ nv.search_field(label=__("Search"), id="nv-search", value=table.search, attrs={"hx-get": list_url, "hx-include": "#nv-search-form", "hx-trigger": "input changed delay:500ms, search"}) }}
       </div>
-      <noscript>{{ nv.button(label=t(key="table-search"), type="submit", size="sm", variant="outlined", color="gray") }}</noscript>
+      <noscript>{{ nv.button(label=__("Search"), type="submit", size="sm", variant="outlined", color="gray") }}</noscript>
     </form>
     {% endif %}
     {%- if table.deletable %}
@@ -22,9 +22,9 @@
     <form class="nv-bulk" id="nv-bulk" method="post" action="{{ list_url }}/delete" hx-target="body" hx-select="unset" hx-swap="morph:innerHTML" data-bulk hidden>
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="{{ table.here_url }}">
-      <span class="nv-bulk-count" data-bulk-count aria-live="polite" data-one="{{ t(key='table-selected', count=1) }}" data-other="{{ t(key='table-selected', count=987654) }}"></span>
-      <div class="nv-bulk-actions" role="group" aria-label="{{ t(key='table-bulk-actions') }}">
-        {{ nv.button(label=t(key="action-delete-selected"), icon="trash", color="danger", variant="outlined", size="sm", type="submit", confirm=t(key="action-delete-selected-heading", plural=plural_lower), confirm_description=t(key="form-delete-description"), confirm_label=t(key="form-delete")) }}
+      <span class="nv-bulk-count" data-bulk-count aria-live="polite" data-forms="{{ __("1 record selected|:count records selected") }}"></span>
+      <div class="nv-bulk-actions" role="group" aria-label="{{ __("Bulk actions") }}">
+        {{ nv.button(label=__("Delete selected"), icon="trash", color="danger", variant="outlined", size="sm", type="submit", confirm=__("Delete selected :plural", plural=plural_lower), confirm_description=__("Are you sure you would like to do this?"), confirm_label=__("Delete")) }}
       </div>
     </form>
     {%- endif %}
@@ -32,7 +32,7 @@
       <table class="nv-table">
         <thead>
           <tr>
-            {% if table.deletable %}<th scope="col" class="nv-select-cell"><input type="checkbox" class="nv-checkbox" data-select-all autocomplete="off" aria-label="{{ t(key='table-select-all') }}"></th>{% endif %}
+            {% if table.deletable %}<th scope="col" class="nv-select-cell"><input type="checkbox" class="nv-checkbox" data-select-all autocomplete="off" aria-label="{{ __("Select all on this page") }}"></th>{% endif %}
             {% for column in table.columns %}
             <th scope="col" data-col="{{ column.name }}" data-align="{{ column.align }}"{% if column.sorted %} aria-sort="{{ 'ascending' if column.sorted == 'asc' else 'descending' }}"{% endif %}>
               {% if column.sort_url %}
@@ -43,13 +43,13 @@
               {% else %}{{ column.label }}{% endif %}
             </th>
             {% endfor %}
-            {% if table.has_actions %}<th scope="col" class="nv-actions-cell" data-trailing><span class="nv-visually-hidden">{{ t(key="table-actions") }}</span></th>{% endif %}
+            {% if table.has_actions %}<th scope="col" class="nv-actions-cell" data-trailing><span class="nv-visually-hidden">{{ __("Actions") }}</span></th>{% endif %}
           </tr>
         </thead>
         <tbody>
           {% for row in table.rows %}
           <tr data-key="{{ row.key }}">
-            {% if table.deletable %}<td class="nv-select-cell">{% if row.deletable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="nv-bulk" data-select-row autocomplete="off" aria-label="{{ t(key='table-select-row') }}">{% endif %}</td>{% endif %}
+            {% if table.deletable %}<td class="nv-select-cell">{% if row.deletable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="nv-bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% endif %}</td>{% endif %}
             {% for cell in row.cells %}
             <td data-col="{{ cell.name }}" data-align="{{ cell.align }}">
               {% if cell.placeholder %}
@@ -62,7 +62,7 @@
                 <span class="nv-cell-text">{{ cell.text }}</span>
               {% endif %}
               {% if cell.copy %}
-              <button type="button" class="nv-copy" data-copy="{{ cell.copy }}" aria-label="{{ t(key='table-copy') }}" data-tooltip="{{ t(key='table-copy') }}" data-copy-failed="{{ t(key='components-copy-failed') }}" data-copied="{{ t(key='table-copied') }}">
+              <button type="button" class="nv-copy" data-copy="{{ cell.copy }}" aria-label="{{ __("Copy") }}" data-tooltip="{{ __("Copy") }}" data-copy-failed="{{ __("Could not copy") }}" data-copied="{{ __("Copied") }}">
                 {{ svg_icon(alias="table.copy") }}
               </button>
               {% endif %}
@@ -72,11 +72,11 @@
             <td class="nv-actions-cell" data-align="end" data-trailing>
               <div class="nv-row-actions">
                 {%- if row.editable %}
-                <a class="nv-row-action" data-style="icon-button" data-color="gray" href="{{ list_url }}/{{ row.key }}/edit" {% if edit_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ list_url }}/{{ row.key }}/edit" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %} aria-label="{{ t(key='form-edit') }}" data-tooltip="{{ t(key='form-edit') }}">{{ svg_icon(name="pencil") }}</a>
+                <a class="nv-row-action" data-style="icon-button" data-color="gray" href="{{ list_url }}/{{ row.key }}/edit" {% if edit_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ list_url }}/{{ row.key }}/edit" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %} aria-label="{{ __("Edit") }}" data-tooltip="{{ __("Edit") }}">{{ svg_icon(name="pencil") }}</a>
                 {%- endif %}
                 {%- if row.deletable %}
                 <form method="post" action="{{ list_url }}/delete" id="nv-delete-{{ row.key }}" class="nv-row-action-form" hx-target="body" hx-select="unset" hx-swap="morph:innerHTML" hidden><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="records[]" value="{{ row.key }}"><input type="hidden" name="back" value="{{ table.here_url }}"></form>
-                <button type="submit" form="nv-delete-{{ row.key }}" class="nv-row-action" data-style="icon-button" data-color="danger" data-confirm="{{ t(key='form-delete-heading', title=row.title) }}" data-confirm-description="{{ t(key='form-delete-description') }}" data-confirm-label="{{ t(key='form-delete') }}" data-confirm-color="danger" aria-label="{{ t(key='form-delete') }}" data-tooltip="{{ t(key='form-delete') }}">{{ svg_icon(name="trash") }}</button>
+                <button type="submit" form="nv-delete-{{ row.key }}" class="nv-row-action" data-style="icon-button" data-color="danger" data-confirm="{{ __("Delete :title?", title=row.title) }}" data-confirm-description="{{ __("Are you sure you would like to do this?") }}" data-confirm-label="{{ __("Delete") }}" data-confirm-color="danger" aria-label="{{ __("Delete") }}" data-tooltip="{{ __("Delete") }}">{{ svg_icon(name="trash") }}</button>
                 {%- endif %}
               </div>
             </td>
@@ -91,7 +91,7 @@
     {% if table.empty %}
     <div class="nv-table-empty" role="status">
     {%- if table.empty.searching -%}
-    {% set clear_search %}{{ nv.button(label=t(key="table-clear-search"), href=table.clear_search_url, variant="outlined", color="gray", size="sm", icon="x") }}{% endset %}
+    {% set clear_search %}{{ nv.button(label=__("Clear search"), href=table.clear_search_url, variant="outlined", color="gray", size="sm", icon="x") }}{% endset %}
     {{ nv.empty_state(heading=table.empty.heading, description=table.empty.description, icon="search", icon_color="gray", heading_tag="p", compact=true, contained=false, actions=clear_search) }}
     {%- else -%}
     {{ nv.empty_state(heading=table.empty.heading, description=table.empty.description, icon_alias="table.empty-state", heading_tag="p", compact=true, contained=false) }}

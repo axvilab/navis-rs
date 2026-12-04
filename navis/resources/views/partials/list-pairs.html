@@ -4,27 +4,27 @@
 {%- set problem = error(field.name ~ "." ~ key) if key else none %}
 <li class="nv-row" data-repeat-row>
   <div class="nv-row-cell">
-    <label class="nv-row-label" for="{{ field.id }}-{{ index }}-key">{{ t(key="pairs-key") }}</label>
+    <label class="nv-row-label" for="{{ field.id }}-{{ index }}-key">{{ __("Name") }}</label>
     <div class="nv-control"><input class="nv-control-input" type="text" name="{{ field.name }}[{{ index }}][key]" id="{{ field.id }}-{{ index }}-key" value="{{ key }}" autocomplete="off"></div>
   </div>
   <div class="nv-row-cell{% if problem %} is-invalid{% endif %}">
-    <label class="nv-row-label" for="{{ field.id }}-{{ index }}-value">{{ t(key="pairs-value") }}</label>
+    <label class="nv-row-label" for="{{ field.id }}-{{ index }}-value">{{ __("Value") }}</label>
     <div class="nv-control{% if problem %} is-invalid{% endif %}"><input class="nv-control-input" type="text" name="{{ field.name }}[{{ index }}][value]" id="{{ field.id }}-{{ index }}-value" value="{{ value }}"{% if problem %} aria-invalid="true"{% endif %}></div>
     {%- if problem %}<p class="nv-field-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
   </div>
   <div class="nv-row-actions">
-    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="danger" data-size="sm" data-repeat-remove aria-label="{{ t(key="rows-remove") }}" data-tooltip="{{ t(key="rows-remove") }}"><span class="nv-btn-icon">{{ svg_icon(name="trash") }}</span></button>
+    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="danger" data-size="sm" data-repeat-remove aria-label="{{ __("Remove the row") }}" data-tooltip="{{ __("Remove the row") }}"><span class="nv-btn-icon">{{ svg_icon(name="trash") }}</span></button>
   </div>
 </li>
 {%- endmacro %}
 <div class="nv-rows is-pairs" data-repeat data-repeat-name="{{ field.name }}" data-repeat-id="{{ field.id }}" style="--nv-row-template: minmax(0, 1fr) minmax(0, 2fr)">
-  <div class="nv-rows-head" aria-hidden="true"><span>{{ t(key="pairs-key") }}</span><span>{{ t(key="pairs-value") }}</span><span></span></div>
+  <div class="nv-rows-head" aria-hidden="true"><span>{{ __("Name") }}</span><span>{{ __("Value") }}</span><span></span></div>
   <ol class="nv-rows-list" data-repeat-list>
     {%- for key, value in items | items %}
     {{ pair(field, loop.index0, key, value) }}
     {%- endfor %}
   </ol>
-  <p class="nv-rows-empty">{{ t(key="pairs-empty") }}</p>
+  <p class="nv-rows-empty">{{ __("Nothing named yet.") }}</p>
   <template data-repeat-template>{{ pair(field, "__index__", "", "") }}</template>
-  <button type="button" class="nv-btn nv-rows-add" data-variant="soft" data-color="gray" data-size="sm" data-repeat-add><span class="nv-btn-icon">{{ svg_icon(name="plus") }}</span><span class="nv-btn-label">{{ t(key="pairs-add") }}</span></button>
+  <button type="button" class="nv-btn nv-rows-add" data-variant="soft" data-color="gray" data-size="sm" data-repeat-add><span class="nv-btn-icon">{{ svg_icon(name="plus") }}</span><span class="nv-btn-label">{{ __("Add a value") }}</span></button>
 </div>

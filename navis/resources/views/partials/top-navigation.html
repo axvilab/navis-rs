@@ -1,7 +1,7 @@
 {% import "navis::components" as nv %}
 {# The menu in the top bar, on wide screens: items as links, each group as a
    drop-down menu. Phones keep the drawer. #}
-<nav class="nv-top-nav" aria-label="{{ t(key="layout-main-navigation", lang=lang) }}">
+<nav class="nv-top-nav" aria-label="{{ __("Main navigation", lang=lang) }}">
   {% for group in navigation %}
     {% if group.label %}
     {% set group_trigger %}<button type="button" class="nv-top-nav-item{% if group.active %} is-active{% endif %}">{% if group.icon %}{{ group.icon | safe }}{% endif %}<span>{{ group.label }}</span>{{ svg_icon(name="chevron-down", class="nv-nav-group-chevron") }}</button>{% endset %}

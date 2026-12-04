@@ -12,17 +12,17 @@
     {%- endif %}
     <div class="nv-upload-meta">
       <span class="nv-upload-name">{{ field.file.name }}</span>
-      <span class="nv-upload-note is-warning" data-upload-removed-note hidden>{{ t(key="upload-removed") }}</span>
+      <span class="nv-upload-note is-warning" data-upload-removed-note hidden>{{ __("It will be removed when you save.") }}</span>
     </div>
     <div class="nv-upload-actions">
       {%- if field.file.url %}
-      <a class="nv-btn" data-variant="ghost" data-color="gray" data-size="sm" href="{{ field.file.url }}" target="_blank" rel="noopener noreferrer"><span class="nv-btn-icon">{{ svg_icon(name="external-link") }}</span><span class="nv-btn-label">{{ t(key="upload-open") }}</span></a>
+      <a class="nv-btn" data-variant="ghost" data-color="gray" data-size="sm" href="{{ field.file.url }}" target="_blank" rel="noopener noreferrer"><span class="nv-btn-icon">{{ svg_icon(name="external-link") }}</span><span class="nv-btn-label">{{ __("Open") }}</span></a>
       {%- endif %}
       <label class="nv-btn nv-upload-remove" data-variant="ghost" data-color="danger" data-size="sm">
         <input type="checkbox" name="_remove[]" value="{{ field.name }}" data-upload-remove>
         <span class="nv-btn-icon">{{ svg_icon(name="trash") }}</span>
-        <span class="nv-btn-label" data-upload-remove-label>{{ t(key="upload-remove") }}</span>
-        <span class="nv-btn-label" data-upload-keep-label hidden>{{ t(key="upload-keep") }}</span>
+        <span class="nv-btn-label" data-upload-remove-label>{{ __("Remove") }}</span>
+        <span class="nv-btn-label" data-upload-keep-label hidden>{{ __("Keep it") }}</span>
       </label>
     </div>
   </div>
@@ -35,7 +35,7 @@
       <span class="nv-upload-note" data-upload-size></span>
     </div>
     <div class="nv-upload-actions">
-      <button type="button" class="nv-btn" data-variant="ghost" data-color="gray" data-size="sm" data-upload-clear><span class="nv-btn-icon">{{ svg_icon(name="x") }}</span><span class="nv-btn-label">{{ t(key="upload-clear") }}</span></button>
+      <button type="button" class="nv-btn" data-variant="ghost" data-color="gray" data-size="sm" data-upload-clear><span class="nv-btn-icon">{{ svg_icon(name="x") }}</span><span class="nv-btn-label">{{ __("Take back") }}</span></button>
     </div>
   </div>
   <label class="nv-upload-drop" data-upload-drop>
@@ -44,6 +44,6 @@
       {%- if field.required and not field.file %} required{% endif %}
       {%- if error(field.name) %} aria-invalid="true" aria-describedby="{{ field.id }}-error"{% endif %} data-upload-input>
     <span class="nv-upload-icon" aria-hidden="true">{{ svg_icon(name="cloud-upload") }}</span>
-    <span class="nv-upload-text">{{ t(key="upload-replace" if field.file else "upload-drop") }} <span class="nv-upload-choose">{{ t(key="upload-choose") }}</span></span>
+    <span class="nv-upload-text">{{ __("Drop a new file here or" if field.file else "Drop a file here or") }} <span class="nv-upload-choose">{{ __("choose one") }}</span></span>
   </label>
 </div>

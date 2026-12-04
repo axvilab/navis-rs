@@ -7,6 +7,6 @@
   {%- for widget in widgets %}{% include "navis::partials.widget" %}{% endfor %}
 </div>
 {%- else %}
-{{ nv.empty_state(heading=t(key="dashboard-empty-heading", lang=lang), description=t(key="dashboard-empty-description", lang=lang), icon="layout-dashboard") }}
+{{ nv.empty_state(heading=__("Nothing on the dashboard yet", lang=lang), description=__("Add resources to the panel, and they appear in the menu on the left.", lang=lang), icon="layout-dashboard") }}
 {%- endif %}
 {% endblock content %}

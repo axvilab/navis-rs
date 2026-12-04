@@ -147,26 +147,20 @@ impl Registration {
 inventory::collect!(Registration);
 
 impl Info {
-    /// The name of one record in `lang`: the application's `{slug}-label` message, else the
-    /// resource's own.
+    /// The name of one record in `lang`, such as "Product", translated.
     pub(crate) fn label(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
-        i18n.find(lang, &format!("{}-label", self.slug))
-            .unwrap_or_else(|| self.label.clone())
+        i18n.get(lang, &self.label, &[])
     }
 
-    /// The name of many records in `lang`: the application's `{slug}-plural` message, else the
-    /// resource's own.
+    /// The name of many records in `lang`, such as "Products", translated.
     pub(crate) fn plural(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
-        i18n.find(lang, &format!("{}-plural", self.slug))
-            .unwrap_or_else(|| self.plural.clone())
+        i18n.get(lang, &self.plural, &[])
     }
 }
 
-/// A menu group's heading in `lang`: the application's `group-{name}` message, such as
-/// `group-shop`, else the group as the resource names it.
+/// A menu group's heading in `lang`, such as "Shop", translated.
 pub(crate) fn group_label(group: &str, i18n: &crate::i18n::I18n, lang: &str) -> String {
-    let key = format!("group-{}", group.to_lowercase().replace(' ', "-"));
-    i18n.find(lang, &key).unwrap_or_else(|| group.to_owned())
+    i18n.get(lang, group, &[])
 }
 
 /// What the panel shows of a resource outside its own screens.
@@ -409,7 +403,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             let Some(form) = &self.form else {
                 return Ok(Vec::new());
             };
-            let names = reader.names(&self.info.slug);
+            let names = reader.names();
             Ok(form::view(form, None, &names, reader.zone))
         })
     }
@@ -419,7 +413,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             let (Some(form), Some(record)) = (&self.form, self.editable(request, key).await?) else {
                 return Ok(None);
             };
-            let names = reader.names(&self.info.slug);
+            let names = reader.names();
             let mut sections = form::view(form, Some(&record), &names, reader.zone);
             // The files stored now, with where they can be opened.
             let shelves = form.shelves(&self.info.slug);

@@ -5,21 +5,21 @@
 <div class="nv-chart-widget"{% if collapsible %} data-persist="nv-chart:{{ key }}" data-fold="open" x-data="nvFold"{% endif %}>
   <div class="nv-widget-head">
     <div class="nv-widget-titles">
-      {%- if heading %}<h2 class="nv-widget-title" id="nv-chart-{{ key }}-heading">{{ label_text(text=heading, lang=lang) }}</h2>{% endif %}
-      {%- if description %}<p class="nv-widget-description">{{ label_text(text=description, lang=lang) }}</p>{% endif %}
+      {%- if heading %}<h2 class="nv-widget-title" id="nv-chart-{{ key }}-heading">{{ __(heading, lang=lang) }}</h2>{% endif %}
+      {%- if description %}<p class="nv-widget-description">{{ __(description, lang=lang) }}</p>{% endif %}
     </div>
     {%- if filters %}
-    <div class="nv-chart-filter">{% call nv.select(name="filter", id="nv-chart-" ~ key ~ "-filter", size="sm", attrs={"aria-label": t(key="widgets-chart-filter", lang=lang), "hx-get": url, "hx-trigger": "change", "hx-target": "closest .nv-widget", "hx-swap": "outerHTML", "hx-push-url": "false"}) %}
-      {%- for filter in filters %}<option value="{{ filter[0] }}"{% if filter[0] == picked %} selected{% endif %}>{{ label_text(text=filter[1], lang=lang) }}</option>{% endfor %}
+    <div class="nv-chart-filter">{% call nv.select(name="filter", id="nv-chart-" ~ key ~ "-filter", size="sm", attrs={"aria-label": __("Show", lang=lang), "hx-get": url, "hx-trigger": "change", "hx-target": "closest .nv-widget", "hx-swap": "outerHTML", "hx-push-url": "false"}) %}
+      {%- for filter in filters %}<option value="{{ filter[0] }}"{% if filter[0] == picked %} selected{% endif %}>{{ __(filter[1], lang=lang) }}</option>{% endfor %}
     {% endcall %}</div>
     {%- endif %}
     {%- if collapsible %}
-    <button type="button" class="nv-chart-fold" x-on:click="toggle" x-bind:aria-expanded="open" aria-label="{{ t(key='widgets-chart-fold', lang=lang) }}">{{ svg_icon(name="chevron-down") }}</button>
+    <button type="button" class="nv-chart-fold" x-on:click="toggle" x-bind:aria-expanded="open" aria-label="{{ __("Fold the chart", lang=lang) }}">{{ svg_icon(name="chevron-down") }}</button>
     {%- endif %}
   </div>
   <div class="nv-chart-body"{% if collapsible %} x-show="open"{% endif %}>
     {%- if empty %}
-    {{ nv.empty_state(heading=label_text(text=empty_heading, lang=lang) if empty_heading else t(key="widgets-chart-empty", lang=lang), icon="chart-no-axes-column", icon_color="gray", heading_tag="p", compact=true, contained=false) }}
+    {{ nv.empty_state(heading=__(empty_heading, lang=lang) if empty_heading else __("No data yet", lang=lang), icon="chart-no-axes-column", icon_color="gray", heading_tag="p", compact=true, contained=false) }}
     {%- else %}
     <div class="nv-chart" role="img"{% if heading %} aria-labelledby="nv-chart-{{ key }}-heading"{% endif %}{% if max_height %} style="--nv-chart-height: {{ max_height }}"{% endif %}>
       <canvas data-chart></canvas>

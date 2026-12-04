@@ -2,24 +2,24 @@
     Without the script it is the text alone. -#}
 {% import "navis::components" as nv %}
 {%- set tools = [
-  ("bold", t(key="markdown-bold"), "Ctrl+B"),
-  ("italic", t(key="markdown-italic"), "Ctrl+I"),
-  ("strikethrough", t(key="markdown-strike"), none),
-  ("heading-2", t(key="markdown-heading"), none),
-  ("link", t(key="markdown-link"), "Ctrl+K"),
-  ("text-quote", t(key="markdown-quote"), none),
-  ("code", t(key="markdown-code"), "Ctrl+E"),
-  ("list", t(key="markdown-bullets"), none),
-  ("list-ordered", t(key="markdown-numbers"), none),
-  ("list-todo", t(key="markdown-tasks"), none),
+  ("bold", __("Bold"), "Ctrl+B"),
+  ("italic", __("Italic"), "Ctrl+I"),
+  ("strikethrough", __("Strikethrough"), none),
+  ("heading-2", __("Heading"), none),
+  ("link", __("Link"), "Ctrl+K"),
+  ("text-quote", __("Quote"), none),
+  ("code", __("Code"), "Ctrl+E"),
+  ("list", __("Bulleted list"), none),
+  ("list-ordered", __("Numbered list"), none),
+  ("list-todo", __("Checklist"), none),
 ] %}
 <div class="nv-markdown{% if problem %} is-invalid{% endif %}" data-markdown>
   <div class="nv-markdown-bar" data-markdown-bar hidden>
     <div class="nv-markdown-modes" role="tablist" aria-label="{{ field.label }}">
-      <button type="button" class="nv-markdown-mode" role="tab" aria-selected="true" data-markdown-write>{{ t(key="markdown-write") }}</button>
-      <button type="button" class="nv-markdown-mode" role="tab" aria-selected="false" data-markdown-preview>{{ t(key="markdown-preview") }}</button>
+      <button type="button" class="nv-markdown-mode" role="tab" aria-selected="true" data-markdown-write>{{ __("Write") }}</button>
+      <button type="button" class="nv-markdown-mode" role="tab" aria-selected="false" data-markdown-preview>{{ __("Preview") }}</button>
     </div>
-    <div class="nv-markdown-tools" role="toolbar" aria-label="{{ t(key="markdown-tools") }}" aria-controls="{{ field.id }}">
+    <div class="nv-markdown-tools" role="toolbar" aria-label="{{ __("Formatting") }}" aria-controls="{{ field.id }}">
       {%- for tool, label, keys in tools %}
       <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="gray" data-size="sm" data-markdown-tool="{{ tool }}" aria-label="{{ label }}" data-tooltip="{{ label }}{% if keys %} · {{ keys }}{% endif %}">
         <span class="nv-btn-icon">
@@ -34,5 +34,5 @@
   <div data-markdown-editor>
   {{ nv.textarea(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if problem else false, required=field.required, attrs={"data-markdown-input": "", "spellcheck": "true"}) }}
   </div>
-  <div class="nv-markdown-output nv-prose" data-markdown-output data-empty="{{ t(key="markdown-empty") }}" data-failed="{{ t(key="markdown-failed") }}" tabindex="0" hidden></div>
+  <div class="nv-markdown-output nv-prose" data-markdown-output data-empty="{{ __("Nothing to preview yet.") }}" data-failed="{{ __("The preview couldn't be drawn. Try again.") }}" tabindex="0" hidden></div>
 </div>

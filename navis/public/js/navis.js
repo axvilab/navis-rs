@@ -1280,6 +1280,15 @@
     }
   }, true);
 
+  // A text with a form per count, separated by bars as the panel's translations write them
+  // ("1 record selected|:count records selected"), in the form the page's language takes.
+  function countForm(forms, count) {
+    var list = (forms || "").split("|");
+    var kind = new Intl.PluralRules(document.documentElement.lang || "en").select(count);
+    var index = list.length < 3 ? (kind === "one" ? 0 : 1) : kind === "one" ? 0 : kind === "few" ? 1 : 2;
+    return list[Math.min(index, list.length - 1)].replace(/:count/g, String(count));
+  }
+
   // Selecting rows for bulk actions: the bar shows while any row is checked and says
   // how many; the header's box checks or clears the page.
   function syncBulk(list) {
@@ -1292,7 +1301,7 @@
     rows.forEach(function (box) { box.disabled = !box.checked && checked >= max; });
     bar.hidden = checked === 0;
     var count = bar.querySelector("[data-bulk-count]");
-    if (count) count.textContent = checked === 1 ? count.dataset.one : count.dataset.other.replace("987654", String(checked));
+    if (count) count.textContent = countForm(count.dataset.forms, checked);
     var all = list.querySelector("[data-select-all]");
     if (all) {
       all.checked = checked > 0 && checked === rows.length;

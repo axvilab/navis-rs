@@ -6,7 +6,7 @@
   {%- if widget.html is none and not widget.failed %} hx-get="{{ widget.url }}" hx-trigger="load" hx-swap="outerHTML" hx-push-url="false"{% endif %}>
   {%- if widget.poll %}<span hidden data-poll hx-get="{{ widget.url }}" hx-trigger="every {{ widget.poll }}" hx-target="closest .nv-widget" hx-swap="outerHTML" hx-push-url="false"></span>{% endif %}
   {%- if widget.failed %}
-  {{ nv.empty_state(heading=t(key="widgets-failed", lang=lang), icon="circle-exclamation-point", icon_color="danger", heading_tag="p", compact=true, contained=false) }}
+  {{ nv.empty_state(heading=__("This widget could not be loaded", lang=lang), icon="circle-exclamation-point", icon_color="danger", heading_tag="p", compact=true, contained=false) }}
   {%- elif widget.html is none %}
   {{ nv.skeleton(shape="card") }}
   {%- else %}

@@ -8,17 +8,17 @@
     <input type="hidden" name="_token" value="{{ csrf_token() }}">
     {{ slots.simple_page_start | default("") | safe }}
     <div class="nv-login-brand">{% include "navis::partials.brand" %}</div>
-    <h1 class="nv-login-title">{{ t(key="auth-heading", lang=lang) }}</h1>
+    <h1 class="nv-login-title">{{ __("Please sign in", lang=lang) }}</h1>
     {#- A failed sign-in is said under the email field, read out with it. #}
-    {% call nv.field(label=t(key="auth-email", lang=lang), for="nv-email", error=error("email")) %}
+    {% call nv.field(label=__("Email", lang=lang), for="nv-email", error=error("email")) %}
       {{ nv.input(name="email", id="nv-email", type="email", value=old("email"), autocomplete="username", required=true, autofocus=true, invalid=true if error("email") else false, described_by="nv-email-error" if error("email") else none) }}
     {% endcall %}
-    {% call nv.field(label=t(key="auth-password", lang=lang), for="nv-password") %}
+    {% call nv.field(label=__("Password", lang=lang), for="nv-password") %}
       {%- if revealable_passwords %}
       {#- The eye button shows the password as text and back. #}
       {% call nv.input_wrapper() %}
         <input class="nv-control-input" id="nv-password" name="password" type="password" autocomplete="current-password" required>
-        <button type="button" class="nv-affix-button" data-password-toggle aria-pressed="false" aria-controls="nv-password" aria-label="{{ t(key="auth-show-password", lang=lang) }}">
+        <button type="button" class="nv-affix-button" data-password-toggle aria-pressed="false" aria-controls="nv-password" aria-label="{{ __("Show password", lang=lang) }}">
           <span class="is-show">{{ svg_icon(alias="auth.password-show") }}</span><span class="is-hide">{{ svg_icon(alias="auth.password-hide") }}</span>
         </button>
       {% endcall %}
@@ -26,8 +26,8 @@
       {{ nv.input(name="password", id="nv-password", type="password", autocomplete="current-password", required=true) }}
       {%- endif %}
     {% endcall %}
-    {{ nv.checkbox(name="remember", id="nv-remember", label=t(key="auth-remember", lang=lang), checked=false) }}
-    {{ nv.button(label=t(key="auth-submit", lang=lang), type="submit", class="nv-login-submit") }}
+    {{ nv.checkbox(name="remember", id="nv-remember", label=__("Remember me", lang=lang), checked=false) }}
+    {{ nv.button(label=__("Sign in", lang=lang), type="submit", class="nv-login-submit") }}
     {{ slots.simple_page_end | default("") | safe }}
   </form>
   {{ slots.login_form_after | default("") | safe }}

@@ -3,18 +3,18 @@
 <div class="nv-stats">
   {%- if heading %}
   <div class="nv-widget-head">
-    <h2 class="nv-widget-title">{{ label_text(text=heading, lang=lang) }}</h2>
-    {%- if description %}<p class="nv-widget-description">{{ label_text(text=description, lang=lang) }}</p>{% endif %}
+    <h2 class="nv-widget-title">{{ __(heading, lang=lang) }}</h2>
+    {%- if description %}<p class="nv-widget-description">{{ __(description, lang=lang) }}</p>{% endif %}
   </div>
   {%- endif %}
   <div class="nv-stats-grid" style="--nv-stats-columns: {{ columns }}">
     {%- for stat in stats %}
     {%- if stat.url %}<a class="nv-stat is-link" href="{{ stat.url }}"{% if stat.new_tab %} target="_blank" rel="noopener"{% endif %}>{% else %}<div class="nv-stat">{% endif %}
-      <div class="nv-stat-label">{% if stat.icon %}<span class="nv-stat-icon">{{ stat.icon | safe }}</span>{% endif %}<span>{{ label_text(text=stat.label, lang=lang) }}</span></div>
+      <div class="nv-stat-label">{% if stat.icon %}<span class="nv-stat-icon">{{ stat.icon | safe }}</span>{% endif %}<span>{{ __(stat.label, lang=lang) }}</span></div>
       <div class="nv-stat-value">{{ stat.value }}</div>
       {%- if stat.description %}
       <div class="nv-stat-description" data-color="{{ stat.description_color }}">
-        {%- if stat.description_icon and stat.description_icon_before %}{{ stat.description_icon | safe }}{% endif %}<span>{{ label_text(text=stat.description, lang=lang) }}</span>{% if stat.description_icon and not stat.description_icon_before %}{{ stat.description_icon | safe }}{% endif %}
+        {%- if stat.description_icon and stat.description_icon_before %}{{ stat.description_icon | safe }}{% endif %}<span>{{ __(stat.description, lang=lang) }}</span>{% if stat.description_icon and not stat.description_icon_before %}{{ stat.description_icon | safe }}{% endif %}
       </div>
       {%- endif %}
       {%- if stat.chart %}

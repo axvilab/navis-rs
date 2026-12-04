@@ -280,13 +280,13 @@ pub async fn fresh_database(url: &str, name: &str) -> laravel::Result<Connection
 }
 
 /// The test application's own Ukrainian names.
-const UKRAINIAN: &str = "
-products-label = Товар
-products-plural = Товари
-products-name = Назва
-products-status-active = Активний
-group-shop = Магазин
-";
+const UKRAINIAN: &str = r#"{
+    "Product": "Товар",
+    "Products": "Товари",
+    "Name": "Назва",
+    "Active": "Активний",
+    "Shop": "Магазин"
+}"#;
 
 /// A test application on `connection` with the panel, an admin and a customer.
 pub async fn app(connection: ConnectionConfig) -> laravel::Result<(Application, User, User)> {

@@ -378,8 +378,6 @@ pub(crate) struct ViewContext<'a> {
     pub zone: &'a TimeZone,
     /// The table's own address, such as `/admin/products`.
     pub url: &'a str,
-    /// The resource's address within the panel, such as `products`.
-    pub slug: &'a str,
     /// The resource's plural label, for the empty state.
     pub plural: &'a str,
 }
@@ -401,13 +399,11 @@ pub(crate) fn view<M: Model>(
         icons: cx.icons,
         now: cx.now,
         zone: cx.zone,
-        slug: cx.slug,
     };
     let columns = shape.columns();
     let names = crate::i18n::Names {
         i18n: cx.i18n,
         lang: cx.lang,
-        slug: cx.slug,
     };
     // The state as shown: the page may have been pulled back to the last one.
     let state = &state.with_page(page.number);
@@ -468,15 +464,15 @@ pub(crate) fn view<M: Model>(
     let empty = rows.is_empty().then(|| {
         if searching {
             Empty {
-                heading: text("table-no-results-heading"),
-                description: text("table-no-results-description"),
+                heading: text("Nothing matches your search"),
+                description: text("Try other words, or clear the search."),
                 searching,
             }
         } else {
             let model = cx.plural.to_lowercase();
             Empty {
-                heading: cx.i18n.get(cx.lang, "table-empty-heading", &[("model", model.into())]),
-                description: text("table-empty-description"),
+                heading: cx.i18n.get(cx.lang, "No :model yet", &[("model", model)]),
+                description: text("Records appear here as soon as they are created."),
                 searching,
             }
         }
@@ -538,17 +534,16 @@ fn pagination<M>(page: &Page<M>, state: &ListState, cx: &ViewContext<'_>, format
     let number = |value: u64| formats.number(to_f64(value), 0);
     let first = (page.number - 1) * page.per_page + 1;
     let last = first + page.rows.len() as u64 - 1;
-    let range = [("first", number(first).into()), ("last", number(last).into())];
+    let range = [("first", number(first)), ("last", number(last))];
     let last_page = page.total.map(|total| total.div_ceil(page.per_page).max(1));
 
     let overview = match page.total {
         Some(total) => {
             let mut args = range.to_vec();
-            args.push(("total", number(total).into()));
-            args.push(("count", to_f64(total).into()));
-            i18n.get(lang, "table-overview", &args)
+            args.push(("total", number(total)));
+            i18n.get(lang, "Showing :first to :last of :total results", &args)
         }
-        None => i18n.get(lang, "table-overview-simple", &range),
+        None => i18n.get(lang, "Showing :first to :last", &range),
     };
     Pagination {
         overview,

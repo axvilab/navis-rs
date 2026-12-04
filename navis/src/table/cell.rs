@@ -159,8 +159,6 @@ pub(crate) struct CellContext<'a> {
     pub now: Timestamp,
     /// The zone whose clocks moments are shown by.
     pub zone: &'a TimeZone,
-    /// The resource's address, for the application's names of values.
-    pub slug: &'a str,
 }
 
 /// Where a column's cells sit: as it says, else numbers and money at the end.
@@ -190,7 +188,7 @@ pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -
         cell.text = column
             .placeholder
             .as_deref()
-            .map_or_else(|| "—".into(), |text| cx.i18n.text_or(cx.lang, text));
+            .map_or_else(|| "—".into(), |text| cx.i18n.get(cx.lang, text, &[]));
         cell.placeholder = true;
         return cell;
     };
@@ -211,13 +209,8 @@ pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -
                 .map_or(Color::Gray, |(_, color)| *color);
             cell.kind = "badge";
             cell.color = Some(color.as_str());
-            // The colour follows the stored value; the text is the application's name for it.
-            let names = crate::i18n::Names {
-                i18n: cx.i18n,
-                lang: cx.lang,
-                slug: cx.slug,
-            };
-            cell.text = names.value(column.name, &plain, || plain.clone());
+            // The colour follows the stored value; the text is the value in words, translated.
+            cell.text = cx.i18n.get(cx.lang, &crate::resource::words(&plain), &[]);
         }
         Show::Money { currency, minor } => {
             cell.text = value.as_number().map_or_else(
@@ -281,9 +274,9 @@ fn automatic(value: &Scalar, cx: &CellContext<'_>) -> String {
 /// A boolean as an icon: a check or a cross, read out as "Yes" or "No".
 fn boolean(cell: &mut Cell, flag: bool, cx: &CellContext<'_>) {
     let (icon, color, label) = if flag {
-        (alias::TABLE_BOOLEAN_TRUE, Color::Success, "table-yes")
+        (alias::TABLE_BOOLEAN_TRUE, Color::Success, "Yes")
     } else {
-        (alias::TABLE_BOOLEAN_FALSE, Color::Danger, "table-no")
+        (alias::TABLE_BOOLEAN_FALSE, Color::Danger, "No")
     };
     cell.kind = "icon";
     cell.icon = cx.icons.get(icon).map(|icon| icon.svg("nv-icon"));

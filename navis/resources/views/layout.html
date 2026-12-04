@@ -46,12 +46,12 @@
 <body class="nv-body" data-panel="{{ panel }}" data-chart-src="{{ vendor_asset("navis", "vendor/chart-4.6.2.umd.min.js") }}"{% if session_left %} data-session-left="{{ session_left }}"{% endif %} hx-ext="morph" hx-history="false" data-csrf="{{ csrf_token() }}"{% if spa %} hx-boost="true" hx-swap="morph:innerHTML" data-spa-exceptions="{{ spa_exceptions }}"{% endif %}>
 {% if spa %}<div class="nv-progress" aria-hidden="true"></div>{% endif %}
 {{ slots.body_start | default("") | safe }}
-<a class="nv-skip-link" href="#content">{{ t(key="layout-skip-to-content", lang=lang) }}</a>
+<a class="nv-skip-link" href="#content">{{ __("Skip to content", lang=lang) }}</a>
 {% block body %}
 <div class="nv-shell{% if not has_navigation %} is-bare{% endif %}">
   {{ slots.layout_start | default("") | safe }}
   {% if has_navigation %}
-  <aside class="nv-sidebar" id="nv-sidebar" aria-label="{{ t(key="layout-main-navigation", lang=lang) }}">
+  <aside class="nv-sidebar" id="nv-sidebar" aria-label="{{ __("Main navigation", lang=lang) }}">
     {{ slots.sidebar_start | default("") | safe }}
     {% if not has_topbar %}<div class="nv-sidebar-head">{% endif %}
     {{ slots.sidebar_logo_before | default("") | safe }}
@@ -61,7 +61,7 @@
     </a>
     {{ slots.sidebar_logo_after | default("") | safe }}
     {% if not has_topbar %}
-    {{ nv.icon_button(label=t(key="layout-toggle-sidebar", lang=lang), icon_alias="sidebar.toggle", tooltip=false, loading=false, class="nv-sidebar-toggle nv-sidebar-head-toggle", attrs={"data-sidebar-toggle": "", "aria-controls": "nv-sidebar"}) }}
+    {{ nv.icon_button(label=__("Show or hide the menu", lang=lang), icon_alias="sidebar.toggle", tooltip=false, loading=false, class="nv-sidebar-toggle nv-sidebar-head-toggle", attrs={"data-sidebar-toggle": "", "aria-controls": "nv-sidebar"}) }}
     </div>
     {% endif %}
     <nav class="nv-nav">
@@ -117,7 +117,7 @@
     <header class="nv-topbar">
       {{ slots.topbar_start | default("") | safe }}
       {% if has_navigation %}
-      {{ nv.icon_button(label=t(key="layout-toggle-sidebar", lang=lang), icon_alias="sidebar.toggle", variant="outlined", tooltip=false, loading=false, class="nv-sidebar-toggle", attrs={"data-sidebar-toggle": "", "aria-controls": "nv-sidebar"}) }}
+      {{ nv.icon_button(label=__("Show or hide the menu", lang=lang), icon_alias="sidebar.toggle", variant="outlined", tooltip=false, loading=false, class="nv-sidebar-toggle", attrs={"data-sidebar-toggle": "", "aria-controls": "nv-sidebar"}) }}
       {% endif %}
       {#- The brand sits in the top bar when there is no sidebar, and beside the menu
           when the menu is in the top bar. -#}
@@ -133,7 +133,7 @@
     </header>
     {{ slots.topbar_after | default("") | safe }}
     {% if not has_topbar and has_navigation %}
-    {{ nv.icon_button(label=t(key="layout-toggle-sidebar", lang=lang), icon_alias="sidebar.toggle", variant="outlined", tooltip=false, loading=false, class="nv-sidebar-reopen", attrs={"data-sidebar-toggle": "", "aria-controls": "nv-sidebar"}) }}
+    {{ nv.icon_button(label=__("Show or hide the menu", lang=lang), icon_alias="sidebar.toggle", variant="outlined", tooltip=false, loading=false, class="nv-sidebar-reopen", attrs={"data-sidebar-toggle": "", "aria-controls": "nv-sidebar"}) }}
     {% endif %}
     {{ slots.content_before | default("") | safe }}
     <main class="nv-content" id="content" data-page="{{ current }}"{% if content_width %} style="--nv-content: {{ content_width }}"{% endif %}>
@@ -152,7 +152,7 @@
 {#- Where a form fetched into a dialog goes. -#}
 <div id="nv-overlay"></div>
 <div class="nv-notifications" popover="manual" data-position="{{ notification_position }}" role="status" aria-live="polite" aria-atomic="false"
-     data-close-label="{{ t(key='notifications-close', lang=lang) }}"></div>
+     data-close-label="{{ __("Close", lang=lang) }}"></div>
 {#- The icon of each kind of notification, for those the script makes itself. -#}
 <template id="nv-status-icons">
   <span data-status="success">{{ svg_icon(name="circle-check") }}</span>
@@ -164,8 +164,8 @@
 <script type="application/json" id="nv-error-notifications">{{ error_notifications | safe }}</script>
 {#- The one dialog that asks before an action marked with `confirm`; navis.js fills in
     the question and the button's colour from the element that asked. #}
-{% set confirm_buttons %}{{ nv.button(label=t(key="components-cancel", lang=lang), variant="outlined", color="gray", loading=false, attrs={"data-modal-close": ""}) }}{{ nv.button(label=t(key="components-confirm", lang=lang), loading=false, attrs={"data-confirm-yes": ""}) }}{% endset %}
-{{ nv.modal(id="nv-confirm", heading=t(key="components-confirm", lang=lang), description=t(key="components-confirm-description", lang=lang), icon="triangle-exclamation-point", icon_color="danger", alert=true, footer=confirm_buttons) }}
+{% set confirm_buttons %}{{ nv.button(label=__("Cancel", lang=lang), variant="outlined", color="gray", loading=false, attrs={"data-modal-close": ""}) }}{{ nv.button(label=__("Confirm", lang=lang), loading=false, attrs={"data-confirm-yes": ""}) }}{% endset %}
+{{ nv.modal(id="nv-confirm", heading=__("Confirm", lang=lang), description=__("Are you sure you would like to do this?", lang=lang), icon="triangle-exclamation-point", icon_color="danger", alert=true, footer=confirm_buttons) }}
 {%- if user %}
 {#- The texts of the warning before the session ends, for the page's script. -#}
 <script type="application/json" id="nv-session-texts">{{ session_texts | safe }}</script>
