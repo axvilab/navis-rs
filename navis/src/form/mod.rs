@@ -454,7 +454,10 @@ pub(crate) fn view<M: Model>(
                 fields: Vec::new(),
             });
         }
-        if matches!(spec.field.kind, FieldKind::List | FieldKind::Other) {
+        if matches!(
+            spec.field.kind,
+            FieldKind::List(_) | FieldKind::Map(_) | FieldKind::Group(_) | FieldKind::Other
+        ) {
             continue;
         }
         if let Some(section) = sections.last_mut() {

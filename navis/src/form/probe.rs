@@ -3,11 +3,15 @@
 //! An input struct is the application's own description of what a form may write. Its derived
 //! `Deserialize` already knows every field's name and what kind of value it takes, so a form can
 //! be built from the struct alone, with no database and no row to look at: deserializing from a
-//! [`Probe`] makes the struct say its fields, then each field say its kind, and stops there.
+//! probe makes the struct say its fields, then each field say its kind, and stops there.
+//!
+//! Each pass goes down one path, such as `parts`, then an item of the list, then `quantity`, and
+//! hears what is at its end: a value of some kind, a struct and its field names, a list or a map.
+//! A list's item, a map's value and a struct's fields are each asked in a pass of their own.
 
 use std::fmt;
 
-use serde::de::{self, DeserializeOwned, Deserializer, MapAccess, Visitor};
+use serde::de::{self, DeserializeOwned, Deserializer, MapAccess, SeqAccess, Visitor};
 
 /// What kind of value a field takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,9 +34,13 @@ pub enum FieldKind {
     Boolean,
     /// One of these values.
     Choice(Vec<&'static str>),
-    /// Several values.
-    List,
-    /// A nested struct or map.
+    /// Several values of one kind, such as a `Vec<String>`.
+    List(Box<FieldKind>),
+    /// Values under keys the user names, such as a `BTreeMap<String, String>`.
+    Map(Box<FieldKind>),
+    /// A struct with fields of its own.
+    Group(Vec<Field>),
+    /// Something a form can't ask for.
     Other,
 }
 
@@ -49,20 +57,73 @@ pub struct Field {
 /// struct with named fields.
 #[must_use]
 pub fn fields<T: DeserializeOwned>() -> Vec<Field> {
-    let mut names: &'static [&'static str] = &[];
-    let _ = T::deserialize(Names(&mut names));
-    names
-        .iter()
-        .map(|name| {
-            let mut field = Field {
-                name,
-                kind: FieldKind::Other,
-                optional: false,
-            };
-            let _ = T::deserialize(OneField(&mut field));
-            field
-        })
-        .collect()
+    match describe::<T>(&mut Vec::new()).0 {
+        FieldKind::Group(fields) => fields,
+        _ => Vec::new(),
+    }
+}
+
+/// How deep lists, maps and structs inside each other are followed, which also stops a type
+/// that holds itself.
+const DEEPEST: usize = 6;
+
+/// One step down from a value: to a struct's field, a list's item or a map's value.
+#[derive(Clone, Copy)]
+enum Step {
+    Field(&'static str),
+    Item,
+    Value,
+}
+
+/// What the value at the end of `path` is, and whether it is optional.
+fn describe<T: DeserializeOwned>(path: &mut Vec<Step>) -> (FieldKind, bool) {
+    let mut heard = Heard {
+        shape: Shape::Unknown,
+        optional: false,
+    };
+    let _ = T::deserialize(Down {
+        path,
+        heard: &mut heard,
+    });
+    let deeper = |path: &mut Vec<Step>, step| -> (FieldKind, bool) {
+        if path.len() >= DEEPEST {
+            return (FieldKind::Other, false);
+        }
+        path.push(step);
+        let found = describe::<T>(path);
+        path.pop();
+        found
+    };
+    let kind = match heard.shape {
+        Shape::Leaf(kind) => kind,
+        Shape::Seq => FieldKind::List(Box::new(deeper(path, Step::Item).0)),
+        Shape::Map => FieldKind::Map(Box::new(deeper(path, Step::Value).0)),
+        Shape::Struct(names) => FieldKind::Group(
+            names
+                .iter()
+                .map(|name| {
+                    let (kind, optional) = deeper(path, Step::Field(name));
+                    Field { name, kind, optional }
+                })
+                .collect(),
+        ),
+        Shape::Unknown => FieldKind::Other,
+    };
+    (kind, heard.optional)
+}
+
+/// What a pass heard at the end of its path.
+struct Heard {
+    shape: Shape,
+    optional: bool,
+}
+
+enum Shape {
+    Leaf(FieldKind),
+    Struct(&'static [&'static str]),
+    Seq,
+    Map,
+    Unknown,
 }
 
 /// The error every probe ends with: it only listens, it never produces a value.
@@ -83,89 +144,23 @@ impl de::Error for Stop {
     }
 }
 
-/// Hears the struct's field names.
-struct Names<'a>(&'a mut &'static [&'static str]);
-
-impl<'de> Deserializer<'de> for Names<'_> {
-    type Error = Stop;
-
-    fn deserialize_struct<V: Visitor<'de>>(
-        self,
-        _name: &'static str,
-        fields: &'static [&'static str],
-        _visitor: V,
-    ) -> Result<V::Value, Stop> {
-        *self.0 = fields;
-        Err(Stop)
-    }
-
-    fn deserialize_any<V: Visitor<'de>>(self, _visitor: V) -> Result<V::Value, Stop> {
-        Err(Stop)
-    }
-
-    serde::forward_to_deserialize_any! {
-        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf option
-        unit unit_struct newtype_struct seq tuple tuple_struct map enum identifier ignored_any
-    }
+/// Goes down `path` and hears what is at its end.
+struct Down<'a> {
+    path: &'a [Step],
+    heard: &'a mut Heard,
 }
 
-/// Offers the struct one field, to hear what that field asks for.
-struct OneField<'a>(&'a mut Field);
-
-impl<'de> Deserializer<'de> for OneField<'_> {
-    type Error = Stop;
-
-    fn deserialize_struct<V: Visitor<'de>>(
-        self,
-        _name: &'static str,
-        _fields: &'static [&'static str],
-        visitor: V,
-    ) -> Result<V::Value, Stop> {
-        visitor.visit_map(OneEntry {
-            field: self.0,
-            given: false,
-        })
-    }
-
-    fn deserialize_any<V: Visitor<'de>>(self, _visitor: V) -> Result<V::Value, Stop> {
-        Err(Stop)
-    }
-
-    serde::forward_to_deserialize_any! {
-        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf option
-        unit unit_struct newtype_struct seq tuple tuple_struct map enum identifier ignored_any
-    }
-}
-
-struct OneEntry<'a> {
-    field: &'a mut Field,
-    given: bool,
-}
-
-impl<'de> MapAccess<'de> for OneEntry<'_> {
-    type Error = Stop;
-
-    fn next_key_seed<K: de::DeserializeSeed<'de>>(&mut self, seed: K) -> Result<Option<K::Value>, Stop> {
-        if self.given {
-            return Ok(None);
+impl Down<'_> {
+    /// At the end of the path, this is what is there; before it, the path went wrong.
+    fn heard<T>(self, shape: impl FnOnce() -> Shape) -> Result<T, Stop> {
+        if self.path.is_empty() {
+            self.heard.shape = shape();
         }
-        self.given = true;
-        seed.deserialize(de::value::BorrowedStrDeserializer::new(self.field.name))
-            .map(Some)
-    }
-
-    fn next_value_seed<V: de::DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, Stop> {
-        seed.deserialize(Kind(self.field))
-    }
-}
-
-/// Hears which kind of value a field asks for.
-struct Kind<'a>(&'a mut Field);
-
-impl Kind<'_> {
-    fn heard<T>(self, kind: FieldKind) -> Result<T, Stop> {
-        self.0.kind = kind;
         Err(Stop)
+    }
+
+    fn leaf<T>(self, kind: FieldKind) -> Result<T, Stop> {
+        self.heard(|| Shape::Leaf(kind))
     }
 }
 
@@ -173,13 +168,13 @@ macro_rules! hears {
     ($($method:ident => $kind:expr,)*) => {
         $(
             fn $method<V: Visitor<'de>>(self, _visitor: V) -> Result<V::Value, Stop> {
-                self.heard($kind)
+                self.leaf($kind)
             }
         )*
     };
 }
 
-impl<'de> Deserializer<'de> for Kind<'_> {
+impl<'de> Deserializer<'de> for Down<'_> {
     type Error = Stop;
 
     hears! {
@@ -200,38 +195,38 @@ impl<'de> Deserializer<'de> for Kind<'_> {
         deserialize_bytes => FieldKind::Other,
         deserialize_byte_buf => FieldKind::Other,
         deserialize_unit => FieldKind::Other,
-        deserialize_seq => FieldKind::List,
-        deserialize_map => FieldKind::Other,
         deserialize_identifier => FieldKind::Text,
         deserialize_ignored_any => FieldKind::Other,
     }
 
     fn deserialize_str<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Stop> {
         let kind = written_as_text(&visitor);
-        self.heard(kind)
+        self.leaf(kind)
     }
 
     fn deserialize_string<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Stop> {
         let kind = written_as_text(&visitor);
-        self.heard(kind)
+        self.leaf(kind)
     }
 
     // A type that takes whatever comes is shown as text.
     fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Stop> {
         let kind = written_as_text(&visitor);
-        self.heard(kind)
+        self.leaf(kind)
     }
 
     fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Stop> {
-        self.0.optional = true;
-        // The kind is what the `Option` holds.
+        if self.path.is_empty() {
+            self.heard.optional = true;
+        }
+        // What matters is what the `Option` holds.
         visitor.visit_some(self)
     }
 
     fn deserialize_newtype_struct<V: Visitor<'de>>(self, _name: &'static str, visitor: V) -> Result<V::Value, Stop> {
         // The framework's uploaded file is read as a newtype that says what it is.
         if expecting(&visitor) == "an uploaded file" {
-            return self.heard(FieldKind::File);
+            return self.leaf(FieldKind::File);
         }
         visitor.visit_newtype_struct(self)
     }
@@ -242,15 +237,15 @@ impl<'de> Deserializer<'de> for Kind<'_> {
         variants: &'static [&'static str],
         _visitor: V,
     ) -> Result<V::Value, Stop> {
-        self.heard(FieldKind::Choice(variants.to_vec()))
+        self.leaf(FieldKind::Choice(variants.to_vec()))
     }
 
     fn deserialize_unit_struct<V: Visitor<'de>>(self, _name: &'static str, _visitor: V) -> Result<V::Value, Stop> {
-        self.heard(FieldKind::Other)
+        self.leaf(FieldKind::Other)
     }
 
     fn deserialize_tuple<V: Visitor<'de>>(self, _len: usize, _visitor: V) -> Result<V::Value, Stop> {
-        self.heard(FieldKind::List)
+        self.leaf(FieldKind::Other)
     }
 
     fn deserialize_tuple_struct<V: Visitor<'de>>(
@@ -259,16 +254,88 @@ impl<'de> Deserializer<'de> for Kind<'_> {
         _len: usize,
         _visitor: V,
     ) -> Result<V::Value, Stop> {
-        self.heard(FieldKind::List)
+        self.leaf(FieldKind::Other)
+    }
+
+    fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Stop> {
+        match self.path.split_first() {
+            None => self.heard(|| Shape::Seq),
+            Some((Step::Item, rest)) => visitor.visit_seq(OneItem(Some(Down {
+                path: rest,
+                heard: self.heard,
+            }))),
+            Some(_) => Err(Stop),
+        }
+    }
+
+    fn deserialize_map<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Stop> {
+        match self.path.split_first() {
+            None => self.heard(|| Shape::Map),
+            Some((Step::Value, rest)) => visitor.visit_map(OneEntry {
+                key: "key",
+                value: Some(Down {
+                    path: rest,
+                    heard: self.heard,
+                }),
+            }),
+            Some(_) => Err(Stop),
+        }
     }
 
     fn deserialize_struct<V: Visitor<'de>>(
         self,
         _name: &'static str,
-        _fields: &'static [&'static str],
-        _visitor: V,
+        fields: &'static [&'static str],
+        visitor: V,
     ) -> Result<V::Value, Stop> {
-        self.heard(FieldKind::Other)
+        match self.path.split_first() {
+            None => self.heard(|| Shape::Struct(fields)),
+            Some((Step::Field(name), rest)) => visitor.visit_map(OneEntry {
+                key: name,
+                value: Some(Down {
+                    path: rest,
+                    heard: self.heard,
+                }),
+            }),
+            Some(_) => Err(Stop),
+        }
+    }
+}
+
+/// A map or struct with one entry, whose value is asked of the probe.
+struct OneEntry<'a> {
+    key: &'static str,
+    value: Option<Down<'a>>,
+}
+
+impl<'de> MapAccess<'de> for OneEntry<'_> {
+    type Error = Stop;
+
+    fn next_key_seed<K: de::DeserializeSeed<'de>>(&mut self, seed: K) -> Result<Option<K::Value>, Stop> {
+        if self.value.is_none() {
+            return Ok(None);
+        }
+        seed.deserialize(de::value::BorrowedStrDeserializer::new(self.key))
+            .map(Some)
+    }
+
+    fn next_value_seed<V: de::DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, Stop> {
+        let down = self.value.take().ok_or(Stop)?;
+        seed.deserialize(down)
+    }
+}
+
+/// A list with one item, which is asked of the probe.
+struct OneItem<'a>(Option<Down<'a>>);
+
+impl<'de> SeqAccess<'de> for OneItem<'_> {
+    type Error = Stop;
+
+    fn next_element_seed<T: de::DeserializeSeed<'de>>(&mut self, seed: T) -> Result<Option<T::Value>, Stop> {
+        match self.0.take() {
+            Some(down) => seed.deserialize(down).map(Some),
+            None => Ok(None),
+        }
     }
 }
 
@@ -330,6 +397,24 @@ mod tests {
         photo: Option<laravel::http::UploadedFile>,
         #[serde(default)]
         tag_ids: Vec<i64>,
+        tags: Vec<String>,
+        statuses: Option<Vec<Status>>,
+        parts: Vec<Part>,
+        specs: std::collections::BTreeMap<String, String>,
+        shipping: Address,
+        photos: Vec<laravel::http::UploadedFile>,
+    }
+
+    #[laravel::input]
+    struct Part {
+        name: String,
+        quantity: Option<u32>,
+    }
+
+    #[laravel::input]
+    struct Address {
+        city: String,
+        lines: Vec<String>,
     }
 
     #[test]
@@ -349,7 +434,31 @@ mod tests {
                 field("starts", FieldKind::DateTime, false),
                 field("password", FieldKind::Text, false),
                 field("photo", FieldKind::File, true),
-                field("tag_ids", FieldKind::List, false),
+                field("tag_ids", FieldKind::List(Box::new(FieldKind::Integer)), false),
+                field("tags", FieldKind::List(Box::new(FieldKind::Text)), false),
+                field(
+                    "statuses",
+                    FieldKind::List(Box::new(FieldKind::Choice(vec!["active", "on_hold"]))),
+                    true
+                ),
+                field(
+                    "parts",
+                    FieldKind::List(Box::new(FieldKind::Group(vec![
+                        field("name", FieldKind::Text, false),
+                        field("quantity", FieldKind::Integer, true),
+                    ]))),
+                    false
+                ),
+                field("specs", FieldKind::Map(Box::new(FieldKind::Text)), false),
+                field(
+                    "shipping",
+                    FieldKind::Group(vec![
+                        field("city", FieldKind::Text, false),
+                        field("lines", FieldKind::List(Box::new(FieldKind::Text)), false),
+                    ]),
+                    false
+                ),
+                field("photos", FieldKind::List(Box::new(FieldKind::File)), false),
             ]
         );
     }
@@ -358,5 +467,17 @@ mod tests {
     fn what_is_not_a_struct_has_no_fields() {
         assert!(fields::<String>().is_empty());
         assert!(fields::<Vec<i64>>().is_empty());
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Node {
+        #[allow(dead_code)]
+        children: Vec<Node>,
+    }
+
+    #[test]
+    fn a_type_that_holds_itself_is_followed_only_so_deep() {
+        let found = fields::<Node>();
+        assert_eq!(found.len(), 1);
     }
 }

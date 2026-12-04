@@ -3,7 +3,7 @@
 
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::config::database::ConnectionConfig;
-use laravel::db::AnyTransaction;
+use laravel::db::{AnyTransaction, Json};
 use laravel::hash::PasswordHash;
 use laravel::model::{self, create, model};
 use laravel::testing::prelude::*;
@@ -157,7 +157,50 @@ pub async fn tables(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.string("photo").nullable();
             table.timestamps();
         })
+        .await?;
+    tx.schema()
+        .create("bundles", |table| {
+            table.id();
+            table.string("name");
+            table.json("tags");
+            table.json("finishes");
+            table.json("parts");
+            table.json("specs");
+            table.timestamps();
+        })
         .await
+}
+
+/// A finish a bundle comes in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, laravel::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Finish {
+    Brass,
+    Steel,
+    Bronze,
+}
+
+/// One line of a bundle: what is in it and how many.
+#[laravel::input]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, laravel::db::Json)]
+pub struct Part {
+    #[validate(required, max_length(40))]
+    pub name: String,
+    #[validate(min_value(1))]
+    pub quantity: i64,
+}
+
+/// Products sold together: lists of words, of choices and of parts, and named details.
+#[model]
+pub struct Bundle {
+    pub id: i64,
+    pub name: String,
+    pub tags: Json<Vec<String>>,
+    pub finishes: Json<Vec<Finish>>,
+    pub parts: Json<Vec<Part>>,
+    pub specs: Json<std::collections::BTreeMap<String, String>>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
 }
 
 /// A connection to SQLite in memory.
