@@ -1319,10 +1319,15 @@ document.addEventListener("DOMContentLoaded", function () {
   document.addEventListener("focusout", function (event) {
     var form = event.target.closest && event.target.closest("form[data-filter-apply-on-leave]");
     if (!form || (event.relatedTarget && form.contains(event.relatedTarget))) return;
-    var changed = Array.prototype.some.call(form.querySelectorAll("input:not([type=hidden])"), function (input) {
+    var typed = Array.prototype.some.call(form.querySelectorAll("input[name]:not([type=hidden])"), function (input) {
       return input.value !== input.defaultValue;
     });
-    if (changed) form.requestSubmit();
+    var picked = Array.prototype.some.call(form.querySelectorAll("select"), function (select) {
+      return Array.prototype.some.call(select.options, function (option) {
+        return option.selected !== option.defaultSelected;
+      });
+    });
+    if (typed || picked) form.requestSubmit();
   });
 
   // The filter menu: a list of the table's filters, each folding out its form. Here the form
@@ -1740,6 +1745,11 @@ document.addEventListener("DOMContentLoaded", function () {
           control.disabled = false;
           delete control.dataset.hiddenOff;
         }
+        // A select with search follows its select.
+        if (control.tomselect) {
+          if (control.disabled) control.tomselect.disable();
+          else control.tomselect.enable();
+        }
       });
     });
   }
@@ -1757,6 +1767,150 @@ document.addEventListener("DOMContentLoaded", function () {
   document.addEventListener("htmx:afterSettle", followAllConditions);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", followAllConditions);
   else followAllConditions();
+
+  // Selects with search: a select marked `data-select-search` gets a list with a search box
+  // over it (Tom Select), loaded the first time a page has one. The select stays in the form
+  // and holds the value; the list is drawn with the panel's own classes, an enum value's icon
+  // from the select's template and its colour as a dot. A morph puts the server's select
+  // back, so a list whose select was replaced is set up again.
+  var selectLibrary = null;
+  function loadSelectLibrary(src) {
+    if (window.TomSelect) return Promise.resolve();
+    if (!selectLibrary) {
+      selectLibrary = new Promise(function (resolve, reject) {
+        var script = document.createElement("script");
+        script.src = src;
+        script.addEventListener("load", resolve);
+        script.addEventListener("error", function () { selectLibrary = null; reject(); });
+        document.head.appendChild(script);
+      });
+    }
+    return selectLibrary;
+  }
+
+  function selectIcons(select) {
+    var icons = {};
+    var template = select.parentElement.querySelector("template[data-select-icons]");
+    if (!template) return icons;
+    template.content.querySelectorAll("[data-value]").forEach(function (icon) {
+      icons[icon.dataset.value] = icon.innerHTML;
+    });
+    return icons;
+  }
+
+  // An option's label with its icon or colour, as HTML: the icons are the server's own SVG.
+  function selectLabel(data, escape, icons) {
+    var mark = icons[data.value] || (data.color ? '<span class="nv-select-dot" data-color="' + escape(data.color) + '"></span>' : "");
+    return mark + '<span class="nv-select-text">' + escape(data.text) + "</span>";
+  }
+
+  // The list hangs under its box, fixed to the window so a scrolling dialog or menu doesn't
+  // cut it off, or above the box when there is more room there.
+  function placeSelectList(ts) {
+    var list = ts.dropdown;
+    if (!ts.isOpen) return;
+    var box = (ts.wrapper.closest(".nv-control") || ts.wrapper).getBoundingClientRect();
+    list.style.width = box.width + "px";
+    var height = list.offsetHeight;
+    var below = window.innerHeight - box.bottom;
+    var above = below < height + 12 && box.top > below;
+    list.classList.toggle("is-above", above);
+    // Placed against the window, unless an ancestor has a transform: measure where 0,0 lands.
+    list.style.left = "0px";
+    list.style.top = "0px";
+    var origin = list.getBoundingClientRect();
+    list.style.left = box.left - origin.left + "px";
+    list.style.top = (above ? box.top - height - 4 : box.bottom + 4) - origin.top + "px";
+  }
+
+  function searchSelect(select) {
+    var old = select.tomselect;
+    if (old && old.wrapper.isConnected && select.classList.contains("tomselected")) return;
+    if (old) {
+      old.wrapper.remove();
+      delete select.tomselect;
+    }
+    var icons = selectIcons(select);
+    var multiple = select.multiple;
+    var removeLabel = select.dataset.removeLabel || "";
+    // The wrapper would take the select's classes; the box around it is the panel's.
+    var classes = select.className;
+    select.className = "";
+    var ts = new window.TomSelect(select, {
+      maxOptions: null,
+      maxItems: multiple ? null : 1,
+      // The first line of an optional select clears it, as in the native one.
+      allowEmptyOption: !select.required && !multiple,
+      hideSelected: multiple,
+      closeAfterSelect: !multiple,
+      // A pick in a select of several clears the words typed, so the next search starts
+      // afresh; the list follows typing at once (its values are all in the page).
+      clearAfterSelect: true,
+      refreshThrottle: 0,
+      placeholder: select.dataset.placeholder || "",
+      wrapperClass: "ts-wrapper nv-select",
+      dropdownClass: "ts-dropdown nv-select-list",
+      render: {
+        option: function (data, escape) {
+          return '<div class="nv-select-option">' + selectLabel(data, escape, icons) + "</div>";
+        },
+        item: function (data, escape) {
+          var self = this;
+          var item = document.createElement("div");
+          item.className = multiple ? "nv-tag nv-select-item" : "nv-select-item";
+          item.innerHTML = selectLabel(data, escape, icons);
+          if (!multiple) return item;
+          // A chip's button takes it back; the keyboard does that with Backspace.
+          var remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "nv-tag-remove";
+          remove.tabIndex = -1;
+          remove.setAttribute("aria-label", removeLabel.replace("{name}", data.text));
+          remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+          remove.addEventListener("mousedown", function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+          });
+          remove.addEventListener("click", function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (self.isLocked) return;
+            self.removeItem(data.value);
+            self.refreshOptions(false);
+          });
+          item.appendChild(remove);
+          return item;
+        },
+        no_results: function (data, escape) {
+          return '<div class="no-results">' + escape(select.dataset.noResults || "") + "</div>";
+        },
+      },
+    });
+    classes.split(" ").filter(Boolean).forEach(function (name) { select.classList.add(name); });
+    ["dropdown_open", "dropdown_close", "blur", "type", "item_add", "item_remove"].forEach(function (event) {
+      ts.on(event, function () {
+        // What was picked gives way to the words typed.
+        ts.wrapper.classList.toggle("has-query", ts.inputValue() !== "");
+        placeSelectList(ts);
+      });
+    });
+  }
+
+  function setUpSelects() {
+    var first = document.querySelector("select[data-select-search]");
+    if (!first) return;
+    loadSelectLibrary(first.dataset.script).then(function () {
+      document.querySelectorAll("select[data-select-search]").forEach(searchSelect);
+    }).catch(function () {});
+  }
+  document.addEventListener("htmx:afterSettle", setUpSelects);
+  ["scroll", "resize"].forEach(function (type) {
+    window.addEventListener(type, function () {
+      document.querySelectorAll("select.tomselected").forEach(function (select) {
+        if (select.tomselect) placeSelectList(select.tomselect);
+      });
+    }, { passive: true, capture: true });
+  });
 
   // Markdown fields: buttons and keys put marks around the selection or before its lines, Enter
   // goes on with a list, and the preview is drawn by the panel, cleaned, never in the page.
@@ -2213,6 +2367,7 @@ document.addEventListener("DOMContentLoaded", function () {
     showDensity();
     restoreFolds(document);
     applyAllColumns();
+    setUpSelects();
     (readJson("nv-flashed-notifications") || []).forEach(notify);
   }
 

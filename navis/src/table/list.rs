@@ -573,7 +573,8 @@ fn keeps(state: &ListState, own: &str) -> Vec<Keep> {
 pub(crate) struct FilterView {
     pub name: &'static str,
     pub label: String,
-    /// `choice`, `boolean`, `range` or `text`.
+    /// `choice`, `boolean`, `range` or `text`; `select` for an enum of more values than fit
+    /// as boxes to tick: a select of several, with a search box.
     pub kind: &'static str,
     /// The type of a range's boxes: `date` or `number`.
     pub input: &'static str,
@@ -598,6 +599,9 @@ pub(crate) struct FilterOption {
     pub value: &'static str,
     pub label: String,
     pub checked: bool,
+    /// The value's icon as SVG and its colour, from the table's column of the same name.
+    pub icon: Option<String>,
+    pub color: Option<&'static str>,
 }
 
 fn filter_view<M: Model>(
@@ -643,17 +647,24 @@ fn filter_view<M: Model>(
     };
     match &filter.kind {
         FilterKind::Choice(values) => {
-            view.kind = "choice";
+            view.kind = if values.len() > crate::form::SEARCH_ABOVE {
+                "select"
+            } else {
+                "choice"
+            };
             let ticked: &[&str] = match &chosen {
                 Some(Chosen::Choices(ticked)) => ticked,
                 _ => &[],
             };
+            let marks = column.map(ColumnSpec::marks).unwrap_or_default();
             view.options = values
                 .iter()
                 .map(|value| FilterOption {
                     value,
                     label: words(value),
                     checked: ticked.contains(value),
+                    icon: marks.icon(value),
+                    color: marks.color(value),
                 })
                 .collect();
             let labels: Vec<String> = ticked.iter().map(|value| words(value)).collect();
@@ -674,6 +685,8 @@ fn filter_view<M: Model>(
                     value,
                     label: text(label),
                     checked: flag == means,
+                    icon: None,
+                    color: None,
                 })
                 .collect();
             view.summary = flag
@@ -720,10 +733,10 @@ fn filter_view<M: Model>(
     }
     // Values to tick apply at once; a single box to type in once typing pauses. A range's two
     // boxes apply together, when the user is done: Enter, its Apply button or, with the
-    // script, leaving its form.
+    // script, leaving its form; so do the values picked in a select with search.
     view.trigger = if matches!(view.kind, "choice" | "boolean") {
         "change, submit".to_owned()
-    } else if view.kind == "range" {
+    } else if matches!(view.kind, "range" | "select") {
         "submit".to_owned()
     } else {
         format!(
@@ -765,6 +778,10 @@ pub(crate) struct PageLink {
 pub(crate) struct Choice {
     pub value: String,
     pub label: String,
+    /// The value's icon as SVG and its colour, borrowed from the table's column of the same
+    /// name, for a select with search to draw.
+    pub icon: Option<String>,
+    pub color: Option<&'static str>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1045,6 +1062,8 @@ fn pagination<M>(page: &Page<M>, state: &ListState, cx: &ViewContext<'_>, format
             .map(|size| Choice {
                 value: size.to_string(),
                 label: size.to_string(),
+                icon: None,
+                color: None,
             })
             .collect(),
         per_page_value: page.per_page.to_string(),

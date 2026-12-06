@@ -61,5 +61,19 @@
     "Archive": "В архів",
     "Archive the selected product?|Archive :count selected products?": "Перенести :count вибраний товар в архів?|Перенести :count вибрані товари в архів?|Перенести :count вибраних товарів в архів?",
     "Archived products stay out of the shop.": "Товари в архіві не показуються в магазині.",
-    "Generate a SKU": "Створити артикул"
+    "Generate a SKU": "Створити артикул",
+    "Made in": "Виробництво",
+    "Denmark": "Данія",
+    "Finland": "Фінляндія",
+    "France": "Франція",
+    "Germany": "Німеччина",
+    "Italy": "Італія",
+    "Japan": "Японія",
+    "Netherlands": "Нідерланди",
+    "Norway": "Норвегія",
+    "Poland": "Польща",
+    "Portugal": "Португалія",
+    "Spain": "Іспанія",
+    "Sweden": "Швеція",
+    "Ukraine": "Україна"
 }

@@ -40,7 +40,7 @@
 {%- else %}
   {% call nv.field(label=field.label, for=field.id, required=field.required, helper=field.helper, error=problem) %}
   {%- if field.control == "select" %}
-    {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), placeholder=__("Select an option"), invalid=true if problem else false, required=field.required) }}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required) }}
   {%- elif field.control == "money" %}
     {#- Text, not a number box: people write amounts their own way, `1 234,50`. -#}
     {{ nv.input(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, inputmode="decimal", autocomplete="off", prefix=field.prefix, suffix=field.suffix, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after) }}

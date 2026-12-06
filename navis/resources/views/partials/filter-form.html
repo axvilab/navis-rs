@@ -7,7 +7,7 @@
     in its chip too, so its copy in the menu takes ids of its own. -#}
 {%- set own = "nv-filter-menu-" if back and filter.active else "nv-filter-" %}
 <form class="nv-filter-form" id="{{ own }}form-{{ filter.name }}" method="get" action="{{ list_url }}" hx-get="{{ list_url }}"
-      hx-trigger="{{ filter.trigger }}"{% if filter.kind == "range" %} data-filter-apply-on-leave{% endif %}>
+      hx-trigger="{{ filter.trigger }}"{% if filter.kind in ["range", "select"] %} data-filter-apply-on-leave{% endif %}>
   {%- for field in filter.keep %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
   <div class="nv-dd-header nv-filter-header">
     {%- if back %}
@@ -22,6 +22,8 @@
     {%- for option in filter.options %}
     {{ nv.checkbox(name=filter.name, value=option.value, id=own ~ filter.name ~ "-" ~ option.value, label=option.label, checked=option.checked) }}
     {%- endfor %}
+  {%- elif filter.kind == "select" %}
+    {{ nv.select(name=filter.name, id=own ~ filter.name ~ "-select", options=filter.options, values=filter.options | selectattr("checked") | map(attribute="value") | list, multiple=true, searchable=true, label=filter.label, placeholder=__("Select an option"), size="sm") }}
   {%- elif filter.kind == "boolean" %}
     {%- for option in filter.options %}
     {{ nv.radio(name=filter.name, value=option.value, id=own ~ filter.name ~ "-" ~ (option.value or "any"), label=option.label, checked=option.checked) }}
@@ -41,8 +43,9 @@
     {% call nv.input_wrapper(size="sm", prefix_icon_alias="table.search", inline_prefix=true) %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-text" type="search" name="{{ filter.name }}" value="{{ filter.text }}" maxlength="200" aria-label="{{ filter.label }}">{% endcall %}
   {%- endif %}
   </div>
-  {#- A range applies when the user is done with both ends, so its button is always there. -#}
-  {%- if filter.kind == "range" %}
+  {#- A range applies when the user is done with both ends, and a select with search when the
+      user is done picking, so their button is always there. -#}
+  {%- if filter.kind in ["range", "select"] %}
   <div class="nv-filter-foot">{{ nv.button(label=__("Apply"), type="submit", size="sm") }}</div>
   {%- else %}
   <noscript><div class="nv-filter-foot">{{ nv.button(label=__("Apply"), type="submit", size="sm") }}</div></noscript>

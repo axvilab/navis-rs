@@ -2,7 +2,7 @@ use laravel::db::seeder;
 use laravel::model::create;
 use laravel::time::civil::date;
 
-use crate::models::{Category, Product, Status, User};
+use crate::models::{Category, Origin, Product, Status, User};
 
 /// The demo's data: two accounts and a shop's worth of products.
 #[seeder(default)]
@@ -37,6 +37,21 @@ const CATEGORIES: [Category; 4] = [
     Category::Navigation,
     Category::Safety,
 ];
+const ORIGINS: [Origin; 13] = [
+    Origin::Denmark,
+    Origin::Finland,
+    Origin::France,
+    Origin::Germany,
+    Origin::Italy,
+    Origin::Japan,
+    Origin::Netherlands,
+    Origin::Norway,
+    Origin::Poland,
+    Origin::Portugal,
+    Origin::Spain,
+    Origin::Sweden,
+    Origin::Ukraine,
+];
 const NAMES: [&str; 12] = [
     "Braided dock line",
     "Admiralty anchor",
@@ -64,6 +79,7 @@ async fn products() -> laravel::Result<()> {
             name: format!("{} {size}", NAMES[at % NAMES.len()]),
             sku: format!("HS-{:04}", 1000 + number * 7),
             category: CATEGORIES[at % CATEGORIES.len()],
+            origin: (number % 9 != 0).then(|| ORIGINS[(at * 5) % ORIGINS.len()]),
             price_cents: 1_299 + number * 1_875,
             stock: i32::try_from((number * 37) % 240).unwrap_or(0),
             status: [

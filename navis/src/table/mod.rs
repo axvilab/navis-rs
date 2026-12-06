@@ -176,6 +176,33 @@ pub(crate) struct ColumnSpec<M> {
     pub icons: Vec<(String, Icon)>,
 }
 
+/// The icons and badge colours a column gives some of its values, as the values' text. A
+/// select of an enum's values, in a form or a filter, draws them beside the values of the
+/// column of the same name.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Marks {
+    pub icons: Vec<(String, Icon)>,
+    pub colors: Vec<(String, Color)>,
+}
+
+impl Marks {
+    /// The value's icon, as SVG.
+    pub(crate) fn icon(&self, value: &str) -> Option<String> {
+        self.icons
+            .iter()
+            .find(|(text, _)| text == value)
+            .map(|(_, icon)| icon.svg("nv-icon"))
+    }
+
+    /// The value's colour, as the stylesheet names it.
+    pub(crate) fn color(&self, value: &str) -> Option<&'static str> {
+        self.colors
+            .iter()
+            .find(|(text, _)| text == value)
+            .map(|(_, color)| color.as_str())
+    }
+}
+
 /// Whether users may hide a column in the column manager.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Toggle {
@@ -191,6 +218,14 @@ pub(crate) enum Toggle {
 impl<M> ColumnSpec<M> {
     pub(crate) const fn is_computed(&self) -> bool {
         matches!(self.read, Read::Computed(_))
+    }
+
+    /// The icons and colours of the column's values, which a select of the same name borrows.
+    pub(crate) fn marks(&self) -> Marks {
+        Marks {
+            icons: self.icons.clone(),
+            colors: self.colors.clone(),
+        }
     }
 
     fn new(name: &'static str, read: Read<M>) -> Self {

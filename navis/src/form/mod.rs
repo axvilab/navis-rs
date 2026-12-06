@@ -36,6 +36,7 @@ use crate::icon::Icon;
 use crate::resource::words;
 use crate::table::cell::{self, Scalar};
 use crate::table::list::Choice;
+use crate::table::{ColumnSpec, Marks};
 
 /// Where a form opens.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -83,7 +84,18 @@ struct FieldSpec {
     when: Option<(&'static str, Vec<String>)>,
     /// Edited as markdown, with buttons for its marks and a preview.
     markdown: bool,
+    /// A select with search whatever the number of its values.
+    searchable: bool,
+    /// The icons and colours of its values, borrowed from the table's column of the same name.
+    marks: Marks,
 }
+
+/// A select of more values than this has a search box.
+pub(crate) const SEARCH_ABOVE: usize = 10;
+
+/// Up to this many of an enum's values are ticked in boxes; more are picked in a select with
+/// search.
+const TICK_UP_TO: usize = 7;
 
 /// What a form's fields need before the input struct reads what was sent: moments on the
 /// panel's clock, money typed people's way, lists and maps tidied, fields of several files.
@@ -221,6 +233,8 @@ impl<M: Model> Form<M> {
                 money: None,
                 when: None,
                 markdown: false,
+                searchable: false,
+                marks: Marks::default(),
             })
             .collect();
         Self {
@@ -346,6 +360,31 @@ impl<M: Model> Form<M> {
         spec.markdown = true;
         spec.rows = Some(10);
         spec.wide = true;
+        self
+    }
+
+    /// Picks the field's value in a list with a search box, as a select of more than ten values
+    /// is anyway; a list of an enum's values, ticked in boxes up to seven, becomes such a list
+    /// too.
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't one or several of an enum's values.
+    #[must_use]
+    pub fn searchable(mut self) -> Self {
+        let model = M::META.name;
+        let spec = self.last();
+        let choices = match &spec.field.kind {
+            FieldKind::Choice(_) => true,
+            FieldKind::List(item) => matches!(**item, FieldKind::Choice(_)),
+            _ => false,
+        };
+        assert!(
+            choices,
+            "Navis: the form of `{model}` searches the values of `{}`, which isn't one of an enum's values",
+            spec.field.name
+        );
+        spec.searchable = true;
         self
     }
 
@@ -688,6 +727,17 @@ impl<M: Model> Form<M> {
         self
     }
 
+    /// Each field takes the icons and colours of the values of the table's column of the same
+    /// name.
+    pub(crate) fn borrow_marks(mut self, columns: &[ColumnSpec<M>]) -> Self {
+        for spec in &mut self.fields {
+            if let Some(column) = columns.iter().find(|column| column.name == spec.field.name) {
+                spec.marks = column.marks();
+            }
+        }
+        self
+    }
+
     /// The fields that hold a moment in time.
     pub(crate) fn moments(&self) -> Vec<&'static str> {
         self.fields
@@ -727,6 +777,9 @@ pub(crate) struct FieldView {
     /// A number's step: `any` for fractions.
     pub step: Option<&'static str>,
     pub options: Vec<Choice>,
+    /// A select picked in a list with a search box; for an enum's values to tick, a select of
+    /// several instead of boxes.
+    pub searchable: bool,
     pub helper: Option<String>,
     pub placeholder: Option<String>,
     pub rows: Option<u8>,
@@ -873,12 +926,20 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         required: !field.optional && !matches!(control, "checkbox" | "tags" | "choices" | "rows" | "pairs" | "files"),
         step: (field.kind == FieldKind::Number).then_some("any"),
         options: match &field.kind {
-            FieldKind::Choice(values) => choices(names, values),
+            FieldKind::Choice(values) => choices(names, values, &spec.marks),
             FieldKind::List(item) => match &**item {
-                FieldKind::Choice(values) => choices(names, values),
+                FieldKind::Choice(values) => choices(names, values, &spec.marks),
                 _ => Vec::new(),
             },
             _ => Vec::new(),
+        },
+        searchable: match &field.kind {
+            FieldKind::Choice(values) => spec.searchable || values.len() > SEARCH_ABOVE,
+            FieldKind::List(item) => match &**item {
+                FieldKind::Choice(values) => spec.searchable || values.len() > TICK_UP_TO,
+                _ => false,
+            },
+            _ => false,
         },
         items,
         when: None,
@@ -906,13 +967,16 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
     }
 }
 
-/// An enum's values to choose from, each in words, translated.
-fn choices(names: &Names<'_>, values: &[&'static str]) -> Vec<Choice> {
+/// An enum's values to choose from, each in words, translated, with the icon and colour the
+/// table's column gives it.
+fn choices(names: &Names<'_>, values: &[&'static str], marks: &Marks) -> Vec<Choice> {
     values
         .iter()
         .map(|value| Choice {
             value: (*value).to_owned(),
             label: names.value(|| words(value)),
+            icon: marks.icon(value),
+            color: marks.color(value),
         })
         .collect()
 }
@@ -938,7 +1002,7 @@ fn columns(field: &Field, names: &Names<'_>) -> Vec<ColumnView> {
                 required: !column.optional && control != "checkbox",
                 step: (column.kind == FieldKind::Number).then_some("any"),
                 options: match &column.kind {
-                    FieldKind::Choice(values) => choices(names, values),
+                    FieldKind::Choice(values) => choices(names, values, &Marks::default()),
                     _ => Vec::new(),
                 },
                 width: match control {

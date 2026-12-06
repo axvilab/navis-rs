@@ -318,20 +318,38 @@
 {%- endmacro %}
 
 {#- A native select. Options come as `[{"value": "a", "label": "A"}, …]`, or as
-    `<option>` elements in the body. -#}
-{% macro select(name=none, id=none, options=[], value=none, placeholder=none, prefix_icon=none, invalid=false, disabled=false, required=false, described_by=none, size=none, attrs={}) -%}
+    `<option>` elements in the body. `multiple` picks several, ticked by `values`.
+    `searchable` puts a list with a search box over it (Tom Select, loaded by the script the
+    first time a page has one); the select stays in the form, holds the value and works
+    without the script. An option may give an `icon` (SVG) and a `color`, which the list
+    draws beside its label. `label` names a select no `<label>` names. -#}
+{% macro select(name=none, id=none, options=[], value=none, values=[], multiple=false, searchable=false, label=none, placeholder=none, prefix_icon=none, invalid=false, disabled=false, required=false, described_by=none, size=none, attrs={}) -%}
 {%- set extra = caller() if caller is defined else "" -%}
+{%- set id = id if id else name -%}
 {% call input_wrapper(prefix_icon=prefix_icon, invalid=invalid, disabled=disabled, size=size) %}
-<select class="nv-control-input nv-control-select" name="{{ name }}" id="{{ id if id else name }}"
+<select class="nv-control-input nv-control-select" name="{{ name }}" id="{{ id }}"
+  {%- if multiple %} multiple{% endif %}
+  {%- if label %} aria-label="{{ label }}"{% endif %}
   {%- if invalid %} aria-invalid="true"{% endif %}
   {%- if described_by %} aria-describedby="{{ described_by }}"{% endif %}
   {%- if disabled %} disabled{% endif %}{% if required %} required{% endif %}
+  {%- if searchable %} data-select-search data-script="{{ vendor_asset("navis", "vendor/tom-select-2.7.0.min.js") }}" data-no-results="{{ __("No results") }}" data-remove-label="{{ __("Remove :name", name="{name}") }}"{% if placeholder %} data-placeholder="{{ placeholder }}"{% endif %}{% endif %}
   {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
-  {%- if placeholder %}<option value=""{% if not value %} selected{% endif %}{% if required %} disabled{% endif %}>{{ placeholder }}</option>{% endif %}
-  {%- for option in options %}<option value="{{ option.value }}"{% if value and option.value == value %} selected{% endif %}{% if option.disabled | default(false) %} disabled{% endif %}>{{ option.label }}</option>{% endfor %}
+  {%- if placeholder and not multiple %}<option value=""{% if not value %} selected{% endif %}{% if required %} disabled{% endif %}>{{ placeholder }}</option>{% endif %}
+  {%- for option in options %}<option value="{{ option.value }}"
+    {%- if (multiple and option.value in values) or (not multiple and value and option.value == value) %} selected{% endif %}
+    {%- if option.disabled | default(false) %} disabled{% endif %}
+    {%- if searchable and option.color | default(none) %} data-color="{{ option.color }}"{% endif %}>{{ option.label }}</option>{% endfor %}
   {{- extra | safe -}}
 </select>
+{%- if not multiple %}
 <span class="nv-select-chevron" aria-hidden="true">{{ svg_icon(name="chevron-down") }}</span>
+{%- endif %}
+{%- if searchable %}
+<template data-select-icons="{{ id }}">
+  {%- for option in options %}{% if option.icon | default(none) %}<span data-value="{{ option.value }}">{{ option.icon | safe }}</span>{% endif %}{% endfor -%}
+</template>
+{%- endif %}
 {% endcall %}
 {%- endmacro %}
 

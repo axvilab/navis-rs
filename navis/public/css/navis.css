@@ -1914,9 +1914,9 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
    elsewhere the browser's own list at least takes the theme's colours. */
 .nv-control-select option { background-color: var(--nv-surface); color: var(--nv-ink); }
 @supports (appearance: base-select) {
-  .nv-control-select,
+  .nv-control-select:not([multiple]),
   .nv-control-select::picker(select) { appearance: base-select; }
-  .nv-control-select {
+  .nv-control-select:not([multiple]) {
     align-self: stretch;
     display: flex;
     align-items: center;
@@ -1924,7 +1924,7 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
     border: 0;
     background: none;
   }
-  .nv-control-select::picker-icon { display: none; }
+  .nv-control-select:not([multiple])::picker-icon { display: none; }
   .nv-control-select::picker(select) {
     margin-block: 0.35rem;
     max-height: min(20rem, calc(100vh - 2rem));
@@ -1935,7 +1935,7 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
     color: var(--nv-ink);
     box-shadow: 0 12px 32px rgb(21 35 45 / 0.16), 0 2px 6px rgb(21 35 45 / 0.08);
   }
-  .nv-control-select option {
+  .nv-control-select:not([multiple]) option {
     display: flex;
     align-items: center;
     gap: 0.6rem;
@@ -1945,13 +1945,109 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
     background: none;
     cursor: pointer;
   }
-  .nv-control-select option:hover,
-  .nv-control-select option:focus-visible { background: var(--nv-surface-2); outline: none; }
-  .nv-control-select option:checked { background: var(--nv-primary-bg); color: var(--nv-primary-fg); font-weight: 500; }
-  .nv-control-select option::checkmark { order: 1; margin-inline-start: auto; color: var(--nv-primary-fg); }
+  .nv-control-select:not([multiple]) option:hover,
+  .nv-control-select:not([multiple]) option:focus-visible { background: var(--nv-surface-2); outline: none; }
+  .nv-control-select:not([multiple]) option:checked { background: var(--nv-primary-bg); color: var(--nv-primary-fg); font-weight: 500; }
+  .nv-control-select:not([multiple]) option::checkmark { order: 1; margin-inline-start: auto; color: var(--nv-primary-fg); }
   /* The "Select an option" line of a required select is a hint, not a choice. */
-  .nv-control-select option[value=""]:disabled { display: none; }
+  .nv-control-select:not([multiple]) option[value=""]:disabled { display: none; }
 }
+
+/* A select of several, without the script: the browser's list box, in the panel's colours. */
+.nv-control-select[multiple] { appearance: auto; padding-block: 0.3rem; padding-inline-end: var(--px); }
+.nv-control-select[multiple] option { padding: 0.15rem 0.3rem; border-radius: calc(var(--r) * 0.6); }
+.nv-control-select[multiple] option:checked { background: linear-gradient(var(--nv-primary-bg), var(--nv-primary-bg)), var(--nv-surface); color: var(--nv-primary-fg); font-weight: 500; }
+
+/* A select with search (Tom Select over the native select, which stays in the form): its box
+   is the panel's `.nv-control`, the list hangs fixed under it and looks like the panel's menus,
+   picked values of a select of several are chips. No theme of the library is loaded. */
+.ts-hidden-accessible {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+  clip-path: inset(50%) !important;
+}
+.nv-select { display: flex; flex: 1; min-width: 0; }
+.nv-select .ts-control {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0 calc(var(--px) * 2.4) 0 var(--px);
+  cursor: pointer;
+}
+.nv-select.multi.has-items .ts-control { padding-block: 0.2rem; padding-inline-start: 0.35rem; }
+.nv-select .ts-control > input {
+  flex: 1 1 4rem;
+  min-width: 4rem;
+  height: calc(var(--h) - 0.6rem);
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.nv-select .ts-control > input::placeholder { color: color-mix(in oklab, var(--nv-muted) 80%, transparent); }
+.nv-select.single .ts-control > input { cursor: pointer; }
+.nv-select.single.input-active .ts-control > input { cursor: text; }
+/* A single select shows what is picked; the box to type in lies over it, and once the user
+   types, the words typed take its place. */
+.nv-select.single.has-items .ts-control > input {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: var(--px) calc(var(--px) * 2.4);
+  width: auto;
+  height: auto;
+  opacity: 0;
+  pointer-events: none;
+}
+.nv-select.single.has-items.input-active .ts-control > input { opacity: 1; pointer-events: auto; }
+.nv-select.single.has-items.input-active .ts-control > .item { opacity: 0.45; }
+.nv-select.single.has-items.has-query .ts-control > .item { visibility: hidden; }
+.nv-select.multi.input-hidden .ts-control > input { position: absolute; opacity: 0; pointer-events: none; }
+.nv-select-item { display: inline-flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.nv-select.single .nv-select-item { overflow: hidden; }
+.nv-select-item .nv-icon,
+.nv-select-option .nv-icon { flex: none; width: 1.05em; height: 1.05em; color: var(--nv-muted); }
+.nv-select-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-select-item.nv-tag { gap: 0.3rem; }
+.nv-select-item.nv-tag.active { background: color-mix(in oklab, var(--nv-brand) 30%, transparent); }
+.nv-select-dot { flex: none; width: 0.55em; height: 0.55em; border-radius: 999px; background: var(--nv-c-fg); }
+.nv-select.disabled .ts-control { cursor: not-allowed; }
+.nv-select-list {
+  position: fixed;
+  z-index: 60;
+  padding: 0.3rem;
+  border: 1px solid var(--nv-line);
+  border-radius: calc(var(--r) * 1.2);
+  background: var(--nv-surface);
+  color: var(--nv-ink);
+  box-shadow: 0 12px 32px rgb(21 35 45 / 0.16), 0 2px 6px rgb(21 35 45 / 0.08);
+  font-size: var(--fs);
+}
+.nv-select-list .ts-dropdown-content { max-height: min(18rem, 45vh); overflow-y: auto; overscroll-behavior: contain; }
+.nv-select-list .option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: calc(var(--h) * 0.92);
+  padding: 0 0.6rem;
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.nv-select-list .option.active { background: var(--nv-surface-2); box-shadow: inset 0 0 0 2px var(--nv-focus); }
+.nv-select-list .option.selected { background: var(--nv-primary-bg); color: var(--nv-primary-fg); font-weight: 500; }
+.nv-select-list .option[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.nv-select-list .option[data-value=""] { color: var(--nv-muted); }
+.nv-select-list .highlight { border-radius: 2px; background: color-mix(in oklab, var(--nv-brand) 22%, transparent); }
+.nv-select-list .no-results { padding: 0.45rem 0.6rem; color: var(--nv-muted); }
 
 /* Checkboxes and radios: the browser's own, larger and in the brand colour. */
 .nv-choice { display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer; }

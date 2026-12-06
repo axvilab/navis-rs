@@ -54,6 +54,8 @@ pub struct Product {
     #[default]
     pub is_featured: bool,
     pub released_on: Option<Date>,
+    /// Where it is made.
+    pub origin: Option<Origin>,
     pub photo: Option<String>,
     /// More photos, shown under the main one.
     pub gallery: Option<Json<Vec<String>>>,
@@ -76,6 +78,25 @@ pub enum Category {
     Anchors,
     Navigation,
     Safety,
+}
+
+/// The country a product is made in.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    Denmark,
+    Finland,
+    France,
+    Germany,
+    Italy,
+    Japan,
+    Netherlands,
+    Norway,
+    Poland,
+    Portugal,
+    Spain,
+    Sweden,
+    Ukraine,
 }
 
 /// What a product's metal parts are made of.

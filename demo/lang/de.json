@@ -61,5 +61,19 @@
     "Archive": "Archivieren",
     "Archive the selected product?|Archive :count selected products?": "Den ausgewählten Artikel archivieren?|:count ausgewählte Artikel archivieren?",
     "Archived products stay out of the shop.": "Archivierte Artikel erscheinen nicht im Shop.",
-    "Generate a SKU": "Artikelnummer erzeugen"
+    "Generate a SKU": "Artikelnummer erzeugen",
+    "Made in": "Hergestellt in",
+    "Denmark": "Dänemark",
+    "Finland": "Finnland",
+    "France": "Frankreich",
+    "Germany": "Deutschland",
+    "Italy": "Italien",
+    "Japan": "Japan",
+    "Netherlands": "Niederlande",
+    "Norway": "Norwegen",
+    "Poland": "Polen",
+    "Portugal": "Portugal",
+    "Spain": "Spanien",
+    "Sweden": "Schweden",
+    "Ukraine": "Ukraine"
 }

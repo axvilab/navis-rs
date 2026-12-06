@@ -1,7 +1,12 @@
-{#- Some of an enum's values, ticked. -#}
+{#- Some of an enum's values: ticked in boxes, or, when there are many or the field searches
+    them, picked in a select of several with a search box. -#}
 {% import "navis::components" as nv %}
+{%- if field.searchable %}
+{{ nv.select(name=field.name ~ "[]", id=field.id, options=field.options, values=items, multiple=true, searchable=true, label=field.label, placeholder=field.placeholder if field.placeholder else __("Select an option"), invalid=true if problem else false, described_by=field.id ~ "-helper" if field.helper else none) }}
+{%- else %}
 <div class="nv-choices">
   {%- for option in field.options %}
   {{ nv.checkbox(label=option.label, name=field.name ~ "[]", id=field.id ~ "-" ~ option.value, value=option.value, checked=option.value in items, invalid=true if problem else false) }}
   {%- endfor %}
 </div>
+{%- endif %}

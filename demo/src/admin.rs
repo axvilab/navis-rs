@@ -10,7 +10,7 @@ use navis::{
 
 use std::collections::BTreeMap;
 
-use crate::models::{BoxItem, Category, Finish, Product, Status, User};
+use crate::models::{BoxItem, Category, Finish, Origin, Product, Status, User};
 
 /// What the product form may write.
 #[laravel::input(fills = Product)]
@@ -21,6 +21,7 @@ pub struct StoreProduct {
     #[validate(required, max_length(20))]
     pub sku: String,
     pub category: Category,
+    pub origin: Option<Origin>,
     #[validate(min_value(0))]
     pub price_cents: i64,
     #[validate(min_value(0))]
@@ -116,6 +117,9 @@ impl Resource for Products {
             .placeholder("Not yet")
             .sortable()
             .toggleable()
+            .column(Product::origin)
+            .label("Made in")
+            .hidden_by_default()
             .column(Product::updated_at)
             .label("Updated")
             .since()
@@ -123,6 +127,7 @@ impl Resource for Products {
             .reorderable_columns()
             .filter(Product::status)
             .filter(Product::category)
+            .filter(Product::origin)
             .filter(Product::is_featured)
             .filter(Product::price_cents)
             .filter(Product::released_on)
@@ -203,6 +208,10 @@ impl Resource for Products {
                     Ok(Done::set(Product::sku, sku))
                 },
             ))
+            .field(Product::category)
+            .searchable()
+            .field(Product::origin)
+            .label("Made in")
             .section("Price and stock")
             .field(Product::price_cents)
             .label("Price")
@@ -210,6 +219,7 @@ impl Resource for Products {
             .section("Visibility")
             .section_description("Who sees the product in the shop, and since when.")
             .field(Product::status)
+            .searchable()
             .field(Product::is_featured)
             .label("Featured")
             .helper("Shown on the shop's front page.")
