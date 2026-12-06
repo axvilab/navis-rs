@@ -1542,7 +1542,7 @@ details.nv-section:not([open]) > .nv-section-header { border-bottom-color: trans
 .nv-dd-panel {
   position: fixed;
   z-index: 50;
-  width: var(--nv-dd-width, 14rem);
+  width: min(var(--nv-dd-width, 14rem), calc(100vw - 1rem));
   max-height: var(--nv-dd-max-height, min(26rem, calc(100vh - 2rem)));
   overflow-y: auto;
   padding: 0.3rem;
@@ -1577,6 +1577,16 @@ details.nv-dd[data-placement^="top"]:not(.is-open) > .nv-dd-panel { top: auto; b
   }
   details.nv-dd[data-placement$="end"]:not(.is-open) > .nv-dd-panel { inset-inline: auto anchor(end); }
   details.nv-dd[data-placement^="top"]:not(.is-open) > .nv-dd-panel { top: auto; bottom: calc(anchor(top) + 6px); }
+}
+/* On a narrow window a menu opened without the script spans the window under its trigger, so it
+   never hangs off either side: fixed with no top, it stays where it falls under the trigger,
+   or, where the browser can anchor it, is fixed to the trigger. */
+@media (max-width: 30rem) {
+  details.nv-dd[open]:not(.is-open) > .nv-dd-panel { position: fixed; inset: auto 0.5rem; width: auto; }
+  @supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
+    details.nv-dd[open]:not(.is-open) > .nv-dd-panel { position-try-fallbacks: flip-block; top: calc(anchor(bottom) + 6px); }
+    details.nv-dd[data-placement^="top"][open]:not(.is-open) > .nv-dd-panel { top: auto; bottom: calc(anchor(top) + 6px); }
+  }
 }
 @keyframes nv-dd-in { from { opacity: 0; transform: translateY(-3px); } }
 .nv-dd-list + .nv-dd-list,

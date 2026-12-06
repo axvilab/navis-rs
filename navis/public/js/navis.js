@@ -1482,7 +1482,9 @@ document.addEventListener("DOMContentLoaded", function () {
     var end = placement.slice(-3) === "end";
     if (rtl) end = !end;
     var left = end ? box.right - panel.offsetWidth : box.left;
-    left = Math.max(8, Math.min(left, window.innerWidth - panel.offsetWidth - 8));
+    // The window's width without its scroll bar.
+    var width = document.documentElement.clientWidth;
+    left = Math.max(8, Math.min(left, width - panel.offsetWidth - 8));
     var top = above ? box.top - panel.offsetHeight - 6 : box.bottom + 6;
     // A fixed panel is placed against the window, unless an ancestor has a transform,
     // filter or backdrop-filter (the top bar blurs what is under it): then against
