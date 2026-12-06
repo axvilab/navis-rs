@@ -2516,6 +2516,10 @@ details.nv-chart-widget:not([open]) .nv-chart-fold svg { transform: rotate(-90de
   cursor: pointer;
 }
 .nv-row-action .nv-icon { width: 1rem; height: 1rem; }
+/* The trigger of a row's menu of actions looks like its other buttons. */
+summary.nv-row-action { list-style: none; }
+summary.nv-row-action::-webkit-details-marker { display: none; }
+summary.nv-row-action::marker { content: ""; }
 .nv-row-action[data-style="icon-button"] { padding: 0.3rem; border-radius: var(--r); }
 .nv-row-action[data-style="icon-button"]:hover { background: var(--nv-surface-2); }
 .nv-row-action:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 2px; border-radius: var(--r); }
@@ -2529,6 +2533,8 @@ details.nv-chart-widget:not([open]) .nv-chart-fold svg { transform: rotate(-90de
   background: var(--nv-surface-2);
 }
 .nv-bulk[hidden] { display: none; }
+/* Nothing selected, nothing to do: without the script too. */
+.nv-list:not(:has([data-select-row]:checked)) .nv-bulk { display: none; }
 .nv-bulk-count { font-weight: 600; }
 .nv-bulk-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 tr:has([data-select-row]:checked) > td { background: color-mix(in oklch, var(--nv-brand) 7%, transparent); }
@@ -2844,3 +2850,9 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 .nv-gallery-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .nv-gallery .nv-section-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 .nv-gallery .nv-tabs.is-contained { justify-self: start; }
+
+/* ---- Actions: an action's page or dialog, with its question, its records and its form. ---- */
+.nv-action-page { max-width: 40rem; padding: calc(var(--gap) * 1.5); border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.4); background: var(--nv-surface); }
+.nv-action-question { margin: 0; color: var(--nv-ink); font-size: calc(var(--fs) * 1.05); font-weight: 600; overflow-wrap: anywhere; }
+.nv-action-subject { display: flex; align-items: flex-start; gap: 0.45rem; margin: 0; color: var(--nv-muted); overflow-wrap: anywhere; }
+.nv-action-subject svg { flex: none; width: calc(var(--fs) * 1.05); height: calc(var(--fs) * 1.05); margin-top: 0.15em; }

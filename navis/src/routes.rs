@@ -12,11 +12,11 @@ use laravel::validation::{ValidRequest, ValidationError, invalid};
 use laravel::view::View;
 use serde_json::Value;
 
-use crate::form::{self, Money, Place, SectionView};
+use crate::form::{self, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
 use crate::panel::Density;
 use crate::panel::State;
-use crate::resource::{AnyResource, Saved};
+use crate::resource::{ActionInfo, ActionPage, AnyResource, Kind, Ran, Saved};
 use crate::shell::{
     self, DENSITY_COOKIE, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, THEME_COOKIE, Theme, Tone, Visitor,
 };
@@ -305,7 +305,7 @@ fn form_view<U: PanelUser>(
     data["drawer"] = Value::from(place == Place::Drawer);
     if let Some(editing) = editing.filter(|editing| editing.deletable) {
         data["delete"] = serde_json::json!({
-            "url": format!("{table}/delete"),
+            "url": format!("{table}/actions/delete"),
             "key": editing.key,
             "question": state.0.i18n.get(&visit.lang, "Delete :title?", &[("title", editing.title.to_owned())]),
         });
@@ -424,7 +424,7 @@ pub(crate) async fn store<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let typed = as_the_input_struct_reads_it(&mut request, resource.as_ref(), &state.0.timezone);
+    let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
     let saved = resource.store(&request).await?;
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
@@ -444,7 +444,7 @@ pub(crate) async fn update<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let typed = as_the_input_struct_reads_it(&mut request, resource.as_ref(), &state.0.timezone);
+    let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
     let sent: Sent = request.validate().await?;
     let removed = crate::resource::Removed {
         fields: sent.remove,
@@ -464,15 +464,25 @@ pub(crate) async fn update<U: PanelUser>(
 /// What the form sent, written as its input struct reads it: moments on the panel's clock in
 /// UTC, and amounts of money in the units the field holds. Returns what was typed in those
 /// fields, so a form sent back with what is wrong shows it as typed.
-fn as_the_input_struct_reads_it(request: &mut Request, resource: &dyn AnyResource, zone: &TimeZone) -> Typed {
-    let mut fields = resource.moment_fields();
-    fields.extend(resource.money_fields().iter().map(|money| money.field));
+fn as_the_input_struct_reads_it(request: &mut Request, shapes: &Shapes, zone: &TimeZone) -> Typed {
+    let mut fields = shapes.moments.clone();
+    fields.extend(shapes.money.iter().map(|money| money.field));
     let typed = Typed::of(request, fields);
-    on_the_panels_clock(request, resource.moment_fields(), zone);
-    in_the_fields_units(request, resource.money_fields());
-    as_lists(request, resource.list_shapes());
-    without_new_files(request, resource.file_lists());
+    on_the_panels_clock(request, shapes.moments.clone(), zone);
+    in_the_fields_units(request, shapes.money.clone());
+    as_lists(request, shapes.lists.clone());
+    without_new_files(request, shapes.file_lists.clone());
     typed
+}
+
+/// What the fields of a resource's form need before its input struct reads them.
+fn resource_shapes(resource: &dyn AnyResource) -> Shapes {
+    Shapes {
+        moments: resource.moment_fields(),
+        money: resource.money_fields(),
+        lists: resource.list_shapes(),
+        file_lists: resource.file_lists(),
+    }
 }
 
 /// A field of several files with no new one sent: a browser leaves it out, and the input
@@ -678,53 +688,238 @@ async fn answer<U: PanelUser>(
     }
 }
 
-/// What a delete sends: the records, and the table to come back to.
+/// What an action's button or form sends besides the fields of what it asks: the records, the
+/// table to come back to, that its question was answered (the script answers it in the panel's
+/// dialog, a page without the script), and that its form was sent.
 #[laravel::input]
 #[validate(anyone)]
-pub(crate) struct DeleteRecords {
+pub(crate) struct ActionSent {
     #[serde(default)]
     records: Vec<String>,
     #[serde(default)]
     back: Option<String>,
+    #[serde(default, rename = "_confirmed")]
+    confirmed: Option<String>,
+    #[serde(default, rename = "_run")]
+    run: Option<String>,
 }
 
-/// `POST {panel}/{resource}/delete`: deletes the records the user may delete, from a row's button
-/// or from the selected rows, and goes back to the table.
-pub(crate) async fn delete<U: PanelUser>(
+/// `POST {panel}/{resource}/actions/{action}`: a row action on its record.
+pub(crate) async fn row_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params(slug): Params<String>,
-    input: ValidRequest<DeleteRecords>,
+    Params((slug, action)): Params<(String, String)>,
+    request: Request,
 ) -> laravel::Result<Response> {
-    let (form, request) = input.into_parts();
-    let visit = match enter(&auth, &state, &request).await? {
+    run_action(&auth, &state, &slug, &action, Kind::Row, request).await
+}
+
+/// `POST {panel}/{resource}/bulk/{action}`: a bulk action on the selected records.
+pub(crate) async fn bulk_action<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, action)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    run_action(&auth, &state, &slug, &action, Kind::Bulk, request).await
+}
+
+/// An action sent from a row, the bar of the selected rows or its own form:
+///
+/// - It asks something and its form wasn't sent, or it asks a question nobody answered: its
+///   form, or its question, on a page of its own, or in a dialog the script opens over the table.
+/// - Its form broke the input struct's rules: the form again with what is wrong, a 422.
+/// - Else it runs on the records the user may run it on, and goes back to the table, or where
+///   it says, with its notice; the records left out are counted in a warning. A row action on a
+///   record the user may not run it on is a 403.
+async fn run_action<U: PanelUser>(
+    auth: &Auth<U>,
+    state: &State,
+    slug: &str,
+    action: &str,
+    kind: Kind,
+    mut request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(auth, state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
-    let resource = resource_of(&state, &visit, &slug)?;
-    let done = resource.delete(&request, &form.records).await?;
-
-    let text = |key: &str| state.0.i18n.get(&visit.lang, key, &[]);
-    let mut notices = Vec::new();
-    if done.deleted > 0 {
-        notices.push(Notice::new(Tone::Success, text("Deleted")));
+    let resource = resource_of(state, &visit, slug)?;
+    let Some(info) = resource.action(kind, action) else {
+        return Err(laravel::abort(404));
+    };
+    let typed = as_the_input_struct_reads_it(&mut request, &resource.action_shapes(kind, action), &state.0.timezone);
+    let sent: ActionSent = request.validate().await?;
+    let back = back_to(state, resource.as_ref(), sent.back.as_deref());
+    let mut keys = sent.records;
+    if kind == Kind::Row {
+        keys.truncate(1);
     }
-    if done.refused > 0 {
-        let count = i64::try_from(done.refused).unwrap_or(i64::MAX);
-        notices.push(Notice::new(
-            Tone::Warning,
-            state.0.i18n.choice(
-                &visit.lang,
-                "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.",
-                count,
-                &[],
-            ),
-        ));
+    if keys.is_empty() {
+        return Ok(Redirect::to(back).into_response());
     }
-    request.session()?.flash(NOTICES_KEY, notices);
+    let shown = ShownAction {
+        kind,
+        slug: action,
+        info: &info,
+        back: &back,
+    };
+    let asks_first = if info.asks {
+        sent.run.is_none()
+    } else {
+        info.confirm.is_some() && sent.confirmed.is_none()
+    };
+    if asks_first {
+        let Some(page) = resource
+            .action_page(&request, kind, action, &keys, reader(state, &visit))
+            .await?
+        else {
+            return Err(laravel::abort(403));
+        };
+        let view = action_view(state, &visit, resource.as_ref(), &shown, page, &request)?;
+        return Ok(into_overlay(view.into_response(), &request));
+    }
+    match resource.run_action(&request, kind, action, &keys).await? {
+        Ran::Invalid(errors) => {
+            typed.put_back(&mut request);
+            let Some(page) = resource
+                .action_page(&request, kind, action, &keys, reader(state, &visit))
+                .await?
+            else {
+                return Err(laravel::abort(403));
+            };
+            let view = action_view(state, &visit, resource.as_ref(), &shown, page, &request)?;
+            Ok(view
+                .with_errors(errors)
+                .with_input(&request)
+                .with_status(StatusCode::UNPROCESSABLE_ENTITY)
+                .into_response())
+        }
+        Ran::Done { ran: 0, refused, .. } if refused > 0 && kind == Kind::Row => Err(laravel::abort(403)),
+        Ran::Done { done, refused, .. } => {
+            let text = |key: &str| state.0.i18n.get(&visit.lang, key, &[]);
+            let mut notices = Vec::new();
+            if let Some((title, tone, body)) = &done.notice {
+                let mut notice = Notice::new(*tone, text(title));
+                notice.body = body.as_deref().map(text);
+                notices.push(notice);
+            }
+            if refused > 0 {
+                let count = i64::try_from(refused).unwrap_or(i64::MAX);
+                notices.push(Notice::new(
+                    Tone::Warning,
+                    state.0.i18n.choice(
+                        &visit.lang,
+                        "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.",
+                        count,
+                        &[],
+                    ),
+                ));
+            }
+            request.session()?.flash(NOTICES_KEY, notices);
+            let next = done.redirect.unwrap_or(back);
+            if request.header("hx-request") == Some("true") {
+                // The page comes back in place, the table refreshed and the dialog gone.
+                let location = serde_json::json!({ "path": next, "target": "body", "swap": "morph:innerHTML" });
+                return Ok(().into_response().with_header("hx-location", header_json(&location)));
+            }
+            Ok(Redirect::to(next).into_response())
+        }
+    }
+}
 
-    // Only back to this table: never to an address a form could have planted.
-    Ok(Redirect::to(back_to(&state, resource.as_ref(), form.back.as_deref())).into_response())
+/// An action as its page or dialog shows it.
+struct ShownAction<'a> {
+    kind: Kind,
+    slug: &'a str,
+    info: &'a ActionInfo,
+    /// The table to come back to.
+    back: &'a str,
+}
+
+/// An action's answer that the script opens as a dialog over the table, when the script asked
+/// from a row or the bar of the selected rows: those forms send their answer to the overlay. A
+/// form already in its dialog gets it in place.
+fn into_overlay(response: Response, request: &Request) -> Response {
+    if request.header("hx-request") != Some("true") || request.header("hx-target") == Some("nv-action-form") {
+        return response;
+    }
+    response
+        .with_header("HX-Retarget", "#nv-overlay")
+        .with_header("HX-Reswap", "innerHTML")
+}
+
+/// An action's page, or its dialog when the script asked: its question, the records it runs
+/// on, and its form.
+fn action_view<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    shown: &ShownAction<'_>,
+    page: ActionPage,
+    request: &Request,
+) -> laravel::Result<View> {
+    let i18n = &state.0.i18n;
+    let lang = visit.lang.as_str();
+    let info = resource.info();
+    let table = format!("{}/{}", state.0.path, info.slug);
+    let label = i18n.get(lang, &shown.info.label, &[]);
+    let count = i64::try_from(page.keys.len()).unwrap_or(i64::MAX);
+    let single = page.titles.first().filter(|_| shown.kind == Kind::Row).cloned();
+    let mut args = vec![
+        ("label", info.label(i18n, lang).to_lowercase()),
+        ("plural", info.plural(i18n, lang).to_lowercase()),
+    ];
+    if let Some(title) = &single {
+        args.push(("title", title.clone()));
+    }
+    let question = shown
+        .info
+        .confirm
+        .as_deref()
+        .map(|question| i18n.choice(lang, question, count, &args));
+    // What it runs on: the record, unless the question names it, or how many are selected.
+    let subject = match single {
+        Some(_) if question.is_some() => None,
+        Some(title) => Some(title),
+        None => Some(i18n.choice(lang, "1 record selected|:count records selected", count, &[])),
+    };
+    let dialog = request.header("hx-request") == Some("true");
+    let mut data = if dialog {
+        serde_json::json!({ "lang": visit.lang, "title": label })
+    } else {
+        let current = format!("/{}", info.slug);
+        let mut data = shell::context(
+            &state.0,
+            &visit.visitor(),
+            &Page {
+                title: label.clone(),
+                current: &current,
+            },
+        );
+        let plural = info.plural(i18n, lang);
+        data["breadcrumbs"] = serde_json::json!([
+            { "label": plural, "url": table },
+            { "label": label, "url": null },
+        ]);
+        data["back"] = serde_json::json!({ "label": plural, "url": shown.back });
+        data
+    };
+    data["action"] = Value::from(format!("{table}/{}/{}", shown.kind.path(), shown.slug));
+    data["question"] = serde_json::to_value(question)?;
+    data["subject"] = serde_json::to_value(subject)?;
+    data["records"] = serde_json::to_value(&page.keys)?;
+    data["sections"] = serde_json::to_value(page.sections)?;
+    data["asks"] = Value::from(shown.info.asks);
+    data["color"] = Value::from(shown.info.color.as_str());
+    data["back_url"] = Value::from(shown.back);
+    data["in_dialog"] = Value::from(dialog);
+    let template = if dialog {
+        "navis::resources.action-dialog"
+    } else {
+        "navis::resources.action"
+    };
+    Ok(view(template, data))
 }
 
 /// `GET {panel}/login`: the sign-in form. Someone already signed in goes to the dashboard.

@@ -357,8 +357,11 @@ pub(crate) struct Row {
     pub cells: Vec<Cell>,
     /// Whether the user may change this record.
     pub editable: bool,
-    /// Whether the user may delete this record.
-    pub deletable: bool,
+    /// The actions the user may run on this record, besides editing it: the resource's own and
+    /// delete.
+    pub actions: Vec<ActionButton>,
+    /// Whether a bulk action may run on this record, so it has a box to select it.
+    pub selectable: bool,
     /// Where a click on the row leads, when not to its form.
     pub url: Option<String>,
 }
@@ -366,10 +369,27 @@ pub(crate) struct Row {
 /// What the user may do with a row.
 #[derive(Clone, Debug)]
 pub(crate) struct RowRights {
-    /// What the record is called, for the question before deleting it.
+    /// What the record is called.
     pub title: String,
     pub edit: bool,
-    pub delete: bool,
+    pub actions: Vec<ActionButton>,
+    pub selectable: bool,
+}
+
+/// An action's button, in a row's actions or in the bar of the selected rows.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct ActionButton {
+    /// Where the action is sent.
+    pub url: String,
+    pub label: String,
+    pub icon: Option<crate::Icon>,
+    /// The palette colour of its button.
+    pub color: &'static str,
+    /// The question asked before it runs, when it asks one and has no form: the form asks it
+    /// itself.
+    pub confirm: Option<String>,
+    /// It asks for something first, in a form of its own.
+    pub asks: bool,
 }
 
 /// A hidden field that keeps a part of the table's state when a form is sent.
@@ -633,9 +653,12 @@ pub(crate) struct TableView {
     pub clear_filters_url: Option<String>,
     /// The table as it is shown now, to come back to after an action.
     pub here_url: String,
-    /// Whether the user may delete any of the rows shown.
-    pub deletable: bool,
-    /// Whether the user may change or delete any of the rows shown, so the rows have buttons.
+    /// Whether any row shown may be selected for a bulk action, so the rows have boxes.
+    pub selectable: bool,
+    /// The bulk actions the user may run on some of the rows shown.
+    pub bulk_actions: Vec<ActionButton>,
+    /// Whether the user may change or run an action on any of the rows shown, so the rows have
+    /// buttons.
     pub has_actions: bool,
     pub empty: Option<Empty>,
     pub pagination: Option<Pagination>,
@@ -658,11 +681,13 @@ pub(crate) struct ViewContext<'a> {
     pub debounce: std::time::Duration,
 }
 
-/// The view of `page`; `rights` says for each of its rows what the user may do with it.
+/// The view of `page`; `rights` says for each of its rows what the user may do with it, and
+/// `bulk_actions` what they may do with the selected rows.
 pub(crate) fn view<M: Model>(
     shape: &Shape<'_, M>,
     page: &Page<M>,
     rights: &[RowRights],
+    bulk_actions: &[ActionButton],
     state: &ListState,
     cx: &ViewContext<'_>,
 ) -> TableView {
@@ -734,7 +759,8 @@ pub(crate) fn view<M: Model>(
                 .unwrap_or_default(),
             cells: columns.iter().map(|column| cell::cell(column, model, &cells)).collect(),
             editable: rights.edit,
-            deletable: rights.delete,
+            actions: rights.actions.clone(),
+            selectable: rights.selectable,
             url: shape.table.row_url.as_ref().map(|address| address(model)),
         })
         .collect();
@@ -827,8 +853,9 @@ pub(crate) fn view<M: Model>(
         filters,
         clear_filters_url: filtered.then_some(clear_filters_url),
         here_url: state.url(cx.url),
-        deletable: rights.iter().any(|rights| rights.delete),
-        has_actions: rights.iter().any(|rights| rights.edit || rights.delete),
+        selectable: rights.iter().any(|rights| rights.selectable),
+        bulk_actions: bulk_actions.to_vec(),
+        has_actions: rights.iter().any(|rights| rights.edit || !rights.actions.is_empty()),
         empty,
         pagination: (!rows.is_empty() || page.number > 1).then(|| pagination(page, state, cx, &formats)),
         rows,

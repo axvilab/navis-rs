@@ -531,7 +531,7 @@ async fn an_edit_form_offers_to_delete_what_the_user_may_delete(connection: Conn
         .assert_ok()
         .assert_see("form=\"nv-delete-record\"")
         .assert_see("data-confirm=\"Delete Order ORD-1?\"")
-        .assert_see("<form method=\"post\" action=\"/admin/orders/delete\" id=\"nv-delete-record\" hidden>")
+        .assert_see("<form method=\"post\" action=\"/admin/orders/actions/delete\" id=\"nv-delete-record\" hidden>")
         .assert_see("name=\"records[]\" value=\"1\"");
     // The policy keeps paid orders.
     app.get("/admin/orders/2/edit")

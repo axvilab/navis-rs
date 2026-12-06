@@ -375,9 +375,9 @@ async fn a_field_of_several_files_adds_keeps_and_drops_them(connection: Connecti
     assert_eq!(photos_of(&app, 1).await?, now);
 
     // Deleting the bundle deletes them all.
-    app.post("/admin/bundles/delete")
+    app.post("/admin/bundles/actions/delete")
         .acting_as(&admin)
-        .form([("records[]", "1")])
+        .form([("records[]", "1"), ("_confirmed", "1")])
         .await;
     for path in &now {
         app.scope(async || disk.assert_missing(path).await).await;

@@ -55,12 +55,17 @@ async fn a_resource_without_a_policy_is_open_to_the_panel(connection: Connection
     let table = app.get("/admin/products").acting_as(&admin).await;
     table
         .assert_ok()
-        .assert_see("action=\"/admin/products/delete\"")
+        .assert_see("formaction=\"/admin/products/bulk/delete\"")
+        .assert_see("formaction=\"/admin/products/actions/delete\"")
         .assert_see("data-select-all");
 
-    app.post("/admin/products/delete")
+    app.post("/admin/products/actions/delete")
         .acting_as(&admin)
-        .form([("records[]", "2"), ("back", "/admin/products?sort=name")])
+        .form([
+            ("records[]", "2"),
+            ("back", "/admin/products?sort=name"),
+            ("_confirmed", "1"),
+        ])
         .await
         .assert_redirect_to("/admin/products?sort=name");
     app.assert_database_count("products", 2).await;
@@ -92,7 +97,7 @@ async fn the_policy_decides_who_sees_a_resource(connection: ConnectionConfig) ->
         .acting_as(&clerk)
         .await
         .assert_forbidden();
-    app.post("/admin/audit-entries/delete")
+    app.post("/admin/audit-entries/bulk/delete")
         .acting_as(&clerk)
         .form([("records[]", "1")])
         .await
@@ -108,30 +113,38 @@ async fn the_policy_decides_which_rows_may_be_deleted(connection: ConnectionConf
     let seen = app.get("/admin/orders").acting_as(&clerk).await;
     seen.assert_ok()
         .assert_see("ORD-2")
-        .assert_dont_see("/admin/orders/delete")
+        .assert_dont_see("/admin/orders/actions/delete")
+        .assert_dont_see("/admin/orders/bulk/delete")
         .assert_dont_see("data-select-all");
 
     // The admin may delete the unpaid ones: the paid order has no box and no button.
     let managed = app.get("/admin/orders").acting_as(&admin).await;
     managed
         .assert_ok()
-        .assert_see("id=\"nv-delete-1\"")
-        .assert_see("id=\"nv-delete-3\"")
-        .assert_dont_see("id=\"nv-delete-2\"")
+        .assert_see("formaction=\"/admin/orders/actions/delete\" name=\"records[]\" value=\"1\"")
+        .assert_see("formaction=\"/admin/orders/actions/delete\" name=\"records[]\" value=\"3\"")
+        .assert_dont_see("formaction=\"/admin/orders/actions/delete\" name=\"records[]\" value=\"2\"")
         .assert_dont_see("name=\"records[]\" value=\"2\"");
 
-    // A request made by hand gets no further than the policy.
-    app.post("/admin/orders/delete")
+    // A request made by hand gets no further than the policy: a row's delete is refused, and
+    // the selected rows it may not delete are left out.
+    app.post("/admin/orders/actions/delete")
         .acting_as(&clerk)
-        .form([("records[]", "1")])
+        .form([("records[]", "1"), ("_confirmed", "1")])
+        .await
+        .assert_forbidden();
+    app.post("/admin/orders/bulk/delete")
+        .acting_as(&clerk)
+        .form([("records[]", "1"), ("_confirmed", "1")])
         .await
         .assert_redirect();
     app.assert_database_count("orders", 3).await;
 
     let deleted = app
-        .post("/admin/orders/delete")
+        .post("/admin/orders/bulk/delete")
         .acting_as(&admin)
         .form([
+            ("_confirmed", "1"),
             ("records[]", "1"),
             ("records[]", "2"),
             ("records[]", "nonsense"),
@@ -164,14 +177,14 @@ async fn a_delete_only_comes_back_to_its_own_table(connection: ConnectionConfig)
         "/admin/products",
         "/somewhere",
     ] {
-        app.post("/admin/orders/delete")
+        app.post("/admin/orders/bulk/delete")
             .acting_as(&admin)
-            .form([("records[]", "999"), ("back", back)])
+            .form([("records[]", "999"), ("back", back), ("_confirmed", "1")])
             .await
             .assert_redirect_to("/admin/orders");
     }
-    app.post("/admin/orders/delete")
-        .form([("records[]", "1")])
+    app.post("/admin/orders/bulk/delete")
+        .form([("records[]", "1"), ("_confirmed", "1")])
         .await
         .assert_redirect_to("/admin/login");
     app.assert_database_count("orders", 3).await;

@@ -1,0 +1,6 @@
+{% import "navis::components" as nv %}
+{#- An action's form in a dialog over the table, which the script puts in the page's overlay and
+    opens. A click beside it doesn't close it, so what was typed isn't lost by accident. -#}
+{% call nv.modal(id="nv-action-dialog", heading=title, width="lg", open=true, close_by_clicking_away=false) %}
+{% include "navis::resources._action" %}
+{% endcall %}

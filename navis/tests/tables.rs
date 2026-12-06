@@ -267,7 +267,7 @@ async fn the_table_speaks_german_and_japanese(connection: ConnectionConfig) -> l
         .assert_see("<html lang=\"de\"")
         .assert_see("1 bis 10 von 12")
         .assert_see("placeholder=\"Suchen\"")
-        .assert_see("Ausgewählte löschen")
+        .assert_see("Mit den ausgewählten Datensätzen")
         .assert_see("Abmelden");
     app.get("/admin/products")
         .acting_as(&admin)

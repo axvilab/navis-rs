@@ -79,12 +79,7 @@ pub(crate) struct Notice {
     pub tone: Tone,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum Tone {
-    Success,
-    Warning,
-    Danger,
-}
+pub(crate) use crate::action::Tone;
 
 impl Notice {
     pub(crate) fn new(tone: Tone, title: String) -> Self {
@@ -99,6 +94,7 @@ impl Notice {
     pub(crate) fn view(&self) -> Value {
         let (status, icon, duration) = match self.tone {
             Tone::Success => ("success", Icon::CircleCheck, Some(6000)),
+            Tone::Info => ("info", Icon::Info, Some(6000)),
             Tone::Warning => ("warning", Icon::TriangleExclamationPoint, None),
             Tone::Danger => ("danger", Icon::CircleX, None),
         };

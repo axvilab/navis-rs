@@ -50,5 +50,15 @@
     "Description": "Descripción",
     "Gallery": "Galería",
     "Up to 8 more photos, 4 MB each.": "Hasta 8 fotos más, de 4 MB cada una.",
-    "Stock value": "Valor de existencias"
+    "Stock value": "Valor de existencias",
+    "Restock": "Reponer",
+    "How many :title came in?": "¿Cuántas unidades de «:title» llegaron?",
+    "Note": "Nota",
+    "Kept with the delivery, not shown in the shop.": "Se guarda con la entrega; no se muestra en la tienda.",
+    "Restocked": "Repuesto",
+    "Feature": "Destacar",
+    "Show :title on the shop's front page?": "¿Mostrar «:title» en la portada de la tienda?",
+    "Archive": "Archivar",
+    "Archive the selected product?|Archive :count selected products?": "¿Archivar el producto seleccionado?|¿Archivar :count productos seleccionados?",
+    "Archived products stay out of the shop.": "Los productos archivados no aparecen en la tienda."
 }

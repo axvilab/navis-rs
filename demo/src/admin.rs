@@ -3,7 +3,7 @@
 use laravel::auth::policy;
 use laravel::http::UploadedFile;
 use laravel::time::civil::Date;
-use navis::{Color, Currency, Direction, FileKind, Form, Icon, Place, Resource, Table};
+use navis::{Action, Actions, Color, Currency, Direction, Done, FileKind, Form, Icon, Place, Resource, Table, Tone};
 
 use std::collections::BTreeMap;
 
@@ -44,6 +44,16 @@ pub struct StoreProduct {
     #[fill(skip)]
     #[validate(each(max_length(60)))]
     pub specs: BTreeMap<String, String>,
+}
+
+/// What restocking a product asks: how many came in.
+#[laravel::input]
+#[validate(anyone)]
+pub struct Restock {
+    #[validate(min_value(1), max_value(10_000))]
+    pub quantity: i32,
+    #[validate(max_length(200))]
+    pub note: Option<String>,
 }
 
 pub struct Products;
@@ -115,6 +125,61 @@ impl Resource for Products {
             .filter(Product::released_on)
             .filter(Product::updated_at)
             .default_sort(Product::name, Direction::Ascending)
+    }
+
+    fn actions(actions: Actions<Product>) -> Actions<Product> {
+        actions
+            .row(
+                Action::new("Restock")
+                    .icon(Icon::PackagePlus)
+                    .color(Color::Success)
+                    .input::<Restock>()
+                    .confirm("How many :title came in?")
+                    .form(|form| {
+                        form.field_named("note")
+                            .helper("Kept with the delivery, not shown in the shop.")
+                    })
+                    .visible(|product: &Product| product.status != Status::Archived)
+                    .run(async |mut product: Product, restock: Restock| {
+                        let stock = product.stock.saturating_add(restock.quantity);
+                        product.update().stock(stock).await?;
+                        Ok(Done::notice("Restocked"))
+                    }),
+            )
+            .row(
+                Action::new("Feature")
+                    .icon(Icon::Star)
+                    .color(Color::Warning)
+                    .confirm("Show :title on the shop's front page?")
+                    .visible(|product: &Product| !product.is_featured && product.status == Status::Active)
+                    .run(async |mut product: Product, ()| {
+                        product.update().is_featured(true).await?;
+                        Ok(Done::notice("Featured"))
+                    }),
+            )
+            .bulk(
+                Action::new("Feature")
+                    .icon(Icon::Star)
+                    .run_many(async |products: Vec<Product>, ()| {
+                        for mut product in products {
+                            product.update().is_featured(true).await?;
+                        }
+                        Ok(Done::notice("Featured"))
+                    }),
+            )
+            .bulk(
+                Action::new("Archive")
+                    .icon(Icon::Archive)
+                    .confirm("Archive the selected product?|Archive :count selected products?")
+                    .run_many(async |products: Vec<Product>, ()| {
+                        for mut product in products {
+                            product.update().status(Status::Archived).is_featured(false).await?;
+                        }
+                        Ok(Done::notice("Archived")
+                            .tone(Tone::Info)
+                            .body("Archived products stay out of the shop."))
+                    }),
+            )
     }
 
     fn form(form: Form<Product>) -> Form<Product> {

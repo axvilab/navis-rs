@@ -50,5 +50,15 @@
     "Description": "Опис",
     "Gallery": "Галерея",
     "Up to 8 more photos, 4 MB each.": "До 8 додаткових фото, по 4 МБ.",
-    "Stock value": "Вартість запасу"
+    "Stock value": "Вартість запасу",
+    "Restock": "Поповнити",
+    "How many :title came in?": "Скільки «:title» надійшло?",
+    "Note": "Примітка",
+    "Kept with the delivery, not shown in the shop.": "Зберігається з поставкою, у магазині не показується.",
+    "Restocked": "Поповнено",
+    "Feature": "Рекомендувати",
+    "Show :title on the shop's front page?": "Показати «:title» на головній сторінці магазину?",
+    "Archive": "В архів",
+    "Archive the selected product?|Archive :count selected products?": "Перенести :count вибраний товар в архів?|Перенести :count вибрані товари в архів?|Перенести :count вибраних товарів в архів?",
+    "Archived products stay out of the shop.": "Товари в архіві не показуються в магазині."
 }

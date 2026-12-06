@@ -565,9 +565,22 @@ mod tests {
             if path.ends_with("i18n.rs") {
                 continue;
             }
-            let source = std::fs::read_to_string(&path).unwrap_or_default();
-            // `__("…"` and `trans_choice("…"` in templates.
-            for opener in ["__(\"", "trans_choice(\""] {
+            // Examples in comments aren't texts the panel shows either.
+            let source: String = std::fs::read_to_string(&path)
+                .unwrap_or_default()
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            // `__("…"` and `trans_choice("…"` in templates; the labels, questions and notices of
+            // the built-in actions in code.
+            for opener in [
+                "__(\"",
+                "trans_choice(\"",
+                "Action::new(\"",
+                ".confirm(\"",
+                "Done::notice(\"",
+            ] {
                 for piece in source.split(opener).skip(1) {
                     if let Some(end) = piece.find('"') {
                         found.push(piece[..end].to_owned());

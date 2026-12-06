@@ -612,7 +612,7 @@ document.addEventListener("DOMContentLoaded", function () {
   document.addEventListener("click", function (event) {
     var row = event.target.closest && event.target.closest("tr[data-row-click]");
     if (!row || event.button !== 0) return;
-    if (event.target.closest("a, button, input, label, select, textarea, [data-tooltip-trigger]")) return;
+    if (event.target.closest("a, button, input, label, select, textarea, summary, [data-dropdown-panel], [data-tooltip-trigger]")) return;
     if (String(window.getSelection && window.getSelection()).trim()) return;
     var link = row.querySelector("[data-row-link]");
     if (!link) return;
@@ -2299,7 +2299,12 @@ document.addEventListener("DOMContentLoaded", function () {
     var defaults = confirmDefaults;
     var color = element.dataset.confirmColor || element.dataset.color || "primary";
     if (color === "gray") color = "primary";
-    dialog.querySelector(".nv-modal-heading").textContent = (asking && asking.heading) || element.dataset.confirm || labelOf(element);
+    var question = element.dataset.confirm;
+    // A question about the selected rows says how many: its `:count`, in the language's form.
+    var bar = element.closest("[data-bulk]");
+    var list = bar && bar.closest(".nv-list");
+    if (question && list) question = countForm(question, list.querySelectorAll("[data-select-row]:checked").length);
+    dialog.querySelector(".nv-modal-heading").textContent = (asking && asking.heading) || question || labelOf(element);
     dialog.querySelector(".nv-modal-description").textContent = element.dataset.confirmDescription || defaults.description;
     var yes = dialog.querySelector("[data-confirm-yes]");
     yes.querySelector(".nv-btn-label").textContent = element.dataset.confirmLabel || defaults.confirm;
@@ -2323,9 +2328,20 @@ document.addEventListener("DOMContentLoaded", function () {
       closeModal(dialog);
       if (element && document.contains(element)) {
         if (then) then();
+        // A form sent after its question was answered says so, as the page that asks without
+        // the script does; the server asks again only when it doesn't.
+        var answered = null;
+        if (element.form && element.type === "submit") {
+          answered = document.createElement("input");
+          answered.type = "hidden";
+          answered.name = "_confirmed";
+          answered.value = "1";
+          element.form.appendChild(answered);
+        }
         confirmedClick = element;
         element.click();
         confirmedClick = null;
+        if (answered) answered.remove();
       }
       return;
     }

@@ -1,0 +1,6 @@
+{% extends "navis::layout" %}
+{#- An action's page: its form or its question, without the script. -#}
+{% block content %}
+{% include "navis::partials.page-header" %}
+<div class="nv-action-page">{% include "navis::resources._action" %}</div>
+{% endblock content %}

@@ -40,16 +40,27 @@
       </div>
     </div>
     {% endif %}
-    {%- if table.deletable %}
-    {#- The selected rows and what can be done with them; the script hides the bar while nothing
-        is selected. The boxes in the rows belong to this form. -#}
-    <form class="nv-bulk" id="nv-bulk" method="post" action="{{ list_url }}/delete" hx-target="body" hx-select="unset" hx-swap="morph:innerHTML" data-bulk hidden>
+    {%- if table.selectable %}
+    {#- The selected rows and what can be done with them: the boxes in the rows belong to this
+        form, and each button sends it to its action. It shows while a row is selected, by the
+        stylesheet without the script. An action that asks something first comes back as a dialog
+        over the table, which the server sends to the overlay. -#}
+    <form class="nv-bulk" id="nv-bulk" method="post" action="{{ table.bulk_actions[0].url }}" hx-post="{{ table.bulk_actions[0].url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" data-bulk>
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="{{ table.here_url }}">
-      <span class="nv-bulk-count" data-bulk-count aria-live="polite" data-forms="{{ __("1 record selected|:count records selected") }}"></span>
+      <span class="nv-bulk-count" data-bulk-count aria-live="polite" data-forms="{{ __("1 record selected|:count records selected") }}">{{ __("With the selected records") }}</span>
       <div class="nv-bulk-actions" role="group" aria-label="{{ __("Bulk actions") }}">
-        {{ nv.button(label=__("Delete selected"), icon="trash", color="danger", variant="outlined", size="sm", type="submit", confirm=__("Delete selected :plural", plural=plural_lower), confirm_description=__("Are you sure you would like to do this?"), confirm_label=__("Delete")) }}
+        {%- for action in table.bulk_actions %}
+        {{ nv.button(label=action.label, icon=action.icon, color=action.color, variant="outlined", size="sm", type="submit", confirm=action.confirm, confirm_label=action.label, attrs={"formaction": action.url, "data-confirm-color": action.color}) }}
+        {%- endfor %}
       </div>
+    </form>
+    {%- endif %}
+    {%- if table.has_actions %}
+    {#- The rows' action buttons belong to this form: each sends its row's key to its action. -#}
+    <form id="nv-row-actions" method="post" action="{{ list_url }}" hx-post="{{ list_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" hidden>
+      <input type="hidden" name="_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="{{ table.here_url }}">
     </form>
     {%- endif %}
     <div class="nv-table-scroll">
@@ -57,7 +68,7 @@
         <thead>
           {%- if table.groups %}
           <tr class="nv-group-row">
-            {% if table.deletable %}<td class="nv-select-cell"></td>{% endif %}
+            {% if table.selectable %}<td class="nv-select-cell"></td>{% endif %}
             {%- for group in table.groups %}
             {%- if group.heading %}
             <th scope="colgroup" class="nv-group-heading" data-group="{{ group.key }}" data-members="{{ group.members }}" colspan="{{ group.span }}"{% if group.empty %} data-empty{% endif %}>{{ group.heading }}</th>
@@ -69,7 +80,7 @@
           </tr>
           {%- endif %}
           <tr>
-            {% if table.deletable %}<th scope="col" class="nv-select-cell"><input type="checkbox" class="nv-checkbox" data-select-all autocomplete="off" aria-label="{{ __("Select all on this page") }}"></th>{% endif %}
+            {% if table.selectable %}<th scope="col" class="nv-select-cell"><input type="checkbox" class="nv-checkbox" data-select-all autocomplete="off" aria-label="{{ __("Select all on this page") }}"></th>{% endif %}
             {% for column in table.columns %}
             <th scope="col" data-col="{{ column.name }}" data-align="{{ column.align }}"{% if column.hidden %} data-user-hidden{% endif %}{% if column.sorted %} aria-sort="{{ 'ascending' if column.sorted == 'asc' else 'descending' }}"{% endif %}>
               {% if column.sort_url %}
@@ -86,7 +97,7 @@
         <tbody>
           {% for row in table.rows %}
           <tr data-key="{{ row.key }}"{% if row.url or row.editable %} data-row-click{% endif %}>
-            {% if table.deletable %}<td class="nv-select-cell">{% if row.deletable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="nv-bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% endif %}</td>{% endif %}
+            {% if table.selectable %}<td class="nv-select-cell">{% if row.selectable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="nv-bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% endif %}</td>{% endif %}
             {% for cell in row.cells %}
             <td data-col="{{ cell.name }}" data-align="{{ cell.align }}"{% if table.columns[loop.index0].hidden %} data-user-hidden{% endif %}>
               {%- set lead %}{% if cell.lead %}<span class="nv-cell-text-icon">{{ cell.lead | safe }}</span>{% endif %}{% endset %}
@@ -115,9 +126,19 @@
                 {%- if row.editable %}
                 <a class="nv-row-action" data-style="icon-button" data-color="gray"{% if not row.url %} data-row-link{% endif %} href="{{ list_url }}/{{ row.key }}/edit" {% if edit_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ list_url }}/{{ row.key }}/edit" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %} aria-label="{{ __("Edit") }}" data-tooltip="{{ __("Edit") }}">{{ svg_icon(name="pencil") }}</a>
                 {%- endif %}
-                {%- if row.deletable %}
-                <form method="post" action="{{ list_url }}/delete" id="nv-delete-{{ row.key }}" class="nv-row-action-form" hx-target="body" hx-select="unset" hx-swap="morph:innerHTML" hidden><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="records[]" value="{{ row.key }}"><input type="hidden" name="back" value="{{ table.here_url }}"></form>
-                <button type="submit" form="nv-delete-{{ row.key }}" class="nv-row-action" data-style="icon-button" data-color="danger" data-confirm="{{ __("Delete :title?", title=row.title) }}" data-confirm-description="{{ __("Are you sure you would like to do this?") }}" data-confirm-label="{{ __("Delete") }}" data-confirm-color="danger" aria-label="{{ __("Delete") }}" data-tooltip="{{ __("Delete") }}">{{ svg_icon(name="trash") }}</button>
+                {#- One more action with an icon is a button of its own; more go in a menu. -#}
+                {%- if row.actions | length == 1 and row.actions[0].icon %}
+                {%- set action = row.actions[0] %}
+                <button type="submit" form="nv-row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-row-action" data-style="icon-button" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}" data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %} aria-label="{{ action.label }}" data-tooltip="{{ action.label }}">{{ svg_icon(name=action.icon) }}</button>
+                {%- elif row.actions %}
+                {%- set more %}<summary class="nv-row-action nv-dd-trigger" data-style="icon-button" data-color="gray" data-dropdown-trigger aria-label="{{ __("More actions") }}" data-tooltip="{{ __("More actions") }}">{{ svg_icon(name="ellipsis") }}</summary>{% endset %}
+                {%- call nv.dropdown(label=__("More actions"), trigger=more, placement="bottom-end", width="13rem") %}
+                <div class="nv-dd-list" role="group">
+                  {%- for action in row.actions %}
+                  <button type="submit" form="nv-row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}" data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
+                  {%- endfor %}
+                </div>
+                {%- endcall %}
                 {%- endif %}
               </div>
             </td>

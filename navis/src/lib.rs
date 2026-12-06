@@ -12,6 +12,7 @@
 //! }
 //! ```
 
+pub mod action;
 pub mod csp;
 mod error_page;
 pub mod form;
@@ -28,6 +29,7 @@ mod shell;
 pub mod table;
 mod user;
 
+pub use crate::action::{Action, Actions, Done, Permission, Tone};
 pub use crate::form::{FileKind, Form, Place};
 pub use crate::icon::{Icon, IconPosition, IconSize};
 pub use crate::language::Language;

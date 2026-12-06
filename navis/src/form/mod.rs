@@ -83,6 +83,16 @@ struct FieldSpec {
     markdown: bool,
 }
 
+/// What a form's fields need before the input struct reads what was sent: moments on the
+/// panel's clock, money typed people's way, lists and maps tidied, fields of several files.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Shapes {
+    pub moments: Vec<&'static str>,
+    pub money: Vec<Money>,
+    pub lists: Vec<(&'static str, ListShape)>,
+    pub file_lists: Vec<&'static str>,
+}
+
 /// A money field's currency and whether the field holds its smallest unit.
 #[derive(Clone, Debug)]
 pub(crate) struct Money {
@@ -575,6 +585,16 @@ impl<M: Model> Form<M> {
             .filter(|spec| spec.field.kind == FieldKind::Moment)
             .map(|spec| spec.field.name)
             .collect()
+    }
+
+    /// What the form's fields need before the input struct reads what was sent.
+    pub(crate) fn shapes(&self) -> Shapes {
+        Shapes {
+            moments: self.moments(),
+            money: self.money_fields(),
+            lists: self.list_shapes(),
+            file_lists: self.file_lists(),
+        }
     }
 
     /// The names of the input struct's fields.

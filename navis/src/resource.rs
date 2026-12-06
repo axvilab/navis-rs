@@ -23,14 +23,16 @@ use laravel::model::Model;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
 
-use crate::Icon;
+use crate::action::{self, Actions, Done, Gate, Permission, Run, Spec};
 use crate::form::probe::Field;
+use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
-use crate::form::{self, Form, ListShape, Money, Place, SectionView};
+use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
 use crate::table::columns::{Arranged, Choices, Sent};
-use crate::table::list::{self, Facts, ListState, RowRights, Shape, TableView, ViewContext};
+use crate::table::list::{self, ActionButton, Facts, ListState, RowRights, Shape, TableView, ViewContext};
 use crate::table::{Table, cell};
+use crate::{Color, Icon};
 
 /// A model's screens in the panel. Implement it on a unit struct, with `#[navis::resource]` on
 /// the `impl`.
@@ -71,6 +73,12 @@ pub trait Resource: Send + Sync + 'static {
     /// return it changed.
     fn form(form: Form<Self::Model>) -> Form<Self::Model> {
         form
+    }
+
+    /// The actions on a record and on the selected records, besides the built-in delete. See
+    /// [`crate::action`].
+    fn actions(actions: Actions<Self::Model>) -> Actions<Self::Model> {
+        actions
     }
 }
 
@@ -227,8 +235,70 @@ pub(crate) trait AnyResource: Send + Sync {
     /// fields whose file the user asked to remove.
     fn update<'a>(&'a self, request: &'a Request, key: &'a str, removed: Removed) -> Boxed<'a, Saved>;
 
-    /// Deletes the records with these keys that exist and that the user may delete.
-    fn delete<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, Deleted>;
+    /// The action of this kind at `slug`, as the routes need to know it.
+    fn action(&self, kind: Kind, slug: &str) -> Option<ActionInfo>;
+
+    /// What a field of the action's form needs before its input struct reads what was sent.
+    fn action_shapes(&self, kind: Kind, slug: &str) -> Shapes;
+
+    /// The records with these keys that the user may run the action on, with the action's form:
+    /// what its page or dialog shows. `None` when the user may run it on none of them.
+    fn action_page<'a>(
+        &'a self,
+        request: &'a Request,
+        kind: Kind,
+        slug: &'a str,
+        keys: &'a [String],
+        reader: Reader<'a>,
+    ) -> Boxed<'a, Option<ActionPage>>;
+
+    /// Runs the action on the records with these keys that exist and that the user may run it
+    /// on, with what its form sent.
+    fn run_action<'a>(&'a self, request: &'a Request, kind: Kind, slug: &'a str, keys: &'a [String]) -> Boxed<'a, Ran>;
+}
+
+/// Where an action runs: on one record, or on the selected ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Row,
+    Bulk,
+}
+
+impl Kind {
+    /// The part of the address the actions of this kind are under.
+    pub(crate) const fn path(self) -> &'static str {
+        match self {
+            Self::Row => "actions",
+            Self::Bulk => "bulk",
+        }
+    }
+}
+
+/// An action, as the routes need to know it.
+pub(crate) struct ActionInfo {
+    /// Its label, as the application wrote it.
+    pub label: String,
+    pub color: Color,
+    pub confirm: Option<String>,
+    /// It asks for something in a form first.
+    pub asks: bool,
+}
+
+/// An action's page or dialog: its question and form, and the records it runs on.
+pub(crate) struct ActionPage {
+    /// What the records are called; one for a row action.
+    pub titles: Vec<String>,
+    /// The keys of the records the user may run it on.
+    pub keys: Vec<String>,
+    pub sections: Vec<SectionView>,
+}
+
+/// What running an action did.
+pub(crate) enum Ran {
+    /// It ran on `ran` records; `refused` were left out, as the user may not run it on them.
+    Done { done: Done, ran: u64, refused: u64 },
+    /// What the action's form sent broke its input struct's rules; nothing ran.
+    Invalid(InvalidInput),
 }
 
 /// What the user asked to remove from a record's file fields: the file of a field of one, and
@@ -257,14 +327,6 @@ pub(crate) enum Saved {
     Missing,
 }
 
-/// What a delete did.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Deleted {
-    pub deleted: u64,
-    /// Records the user may not delete, which were left alone.
-    pub refused: u64,
-}
-
 /// Every resource of the application, by slug.
 ///
 /// # Panics
@@ -289,6 +351,8 @@ struct Handle<R: Queries + Access + Writes> {
     table: Table<R::Model>,
     /// The form, when the resource names an input struct.
     form: Option<Form<R::Model>>,
+    /// The actions on a record and on the selected records, with delete.
+    actions: Actions<R::Model>,
     /// What the first row seen told about the columns.
     facts: OnceLock<Facts>,
 }
@@ -296,17 +360,80 @@ struct Handle<R: Queries + Access + Writes> {
 impl<R: Queries + Access + Writes> Handle<R> {
     fn new() -> Self {
         let name = short_name(std::any::type_name::<R>());
+        let slug = R::SLUG.map_or_else(|| words(name).to_lowercase().replace(' ', "-"), str::to_owned);
+        let form = R::fields().map(|fields| checked_form::<R>(fields));
+        let shelves = form.as_ref().map(|form| form.shelves(&slug)).unwrap_or_default();
         Self {
             info: Info {
-                slug: R::SLUG.map_or_else(|| words(name).to_lowercase().replace(' ', "-"), str::to_owned),
+                slug,
                 label: R::LABEL.map_or_else(|| words(<R::Model as Model>::META.name), str::to_owned),
                 plural: R::PLURAL_LABEL.map_or_else(|| words(name), str::to_owned),
                 icon: R::ICON,
                 group: R::GROUP,
             },
             table: R::table(Table::generated()),
-            form: R::fields().map(|fields| checked_form::<R>(fields)),
+            form,
+            actions: checked_actions::<R>(R::actions(Actions::new()), &shelves),
             facts: OnceLock::new(),
+        }
+    }
+
+    /// The action of this kind at `slug`.
+    fn spec(&self, kind: Kind, slug: &str) -> Option<&Spec<R::Model>> {
+        let specs = match kind {
+            Kind::Row => &self.actions.row,
+            Kind::Bulk => &self.actions.bulk,
+        };
+        specs.iter().find(|spec| spec.slug() == slug)
+    }
+
+    /// Whether the user of `request` may run `spec` on `record`: it shows for the record and the
+    /// policy allows it.
+    async fn may_run(&self, request: &Request, spec: &Spec<R::Model>, record: &R::Model) -> laravel::Result<bool> {
+        if !spec.shows(Some(record)) {
+            return Ok(false);
+        }
+        match &spec.gate {
+            Gate::Permission(Permission::Update) => R::allows(request, Action::Update(record)).await,
+            Gate::Permission(Permission::Delete) => R::allows(request, Action::Delete(record)).await,
+            Gate::Policy(asks) => asks(request, record).await,
+        }
+    }
+
+    /// The records with these keys that exist, as (key, record); a key that isn't one, or a
+    /// record already gone, is left out.
+    async fn records(&self, keys: &[String]) -> laravel::Result<Vec<(String, R::Model)>> {
+        let mut records = Vec::new();
+        for text in keys {
+            let Some(key) = R::parse_key(text) else { continue };
+            if let Some(record) = R::find(key).await? {
+                records.push((text.clone(), record));
+            }
+        }
+        Ok(records)
+    }
+
+    /// The button of `spec` for `record` (none for a bulk action), in `cx`'s language.
+    fn button(&self, kind: Kind, spec: &Spec<R::Model>, title: Option<&str>, cx: &ViewContext<'_>) -> ActionButton {
+        let mut args = vec![
+            ("label", self.info.label(cx.i18n, cx.lang).to_lowercase()),
+            ("plural", self.info.plural(cx.i18n, cx.lang).to_lowercase()),
+        ];
+        if let Some(title) = title {
+            args.push(("title", title.to_owned()));
+        }
+        ActionButton {
+            url: format!("{}/{}/{}", cx.url, kind.path(), spec.slug()),
+            label: cx.i18n.get(cx.lang, &spec.label, &[]),
+            icon: spec.icon,
+            color: spec.color.as_str(),
+            // A bulk action's `:count` is the number selected, which the script fills in.
+            confirm: spec
+                .confirm
+                .as_deref()
+                .filter(|_| spec.form.is_none())
+                .map(|question| cx.i18n.get(cx.lang, question, &args)),
+            asks: spec.form.is_some(),
         }
     }
 
@@ -326,18 +453,6 @@ impl<R: Queries + Access + Writes> Handle<R> {
             return Err(laravel::abort(403));
         }
         Ok(Some(record))
-    }
-
-    /// The files a record points at, as (field, path).
-    fn stored_files(&self, record: &R::Model) -> Vec<(&'static str, String)> {
-        let Some(form) = &self.form else { return Vec::new() };
-        form.files()
-            .flat_map(|field| {
-                let column = R::Model::META.columns.iter().find(|column| column.name == field);
-                let value = column.and_then(|column| cell::read((column.value)(record)).1);
-                stored_paths(value).into_iter().map(move |path| (field, path))
-            })
-            .collect()
     }
 
     /// The form's file fields for one request.
@@ -381,14 +496,38 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             let state = &shape.clean(state);
             let page = list::load::<R>(&shape, state, cx.zone).await?;
             let mut rights = Vec::with_capacity(page.rows.len());
+            let mut bulk = vec![false; self.actions.bulk.len()];
             for row in &page.rows {
+                let title = R::title(row);
+                let mut actions = Vec::new();
+                for spec in &self.actions.row {
+                    if self.may_run(request, spec, row).await? {
+                        actions.push(self.button(Kind::Row, spec, Some(&title), cx));
+                    }
+                }
+                let mut selectable = false;
+                for (at, spec) in self.actions.bulk.iter().enumerate() {
+                    if self.may_run(request, spec, row).await? {
+                        bulk[at] = true;
+                        selectable = true;
+                    }
+                }
                 rights.push(RowRights {
-                    title: R::title(row),
                     edit: self.form.is_some() && R::allows(request, Action::Update(row)).await?,
-                    delete: R::allows(request, Action::Delete(row)).await?,
+                    title,
+                    actions,
+                    selectable,
                 });
             }
-            Ok(list::view(&shape, &page, &rights, state, cx))
+            let bulk: Vec<ActionButton> = self
+                .actions
+                .bulk
+                .iter()
+                .zip(bulk)
+                .filter(|(_, offered)| *offered)
+                .map(|(spec, _)| self.button(Kind::Bulk, spec, None, cx))
+                .collect();
+            Ok(list::view(&shape, &page, &rights, &bulk, state, cx))
         })
     }
 
@@ -445,7 +584,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             Ok(Some(EditForm {
                 title: R::title(&record),
                 sections,
-                deletable: R::allows(request, Action::Delete(&record)).await?,
+                deletable: self.actions.delete && R::allows(request, Action::Delete(&record)).await?,
             }))
         })
     }
@@ -487,29 +626,195 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         })
     }
 
-    fn delete<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, Deleted> {
-        Box::pin(async move {
-            let mut done = Deleted::default();
-            for key in keys {
-                // A key that isn't one, or a record already gone, is nothing to delete.
-                let Some(key) = R::parse_key(key) else { continue };
-                let Some(record) = R::find(key).await? else { continue };
-                if R::allows(request, Action::Delete(&record)).await? {
-                    // Its files go with it, once the record is gone.
-                    let files = self.stored_files(&record);
-                    R::delete(record).await?;
-                    let uploads = self.uploads(Removed::default());
-                    for (field, path) in files {
-                        uploads.forget(field, &path).await;
-                    }
-                    done.deleted += 1;
-                } else {
-                    done.refused += 1;
-                }
-            }
-            Ok(done)
+    fn action(&self, kind: Kind, slug: &str) -> Option<ActionInfo> {
+        self.spec(kind, slug).map(|spec| ActionInfo {
+            label: spec.label.clone(),
+            color: spec.color,
+            confirm: spec.confirm.clone(),
+            asks: spec.form.is_some(),
         })
     }
+
+    fn action_shapes(&self, kind: Kind, slug: &str) -> Shapes {
+        self.spec(kind, slug)
+            .and_then(|spec| spec.form.as_ref())
+            .map(Form::shapes)
+            .unwrap_or_default()
+    }
+
+    fn action_page<'a>(
+        &'a self,
+        request: &'a Request,
+        kind: Kind,
+        slug: &'a str,
+        keys: &'a [String],
+        reader: Reader<'a>,
+    ) -> Boxed<'a, Option<ActionPage>> {
+        Box::pin(async move {
+            let Some(spec) = self.spec(kind, slug) else {
+                return Ok(None);
+            };
+            let mut page = ActionPage {
+                titles: Vec::new(),
+                keys: Vec::new(),
+                sections: Vec::new(),
+            };
+            let mut first = None;
+            for (key, record) in self.records(keys).await? {
+                if self.may_run(request, spec, &record).await? {
+                    page.titles.push(R::title(&record));
+                    page.keys.push(key);
+                    first.get_or_insert(record);
+                }
+            }
+            if page.keys.is_empty() {
+                return Ok(None);
+            }
+            if let Some(form) = &spec.form {
+                // A row action's fields start with its record's values.
+                let record = first.as_ref().filter(|_| kind == Kind::Row);
+                page.sections = form::view(form, record, &reader.names(), reader.zone);
+            }
+            Ok(Some(page))
+        })
+    }
+
+    fn run_action<'a>(&'a self, request: &'a Request, kind: Kind, slug: &'a str, keys: &'a [String]) -> Boxed<'a, Ran> {
+        Box::pin(async move {
+            let Some(spec) = self.spec(kind, slug) else {
+                return Err(laravel::abort(404));
+            };
+            let mut allowed = Vec::new();
+            let mut refused = 0;
+            for (_, record) in self.records(keys).await? {
+                if self.may_run(request, spec, &record).await? {
+                    allowed.push(record);
+                } else {
+                    refused += 1;
+                }
+            }
+            if allowed.is_empty() {
+                return Ok(Ran::Done {
+                    done: Done::default(),
+                    ran: 0,
+                    refused,
+                });
+            }
+            let input = match (spec.read)(request).await? {
+                Ok(input) => input,
+                Err(errors) => return Ok(Ran::Invalid(errors)),
+            };
+            let ran = allowed.len() as u64;
+            let done = match &spec.run {
+                Run::One(run) => {
+                    // A row action runs on its one record.
+                    let mut allowed = allowed;
+                    allowed.truncate(1);
+                    match allowed.pop() {
+                        Some(record) => run(record, input).await?,
+                        None => Done::default(),
+                    }
+                }
+                Run::Many(run) => run(allowed, input).await?,
+                Run::Missing => return Err(laravel::abort(404)),
+            };
+            Ok(Ran::Done { done, ran, refused })
+        })
+    }
+}
+
+/// The resource's actions, checked, with the built-in delete last. A row action runs on one
+/// record and a bulk action on several, and two of a kind can't share an address.
+fn checked_actions<R: Queries + Access + Writes>(
+    mut actions: Actions<R::Model>,
+    shelves: &[Shelf],
+) -> Actions<R::Model> {
+    let resource = short_name(std::any::type_name::<R>());
+    if actions.delete {
+        actions
+            .row
+            .push(delete::<R>(shelves.to_vec(), "Delete :title?").into_spec());
+        actions.bulk.push(delete_many::<R>(shelves.to_vec()).into_spec());
+    }
+    for (kind, specs, run) in [
+        ("row", &actions.row, "`.run(..)`"),
+        ("bulk", &actions.bulk, "`.run_many(..)`"),
+    ] {
+        let mut slugs = std::collections::HashSet::new();
+        for spec in specs {
+            assert!(
+                spec.run_kind() == run,
+                "Navis: the {kind} action `{}` of `{resource}` runs with {}; a {kind} action runs with {run}",
+                spec.label,
+                spec.run_kind()
+            );
+            assert!(
+                slugs.insert(spec.slug()),
+                "Navis: two {kind} actions of `{resource}` have the address `{}`; give one another label",
+                spec.slug()
+            );
+            if let Some(form) = &spec.form {
+                assert!(
+                    form.files().next().is_none(),
+                    "Navis: the action `{}` of `{resource}` asks for a file, which an action's form can't take yet",
+                    spec.label
+                );
+            }
+        }
+    }
+    actions
+}
+
+/// The built-in delete of one record, through the same API as an application's actions.
+fn delete<R: Queries + Access + Writes>(shelves: Vec<Shelf>, question: &str) -> action::Action<R::Model> {
+    action::Action::new("Delete")
+        .icon(Icon::Trash)
+        .color(Color::Danger)
+        .confirm(question)
+        .permission(Permission::Delete)
+        .run(move |record: R::Model, ()| {
+            let shelves = shelves.clone();
+            async move {
+                delete_with_files::<R>(record, shelves).await?;
+                Ok(Done::notice("Deleted"))
+            }
+        })
+}
+
+/// The built-in delete of the selected records.
+fn delete_many<R: Queries + Access + Writes>(shelves: Vec<Shelf>) -> action::Action<R::Model> {
+    action::Action::new("Delete")
+        .icon(Icon::Trash)
+        .color(Color::Danger)
+        .confirm("Delete selected :plural")
+        .permission(Permission::Delete)
+        .run_many(move |records: Vec<R::Model>, ()| {
+            let shelves = shelves.clone();
+            async move {
+                for record in records {
+                    delete_with_files::<R>(record, shelves.clone()).await?;
+                }
+                Ok(Done::notice("Deleted"))
+            }
+        })
+}
+
+/// Deletes a record, and then the files it points at.
+async fn delete_with_files<R: Queries + Access + Writes>(record: R::Model, shelves: Vec<Shelf>) -> laravel::Result<()> {
+    let files: Vec<(&'static str, String)> = shelves
+        .iter()
+        .flat_map(|shelf| {
+            let column = R::Model::META.columns.iter().find(|column| column.name == shelf.field);
+            let value = column.and_then(|column| cell::read((column.value)(&record)).1);
+            stored_paths(value).into_iter().map(move |path| (shelf.field, path))
+        })
+        .collect();
+    R::delete(record).await?;
+    let uploads = Uploads::new(shelves, Vec::new(), Vec::new());
+    for (field, path) in files {
+        uploads.forget(field, &path).await;
+    }
+    Ok(())
 }
 
 /// Where a file column says its files are: one path, or a JSON list of them.

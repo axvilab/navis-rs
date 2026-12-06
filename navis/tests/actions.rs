@@ -1,0 +1,422 @@
+mod support;
+
+use laravel::config::database::ConnectionConfig;
+use laravel::model::create;
+use laravel::queue;
+use laravel::testing::prelude::*;
+use navis::{Action, Actions, Color, Done, Icon, Permission, Resource, Tone};
+use support::{Order, Product, User, app, on_each_database, products};
+
+/// What the reprice action asks: a new price, which starts at the product's own.
+#[laravel::input]
+#[validate(anyone)]
+pub struct Reprice {
+    #[validate(min_value(1))]
+    pub price_cents: i64,
+}
+
+/// A job a bulk action dispatches instead of doing the work while the user waits.
+#[derive(laravel::queue::Queueable)]
+pub struct ArchiveProducts {
+    pub ids: Vec<i64>,
+}
+
+#[queue::job]
+impl ArchiveProducts {
+    async fn handle(self) {}
+}
+
+pub struct Products;
+
+#[navis::resource]
+impl Resource for Products {
+    type Model = Product;
+
+    fn actions(actions: Actions<Product>) -> Actions<Product> {
+        actions
+            .row(
+                Action::new("Reprice")
+                    .icon(Icon::Tag)
+                    .input::<Reprice>()
+                    .confirm("Reprice :title?")
+                    .run(async |mut product: Product, reprice: Reprice| {
+                        product.update().price_cents(reprice.price_cents).await?;
+                        Ok(Done::notice("Repriced"))
+                    }),
+            )
+            .row(
+                Action::new("Mark draft")
+                    .icon(Icon::FilePen)
+                    .color(Color::Warning)
+                    .confirm("Make :title a draft?")
+                    .visible(|product: &Product| product.status == "active")
+                    .run(async |mut product: Product, ()| {
+                        product.update().status("draft".to_owned()).await?;
+                        Ok(Done::notice("Now a draft").tone(Tone::Info))
+                    }),
+            )
+            .row(
+                Action::new("Open the shop")
+                    .run(async |product: Product, ()| Ok(Done::redirect(format!("/shop/{}", product.sku)))),
+            )
+            .bulk(
+                Action::new("Mark in stock")
+                    .icon(Icon::PackageCheck)
+                    .run_many(async |products: Vec<Product>, ()| {
+                        for mut product in products {
+                            product.update().in_stock(true).await?;
+                        }
+                        Ok(Done::notice("In stock"))
+                    }),
+            )
+            .bulk(
+                Action::new("Archive")
+                    .confirm("Archive one product?|Archive :count products?")
+                    .run_many(async |products: Vec<Product>, ()| {
+                        let ids = products.iter().map(|product| product.id).collect();
+                        ArchiveProducts { ids }.dispatch().await?;
+                        Ok(Done::notice("Archiving has started"))
+                    }),
+            )
+    }
+}
+
+/// Orders are shipped only by admins and only once paid; nobody deletes them here.
+pub struct OrderPolicy;
+
+#[laravel::auth::policy]
+impl OrderPolicy {
+    pub fn view_any(user: &User) -> bool {
+        user.is_admin || user.is_clerk
+    }
+    pub fn create(user: &User) -> bool {
+        user.is_admin
+    }
+    pub fn update(user: &User, _order: &Order) -> bool {
+        user.is_admin || user.is_clerk
+    }
+    pub fn delete(user: &User, _order: &Order) -> bool {
+        user.is_admin
+    }
+    pub fn ship(user: &User, order: &Order) -> bool {
+        user.is_admin && order.is_paid
+    }
+}
+
+pub struct Orders;
+
+#[navis::resource(policy = OrderPolicy)]
+impl Resource for Orders {
+    type Model = Order;
+
+    fn actions(actions: Actions<Order>) -> Actions<Order> {
+        actions
+            .row(
+                Action::new("Ship")
+                    .icon(Icon::Truck)
+                    .policy(OrderPolicy::ship)
+                    .run(async |mut order: Order, ()| {
+                        let shipped = format!("{}-SHIPPED", order.reference);
+                        order.update().reference(shipped).await?;
+                        Ok(Done::notice("Shipped"))
+                    }),
+            )
+            .row(
+                Action::new("Cancel")
+                    .permission(Permission::Delete)
+                    .run(async |_order: Order, ()| Ok(Done::notice("Cancelled"))),
+            )
+            .without_delete()
+    }
+}
+
+/// An admin, a clerk, and two orders of which the first is paid.
+async fn shop(connection: ConnectionConfig) -> laravel::Result<(Application, User, User)> {
+    let (app, admin, _) = app(connection).await?;
+    let clerk = app
+        .scope(async || {
+            create!(Order {
+                reference: "ORD-1",
+                is_paid: true
+            })
+            .await?;
+            create!(Order { reference: "ORD-2" }).await?;
+            create!(User {
+                name: "Clerk",
+                email: "clerk@example.com",
+                is_clerk: true,
+                password: "demo-password"
+            })
+            .await
+        })
+        .await?;
+    Ok((app, admin, clerk))
+}
+
+async fn a_rows_actions_are_its_menu(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 3).await?;
+    let page = app.get("/admin/products").acting_as(&admin).await;
+    page.assert_ok()
+        // Several actions fold into the row's menu, delete last; each sends the row's key.
+        .assert_see("<form id=\"nv-row-actions\" method=\"post\"")
+        .assert_see_in_order(&[
+            "data-key=\"1\"",
+            "aria-label=\"More actions\"",
+            "formaction=\"/admin/products/actions/reprice\" name=\"records[]\" value=\"1\"",
+            "formaction=\"/admin/products/actions/mark-draft\" name=\"records[]\" value=\"1\"",
+            "formaction=\"/admin/products/actions/open-the-shop\" name=\"records[]\" value=\"1\"",
+            "formaction=\"/admin/products/actions/delete\" name=\"records[]\" value=\"1\"",
+        ])
+        // A question goes through the panel's dialog, in the record's words; an action that
+        // asks something asks it in its own form instead.
+        .assert_see("data-confirm=\"Make Product 01 a draft?\" data-confirm-label=\"Mark draft\" data-confirm-color=\"warning\"")
+        .assert_see("data-confirm=\"Delete Product 01?\"")
+        .assert_dont_see("data-confirm=\"Reprice Product 01?\"")
+        // The bulk actions wait in the bar of the selected rows, delete last.
+        .assert_see_in_order(&[
+            "id=\"nv-bulk\"",
+            "formaction=\"/admin/products/bulk/mark-in-stock\"",
+            "formaction=\"/admin/products/bulk/archive\"",
+            "formaction=\"/admin/products/bulk/delete\"",
+        ])
+        .assert_see("data-confirm=\"Archive one product?|Archive :count products?\"");
+    // A draft doesn't offer to become one.
+    let html = page.text();
+    let draft = html.split("data-key=\"3\"").nth(1).unwrap_or_default();
+    let draft = draft.split("</tr>").next().unwrap_or_default();
+    assert!(draft.contains("actions/reprice"), "{draft}");
+    assert!(!draft.contains("actions/mark-draft"), "{draft}");
+    Ok(())
+}
+
+async fn an_action_with_a_form_asks_first(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 2).await?;
+    // From the row: its form, the price starting at the product's own, with its question.
+    let page = app
+        .post("/admin/products/actions/reprice")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("back", "/admin/products?sort=name")])
+        .await;
+    page.assert_ok()
+        .assert_see("<title>Reprice · Harbor Supplies</title>")
+        .assert_see("<p class=\"nv-action-question\">Reprice Product 01?</p>")
+        .assert_dont_see("<p class=\"nv-action-subject\">")
+        .assert_see("name=\"price_cents\"")
+        .assert_see("value=\"1099\"")
+        .assert_see("<input type=\"hidden\" name=\"records[]\" value=\"1\">")
+        .assert_see("<input type=\"hidden\" name=\"back\" value=\"/admin/products?sort=name\">");
+    // With the script, the same form comes back as a dialog over the table.
+    app.post("/admin/products/actions/reprice")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Target", "nv-row-actions")
+        .form([("records[]", "1")])
+        .await
+        .assert_ok()
+        .assert_header("HX-Retarget", "#nv-overlay")
+        .assert_see("id=\"nv-action-dialog\"")
+        .assert_see("hx-post=\"/admin/products/actions/reprice\"");
+
+    // What the input struct refuses comes back with the errors, the record unchanged.
+    let invalid = app
+        .post("/admin/products/actions/reprice")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("_run", "1"), ("price_cents", "0")])
+        .await;
+    invalid
+        .assert_status(422)
+        .assert_see("One field needs your attention.")
+        .assert_see("value=\"0\"");
+    app.assert_database_has("products", serde_json::json!({ "id": 1, "price_cents": 1099 }))
+        .await;
+    app.post("/admin/products/actions/reprice")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Target", "nv-action-form")
+        .form([("records[]", "1"), ("_run", "1"), ("price_cents", "nonsense")])
+        .await
+        .assert_status(422)
+        .assert_see("id=\"nv-action-form\"");
+
+    // Sent as it should be, it runs and goes back to the table with its notice.
+    let done = app
+        .post("/admin/products/actions/reprice")
+        .acting_as(&admin)
+        .form([
+            ("records[]", "1"),
+            ("_run", "1"),
+            ("price_cents", "2500"),
+            ("back", "/admin/products?sort=name"),
+        ])
+        .await;
+    done.assert_redirect_to("/admin/products?sort=name");
+    app.assert_database_has("products", serde_json::json!({ "id": 1, "price_cents": 2500 }))
+        .await;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .with_cookies_from(&done)
+        .await
+        .assert_see("Repriced");
+    Ok(())
+}
+
+async fn a_question_is_a_page_without_the_script(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 2).await?;
+    // Not answered: the question, with a form that answers it.
+    app.post("/admin/products/actions/mark-draft")
+        .acting_as(&admin)
+        .form([("records[]", "1")])
+        .await
+        .assert_ok()
+        .assert_see("<p class=\"nv-action-question\">Make Product 01 a draft?</p>")
+        .assert_see("<input type=\"hidden\" name=\"_confirmed\" value=\"1\">")
+        .assert_see("<span class=\"nv-btn-label\">Mark draft</span>");
+    app.assert_database_has("products", serde_json::json!({ "id": 1, "status": "active" }))
+        .await;
+    // Answered, by that page or by the script's dialog: it runs.
+    let done = app
+        .post("/admin/products/actions/mark-draft")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("_confirmed", "1")])
+        .await;
+    done.assert_redirect_to("/admin/products");
+    app.assert_database_has("products", serde_json::json!({ "id": 1, "status": "draft" }))
+        .await;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .with_cookies_from(&done)
+        .await
+        .assert_see("Now a draft")
+        .assert_see("\"status\":\"info\"");
+    // Hidden for a draft, and refused when sent by hand.
+    app.post("/admin/products/actions/mark-draft")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("_confirmed", "1")])
+        .await
+        .assert_forbidden();
+
+    // A bulk question counts the selected records in the language's form.
+    app.post("/admin/products/bulk/archive")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("records[]", "2")])
+        .await
+        .assert_ok()
+        .assert_see("Archive 2 products?")
+        .assert_see("2 records selected");
+    Ok(())
+}
+
+async fn an_action_answers_the_script_in_place(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 2).await?;
+    // The table comes back in place, with the notice.
+    app.post("/admin/products/bulk/mark-in-stock")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .form([
+            ("records[]", "1"),
+            ("records[]", "2"),
+            ("back", "/admin/products?page=1"),
+        ])
+        .await
+        .assert_header_contains("hx-location", "\"path\":\"/admin/products?page=1\"")
+        .assert_header_contains("hx-location", "\"target\":\"body\"");
+    app.assert_database_has("products", serde_json::json!({ "id": 1, "in_stock": true }))
+        .await;
+    // Or it goes where the action says.
+    app.post("/admin/products/actions/open-the-shop")
+        .acting_as(&admin)
+        .form([("records[]", "2")])
+        .await
+        .assert_redirect_to("/shop/SKU-002");
+    // An action no resource has, or no record selected.
+    app.post("/admin/products/actions/fly")
+        .acting_as(&admin)
+        .form([("records[]", "2")])
+        .await
+        .assert_not_found();
+    app.post("/admin/products/bulk/mark-in-stock")
+        .acting_as(&admin)
+        .form([("back", "/admin/products")])
+        .await
+        .assert_redirect_to("/admin/products");
+    Ok(())
+}
+
+async fn the_policy_decides_who_runs_an_action(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, clerk) = shop(connection).await?;
+    // The admin ships the paid order only; the policy's delete allows cancelling; delete itself
+    // is switched off.
+    let page = app.get("/admin/orders").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("formaction=\"/admin/orders/actions/ship\" name=\"records[]\" value=\"1\"")
+        .assert_dont_see("formaction=\"/admin/orders/actions/ship\" name=\"records[]\" value=\"2\"")
+        .assert_see("formaction=\"/admin/orders/actions/cancel\" name=\"records[]\" value=\"2\"")
+        .assert_dont_see("actions/delete")
+        .assert_dont_see("data-select-all");
+    // The clerk may change orders, but shipping and cancelling aren't theirs.
+    app.get("/admin/orders")
+        .acting_as(&clerk)
+        .await
+        .assert_ok()
+        .assert_dont_see("actions/ship")
+        .assert_dont_see("actions/cancel");
+    // Sent by hand, the server asks the policy again.
+    for (user, order) in [(&clerk, "1"), (&admin, "2")] {
+        app.post("/admin/orders/actions/ship")
+            .acting_as(user)
+            .form([("records[]", order)])
+            .await
+            .assert_forbidden();
+    }
+    app.post("/admin/orders/actions/cancel")
+        .acting_as(&clerk)
+        .form([("records[]", "2")])
+        .await
+        .assert_forbidden();
+    app.assert_database_missing("orders", serde_json::json!({ "reference": "ORD-1-SHIPPED" }))
+        .await;
+    app.post("/admin/orders/actions/ship")
+        .acting_as(&admin)
+        .form([("records[]", "1")])
+        .await
+        .assert_redirect_to("/admin/orders");
+    app.assert_database_has("orders", serde_json::json!({ "id": 1, "reference": "ORD-1-SHIPPED" }))
+        .await;
+    Ok(())
+}
+
+/// An action that takes long dispatches a job and answers at once.
+#[tokio::test]
+async fn an_action_may_dispatch_a_job() -> laravel::Result<()> {
+    let (app, admin, _) = app(support::sqlite()).await?;
+    products(&app, 3).await?;
+    let queue = app.scope(async || queue::fake()).await;
+    let done = app
+        .post("/admin/products/bulk/archive")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("records[]", "3"), ("_confirmed", "1")])
+        .await;
+    done.assert_redirect_to("/admin/products");
+    app.scope(async || {
+        queue.assert_pushed_where::<ArchiveProducts>(|job| job.ids == [1, 3]);
+    })
+    .await;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .with_cookies_from(&done)
+        .await
+        .assert_see("Archiving has started");
+    Ok(())
+}
+
+on_each_database! {
+    a_rows_actions_are_its_menu => "navis_actions_1",
+    an_action_with_a_form_asks_first => "navis_actions_2",
+    a_question_is_a_page_without_the_script => "navis_actions_3",
+    an_action_answers_the_script_in_place => "navis_actions_4",
+    the_policy_decides_who_runs_an_action => "navis_actions_5",
+}
