@@ -3,7 +3,7 @@
     Every component reads its size from the panel's density unless given one
     (`size="sm|md|lg"`), its colour from the palette (`color="primary|gray|success|
     warning|danger|info"` or the app's own), and passes extra HTML attributes on with
-    `attrs={ {"hx-get": "/x", "x-on:click": "open = true"} }` (names with dashes and
+    `attrs={ {"hx-get": "/x", "data-modal-open": "g-modal"} }` (names with dashes and
     colons cannot be written as arguments). -#}
 
 {#- An icon by Lucide name (`name="trash"`) or alias (`alias="table.copy"`). -#}
@@ -124,30 +124,33 @@
     captured with `{% set actions %}…{% endset %}` and passed as `actions={actions}`. -#}
 
 {#- A titled block of content. `aside` puts the heading and description in a column
-    beside the content (settings pages); `collapsible` lets users fold it, remembered
-    in this browser under `persist` when given; `secondary` sets it back a little. -#}
+    beside the content (settings pages); `collapsible` lets users fold it (a `<details>`,
+    so it folds without the script), remembered in this browser under `persist` when
+    given; `secondary` sets it back a little. -#}
 {% macro section(heading=none, description=none, icon=none, icon_color="primary", heading_tag="h2", collapsible=false, collapsed=false, persist=none, compact=false, contained=true, aside=false, secondary=false, actions=none, footer=none, id=none) -%}
 {%- set has_header = heading or description or icon or actions -%}
 {%- set key = "nv-section:" ~ persist if persist else none -%}
-<section class="nv-section{% if not contained %} is-plain{% endif %}{% if compact %} is-compact{% endif %}{% if aside %} is-aside{% endif %}{% if secondary %} is-secondary{% endif %}"
+{%- set tag = "details" if collapsible else "section" -%}
+{%- set header_tag = "summary" if collapsible else "header" -%}
+<{{ tag }} class="nv-section{% if not contained %} is-plain{% endif %}{% if compact %} is-compact{% endif %}{% if aside %} is-aside{% endif %}{% if secondary %} is-secondary{% endif %}"
   {%- if id %} id="{{ id }}"{% endif %}
-  {%- if collapsible %}{% if key %} data-persist="{{ key }}"{% endif %} data-fold="{% if collapsed %}closed{% else %}open{% endif %}" x-data="nvFold"{% endif %}>
+  {%- if collapsible %}{% if key %} data-persist="{{ key }}"{% endif %}{% if not collapsed %} open{% endif %}{% endif %}>
   {%- if has_header %}
-  <header class="nv-section-header">
+  <{{ header_tag }} class="nv-section-header">
     {%- if icon %}<span class="nv-icon-tile" data-color="{{ icon_color }}">{{ svg_icon(name=icon) }}</span>{% endif %}
     <div class="nv-section-titles">
       {%- if heading %}<{{ heading_tag }} class="nv-section-heading">
-        {%- if collapsible %}<button type="button" class="nv-section-toggle" x-on:click="toggle" x-bind:aria-expanded="open">{{ heading }}{{ svg_icon(name="chevron-down", class="nv-section-chevron") }}</button>
+        {%- if collapsible %}<span class="nv-section-toggle">{{ heading }}{{ svg_icon(name="chevron-down", class="nv-section-chevron") }}</span>
         {%- else %}{{ heading }}{% endif -%}
       </{{ heading_tag }}>{% endif %}
       {%- if description %}<p class="nv-section-description">{{ description }}</p>{% endif %}
     </div>
     {%- if actions %}<div class="nv-section-actions">{{ actions | safe }}</div>{% endif %}
-  </header>
+  </{{ header_tag }}>
   {%- endif %}
-  <div class="nv-section-body"{% if collapsible %} x-show="open"{% if collapsed %} x-cloak{% endif %}{% endif %}>{{ caller() }}</div>
-  {%- if footer %}<footer class="nv-section-footer"{% if collapsible %} x-show="open"{% if collapsed %} x-cloak{% endif %}{% endif %}>{{ footer | safe }}</footer>{% endif %}
-</section>
+  <div class="nv-section-body">{{ caller() }}</div>
+  {%- if footer %}<footer class="nv-section-footer">{{ footer | safe }}</footer>{% endif %}
+</{{ tag }}>
 {%- endmacro %}
 
 {#- A plain surface for content, without a header. -#}
@@ -168,7 +171,7 @@
 {%- endmacro %}
 
 {#- A message set apart from the page: a note, a warning, an error. `dismiss_label`
-    adds a button that closes it (for this page view). -#}
+    adds a button that closes it (for this page view, with the script). -#}
 {% macro callout(heading=none, description=none, color="gray", icon=none, actions=none, footer=none, dismiss_label=none) -%}
 {%- if icon %}{% set shown_icon = icon %}
 {%- elif color == "success" %}{% set shown_icon = "circle-check" %}
@@ -176,7 +179,7 @@
 {%- elif color == "danger" %}{% set shown_icon = "circle-x" %}
 {%- else %}{% set shown_icon = "info" %}{% endif -%}
 {%- set inner = caller() if caller is defined else "" -%}
-<div class="nv-callout" data-color="{{ color }}" role="{% if color == "danger" or color == "warning" %}alert{% else %}note{% endif %}"{% if dismiss_label %} x-data="nvDismiss" x-show="shown"{% endif %}>
+<div class="nv-callout" data-color="{{ color }}" role="{% if color == "danger" or color == "warning" %}alert{% else %}note{% endif %}">
   <span class="nv-icon-tile" data-color="{{ color }}">{{ svg_icon(name=shown_icon) }}</span>
   <div class="nv-callout-text">
     {%- if heading %}<p class="nv-callout-heading">{{ heading }}</p>{% endif %}
@@ -185,7 +188,7 @@
     {%- if actions %}<div class="nv-callout-actions">{{ actions | safe }}</div>{% endif %}
     {%- if footer %}<div class="nv-callout-footer">{{ footer | safe }}</div>{% endif %}
   </div>
-  {%- if dismiss_label %}<button type="button" class="nv-callout-dismiss" aria-label="{{ dismiss_label }}" x-on:click="dismiss">{{ svg_icon(name="x") }}</button>{% endif %}
+  {%- if dismiss_label %}<button type="button" class="nv-callout-dismiss" aria-label="{{ dismiss_label }}" data-dismiss>{{ svg_icon(name="x") }}</button>{% endif %}
 </div>
 {%- endmacro %}
 

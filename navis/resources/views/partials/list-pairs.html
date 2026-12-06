@@ -17,7 +17,7 @@
   </div>
 </li>
 {%- endmacro %}
-<div class="nv-rows is-pairs" data-repeat data-repeat-name="{{ field.name }}" data-repeat-id="{{ field.id }}" style="--nv-row-template: minmax(0, 1fr) minmax(0, 2fr)">
+<div class="nv-rows is-pairs" data-repeat data-repeat-name="{{ field.name }}" data-repeat-id="{{ field.id }}">
   <div class="nv-rows-head" aria-hidden="true"><span>{{ __("Name") }}</span><span>{{ __("Value") }}</span><span></span></div>
   <ol class="nv-rows-list" data-repeat-list>
     {%- for key, value in items | items %}

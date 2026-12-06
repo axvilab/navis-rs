@@ -60,7 +60,7 @@
 {% endcall %}
 
 {% call nv.section(heading="Fields") %}
-  <div class="nv-form-grid" style="--nv-form-columns: 2">
+  <div class="nv-form-grid">
     <div class="nv-form-item">{% call nv.field(label="Name", for="g-name", required=true, helper="As it appears in the shop.") %}{{ nv.input(name="g-name", placeholder="Braided dock line") }}{% endcall %}</div>
     <div class="nv-form-item">{% call nv.field(label="Price", for="g-price", hint="USD") %}{{ nv.input(name="g-price", type="number", prefix="$", suffix=".00", value="19") }}{% endcall %}</div>
     <div class="nv-form-item">{% call nv.field(label="Email", for="g-email", error="This email is already taken.") %}{{ nv.input(name="g-email", type="email", value="demo@example.com", invalid=true, prefix_icon="mail") }}{% endcall %}</div>
@@ -90,8 +90,8 @@
   {{ nv.callout(heading=color | title ~ " callout", description="A line that says a little more.", color=color) }}
   {%- endfor %}
   <div class="nv-gallery-row">
-    <button type="button" class="nv-btn" data-variant="outlined" data-color="gray" onclick="Navis.notify({title: 'Saved', status: 'success', duration: 4000})">Notify: saved</button>
-    <button type="button" class="nv-btn" data-variant="outlined" data-color="gray" onclick="Navis.notify({title: 'Something went wrong', body: 'Nothing was changed.', status: 'danger'})">Notify: error</button>
+    <button type="button" class="nv-btn" data-variant="outlined" data-color="gray" data-notify='{"title": "Saved", "status": "success", "duration": 4000}'>Notify: saved</button>
+    <button type="button" class="nv-btn" data-variant="outlined" data-color="gray" data-notify='{"title": "Something went wrong", "body": "Nothing was changed.", "status": "danger"}'>Notify: error</button>
     {{ nv.button(label="Open a modal", variant="outlined", color="gray", attrs={"data-modal-open": "g-modal"}) }}
     {{ nv.button(label="Open a drawer", variant="outlined", color="gray", attrs={"data-modal-open": "g-drawer"}) }}
   </div>
@@ -101,7 +101,7 @@
 {% endcall %}
 
 {% call nv.section(heading="Containers") %}
-  <div class="nv-form-grid" style="--nv-form-columns: 2">
+  <div class="nv-form-grid">
     <div class="nv-form-item">{% call nv.card() %}<p>A card.</p>{% endcall %}</div>
     <div class="nv-form-item">{% call nv.card(href="#") %}<p>A card that is a link.</p>{% endcall %}</div>
   </div>

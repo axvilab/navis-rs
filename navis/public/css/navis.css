@@ -272,6 +272,7 @@ img.nv-brand-mark { background: none; }
 [data-sidebar="collapsed"] .nv-brand { justify-content: center; padding-inline: 0; }
 /* In the rail every item shows, even in folded groups. */
 [data-sidebar="collapsed"] .nv-nav-items { display: grid !important; }
+[data-sidebar="collapsed"] details.nv-nav-section::details-content { content-visibility: visible; }
 /* Without group headers, a thin line keeps the groups apart in the rail. */
 [data-sidebar="collapsed"] .nv-nav-section:has(> .nv-nav-group):not(:first-child) {
   margin-top: calc(var(--gap) * 0.5);
@@ -296,19 +297,16 @@ img.nv-brand-mark { background: none; }
   font-size: var(--fs);
   font-weight: 500;
 }
-button.nv-nav-group {
-  width: 100%;
-  border: 0;
+summary.nv-nav-group {
   border-radius: var(--r);
-  background: none;
-  font-family: inherit;
-  text-align: start;
+  list-style: none;
   cursor: pointer;
 }
-button.nv-nav-group:hover { color: var(--nv-ink); }
+summary.nv-nav-group::-webkit-details-marker { display: none; }
+summary.nv-nav-group:hover { color: var(--nv-ink); }
 .nv-nav-group-label { flex: 1; }
 .nv-nav-group-chevron { width: calc(var(--fs) * 1.1); transition: transform 0.15s; }
-.nv-nav-group[aria-expanded="false"] .nv-nav-group-chevron { transform: rotate(-90deg); }
+details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-90deg); }
 
 
 /* The main column fills the window, so on a short page the footer sits at its foot
@@ -450,8 +448,6 @@ button.nv-nav-group:hover { color: var(--nv-ink); }
 
 /* ---- User menu -------------------------------------------------------------- */
 
-[x-cloak] { display: none !important; }
-
 .nv-user-menu { position: relative; }
 
 .nv-avatar {
@@ -570,6 +566,7 @@ button.nv-nav-group:hover { color: var(--nv-ink); }
    clears it. Its form opens under it. */
 .nv-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
 .nv-filter { display: inline-flex; align-items: stretch; border-radius: 999px; }
+.nv-filter-panel { --nv-dd-width: 17rem; }
 .nv-filter-chip {
   display: inline-flex;
   align-items: center;
@@ -1348,20 +1345,13 @@ a.nv-badge:hover { filter: brightness(0.96); }
 .nv-section-heading { margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; letter-spacing: -0.01em; }
 .nv-section-description { margin: 0.15rem 0 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.95); }
 .nv-section-actions { display: flex; flex-wrap: wrap; gap: calc(var(--gap) * 0.5); }
-.nv-section-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
+/* A section that folds is a <details>; its header is the summary. */
+summary.nv-section-header { list-style: none; cursor: pointer; }
+summary.nv-section-header::-webkit-details-marker { display: none; }
+.nv-section-toggle { display: inline-flex; align-items: center; gap: 0.4rem; }
 .nv-section-chevron { width: 1em; height: 1em; color: var(--nv-muted); transition: transform 0.15s; }
-.nv-section-toggle[aria-expanded="false"] .nv-section-chevron { transform: rotate(-90deg); }
-.nv-section:has(.nv-section-toggle[aria-expanded="false"]) .nv-section-header { border-bottom-color: transparent; }
+details.nv-section:not([open]) > .nv-section-header .nv-section-chevron { transform: rotate(-90deg); }
+details.nv-section:not([open]) > .nv-section-header { border-bottom-color: transparent; }
 .nv-section-body { padding: calc(var(--gap) * 1.4); }
 .nv-section.is-plain .nv-section-body { padding-inline: 0; }
 .nv-section.is-compact .nv-section-header { padding: calc(var(--gap) * 0.7) var(--gap); }
@@ -2297,9 +2287,13 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 }
 .nv-chart { position: relative; height: var(--nv-chart-height, 16rem); }
 .nv-chart-filter { flex: none; min-width: 9rem; }
-.nv-chart-fold { display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: var(--r); background: none; color: var(--nv-muted); cursor: pointer; }
-.nv-chart-fold:hover { background: var(--nv-surface-2); color: var(--nv-ink); }
-.nv-chart-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+/* A chart that folds is a <details>; its head is the summary. */
+summary.nv-widget-head { list-style: none; cursor: pointer; }
+summary.nv-widget-head::-webkit-details-marker { display: none; }
+details.nv-chart-widget:not([open]) > .nv-widget-head { margin-bottom: 0; }
+.nv-chart-fold { display: inline-grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: var(--r); color: var(--nv-muted); }
+summary.nv-widget-head:hover .nv-chart-fold { background: var(--nv-surface-2); color: var(--nv-ink); }
+details.nv-chart-widget:not([open]) .nv-chart-fold svg { transform: rotate(-90deg); }
 .nv-chart-fold svg { width: 1rem; height: 1rem; transition: transform 0.15s; }
 
 /* The user's own card. */
@@ -2314,9 +2308,9 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 
 /* Right to left: chevrons of folded groups point the way of reading, panels slide in
    from the other side. */
-[dir="rtl"] .nv-nav-group[aria-expanded="false"] .nv-nav-group-chevron,
-[dir="rtl"] .nv-section-toggle[aria-expanded="false"] .nv-section-chevron,
-[dir="rtl"] .nv-chart-fold[aria-expanded="false"] svg { transform: rotate(90deg); }
+[dir="rtl"] details:not([open]) > .nv-nav-group .nv-nav-group-chevron,
+[dir="rtl"] details.nv-section:not([open]) > .nv-section-header .nv-section-chevron,
+[dir="rtl"] details.nv-chart-widget:not([open]) .nv-chart-fold svg { transform: rotate(90deg); }
 [dir="rtl"] .nv-modal.is-slide-over[open] { animation-name: nv-slide-in-rtl; }
 [dir="rtl"] .nv-modal.is-slide-over[data-slide-from="start"][open] { animation-name: nv-slide-in-start-rtl; }
 @keyframes nv-slide-in-rtl { from { transform: translateX(-100%); } }
@@ -2536,6 +2530,7 @@ tr:has(.is-row-link):hover > td { background: var(--nv-surface-2); }
 .nv-choices { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; padding-block: 0.25rem; }
 
 .nv-rows { display: grid; gap: 0.5rem; container-type: inline-size; }
+.nv-rows.is-pairs { --nv-row-template: minmax(0, 1fr) minmax(0, 2fr); }
 .nv-rows-head,
 .nv-row {
   display: grid;

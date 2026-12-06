@@ -13,7 +13,7 @@
         {{ svg_icon(name="chevron-down", class="nv-filter-chip-icon") }}
       </button>
     </div>
-    <div class="nv-dd-panel" data-dropdown-panel role="dialog" aria-label="{{ filter.label }}" tabindex="-1" hidden style="--nv-dd-width: 17rem">
+    <div class="nv-dd-panel nv-filter-panel" data-dropdown-panel role="dialog" aria-label="{{ filter.label }}" tabindex="-1" hidden>
       {%- set back = false %}{% include "navis::partials.filter-form" %}
     </div>
   </div>

@@ -1,27 +1,12 @@
 {% import "navis::components" as nv %}
 <!doctype html>
-<html lang="{{ lang }}" dir="{{ dir }}" data-density="{{ density }}" data-theme="light" data-sidebar-mode="{{ sidebar_mode }}" data-theme-default="{{ theme.default_mode }}"{% if theme.lock %} data-theme-lock="{{ theme.lock }}"{% endif %}{% if top_navigation %} data-top-navigation{% endif %}{% if not has_topbar %} data-no-topbar{% endif %}>
+<html lang="{{ lang }}" dir="{{ dir }}" data-density="{{ density }}" data-theme="light" data-sidebar-mode="{{ sidebar_mode }}" data-theme-default="{{ theme.default_mode }}"{% if theme.lock %} data-theme-lock="{{ theme.lock }}"{% endif %}{% if user_density_switch %} data-density-switch{% endif %}{% if top_navigation %} data-top-navigation{% endif %}{% if not has_topbar %} data-no-topbar{% endif %}>
 <head>
   <meta charset="utf-8">
   {{ slots.head_start | default("") | safe }}
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{{ title }} · {{ brand.name }}</title>
-  <script nonce="{{ csp_nonce() }}">
-    // Before the first paint, so the page never flashes the wrong theme or density.
-    (function () {
-      var root = document.documentElement;
-      // A theme the panel fixes, else the user's, else the panel's default.
-      var theme = root.dataset.themeLock || localStorage.getItem("nv-theme") || root.dataset.themeDefault || "system";
-      if (theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)) root.dataset.theme = "dark";
-      {% if user_density_switch %}var density = localStorage.getItem("nv-density");
-      if (density) root.dataset.density = density;{% endif %}
-      // The sidebar as the user left it, when the panel lets them fold it.
-      var sidebar = localStorage.getItem("nv-sidebar");
-      if (sidebar === "collapsed" && root.dataset.sidebarMode === "rail") root.dataset.sidebar = "collapsed";
-      if (sidebar === "collapsed" && root.dataset.sidebarMode === "hidden") root.dataset.sidebar = "hidden";
-    })();
-  </script>
   <link rel="icon" href="{% if brand.favicon %}{{ brand.favicon }}{% else %}data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23fc3820'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E{% endif %}">
   {{ slots.styles_before | default("") | safe }}
   <link rel="stylesheet" href="{{ vendor_asset("navis", "css/navis.css") }}">
@@ -30,11 +15,11 @@
   {% endfor %}
   {{ slots.styles_after | default("") | safe }}
   {{ slots.scripts_before | default("") | safe }}
+  {#- Not deferred: it sets the theme, density and sidebar the user chose before the first
+      paint, so the page never flashes the wrong ones; the rest of it waits for the page. -#}
+  <script src="{{ vendor_asset("navis", "js/navis.js") }}"></script>
   <script defer src="{{ vendor_asset("navis", "vendor/htmx-2.0.11.min.js") }}"></script>
   <script defer src="{{ vendor_asset("navis", "vendor/idiomorph-ext-0.8.0.min.js") }}"></script>
-  <script defer src="{{ vendor_asset("navis", "js/navis.js") }}"></script>
-  <script defer src="{{ vendor_asset("navis", "vendor/alpine-csp-3.17.5.min.js") }}"></script>
-  <script defer src="{{ vendor_asset("navis", "vendor/sortable-1.15.6.min.js") }}"></script>
   {% for url in theme.scripts %}<script defer src="{{ url }}"></script>
   {% endfor %}
   {{ slots.scripts_after | default("") | safe }}
@@ -68,17 +53,18 @@
       {{ slots.sidebar_nav_start | default("") | safe }}
       {% for group in navigation %}
       {%- set state_key = "nv-nav:" ~ group.key -%}
-      <div class="nv-nav-section"{% if group.collapsible %} data-persist="{{ state_key }}" data-fold="{% if group.collapsed and not group.active %}closed{% else %}open{% endif %}" x-data="nvFold"{% endif %}>
+      {#- A group that folds is a <details>; the script keeps it as the user left it. -#}
+      {% if group.collapsible %}<details class="nv-nav-section" data-persist="{{ state_key }}"{% if not group.collapsed or group.active %} open{% endif %}>{% else %}<div class="nv-nav-section">{% endif %}
         {% if group.label %}
           {% if group.collapsible %}
-          <button type="button" class="nv-nav-group" x-on:click="toggle" x-bind:aria-expanded="open" aria-controls="nv-nav-group-{{ group.key }}">
+          <summary class="nv-nav-group">
             {% if group.icon %}{{ group.icon | safe }}{% endif %}<span class="nv-nav-group-label">{{ group.label }}</span>{{ svg_icon(name="chevron-down", class="nv-nav-group-chevron") }}
-          </button>
+          </summary>
           {% else %}
           <div class="nv-nav-group">{% if group.icon %}{{ group.icon | safe }}{% endif %}<span class="nv-nav-group-label">{{ group.label }}</span></div>
           {% endif %}
         {% endif %}
-        <div class="nv-nav-items" id="nv-nav-group-{{ group.key | default('top') }}"{% if group.collapsible %} x-show="open"{% if group.collapsed and not group.active %} x-cloak{% endif %}{% endif %}>
+        <div class="nv-nav-items" id="nv-nav-group-{{ group.key | default('top') }}">
         {% for item in group.items %}
           {% if item.url %}
           <a class="nv-nav-item" href="{{ item.url }}" data-label="{{ item.label }}"{% if item.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}{% if item.active %} aria-current="page"{% endif %}>
@@ -102,7 +88,7 @@
           {% endif %}
         {% endfor %}
         </div>
-      </div>
+      {% if group.collapsible %}</details>{% else %}</div>{% endif %}
       {% endfor %}
       {% block navigation %}{% endblock navigation %}
       {{ slots.sidebar_nav_end | default("") | safe }}

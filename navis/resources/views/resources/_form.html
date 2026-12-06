@@ -17,12 +17,12 @@
   {%- for section in sections %}
   {%- if section.heading %}
   {% call nv.section(heading=section.heading, description=section.description) %}
-    <div class="nv-form-grid" style="--nv-form-columns: 2">
+    <div class="nv-form-grid">
     {%- for field in section.fields %}{% include "navis::partials.form-field" %}{% endfor %}
     </div>
   {% endcall %}
   {%- else %}
-  <div class="nv-form-grid" style="--nv-form-columns: 2">
+  <div class="nv-form-grid">
   {%- for field in section.fields %}{% include "navis::partials.form-field" %}{% endfor %}
   </div>
   {%- endif %}

@@ -1,9 +1,12 @@
 {% import "navis::components" as nv %}
 {#- A chart: Chart.js paints the canvas from the JSON beside it, in the panel's colours.
     The canvas says nothing to screen readers: it is named by the heading, and the same
-    data sits in a table only they read. -#}
-<div class="nv-chart-widget"{% if collapsible %} data-persist="nv-chart:{{ key }}" data-fold="open" x-data="nvFold"{% endif %}>
-  <div class="nv-widget-head">
+    data sits in a table only they read. One that folds is a `<details>`, its head the
+    summary. -#}
+{%- set tag = "details" if collapsible else "div" -%}
+{%- set head_tag = "summary" if collapsible else "div" -%}
+<{{ tag }} class="nv-chart-widget"{% if collapsible %} data-persist="nv-chart:{{ key }}" open{% endif %}>
+  <{{ head_tag }} class="nv-widget-head">
     <div class="nv-widget-titles">
       {%- if heading %}<h2 class="nv-widget-title" id="nv-chart-{{ key }}-heading">{{ __(heading, lang=lang) }}</h2>{% endif %}
       {%- if description %}<p class="nv-widget-description">{{ __(description, lang=lang) }}</p>{% endif %}
@@ -14,10 +17,10 @@
     {% endcall %}</div>
     {%- endif %}
     {%- if collapsible %}
-    <button type="button" class="nv-chart-fold" x-on:click="toggle" x-bind:aria-expanded="open" aria-label="{{ __("Fold the chart", lang=lang) }}">{{ svg_icon(name="chevron-down") }}</button>
+    <span class="nv-chart-fold" aria-hidden="true">{{ svg_icon(name="chevron-down") }}</span>
     {%- endif %}
-  </div>
-  <div class="nv-chart-body"{% if collapsible %} x-show="open"{% endif %}>
+  </{{ head_tag }}>
+  <div class="nv-chart-body">
     {%- if empty %}
     {{ nv.empty_state(heading=__(empty_heading, lang=lang) if empty_heading else __("No data yet", lang=lang), icon="chart-no-axes-column", icon_color="gray", heading_tag="p", compact=true, contained=false) }}
     {%- else %}
@@ -33,4 +36,4 @@
     {%- endif %}
     {%- endif %}
   </div>
-</div>
+</{{ tag }}>

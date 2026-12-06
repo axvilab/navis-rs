@@ -7,7 +7,7 @@ license = "MIT OR Apache-2.0"
 description = "An admin panel for Laravel Rust"
 repository = "https://github.com/axvilab/navis-rs"
 publish = false
-include = ["src/**", "resources/views/**", "public/**", "lang/**", "build.rs", "Cargo.toml", "README.md"]
+include = ["src/**", "resources/views/**", "public/**", "lang/**", "build.rs", "Cargo.toml", "README.md", "THIRD-PARTY-LICENSES"]
 
 [features]
 sqlite = ["laravel-rust/database-sqlite"]

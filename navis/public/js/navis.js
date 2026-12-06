@@ -1,6 +1,25 @@
 // Navis: small behaviours on top of server-rendered pages. Everything works
 // without this file; it only makes the panel nicer to use.
+
+// Loaded in the head without defer, so this part runs before the first paint: the page
+// never flashes a theme, density or sidebar other than the one the user chose.
 (function () {
+  "use strict";
+
+  var root = document.documentElement;
+  // A theme the panel fixes, else the user's, else the panel's default.
+  var theme = root.dataset.themeLock || localStorage.getItem("nv-theme") || root.dataset.themeDefault || "system";
+  if (theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)) root.dataset.theme = "dark";
+  var density = root.hasAttribute("data-density-switch") && localStorage.getItem("nv-density");
+  if (density) root.dataset.density = density;
+  // The sidebar as the user left it, when the panel lets them fold it.
+  var sidebar = localStorage.getItem("nv-sidebar");
+  if (sidebar === "collapsed" && root.dataset.sidebarMode === "rail") root.dataset.sidebar = "collapsed";
+  if (sidebar === "collapsed" && root.dataset.sidebarMode === "hidden") root.dataset.sidebar = "hidden";
+})();
+
+// The rest waits for the page, and for htmx and idiomorph, which load deferred.
+document.addEventListener("DOMContentLoaded", function () {
   "use strict";
 
   var root = document.documentElement;
@@ -1219,50 +1238,48 @@
     if (texts) failed({ "default": texts.offline }, null);
   });
 
-  // HTMX swaps the list by morphing; Alpine owns some attributes (an `x-show`
-  // element's `style`, anything bound with `x-bind:`/`:`). Leave those alone, or a
-  // closed menu would reappear after every swap.
+  // HTMX swaps the list by morphing. A section the user folded or opened stays so: the
+  // morph leaves a <details> element's `open` alone.
   if (window.Idiomorph) {
     window.Idiomorph.defaults.callbacks.beforeAttributeUpdated = function (name, element) {
-      if (name === "style" && element.hasAttribute("x-show")) return false;
-      if (element.hasAttribute("x-bind:" + name) || element.hasAttribute(":" + name)) return false;
-      return true;
+      return !(name === "open" && element.tagName === "DETAILS");
     };
   }
 
-  // HTMX requests carry the CSRF token the server checks; list requests leave empty
-  // fields out, so a cleared search does not linger in the address as `search=`.
-  // Alpine's parts, registered by name: the panel loads Alpine's build without eval,
-  // so the logic lives here and the markup only names it (`x-data="nvFold"`).
-  document.addEventListener("alpine:init", function () {
-    // Something that folds: `data-fold` is "open" or "closed" to start with, and
-    // `data-persist` the key it keeps its state under in this browser, if any.
-    window.Alpine.data("nvFold", function () {
-      return {
-        open: true,
-        init: function () {
-          var saved = this.$el.dataset.persist && localStorage.getItem(this.$el.dataset.persist);
-          this.open = (saved || this.$el.dataset.fold || "open") === "open";
-        },
-        get closed() {
-          return !this.open;
-        },
-        toggle: function () {
-          this.open = !this.open;
-          var key = this.$root.dataset.persist;
-          if (key) localStorage.setItem(key, this.open ? "open" : "closed");
-        },
-      };
+  // Folding: plain <details>. One with `data-persist` opens or closes as the user last left
+  // it in this browser, under that key.
+  function restoreFolds(scope) {
+    scope.querySelectorAll("details[data-persist]").forEach(function (details) {
+      var saved = localStorage.getItem(details.dataset.persist);
+      if (saved) details.open = saved === "open";
     });
-    // Something the user can close, such as a callout.
-    window.Alpine.data("nvDismiss", function () {
-      return {
-        shown: true,
-        dismiss: function () {
-          this.shown = false;
-        },
-      };
-    });
+  }
+
+  // `toggle` doesn't bubble: caught while capturing.
+  document.addEventListener("toggle", function (event) {
+    var details = event.target;
+    if (details.tagName !== "DETAILS" || !details.dataset.persist) return;
+    localStorage.setItem(details.dataset.persist, details.open ? "open" : "closed");
+  }, true);
+  document.addEventListener("htmx:afterSettle", function (event) { restoreFolds(event.detail.elt); });
+
+  // A message the user can close, such as a callout, goes for this page view.
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest && event.target.closest("[data-dismiss]");
+    if (!button) return;
+    var callout = button.closest(".nv-callout");
+    if (callout) callout.remove();
+  });
+
+  // A button with `data-notify` shows the notification its JSON describes.
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest && event.target.closest("[data-notify]");
+    if (!button) return;
+    try {
+      notify(JSON.parse(button.dataset.notify));
+    } catch (error) {
+      // Not JSON: nothing to show.
+    }
   });
 
   // A morph never overwrites what the user is typing in the field they are in (the
@@ -1313,15 +1330,18 @@
     event.preventDefault();
     event.returnValue = "";
   });
-  // Links inside the panel (HTMX moves without unloading) ask in words.
+  // Links inside the panel (HTMX moves without unloading) ask in the panel's dialog;
+  // "Confirm" leaves the changes and follows the link.
   document.addEventListener("click", function (event) {
     var link = event.target.closest && event.target.closest("a[href]");
     if (!link || !leavingUnsaved() || link.target === "_blank") return;
-    if (!window.confirm(unsavedForm.dataset.unsavedAlert)) {
+    var asked = askToConfirm(link, {
+      heading: unsavedForm.dataset.unsavedAlert,
+      then: function () { unsavedForm = null; },
+    });
+    if (asked) {
       event.preventDefault();
       event.stopImmediatePropagation();
-    } else {
-      unsavedForm = null;
     }
   }, true);
 
@@ -1399,6 +1419,8 @@
   // markup that slipped into a page cannot turn into script through it.
   if (window.htmx) window.htmx.config.allowEval = false;
 
+  // HTMX requests carry the CSRF token the server checks; list requests leave empty
+  // fields out, so a cleared search does not linger in the address as `search=`.
   document.addEventListener("htmx:configRequest", function (event) {
     if (event.detail.verb === "get") {
       var parameters = event.detail.parameters;
@@ -2185,7 +2207,9 @@
 
   // Confirmation: a click on anything with `data-confirm` (a link, a submit button, an
   // HTMX trigger, a shortcut's click) first asks in the panel's dialog. Caught while
-  // capturing, before HTMX, Alpine or the browser act; "Confirm" clicks it again.
+  // capturing, before HTMX or the browser act; "Confirm" clicks it again. The panel's
+  // other questions (leaving unsaved changes) use the same dialog: `asking` gives the
+  // heading and what to do on "Confirm" before the click.
   var confirmedClick = null;
   var confirmDefaults = null;
 
@@ -2194,7 +2218,7 @@
     return (element.getAttribute("aria-label") || (label && label.textContent) || element.textContent || "").trim();
   }
 
-  function askToConfirm(element) {
+  function askToConfirm(element, asking) {
     var dialog = document.getElementById("nv-confirm");
     if (!dialog) return false;
     // The texts the page rendered, in its language, before any question replaced them.
@@ -2207,13 +2231,14 @@
     var defaults = confirmDefaults;
     var color = element.dataset.confirmColor || element.dataset.color || "primary";
     if (color === "gray") color = "primary";
-    dialog.querySelector(".nv-modal-heading").textContent = element.dataset.confirm || labelOf(element);
+    dialog.querySelector(".nv-modal-heading").textContent = (asking && asking.heading) || element.dataset.confirm || labelOf(element);
     dialog.querySelector(".nv-modal-description").textContent = element.dataset.confirmDescription || defaults.description;
     var yes = dialog.querySelector("[data-confirm-yes]");
     yes.querySelector(".nv-btn-label").textContent = element.dataset.confirmLabel || defaults.confirm;
     yes.dataset.color = color;
     dialog.querySelector(".nv-icon-tile").dataset.color = color;
     dialog.confirmFor = element;
+    dialog.confirmThen = asking && asking.then;
     openModal("nv-confirm", element);
     yes.focus();
     return true;
@@ -2224,11 +2249,15 @@
     if (yes) {
       var dialog = yes.closest("dialog");
       var element = dialog.confirmFor;
+      var then = dialog.confirmThen;
       dialog.confirmFor = null;
+      dialog.confirmThen = null;
       closeModal(dialog);
       if (element && document.contains(element)) {
+        if (then) then();
         confirmedClick = element;
         element.click();
+        confirmedClick = null;
       }
       return;
     }
@@ -2433,14 +2462,13 @@
     });
     applyTheme();
     showDensity();
+    restoreFolds(document);
     applyAllColumns();
     (readJson("nv-flashed-notifications") || []).forEach(notify);
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
-    pageReady();
-    restoreSidebarScroll();
-  });
+  pageReady();
+  restoreSidebarScroll();
 
   // SPA links: a thin bar while the next page loads; pages listed as exceptions load
   // the usual way; the new page gets ready like a loaded one.
@@ -2477,4 +2505,4 @@
     openModal: function (id) { openModal(id); },
     closeModal: function (id) { closeModal(document.getElementById(id)); },
   };
-})();
+});
