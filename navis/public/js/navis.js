@@ -345,12 +345,12 @@ document.addEventListener("DOMContentLoaded", function () {
       "[data-theme-choice], [data-density-choice], [data-sidebar-toggle], [data-sidebar-close]"
     );
     if (!target) return;
+    // The menu's toggle and the scrim are links for when there is no script; here they
+    // open and close the drawer in place instead.
+    event.preventDefault();
     if (target.hasAttribute("data-sidebar-toggle")) toggleSidebar(target);
     else if (target.hasAttribute("data-sidebar-close")) openDrawer(false);
-    else {
-      event.preventDefault();
-      pickLook(target);
-    }
+    else pickLook(target);
   });
 
   // Table columns: users hide, show and (when the table allows it) move them in the

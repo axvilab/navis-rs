@@ -383,7 +383,10 @@ async fn the_menu_may_be_in_the_top_bar() -> laravel::Result<()> {
             "href=\"/admin/products\" aria-current=\"page\">",
             "</nav>",
         ])
-        .assert_see("<aside class=\"nv-sidebar\"");
+        .assert_see("<aside class=\"nv-sidebar\"")
+        // The drawer opens without the script there too.
+        .assert_see("href=\"#nv-sidebar\"")
+        .assert_see("<a class=\"nv-scrim\" href=\"#content\"");
     Ok(())
 }
 

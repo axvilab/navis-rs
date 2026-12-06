@@ -102,14 +102,18 @@
     {% if slots.sidebar_footer | default("") %}<div class="nv-sidebar-extra">{{ slots.sidebar_footer | default("") | safe }}</div>{% endif %}
     {% if user and has_user_menu and user_menu_in_sidebar %}<div class="nv-sidebar-footer">{% include "navis::partials.user-menu" %}</div>{% endif %}
   </aside>
-  <div class="nv-scrim" data-sidebar-close hidden></div>
+  {#- Behind the open drawer; a click on it closes the drawer, without the script by
+      leaving `#nv-sidebar` for the page's content. -#}
+  <a class="nv-scrim" href="#content" data-sidebar-close aria-label="{{ __("Close the menu", lang=lang) }}" hidden></a>
   {% endif %}
   <div class="nv-main">
     {{ slots.topbar_before | default("") | safe }}
     <header class="nv-topbar">
       {{ slots.topbar_start | default("") | safe }}
       {% if has_navigation %}
-      {{ nv.icon_button(label=__("Show or hide the menu", lang=lang), icon_alias="sidebar.toggle", variant="outlined", tooltip=false, loading=false, class="nv-sidebar-toggle", attrs={"data-sidebar-toggle": "", "aria-controls": "nv-sidebar"}) }}
+      {#- A link to the menu: without the script it opens the narrow window's drawer by
+          the address's `#nv-sidebar`; with it, it opens and folds the sidebar in place. -#}
+      {{ nv.icon_button(label=__("Show or hide the menu", lang=lang), icon_alias="sidebar.toggle", variant="outlined", tooltip=false, loading=false, href="#nv-sidebar", class="nv-sidebar-toggle", attrs={"data-sidebar-toggle": "", "aria-controls": "nv-sidebar"}) }}
       {% endif %}
       {#- The brand sits in the top bar when there is no sidebar, and beside the menu
           when the menu is in the top bar. -#}

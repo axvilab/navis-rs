@@ -147,6 +147,29 @@ async fn the_user_menu_opens_without_the_script() -> laravel::Result<()> {
     Ok(())
 }
 
+/// On a narrow window the menu is a drawer that opens without the script: its toggle is a link
+/// to `#nv-sidebar`, which the stylesheet opens by the address, and the scrim behind it a link
+/// back to the content, which closes it.
+#[tokio::test]
+async fn the_drawer_opens_without_the_script() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    let page = app.get("/admin").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("<aside class=\"nv-sidebar\" id=\"nv-sidebar\"")
+        .assert_see_in_order(&[
+            "<header class=\"nv-topbar\">",
+            "<a class=\"nv-btn is-square nv-sidebar-toggle\"",
+            "href=\"#nv-sidebar\"",
+            "data-sidebar-toggle=\"\" aria-controls=\"nv-sidebar\">",
+        ])
+        .assert_see(
+            "<a class=\"nv-scrim\" href=\"#content\" data-sidebar-close aria-label=\"Close the menu\" hidden></a>",
+        );
+    let css = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/public/css/navis.css"))?;
+    assert!(css.contains(":root:not([data-script]) .nv-sidebar:target { transform: none; }"));
+    Ok(())
+}
+
 /// The table's search has no button: it searches as the user types, and Enter sends it without
 /// the script. A button inside a box, such as the sign-in page's eye, is `nv.affix_button`.
 #[tokio::test]

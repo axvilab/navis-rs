@@ -1068,6 +1068,9 @@ a.nv-page:hover { background: var(--nv-surface-2); }
 
 @media (min-width: calc(52rem + 0.02px)) {
   [data-sidebar-mode="fixed"] .nv-sidebar-toggle { display: none; }
+  /* Folding the sidebar needs the script; without it the buttons aren't drawn. */
+  :root:not([data-script]) .nv-sidebar-toggle,
+  :root:not([data-script]) .nv-sidebar-reopen { display: none; }
   [data-sidebar="hidden"] .nv-shell { grid-template-columns: minmax(0, 1fr); }
   [data-sidebar="hidden"] .nv-sidebar { display: none; }
 
@@ -2316,6 +2319,14 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
     z-index: 20;
     background: rgb(15 27 35 / 0.45);
   }
+  /* Without the script the drawer opens by the address: the menu's toggle links to
+     `#nv-sidebar`, and the scrim, a link to the content, closes it. A closed drawer is
+     out of the keyboard's reach too. */
+  :root:not([data-script]) .nv-sidebar:target { transform: none; }
+  :root:not([data-script]) .nv-sidebar:not(:target) { visibility: hidden; transition: transform 0.2s ease, visibility 0s 0.2s; }
+  :root:not([data-script]):has(.nv-sidebar:target) .nv-scrim { display: block; }
+  /* Going back to the content, by the skip link or the scrim, leaves it under the sticky top bar. */
+  .nv-content { scroll-margin-top: calc(var(--h) + var(--gap) * 1.5); }
   .nv-content { padding: var(--gap); }
 }
 
