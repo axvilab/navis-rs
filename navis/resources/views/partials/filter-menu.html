@@ -1,6 +1,6 @@
 {% import "navis::components" as nv %}
 {#- Every filter of the table, behind one button: the list says what each is set to, and picking
-    one opens its form in the same panel, or, for a filter already set, its chip. A long list can
+    one opens its form in the same panel, or, with the script, a set filter's chip. A long list can
     be searched. -#}
 {%- set set_count = table.filters | selectattr("active") | list | length %}
 {%- set filter_trigger %}{{ nv.icon_button(label=__("Filters"), icon="funnel", variant="outlined", loading=false, badge=set_count if set_count else none, badge_color="primary", summary=true) }}{% endset %}
@@ -12,25 +12,21 @@
   {%- endif %}
   <div class="nv-filter-list">
     {%- for filter in table.filters %}
-    {#- A filter that isn't set folds out its form under its name, which works without the
-        script; with it, the form takes the list's place. A set one's form is its chip's. -#}
-    {%- if filter.active %}
-    <button type="button" class="nv-filter-item" data-filter-entry="{{ filter.name }}" data-filter-open="{{ filter.name }}">
-      <span class="nv-filter-item-label">{{ filter.label }}</span>
-      <span class="nv-filter-item-value">{{ filter.summary }}</span>
-      {{ svg_icon(name="chevron-right", class="nv-filter-chip-icon") }}
-    </button>
-    {%- else %}
+    {#- Each filter folds out its form under its name, which works without the script: a set
+        one's prefilled, with its value beside the name and a way to clear it. With the script
+        the form of one not set takes the list's place, and a set one opens its chip. -#}
     <details class="nv-filter-entry" data-filter-entry="{{ filter.name }}">
       <summary class="nv-filter-item" data-filter-open="{{ filter.name }}">
         <span class="nv-filter-item-label">{{ filter.label }}</span>
+        {%- if filter.active %}
+        <span class="nv-filter-item-value">{{ filter.summary }}</span>
+        {%- endif %}
         {{ svg_icon(name="chevron-right", class="nv-filter-chip-icon") }}
       </summary>
       <div class="nv-filter-pane" data-filter-pane="{{ filter.name }}">
         {% set back = true %}{% include "navis::partials.filter-form" %}
       </div>
     </details>
-    {%- endif %}
     {%- endfor %}
   </div>
 </div>

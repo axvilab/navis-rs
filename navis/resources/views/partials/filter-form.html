@@ -1,8 +1,10 @@
 {% import "navis::components" as nv %}
 {#- A filter's form: what it may be set to, sent as the user changes it. Each field has an id of
     its own, so an answer arriving while the user types in another field leaves that field as it
-    is. `back` adds a way back to the list of filters, in the filter menu. -#}
-<form class="nv-filter-form" id="nv-filter-form-{{ filter.name }}" method="get" action="{{ list_url }}" hx-get="{{ list_url }}"
+    is. `back` adds a way back to the list of filters, in the filter menu. A set filter's form is
+    in its chip too, so its copy in the menu takes ids of its own. -#}
+{%- set own = "nv-filter-menu-" if back and filter.active else "nv-filter-" %}
+<form class="nv-filter-form" id="{{ own }}form-{{ filter.name }}" method="get" action="{{ list_url }}" hx-get="{{ list_url }}"
       hx-trigger="{{ 'change, submit' if filter.kind in ['choice', 'boolean'] else 'input delay:500ms, change, submit' }}">
   {%- for field in filter.keep %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
   <div class="nv-dd-header nv-filter-header">
@@ -16,25 +18,25 @@
   <div class="nv-filter-body">
   {%- if filter.kind == "choice" %}
     {%- for option in filter.options %}
-    {{ nv.checkbox(name=filter.name, value=option.value, id="nv-filter-" ~ filter.name ~ "-" ~ option.value, label=option.label, checked=option.checked) }}
+    {{ nv.checkbox(name=filter.name, value=option.value, id=own ~ filter.name ~ "-" ~ option.value, label=option.label, checked=option.checked) }}
     {%- endfor %}
   {%- elif filter.kind == "boolean" %}
     {%- for option in filter.options %}
-    {{ nv.radio(name=filter.name, value=option.value, id="nv-filter-" ~ filter.name ~ "-" ~ (option.value or "any"), label=option.label, checked=option.checked) }}
+    {{ nv.radio(name=filter.name, value=option.value, id=own ~ filter.name ~ "-" ~ (option.value or "any"), label=option.label, checked=option.checked) }}
     {%- endfor %}
   {%- elif filter.kind == "range" %}
     <div class="nv-filter-range">
       <label class="nv-filter-end">
         <span class="nv-filter-end-label">{{ __("From") }}</span>
-        {% call nv.input_wrapper(size="sm") %}<input class="nv-control-input" id="nv-filter-{{ filter.name }}-from" type="{{ filter.input }}" name="{{ filter.name }}:from" value="{{ filter.from }}"{% if filter.input == "number" %} step="any" inputmode="decimal"{% endif %}>{% endcall %}
+        {% call nv.input_wrapper(size="sm") %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-from" type="{{ filter.input }}" name="{{ filter.name }}:from" value="{{ filter.from }}"{% if filter.input == "number" %} step="any" inputmode="decimal"{% endif %}>{% endcall %}
       </label>
       <label class="nv-filter-end">
         <span class="nv-filter-end-label">{{ __("To") }}</span>
-        {% call nv.input_wrapper(size="sm") %}<input class="nv-control-input" id="nv-filter-{{ filter.name }}-to" type="{{ filter.input }}" name="{{ filter.name }}:to" value="{{ filter.to }}"{% if filter.input == "number" %} step="any" inputmode="decimal"{% endif %}>{% endcall %}
+        {% call nv.input_wrapper(size="sm") %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-to" type="{{ filter.input }}" name="{{ filter.name }}:to" value="{{ filter.to }}"{% if filter.input == "number" %} step="any" inputmode="decimal"{% endif %}>{% endcall %}
       </label>
     </div>
   {%- else %}
-    {% call nv.input_wrapper(size="sm", prefix_icon_alias="table.search", inline_prefix=true) %}<input class="nv-control-input" id="nv-filter-{{ filter.name }}-text" type="search" name="{{ filter.name }}" value="{{ filter.text }}" maxlength="200" aria-label="{{ filter.label }}">{% endcall %}
+    {% call nv.input_wrapper(size="sm", prefix_icon_alias="table.search", inline_prefix=true) %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-text" type="search" name="{{ filter.name }}" value="{{ filter.text }}" maxlength="200" aria-label="{{ filter.label }}">{% endcall %}
   {%- endif %}
   </div>
   <noscript><div class="nv-filter-foot">{{ nv.button(label=__("Apply"), type="submit", size="sm") }}</div></noscript>

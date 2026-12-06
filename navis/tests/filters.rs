@@ -176,6 +176,44 @@ async fn the_filter_menus_open_without_the_script() -> laravel::Result<()> {
     Ok(())
 }
 
+/// Without the script a set filter's entry in the menu folds out its form as one not set does:
+/// prefilled, with a way to clear it, and with ids of its own beside its chip's form.
+#[tokio::test]
+async fn a_set_filter_folds_out_in_the_menu_without_the_script() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    let page = app.get("/admin/products?in_stock=1").acting_as(&admin).await;
+    page.assert_ok().assert_see_in_order(&[
+        "id=\"nv-filter-menu\"",
+        "<details class=\"nv-filter-entry\" data-filter-entry=\"in_stock\">",
+        "<summary class=\"nv-filter-item\" data-filter-open=\"in_stock\">",
+        "<span class=\"nv-filter-item-value\">Yes</span>",
+        "<div class=\"nv-filter-pane\" data-filter-pane=\"in_stock\">",
+        "<form class=\"nv-filter-form\" id=\"nv-filter-menu-form-in_stock\"",
+        "<span>Clear</span>",
+        "id=\"nv-filter-menu-in_stock-yes\"",
+        "</details>",
+    ]);
+    let html = page.text();
+    let radio = html
+        .split("id=\"nv-filter-menu-in_stock-yes\"")
+        .nth(1)
+        .and_then(|rest| rest.split('>').next());
+    assert!(radio.is_some_and(|radio| radio.contains("checked")), "{radio:?}");
+    let mut ids: Vec<&str> = html
+        .split(" id=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect();
+    ids.sort_unstable();
+    let twice: Vec<&&str> = ids
+        .windows(2)
+        .filter(|pair| pair[0] == pair[1])
+        .map(|pair| &pair[0])
+        .collect();
+    assert!(twice.is_empty(), "ids used twice: {twice:?}");
+    Ok(())
+}
+
 /// The link that clears every filter says "Clear" beside the chips, and names what it clears to
 /// screen readers.
 #[tokio::test]
