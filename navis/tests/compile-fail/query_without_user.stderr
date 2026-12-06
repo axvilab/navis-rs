@@ -1,0 +1,19 @@
+error: a resource's query is `fn query(query: Builder<Order>, user: &User) -> Builder<Order>`
+  --> tests/compile-fail/query_without_user.rs:18:5
+   |
+18 |     fn query(query: Builder<Product>) -> Builder<Product> {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `laravel::db::Builder`
+ --> tests/compile-fail/query_without_user.rs:2:5
+  |
+2 | use laravel::db::Builder;
+  |     ^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `navis::Resource`
+ --> tests/compile-fail/query_without_user.rs:4:5
+  |
+4 | use navis::Resource;
+  |     ^^^^^^^^^^^^^^^

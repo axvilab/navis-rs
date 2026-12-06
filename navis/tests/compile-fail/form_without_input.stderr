@@ -1,0 +1,11 @@
+error[E0599]: no method named `form` found for struct `navis::Action<Product>` in the current scope
+  --> tests/compile-fail/form_without_input.rs:12:47
+   |
+12 |     let _ = Action::<Product>::new("Restock").form(|form| form);
+   |                                               ^^^^
+   |
+help: there is a method `or` with a similar name
+   |
+12 -     let _ = Action::<Product>::new("Restock").form(|form| form);
+12 +     let _ = Action::<Product>::new("Restock").or(|form| form);
+   |

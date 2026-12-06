@@ -1,0 +1,7 @@
+error[E0593]: closure is expected to take 1 argument, but it takes 2 arguments
+  --> tests/compile-fail/run_two_without_input.rs:12:47
+   |
+12 |     let _ = Action::<Product>::new("Restock").run(async |_product: Product, _quantity: i64| Ok(Done::notice("Restocked")));
+   |                                               ^^^ ----------------------------------------- takes 2 arguments
+   |                                               |
+   |                                               expected closure that takes 1 argument

@@ -1,0 +1,5 @@
+error[E0599]: no method named `body` found for struct `navis::Done` in the current scope
+ --> tests/compile-fail/done_body_without_notice.rs:5:38
+  |
+5 |     let _ = Done::notice("Archived").body("Archived products stay out of the shop.");
+  |                                      ^^^^ method not found in `navis::Done`

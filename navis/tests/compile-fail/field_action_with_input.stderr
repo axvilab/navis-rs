@@ -1,0 +1,14 @@
+error[E0599]: no method named `run_form` found for struct `navis::Action<_, WithInput<Prefix>>` in the current scope
+  --> tests/compile-fail/field_action_with_input.rs:27:18
+   |
+25 |             Action::new("Generate")
+   |             ----------------------- method `run_form` is available on `navis::Action<_>`
+26 |                 .input::<Prefix>()
+27 |                 .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::name, "x"))),
+   |                  ^^^^^^^^
+   |
+help: there is a method `form` with a similar name
+   |
+27 -                 .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::name, "x"))),
+27 +                 .form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::name, "x"))),
+   |
