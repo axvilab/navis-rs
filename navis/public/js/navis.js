@@ -1335,6 +1335,11 @@ document.addEventListener("DOMContentLoaded", function () {
   document.addEventListener("click", function (event) {
     var link = event.target.closest && event.target.closest("a[href]");
     if (!link || !leavingUnsaved() || link.target === "_blank") return;
+    // The form's Cancel (`data-unsaved-skip`) leaves the changes on purpose: nothing to ask.
+    if (link.hasAttribute("data-unsaved-skip")) {
+      unsavedForm = null;
+      return;
+    }
     var asked = askToConfirm(link, {
       heading: unsavedForm.dataset.unsavedAlert,
       then: function () { unsavedForm = null; },

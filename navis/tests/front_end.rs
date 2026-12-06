@@ -307,3 +307,41 @@ async fn the_application_adds_to_the_policy() -> laravel::Result<()> {
         .assert_header_missing("content-security-policy");
     Ok(())
 }
+
+/// Leaving a page form through its Cancel link doesn't ask about changes not saved: the link is
+/// marked, and the script knows the mark. A form in a dialog closes with its Cancel instead.
+#[tokio::test]
+async fn cancel_leaves_a_form_without_asking() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 1).await?;
+    let page = app.get("/admin/products/1/edit").acting_as(&admin).await;
+    page.assert_ok().assert_see("data-unsaved-alert=");
+    let cancel = tags(&page.text())
+        .into_iter()
+        .find(|tag| tag.starts_with("a ") && tag.contains("data-unsaved-skip"))
+        .map(str::to_owned);
+    assert!(
+        cancel
+            .as_deref()
+            .is_some_and(|tag| tag.contains("href=\"/admin/products\"")),
+        "{cancel:?}"
+    );
+
+    let dialog = app
+        .get("/admin/products/1/edit")
+        .acting_as(&admin)
+        .header("hx-request", "true")
+        .header("hx-target", "nv-overlay")
+        .await;
+    dialog
+        .assert_ok()
+        .assert_dont_see("data-unsaved-skip")
+        .assert_see("data-modal-close");
+
+    let script = app.get("/vendor/navis/js/navis.js").await;
+    assert!(
+        script.text().contains("data-unsaved-skip"),
+        "navis.js doesn't know the mark"
+    );
+    Ok(())
+}
