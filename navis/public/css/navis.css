@@ -476,7 +476,10 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
 }
 /* No ring at rest, after a click or while the menu is open: only the keyboard's focus ring. */
 .nv-avatar-button:focus:not(:focus-visible) { outline: none; }
-.nv-user-menu .nv-dd-panel { --nv-dd-width: 17rem; }
+/* The user menu grows within the window, and its list of languages gives way on a short one,
+   so Sign out stays in sight with the list unfolded. */
+.nv-user-menu .nv-dd-panel { --nv-dd-width: 17rem; --nv-dd-max-height: calc(100vh - 5rem); }
+.nv-user-menu .nv-languages { max-height: max(calc(var(--h) * 2), min(calc(var(--h) * 0.92 * 5.5), 11rem, calc(100vh - 24rem))); }
 
 
 .nv-menu-header {
