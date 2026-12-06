@@ -1455,7 +1455,9 @@ details.nv-section:not([open]) > .nv-section-header { border-bottom-color: trans
 .nv-fieldset.is-plain { padding: 0; border: 0; }
 .nv-fieldset-legend { padding: 0 0.35rem; font-weight: 600; }
 .nv-fieldset.is-plain .nv-fieldset-legend { padding: 0; margin-bottom: calc(var(--gap) * 0.5); }
-.nv-required { margin-inline-start: 0.15rem; color: var(--nv-danger); }
+/* The star rides above the label without making its line taller, so a required field's box
+   lines up with its neighbour's. */
+.nv-required { margin-inline-start: 0.15rem; color: var(--nv-danger); line-height: 0; }
 
 /* A callout: a tinted panel with a bar of its colour along the start edge. */
 .nv-callout {
