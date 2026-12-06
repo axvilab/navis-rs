@@ -2348,9 +2348,10 @@ document.addEventListener("DOMContentLoaded", function () {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showMarkdownBars);
   else showMarkdownBars();
 
-  // A form fetched into the page's overlay opens as a dialog as soon as it arrives, and goes
-  // away once closed, so the next one starts from what the server sends.
-  document.addEventListener("htmx:afterSettle", function () {
+  // A form fetched into the page's overlay opens as a dialog as soon as it arrives (on the
+  // swap, not after the page's other settling work, so it shows at once), and goes away once
+  // closed, so the next one starts from what the server sends.
+  document.addEventListener("htmx:afterSwap", function () {
     var overlay = document.getElementById("nv-overlay");
     if (!overlay) return;
     overlay.querySelectorAll("textarea[data-autosize]").forEach(autosize);
