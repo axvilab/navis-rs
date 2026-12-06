@@ -275,7 +275,7 @@ document.addEventListener("DOMContentLoaded", function () {
   document.addEventListener("htmx:beforeRequest", function (event) {
     if (!event.detail.elt.hasAttribute("data-poll")) return;
     var busy = document.visibilityState !== "visible"
-      || document.querySelector("[data-dropdown-panel]:not([hidden])")
+      || document.querySelector("[data-dropdown].is-open")
       || document.querySelector("dialog[open]")
       || document.querySelector("#nv-list .htmx-request");
     if (busy) event.preventDefault();
@@ -1442,8 +1442,19 @@ document.addEventListener("DOMContentLoaded", function () {
   // Drop-down menus: a trigger opens the panel beside it (flipping above when there
   // is no room below); arrow keys move through the items, Escape and clicks outside
   // close it, and the focus goes back to the trigger.
+  // A menu on a `<details>` (the user menu) opens without this script too; this script keeps
+  // its `open` in step, so both kinds are open or closed the same way here.
   function dropdownOf(element) {
     return element && element.closest ? element.closest("[data-dropdown]") : null;
+  }
+
+  function dropdownTrigger(dropdown) {
+    return dropdown.querySelector("summary[data-dropdown-trigger], [data-dropdown-trigger] button, [data-dropdown-trigger] a");
+  }
+
+  function isOpen(dropdown) {
+    if (dropdown.tagName === "DETAILS") return dropdown.open;
+    return !dropdown.querySelector("[data-dropdown-panel]").hidden;
   }
 
   function placeDropdown(dropdown) {
@@ -1486,10 +1497,11 @@ document.addEventListener("DOMContentLoaded", function () {
     });
     var panel = dropdown.querySelector("[data-dropdown-panel]");
     panel.hidden = false;
+    if (dropdown.tagName === "DETAILS") dropdown.open = true;
     dropdown.classList.add("is-open");
     // The trigger's tooltip would cover the menu.
     hideTooltip();
-    var trigger = dropdown.querySelector("[data-dropdown-trigger] button, [data-dropdown-trigger] a");
+    var trigger = dropdownTrigger(dropdown);
     if (trigger) trigger.setAttribute("aria-expanded", "true");
     placeDropdown(dropdown);
     if (focusFirst) {
@@ -1499,11 +1511,11 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function closeDropdown(dropdown, refocus) {
-    var panel = dropdown.querySelector("[data-dropdown-panel]");
-    if (panel.hidden) return;
-    panel.hidden = true;
+    if (!isOpen(dropdown)) return;
+    if (dropdown.tagName === "DETAILS") dropdown.open = false;
+    else dropdown.querySelector("[data-dropdown-panel]").hidden = true;
     dropdown.classList.remove("is-open");
-    var trigger = dropdown.querySelector("[data-dropdown-trigger] button, [data-dropdown-trigger] a");
+    var trigger = dropdownTrigger(dropdown);
     if (trigger) {
       trigger.setAttribute("aria-expanded", "false");
       if (refocus) trigger.focus();
@@ -1512,7 +1524,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function setUpDropdowns(scope) {
     scope.querySelectorAll("[data-dropdown]").forEach(function (dropdown) {
-      var trigger = dropdown.querySelector("[data-dropdown-trigger] button, [data-dropdown-trigger] a");
+      var trigger = dropdownTrigger(dropdown);
       var panel = dropdown.querySelector("[data-dropdown-panel]");
       if (!trigger || !panel) return;
       if (!panel.id) panel.id = "nv-dd-" + Math.random().toString(36).slice(2, 9);
@@ -1527,8 +1539,9 @@ document.addEventListener("DOMContentLoaded", function () {
     var dropdown = dropdownOf(event.target);
     if (trigger) {
       var parent = dropdownOf(trigger);
-      var panel = parent.querySelector("[data-dropdown-panel]");
-      if (panel.hidden) {
+      // A `<details>` menu is opened and closed here, not by the browser.
+      event.preventDefault();
+      if (!isOpen(parent)) {
         openDropdown(parent, event.detail === 0);
         showFilterPane(parent, null);
       } else {
@@ -1548,13 +1561,13 @@ document.addEventListener("DOMContentLoaded", function () {
     var panel = dropdown.querySelector("[data-dropdown-panel]");
     var items = menuItems(dropdown);
     var index = items.indexOf(document.activeElement);
-    if (event.key === "Escape" && !panel.hidden) {
+    if (event.key === "Escape" && isOpen(dropdown)) {
       event.preventDefault();
       closeDropdown(dropdown, true);
     } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !event.target.closest("input, select, textarea")) {
       // Fields in a panel, such as a filter's, keep their own arrows.
       event.preventDefault();
-      if (panel.hidden) {
+      if (!isOpen(dropdown)) {
         openDropdown(dropdown, false);
         items = menuItems(dropdown);
       }
@@ -1564,7 +1577,7 @@ document.addEventListener("DOMContentLoaded", function () {
     } else if ((event.key === "Home" || event.key === "End") && index !== -1) {
       event.preventDefault();
       items[event.key === "Home" ? 0 : items.length - 1].focus();
-    } else if (event.key === "Tab" && !panel.hidden && panel.getAttribute("role") !== "dialog") {
+    } else if (event.key === "Tab" && isOpen(dropdown) && panel.getAttribute("role") !== "dialog") {
       // A menu closes on Tab; a panel of fields, such as a filter's, is moved through.
       closeDropdown(dropdown, false);
     }

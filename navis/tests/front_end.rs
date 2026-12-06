@@ -134,6 +134,18 @@ async fn folding_sections_are_details() -> laravel::Result<()> {
     Ok(())
 }
 
+/// The user menu is a `<details>` too: the avatar opens it without the script.
+#[tokio::test]
+async fn the_user_menu_opens_without_the_script() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    let page = app.get("/admin").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("<details class=\"nv-dd\" data-dropdown data-placement=\"bottom-end\">")
+        .assert_see("<summary class=\"nv-dd-trigger nv-avatar-button\" data-dropdown-trigger aria-label=\"User menu\">")
+        .assert_see("data-dropdown-panel role=\"menu\" aria-label=\"User menu\" tabindex=\"-1\">");
+    Ok(())
+}
+
 /// Row and bulk delete ask in the panel's own dialog, which the layout carries.
 #[tokio::test]
 async fn deleting_asks_in_the_panels_dialog() -> laravel::Result<()> {

@@ -3,10 +3,14 @@
    below zero, the theme and density switches, the app's other items in groups, and
    signing out. In the top bar it opens downwards; at the foot of the sidebar, upwards. #}
 {%- set menu_label = __("User menu", lang=lang) -%}
-{% set avatar_trigger %}<button type="button" class="nv-avatar-button" aria-label="{{ menu_label }}">{% include "navis::partials.avatar" %}</button>{% endset %}
 {{ slots.user_menu_before | default("") | safe }}
 <div class="nv-user-menu">
-{% call nv.dropdown(label=menu_label, trigger=avatar_trigger, placement="top-start" if user_menu_in_sidebar else "bottom-end", width="17rem") %}
+{#- The drop-down's markup written out on a `<details>`, not through the dropdown macro, so the
+    menu opens without the script; with it, navis.js adds the keys, the placement and closing
+    on a click outside. -#}
+<details class="nv-dd" data-dropdown data-placement="{{ 'top-start' if user_menu_in_sidebar else 'bottom-end' }}">
+  <summary class="nv-dd-trigger nv-avatar-button" data-dropdown-trigger aria-label="{{ menu_label }}">{% include "navis::partials.avatar" %}</summary>
+  <div class="nv-dd-panel" data-dropdown-panel role="menu" aria-label="{{ menu_label }}" tabindex="-1">
   {{ slots.user_menu_start | default("") | safe }}
   <div class="nv-menu-header">
     {% include "navis::partials.avatar" %}
@@ -75,6 +79,7 @@
   {%- if user_menu.sign_out %}
   {% call nv.dropdown_list() %}{% set item = user_menu.sign_out %}{% include "navis::partials.user-menu-item" %}{% endcall %}
   {%- endif %}
-{% endcall %}
+  </div>
+</details>
 </div>
 {{ slots.user_menu_after | default("") | safe }}
