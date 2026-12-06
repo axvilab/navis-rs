@@ -2340,6 +2340,9 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
   box-shadow: var(--nv-shadow);
 }
 .nv-chart { position: relative; height: var(--nv-chart-height, 16rem); }
+/* Chart.js writes the canvas's width in pixels; capped at its box, it never holds the card
+   wider than where it stands, so the chart follows a narrower window. */
+.nv-chart canvas { max-width: 100%; }
 .nv-chart-filter { flex: none; min-width: 9rem; }
 /* A chart that folds is a <details>; its head is the summary. */
 summary.nv-widget-head { list-style: none; cursor: pointer; }
