@@ -74,7 +74,7 @@ struct FieldSpec {
     /// default), and the kinds of file the browser offers.
     disk: String,
     directory: Option<String>,
-    accept: Option<String>,
+    accept: Vec<FileKind>,
     /// Money in this currency; `minor` when the field takes the currency's smallest unit.
     money: Option<Money>,
     /// Shown only while another field holds one of these values, as the form sends them.
@@ -89,6 +89,71 @@ pub(crate) struct Money {
     pub field: &'static str,
     pub currency: Currency,
     pub minor: bool,
+}
+
+/// A kind of file an upload field offers to choose, written into its `accept` attribute.
+///
+/// More kinds will be built in, so a `match` on it needs a `_` arm.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum FileKind {
+    /// Any picture: `image/*`.
+    Image,
+    /// Any video: `video/*`.
+    Video,
+    /// Any sound: `audio/*`.
+    Audio,
+    /// A PDF document.
+    Pdf,
+    /// Plain text.
+    Text,
+    /// Values separated by commas.
+    Csv,
+    /// A ZIP, 7z, RAR, tar or gzip archive.
+    Archive,
+    /// Another MIME type (`application/x-foo`, `model/*`) or extension (`.docx`), as written.
+    /// Make one with [`FileKind::custom`].
+    Custom(String),
+}
+
+impl FileKind {
+    /// Another kind of file: a MIME type such as `application/x-foo` or `model/*`, or an
+    /// extension such as `.docx`.
+    pub fn custom(kind: impl Into<String>) -> Self {
+        Self::Custom(kind.into().trim().to_lowercase())
+    }
+
+    /// The kind as the `accept` attribute lists it.
+    pub(crate) fn accept(&self) -> &str {
+        match self {
+            Self::Image => "image/*",
+            Self::Video => "video/*",
+            Self::Audio => "audio/*",
+            Self::Pdf => ".pdf,application/pdf",
+            Self::Text => ".txt,text/plain",
+            Self::Csv => ".csv,text/csv",
+            Self::Archive => ".zip,.7z,.rar,.tar,.gz,application/zip",
+            Self::Custom(written) => written,
+        }
+    }
+
+    /// Whether `written` is a MIME type (`type/subtype`, the subtype maybe `*`) or an extension
+    /// (`.` and letters or digits).
+    fn is_well_formed(written: &str) -> bool {
+        let token = |part: &str| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '+' | '.' | '_'))
+        };
+        if let Some(extension) = written.strip_prefix('.') {
+            return !extension.is_empty() && extension.chars().all(|c| c.is_ascii_alphanumeric());
+        }
+        match written.split_once('/') {
+            Some((kind, sub)) => token(kind) && (sub == "*" || token(sub)),
+            None => false,
+        }
+    }
 }
 
 /// The definition of a resource's form. See the [module](self) for how it is written.
@@ -118,7 +183,7 @@ impl<M: Model> Form<M> {
                 section: None,
                 disk: "public".into(),
                 directory: None,
-                accept: None,
+                accept: Vec::new(),
                 money: None,
                 when: None,
                 markdown: false,
@@ -391,15 +456,31 @@ impl<M: Model> Form<M> {
         self
     }
 
-    /// The kinds of file the browser offers to choose, such as `image/*` or `.pdf,.docx`. It only
-    /// helps the user pick: the input struct's rules decide what is accepted.
+    /// The kind of file the browser offers to choose, such as [`FileKind::Image`]; called again,
+    /// any of the kinds. It only helps the user pick: the input struct's rules decide what is
+    /// accepted.
+    ///
+    /// ```ignore
+    /// form.field(Product::manual).accept(FileKind::Pdf).accept(FileKind::custom(".docx"))
+    /// ```
     ///
     /// # Panics
     ///
-    /// When the field isn't a file field.
+    /// When the field isn't a file field, or a [`FileKind::custom`] kind is neither a MIME type
+    /// nor an extension.
     #[must_use]
-    pub fn accept(mut self, kinds: impl Into<String>) -> Self {
-        self.file_field("accept").accept = Some(kinds.into());
+    pub fn accept(mut self, kind: FileKind) -> Self {
+        let model = M::META.name;
+        let spec = self.file_field("accept");
+        if let FileKind::Custom(written) = &kind {
+            assert!(
+                FileKind::is_well_formed(written),
+                "Navis: the form of `{model}` offers `{written}` on `{}`, which is neither a MIME type \
+                 such as `application/x-foo` nor an extension such as `.foo`",
+                spec.field.name
+            );
+        }
+        spec.accept.push(kind);
         self
     }
 
@@ -674,7 +755,8 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         } else {
             "1"
         },
-        accept: spec.accept.clone(),
+        accept: (!spec.accept.is_empty())
+            .then(|| spec.accept.iter().map(FileKind::accept).collect::<Vec<_>>().join(",")),
         file: None,
         files: Vec::new(),
         prefix: affixes
@@ -953,7 +1035,30 @@ pub(crate) struct ColumnView {
 
 #[cfg(test)]
 mod tests {
-    use super::{in_smallest_units, in_whole_units};
+    use super::{FileKind, in_smallest_units, in_whole_units};
+
+    #[test]
+    fn file_kinds_are_written_as_the_accept_attribute_reads_them() {
+        assert_eq!(FileKind::Image.accept(), "image/*");
+        assert_eq!(FileKind::Pdf.accept(), ".pdf,application/pdf");
+        assert_eq!(FileKind::custom(" Application/X-Foo ").accept(), "application/x-foo");
+        for written in ["application/x-foo", "model/*", "application/vnd.ms-excel", ".docx"] {
+            assert!(FileKind::is_well_formed(written), "{written}");
+        }
+        for written in [
+            "",
+            ".",
+            "pdf",
+            "image/",
+            "/x",
+            "*/*x",
+            "image/png,.pdf",
+            ".do cx",
+            "a/b\"\"",
+        ] {
+            assert!(!FileKind::is_well_formed(written), "{written}");
+        }
+    }
 
     #[test]
     fn what_a_form_sends_for_a_list_is_tidied() {

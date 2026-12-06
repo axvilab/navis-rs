@@ -8,7 +8,7 @@ use laravel::model::create;
 use laravel::storage;
 use laravel::stream::TryStreamExt;
 use laravel::testing::prelude::*;
-use navis::{Form, Resource};
+use navis::{FileKind, Form, Resource};
 use support::{Bundle, Product, app, on_each_database};
 
 /// A product form with a photo.
@@ -33,7 +33,9 @@ impl Resource for Products {
     type Model = Product;
 
     fn form(form: Form<Product>) -> Form<Product> {
-        form.field(Product::photo).accept("image/*")
+        form.field(Product::photo)
+            .accept(FileKind::Image)
+            .accept(FileKind::custom(".heic"))
     }
 }
 
@@ -85,7 +87,7 @@ async fn a_file_field_takes_a_file_and_keeps_it(connection: ConnectionConfig) ->
         .assert_ok()
         .assert_see("enctype=\"multipart/form-data\"")
         .assert_see("class=\"nv-upload-drop\"")
-        .assert_see("type=\"file\" name=\"photo\" id=\"nv-field-photo\" accept=\"image/*\"")
+        .assert_see("type=\"file\" name=\"photo\" id=\"nv-field-photo\" accept=\"image/*,.heic\"")
         .assert_see("Drop a file here or");
 
     app.post("/admin/products")

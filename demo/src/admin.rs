@@ -3,7 +3,7 @@
 use laravel::auth::policy;
 use laravel::http::UploadedFile;
 use laravel::time::civil::Date;
-use navis::{Color, Currency, Direction, Form, Icon, Place, Resource, Table};
+use navis::{Color, Currency, Direction, FileKind, Form, Icon, Place, Resource, Table};
 
 use std::collections::BTreeMap;
 
@@ -147,11 +147,11 @@ impl Resource for Products {
             .field(Product::specs)
             .label("Specifications")
             .field(Product::photo)
-            .accept("image/*")
+            .accept(FileKind::Image)
             .helper("PNG, JPG or WebP, up to 4 MB.")
             .wide()
             .field(Product::gallery)
-            .accept("image/*")
+            .accept(FileKind::Image)
             .helper("Up to 8 more photos, 4 MB each.")
             .wide()
     }
