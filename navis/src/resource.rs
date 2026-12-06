@@ -276,6 +276,9 @@ pub(crate) trait AnyResource: Send + Sync {
         sent: FieldSent,
     ) -> Boxed<'a, FieldRan>;
 
+    /// The most records a bulk action runs on at once.
+    fn bulk_limit(&self) -> usize;
+
     /// Runs the action on the records with these keys that exist and that the user may run it
     /// on, with what its form sent.
     fn run_action<'a>(&'a self, request: &'a Request, kind: Kind, slug: &'a str, keys: &'a [String]) -> Boxed<'a, Ran>;
@@ -499,16 +502,20 @@ impl<R: Queries + Access + Writes> Handle<R> {
         Ok(())
     }
 
-    /// The records with these keys that exist, as (key, record); a key that isn't one, or a
-    /// record already gone, is left out.
+    /// The records with these keys that exist, each once, as (key, record), in the order of
+    /// `keys`, read with one query; a key that isn't one, or a record already gone, is left out.
     async fn records(&self, keys: &[String]) -> laravel::Result<Vec<(String, R::Model)>> {
-        let mut records = Vec::new();
-        for text in keys {
-            let Some(key) = R::parse_key(text) else { continue };
-            if let Some(record) = R::find(key).await? {
-                records.push((text.clone(), record));
-            }
+        let parsed: Vec<<R::Model as Model>::Key> = keys.iter().filter_map(|text| R::parse_key(text)).collect();
+        if parsed.is_empty() {
+            return Ok(Vec::new());
         }
+        let key = <R::Model as Model>::META.key.name();
+        let found = R::query().filter(laravel::db::col(key).is_in(parsed)).get().await?;
+        let mut records: Vec<(String, R::Model)> = found
+            .into_iter()
+            .map(|record| (list::key_of(&record), record))
+            .collect();
+        records.sort_by_key(|(key, _)| keys.iter().position(|sent| sent == key).unwrap_or(usize::MAX));
         Ok(records)
     }
 
@@ -839,6 +846,10 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         })
     }
 
+    fn bulk_limit(&self) -> usize {
+        self.actions.bulk_limit
+    }
+
     fn run_action<'a>(&'a self, request: &'a Request, kind: Kind, slug: &'a str, keys: &'a [String]) -> Boxed<'a, Ran> {
         Box::pin(async move {
             let Some(spec) = self.spec(kind, slug) else {
@@ -890,6 +901,10 @@ fn checked_actions<R: Queries + Access + Writes>(
     shelves: &[Shelf],
 ) -> Actions<R::Model> {
     let resource = short_name(std::any::type_name::<R>());
+    assert!(
+        actions.bulk_limit > 0,
+        "Navis: `{resource}`'s `bulk_limit` is 0, so no bulk action could run; give it at least 1"
+    );
     if actions.delete {
         actions
             .row

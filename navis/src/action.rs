@@ -94,7 +94,13 @@ pub struct Actions<M: Model> {
     pub(crate) row: Vec<Spec<M>>,
     pub(crate) bulk: Vec<Spec<M>>,
     pub(crate) delete: bool,
+    /// The most records a bulk action runs on at once.
+    pub(crate) bulk_limit: usize,
 }
+
+/// The most records a bulk action runs on at once unless the resource says otherwise: ten
+/// times the largest page a user can select rows on.
+pub(crate) const BULK_LIMIT: usize = 1000;
 
 impl<M: Model> Actions<M> {
     pub(crate) const fn new() -> Self {
@@ -102,6 +108,7 @@ impl<M: Model> Actions<M> {
             row: Vec::new(),
             bulk: Vec::new(),
             delete: true,
+            bulk_limit: BULK_LIMIT,
         }
     }
 
@@ -118,6 +125,18 @@ impl<M: Model> Actions<M> {
     #[must_use]
     pub fn bulk<I>(mut self, action: Action<M, I>) -> Self {
         self.bulk.push(action.spec);
+        self
+    }
+
+    /// The most selected records a bulk action runs on at once; a request with more is refused
+    /// with a notice and runs on none. 1000 by default, more than a page of the table holds.
+    ///
+    /// # Panics
+    ///
+    /// At start, when it is 0.
+    #[must_use]
+    pub const fn bulk_limit(mut self, most: usize) -> Self {
+        self.bulk_limit = most;
         self
     }
 

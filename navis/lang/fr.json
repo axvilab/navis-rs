@@ -124,6 +124,7 @@
     "Nothing on the dashboard yet": "Rien sur le tableau de bord pour l’instant",
     "Nothing to preview yet.": "Rien à prévisualiser pour l’instant.",
     "Nothing was changed. Try again in a moment.": "Rien n’a été modifié. Réessayez dans un instant.",
+    "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.": "Rien n’a été fait : sélectionnez au plus :count enregistrement à la fois.|Rien n’a été fait : sélectionnez au plus :count enregistrements à la fois.",
     "Numbered list": "Liste numérotée",
     "One field needs your attention.|:count fields need your attention.": ":count champ nécessite votre attention.|:count champs nécessitent votre attention.",
     "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.": ":count enregistrement sélectionné a été ignoré : vous n’êtes pas autorisé à effectuer cette action sur celui-ci.|:count enregistrements sélectionnés ont été ignorés : vous n’êtes pas autorisé à effectuer cette action sur ceux-ci.",

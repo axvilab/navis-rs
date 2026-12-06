@@ -973,11 +973,28 @@ async fn run_action<U: PanelUser>(
     let sent: ActionSent = request.validate().await?;
     let back = back_to(state, resource.as_ref(), sent.back.as_deref());
     let mut keys = sent.records;
+    // Each record once, however often it was sent.
+    let mut seen = std::collections::HashSet::new();
+    keys.retain(|key| seen.insert(key.clone()));
     if kind == Kind::Row {
         keys.truncate(1);
     }
     if keys.is_empty() {
         return Ok(Redirect::to(back).into_response());
+    }
+    let limit = resource.bulk_limit();
+    if keys.len() > limit {
+        let count = i64::try_from(limit).unwrap_or(i64::MAX);
+        let notice = Notice::new(
+            Tone::Warning,
+            state.0.i18n.choice(
+                &visit.lang,
+                "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.",
+                count,
+                &[],
+            ),
+        );
+        return back_with(&request, vec![notice], back);
     }
     let shown = ShownAction {
         kind,
@@ -1037,16 +1054,20 @@ async fn run_action<U: PanelUser>(
                     ),
                 ));
             }
-            request.session()?.flash(NOTICES_KEY, notices);
-            let next = done.redirect.unwrap_or(back);
-            if request.header("hx-request") == Some("true") {
-                // The page comes back in place, the table refreshed and the dialog gone.
-                let location = serde_json::json!({ "path": next, "target": "body", "swap": "morph:innerHTML" });
-                return Ok(().into_response().with_header("hx-location", header_json(&location)));
-            }
-            Ok(Redirect::to(next).into_response())
+            back_with(&request, notices, done.redirect.unwrap_or(back))
         }
     }
+}
+
+/// Goes on to `next`, usually the table the action was run from, showing `notices` there: with
+/// the script the page comes back in place, the table refreshed and any dialog gone.
+fn back_with(request: &Request, notices: Vec<Notice>, next: String) -> laravel::Result<Response> {
+    request.session()?.flash(NOTICES_KEY, notices);
+    if request.header("hx-request") == Some("true") {
+        let location = serde_json::json!({ "path": next, "target": "body", "swap": "morph:innerHTML" });
+        return Ok(().into_response().with_header("hx-location", header_json(&location)));
+    }
+    Ok(Redirect::to(next).into_response())
 }
 
 /// An action as its page or dialog shows it.

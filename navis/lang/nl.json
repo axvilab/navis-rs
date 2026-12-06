@@ -124,6 +124,7 @@
     "Nothing on the dashboard yet": "Nog niets op het dashboard",
     "Nothing to preview yet.": "Nog niets om te bekijken.",
     "Nothing was changed. Try again in a moment.": "Er is niets gewijzigd. Probeer het zo meteen opnieuw.",
+    "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.": "Er is niets gedaan: selecteer maximaal één record tegelijk.|Er is niets gedaan: selecteer maximaal :count records tegelijk.",
     "Numbered list": "Genummerde lijst",
     "One field needs your attention.|:count fields need your attention.": "Eén veld vraagt je aandacht.|:count velden vragen je aandacht.",
     "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.": "Eén geselecteerd record is overgeslagen: je mag dit er niet mee doen.|:count geselecteerde records zijn overgeslagen: je mag dit er niet mee doen.",

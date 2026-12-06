@@ -320,6 +320,17 @@ pub(crate) fn ordered<M: Model>(shape: &Shape<'_, M>, state: &ListState, query: 
     query.order_by(col(key).asc())
 }
 
+/// A record's key as text, as an address or a form names the record: `12`.
+pub(crate) fn key_of<M: Model>(model: &M) -> String {
+    M::META
+        .columns
+        .iter()
+        .find(|field| field.name == M::META.key.name())
+        .and_then(|field| cell::read((field.value)(model)).1)
+        .map(|key| key.plain())
+        .unwrap_or_default()
+}
+
 /// Loads the page of rows that `state` asks for.
 pub(crate) async fn load<R: Queries>(
     shape: &Shape<'_, R::Model>,
@@ -768,17 +779,13 @@ pub(crate) fn view<M: Model>(
         })
         .collect();
 
-    let key = M::META.columns.iter().find(|field| field.name == M::META.key.name());
     let rows: Vec<Row> = page
         .rows
         .iter()
         .zip(rights)
         .map(|(model, rights)| Row {
             title: rights.title.clone(),
-            key: key
-                .and_then(|field| cell::read((field.value)(model)).1)
-                .map(|key| key.plain())
-                .unwrap_or_default(),
+            key: key_of(model),
             cells: columns.iter().map(|column| cell::cell(column, model, &cells)).collect(),
             editable: rights.edit,
             actions: rights.actions.clone(),

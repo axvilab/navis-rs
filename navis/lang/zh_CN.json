@@ -124,6 +124,7 @@
     "Nothing on the dashboard yet": "仪表盘暂无内容",
     "Nothing to preview yet.": "暂无可预览的内容。",
     "Nothing was changed. Try again in a moment.": "未做任何更改。请稍后重试。",
+    "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.": "未执行任何操作：一次最多选择 :count 条记录。",
     "Numbered list": "有序列表",
     "One field needs your attention.|:count fields need your attention.": "有 :count 个字段需要检查。",
     "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.": "已跳过 :count 条所选记录：您无权对其执行此操作。",

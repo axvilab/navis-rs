@@ -124,6 +124,7 @@
     "Nothing on the dashboard yet": "Ainda não há nada no início",
     "Nothing to preview yet.": "Ainda não há nada para visualizar.",
     "Nothing was changed. Try again in a moment.": "Nada foi alterado. Tente novamente em instantes.",
+    "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.": "Nada foi feito: selecione no máximo um registro por vez.|Nada foi feito: selecione no máximo :count registros por vez.",
     "Numbered list": "Lista numerada",
     "One field needs your attention.|:count fields need your attention.": "Um campo precisa da sua atenção.|:count campos precisam da sua atenção.",
     "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.": "Um registro selecionado foi ignorado: você não tem permissão para fazer isso com ele.|:count registros selecionados foram ignorados: você não tem permissão para fazer isso com eles.",

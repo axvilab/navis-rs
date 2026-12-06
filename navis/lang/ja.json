@@ -124,6 +124,7 @@
     "Nothing on the dashboard yet": "ダッシュボードにはまだ何もありません",
     "Nothing to preview yet.": "プレビューする内容はまだありません。",
     "Nothing was changed. Try again in a moment.": "変更はありません。しばらくしてからもう一度お試しください。",
+    "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.": "何も実行されませんでした。一度に選択できるのは:count件までです。",
     "Numbered list": "番号付きリスト",
     "One field needs your attention.|:count fields need your attention.": ":count件の項目を確認してください。",
     "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.": "選択した:count件はスキップされました。この操作を行う権限がありません。",

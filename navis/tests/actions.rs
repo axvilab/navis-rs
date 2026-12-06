@@ -78,6 +78,7 @@ impl Resource for Products {
                         Ok(Done::notice("Archiving has started"))
                     }),
             )
+            .bulk_limit(3)
     }
 }
 
@@ -413,7 +414,55 @@ async fn an_action_may_dispatch_a_job() -> laravel::Result<()> {
     Ok(())
 }
 
+async fn a_bulk_action_runs_once_on_each_record(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 4).await?;
+    let queue = app.scope(async || queue::fake()).await;
+    // Sent twice, or written another way, a record is still one record.
+    app.post("/admin/products/bulk/archive")
+        .acting_as(&admin)
+        .form([
+            ("records[]", "3"),
+            ("records[]", "1"),
+            ("records[]", "3"),
+            ("records[]", "1"),
+            ("records[]", "01"),
+            ("_confirmed", "1"),
+        ])
+        .await
+        .assert_redirect_to("/admin/products");
+    app.scope(async || {
+        queue.assert_pushed_where::<ArchiveProducts>(|job| job.ids == [3, 1]);
+        queue.assert_pushed_times::<ArchiveProducts>(1);
+    })
+    .await;
+
+    // More than the resource takes at once: refused with a word, nothing runs.
+    let refused = app
+        .post("/admin/products/bulk/archive")
+        .acting_as(&admin)
+        .form([
+            ("records[]", "1"),
+            ("records[]", "2"),
+            ("records[]", "3"),
+            ("records[]", "4"),
+            ("_confirmed", "1"),
+        ])
+        .await;
+    refused.assert_redirect_to("/admin/products");
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .with_cookies_from(&refused)
+        .await
+        .assert_see("Nothing was done: select at most 3 records at a time.")
+        .assert_see("\"status\":\"warning\"");
+    app.scope(async || queue.assert_pushed_times::<ArchiveProducts>(1))
+        .await;
+    Ok(())
+}
+
 on_each_database! {
+    a_bulk_action_runs_once_on_each_record => "navis_actions_6",
     a_rows_actions_are_its_menu => "navis_actions_1",
     an_action_with_a_form_asks_first => "navis_actions_2",
     a_question_is_a_page_without_the_script => "navis_actions_3",

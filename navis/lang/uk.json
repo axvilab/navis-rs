@@ -124,6 +124,7 @@
     "Nothing on the dashboard yet": "На головній поки нічого немає",
     "Nothing to preview yet.": "Поки нічого показати.",
     "Nothing was changed. Try again in a moment.": "Нічого не змінено. Спробуйте ще раз за мить.",
+    "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.": "Нічого не зроблено: вибирайте щонайбільше :count запис за раз.|Нічого не зроблено: вибирайте щонайбільше :count записи за раз.|Нічого не зроблено: вибирайте щонайбільше :count записів за раз.",
     "Numbered list": "Нумерований список",
     "One field needs your attention.|:count fields need your attention.": ":count поле потребує уваги.|:count поля потребують уваги.|:count полів потребують уваги.",
     "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.": ":count вибраний запис пропущено: вам не можна робити з ним це.|:count вибрані записи пропущено: вам не можна робити з ними це.|:count вибраних записів пропущено: вам не можна робити з ними це.",
