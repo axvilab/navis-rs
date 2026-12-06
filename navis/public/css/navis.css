@@ -341,6 +341,7 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
 
 .nv-page-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--gap);
@@ -921,7 +922,7 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
 }
 .nv-pagination-overview { margin: 0; color: var(--nv-muted); }
 .nv-per-page label { display: inline-flex; align-items: center; gap: calc(var(--gap) * 0.5); color: var(--nv-muted); }
-.nv-pages { display: flex; align-items: center; gap: 0.25rem; }
+.nv-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 .nv-page {
   display: inline-grid;
   place-items: center;
@@ -1222,8 +1223,10 @@ a.nv-page:hover { background: var(--nv-surface-2); }
 @media (max-width: 95.99rem) { .nv-btn[data-labeled-from="2xl"] .nv-btn-label { display: none; } }
 
 /* A group: buttons share their borders. */
-.nv-btn-group { display: inline-flex; isolation: isolate; }
-.nv-btn-group > .nv-btn { border-radius: 0; }
+.nv-btn-group { display: inline-flex; max-width: 100%; isolation: isolate; }
+/* On a narrow screen the buttons share the row and shorten their labels. */
+.nv-btn-group > .nv-btn { min-width: 0; border-radius: 0; }
+.nv-btn-group .nv-btn-label { overflow: hidden; text-overflow: ellipsis; }
 .nv-btn-group > .nv-btn + .nv-btn { margin-inline-start: -1px; }
 .nv-btn-group > .nv-btn:first-child { border-start-start-radius: var(--r); border-end-start-radius: var(--r); }
 .nv-btn-group > .nv-btn:last-child { border-start-end-radius: var(--r); border-end-end-radius: var(--r); }
@@ -1675,6 +1678,7 @@ details.nv-dd[data-placement^="top"]:not(.is-open) > .nv-dd-panel { top: auto; b
 .nv-tabs {
   display: flex;
   gap: calc(var(--gap) * 0.25);
+  max-width: 100%;
   overflow-x: auto;
   border-bottom: 1px solid var(--nv-line);
   scrollbar-width: none;
@@ -1909,8 +1913,11 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 .nv-toggle-input:focus-visible + .nv-toggle-track { outline: 2px solid var(--nv-focus); outline-offset: 2px; }
 
 /* One box per digit of a code. */
-.nv-otp { display: flex; gap: 0.5rem; margin: 0; padding: 0; border: 0; }
+.nv-otp { display: flex; gap: 0.5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .nv-otp-box {
+  /* Narrower on a narrow screen, never wider than its share of the row. */
+  flex: 0 1 2.6rem;
+  min-width: 0;
   width: 2.6rem;
   height: 3rem;
   border: 1px solid var(--nv-line-strong);
@@ -2762,7 +2769,7 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 .nv-form-actions .nv-form-delete { margin-inline-start: auto; }
 
 /* The component gallery, a page for checking the look. */
-.nv-gallery { display: grid; gap: var(--nv-gap, 1.25rem); }
+.nv-gallery { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nv-gap, 1.25rem); }
 .nv-gallery-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
-.nv-gallery .nv-section-body { display: grid; gap: var(--gap); }
+.nv-gallery .nv-section-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 .nv-gallery .nv-tabs.is-contained { justify-self: start; }
