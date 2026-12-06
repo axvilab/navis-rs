@@ -46,10 +46,11 @@ enum Unit {
 }
 
 impl Formats {
-    /// Formats for `lang`, such as `uk`; an unknown code falls back to the root locale.
+    /// Formats for `lang`, such as `uk` or `pt_BR`; an unknown code falls back to the root locale.
     pub fn new(lang: &str) -> Self {
         Self {
-            locale: lang.parse().unwrap_or(Locale::UNKNOWN),
+            // The panel writes `pt_BR`; a locale is written `pt-BR`.
+            locale: lang.replace('_', "-").parse().unwrap_or(Locale::UNKNOWN),
             decimal: OnceCell::new(),
             date: OnceCell::new(),
             date_time: OnceCell::new(),
@@ -389,6 +390,20 @@ mod tests {
         let en = Formats::new("en").date_time(moment);
         assert!(en.starts_with("Jan 5, 2026") && en.contains("4:09:35"), "{en}");
         assert!(Formats::new("en").time(moment.time()).contains("4:09:35"));
+    }
+
+    #[test]
+    fn languages_with_a_region_format_as_that_region() {
+        let day = date(2026, 1, 5);
+        let pt = Formats::new("pt_BR");
+        assert_eq!(pt.number(1_234.5, 2), "1.234,50");
+        assert!(pt.date(day).contains("jan"), "{}", pt.date(day));
+        let zh = Formats::new("zh_CN").date(day);
+        assert!(zh.contains("2026年"), "{zh}");
+        let de = Formats::new("de").number(1_234.5, 2);
+        assert_eq!(de, "1.234,50");
+        let ja = Formats::new("ja").money(1_234.0, "JPY");
+        assert!(ja.contains("1,234") && !ja.contains('.'), "{ja}");
     }
 
     #[test]

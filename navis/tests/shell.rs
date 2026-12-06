@@ -92,6 +92,40 @@ async fn the_language_is_remembered() -> laravel::Result<()> {
 }
 
 #[tokio::test]
+async fn every_built_in_language_is_in_the_switch() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    let page = app.get("/admin").acting_as(&admin).await;
+    page.assert_ok();
+    for (code, name) in [
+        ("en", "English"),
+        ("uk", "Українська"),
+        ("de", "Deutsch"),
+        ("es", "Español"),
+        ("fr", "Français"),
+        ("it", "Italiano"),
+        ("ja", "日本語"),
+        ("nl", "Nederlands"),
+        ("pl", "Polski"),
+        ("pt_BR", "Português (Brasil)"),
+        ("tr", "Türkçe"),
+        ("zh_CN", "简体中文"),
+    ] {
+        page.assert_see(&format!("value=\"{code}\""));
+        page.assert_see(&format!(">{name}</button>"));
+    }
+    // The page's language is written the way browsers read it.
+    page.assert_see("lang=\"pt-BR\"").assert_see("lang=\"zh-CN\"");
+    app.get("/admin")
+        .acting_as(&admin)
+        .header("accept-language", "pt-BR,pt;q=0.9")
+        .await
+        .assert_ok()
+        .assert_see("<html lang=\"pt-BR\"")
+        .assert_see("Ainda não há nada no início");
+    Ok(())
+}
+
+#[tokio::test]
 async fn signing_out_and_assets() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;
     app.post("/admin/logout")

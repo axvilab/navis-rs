@@ -303,7 +303,9 @@ pub async fn app(connection: ConnectionConfig) -> laravel::Result<(Application, 
             providers.add(
                 Panel::<User>::new()
                     .brand("Harbor Supplies")
-                    .languages(["en", "uk"])
+                    .languages([
+                        "en", "uk", "de", "es", "fr", "it", "ja", "nl", "pl", "pt_BR", "tr", "zh_CN",
+                    ])
                     .translations("uk", UKRAINIAN)
                     .timezone("Europe/Kyiv"),
             );

@@ -11,8 +11,10 @@
 //! `"Вибрано :count запис|Вибрано :count записи|Вибрано :count записів"`. Templates call
 //! `__("Saved")` and `trans_choice("1 record selected|:count records selected", count)`.
 //!
-//! The panel's own Ukrainian is built in; an application adds its texts, and words any of the
-//! panel's differently, with [`Panel::translations`](crate::Panel::translations). When the
+//! The panel's own texts are built in for German, Spanish, French, Italian, Japanese, Dutch,
+//! Polish, Brazilian Portuguese (`pt_BR`), Turkish, Ukrainian and Simplified Chinese (`zh_CN`),
+//! one file each in `navis/lang/`. An application adds its texts, and words any of the panel's
+//! differently, with [`Panel::translations`](crate::Panel::translations). When the
 //! framework ships its own translations, this module gives way to them.
 
 use std::collections::HashMap;
@@ -22,7 +24,19 @@ use laravel::view::minijinja::Error;
 use laravel::view::minijinja::value::{Kwargs, Value};
 
 /// The languages built into the crate, by code. English needs no file: it is the keys.
-const BUILT_IN: &[(&str, &str)] = &[("uk", include_str!("../lang/uk.json"))];
+const BUILT_IN: &[(&str, &str)] = &[
+    ("de", include_str!("../lang/de.json")),
+    ("es", include_str!("../lang/es.json")),
+    ("fr", include_str!("../lang/fr.json")),
+    ("it", include_str!("../lang/it.json")),
+    ("ja", include_str!("../lang/ja.json")),
+    ("nl", include_str!("../lang/nl.json")),
+    ("pl", include_str!("../lang/pl.json")),
+    ("pt_BR", include_str!("../lang/pt_BR.json")),
+    ("tr", include_str!("../lang/tr.json")),
+    ("uk", include_str!("../lang/uk.json")),
+    ("zh_CN", include_str!("../lang/zh_CN.json")),
+];
 
 /// The language texts are written in.
 pub const FALLBACK: &str = "en";
@@ -76,11 +90,12 @@ impl I18n {
             .collect()
     }
 
-    /// The enabled language `code` names, if it is one.
+    /// The enabled language `code` names, if it is one: `pt-BR` and `pt_br` name `pt_BR`.
     pub fn enabled(&self, code: &str) -> Option<String> {
+        let code = code.replace('-', "_");
         self.available
             .iter()
-            .find(|own| own.eq_ignore_ascii_case(code))
+            .find(|own| own.eq_ignore_ascii_case(&code))
             .cloned()
     }
 
@@ -218,6 +233,11 @@ fn plural_index(lang: &str, count: i64) -> usize {
 
 /// A language's name for itself, as the language menu shows it.
 fn autonym(code: &str) -> String {
+    match code {
+        "pt_BR" => return "Português (Brasil)".to_owned(),
+        "zh_CN" => return "简体中文".to_owned(),
+        _ => {}
+    }
     let name = match base(code) {
         "en" => "English",
         "uk" => "Українська",
@@ -446,6 +466,86 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Every built-in language translates exactly the texts Ukrainian does, keeps their
+    /// placeholders and gives a counted text as many forms as the language has.
+    #[test]
+    fn built_in_languages_match_ukrainian() {
+        let parse =
+            |source: &str| -> std::collections::BTreeMap<String, String> { serde_json::from_str(source).unwrap() };
+        let ukrainian = parse(BUILT_IN.iter().find(|(code, _)| *code == "uk").unwrap().1);
+        for (code, source) in BUILT_IN {
+            let texts = parse(source);
+            let missing: Vec<&String> = ukrainian.keys().filter(|key| !texts.contains_key(*key)).collect();
+            let extra: Vec<&String> = texts.keys().filter(|key| !ukrainian.contains_key(*key)).collect();
+            assert!(missing.is_empty(), "`{code}` lacks {missing:?}");
+            assert!(extra.is_empty(), "`{code}` has texts Ukrainian doesn't: {extra:?}");
+            for (english, translated) in &texts {
+                assert!(!translated.trim().is_empty(), "`{code}`: {english:?} is empty");
+                let used = placeholder_names(translated);
+                for name in placeholder_names(english) {
+                    // A model's name may be left out where the language would have to inflect it.
+                    let optional = matches!(name.as_str(), "label" | "model" | "plural");
+                    assert!(
+                        optional || used.contains(&name),
+                        "`{code}`: {translated:?} lacks :{name} from {english:?}"
+                    );
+                }
+                if english.contains('|') {
+                    let forms = translated.split('|').count();
+                    assert_eq!(forms, plural_forms(code), "`{code}`: {translated:?} has {forms} forms");
+                }
+            }
+        }
+    }
+
+    /// How many forms a counted text has in a language: as many as `plural_index` tells apart.
+    fn plural_forms(code: &str) -> usize {
+        (0..200)
+            .map(|count| plural_index(code, count))
+            .max()
+            .unwrap_or_default()
+            + 1
+    }
+
+    #[test]
+    fn every_built_in_language_is_offered_by_its_own_name() {
+        let codes: Vec<String> = BUILT_IN.iter().map(|(code, _)| (*code).to_owned()).collect();
+        let i18n = I18n::new("en", &codes, &[]).unwrap();
+        let names: Vec<String> = i18n.languages().into_iter().map(|(_, name)| name).collect();
+        assert_eq!(
+            names,
+            [
+                "English",
+                "Deutsch",
+                "Español",
+                "Français",
+                "Italiano",
+                "日本語",
+                "Nederlands",
+                "Polski",
+                "Português (Brasil)",
+                "Türkçe",
+                "Українська",
+                "简体中文"
+            ]
+        );
+        assert_eq!(i18n.pick(Some("pt-BR,pt;q=0.9")), "pt_BR");
+        assert_eq!(i18n.pick(Some("zh-CN,zh;q=0.9")), "zh_CN");
+        assert_eq!(i18n.enabled("pt-br").as_deref(), Some("pt_BR"));
+        assert_eq!(i18n.get("pt_BR", "Saved", &[]), "Salvo");
+        assert_eq!(
+            i18n.get("de", "Delete selected :plural", &[("plural", "produkte".to_owned())]),
+            "Ausgewählte Produkte löschen?"
+        );
+        let selected = |lang, count| i18n.choice(lang, "1 record selected|:count records selected", count, &[]);
+        assert_eq!(selected("pl", 1), "Wybrano 1 rekord");
+        assert_eq!(selected("pl", 3), "Wybrano 3 rekordy");
+        assert_eq!(selected("pl", 5), "Wybrano 5 rekordów");
+        assert_eq!(selected("fr", 0), "0 enregistrement sélectionné");
+        assert_eq!(selected("pt_BR", 2), "2 registros selecionados");
+        assert_eq!(selected("ja", 7), "7件を選択中");
     }
 
     /// The English texts the panel's templates and code show.

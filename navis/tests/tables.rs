@@ -247,6 +247,31 @@ async fn the_table_speaks_the_language_of_the_request(connection: ConnectionConf
     Ok(())
 }
 
+async fn the_table_speaks_german_and_japanese(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 12).await?;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .header("accept-language", "de-DE,de;q=0.9")
+        .await
+        .assert_ok()
+        .assert_see("<html lang=\"de\"")
+        .assert_see("1 bis 10 von 12")
+        .assert_see("placeholder=\"Suchen\"")
+        .assert_see("Ausgewählte löschen")
+        .assert_see("Abmelden");
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .header("accept-language", "ja")
+        .await
+        .assert_ok()
+        .assert_see("<html lang=\"ja\"")
+        .assert_see("12件中 1〜10件を表示")
+        .assert_see("placeholder=\"検索\"")
+        .assert_see("ログアウト");
+    Ok(())
+}
+
 async fn only_those_who_may_enter_see_a_table(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, customer) = app(connection).await?;
     app.get("/admin/products").await.assert_redirect_to("/admin/login");
@@ -310,4 +335,5 @@ on_each_database! {
     an_empty_table_says_so_even_when_searched => "navis_tables_8",
     the_table_speaks_the_language_of_the_request => "navis_tables_9",
     only_those_who_may_enter_see_a_table => "navis_tables_10",
+    the_table_speaks_german_and_japanese => "navis_tables_11",
 }

@@ -158,7 +158,8 @@ impl<U: PanelUser> Panel<U> {
     }
 
     /// The panel's languages: the first is the default, and users may switch between them in their
-    /// menu. English and Ukrainian are built in.
+    /// menu. Built in: `en`, `de`, `es`, `fr`, `it`, `ja`, `nl`, `pl`, `pt_BR`, `tr`, `uk` and
+    /// `zh_CN`; another language needs its texts from [`Panel::translations`].
     #[must_use]
     pub fn languages<I, S>(mut self, codes: I) -> Self
     where
