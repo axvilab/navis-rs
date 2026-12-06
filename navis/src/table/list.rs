@@ -718,9 +718,13 @@ fn filter_view<M: Model>(
             }
         }
     }
-    // Values to tick apply at once; boxes to type in once typing pauses.
+    // Values to tick apply at once; a single box to type in once typing pauses. A range's two
+    // boxes apply together, when the user is done: Enter, its Apply button or, with the
+    // script, leaving its form.
     view.trigger = if matches!(view.kind, "choice" | "boolean") {
         "change, submit".to_owned()
+    } else if view.kind == "range" {
+        "submit".to_owned()
     } else {
         format!(
             "{}, {}, submit",

@@ -251,6 +251,41 @@ async fn a_set_filter_folds_out_in_the_menu_without_the_script() -> laravel::Res
     Ok(())
 }
 
+/// A range's two boxes apply together, when the user is done: its form sends itself only when
+/// submitted (Enter or its Apply button, shown with the script too), and the script sends it
+/// when the focus leaves it. A filter of values to tick still applies at once, with its button
+/// only for a browser without the script.
+#[tokio::test]
+async fn a_range_applies_when_the_user_is_done() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    let page = app.get("/admin/products").acting_as(&admin).await;
+    page.assert_ok();
+    let html = page.text();
+    let form = |name: &str| {
+        html.split(&format!("id=\"nv-filter-form-{name}\""))
+            .nth(1)
+            .and_then(|rest| rest.split("</form>").next())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let price = form("price_cents");
+    assert!(
+        price.contains("hx-trigger=\"submit\" data-filter-apply-on-leave>"),
+        "{price}"
+    );
+    assert!(price.contains("<div class=\"nv-filter-foot\">"), "{price}");
+    assert!(!price.contains("<noscript>"), "{price}");
+    let released = form("released_on");
+    assert!(
+        released.contains("hx-trigger=\"submit\" data-filter-apply-on-leave>"),
+        "{released}"
+    );
+    let stock = form("in_stock");
+    assert!(stock.contains("hx-trigger=\"change, submit\">"), "{stock}");
+    assert!(stock.contains("<noscript><div class=\"nv-filter-foot\">"), "{stock}");
+    Ok(())
+}
+
 /// The link that clears every filter says "Clear" beside the chips, and names what it clears to
 /// screen readers.
 #[tokio::test]

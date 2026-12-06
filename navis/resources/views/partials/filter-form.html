@@ -1,12 +1,13 @@
 {% import "navis::components" as nv %}
-{#- A filter's form: what it may be set to, sent as the user changes it. Each field has an id of
+{#- A filter's form: what it may be set to, sent as the user changes it (a range when the user
+    is done with it). Each field has an id of
     its own, so an answer arriving while the user types in another field leaves that field as it
     is. `back` adds a way back to the list of filters, in the filter menu, for the script's pane
     (without the script the filter's name above the form folds it, and the button isn't drawn). A set filter's form is
     in its chip too, so its copy in the menu takes ids of its own. -#}
 {%- set own = "nv-filter-menu-" if back and filter.active else "nv-filter-" %}
 <form class="nv-filter-form" id="{{ own }}form-{{ filter.name }}" method="get" action="{{ list_url }}" hx-get="{{ list_url }}"
-      hx-trigger="{{ filter.trigger }}">
+      hx-trigger="{{ filter.trigger }}"{% if filter.kind == "range" %} data-filter-apply-on-leave{% endif %}>
   {%- for field in filter.keep %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
   <div class="nv-dd-header nv-filter-header">
     {%- if back %}
@@ -40,5 +41,10 @@
     {% call nv.input_wrapper(size="sm", prefix_icon_alias="table.search", inline_prefix=true) %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-text" type="search" name="{{ filter.name }}" value="{{ filter.text }}" maxlength="200" aria-label="{{ filter.label }}">{% endcall %}
   {%- endif %}
   </div>
+  {#- A range applies when the user is done with both ends, so its button is always there. -#}
+  {%- if filter.kind == "range" %}
+  <div class="nv-filter-foot">{{ nv.button(label=__("Apply"), type="submit", size="sm") }}</div>
+  {%- else %}
   <noscript><div class="nv-filter-foot">{{ nv.button(label=__("Apply"), type="submit", size="sm") }}</div></noscript>
+  {%- endif %}
 </form>

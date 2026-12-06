@@ -90,10 +90,7 @@ async fn the_built_in_pause_and_a_filters_own() -> laravel::Result<()> {
         search_trigger(&html),
         "submit, input changed delay:500ms from:#nv-search"
     );
-    assert_eq!(
-        filter_trigger(&html, "price_cents"),
-        "input changed delay:500ms, change delay:1ms, submit"
-    );
+    assert_eq!(filter_trigger(&html, "price_cents"), "submit");
     assert_eq!(filter_trigger(&html, "name"), "input changed, change delay:1ms, submit");
     assert_eq!(filter_trigger(&html, "in_stock"), "change, submit");
     Ok(())
@@ -165,10 +162,7 @@ async fn the_panels_pause_is_the_default() -> laravel::Result<()> {
         search_trigger(&html),
         "submit, input changed delay:400ms from:#nv-search"
     );
-    assert_eq!(
-        filter_trigger(&html, "price_cents"),
-        "input changed delay:400ms, change delay:1ms, submit"
-    );
+    assert_eq!(filter_trigger(&html, "price_cents"), "submit");
     assert_eq!(filter_trigger(&html, "name"), "input changed, change delay:1ms, submit");
     let orders = app.get("/admin/orders").acting_as(&admin).await;
     assert_eq!(

@@ -1283,23 +1283,47 @@ document.addEventListener("DOMContentLoaded", function () {
       return { id: open.id, pane: pane && pane.dataset.filterEntry };
     });
     var focused = document.activeElement;
-    focusBeforeSwap = focused && focused.id && focused.closest("[data-dropdown]") ? focused.id : null;
+    var holder = focused && focused.id && dropdownOf(focused);
+    focusBeforeSwap = holder ? { id: focused.id, dropdown: holder.id } : null;
   });
   document.addEventListener("htmx:afterSettle", function (event) {
     setUpDropdowns(event.detail.elt || document);
     showKeyHints(event.detail.elt || document);
     openBeforeSwap.forEach(function (open) {
-      // A filter set from the menu now has its chip: its form goes on there.
-      var chip = open.pane && document.getElementById("nv-filter-" + open.pane);
-      var dropdown = chip || document.getElementById(open.id);
+      // A filter set from the menu stays in the menu, on its form, though it now has a chip.
+      var dropdown = document.getElementById(open.id);
       if (!dropdown) return;
       openDropdown(dropdown, false);
-      if (!chip && open.pane) showFilterPane(dropdown, open.pane);
+      if (open.pane) showFilterPane(dropdown, open.pane);
     });
     openBeforeSwap = [];
-    var field = focusBeforeSwap && document.getElementById(focusBeforeSwap);
+    var field = focusBeforeSwap && fieldAfterSwap(focusBeforeSwap);
     if (field && field !== document.activeElement) field.focus();
     focusBeforeSwap = null;
+  });
+
+  // The field that had the focus, in the same menu. A filter's fields in the menu take ids of
+  // their own once it is set (its chip has the plain ones), so the other spelling is tried too.
+  function fieldAfterSwap(was) {
+    var dropdown = document.getElementById(was.dropdown);
+    if (!dropdown) return null;
+    var ids = [was.id, was.id.replace(/^nv-filter-menu-/, "nv-filter-"), was.id.replace(/^nv-filter-(?!menu-)/, "nv-filter-menu-")];
+    for (var i = 0; i < ids.length; i++) {
+      var field = document.getElementById(ids[i]);
+      if (field && dropdown.contains(field)) return field;
+    }
+    return null;
+  }
+
+  // A range's two boxes apply together: when the user leaves its form having changed them
+  // (Enter and its Apply button send it too).
+  document.addEventListener("focusout", function (event) {
+    var form = event.target.closest && event.target.closest("form[data-filter-apply-on-leave]");
+    if (!form || (event.relatedTarget && form.contains(event.relatedTarget))) return;
+    var changed = Array.prototype.some.call(form.querySelectorAll("input:not([type=hidden])"), function (input) {
+      return input.value !== input.defaultValue;
+    });
+    if (changed) form.requestSubmit();
   });
 
   // The filter menu: a list of the table's filters, each folding out its form. Here the form

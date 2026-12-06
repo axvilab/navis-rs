@@ -708,7 +708,8 @@ impl<M: Model> Table<M> {
 
     /// How long typing in the boxes of the filter named last pauses before it applies; the
     /// panel's [`debounce`](crate::Panel::debounce) otherwise. Filters of values to tick apply
-    /// at once.
+    /// at once, and a range when the user is done with both its ends (Enter, its Apply button,
+    /// or leaving its form), so neither takes a pause.
     ///
     /// ```ignore
     /// table.filter(Product::name).debounce(Duration::from_millis(300))
