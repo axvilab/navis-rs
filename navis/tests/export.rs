@@ -158,7 +158,7 @@ async fn the_file_has_the_users_columns(connection: ConnectionConfig) -> laravel
     products(&app, 1).await?;
     // Without the script the column manager is a form: the SKU shown, "in stock" hidden.
     let chosen = app
-        .post("/admin/products/columns")
+        .post("/admin/columns/products")
         .acting_as(&admin)
         .header("referer", "http://localhost/admin/products")
         .form([("offered[]", "in_stock"), ("offered[]", "sku"), ("shown[]", "sku")])

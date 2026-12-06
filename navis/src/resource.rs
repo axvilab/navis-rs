@@ -374,16 +374,43 @@ pub(crate) enum Saved {
     Missing,
 }
 
+/// The parts of an address right under the panel's path that are the panel's own pages, which no
+/// resource's `SLUG` may take.
+pub(crate) const RESERVED: [&str; 8] = [
+    "login",
+    "logout",
+    "language",
+    "theme",
+    "density",
+    "markdown",
+    "components",
+    "columns",
+];
+
 /// Every resource of the application, by slug.
 ///
 /// # Panics
 ///
-/// When two resources have the same slug.
+/// When two resources have the same slug, or a slug is one of the panel's own pages or isn't
+/// lower-case letters, digits, `-` and `_`.
 pub(crate) fn all() -> BTreeMap<String, Arc<dyn AnyResource>> {
     let mut resources = BTreeMap::new();
     for registration in inventory::iter::<Registration> {
         let resource = (registration.build)();
         let slug = resource.info().slug.clone();
+        assert!(
+            !slug.is_empty()
+                && slug
+                    .chars()
+                    .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' || ch == '_'),
+            "Navis: the resource `{}` has the address `{slug}`; a `SLUG` is lower-case letters, digits, `-` and `_`",
+            resource.info().plural
+        );
+        assert!(
+            !RESERVED.contains(&slug.as_str()),
+            "Navis: the resource `{}` has the address `{slug}`, which is the panel's own page; give it another `SLUG`",
+            resource.info().plural
+        );
         assert!(
             resources.insert(slug.clone(), resource).is_none(),
             "Navis: two resources have the address `{slug}`; give one of them another `SLUG`"

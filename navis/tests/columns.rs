@@ -57,7 +57,7 @@ async fn the_choice_is_kept_and_the_table_drawn_by_it(connection: ConnectionConf
     products(&app, 2).await?;
     let choices = r#"{"visible":{"sku":false,"released_on":true},"order":["g:Sale","c:name"],"groups":{"g:Sale":["c:status","c:price_cents"]}}"#;
     let kept = app
-        .post("/admin/products/columns")
+        .post("/admin/columns/products")
         .acting_as(&admin)
         .form([("choices", choices)])
         .await;
@@ -84,7 +84,7 @@ async fn the_choice_is_kept_and_the_table_drawn_by_it(connection: ConnectionConf
 
 async fn an_empty_choice_forgets_the_kept_one(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
-    app.post("/admin/products/columns")
+    app.post("/admin/columns/products")
         .acting_as(&admin)
         .form([("choices", "")])
         .await
@@ -107,12 +107,12 @@ async fn a_broken_choice_is_no_choice(connection: ConnectionConfig) -> laravel::
 
 async fn only_those_who_may_see_the_table_keep_a_choice(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, _, customer) = app(connection).await?;
-    app.post("/admin/products/columns")
+    app.post("/admin/columns/products")
         .form([("choices", "{}")])
         .await
         .assert_redirect_to("/admin/login");
     let refused = app
-        .post("/admin/products/columns")
+        .post("/admin/columns/products")
         .acting_as(&customer)
         .form([("choices", "{}")])
         .await;
@@ -130,12 +130,12 @@ async fn the_manager_works_without_the_script(connection: ConnectionConfig) -> l
         .await
         .assert_ok()
         .assert_see("<details class=\"nv-dd\" data-dropdown data-placement=\"bottom-end\" id=\"nv-columns-products\">")
-        .assert_see("<form class=\"nv-columns\" method=\"post\" action=\"/admin/products/columns\"")
+        .assert_see("<form class=\"nv-columns\" method=\"post\" action=\"/admin/columns/products\"")
         .assert_see("name=\"shown[]\" id=\"nv-column-products-sku\" value=\"sku\" checked")
         .assert_see("<input type=\"hidden\" name=\"offered[]\" value=\"sku\">");
 
     let kept = app
-        .post("/admin/products/columns")
+        .post("/admin/columns/products")
         .acting_as(&admin)
         .from("/admin/products")
         .form([
@@ -171,7 +171,7 @@ async fn a_group_box_works_without_the_script(connection: ConnectionConfig) -> l
 
     // The group's box unticked: its column that may be hidden goes, though its own box is ticked.
     let kept = app
-        .post("/admin/products/columns")
+        .post("/admin/columns/products")
         .acting_as(&admin)
         .from("/admin/products")
         .form([
@@ -196,7 +196,7 @@ async fn a_group_box_works_without_the_script(connection: ConnectionConfig) -> l
     // Its fixed column keeps the group's box ticked; a box left as it was leaves its columns
     // to their own boxes.
     let kept = app
-        .post("/admin/products/columns")
+        .post("/admin/columns/products")
         .acting_as(&admin)
         .from("/admin/products")
         .cookie(COOKIE, &cookie)
@@ -236,7 +236,7 @@ async fn entries_move_without_the_script(connection: ConnectionConfig) -> larave
         .assert_see("<button type=\"submit\" name=\"up\" value=\"c:price_cents\" disabled");
 
     let kept = app
-        .post("/admin/products/columns")
+        .post("/admin/columns/products")
         .acting_as(&admin)
         .from("/admin/products")
         .form([("offered[]", "sku"), ("shown[]", "sku"), ("down", "c:name")])
@@ -244,7 +244,7 @@ async fn entries_move_without_the_script(connection: ConnectionConfig) -> larave
     kept.assert_redirect_to("/admin/products");
     let cookie = kept.cookie(COOKIE).expect("the choice is kept in a cookie");
     let kept = app
-        .post("/admin/products/columns")
+        .post("/admin/columns/products")
         .acting_as(&admin)
         .from("/admin/products")
         .cookie(COOKIE, &cookie)
@@ -275,7 +275,7 @@ async fn reset_works_without_the_script(connection: ConnectionConfig) -> laravel
         .await
         .assert_ok()
         .assert_see("name=\"reset\" value=\"1\" data-columns-reset>");
-    app.post("/admin/products/columns")
+    app.post("/admin/columns/products")
         .acting_as(&admin)
         .from("/admin/products")
         .cookie(COOKIE, r#"{"visible":{"sku":false}}"#)
@@ -285,7 +285,7 @@ async fn reset_works_without_the_script(connection: ConnectionConfig) -> laravel
         .assert_cookie_expired(COOKIE);
     // Back only into the panel, as the user menu's forms.
     for elsewhere in ["https://evil.example/phish", "//evil.example/admin"] {
-        app.post("/admin/products/columns")
+        app.post("/admin/columns/products")
             .acting_as(&admin)
             .header("referer", elsewhere)
             .form([("offered[]", "sku")])

@@ -167,6 +167,7 @@ pub(crate) async fn list<U: PanelUser>(
     let mut data = shell::context(&state.0, &visit.visitor(), &page);
     data["table"] = serde_json::to_value(table)?;
     data["list_url"] = Value::from(url);
+    data["columns_url"] = Value::from(state.0.url(&format!("/columns/{}", info.slug)));
     data["slug"] = Value::from(info.slug.as_str());
     data["plural_lower"] = Value::from(plural.to_lowercase());
     data["singular_lower"] = Value::from(label.to_lowercase());
@@ -315,7 +316,11 @@ fn form_data<U: PanelUser>(
     let plural = info.plural(&state.0.i18n, &visit.lang);
     let label = name.to_lowercase();
     let (message, action, record) = match editing {
-        Some(editing) => ("Edit :title", format!("{table}/{}", editing.key), editing.title),
+        Some(editing) => (
+            "Edit :title",
+            format!("{table}/{}", crate::table::list::encode_segment(editing.key)),
+            editing.title,
+        ),
         None => ("Create :label", table.clone(), label.as_str()),
     };
     let args = [("label", label.clone()), ("title", record.to_owned())];
@@ -562,7 +567,9 @@ async fn field_action<U: PanelUser>(
             session.flash(ASKING_KEY, asking);
         }
         let page = match key {
-            Some(key) => state.0.url(&format!("/{slug}/{key}/edit")),
+            Some(key) => state
+                .0
+                .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key))),
             None => state.0.url(&format!("/{slug}/create")),
         };
         return Ok(Redirect::to(page).with_input(&request).into_response());
@@ -1299,7 +1306,7 @@ pub(crate) struct ColumnChoices {
     reset: Option<String>,
 }
 
-/// `POST {panel}/{resource}/columns`: keeps what the user chose in the table's column manager,
+/// `POST {panel}/columns/{resource}`: keeps what the user chose in the table's column manager,
 /// for this browser, in a cookie the table's page reads.
 pub(crate) async fn columns<U: PanelUser>(
     auth: Auth<U>,

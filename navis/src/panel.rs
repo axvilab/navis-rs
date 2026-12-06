@@ -425,6 +425,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.post("/theme", routes::theme);
                     route.post("/density", routes::density);
                     route.post("/markdown", routes::markdown::<U>);
+                    // Under the panel, not the resource: `/{resource}/columns` would take the
+                    // place of saving a record whose key is `columns`.
+                    route.post("/columns/{resource}", routes::columns::<U>);
                     route.get("/", routes::dashboard::<U>);
                     if cfg!(debug_assertions) {
                         route.get("/components", routes::gallery::<U>);
@@ -437,7 +440,6 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                         "/{resource}/{key}/fields/{field}/{action}",
                         routes::record_field_action::<U>,
                     );
-                    route.post("/{resource}/columns", routes::columns::<U>);
                     route.get("/{resource}/create", routes::create::<U>);
                     route.get("/{resource}/export", routes::export::<U>);
                     route.post("/{resource}", routes::store::<U>);

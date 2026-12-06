@@ -126,6 +126,25 @@ pub(crate) fn encode(text: &str) -> String {
     out
 }
 
+/// `text` as one segment of a path, such as a record's key in `/admin/products/{key}/edit`:
+/// everything but letters, digits and `-_.~` percent-encoded, so a key holding `/`, `?`, `#`,
+/// `%` or a space stays one segment and reads back as it was.
+pub(crate) fn encode_segment(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(char::from(byte)),
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    // `.` and `..` alone would be read as the directory and its parent.
+    match out.as_str() {
+        "." => "%2E".to_owned(),
+        ".." => "%2E%2E".to_owned(),
+        _ => out,
+    }
+}
+
 /// What a row told us about the model's columns: the framework's metadata doesn't say what a
 /// column holds, but every value does, even an empty one.
 pub(crate) struct Facts {
@@ -383,6 +402,8 @@ pub(crate) struct Header {
 #[derive(Debug, Serialize)]
 pub(crate) struct Row {
     pub key: String,
+    /// The address of the record's form.
+    pub edit_url: String,
     /// What the record is called.
     pub title: String,
     pub cells: Vec<Cell>,
@@ -785,6 +806,7 @@ pub(crate) fn view<M: Model>(
         .zip(rights)
         .map(|(model, rights)| Row {
             title: rights.title.clone(),
+            edit_url: format!("{}/{}/edit", cx.url, encode_segment(&key_of(model))),
             key: key_of(model),
             cells: columns.iter().map(|column| cell::cell(column, model, &cells)).collect(),
             editable: rights.edit,
@@ -1022,6 +1044,16 @@ mod tests {
             ListState::parse(&params("якір", "", "", ""), None).url(base),
             "/admin/products?search=%D1%8F%D0%BA%D1%96%D1%80"
         );
+    }
+
+    #[test]
+    fn a_key_stays_one_segment_of_a_path() {
+        use super::encode_segment;
+        assert_eq!(encode_segment("12"), "12");
+        assert_eq!(encode_segment("a/b?c#d%e f"), "a%2Fb%3Fc%23d%25e%20f");
+        assert_eq!(encode_segment("якір"), "%D1%8F%D0%BA%D1%96%D1%80");
+        assert_eq!(encode_segment(".."), "%2E%2E");
+        assert_eq!(encode_segment("v1.2"), "v1.2");
     }
 
     #[test]
