@@ -684,6 +684,10 @@ summary.nv-filter-item::marker { content: ""; }
 }
 /* On a narrow window the search box gives up its width, so the buttons beside it stay in. */
 .nv-table-header-end > form { min-width: 0; }
+/* The search keeps a usable width: on a narrow window it takes a row of its own above the
+   buttons rather than shrinking. */
+.nv-table-header-end { flex-wrap: wrap; }
+.nv-table-header-end > .nv-search-form { flex: 1 1 12rem; }
 
 
 
@@ -2073,6 +2077,8 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 .nv-affix-button .is-hide,
 .nv-affix-button[aria-pressed="true"] .is-show { display: none; }
 .nv-affix-button[aria-pressed="true"] .is-hide { display: inline-grid; }
+/* The eye needs the script: without it the password stays hidden and the eye isn't drawn. */
+:root:not([data-script]) [data-password-toggle] { display: none; }
 .nv-login-submit { width: 100%; margin-top: calc(var(--gap) * 0.25); }
 
 .nv-column-search-row .nv-search-field { min-width: 7rem; }

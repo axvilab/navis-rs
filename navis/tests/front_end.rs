@@ -147,6 +147,25 @@ async fn the_user_menu_opens_without_the_script() -> laravel::Result<()> {
     Ok(())
 }
 
+/// The table's search has no button: it searches as the user types, and Enter sends it without
+/// the script. A button inside a box, such as the sign-in page's eye, is `nv.affix_button`.
+#[tokio::test]
+async fn buttons_in_a_box_are_one_kind() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 1).await?;
+    let page = app.get("/admin/products").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see_in_order(&[
+            "<form class=\"nv-search-form\" id=\"nv-search-form\"",
+            "<input class=\"nv-control-input\" type=\"search\"",
+            "</form>",
+        ])
+        .assert_dont_see("<span class=\"nv-btn-label\">Search</span>");
+    let login = app.get("/admin/login").await;
+    login.assert_ok().assert_see("<button type=\"button\" class=\"nv-affix-button\" aria-label=\"Show password\" aria-pressed=\"false\" data-password-toggle=\"\" aria-controls=\"nv-password\">");
+    Ok(())
+}
+
 /// Every drop-down is a `<details>` whose trigger is its `<summary>`: none waits for the script
 /// to open, and no panel is `hidden`.
 #[tokio::test]

@@ -14,17 +14,8 @@
       {{ nv.input(name="email", id="nv-email", type="email", value=old("email"), autocomplete="username", required=true, autofocus=true, invalid=true if error("email") else false, described_by="nv-email-error" if error("email") else none) }}
     {% endcall %}
     {% call nv.field(label=__("Password", lang=lang), for="nv-password") %}
-      {%- if revealable_passwords %}
-      {#- The eye button shows the password as text and back. #}
-      {% call nv.input_wrapper() %}
-        <input class="nv-control-input" id="nv-password" name="password" type="password" autocomplete="current-password" required>
-        <button type="button" class="nv-affix-button" data-password-toggle aria-pressed="false" aria-controls="nv-password" aria-label="{{ __("Show password", lang=lang) }}">
-          <span class="is-show">{{ svg_icon(alias="auth.password-show") }}</span><span class="is-hide">{{ svg_icon(alias="auth.password-hide") }}</span>
-        </button>
-      {% endcall %}
-      {%- else %}
-      {{ nv.input(name="password", id="nv-password", type="password", autocomplete="current-password", required=true) }}
-      {%- endif %}
+      {#- The eye button shows the password as text and back; it needs the script. #}
+      {{ nv.input(name="password", id="nv-password", type="password", autocomplete="current-password", required=true, suffix_action=nv.affix_button(label=__("Show password", lang=lang), icon_alias="auth.password-show", pressed_icon_alias="auth.password-hide", attrs={"data-password-toggle": "", "aria-controls": "nv-password"})) }}
     {% endcall %}
     {{ nv.checkbox(name="remember", id="nv-remember", label=__("Remember me", lang=lang), checked=false) }}
     {{ nv.button(label=__("Sign in", lang=lang), type="submit", class="nv-login-submit") }}
