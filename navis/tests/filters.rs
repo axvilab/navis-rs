@@ -136,7 +136,23 @@ async fn nothing_left_says_so_with_a_way_back(connection: ConnectionConfig) -> l
         .await
         .assert_ok()
         .assert_see("Nothing matches these filters")
-        .assert_see("Clear filters");
+        .assert_see("<span class=\"nv-btn-label\">Clear filters</span>")
+        .assert_dont_see("<span class=\"nv-btn-label\">Clear search</span>");
+    // A search and filters that find nothing together: the words name both, and each button
+    // clears one of them, keeping the other.
+    app.get("/admin/products?search=Product&price_cents=1000..")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Nothing matches “Product” with these filters")
+        .assert_see("Try other words or values, or clear the search or the filters.")
+        .assert_see_in_order(&[
+            "class=\"nv-table-empty\"",
+            "href=\"/admin/products?price_cents=1000..\"",
+            "Clear search",
+            "href=\"/admin/products?search=Product\"",
+            "Clear filters",
+        ]);
     Ok(())
 }
 

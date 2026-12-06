@@ -1535,7 +1535,8 @@ details.nv-section:not([open]) > .nv-section-header { border-bottom-color: trans
 }
 .nv-empty-state-rings svg { width: 1.35rem; height: 1.35rem; }
 .nv-empty-state.is-compact .nv-empty-state-rings { transform: scale(0.8); margin-bottom: 0; }
-.nv-empty-state-heading { margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; }
+/* A heading may quote a long search: it wraps anywhere rather than widen the card. */
+.nv-empty-state-heading { max-width: 100%; margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; overflow-wrap: anywhere; }
 .nv-empty-state-description { max-width: 32rem; margin: 0; color: var(--nv-muted); }
 .nv-empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--gap) * 0.5); margin-top: calc(var(--gap) * 0.4); }
 

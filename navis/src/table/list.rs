@@ -570,9 +570,15 @@ pub(crate) struct Empty {
     pub description: String,
     /// Nothing matched a search or the filters, as opposed to there being no rows at all.
     pub searching: bool,
-    /// The button that clears what found nothing.
-    pub clear_label: String,
-    pub clear_url: String,
+    /// The buttons that clear what found nothing: the search, the filters, or each of them.
+    pub clears: Vec<Clear>,
+}
+
+/// A button that clears the search or the filters.
+#[derive(Debug, Serialize)]
+pub(crate) struct Clear {
+    pub label: String,
+    pub url: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -750,36 +756,52 @@ pub(crate) fn view<M: Model>(
         ..state.clone()
     }
     .url(cx.url);
+    let clear_search_url = ListState {
+        search: String::new(),
+        page: 1,
+        ..state.clone()
+    }
+    .url(cx.url);
     let empty = rows.is_empty().then(|| {
-        if filtered {
-            Empty {
+        let clear_search = || Clear {
+            label: text("Clear search"),
+            url: clear_search_url.clone(),
+        };
+        let clear_filters = || Clear {
+            label: text("Clear filters"),
+            url: clear_filters_url.clone(),
+        };
+        let search = [("search", state.search.clone())];
+        // The words say what found nothing, and each way out clears one cause.
+        match (searching, filtered) {
+            (true, true) => Empty {
+                heading: cx
+                    .i18n
+                    .get(cx.lang, "Nothing matches “:search” with these filters", &search),
+                description: text("Try other words or values, or clear the search or the filters."),
+                searching: true,
+                clears: vec![clear_search(), clear_filters()],
+            },
+            (true, false) => Empty {
+                heading: cx.i18n.get(cx.lang, "Nothing matches “:search”", &search),
+                description: text("Try other words, or clear the search."),
+                searching: true,
+                clears: vec![clear_search()],
+            },
+            (false, true) => Empty {
                 heading: text("Nothing matches these filters"),
                 description: text("Try other values, or clear the filters."),
                 searching: true,
-                clear_label: text("Clear filters"),
-                clear_url: clear_filters_url.clone(),
-            }
-        } else if searching {
-            Empty {
-                heading: text("Nothing matches your search"),
-                description: text("Try other words, or clear the search."),
-                searching,
-                clear_label: text("Clear search"),
-                clear_url: ListState {
-                    search: String::new(),
-                    page: 1,
-                    ..state.clone()
+                clears: vec![clear_filters()],
+            },
+            (false, false) => {
+                let model = cx.plural.to_lowercase();
+                Empty {
+                    heading: cx.i18n.get(cx.lang, "No :model yet", &[("model", model)]),
+                    description: text("Records appear here as soon as they are created."),
+                    searching: false,
+                    clears: Vec::new(),
                 }
-                .url(cx.url),
-            }
-        } else {
-            let model = cx.plural.to_lowercase();
-            Empty {
-                heading: cx.i18n.get(cx.lang, "No :model yet", &[("model", model)]),
-                description: text("Records appear here as soon as they are created."),
-                searching,
-                clear_label: String::new(),
-                clear_url: String::new(),
             }
         }
     });

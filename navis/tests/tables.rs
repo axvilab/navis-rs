@@ -124,7 +124,7 @@ async fn search_looks_in_the_marked_columns(connection: ConnectionConfig) -> lar
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("Nothing matches your search")
+        .assert_see("Nothing matches “%”")
         .assert_see("href=\"/admin/products\"");
     Ok(())
 }
@@ -223,7 +223,10 @@ async fn an_empty_table_says_so_even_when_searched(connection: ConnectionConfig)
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("Nothing matches your search");
+        .assert_see("Nothing matches “rope”")
+        .assert_see("Try other words, or clear the search.")
+        .assert_see("<span class=\"nv-btn-label\">Clear search</span>")
+        .assert_dont_see("Clear filters");
     Ok(())
 }
 
@@ -244,6 +247,12 @@ async fn the_table_speaks_the_language_of_the_request(connection: ConnectionConf
         .assert_see("Назва")
         .assert_see("<span class=\"nv-badge\" data-color=\"success\">Активний</span>")
         .assert_see("<span class=\"nv-badge\" data-color=\"gray\">Draft</span>");
+    app.get("/admin/products?search=якір")
+        .acting_as(&admin)
+        .header("accept-language", "uk")
+        .await
+        .assert_ok()
+        .assert_see("Нічого не знайдено за запитом «якір»");
     Ok(())
 }
 

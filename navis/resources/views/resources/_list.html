@@ -132,8 +132,8 @@
     {% if table.empty %}
     <div class="nv-table-empty" role="status">
     {%- if table.empty.searching -%}
-    {% set clear_search %}{{ nv.button(label=table.empty.clear_label, href=table.empty.clear_url, variant="outlined", color="gray", size="sm", icon="x") }}{% endset %}
-    {{ nv.empty_state(heading=table.empty.heading, description=table.empty.description, icon="search", icon_color="gray", heading_tag="p", compact=true, contained=false, actions=clear_search) }}
+    {% set clears %}{% for clear in table.empty.clears %}{{ nv.button(label=clear.label, href=clear.url, variant="outlined", color="gray", size="sm", icon="x") }}{% endfor %}{% endset %}
+    {{ nv.empty_state(heading=table.empty.heading, description=table.empty.description, icon="search", icon_color="gray", heading_tag="p", compact=true, contained=false, actions=clears) }}
     {%- else -%}
     {{ nv.empty_state(heading=table.empty.heading, description=table.empty.description, icon_alias="table.empty-state", heading_tag="p", compact=true, contained=false) }}
     {%- endif %}
