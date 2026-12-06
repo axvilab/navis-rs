@@ -302,14 +302,29 @@ async fn a_fields_action_sets_money_as_the_box_shows_it(connection: ConnectionCo
         .await;
     app.assert_database_has("products", serde_json::json!({ "id": 1, "price_cents": 1999 }))
         .await;
-    // Whole units, as the field keeps them.
+    // Whole units, as the field keeps them, written the same way: the currency's decimals and
+    // the language's separator, in the form and from an action alike.
     app.post("/admin/whole-prices/1/fields/price_cents/round")
         .acting_as(&admin)
         .header("HX-Request", "true")
         .form([("name", "Rope"), ("price_cents", "5")])
         .await
         .assert_ok()
-        .assert_see("value=\"20\"");
+        .assert_see("value=\"20.00\"");
+    app.post("/admin/whole-prices/1/fields/price_cents/round")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("accept-language", "uk")
+        .form([("name", "Rope"), ("price_cents", "5")])
+        .await
+        .assert_ok()
+        .assert_see("value=\"20,00\"");
+    app.get("/admin/whole-prices/1/edit")
+        .acting_as(&admin)
+        .header("accept-language", "uk")
+        .await
+        .assert_ok()
+        .assert_see("value=\"1999,00\"");
     Ok(())
 }
 

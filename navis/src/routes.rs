@@ -605,15 +605,23 @@ async fn field_action<U: PanelUser>(
 }
 
 /// The values a field's action set, as the form's boxes show them: text, `1` or `0` for a box to
-/// tick, and an amount a field keeps in cents in whole units of the user's language (`19,99`),
-/// as the form reads it back when it is saved.
+/// tick, and an amount of money in whole units of the user's language (`19,99`), whether the
+/// field keeps cents or whole units, as the form reads it back when it is saved.
 fn as_the_form_shows_it(set: Vec<(&'static str, Value)>, money: &[Money], lang: &str) -> Vec<(&'static str, Value)> {
     let formats = crate::format::Formats::new(lang);
     set.into_iter()
         .map(|(name, value)| {
-            let minor = money.iter().find(|money| money.field == name && money.minor);
-            let shown = match (minor, value.as_i64()) {
-                (Some(money), Some(amount)) => Value::String(form::minor_as_shown(i128::from(amount), money, &formats)),
+            let money = money.iter().find(|money| money.field == name);
+            let shown = match (money, &value) {
+                (Some(money), Value::Number(amount)) if money.minor && amount.as_i64().is_some() => Value::String(
+                    form::minor_as_shown(i128::from(amount.as_i64().unwrap_or_default()), money, &formats),
+                ),
+                (Some(money), Value::Number(amount)) if !money.minor => {
+                    Value::String(form::whole_as_shown(&amount.to_string(), money, &formats))
+                }
+                (Some(money), Value::String(amount)) if !money.minor => {
+                    Value::String(form::whole_as_shown(amount, money, &formats))
+                }
                 _ => crate::action::as_typed(&value),
             };
             (name, shown)
