@@ -684,6 +684,8 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-filter-back svg { width: calc(var(--fs) * 1.05); height: calc(var(--fs) * 1.05); color: var(--nv-muted); }
 .nv-filter-body { display: grid; gap: 0.35rem; padding: 0.3rem 0.6rem 0.6rem; }
 .nv-filter-range { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+/* A date takes more room than half the panel has: the two ends of a range of dates stack. */
+.nv-filter-range[data-input="date"] { grid-template-columns: 1fr; }
 .nv-filter-end { display: grid; gap: 0.25rem; min-width: 0; }
 .nv-filter-end-label { color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); }
 .nv-filter-foot { display: flex; justify-content: flex-end; padding: 0 0.6rem 0.6rem; }
@@ -2048,6 +2050,170 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 .nv-select-list .option[data-value=""] { color: var(--nv-muted); }
 .nv-select-list .highlight { border-radius: 2px; background: color-mix(in oklab, var(--nv-brand) 22%, transparent); }
 .nv-select-list .no-results { padding: 0.45rem 0.6rem; color: var(--nv-muted); }
+
+/* The calendar (Vanilla Calendar Pro, in a popup beside a date, time or date-time box, which
+   stays the browser's own). Once the calendar is ready its button stands in for the browser's
+   own picker. No theme of the library is loaded: the rules below follow its layout with the
+   panel's tokens. */
+input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
+.nv-affix-button[data-calendar-open][hidden] { display: none; }
+.nv-calendar {
+  position: fixed;
+  z-index: 60;
+  width: max-content;
+  max-width: calc(100vw - 1rem);
+  padding: 0.6rem;
+  border: 1px solid var(--nv-line);
+  border-radius: calc(var(--r) * 1.2);
+  background: var(--nv-surface);
+  color: var(--nv-ink);
+  box-shadow: 0 12px 32px rgb(21 35 45 / 0.16), 0 2px 6px rgb(21 35 45 / 0.08);
+  font-size: var(--fs);
+  animation: nv-dd-in 0.12s ease-out;
+}
+.nv-calendar [data-vc="calendar"] { display: flex; flex-direction: column; min-width: 16rem; user-select: none; }
+.nv-calendar button { font: inherit; color: inherit; }
+.nv-calendar :is(button, input):focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 1px; }
+.nv-calendar [data-vc="header"] { display: flex; align-items: center; margin-bottom: 0.4rem; }
+.nv-calendar [data-vc-header="content"] { display: flex; flex: 1; justify-content: center; gap: 0.25rem; }
+.nv-calendar :is([data-vc="month"], [data-vc="year"]) {
+  padding: 0.2rem 0.4rem;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nv-calendar :is([data-vc="month"], [data-vc="year"]):hover { background: var(--nv-surface-2); }
+.nv-calendar :is([data-vc="month"], [data-vc="year"]):disabled { pointer-events: none; }
+.nv-calendar [data-vc-arrow] {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: calc(var(--h) * 0.85);
+  height: calc(var(--h) * 0.85);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--nv-muted);
+  cursor: pointer;
+}
+.nv-calendar [data-vc-arrow]:hover { background: var(--nv-surface-2); color: var(--nv-ink); }
+.nv-calendar [data-vc-arrow]::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  transform: translateX(0.1rem) rotate(45deg);
+}
+.nv-calendar [data-vc-arrow="next"]::before { transform: translateX(-0.1rem) rotate(-135deg); }
+[dir="rtl"] .nv-calendar [data-vc-arrow="prev"]::before { transform: translateX(-0.1rem) rotate(-135deg); }
+[dir="rtl"] .nv-calendar [data-vc-arrow="next"]::before { transform: translateX(0.1rem) rotate(45deg); }
+.nv-calendar :is([data-vc="wrapper"], [data-vc="content"]) { display: flex; flex-grow: 1; }
+.nv-calendar [data-vc="content"] { flex-direction: column; }
+.nv-calendar [data-vc="week"] { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 0.2rem; }
+.nv-calendar [data-vc-week-day] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.6rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nv-muted);
+  font-size: calc(var(--fs) * 0.85);
+  font-weight: 600;
+}
+.nv-calendar [data-vc="dates"] { display: grid; pointer-events: none; }
+.nv-calendar [data-vc-dates="row"] { display: grid; grid-template-columns: repeat(7, 1fr); }
+.nv-calendar [data-vc-date] { display: flex; padding: 0.1rem 0; pointer-events: auto; }
+.nv-calendar [data-vc-date]:not(:has([data-vc-date-btn])),
+.nv-calendar [data-vc-date][data-vc-date-disabled] { pointer-events: none; }
+.nv-calendar [data-vc-date-btn] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: calc(var(--h) * 0.85);
+  min-height: calc(var(--h) * 0.85);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.nv-calendar [data-vc-date-btn]:hover { background: var(--nv-surface-2); }
+.nv-calendar [data-vc-date]:not([data-vc-date-month="current"]) [data-vc-date-btn] { color: color-mix(in oklab, var(--nv-muted) 70%, transparent); }
+.nv-calendar [data-vc-date-weekend] [data-vc-date-btn] { color: var(--nv-muted); }
+.nv-calendar [data-vc-date-today] [data-vc-date-btn] { box-shadow: inset 0 0 0 1px var(--nv-line-strong); font-weight: 700; }
+.nv-calendar [data-vc-date][data-vc-date-hover] [data-vc-date-btn] { border-radius: 0; background: var(--nv-surface-2); }
+.nv-calendar [data-vc-date][data-vc-date-selected] [data-vc-date-btn] { background: var(--nv-brand); color: var(--nv-on-brand); font-weight: 600; }
+.nv-calendar [data-vc-date][data-vc-date-selected="middle"] [data-vc-date-btn] { border-radius: 0; background: var(--nv-primary-bg); color: var(--nv-primary-fg); }
+.nv-calendar [data-vc-date][data-vc-date-selected="first"] [data-vc-date-btn] { border-start-end-radius: 0; border-end-end-radius: 0; }
+.nv-calendar [data-vc-date][data-vc-date-selected="last"] [data-vc-date-btn] { border-start-start-radius: 0; border-end-start-radius: 0; }
+.nv-calendar :is([data-vc="months"], [data-vc="years"]) { display: grid; gap: 0.3rem; }
+.nv-calendar [data-vc-months="row"] { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.3rem; }
+.nv-calendar [data-vc-years="row"] { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.3rem; }
+.nv-calendar :is([data-vc-months-month], [data-vc-years-year]) {
+  min-height: calc(var(--h) * 1.05);
+  padding: 0.2rem;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  cursor: pointer;
+}
+.nv-calendar :is([data-vc-months-month], [data-vc-years-year]):hover { background: var(--nv-surface-2); }
+.nv-calendar :is([data-vc-months-month], [data-vc-years-year])[data-vc-months-month-selected],
+.nv-calendar [data-vc-years-year][data-vc-years-year-selected] { background: var(--nv-primary-bg); color: var(--nv-primary-fg); font-weight: 600; }
+.nv-calendar :is([data-vc-months-month], [data-vc-years-year]):disabled { opacity: 0.45; pointer-events: none; }
+/* The time: hours and minutes to type, with a slider each. */
+.nv-calendar [data-vc="time"] { display: grid; grid-template-columns: auto 1fr; gap: 0.75rem; align-items: center; }
+.nv-calendar [data-vc="dates"] ~ [data-vc="time"],
+.nv-calendar [data-vc="wrapper"] ~ [data-vc="time"] { margin-top: 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--nv-line); }
+.nv-calendar [data-vc-time="content"] { display: grid; grid-auto-flow: column; align-items: center; gap: 0.15rem; }
+.nv-calendar [data-vc-time-input] input {
+  width: 2.2rem;
+  padding: 0.2rem;
+  border: 1px solid var(--nv-line-strong);
+  border-radius: var(--r);
+  background: var(--nv-surface);
+  color: var(--nv-ink);
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.nv-calendar [data-vc-time-input="hour"]::after { content: ":"; margin-inline: 0.1rem; }
+.nv-calendar [data-vc-time-input="hour"] { display: flex; align-items: center; }
+.nv-calendar [data-vc-time="keeping"] {
+  margin-inline-start: 0.3rem;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--nv-line-strong);
+  border-radius: var(--r);
+  background: var(--nv-surface-2);
+  font-size: calc(var(--fs) * 0.85);
+  cursor: pointer;
+}
+.nv-calendar [data-vc="ranges"],
+.nv-calendar [data-vc-time="ranges"] { display: grid; gap: 0.2rem; min-width: 8rem; }
+.nv-calendar [data-vc-time-range] input { width: 100%; margin: 0; accent-color: var(--nv-brand); cursor: pointer; }
+.nv-calendar-foot { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--nv-line); }
+.nv-calendar-button {
+  min-height: calc(var(--h) * 0.8);
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--nv-brand-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.nv-calendar-button:hover { background: var(--nv-surface-2); }
+.nv-calendar-button[data-calendar-do="clear"] { color: var(--nv-muted); }
+:root[data-theme="dark"] .nv-calendar-button:not([data-calendar-do="clear"]) { color: var(--nv-primary-fg); }
 
 /* Checkboxes and radios: the browser's own, larger and in the brand colour. */
 .nv-choice { display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer; }

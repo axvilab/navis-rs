@@ -2,7 +2,8 @@
 
 use laravel::auth::policy;
 use laravel::http::UploadedFile;
-use laravel::time::civil::Date;
+use laravel::time::Timestamp;
+use laravel::time::civil::{Date, Time};
 use navis::{
     Action, Actions, Color, Currency, Direction, Done, FileKind, Form, Icon, Notice, Place, Resource, Table, Tone,
     Values,
@@ -26,6 +27,7 @@ pub struct StoreProduct {
     pub price_cents: i64,
     #[validate(min_value(0))]
     pub stock: i32,
+    pub sale_ends_at: Option<Timestamp>,
     pub status: Status,
     pub is_featured: bool,
     pub released_on: Option<Date>,
@@ -56,6 +58,8 @@ pub struct StoreProduct {
 pub struct Restock {
     #[validate(min_value(1), max_value(10_000))]
     pub quantity: i32,
+    /// The time of day the delivery came.
+    pub arrived: Option<Time>,
     #[validate(max_length(200))]
     pub note: Option<String>,
 }
@@ -145,7 +149,9 @@ impl Resource for Products {
                     .input::<Restock>()
                     .confirm("How many :title came in?")
                     .form(|form| {
-                        form.field_named("note")
+                        form.field_named("arrived")
+                            .label("Arrived at")
+                            .field_named("note")
                             .helper("Kept with the delivery, not shown in the shop.")
                     })
                     .visible(|product: &Product| product.status != Status::Archived)
@@ -216,6 +222,8 @@ impl Resource for Products {
             .field(Product::price_cents)
             .label("Price")
             .money_minor(Currency::USD)
+            .field(Product::sale_ends_at)
+            .label("Sale ends")
             .section("Visibility")
             .section_description("Who sees the product in the shop, and since when.")
             .field(Product::status)

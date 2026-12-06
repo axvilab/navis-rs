@@ -138,6 +138,20 @@ pub(crate) struct Page<'a> {
     pub current: &'a str,
 }
 
+/// The day the calendar's weeks start on in `lang`, Sunday as 0: the panel's, else the
+/// language's.
+pub(crate) fn first_day(settings: &Settings, lang: &str) -> i8 {
+    settings
+        .first_day
+        .unwrap_or_else(|| crate::format::first_day(lang))
+        .to_sunday_zero_offset()
+}
+
+/// The zone of the panel's clock, by its IANA name, for the calendar's "today" and "now".
+pub(crate) fn time_zone(settings: &Settings) -> &str {
+    settings.timezone.iana_name().unwrap_or("UTC")
+}
+
 /// The data of the layout for `page`.
 pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U>, page: &Page<'_>) -> Value {
     let (lang, user) = (visitor.lang, visitor.user);
@@ -188,6 +202,8 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "lang": lang,
         // As `lang=""` reads it: `pt-BR` for `pt_BR`.
         "lang_tag": Language::custom(lang).tag(),
+        "first_day": first_day(settings, lang),
+        "time_zone": time_zone(settings),
         "dir": if i18n::is_rtl(lang) { "rtl" } else { "ltr" },
         "density": visitor.look.density.as_str(),
         "sidebar_mode": "rail",

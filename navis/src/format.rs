@@ -9,6 +9,8 @@ use std::collections::HashMap;
 
 use fixed_decimal::Decimal;
 use icu_calendar::Iso;
+use icu_calendar::types::Weekday as IcuWeekday;
+use icu_calendar::week::WeekInformation;
 use icu_datetime::DateTimeFormatter;
 use icu_datetime::fieldsets::{T, YMD, YMDT};
 use icu_datetime::input::{Date, DateTime as IcuDateTime, Time};
@@ -19,8 +21,8 @@ use icu_experimental::dimension::currency::formatter::CurrencyFormatter;
 use icu_experimental::dimension::currency::options::CurrencyFormatterOptions;
 use icu_experimental::relativetime::{RelativeTimeFormatter, RelativeTimeFormatterOptions};
 use icu_locale::Locale;
-use laravel::time::Timestamp;
 use laravel::time::civil;
+use laravel::time::{Timestamp, Weekday};
 use writeable::Writeable;
 
 use crate::Language;
@@ -300,11 +302,65 @@ fn icu_time(time: civil::Time) -> Option<Time> {
     .ok()
 }
 
+/// The day a week starts on in `lang`, as CLDR says for the language's likely region: Monday in
+/// `uk`, Sunday in `en` (the United States) and `ja`. An unknown language starts on Monday, as
+/// ISO 8601 does.
+pub fn first_day(lang: &str) -> Weekday {
+    let locale: Locale = Language::custom(lang).tag().parse().unwrap_or(Locale::UNKNOWN);
+    let Ok(week) = WeekInformation::try_new((&locale).into()) else {
+        return Weekday::Monday;
+    };
+    match week.first_weekday {
+        IcuWeekday::Tuesday => Weekday::Tuesday,
+        IcuWeekday::Wednesday => Weekday::Wednesday,
+        IcuWeekday::Thursday => Weekday::Thursday,
+        IcuWeekday::Friday => Weekday::Friday,
+        IcuWeekday::Saturday => Weekday::Saturday,
+        IcuWeekday::Sunday => Weekday::Sunday,
+        _ => Weekday::Monday,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Formats;
     use laravel::time::civil::date;
     use laravel::time::{Timestamp, ToSpan};
+
+    /// Each built-in language starts the week on the day CLDR gives its likely region.
+    #[test]
+    fn the_week_starts_where_the_language_starts_it() {
+        use laravel::time::Weekday::{Monday, Sunday};
+
+        let expected = [
+            ("en", Sunday),
+            ("uk", Monday),
+            ("de", Monday),
+            ("es", Monday),
+            ("fr", Monday),
+            ("it", Monday),
+            ("ja", Sunday),
+            ("nl", Monday),
+            ("pl", Monday),
+            ("pt_BR", Sunday),
+            ("tr", Monday),
+            ("zh_CN", Monday),
+        ];
+        for (lang, day) in expected {
+            assert_eq!(super::first_day(lang), day, "{lang}");
+        }
+        // Every built-in language is in the list above.
+        for language in crate::Language::built_in() {
+            assert!(
+                expected.iter().any(|(lang, _)| *lang == language.code()),
+                "{}",
+                language.code()
+            );
+        }
+        // A region of its own wins over the language's.
+        assert_eq!(super::first_day("en_GB"), Monday);
+        assert_eq!(super::first_day("xx"), Monday);
+    }
 
     #[test]
     fn numbers_follow_the_language() {

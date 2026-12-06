@@ -156,6 +156,29 @@
   <span data-status="warning">{{ svg_icon(name="triangle-exclamation-point") }}</span>
   <span data-status="danger">{{ svg_icon(name="circle-x") }}</span>
 </template>
+{#- The calendar's words, in the panel's language, for the script's calendar. -#}
+<script type="application/json" id="nv-calendar-texts">{{ {
+  "application": __("Calendar", lang=lang),
+  "navigation": __("Calendar navigation", lang=lang),
+  "arrowNext": {"month": __("Next month", lang=lang), "year": __("Later years", lang=lang)},
+  "arrowPrev": {"month": __("Previous month", lang=lang), "year": __("Earlier years", lang=lang)},
+  "month": __("Choose a month", lang=lang),
+  "months": __("Months", lang=lang),
+  "year": __("Choose a year", lang=lang),
+  "years": __("Years", lang=lang),
+  "week": __("Days of the week", lang=lang),
+  "dates": __("Days of the month", lang=lang),
+  "selectingTime": __("Time", lang=lang),
+  "inputHour": __("Hours", lang=lang),
+  "inputMinute": __("Minutes", lang=lang),
+  "rangeHour": __("Hours", lang=lang),
+  "rangeMinute": __("Minutes", lang=lang),
+  "btnKeeping": __("Before or after noon", lang=lang),
+  "today": __("Today", lang=lang),
+  "now": __("Now", lang=lang),
+  "clear": __("Clear", lang=lang),
+  "close": __("Close", lang=lang)
+} | tojson }}</script>
 <script type="application/json" id="nv-flashed-notifications">{{ flashed_notifications | safe }}</script>
 <script type="application/json" id="nv-error-notifications">{{ error_notifications | safe }}</script>
 {#- The one dialog that asks before an action marked with `confirm`; navis.js fills in

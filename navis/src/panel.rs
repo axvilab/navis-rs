@@ -9,6 +9,7 @@ use laravel::config::{Config, Env};
 use laravel::container::Registrar;
 use laravel::foundation::ServiceProvider;
 use laravel::http::middleware::Throttle;
+use laravel::time::Weekday;
 use laravel::time::tz::TimeZone;
 use laravel::view::minijinja::Error;
 use laravel::view::minijinja::value::Kwargs;
@@ -90,6 +91,8 @@ pub(crate) struct Settings {
     pub timezone: TimeZone,
     /// How long typing pauses before an input that searches as the user types sends it.
     pub debounce: Duration,
+    /// The day the calendar's weeks start on, whatever the language says.
+    pub first_day: Option<Weekday>,
     /// The application's resources, by the part of the address that names them.
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
 }
@@ -125,6 +128,7 @@ pub struct Panel<U> {
     login_attempts: u32,
     timezone: TimeZone,
     debounce: Duration,
+    first_day: Option<Weekday>,
     require_policies: bool,
     csp: Csp,
     user: PhantomData<fn() -> U>,
@@ -153,6 +157,7 @@ impl<U: PanelUser> Panel<U> {
             login_attempts: 5,
             timezone: TimeZone::UTC,
             debounce: Duration::from_millis(500),
+            first_day: None,
             require_policies: false,
             csp: Csp::new(),
             user: PhantomData,
@@ -274,6 +279,20 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// The day the calendar's weeks start on. Without it each language starts them where its
+    /// people do: Monday in Ukrainian and German, Sunday in American English and Japanese.
+    ///
+    /// ```ignore
+    /// use laravel::time::Weekday;
+    ///
+    /// Panel::<User>::new().first_day(Weekday::Monday)
+    /// ```
+    #[must_use]
+    pub fn first_day(mut self, day: Weekday) -> Self {
+        self.first_day = Some(day);
+        self
+    }
+
     /// Refuses to start while a resource names no policy. Without this, everyone who may enter
     /// the panel may do everything with such a resource; turn it on when the panel has users
     /// with different rights, so a forgotten policy can't open a resource to all of them.
@@ -372,6 +391,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             login_attempts: self.login_attempts,
             timezone: self.timezone.clone(),
             debounce: self.debounce,
+            first_day: self.first_day,
             resources,
         });
 

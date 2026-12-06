@@ -285,6 +285,15 @@
 </button>
 {%- endmacro %}
 
+{#- The button beside a date, time or date-time box that opens the calendar (`kind`: `date`,
+    `time`, `datetime-local`, or `range` for the two boxes of a range of dates). It stays
+    hidden until the script has the calendar ready, so without the script the box is the
+    browser's own. -#}
+{% macro calendar_button(kind="date") -%}
+{%- set label = {"date": __("Choose a date"), "time": __("Choose a time"), "datetime-local": __("Choose a date and time"), "range": __("Choose dates")}[kind] -%}
+{{ affix_button(label=label, icon="clock" if kind == "time" else "calendar", attrs={"data-calendar-open": "", "aria-haspopup": "dialog", "aria-expanded": "false", "hidden": ""}) }}
+{%- endmacro %}
+
 {#- A text input in its box. `described_by` lists ids of help and error texts
     (`nv.field` makes `{id}-helper` and `{id}-error`). -#}
 {% macro input(name=none, id=none, type="text", value=none, placeholder=none, prefix=none, suffix=none, prefix_icon=none, suffix_icon=none, inline_prefix=false, inline_suffix=false, invalid=false, disabled=false, readonly=false, required=false, autofocus=false, autocomplete=none, inputmode=none, min=none, max=none, step=none, maxlength=none, described_by=none, size=none, suffix_action=none, prefix_action=none, attrs={}) -%}

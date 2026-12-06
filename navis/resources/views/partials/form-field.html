@@ -55,6 +55,10 @@
     {% include "navis::partials.markdown" %}
   {%- elif field.control == "textarea" %}
     {{ nv.textarea(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if problem else false, required=field.required) }}
+  {%- elif field.control in ["date", "time", "datetime-local"] %}
+    {#- The browser's own box, which takes typing; the script opens a calendar beside it. -#}
+    {%- set calendar %}{{ nv.calendar_button(kind=field.control) }}{% if after %}{{ after }}{% endif %}{% endset %}
+    {{ nv.input(name=field.name, id=field.id, type=field.control, value=old(field.name, field.value), placeholder=field.placeholder, step=field.step, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=calendar, attrs={"data-calendar": "", "data-script": vendor_asset("navis", "vendor/vanilla-calendar-pro-3.4.2.min.js"), "data-first-day": first_day, "data-time-zone": time_zone}) }}
   {%- elif field.control == "password" %}
     {{ nv.input(name=field.name, id=field.id, type="password", autocomplete="new-password", invalid=true if problem else false, required=field.required) }}
   {%- else %}

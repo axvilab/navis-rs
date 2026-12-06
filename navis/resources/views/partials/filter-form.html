@@ -29,14 +29,18 @@
     {{ nv.radio(name=filter.name, value=option.value, id=own ~ filter.name ~ "-" ~ (option.value or "any"), label=option.label, checked=option.checked) }}
     {%- endfor %}
   {%- elif filter.kind == "range" %}
-    <div class="nv-filter-range">
+    {#- A range of dates: each box is the browser's own, and the script's calendar beside them
+        picks both ends at once. -#}
+    {%- set calendar = nv.calendar_button(kind="range") if filter.input == "date" else none %}
+    {%- set calendar_attrs %} data-calendar data-script="{{ vendor_asset("navis", "vendor/vanilla-calendar-pro-3.4.2.min.js") }}" data-first-day="{{ first_day }}" data-time-zone="{{ time_zone }}" data-calendar-range="{{ own }}{{ filter.name }}"{% endset %}
+    <div class="nv-filter-range" data-input="{{ filter.input }}">
       <label class="nv-filter-end">
         <span class="nv-filter-end-label">{{ __("From") }}</span>
-        {% call nv.input_wrapper(size="sm") %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-from" type="{{ filter.input }}" name="{{ filter.name }}:from" value="{{ filter.from }}"{% if filter.input == "number" %} step="any" inputmode="decimal"{% endif %}>{% endcall %}
+        {% call nv.input_wrapper(size="sm", suffix_action=calendar) %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-from" type="{{ filter.input }}" name="{{ filter.name }}:from" value="{{ filter.from }}"{% if filter.input == "number" %} step="any" inputmode="decimal"{% else %}{{ calendar_attrs }} data-calendar-end="from"{% endif %}>{% endcall %}
       </label>
       <label class="nv-filter-end">
         <span class="nv-filter-end-label">{{ __("To") }}</span>
-        {% call nv.input_wrapper(size="sm") %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-to" type="{{ filter.input }}" name="{{ filter.name }}:to" value="{{ filter.to }}"{% if filter.input == "number" %} step="any" inputmode="decimal"{% endif %}>{% endcall %}
+        {% call nv.input_wrapper(size="sm", suffix_action=calendar) %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-to" type="{{ filter.input }}" name="{{ filter.name }}:to" value="{{ filter.to }}"{% if filter.input == "number" %} step="any" inputmode="decimal"{% else %}{{ calendar_attrs }} data-calendar-end="to"{% endif %}>{% endcall %}
       </label>
     </div>
   {%- else %}

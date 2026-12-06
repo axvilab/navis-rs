@@ -56,6 +56,8 @@ pub struct Product {
     pub released_on: Option<Date>,
     /// Where it is made.
     pub origin: Option<Origin>,
+    /// When its sale price ends.
+    pub sale_ends_at: Option<Timestamp>,
     pub photo: Option<String>,
     /// More photos, shown under the main one.
     pub gallery: Option<Json<Vec<String>>>,

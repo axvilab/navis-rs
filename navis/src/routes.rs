@@ -328,7 +328,13 @@ fn form_data<U: PanelUser>(
     let place = resource.place(editing.is_some());
 
     let mut data = if dialog {
-        serde_json::json!({ "lang": visit.lang, "title": title })
+        serde_json::json!({
+            "lang": visit.lang,
+            "title": title,
+            // What the calendar beside a date field needs.
+            "first_day": shell::first_day(&state.0, &visit.lang),
+            "time_zone": shell::time_zone(&state.0),
+        })
     } else {
         let current = format!("/{}", info.slug);
         let mut data = shell::context(
@@ -1169,7 +1175,13 @@ fn action_view<U: PanelUser>(
     };
     let dialog = request.header("hx-request") == Some("true");
     let mut data = if dialog {
-        serde_json::json!({ "lang": visit.lang, "title": label })
+        serde_json::json!({
+            "lang": visit.lang,
+            "title": label,
+            // What the calendar beside a date field needs.
+            "first_day": shell::first_day(&state.0, &visit.lang),
+            "time_zone": shell::time_zone(&state.0),
+        })
     } else {
         let current = format!("/{}", info.slug);
         let mut data = shell::context(
