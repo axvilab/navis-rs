@@ -102,6 +102,47 @@ impl Resource for Orders {
     }
 }
 
+/// Who may renumber an order or suggest its reference: asked about an order, and, for suggesting,
+/// in the form for a new one too, where only the first admin may.
+pub struct ReferencePolicy;
+
+#[laravel::auth::policy]
+impl ReferencePolicy {
+    pub fn renumber(user: &support::User, _order: &Order) -> bool {
+        user.is_admin
+    }
+    pub fn suggest(user: &support::User, _order: &Order) -> bool {
+        user.is_admin
+    }
+    pub fn suggest_new(user: &support::User) -> bool {
+        user.email == "demo@example.com"
+    }
+}
+
+/// Orders again, their reference's actions guarded by a policy of their own.
+pub struct Shipments;
+
+#[navis::resource(input = StoreOrder, policy = OrderPolicy)]
+impl Resource for Shipments {
+    type Model = Order;
+    const SLUG: Option<&'static str> = Some("shipments");
+
+    fn form(form: Form<Order>) -> Form<Order> {
+        form.field(Order::reference)
+            .suffix_action(
+                Action::new("Renumber")
+                    .policy(ReferencePolicy::renumber)
+                    .run_form(async |_: Option<Order>, _: Values<Order>| Ok(Done::set(Order::reference, "ORD-R"))),
+            )
+            .prefix_action(
+                Action::new("Suggest")
+                    .policy(ReferencePolicy::suggest)
+                    .policy_for_new(ReferencePolicy::suggest_new)
+                    .run_form(async |_: Option<Order>, _: Values<Order>| Ok(Done::set(Order::reference, "ORD-S"))),
+            )
+    }
+}
+
 /// Without the script a field's action answers with a redirect to the form's page, which shows
 /// what the form holds now: that page, followed.
 async fn back_at(app: &Application, admin: &support::User, sent: &TestResponse, form: &str) -> TestResponse {
@@ -354,7 +395,65 @@ async fn a_fields_action_is_allowed_as_its_form_is(connection: ConnectionConfig)
     Ok(())
 }
 
+async fn a_fields_own_policy_holds_in_the_form_for_a_new_record(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let second = app
+        .scope(async || {
+            create!(Order { reference: "ORD-1" }).await?;
+            create!(support::User {
+                name: "Second Admin",
+                email: "second@example.com",
+                is_admin: true,
+                password: "demo-password"
+            })
+            .await
+        })
+        .await?;
+    // About a record, both are the admin's.
+    app.get("/admin/shipments/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("formaction=\"/admin/shipments/1/fields/reference/renumber\"")
+        .assert_see("formaction=\"/admin/shipments/1/fields/reference/suggest\"");
+    // In the form for a new record, an action whose policy is about a record isn't offered or
+    // run; the one that says who may run it there is the first admin's only.
+    app.get("/admin/shipments/create")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("fields/reference/renumber")
+        .assert_see("formaction=\"/admin/shipments/fields/reference/suggest\"");
+    app.get("/admin/shipments/create")
+        .acting_as(&second)
+        .await
+        .assert_ok()
+        .assert_dont_see("fields/reference/renumber")
+        .assert_dont_see("fields/reference/suggest");
+    for (user, path) in [
+        (&admin, "/admin/shipments/fields/reference/renumber"),
+        (&second, "/admin/shipments/fields/reference/renumber"),
+        (&second, "/admin/shipments/fields/reference/suggest"),
+    ] {
+        app.post(path)
+            .acting_as(user)
+            .header("HX-Request", "true")
+            .form([("reference", "x")])
+            .await
+            .assert_forbidden();
+    }
+    app.post("/admin/shipments/fields/reference/suggest")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .form([("reference", "x")])
+        .await
+        .assert_ok()
+        .assert_see("value=\"ORD-S\"");
+    Ok(())
+}
+
 on_each_database! {
+    a_fields_own_policy_holds_in_the_form_for_a_new_record => "navis_field_actions_6",
     a_fields_action_is_a_button_in_its_box => "navis_field_actions_1",
     a_fields_action_fills_the_form_without_saving => "navis_field_actions_2",
     a_fields_question_is_asked_in_the_form_without_the_script => "navis_field_actions_3",

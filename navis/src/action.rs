@@ -79,6 +79,9 @@ pub(crate) type Read = Arc<
 /// A policy's answer about one record.
 pub(crate) type Asks<M> = Arc<dyn for<'a> Fn(&'a Request, &'a M) -> Boxed<'a, laravel::Result<bool>> + Send + Sync>;
 
+/// A policy's answer without a record, about the form for a new one.
+pub(crate) type AsksNew = Arc<dyn for<'a> Fn(&'a Request) -> Boxed<'a, laravel::Result<bool>> + Send + Sync>;
+
 /// What an action does when it runs, on one record or on several, with what it asked.
 pub(crate) type RunOne<M> = Arc<dyn Fn(M, Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> + Send + Sync>;
 pub(crate) type RunMany<M> =
@@ -189,6 +192,8 @@ pub(crate) struct Spec<M: Model> {
     pub read: Read,
     pub visible: Option<Shows<M>>,
     pub gate: Gate<M>,
+    /// What allows a field's action in the form for a new record, besides the policy's `create`.
+    pub gate_new: Option<AsksNew>,
     pub run: Run<M>,
 }
 
@@ -262,6 +267,7 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
                 read: Arc::new(nothing_asked),
                 visible: None,
                 gate: Gate::Permission(Permission::Update),
+                gate_new: None,
                 run: Run::Missing,
             },
             input: PhantomData,
@@ -329,6 +335,20 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
         Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
     {
         self.spec.run = Run::Many(Arc::new(move |records, _| Box::pin(run(records))));
+        self
+    }
+
+    /// Allows a field's action in the form for a new record where this policy method, which
+    /// takes only the user, allows it too, such as `.policy_for_new(ProductPolicy::create_sku)`.
+    /// A field's action with its own [`policy`](Action::policy), which is about a record, is not
+    /// offered in the form for a new record without one; any other is allowed there by the
+    /// resource's policy's `create` alone.
+    pub fn policy_for_new<U, Marker>(mut self, ability: impl Ability<U, (), Marker> + 'static) -> Self
+    where
+        U: Authenticatable + 'static,
+        Marker: 'static,
+    {
+        self.spec.gate_new = Some(Arc::new(move |request: &Request| Box::pin(request.can(ability, ()))));
         self
     }
 

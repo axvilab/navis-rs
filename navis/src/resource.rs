@@ -486,17 +486,29 @@ impl<R: Queries + Access + Writes> Handle<R> {
     }
 
     /// Whether the user of `request` may run a form's field action, for `record` or, without
-    /// one, in the form for a new record, which the policy's `create` allows.
+    /// one, in the form for a new record: where the policy's `create` allows it and, when the
+    /// action names a policy, its `policy_for_new` too. An action allowed by a policy about a
+    /// record, with nothing to ask without one, is not allowed there.
     async fn may_run_in_form(
         &self,
         request: &Request,
         spec: &Spec<R::Model>,
         record: Option<&R::Model>,
     ) -> laravel::Result<bool> {
-        match record {
-            Some(record) => self.may_run(request, spec, record).await,
-            None => Ok(!matches!(spec.gate, Gate::Permission(Permission::Delete))
-                && R::allows(request, Operation::Create).await?),
+        if let Some(record) = record {
+            return self.may_run(request, spec, record).await;
+        }
+        let own = match (&spec.gate, &spec.gate_new) {
+            (Gate::Permission(Permission::Delete), _) | (Gate::Policy(_), None) => return Ok(false),
+            (_, Some(asks)) => Some(asks),
+            (Gate::Permission(_), None) => None,
+        };
+        if !R::allows(request, Operation::Create).await? {
+            return Ok(false);
+        }
+        match own {
+            Some(asks) => asks(request).await,
+            None => Ok(true),
         }
     }
 

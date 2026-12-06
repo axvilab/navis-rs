@@ -598,8 +598,10 @@ impl<M: Model> Form<M> {
     /// the form, which the user then saves or not; with the script the form changes in place,
     /// without it the form is sent and comes back with the values and what the user typed. The
     /// action runs with [`Action::run_form`] and is allowed as the form is: by the policy's
-    /// `update` for the record, or its `create` in the form for a new record, unless it names
-    /// its own `.policy(..)`, which is asked about a record being edited.
+    /// `update` for the record, or its `create` in the form for a new record. An action that
+    /// names its own `.policy(..)` is allowed by it for a record being edited, and in the form
+    /// for a new record only with [`Action::policy_for_new`] as well, which `create` and it
+    /// must both allow.
     #[must_use]
     pub fn suffix_action(self, action: Action<M, ()>) -> Self
     where
