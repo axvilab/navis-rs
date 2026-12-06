@@ -169,6 +169,15 @@ impl Facts {
     }
 }
 
+/// Whether a column's name says it holds a secret, which a generated table never shows even
+/// when the model shows it in JSON: a password or its hash, a token, a secret, a key to an API.
+fn is_secret(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    ["password", "secret", "token", "api_key", "apikey", "private_key"]
+        .iter()
+        .any(|word| name.contains(word))
+}
+
 /// A table with what is known about its columns: which are shown, searched and sorted.
 pub(crate) struct Shape<'a, M: Model> {
     table: &'a Table<M>,
@@ -189,28 +198,38 @@ impl<'a, M: Model> Shape<'a, M> {
         self.facts.and_then(|facts| facts.kinds.get(column.name).copied())
     }
 
-    /// The columns shown: the named ones, or of the generated ones those the model exposes.
+    /// The columns shown: the named ones, or of the generated ones those the model exposes and
+    /// that don't hold a secret. Until a row has told what the model exposes, a generated table
+    /// shows none: nothing is shown that might be hidden.
     pub(crate) fn columns(&self) -> Vec<&'a ColumnSpec<M>> {
-        let shown = |column: &&ColumnSpec<M>| match self.facts {
-            Some(facts) if !self.table.is_named() => facts.exposed.contains(column.name),
-            _ => true,
+        if self.table.is_named() {
+            return self.table.columns().iter().collect();
+        }
+        let Some(facts) = self.facts else {
+            return Vec::new();
         };
-        self.table.columns().iter().filter(shown).collect()
+        self.table
+            .columns()
+            .iter()
+            .filter(|column| facts.exposed.contains(column.name) && !is_secret(column.name))
+            .collect()
     }
 
-    /// A named table searches the columns it marked; a generated one searches its text columns.
+    /// A named table searches the columns it marked; a generated one searches the columns a row
+    /// showed to hold text.
     fn is_searched(&self, column: &ColumnSpec<M>) -> bool {
         match column.searchable {
             Some(searched) => searched,
-            None => !self.table.is_named() && self.kind(column).is_none_or(|kind| kind == Kind::Text),
+            None => !self.table.is_named() && self.kind(column) == Some(Kind::Text),
         }
     }
 
-    /// A named table sorts by the columns it marked; a generated one by anything with an order.
+    /// A named table sorts by the columns it marked; a generated one by the columns a row showed
+    /// to have an order.
     fn is_sorted(&self, column: &ColumnSpec<M>) -> bool {
         match column.sortable {
             Some(sorted) => sorted,
-            None => !self.table.is_named() && self.kind(column).is_none_or(|kind| kind != Kind::Other),
+            None => !self.table.is_named() && self.kind(column).is_some_and(|kind| kind != Kind::Other),
         }
     }
 

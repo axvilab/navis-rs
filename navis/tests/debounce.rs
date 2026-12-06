@@ -106,6 +106,12 @@ async fn the_built_in_pause_and_a_filters_own() -> laravel::Result<()> {
 #[tokio::test]
 async fn a_tables_search_sets_its_own() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;
+    // A generated table searches once a row has said which columns hold text.
+    app.scope(async || {
+        model::create!(Order { reference: "ORD-1" }).await?;
+        model::create!(AuditEntry { what: "Signed in" }).await
+    })
+    .await?;
     for (path, trigger) in [
         ("/admin/orders", "submit, input changed delay:800ms from:#nv-search"),
         ("/admin/audit-entries", "submit, change delay:1ms from:#nv-search"),
@@ -141,6 +147,7 @@ async fn the_panels_pause_is_the_default() -> laravel::Result<()> {
     let admin = app
         .scope(async || {
             laravel::db::transaction(async |tx| support::tables(tx).await).await?;
+            model::create!(Order { reference: "ORD-1" }).await?;
             model::create!(User {
                 name: "A",
                 email: "a@example.com",
@@ -150,6 +157,7 @@ async fn the_panels_pause_is_the_default() -> laravel::Result<()> {
             .await
         })
         .await?;
+    products(&app, 1).await?;
     let page = app.get("/admin/products").acting_as(&admin).await;
     page.assert_ok();
     let html = page.text();
