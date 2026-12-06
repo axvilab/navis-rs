@@ -323,8 +323,8 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
   gap: var(--gap);
   min-height: calc(var(--h) + var(--gap) * 1.5);
   padding: 0 calc(var(--gap) * 2);
-  background: color-mix(in oklab, var(--nv-canvas) 88%, transparent);
-  backdrop-filter: blur(8px);
+  /* Opaque, so what scrolls under the bar doesn't show through it. */
+  background: var(--nv-canvas);
   border-bottom: 1px solid var(--nv-line);
 }
 

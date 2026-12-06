@@ -1122,8 +1122,7 @@ document.addEventListener("DOMContentLoaded", function () {
     left = Math.max(8, Math.min(left, width - panel.offsetWidth - 8));
     var top = above ? box.top - panel.offsetHeight - 6 : box.bottom + 6;
     // A fixed panel is placed against the window, unless an ancestor has a transform,
-    // filter or backdrop-filter (the top bar blurs what is under it): then against
-    // that ancestor. Measure where 0,0 lands and place from there.
+    // filter or backdrop-filter: then against that ancestor. Measure where 0,0 lands and place from there.
     panel.style.left = "0px";
     panel.style.top = "0px";
     var origin = panel.getBoundingClientRect();
