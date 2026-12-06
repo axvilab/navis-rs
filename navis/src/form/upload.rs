@@ -113,9 +113,29 @@ impl Uploads {
     }
 }
 
+/// The extensions a file keeps when its bytes show it is one of these: pictures, sound, video,
+/// documents and archives, which a browser opening them never runs. Anything else the bytes show,
+/// such as HTML, XML, a program or Flash, is kept as `.bin`.
+const DETECTED: &[&str] = &[
+    "jpg", "png", "gif", "webp", "avif", "bmp", "ico", "tif", "heif", "jxl", "jp2", "mp4", "m4v", "mkv", "webm", "mov",
+    "avi", "wmv", "mpg", "mp3", "m4a", "opus", "ogg", "flac", "wav", "aac", "aiff", "midi", "amr", "pdf", "doc",
+    "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "epub", "zip", "tar", "rar", "gz", "bz2", "7z",
+    "xz", "zst",
+];
+
+/// The extensions a file whose bytes show nothing may keep from the name it was sent with: plain
+/// text, which a browser shows as text. Never `html`, `svg`, `xml`, `js` or anything else a
+/// browser would run on the panel's own origin.
+const PLAIN: &[&str] = &["txt", "csv", "tsv", "md", "log", "json"];
+
+/// What a file is kept as when nothing safer can be said about it: a download, never a page.
+const OPAQUE: &str = "bin";
+
 /// The name a file is kept under: the name it was sent with, made safe (`Storm lantern (1).PNG`
-/// is `storm-lantern-1`), a random part so two files never share a name, and the extension its
-/// contents show, else the one it was sent with if that is plain letters and digits.
+/// is `storm-lantern-1`), a random part so two files never share a name, and an extension that
+/// can't make the file run in a browser: the one its contents show when that is a picture, sound,
+/// video, document or archive; else the one it was sent with when that is plain text; else
+/// `bin`. So an HTML, SVG or script file sent under any name is kept as a download.
 pub(crate) fn stored_name(sent: &str, detected: Option<&str>, random: &str) -> String {
     use laravel::str::Str;
 
@@ -129,16 +149,19 @@ pub(crate) fn stored_name(sent: &str, detected: Option<&str>, random: &str) -> S
         stem = "file".to_owned();
     }
     let random = random.to_lowercase();
-    let extension = detected.map(str::to_owned).or_else(|| {
-        let extension = sent_extension.to_lowercase();
-        let plain =
-            !extension.is_empty() && extension.len() <= 8 && extension.chars().all(|c| c.is_ascii_alphanumeric());
-        plain.then_some(extension)
-    });
-    match extension {
-        Some(extension) => format!("{stem}-{random}.{extension}"),
-        None => format!("{stem}-{random}"),
-    }
+    let extension = match detected {
+        Some(detected) if DETECTED.contains(&detected) => detected.to_owned(),
+        Some(_) => OPAQUE.to_owned(),
+        None => {
+            let sent = sent_extension.to_lowercase();
+            if PLAIN.contains(&sent.as_str()) {
+                sent
+            } else {
+                OPAQUE.to_owned()
+            }
+        }
+    };
+    format!("{stem}-{random}.{extension}")
 }
 
 /// A file field of an input struct: one file, an optional one, or several.
@@ -323,14 +346,39 @@ mod tests {
             stored_name("Storm lantern (1).PNG", Some("png"), "K3f9X2"),
             "storm-lantern-1-k3f9x2.png"
         );
-        assert_eq!(stored_name("../../etc/passwd", None, "abc123"), "passwd-abc123");
+        assert_eq!(stored_name("../../etc/passwd", None, "abc123"), "passwd-abc123.bin");
         assert_eq!(
             stored_name("C:\\photos\\boat.webp", Some("webp"), "abc123"),
             "boat-abc123.webp"
         );
         assert_eq!(stored_name("Якір.jpg", Some("jpg"), "abc123"), "iakir-abc123.jpg");
         assert_eq!(stored_name(".png", Some("png"), "abc123"), "file-abc123.png");
-        assert_eq!(stored_name("notes.tar.gz", None, "abc123"), "notes-tar-abc123.gz");
-        assert_eq!(stored_name("evil.ph p", None, "abc123"), "evil-abc123");
+        assert_eq!(stored_name("notes.tar.gz", Some("gz"), "abc123"), "notes-tar-abc123.gz");
+        assert_eq!(stored_name("evil.ph p", None, "abc123"), "evil-abc123.bin");
+        assert_eq!(stored_name("Price list.CSV", None, "abc123"), "price-list-abc123.csv");
+    }
+
+    #[test]
+    fn what_a_browser_would_run_is_kept_as_a_download() {
+        // Bytes that show nothing keep no active extension from their name.
+        for name in [
+            "page.html",
+            "page.htm",
+            "page.xhtml",
+            "logo.svg",
+            "feed.xml",
+            "app.js",
+            "app.mjs",
+            "x.php",
+        ] {
+            let stored = stored_name(name, None, "abc123");
+            assert!(stored.ends_with(".bin"), "{name} is kept as {stored}");
+        }
+        // Bytes that show HTML, XML, a script or a program are a download, whatever the name.
+        for detected in ["html", "xml", "sh", "swf", "exe", "elf", "wasm"] {
+            assert_eq!(stored_name("photo.png", Some(detected), "abc123"), "photo-abc123.bin");
+        }
+        // A picture sent under an active name keeps the picture's extension.
+        assert_eq!(stored_name("logo.svg", Some("png"), "abc123"), "logo-abc123.png");
     }
 }

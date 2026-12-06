@@ -56,6 +56,30 @@ impl Resource for Bundles {
     type Model = Bundle;
 }
 
+/// A product form whose file may be anything: what the panel keeps it as is all that stands
+/// between an HTML page sent as a "manual" and the panel's own origin.
+#[laravel::input(fills = Product)]
+#[validate(anyone)]
+pub struct StoreManual {
+    #[validate(required)]
+    pub name: String,
+    pub sku: String,
+    pub price_cents: i64,
+    pub status: String,
+    pub in_stock: bool,
+    #[fill(skip)]
+    #[validate(max_kilobytes(512))]
+    pub photo: Option<UploadedFile>,
+}
+
+pub struct Manuals;
+
+#[navis::resource(input = StoreManual, files(photo))]
+impl Resource for Manuals {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("manuals");
+}
+
 async fn photos_of(app: &Application, id: i64) -> laravel::Result<Vec<String>> {
     let bundle = app.scope(async || Bundle::find(id).await).await?.expect("the bundle");
     Ok(bundle.photos.map(|Json(paths)| paths).unwrap_or_default())
@@ -385,7 +409,46 @@ async fn a_field_of_several_files_adds_keeps_and_drops_them(connection: Connecti
     Ok(())
 }
 
+async fn what_a_browser_would_run_is_kept_as_a_download(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let disk = app.scope(async || storage::fake("public")).await?;
+    let sent = [
+        ("page.html", "<!doctype html><html><script>alert(1)</script></html>"),
+        (
+            "logo.svg",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"/>",
+        ),
+        (
+            "page.xhtml",
+            "<html xmlns=\"http://www.w3.org/1999/xhtml\"><script>alert(1)</script></html>",
+        ),
+        ("app.js", "alert(1)"),
+        ("feed.xml", "<?xml version=\"1.0\"?><a/>"),
+        ("prices.csv", "name,price\nrope,1"),
+    ];
+    for (id, (name, contents)) in (1..).zip(sent) {
+        let mut fields = FIELDS.to_vec();
+        let sku = format!("SKU-{id}");
+        fields[1] = ("sku", sku.as_str());
+        app.post("/admin/manuals")
+            .acting_as(&admin)
+            .form(fields)
+            .attach("photo", Attachment::from_data(contents.to_owned(), name))
+            .await
+            .assert_redirect_to("/admin/manuals");
+        let path = photo_of(&app, id).await?.expect("a stored file");
+        app.scope(async || disk.assert_exists(&path).await).await;
+        if name.ends_with(".csv") {
+            assert!(path.ends_with(".csv"), "plain text keeps its extension: {path}");
+        } else {
+            assert!(path.ends_with(".bin"), "{name} is kept as {path}");
+        }
+    }
+    Ok(())
+}
+
 on_each_database! {
+    what_a_browser_would_run_is_kept_as_a_download => "navis_uploads_8",
     a_field_of_several_files_adds_keeps_and_drops_them => "navis_uploads_7",
     a_file_field_takes_a_file_and_keeps_it => "navis_uploads_1",
     the_input_structs_rules_decide_what_is_kept => "navis_uploads_2",
