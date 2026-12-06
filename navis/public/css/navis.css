@@ -1915,6 +1915,9 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 /* The list a select opens. Where the browser lets it be styled, it looks like the panel's menus;
    elsewhere the browser's own list at least takes the theme's colours. */
 .nv-control-select option { background-color: var(--nv-surface); color: var(--nv-ink); }
+/* Nothing chosen yet: "Select an option" reads as a hint, as a box's placeholder and a select
+   with search's do; the list it opens keeps the usual colours. */
+.nv-control-select:not([multiple]):has(> option[value=""]:checked) { color: color-mix(in oklab, var(--nv-muted) 80%, transparent); }
 @supports (appearance: base-select) {
   .nv-control-select:not([multiple]),
   .nv-control-select::picker(select) { appearance: base-select; }
@@ -1997,6 +2000,7 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
   font: inherit;
 }
 .nv-select .ts-control > input::placeholder { color: color-mix(in oklab, var(--nv-muted) 80%, transparent); }
+.nv-select-item.is-placeholder { color: color-mix(in oklab, var(--nv-muted) 80%, transparent); }
 .nv-select.single .ts-control > input { cursor: pointer; }
 .nv-select.single.input-active .ts-control > input { cursor: text; }
 /* A single select shows what is picked; the box to type in lies over it, and once the user

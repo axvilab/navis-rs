@@ -1935,6 +1935,8 @@ document.addEventListener("DOMContentLoaded", function () {
           var self = this;
           var item = document.createElement("div");
           item.className = multiple ? "nv-tag nv-select-item" : "nv-select-item";
+          // The empty line of an optional select, "Select an option", is a hint, not a value.
+          if (data.value === "") item.classList.add("is-placeholder");
           item.innerHTML = selectLabel(data, escape, icons);
           if (!multiple) return item;
           // A chip's button takes it back; the keyboard does that with Backspace.
