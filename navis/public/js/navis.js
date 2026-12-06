@@ -763,7 +763,7 @@ document.addEventListener("DOMContentLoaded", function () {
   var settledTables = [];
   document.addEventListener("htmx:afterSettle", function (event) {
     var element = event.detail.elt;
-    if (!element || !element.querySelectorAll || event.detail.target === document.body) return;
+    if (!element || !element.querySelectorAll || isPageSwap(event)) return;
     var own = element.closest("[data-table]");
     var touched = own ? [own] : Array.prototype.slice.call(element.querySelectorAll("[data-table]"));
     if (!touched.length) return;
@@ -969,7 +969,9 @@ document.addEventListener("DOMContentLoaded", function () {
     if (details.tagName !== "DETAILS" || !details.dataset.persist) return;
     localStorage.setItem(details.dataset.persist, details.open ? "open" : "closed");
   }, true);
-  document.addEventListener("htmx:afterSettle", function (event) { restoreFolds(event.detail.elt); });
+  document.addEventListener("htmx:afterSettle", function (event) {
+    if (!isPageSwap(event)) restoreFolds(event.detail.elt);
+  });
 
   // A message the user can close, such as a callout, goes for this page view. Without the
   // script its `<details>` closes instead.
@@ -1352,8 +1354,13 @@ document.addEventListener("DOMContentLoaded", function () {
     focusBeforeSwap = holder ? { id: focused.id, dropdown: holder.id } : null;
   });
   document.addEventListener("htmx:afterSettle", function (event) {
+    // A new page is set up whole when it is ready, and its menus reopened after.
+    if (isPageSwap(event)) return;
     setUpDropdowns(event.detail.elt || document);
     showKeyHints(event.detail.elt || document);
+    reopenMenus();
+  });
+  function reopenMenus() {
     openBeforeSwap.forEach(function (open) {
       // A filter set from the menu stays in the menu, on its form, though it now has a chip.
       var dropdown = document.getElementById(open.id);
@@ -1365,7 +1372,7 @@ document.addEventListener("DOMContentLoaded", function () {
     var field = focusBeforeSwap && fieldAfterSwap(focusBeforeSwap);
     if (field && field !== document.activeElement) field.focus();
     focusBeforeSwap = null;
-  });
+  }
 
   // The field that had the focus, in the same menu. A filter's fields in the menu take ids of
   // their own once it is set (its chip has the plain ones), so the other spelling is tried too.
@@ -1988,7 +1995,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }).catch(function () {});
   }
   document.addEventListener("htmx:afterSettle", function (event) {
-    setUpSelects(event.detail.elt || document);
+    if (!isPageSwap(event)) setUpSelects(event.detail.elt || document);
   });
   document.addEventListener("toggle", function (event) {
     if (event.target.tagName === "DETAILS" && event.target.open) setUpSelects(event.target);
@@ -2024,7 +2031,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }).catch(function () {});
   }
   document.addEventListener("htmx:afterSettle", function (event) {
-    setUpCalendars(event.detail.elt || document);
+    if (!isPageSwap(event)) setUpCalendars(event.detail.elt || document);
   });
 
   // The panel's date and time now, in its time zone.
@@ -2766,11 +2773,17 @@ document.addEventListener("DOMContentLoaded", function () {
   document.addEventListener("htmx:afterRequest", function () {
     root.removeAttribute("data-navigating");
   });
+  // A swap of the whole page, which `pageReady` sets up; the other settling work leaves it to it,
+  // so each part of a new page is set up once.
+  function isPageSwap(event) {
+    return event.detail.target === document.body;
+  }
   document.addEventListener("htmx:afterSettle", function (event) {
-    if (event.detail.target === document.body) {
+    if (isPageSwap(event)) {
       openDrawer(false);
       hideTooltip();
       pageReady();
+      reopenMenus();
     }
   });
 
