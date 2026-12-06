@@ -120,7 +120,8 @@ async fn the_script_loads_in_the_head_before_the_libraries() -> laravel::Result<
     Ok(())
 }
 
-/// A section that folds is a `<details>`: it opens and closes without the script.
+/// A section that folds is a `<details>`: it opens and closes without the script; so does a
+/// callout that closes.
 #[tokio::test]
 async fn folding_sections_are_details() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;
@@ -130,6 +131,7 @@ async fn folding_sections_are_details() -> laravel::Result<()> {
         .assert_ok()
         .assert_see("<details class=\"nv-section")
         .assert_see("<summary class=\"nv-section-header\"")
+        .assert_see("<details class=\"nv-callout-dismissible\" data-color=\"info\" open data-dismissible><summary class=\"nv-callout-dismiss\" aria-label=\"Dismiss\" data-dismiss>")
         .assert_see("data-notify=");
     Ok(())
 }

@@ -89,6 +89,7 @@
   {%- for color in ["info", "success", "warning", "danger", "gray"] %}
   {{ nv.callout(heading=color | title ~ " callout", description="A line that says a little more.", color=color) }}
   {%- endfor %}
+  {{ nv.callout(heading="A callout that closes", description="Its button closes it for this page view, with or without the script.", color="info", dismiss_label="Dismiss") }}
   <div class="nv-gallery-row">
     <button type="button" class="nv-btn" data-variant="outlined" data-color="gray" data-notify='{"title": "Saved", "status": "success", "duration": 4000}'>Notify: saved</button>
     <button type="button" class="nv-btn" data-variant="outlined" data-color="gray" data-notify='{"title": "Something went wrong", "body": "Nothing was changed.", "status": "danger"}'>Notify: error</button>

@@ -171,7 +171,8 @@
 {%- endmacro %}
 
 {#- A message set apart from the page: a note, a warning, an error. `dismiss_label`
-    adds a button that closes it (for this page view, with the script). -#}
+    adds a button that closes it for this page view: the callout is then an open `<details>`
+    whose summary is that button, so it closes without the script too. -#}
 {% macro callout(heading=none, description=none, color="gray", icon=none, actions=none, footer=none, dismiss_label=none) -%}
 {%- if icon %}{% set shown_icon = icon %}
 {%- elif color == "success" %}{% set shown_icon = "circle-check" %}
@@ -179,6 +180,7 @@
 {%- elif color == "danger" %}{% set shown_icon = "circle-x" %}
 {%- else %}{% set shown_icon = "info" %}{% endif -%}
 {%- set inner = caller() if caller is defined else "" -%}
+{%- if dismiss_label %}<details class="nv-callout-dismissible" data-color="{{ color }}" open data-dismissible><summary class="nv-callout-dismiss" aria-label="{{ dismiss_label }}" data-dismiss>{{ svg_icon(name="x") }}</summary>{% endif %}
 <div class="nv-callout" data-color="{{ color }}" role="{% if color == "danger" or color == "warning" %}alert{% else %}note{% endif %}">
   <span class="nv-icon-tile" data-color="{{ color }}">{{ svg_icon(name=shown_icon) }}</span>
   <div class="nv-callout-text">
@@ -188,8 +190,8 @@
     {%- if actions %}<div class="nv-callout-actions">{{ actions | safe }}</div>{% endif %}
     {%- if footer %}<div class="nv-callout-footer">{{ footer | safe }}</div>{% endif %}
   </div>
-  {%- if dismiss_label %}<button type="button" class="nv-callout-dismiss" aria-label="{{ dismiss_label }}" data-dismiss>{{ svg_icon(name="x") }}</button>{% endif %}
 </div>
+{%- if dismiss_label %}</details>{% endif %}
 {%- endmacro %}
 
 {#- Nothing here yet: an icon in sonar rings, a heading, what to do next. -#}

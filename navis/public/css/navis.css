@@ -1460,7 +1460,17 @@ details.nv-section:not([open]) > .nv-section-header { border-bottom-color: trans
 .nv-callout-description { margin: 0; color: color-mix(in oklab, var(--nv-ink) 80%, var(--nv-c-fg)); }
 .nv-callout-actions { display: flex; flex-wrap: wrap; gap: calc(var(--gap) * 0.5); margin-top: 0.35rem; }
 .nv-callout-footer { margin-top: 0.35rem; color: var(--nv-muted); font-size: calc(var(--fs) * 0.9); }
+/* A callout that closes: an open `<details>` around it, whose summary is the close button in
+   the callout's corner; closed, it is gone. */
+.nv-callout-dismissible { position: relative; }
+.nv-callout-dismissible:not([open]) { display: none; }
+.nv-callout-dismissible > .nv-callout { padding-inline-end: calc(var(--gap) * 1.1 + 1.8rem); }
 .nv-callout-dismiss {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(var(--gap) * 0.75);
+  inset-inline-end: calc(var(--gap) * 0.75);
+  list-style: none;
   display: inline-grid;
   place-items: center;
   padding: 0.2rem;
@@ -1472,6 +1482,8 @@ details.nv-section:not([open]) > .nv-section-header { border-bottom-color: trans
 }
 .nv-callout-dismiss:hover { color: var(--nv-ink); background: color-mix(in oklab, var(--nv-c-fg) 12%, transparent); }
 .nv-callout-dismiss svg { width: calc(var(--fs) * 1.1); height: calc(var(--fs) * 1.1); }
+.nv-callout-dismiss::-webkit-details-marker { display: none; }
+.nv-callout-dismiss::marker { content: ""; }
 
 /* An empty state: the icon in sonar rings, then what to do next. */
 .nv-empty-state {

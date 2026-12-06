@@ -1263,12 +1263,15 @@ document.addEventListener("DOMContentLoaded", function () {
   }, true);
   document.addEventListener("htmx:afterSettle", function (event) { restoreFolds(event.detail.elt); });
 
-  // A message the user can close, such as a callout, goes for this page view.
+  // A message the user can close, such as a callout, goes for this page view. Without the
+  // script its `<details>` closes instead.
   document.addEventListener("click", function (event) {
     var button = event.target.closest && event.target.closest("[data-dismiss]");
     if (!button) return;
-    var callout = button.closest(".nv-callout");
-    if (callout) callout.remove();
+    var message = button.closest("[data-dismissible]");
+    if (!message) return;
+    event.preventDefault();
+    message.remove();
   });
 
   // A button with `data-notify` shows the notification its JSON describes.
