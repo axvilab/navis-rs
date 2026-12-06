@@ -231,14 +231,20 @@ pub(crate) fn typing(debounce: Duration) -> String {
     format!("input changed delay:{}ms", debounce.as_millis())
 }
 
+/// The `hx-trigger` event of a box's committed value, on Enter or when it loses the focus. It
+/// waits a tick: Enter also sends the box's form, at once, and htmx keeps one waiting send per
+/// element, so the form's send takes its place and Enter sends one request, not two.
+pub(crate) const COMMITTED: &str = "change delay:1ms";
+
 impl Trigger {
-    /// The table's search box's own `hx-trigger`, if it sends itself: Enter sends the search
-    /// form, whatever the trigger.
+    /// What, besides Enter, makes the table's search form send itself, as `hx-trigger` events
+    /// of its search box; `None` when only Enter does. The form owns every trigger, so Enter's
+    /// send takes the place of one still waiting for a pause in typing.
     pub(crate) fn search(self, debounce: Duration) -> Option<String> {
         match self {
             Self::Typing => Some(typing(debounce)),
             Self::Enter => None,
-            Self::Blur => Some("change".to_owned()),
+            Self::Blur => Some(COMMITTED.to_owned()),
         }
     }
 }

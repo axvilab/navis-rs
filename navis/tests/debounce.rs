@@ -59,12 +59,11 @@ impl Resource for Users {
     }
 }
 
-const SEARCH: &str = "hx-include=\"#nv-search-form\" hx-trigger=\"";
-
-/// What the search box of the table at `path` is triggered by.
+/// What the search form of a table is triggered by.
 fn search_trigger(html: &str) -> &str {
-    html.split(SEARCH)
+    html.split("id=\"nv-search-form\"")
         .nth(1)
+        .and_then(|rest| rest.split("hx-trigger=\"").nth(1))
         .and_then(|rest| rest.split('"').next())
         .unwrap_or_default()
 }
@@ -87,29 +86,36 @@ async fn the_built_in_pause_and_a_filters_own() -> laravel::Result<()> {
     let page = app.get("/admin/products").acting_as(&admin).await;
     page.assert_ok();
     let html = page.text();
-    assert_eq!(search_trigger(&html), "input changed delay:500ms");
+    assert_eq!(
+        search_trigger(&html),
+        "submit, input changed delay:500ms from:#nv-search"
+    );
     assert_eq!(
         filter_trigger(&html, "price_cents"),
-        "input changed delay:500ms, change, submit"
+        "input changed delay:500ms, change delay:1ms, submit"
     );
-    assert_eq!(filter_trigger(&html, "name"), "input changed, change, submit");
+    assert_eq!(filter_trigger(&html, "name"), "input changed, change delay:1ms, submit");
     assert_eq!(filter_trigger(&html, "in_stock"), "change, submit");
     Ok(())
 }
 
 /// A table's own pause and trigger win over the panel's. Enter always searches: it sends the
-/// search form, so the box itself never listens for it.
+/// search form. Every trigger is the form's, so Enter takes the place of a search still waiting
+/// for a pause (htmx keeps one waiting send per element), and a newer search replaces one on its
+/// way; the committed value waits a tick, so Enter's `change` and `submit` send once.
 #[tokio::test]
 async fn a_tables_search_sets_its_own() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;
     for (path, trigger) in [
-        ("/admin/orders", "input changed delay:800ms"),
-        ("/admin/audit-entries", "change"),
+        ("/admin/orders", "submit, input changed delay:800ms from:#nv-search"),
+        ("/admin/audit-entries", "submit, change delay:1ms from:#nv-search"),
         // Only Enter, which sends the search form: the box doesn't send itself.
-        ("/admin/users", ""),
+        ("/admin/users", "submit"),
     ] {
         let page = app.get(path).acting_as(&admin).await;
-        page.assert_ok().assert_see("id=\"nv-search\"");
+        page.assert_ok()
+            .assert_see("id=\"nv-search\"")
+            .assert_see("hx-sync=\"this:replace\"");
         assert_eq!(search_trigger(&page.text()), trigger, "{path}");
     }
     Ok(())
@@ -147,13 +153,19 @@ async fn the_panels_pause_is_the_default() -> laravel::Result<()> {
     let page = app.get("/admin/products").acting_as(&admin).await;
     page.assert_ok();
     let html = page.text();
-    assert_eq!(search_trigger(&html), "input changed delay:400ms");
+    assert_eq!(
+        search_trigger(&html),
+        "submit, input changed delay:400ms from:#nv-search"
+    );
     assert_eq!(
         filter_trigger(&html, "price_cents"),
-        "input changed delay:400ms, change, submit"
+        "input changed delay:400ms, change delay:1ms, submit"
     );
-    assert_eq!(filter_trigger(&html, "name"), "input changed, change, submit");
+    assert_eq!(filter_trigger(&html, "name"), "input changed, change delay:1ms, submit");
     let orders = app.get("/admin/orders").acting_as(&admin).await;
-    assert_eq!(search_trigger(&orders.text()), "input changed delay:800ms");
+    assert_eq!(
+        search_trigger(&orders.text()),
+        "submit, input changed delay:800ms from:#nv-search"
+    );
     Ok(())
 }

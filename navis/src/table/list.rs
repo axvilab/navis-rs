@@ -556,8 +556,9 @@ fn filter_view<M: Model>(
         "change, submit".to_owned()
     } else {
         format!(
-            "{}, change, submit",
-            super::typing(filter.debounce.unwrap_or(cx.debounce))
+            "{}, {}, submit",
+            super::typing(filter.debounce.unwrap_or(cx.debounce)),
+            super::COMMITTED
         )
     };
     view

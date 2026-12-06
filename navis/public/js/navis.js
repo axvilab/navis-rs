@@ -2481,7 +2481,9 @@ document.addEventListener("DOMContentLoaded", function () {
     var list = event.detail.elt && event.detail.elt.closest && event.detail.elt.closest(".nv-list");
     if (!list) return;
     list.setAttribute("aria-busy", "true");
-    var field = event.detail.elt.closest(".nv-search-field");
+    // The search form sends the search; its box shows the spinner.
+    var elt = event.detail.elt;
+    var field = elt.closest(".nv-search-field") || (elt.matches("[role=search]") ? elt.querySelector(".nv-search-field") : null);
     clearTimeout(list.loadingTimer);
     list.loadingTimer = setTimeout(function () {
       list.classList.add("is-loading");

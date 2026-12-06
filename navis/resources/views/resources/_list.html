@@ -18,11 +18,13 @@
       </div>
       <div class="nv-table-header-end">
         {%- if table.searchable %}
-        <form class="nv-search-form" id="nv-search-form" method="get" action="{{ list_url }}" role="search" hx-get="{{ list_url }}">
+        {#- Enter sends the form, with the script or without; the box may also search by itself,
+            as the user types or when it loses the focus. Every trigger is the form's, so Enter
+            takes the place of a search still waiting for a pause in typing, and a newer search
+            replaces one still on its way. -#}
+        <form class="nv-search-form" id="nv-search-form" method="get" action="{{ list_url }}" role="search" hx-get="{{ list_url }}" hx-trigger="submit{% if table.search_trigger %}, {{ table.search_trigger }} from:#nv-search{% endif %}" hx-sync="this:replace">
           {% for field in table.keep %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
-          {#- Enter sends the form, with the script or without; the box may also search by itself,
-              as the user types or when it loses the focus. -#}
-          {{ nv.search_field(label=__("Search"), id="nv-search", value=table.search, attrs={"hx-get": list_url, "hx-include": "#nv-search-form", "hx-trigger": table.search_trigger} if table.search_trigger else {}) }}
+          {{ nv.search_field(label=__("Search"), id="nv-search", value=table.search) }}
         </form>
         {%- endif %}
         {#- The buttons keep together: on a narrow window the search takes a row of its own. -#}
