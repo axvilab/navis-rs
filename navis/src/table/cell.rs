@@ -191,10 +191,22 @@ pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -
         icon: None,
         placeholder: false,
         copy: None,
-        description: column.description.as_ref().map(|text| text(model)).filter(|text| !text.is_empty()),
-        url: column.url.as_ref().map(|address| address(model)).filter(|address| !address.is_empty()),
+        description: column
+            .description
+            .as_ref()
+            .map(|text| text(model))
+            .filter(|text| !text.is_empty()),
+        url: column
+            .url
+            .as_ref()
+            .map(|address| address(model))
+            .filter(|address| !address.is_empty()),
         new_tab: column.new_tab,
-        tooltip: column.tooltip.as_ref().map(|text| text(model)).filter(|text| !text.is_empty()),
+        tooltip: column
+            .tooltip
+            .as_ref()
+            .map(|text| text(model))
+            .filter(|text| !text.is_empty()),
         lead: None,
     };
     let Some(value) = value else {

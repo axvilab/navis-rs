@@ -105,9 +105,8 @@ impl<'a, M: Model> Arranged<'a, M> {
     /// Puts the entries in the user's order; those the choice doesn't name keep their place
     /// after the named ones.
     fn reorder(&mut self) {
-        let rank = |keys: &[String], key: &str, at: usize| {
-            keys.iter().position(|kept| kept == key).unwrap_or(keys.len() + at)
-        };
+        let rank =
+            |keys: &[String], key: &str, at: usize| keys.iter().position(|kept| kept == key).unwrap_or(keys.len() + at);
         let mut entries = std::mem::take(&mut self.entries);
         for entry in &mut entries {
             if let Entry::Group(group, members) = entry {

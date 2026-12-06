@@ -41,7 +41,11 @@ async fn every_filter_waits_in_the_menu_until_set(connection: ConnectionConfig) 
         .await
         .assert_ok()
         .assert_see("id=\"nv-filter-menu\"")
-        .assert_see_in_order(&["data-filter-open=\"status\"", "data-filter-open=\"in_stock\"", "data-filter-open=\"price_cents\""])
+        .assert_see_in_order(&[
+            "data-filter-open=\"status\"",
+            "data-filter-open=\"in_stock\"",
+            "data-filter-open=\"price_cents\"",
+        ])
         .assert_dont_see("class=\"nv-filter is-active\"");
     Ok(())
 }
@@ -70,7 +74,10 @@ async fn filters_narrow_the_rows(connection: ConnectionConfig) -> laravel::Resul
         .get("/admin/products?released_on=2026-01-01..2026-01-31")
         .acting_as(&admin)
         .await;
-    assert_eq!(names(&released), ["Product 01", "Product 02", "Product 03", "Product 05", "Product 06"]);
+    assert_eq!(
+        names(&released),
+        ["Product 01", "Product 02", "Product 03", "Product 05", "Product 06"]
+    );
 
     let worded = app.get("/admin/products?sku=005").acting_as(&admin).await;
     assert_eq!(names(&worded), ["Product 05"]);

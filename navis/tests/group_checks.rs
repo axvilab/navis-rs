@@ -15,7 +15,9 @@ impl Resource for Products {
 
     fn table(table: Table<Product>) -> Table<Product> {
         table.group("Sale", |group| {
-            group.column(Product::name).group("Price", |inner| inner.column(Product::price_cents))
+            group
+                .column(Product::name)
+                .group("Price", |inner| inner.column(Product::price_cents))
         })
     }
 }

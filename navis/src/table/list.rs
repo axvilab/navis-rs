@@ -439,7 +439,11 @@ fn filter_view<M: Model>(
     names: &crate::i18n::Names<'_>,
     formats: &Formats,
 ) -> FilterView {
-    let chosen = shape.chosen(state).into_iter().find(|(spec, _)| spec.name == filter.name).map(|(_, chosen)| chosen);
+    let chosen = shape
+        .chosen(state)
+        .into_iter()
+        .find(|(spec, _)| spec.name == filter.name)
+        .map(|(_, chosen)| chosen);
     let column = shape.column_of(filter);
     let words = |value: &str| cx.i18n.get(cx.lang, &crate::resource::words(value), &[]);
     let text = |key: &str| cx.i18n.get(cx.lang, key, &[]);
@@ -456,7 +460,12 @@ fn filter_view<M: Model>(
         text: String::new(),
         keep: keeps(state, filter.name),
         clear_url: ListState {
-            filters: state.filters.iter().filter(|(name, _)| name != filter.name).cloned().collect(),
+            filters: state
+                .filters
+                .iter()
+                .filter(|(name, _)| name != filter.name)
+                .cloned()
+                .collect(),
             page: 1,
             ..state.clone()
         }
@@ -497,7 +506,9 @@ fn filter_view<M: Model>(
                     checked: flag == means,
                 })
                 .collect();
-            view.summary = flag.map(|flag| text(if flag { "Yes" } else { "No" })).unwrap_or_default();
+            view.summary = flag
+                .map(|flag| text(if flag { "Yes" } else { "No" }))
+                .unwrap_or_default();
         }
         FilterKind::Text => {
             view.kind = "text";

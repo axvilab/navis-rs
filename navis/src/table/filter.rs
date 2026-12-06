@@ -98,11 +98,12 @@ impl Chosen {
 /// repeated names joined by commas, and the ends of a range put together.
 pub(crate) fn raw(query: Option<&str>) -> Vec<(String, String)> {
     let mut pairs: Vec<(String, String)> = Vec::new();
-    let mut put = |name: &str, value: &str, join: &dyn Fn(&str, &str) -> String| {
-        match pairs.iter_mut().find(|(kept, _)| kept == name) {
-            Some((_, kept)) => *kept = join(kept, value),
-            None => pairs.push((name.to_owned(), join("", value))),
-        }
+    let mut put = |name: &str, value: &str, join: &dyn Fn(&str, &str) -> String| match pairs
+        .iter_mut()
+        .find(|(kept, _)| kept == name)
+    {
+        Some((_, kept)) => *kept = join(kept, value),
+        None => pairs.push((name.to_owned(), join("", value))),
     };
     for (name, value) in form_urlencoded::parse(query.unwrap_or("").as_bytes()) {
         if RESERVED.contains(&name.as_ref()) || value.len() > LONGEST {
@@ -120,7 +121,11 @@ pub(crate) fn raw(query: Option<&str>) -> Vec<(String, String)> {
             });
         } else {
             put(&name, &value, &|kept, value| {
-                if kept.is_empty() { value.to_owned() } else { format!("{kept},{value}") }
+                if kept.is_empty() {
+                    value.to_owned()
+                } else {
+                    format!("{kept},{value}")
+                }
             });
         }
     }
@@ -169,7 +174,11 @@ pub(crate) fn read(filter: &FilterSpec, text: &str) -> Option<Chosen> {
 /// A number as people type it: a point or a comma before the fraction, spaces between thousands.
 fn number(text: &str) -> Option<f64> {
     let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    compact.replace(',', ".").parse::<f64>().ok().filter(|number| number.is_finite())
+    compact
+        .replace(',', ".")
+        .parse::<f64>()
+        .ok()
+        .filter(|number| number.is_finite())
 }
 
 /// How a number of the address becomes a number of the column: money kept in its smallest unit
@@ -206,7 +215,11 @@ pub(crate) fn condition(filter: &FilterSpec, chosen: &Chosen, units: Units, zone
                 FilterKind::Moment => {
                     // From the first moment of the first day to the first moment after the last.
                     let start = |date: Date| zone.to_timestamp(date.at(0, 0, 0, 0)).ok();
-                    if let Some(from) = from.as_deref().and_then(|from| from.parse::<Date>().ok()).and_then(start) {
+                    if let Some(from) = from
+                        .as_deref()
+                        .and_then(|from| from.parse::<Date>().ok())
+                        .and_then(start)
+                    {
                         ends.push(column().ge(from));
                     }
                     let after = to
@@ -235,7 +248,9 @@ pub(crate) fn condition(filter: &FilterSpec, chosen: &Chosen, units: Units, zone
 
 /// `column >= number` or `column <= number`, in the column's units.
 fn compare(column: laravel::db::Expr, number: f64, units: Units, from: bool) -> Condition {
-    let number = units.minor_digits.map_or(number, |digits| number * 10f64.powi(digits as i32));
+    let number = units
+        .minor_digits
+        .map_or(number, |digits| number * 10f64.powi(digits as i32));
     if units.whole {
         // Whole numbers between the ends: from 2.5 means from 3, to 2.5 means to 2.
         let end = if from { number.ceil() } else { number.floor() };
@@ -261,29 +276,43 @@ mod tests {
     #[test]
     fn the_address_is_read_into_one_text_a_filter() {
         assert_eq!(
-            raw(Some("search=rope&status=active&status=draft&released_on%3Afrom=2026-01-01&released_on%3Ato=2026-02-01&page=2")),
+            raw(Some(
+                "search=rope&status=active&status=draft&released_on%3Afrom=2026-01-01&released_on%3Ato=2026-02-01&page=2"
+            )),
             vec![
                 ("status".to_owned(), "active,draft".to_owned()),
                 ("released_on".to_owned(), "2026-01-01..2026-02-01".to_owned()),
             ]
         );
-        assert_eq!(raw(Some("price%3Ato=50")), vec![("price".to_owned(), "..50".to_owned())]);
+        assert_eq!(
+            raw(Some("price%3Ato=50")),
+            vec![("price".to_owned(), "..50".to_owned())]
+        );
     }
 
     #[test]
     fn values_a_filter_does_not_know_are_left_out() {
         let choice = spec(FilterKind::Choice(vec!["active", "draft", "archived"]));
-        assert_eq!(read(&choice, "archived,nope,active,active"), Some(Chosen::Choices(vec!["active", "archived"])));
+        assert_eq!(
+            read(&choice, "archived,nope,active,active"),
+            Some(Chosen::Choices(vec!["active", "archived"]))
+        );
         assert_eq!(read(&choice, "nope"), None);
         assert_eq!(read(&spec(FilterKind::Boolean), "maybe"), None);
         assert_eq!(read(&spec(FilterKind::Date), "2026-13-01..x"), None);
         assert_eq!(
             read(&spec(FilterKind::Date), "2026-01-01..soon"),
-            Some(Chosen::Range { from: Some("2026-01-01".into()), to: None })
+            Some(Chosen::Range {
+                from: Some("2026-01-01".into()),
+                to: None
+            })
         );
         assert_eq!(
             read(&spec(FilterKind::Number { whole: true }), "..12,5"),
-            Some(Chosen::Range { from: None, to: Some("12,5".into()) })
+            Some(Chosen::Range {
+                from: None,
+                to: Some("12,5".into())
+            })
         );
         assert_eq!(read(&spec(FilterKind::Text), "  "), None);
     }

@@ -14,7 +14,9 @@ impl Resource for Products {
     const ICON: Icon = Icon::Package;
 
     fn table(table: Table<Product>) -> Table<Product> {
-        table.computed("doubled", |product: &Product| product.price_cents * 2).sortable()
+        table
+            .computed("doubled", |product: &Product| product.price_cents * 2)
+            .sortable()
     }
 }
 

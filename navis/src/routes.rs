@@ -19,8 +19,8 @@ use crate::resource::{AnyResource, Saved};
 use crate::shell::{self, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, Tone, Visitor};
 use crate::table::columns::{self, Choices};
 use crate::table::list::{ListParams, ListState, ViewContext};
-use laravel::cookie::Cookie;
 use crate::user::PanelUser;
+use laravel::cookie::Cookie;
 
 /// Someone who may enter the panel, with what surrounds every page they see.
 struct Visit<U> {
@@ -148,7 +148,9 @@ pub(crate) async fn list<U: PanelUser>(
         plural: &plural,
         columns: &choices,
     };
-    let table = resource.list(&request, &ListState::parse(&params, request.uri().query()), &cx).await?;
+    let table = resource
+        .list(&request, &ListState::parse(&params, request.uri().query()), &cx)
+        .await?;
 
     let current = format!("/{}", info.slug);
     let page = Page {

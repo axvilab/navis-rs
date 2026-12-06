@@ -64,7 +64,10 @@ async fn computed_columns_show_what_the_row_works_out(connection: ConnectionConf
         // Neither sorted nor searched: no link to sort by them.
         .assert_dont_see("sort=doubled");
     // Asking to sort by one changes nothing.
-    app.get("/admin/products?sort=doubled").acting_as(&admin).await.assert_ok();
+    app.get("/admin/products?sort=doubled")
+        .acting_as(&admin)
+        .await
+        .assert_ok();
     Ok(())
 }
 
