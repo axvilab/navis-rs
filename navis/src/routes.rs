@@ -538,10 +538,10 @@ async fn field_action<U: PanelUser>(
                 }
                 return Ok(Redirect::to(next).into_response());
             }
-            let set = done.set;
+            let set = as_the_form_shows_it(done.set, &resource.money_fields(), &visit.lang);
             request.transform_input(move |input| {
                 for (name, value) in &set {
-                    input.insert((*name).to_owned(), crate::action::as_typed(value));
+                    input.insert((*name).to_owned(), value.clone());
                 }
             });
         }
@@ -579,6 +579,23 @@ async fn field_action<U: PanelUser>(
         return Ok(response.with_header("hx-trigger", header_json(&trigger)));
     }
     Ok(response)
+}
+
+/// The values a field's action set, as the form's boxes show them: text, `1` or `0` for a box to
+/// tick, and an amount a field keeps in cents in whole units of the user's language (`19,99`),
+/// as the form reads it back when it is saved.
+fn as_the_form_shows_it(set: Vec<(&'static str, Value)>, money: &[Money], lang: &str) -> Vec<(&'static str, Value)> {
+    let formats = crate::format::Formats::new(lang);
+    set.into_iter()
+        .map(|(name, value)| {
+            let minor = money.iter().find(|money| money.field == name && money.minor);
+            let shown = match (minor, value.as_i64()) {
+                (Some(money), Some(amount)) => Value::String(form::minor_as_shown(i128::from(amount), money, &formats)),
+                _ => crate::action::as_typed(&value),
+            };
+            (name, shown)
+        })
+        .collect()
 }
 
 /// What a form sends besides its fields: the table to come back to, and whether to open the

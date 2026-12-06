@@ -3,7 +3,7 @@ mod support;
 use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use navis::{Action, Done, Form, Icon, Resource, Values};
+use navis::{Action, Currency, Done, Form, Icon, Resource, Values};
 use support::{Order, OrderPolicy, Product, app, on_each_database, products};
 
 #[laravel::input(fills = Product)]
@@ -50,9 +50,32 @@ impl Resource for Products {
                 },
             ))
             .field(Product::price_cents)
+            .money_minor(Currency::USD)
             .suffix_action(
                 Action::new("Check the price")
                     .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::notice("The price looks right"))),
+            )
+            .prefix_action(
+                Action::new("Round")
+                    .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::price_cents, 1999))),
+            )
+    }
+}
+
+/// The same products, their price kept in whole dollars.
+pub struct WholePrices;
+
+#[navis::resource(input = StoreProduct)]
+impl Resource for WholePrices {
+    type Model = Product;
+
+    fn form(form: Form<Product>) -> Form<Product> {
+        form.field(Product::name)
+            .field(Product::price_cents)
+            .money(Currency::USD)
+            .suffix_action(
+                Action::new("Round")
+                    .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::price_cents, 20))),
             )
     }
 }
@@ -169,6 +192,47 @@ async fn a_fields_action_fills_the_form_without_saving(connection: ConnectionCon
     Ok(())
 }
 
+async fn a_fields_action_sets_money_as_the_box_shows_it(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 1).await?;
+    // Cents, shown in whole units, with the language's decimal separator.
+    app.post("/admin/products/1/fields/price_cents/round")
+        .acting_as(&admin)
+        .form([("name", "Rope"), ("price_cents", "5")])
+        .await
+        .assert_ok()
+        .assert_see("value=\"19.99\"")
+        .assert_dont_see("value=\"1999\"");
+    app.post("/admin/products/1/fields/price_cents/round")
+        .acting_as(&admin)
+        .header("accept-language", "uk")
+        .form([("name", "Rope"), ("price_cents", "5")])
+        .await
+        .assert_ok()
+        .assert_see("value=\"19,99\"");
+    // Saved as it is shown, the amount is the cents the action set.
+    app.post("/admin/products/1")
+        .acting_as(&admin)
+        .header("accept-language", "uk")
+        .form([
+            ("name", "Rope"),
+            ("sku", "SKU-001"),
+            ("price_cents", "19,99"),
+            ("status", "active"),
+        ])
+        .await;
+    app.assert_database_has("products", serde_json::json!({ "id": 1, "price_cents": 1999 }))
+        .await;
+    // Whole units, as the field keeps them.
+    app.post("/admin/whole-prices/1/fields/price_cents/round")
+        .acting_as(&admin)
+        .form([("name", "Rope"), ("price_cents", "5")])
+        .await
+        .assert_ok()
+        .assert_see("value=\"20\"");
+    Ok(())
+}
+
 async fn a_fields_question_is_asked_in_the_form_without_the_script(
     connection: ConnectionConfig,
 ) -> laravel::Result<()> {
@@ -233,4 +297,5 @@ on_each_database! {
     a_fields_action_fills_the_form_without_saving => "navis_field_actions_2",
     a_fields_question_is_asked_in_the_form_without_the_script => "navis_field_actions_3",
     a_fields_action_is_allowed_as_its_form_is => "navis_field_actions_4",
+    a_fields_action_sets_money_as_the_box_shows_it => "navis_field_actions_5",
 }

@@ -498,7 +498,9 @@ impl Done {
     }
 
     /// From a field's action: the form's field of this column holds `value` now, as if the user
-    /// had typed it. Nothing is saved until the user saves the form.
+    /// had typed it. Nothing is saved until the user saves the form. The value is the column's,
+    /// as the record holds it: cents for a `.money_minor(..)` field, which shows them in whole
+    /// units as it shows the record's.
     pub fn set<M, T: Serialize>(column: Column<M, T>, value: impl Into<T>) -> Self {
         Self::default().and_set(column, value)
     }

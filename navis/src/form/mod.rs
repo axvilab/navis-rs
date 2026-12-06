@@ -845,10 +845,7 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         Some(Scalar::Json(_)) => String::new(),
         // Money kept in its smallest unit is edited in whole units, with the language's decimal
         // separator: 1999 cents as 19.99, or 19,99.
-        Some(Scalar::Integer(amount)) if let Some(money) = minor_money => {
-            let digits = formats.currency_digits(money.currency.code());
-            in_whole_units(amount, digits).replace('.', &formats.decimal_separator().to_string())
-        }
+        Some(Scalar::Integer(amount)) if let Some(money) = minor_money => minor_as_shown(amount, money, &formats),
         Some(Scalar::Boolean(flag)) => if flag { "1" } else { "0" }.to_owned(),
         // What the browser's date and time controls take: the panel's clock, to the minute.
         Some(Scalar::Moment(moment)) => zone.to_datetime(moment).strftime(LOCAL).to_string(),
@@ -943,6 +940,13 @@ fn columns(field: &Field, names: &Names<'_>) -> Vec<ColumnView> {
             }
         })
         .collect()
+}
+
+/// An amount a field keeps in its currency's smallest unit as its box shows it: in whole units,
+/// with the language's decimal separator, 1999 cents as `19.99`, or `19,99`.
+pub(crate) fn minor_as_shown(amount: i128, money: &Money, formats: &Formats) -> String {
+    let digits = formats.currency_digits(money.currency.code());
+    in_whole_units(amount, digits).replace('.', &formats.decimal_separator().to_string())
 }
 
 /// An amount kept in a currency's smallest unit, written in whole units with `digits` decimals:
