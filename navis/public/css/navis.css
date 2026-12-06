@@ -1196,7 +1196,17 @@ a.nv-page:hover { background: var(--nv-surface-2); }
 .htmx-indicator { opacity: 0; }
 .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; transition: opacity 200ms ease-in; }
 .nv-btn-badge { margin-inline-start: 0.15rem; }
-.nv-btn-badge.is-corner { position: absolute; top: -0.35rem; inset-inline-end: -0.35rem; margin: 0; }
+/* A count in the button's corner is solid, ringed in the surface's colour so the button's
+   border and icon don't show through it. Inline badges stay tinted. */
+.nv-btn-badge.is-corner {
+  position: absolute;
+  top: -0.35rem;
+  inset-inline-end: -0.35rem;
+  margin: 0;
+  background: var(--nv-c-solid);
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--nv-surface);
+}
 @media (max-width: 39.99rem) { .nv-btn[data-labeled-from="sm"] .nv-btn-label { display: none; } }
 @media (max-width: 47.99rem) { .nv-btn[data-labeled-from="md"] .nv-btn-label { display: none; } }
 @media (max-width: 63.99rem) { .nv-btn[data-labeled-from="lg"] .nv-btn-label { display: none; } }
