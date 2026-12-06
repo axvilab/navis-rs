@@ -6,7 +6,7 @@
 <div id="nv-list" class="nv-list" data-table="{{ slug }}"
      hx-target="#nv-list" hx-select="#nv-list" hx-swap="morph:outerHTML" hx-push-url="true">
   <div class="nv-table-card">
-    {% if table.searchable or table.manager or table.filters %}
+    {% if table.searchable or table.manager or table.filters or table.export_url %}
     <div class="nv-table-header">
       <div class="nv-table-header-start">
         {%- if table.filters %}
@@ -28,9 +28,14 @@
         </form>
         {%- endif %}
         {#- The buttons keep together: on a narrow window the search takes a row of its own. -#}
-        {%- if table.filters or table.manager %}
+        {%- if table.filters or table.manager or table.export_url %}
         <div class="nv-table-tools">
         {%- if table.filters %}{% include "navis::partials.filter-menu" %}{% endif %}
+        {%- if table.export_url %}
+        {#- The table as it is shown, every page, as a CSV file; a plain link, so the browser
+            downloads it. -#}
+        {{ nv.icon_button(label=__("Export as CSV"), icon="download", variant="outlined", loading=false, href=table.export_url, attrs={"hx-boost": "false", "download": ""}) }}
+        {%- endif %}
         {%- if table.manager %}
         {% set manager_trigger %}{{ nv.icon_button(label=__("Columns"), icon_alias="table.columns", variant="outlined", loading=false, summary=true) }}{% endset %}
         {% call nv.dropdown(label=__("Columns"), trigger=manager_trigger, placement="bottom-end", role="dialog", width="17rem" if table.manager.columns == 1 else "30rem", max_height="70vh", id="nv-columns-" ~ slug) %}{% include "navis::partials.column-manager" %}{% endcall %}

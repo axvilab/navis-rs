@@ -79,6 +79,7 @@
     "Enter no more than :max characters.": ":max文字以内で入力してください。",
     "Error while loading page": "ページの読み込みエラー",
     "Every component, with a live example, its code and its arguments.": "すべてのコンポーネントを、動作するサンプル、コード、引数とともに紹介します。",
+    "Export as CSV": "CSVでエクスポート",
     "Filter components": "コンポーネントを絞り込む",
     "Filters": "フィルター",
     "Find a filter": "フィルターを検索",

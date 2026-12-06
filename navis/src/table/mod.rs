@@ -15,6 +15,7 @@
 
 pub(crate) mod cell;
 pub(crate) mod columns;
+pub(crate) mod export;
 pub(crate) mod filter;
 pub(crate) mod list;
 
@@ -36,6 +37,15 @@ pub(crate) enum Read<M> {
     Field(for<'a> fn(&'a M) -> Value<'a>),
     /// Worked out from the row; never searched or sorted by, as the database doesn't hold it.
     Computed(Arc<dyn Fn(&M) -> Value<'static> + Send + Sync>),
+}
+
+impl<M> Clone for Read<M> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Field(read) => Self::Field(*read),
+            Self::Computed(read) => Self::Computed(Arc::clone(read)),
+        }
+    }
 }
 
 impl<M> Read<M> {
@@ -269,6 +279,8 @@ pub struct Table<M: Model> {
     /// How long typing pauses before a search; the panel's when not set.
     pub(crate) search_debounce: Option<Duration>,
     pub(crate) search_on: Trigger,
+    /// Whether users may download the table as CSV.
+    pub(crate) export: bool,
 }
 
 impl<M: Model> Table<M> {
@@ -290,6 +302,7 @@ impl<M: Model> Table<M> {
             filters: Vec::new(),
             search_debounce: None,
             search_on: Trigger::Typing,
+            export: false,
         }
     }
 
@@ -717,6 +730,22 @@ impl<M: Model> Table<M> {
     #[must_use]
     pub fn without_count(mut self) -> Self {
         self.counted = false;
+        self
+    }
+
+    /// An "Export" button in the toolbar that downloads the table as it is shown, as CSV: its
+    /// search, filters and sort, the columns the user shows in their order, every page. The
+    /// file is written as it is sent, a few hundred rows at a time, so a large table never sits
+    /// in memory. Headings are in the user's language, with a money column's currency
+    /// (`Price (USD)`); values are raw, for a spreadsheet to compute with: numbers with a dot,
+    /// money in whole units (`19.99`), dates and times ISO 8601, moments in UTC (`…Z`), yes or
+    /// no as `true` and `false`, an enum's value as stored. RFC 4180: commas, quotes where
+    /// needed, CRLF; UTF-8 with a byte order mark, which Excel needs to read anything but
+    /// English, and other programs skip. A text that a spreadsheet would run as a formula
+    /// (`=`, `+`, `-`, `@` first) starts with `'`. Whoever may see the table may export it.
+    #[must_use]
+    pub fn export_csv(mut self) -> Self {
+        self.export = true;
         self
     }
 }

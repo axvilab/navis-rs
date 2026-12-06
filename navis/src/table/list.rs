@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use laravel::db::{self, Condition, col};
+use laravel::db::{self, Builder, Condition, col};
 use laravel::model::Model;
 use serde::Serialize;
 
@@ -161,7 +161,12 @@ impl<'a, M: Model> Shape<'a, M> {
         Self { table, facts }
     }
 
-    fn kind(&self, column: &ColumnSpec<M>) -> Option<Kind> {
+    /// The table's definition.
+    pub(crate) const fn table(&self) -> &'a Table<M> {
+        self.table
+    }
+
+    pub(crate) fn kind(&self, column: &ColumnSpec<M>) -> Option<Kind> {
         self.facts.and_then(|facts| facts.kinds.get(column.name).copied())
     }
 
@@ -254,7 +259,7 @@ impl<'a, M: Model> Shape<'a, M> {
 
     /// The order asked for when the column may be sorted by, else the table's own, else newest
     /// first.
-    fn order(&self, state: &ListState) -> (&'static str, Direction) {
+    pub(crate) fn order(&self, state: &ListState) -> (&'static str, Direction) {
         let asked = state.sort.as_ref().and_then(|(name, direction)| {
             let column = self.columns().into_iter().find(|column| column.name == name)?;
             self.is_sorted(column).then_some((column.name, *direction))
@@ -276,13 +281,8 @@ pub(crate) struct Page<M> {
     pub per_page: u64,
 }
 
-/// Loads the page of rows that `state` asks for.
-pub(crate) async fn load<R: Queries>(
-    shape: &Shape<'_, R::Model>,
-    state: &ListState,
-    zone: &TimeZone,
-) -> laravel::Result<Page<R::Model>> {
-    let per_page = state.per_page.unwrap_or(shape.table.per_page);
+/// The rows `state` asks for, every page of them, unordered: its search and filters.
+pub(crate) fn query<R: Queries>(shape: &Shape<'_, R::Model>, state: &ListState, zone: &TimeZone) -> Builder<R::Model> {
     let mut query = R::query();
     if !state.search.is_empty() {
         // `db::any` of nothing matches no row, which is right: nothing can be searched.
@@ -300,6 +300,34 @@ pub(crate) async fn load<R: Queries>(
     for condition in conditions {
         query = query.filter(condition);
     }
+    query
+}
+
+/// `query` in the order `state` asks for.
+pub(crate) fn ordered<M: Model>(shape: &Shape<'_, M>, state: &ListState, query: Builder<M>) -> Builder<M> {
+    let (name, direction) = shape.order(state);
+    let order = if direction == Direction::Descending {
+        col(name).desc()
+    } else {
+        col(name).asc()
+    };
+    let key = M::META.key.name();
+    let query = query.order_by(order);
+    if name == key {
+        return query;
+    }
+    // Rows with equal values keep one order from page to page.
+    query.order_by(col(key).asc())
+}
+
+/// Loads the page of rows that `state` asks for.
+pub(crate) async fn load<R: Queries>(
+    shape: &Shape<'_, R::Model>,
+    state: &ListState,
+    zone: &TimeZone,
+) -> laravel::Result<Page<R::Model>> {
+    let per_page = state.per_page.unwrap_or(shape.table.per_page);
+    let query = query::<R>(shape, state, zone);
 
     let mut number = state.page;
     let mut total = None;
@@ -310,18 +338,7 @@ pub(crate) async fn load<R: Queries>(
         total = Some(count);
     }
 
-    let (name, direction) = shape.order(state);
-    let order = if direction == Direction::Descending {
-        col(name).desc()
-    } else {
-        col(name).asc()
-    };
-    let key = <R::Model as Model>::META.key.name();
-    let mut query = query.order_by(order);
-    if name != key {
-        // Rows with equal values keep one order from page to page.
-        query = query.order_by(col(key).asc());
-    }
+    let query = ordered(shape, state, query);
     // One row more than the page holds tells whether another page follows.
     let mut rows = query.offset((number - 1) * per_page).limit(per_page + 1).get().await?;
     let has_more = rows.len() as u64 > per_page;
@@ -653,6 +670,8 @@ pub(crate) struct TableView {
     pub clear_filters_url: Option<String>,
     /// The table as it is shown now, to come back to after an action.
     pub here_url: String,
+    /// Where the table as it is shown downloads as CSV, when it may.
+    pub export_url: Option<String>,
     /// Whether any row shown may be selected for a bulk action, so the rows have boxes.
     pub selectable: bool,
     /// The bulk actions the user may run on some of the rows shown.
@@ -853,6 +872,14 @@ pub(crate) fn view<M: Model>(
         filters,
         clear_filters_url: filtered.then_some(clear_filters_url),
         here_url: state.url(cx.url),
+        export_url: shape.table.export.then(|| {
+            ListState {
+                page: 1,
+                per_page: None,
+                ..state.clone()
+            }
+            .url(&format!("{}/export", cx.url))
+        }),
         selectable: rights.iter().any(|rights| rights.selectable),
         bulk_actions: bulk_actions.to_vec(),
         has_actions: rights.iter().any(|rights| rights.edit || !rights.actions.is_empty()),

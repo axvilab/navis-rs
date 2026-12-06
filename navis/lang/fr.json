@@ -79,6 +79,7 @@
     "Enter no more than :max characters.": "Saisissez au plus :max caractères.",
     "Error while loading page": "Erreur lors du chargement de la page",
     "Every component, with a live example, its code and its arguments.": "Chaque composant, avec un exemple en direct, son code et ses arguments.",
+    "Export as CSV": "Exporter en CSV",
     "Filter components": "Filtrer les composants",
     "Filters": "Filtres",
     "Find a filter": "Rechercher un filtre",

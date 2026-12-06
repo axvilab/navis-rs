@@ -18,7 +18,7 @@ use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 
 use laravel::db::Builder;
-use laravel::http::Request;
+use laravel::http::{Download, Request};
 use laravel::model::Model;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
@@ -31,7 +31,7 @@ use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
 use crate::table::columns::{Arranged, Choices, Sent};
 use crate::table::list::{self, ActionButton, Facts, ListState, RowRights, Shape, TableView, ViewContext};
-use crate::table::{Table, cell};
+use crate::table::{Table, cell, export};
 use crate::{Color, Icon};
 
 /// A model's screens in the panel. Implement it on a unit struct, with `#[navis::resource]` on
@@ -200,6 +200,10 @@ pub(crate) trait AnyResource: Send + Sync {
     /// What the user chose in the table's column manager after it was sent as a form, from
     /// what they had chosen before.
     fn choose_columns<'a>(&'a self, kept: &'a Choices, sent: &'a Sent) -> Boxed<'a, Choices>;
+
+    /// The table at the state the address asks for, every page of it, as a CSV download;
+    /// `None` when the table isn't offered for download.
+    fn export<'a>(&'a self, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, Option<Download>>;
 
     /// Whether the resource has a form to create and edit records with.
     fn has_form(&self) -> bool;
@@ -621,6 +625,22 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         Box::pin(async move {
             let shape = Shape::new(&self.table, self.facts().await?);
             Ok(Arranged::new(&self.table, shape.columns(), kept).apply(sent))
+        })
+    }
+
+    fn export<'a>(&'a self, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, Option<Download>> {
+        Box::pin(async move {
+            if !self.table.export {
+                return Ok(None);
+            }
+            let shape = Shape::new(&self.table, self.facts().await?);
+            let state = shape.clean(state);
+            let (headings, columns) = export::columns(&shape, cx);
+            let query = list::ordered(&shape, &state, list::query::<R>(&shape, &state, cx.zone));
+            let rows = query.chunk(export::CHUNK);
+            let date = cx.zone.to_datetime(cx.now).date();
+            let name = format!("{}-{date}.csv", self.info.slug);
+            Ok(Some(export::download(name, &headings, columns, rows)))
         })
     }
 

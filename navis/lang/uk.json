@@ -79,6 +79,7 @@
     "Enter no more than :max characters.": "Введіть не більше :max символів.",
     "Error while loading page": "Помилка завантаження сторінки",
     "Every component, with a live example, its code and its arguments.": "Кожен компонент: живий приклад, його код і аргументи.",
+    "Export as CSV": "Експортувати в CSV",
     "Filter components": "Фільтр компонентів",
     "Filters": "Фільтри",
     "Find a filter": "Знайти фільтр",

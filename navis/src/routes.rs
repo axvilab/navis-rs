@@ -201,6 +201,42 @@ pub(crate) async fn list<U: PanelUser>(
     Ok(response)
 }
 
+/// `GET {panel}/{resource}/export`: the table at the state the address asks for, as CSV, for
+/// whoever may see the table, when it offers that.
+pub(crate) async fn export<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params(slug): Params<String>,
+    Query(params): Query<ListParams>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let info = resource.info();
+    let plural = info.plural(&state.0.i18n, &visit.lang);
+    let url = format!("{}/{}", state.0.path, info.slug);
+    let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
+    let cx = ViewContext {
+        lang: &visit.lang,
+        i18n: &state.0.i18n,
+        icons: &state.0.icons,
+        now: laravel::now().timestamp(),
+        zone: &state.0.timezone,
+        url: &url,
+        plural: &plural,
+        columns: &choices,
+        debounce: state.0.debounce,
+    };
+    let list = ListState::parse(&params, request.uri().query());
+    match resource.export(&list, &cx).await? {
+        Some(download) => Ok(download.into_response()),
+        None => Err(laravel::abort(404)),
+    }
+}
+
 /// Whether the request came from a form in a modal or a drawer: the script fetches the form into
 /// the page's overlay and sends it from there.
 fn from_dialog(request: &Request) -> bool {

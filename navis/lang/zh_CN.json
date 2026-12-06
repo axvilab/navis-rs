@@ -79,6 +79,7 @@
     "Enter no more than :max characters.": "最多输入 :max 个字符。",
     "Error while loading page": "页面加载出错",
     "Every component, with a live example, its code and its arguments.": "所有组件，附带实时示例、代码和参数。",
+    "Export as CSV": "导出为 CSV",
     "Filter components": "筛选组件",
     "Filters": "筛选",
     "Find a filter": "查找筛选条件",

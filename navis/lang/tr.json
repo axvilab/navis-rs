@@ -79,6 +79,7 @@
     "Enter no more than :max characters.": "En fazla :max karakter girin.",
     "Error while loading page": "Sayfa yüklenirken hata oluştu",
     "Every component, with a live example, its code and its arguments.": "Her bileşen; canlı örneği, kodu ve argümanlarıyla.",
+    "Export as CSV": "CSV olarak dışa aktar",
     "Filter components": "Bileşenleri filtrele",
     "Filters": "Filtreler",
     "Find a filter": "Filtre bul",

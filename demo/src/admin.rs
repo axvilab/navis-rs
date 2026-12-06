@@ -127,6 +127,7 @@ impl Resource for Products {
             .filter(Product::released_on)
             .filter(Product::updated_at)
             .default_sort(Product::name, Direction::Ascending)
+            .export_csv()
     }
 
     fn actions(actions: Actions<Product>) -> Actions<Product> {
