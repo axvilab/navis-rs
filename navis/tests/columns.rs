@@ -44,7 +44,7 @@ async fn the_table_starts_with_the_columns_it_shows_by_default(connection: Conne
         .assert_see("data-column-manager")
         .assert_see_in_order(&[
             "class=\"nv-group-row\"",
-            "data-group=\"g:Sale\" data-members=\"price_cents status\" colspan=\"2\">Sale</th>",
+            "data-group=\"g:Sale\" data-members=\"price_cents status\" colspan=\"2\"><span class=\"nv-group-label\">Sale</span></th>",
             "<th scope=\"col\" data-col=\"name\"",
         ])
         .assert_see("data-col=\"released_on\" data-align=\"start\" data-user-hidden")

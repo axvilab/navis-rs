@@ -76,7 +76,7 @@
             {% if table.selectable %}<td class="nv-select-cell"></td>{% endif %}
             {%- for group in table.groups %}
             {%- if group.heading %}
-            <th scope="colgroup" class="nv-group-heading" data-group="{{ group.key }}" data-members="{{ group.members }}" colspan="{{ group.span }}"{% if group.empty %} data-empty{% endif %}>{{ group.heading }}</th>
+            <th scope="colgroup" class="nv-group-heading" data-group="{{ group.key }}" data-members="{{ group.members }}" colspan="{{ group.span }}"{% if group.empty %} data-empty{% endif %}><span class="nv-group-label">{{ group.heading }}</span></th>
             {%- else %}
             <td data-members="{{ group.members }}" colspan="{{ group.span }}"{% if group.empty %} data-empty{% endif %}></td>
             {%- endif %}
