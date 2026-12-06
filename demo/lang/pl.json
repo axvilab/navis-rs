@@ -60,5 +60,6 @@
     "Show :title on the shop's front page?": "Pokazać „:title” na stronie głównej sklepu?",
     "Archive": "Archiwizuj",
     "Archive the selected product?|Archive :count selected products?": "Zarchiwizować zaznaczony produkt?|Zarchiwizować :count zaznaczone produkty?|Zarchiwizować :count zaznaczonych produktów?",
-    "Archived products stay out of the shop.": "Zarchiwizowane produkty nie są widoczne w sklepie."
+    "Archived products stay out of the shop.": "Zarchiwizowane produkty nie są widoczne w sklepie.",
+    "Generate a SKU": "Wygeneruj SKU"
 }

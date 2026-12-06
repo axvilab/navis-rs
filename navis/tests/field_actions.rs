@@ -1,0 +1,236 @@
+mod support;
+
+use laravel::config::database::ConnectionConfig;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use navis::{Action, Done, Form, Icon, Resource, Values};
+use support::{Order, OrderPolicy, Product, app, on_each_database, products};
+
+#[laravel::input(fills = Product)]
+#[validate(anyone)]
+pub struct StoreProduct {
+    #[validate(required)]
+    pub name: String,
+    #[validate(required)]
+    pub sku: String,
+    pub price_cents: i64,
+    pub status: String,
+}
+
+pub struct Products;
+
+#[navis::resource(input = StoreProduct)]
+impl Resource for Products {
+    type Model = Product;
+
+    fn form(form: Form<Product>) -> Form<Product> {
+        form.field(Product::sku)
+            .suffix_action(Action::new("Generate").icon(Icon::WandSparkles).run_form(
+                async |product: Option<Product>, form: Values<Product>| {
+                    // From the name as typed, and the record's id when there is one.
+                    let name = form.text(Product::name).unwrap_or_default();
+                    let letters: String = name.chars().filter(char::is_ascii_alphabetic).take(3).collect();
+                    let number = product.map_or(0, |product| product.id);
+                    Ok(
+                        Done::set(Product::sku, format!("{}-{number:03}", letters.to_uppercase()))
+                            .and_set(Product::status, "draft"),
+                    )
+                },
+            ))
+            .field(Product::name)
+            .prefix_action(Action::new("Tidy").confirm("Tidy the name of :title?").run_form(
+                async |_: Option<Product>, form: Values<Product>| {
+                    let name = form.text(Product::name).unwrap_or_default();
+                    let mut letters = name.chars();
+                    let tidy: String = letters
+                        .next()
+                        .map(|first| first.to_uppercase().chain(letters).collect())
+                        .unwrap_or_default();
+                    Ok(Done::set(Product::name, tidy))
+                },
+            ))
+            .field(Product::price_cents)
+            .suffix_action(
+                Action::new("Check the price")
+                    .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::notice("The price looks right"))),
+            )
+    }
+}
+
+#[laravel::input(fills = Order)]
+#[validate(anyone)]
+pub struct StoreOrder {
+    #[validate(required)]
+    pub reference: String,
+}
+
+pub struct Orders;
+
+#[navis::resource(input = StoreOrder, policy = OrderPolicy)]
+impl Resource for Orders {
+    type Model = Order;
+
+    fn form(form: Form<Order>) -> Form<Order> {
+        form.field(Order::reference).suffix_action(
+            Action::new("Next reference")
+                .run_form(async |_: Option<Order>, _: Values<Order>| Ok(Done::set(Order::reference, "ORD-9"))),
+        )
+    }
+}
+
+async fn a_fields_action_is_a_button_in_its_box(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 1).await?;
+    app.get("/admin/products/create")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&[
+            "id=\"nv-field-sku\"",
+            "<button type=\"submit\" class=\"nv-affix-button\" aria-label=\"Generate\" data-tooltip=\"Generate\" formaction=\"/admin/products/fields/sku/generate\" formnovalidate=\"\" hx-post=\"/admin/products/fields/sku/generate\" hx-target=\"#nv-page-form\" hx-select=\"#nv-page-form\" hx-swap=\"morph:outerHTML\"",
+        ])
+        // A button at the box's start, before the box.
+        .assert_see_in_order(&[
+            "aria-label=\"Tidy\"",
+            "formaction=\"/admin/products/fields/name/tidy\"",
+            "data-confirm=\"Tidy the name of ?\"",
+            "id=\"nv-field-name\"",
+        ]);
+    app.get("/admin/products/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("formaction=\"/admin/products/1/fields/sku/generate\"")
+        .assert_see("data-confirm=\"Tidy the name of Product 01?\"");
+    Ok(())
+}
+
+async fn a_fields_action_fills_the_form_without_saving(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 1).await?;
+    // Without the script: the form's page again, the action's values in, what was typed kept.
+    let page = app
+        .post("/admin/products/fields/sku/generate")
+        .acting_as(&admin)
+        .form([
+            ("name", "Brass hook"),
+            ("sku", ""),
+            ("price_cents", "1234"),
+            ("status", "active"),
+            ("back", "/admin/products?sort=name"),
+        ])
+        .await;
+    page.assert_ok()
+        .assert_see("<title>Create product · Harbor Supplies</title>")
+        .assert_see("value=\"BRA-000\"")
+        .assert_see("value=\"Brass hook\"")
+        .assert_see("value=\"1234\"")
+        .assert_see("value=\"draft\"")
+        .assert_see("value=\"/admin/products?sort=name\"");
+    app.assert_database_count("products", 1).await;
+    // With the script: the same form, which it puts in place of the one sent.
+    app.post("/admin/products/1/fields/sku/generate")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Target", "nv-page-form")
+        .form([("name", "Rope"), ("sku", "SKU-001")])
+        .await
+        .assert_ok()
+        .assert_see("id=\"nv-page-form\"")
+        .assert_see("value=\"ROP-001\"");
+    app.assert_database_has("products", serde_json::json!({ "id": 1, "sku": "SKU-001" }))
+        .await;
+    // A notice shows with the form: in the page, or for the script in a header.
+    app.post("/admin/products/fields/price_cents/check-the-price")
+        .acting_as(&admin)
+        .form([("name", "Rope")])
+        .await
+        .assert_ok()
+        .assert_see("The price looks right");
+    app.post("/admin/products/fields/price_cents/check-the-price")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Target", "nv-page-form")
+        .form([("name", "Rope")])
+        .await
+        .assert_header_contains("hx-trigger", "The price looks right");
+    // No such action, field or record.
+    for path in [
+        "/admin/products/fields/sku/fly",
+        "/admin/products/fields/status/generate",
+        "/admin/products/99/fields/sku/generate",
+    ] {
+        app.post(path)
+            .acting_as(&admin)
+            .form([("name", "Rope")])
+            .await
+            .assert_not_found();
+    }
+    Ok(())
+}
+
+async fn a_fields_question_is_asked_in_the_form_without_the_script(
+    connection: ConnectionConfig,
+) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 1).await?;
+    app.post("/admin/products/1/fields/name/tidy")
+        .acting_as(&admin)
+        .form([("name", "rope"), ("sku", "SKU-001")])
+        .await
+        .assert_ok()
+        .assert_see("Tidy the name of Product 01?")
+        .assert_see(
+            "formaction=\"/admin/products/1/fields/name/tidy\" formnovalidate=\"\" name=\"_confirmed\" value=\"1\"",
+        )
+        .assert_see("value=\"rope\"");
+    app.post("/admin/products/1/fields/name/tidy")
+        .acting_as(&admin)
+        .form([("name", "rope"), ("sku", "SKU-001"), ("_confirmed", "1")])
+        .await
+        .assert_ok()
+        .assert_see("value=\"Rope\"")
+        .assert_dont_see("name=\"_confirmed\" value=\"1\"");
+    Ok(())
+}
+
+async fn a_fields_action_is_allowed_as_its_form_is(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let clerk = app
+        .scope(async || {
+            create!(Order { reference: "ORD-1" }).await?;
+            create!(support::User {
+                name: "Clerk",
+                email: "clerk@example.com",
+                is_clerk: true,
+                password: "demo-password"
+            })
+            .await
+        })
+        .await?;
+    // The clerk may neither create orders nor change them, so the action is refused.
+    for path in [
+        "/admin/orders/fields/reference/next-reference",
+        "/admin/orders/1/fields/reference/next-reference",
+    ] {
+        app.post(path)
+            .acting_as(&clerk)
+            .form([("reference", "x")])
+            .await
+            .assert_forbidden();
+    }
+    app.post("/admin/orders/1/fields/reference/next-reference")
+        .acting_as(&admin)
+        .form([("reference", "x")])
+        .await
+        .assert_ok()
+        .assert_see("value=\"ORD-9\"");
+    Ok(())
+}
+
+on_each_database! {
+    a_fields_action_is_a_button_in_its_box => "navis_field_actions_1",
+    a_fields_action_fills_the_form_without_saving => "navis_field_actions_2",
+    a_fields_question_is_asked_in_the_form_without_the_script => "navis_field_actions_3",
+    a_fields_action_is_allowed_as_its_form_is => "navis_field_actions_4",
+}

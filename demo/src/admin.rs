@@ -3,7 +3,9 @@
 use laravel::auth::policy;
 use laravel::http::UploadedFile;
 use laravel::time::civil::Date;
-use navis::{Action, Actions, Color, Currency, Direction, Done, FileKind, Form, Icon, Place, Resource, Table, Tone};
+use navis::{
+    Action, Actions, Color, Currency, Direction, Done, FileKind, Form, Icon, Place, Resource, Table, Tone, Values,
+};
 
 use std::collections::BTreeMap;
 
@@ -188,6 +190,15 @@ impl Resource for Products {
             .field(Product::sku)
             .label("SKU")
             .helper("Printed on the label; it can't be reused.")
+            .suffix_action(Action::new("Generate a SKU").icon(Icon::WandSparkles).run_form(
+                async |_product: Option<Product>, form: Values<Product>| {
+                    // The category the form holds now gives the SKU its first letters.
+                    let category = form.text(Product::category).unwrap_or("item");
+                    let letters: String = category.chars().take(3).collect();
+                    let sku = format!("{}-{}", letters.to_uppercase(), laravel::str::random(5).to_uppercase());
+                    Ok(Done::set(Product::sku, sku))
+                },
+            ))
             .section("Price and stock")
             .field(Product::price_cents)
             .label("Price")

@@ -30,8 +30,10 @@ use serde::Serialize;
 
 use self::probe::{Field, FieldKind};
 use crate::Currency;
+use crate::action::{Action, Run, Spec};
 use crate::format::Formats;
 use crate::i18n::Names;
+use crate::icon::Icon;
 use crate::resource::words;
 use crate::table::cell::{self, Scalar};
 use crate::table::list::Choice;
@@ -175,7 +177,29 @@ pub struct Form<M: Model> {
     pending_section: Option<(String, Option<String>)>,
     create_in: Place,
     edit_in: Place,
+    /// Buttons in fields' boxes that run actions.
+    affixes: Vec<Affix<M>>,
     model: PhantomData<fn() -> M>,
+}
+
+/// An action on a button in a field's box.
+pub(crate) struct Affix<M: Model> {
+    pub field: &'static str,
+    /// At the box's start rather than its end.
+    pub prefix: bool,
+    pub spec: Spec<M>,
+}
+
+/// A field's action, as the form template draws its button.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct AffixView {
+    /// Its part of the address, after the field's name.
+    pub slug: String,
+    pub label: String,
+    pub icon: Option<Icon>,
+    /// The question asked before it runs.
+    pub confirm: Option<String>,
+    pub color: &'static str,
 }
 
 impl<M: Model> Form<M> {
@@ -205,6 +229,7 @@ impl<M: Model> Form<M> {
             pending_section: None,
             create_in: Place::Page,
             edit_in: Place::Page,
+            affixes: Vec::new(),
             model: PhantomData,
         }
     }
@@ -568,13 +593,96 @@ impl<M: Model> Form<M> {
         self
     }
 
+    /// A button at the end of the field's box that runs `action` on the form as it is now,
+    /// such as one that generates a code. Its [`Done::set`](crate::Done::set) fills fields of
+    /// the form, which the user then saves or not; with the script the form changes in place,
+    /// without it the form is sent and comes back with the values and what the user typed. The
+    /// action runs with [`Action::run_form`] and is allowed as the form is: by the policy's
+    /// `update` for the record, or its `create` in the form for a new record, unless it names
+    /// its own `.policy(..)`, which is asked about a record being edited.
+    #[must_use]
+    pub fn suffix_action(self, action: Action<M, ()>) -> Self
+    where
+        M: Send + Sync + 'static,
+    {
+        self.affix(action, false)
+    }
+
+    /// A button at the start of the field's box that runs `action`; see
+    /// [`suffix_action`](Self::suffix_action).
+    #[must_use]
+    pub fn prefix_action(self, action: Action<M, ()>) -> Self
+    where
+        M: Send + Sync + 'static,
+    {
+        self.affix(action, true)
+    }
+
+    fn affix(mut self, action: Action<M, ()>, prefix: bool) -> Self
+    where
+        M: Send + Sync + 'static,
+    {
+        let field = self.last().field.name;
+        self.affixes.push(Affix {
+            field,
+            prefix,
+            spec: action.into_spec(),
+        });
+        self
+    }
+
+    /// The action at `slug` of the field `field`.
+    pub(crate) fn affix_of(&self, field: &str, slug: &str) -> Option<&Spec<M>> {
+        self.affixes
+            .iter()
+            .find(|affix| affix.field == field && affix.spec.slug() == slug)
+            .map(|affix| &affix.spec)
+    }
+
+    /// The buttons in fields' boxes.
+    pub(crate) fn affixes(&self) -> &[Affix<M>] {
+        &self.affixes
+    }
+
     /// Stops the application when the definition can't be shown as written.
     pub(crate) fn checked(self) -> Self {
+        let model = M::META.name;
         assert!(
             self.pending_section.is_none(),
-            "Navis: the form of `{}` starts a section and names no field after it",
-            M::META.name
+            "Navis: the form of `{model}` starts a section and names no field after it",
         );
+        for (at, affix) in self.affixes.iter().enumerate() {
+            let label = &affix.spec.label;
+            assert!(
+                matches!(affix.spec.run, Run::Form(_)),
+                "Navis: the action `{label}` on the field `{}` of `{model}`'s form runs with {}; a field's action runs with `.run_form(..)`",
+                affix.field,
+                affix.spec.run_kind()
+            );
+            let side = |prefix: bool| if prefix { "prefix" } else { "suffix" };
+            assert!(
+                !self.affixes[..at]
+                    .iter()
+                    .any(|other| other.field == affix.field && other.prefix == affix.prefix),
+                "Navis: the field `{}` of `{model}`'s form has two {} actions; a box has room for one at each end",
+                affix.field,
+                side(affix.prefix)
+            );
+            let spec = self.fields.iter().find(|spec| spec.field.name == affix.field);
+            let boxed = spec.is_some_and(|spec| {
+                !spec.markdown
+                    && spec.rows.is_none()
+                    && matches!(
+                        control(&spec.field),
+                        Some("text" | "number" | "date" | "datetime-local" | "time")
+                    )
+            });
+            assert!(
+                boxed,
+                "Navis: the field `{}` of `{model}`'s form has an action, but it isn't a box to type in, which has room for its button",
+                affix.field
+            );
+        }
         self
     }
 
@@ -630,6 +738,9 @@ pub(crate) struct FieldView {
     /// What stands before and after the box, such as a money field's `$`.
     pub prefix: Option<String>,
     pub suffix: Option<String>,
+    /// Actions on buttons at the box's start and end.
+    pub prefix_action: Option<AffixView>,
+    pub suffix_action: Option<AffixView>,
     /// A list's items or a map's entries, as JSON.
     pub items: serde_json::Value,
     /// Shown only while another field holds one of some values.
@@ -784,6 +895,8 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
             .map(|(before, _)| before.clone())
             .filter(|text| !text.is_empty()),
         suffix: affixes.map(|(_, after)| after).filter(|text| !text.is_empty()),
+        prefix_action: None,
+        suffix_action: None,
     }
 }
 

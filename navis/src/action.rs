@@ -1,4 +1,4 @@
-//! Actions: what a user runs on one record or on the selected records.
+//! Actions: what a user runs on one record, on the selected records, or from a form's field.
 //!
 //! A resource lists its actions in `fn actions`. A row action runs on one record and sits with
 //! the row's edit and delete; a bulk action runs on the selected rows and sits in the bar that
@@ -59,10 +59,11 @@ use std::sync::Arc;
 
 use laravel::auth::{Ability, Authenticatable};
 use laravel::http::Request;
-use laravel::model::Model;
+use laravel::model::{Column, Model};
 use laravel::validation::{InvalidInput, ValidatesRequest, ValidationError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
 
 use crate::form::Form;
 use crate::icon::Icon;
@@ -82,6 +83,8 @@ pub(crate) type Asks<M> = Arc<dyn for<'a> Fn(&'a Request, &'a M) -> Boxed<'a, la
 pub(crate) type RunOne<M> = Arc<dyn Fn(M, Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> + Send + Sync>;
 pub(crate) type RunMany<M> =
     Arc<dyn Fn(Vec<M>, Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> + Send + Sync>;
+
+pub(crate) type RunForm<M> = Arc<dyn Fn(Option<M>, Values<M>) -> Boxed<'static, laravel::Result<Done>> + Send + Sync>;
 
 /// Whether an action shows for a record.
 pub(crate) type Shows<M> = Arc<dyn Fn(&M) -> bool + Send + Sync>;
@@ -152,6 +155,7 @@ pub(crate) enum Run<M> {
     Missing,
     One(RunOne<M>),
     Many(RunMany<M>),
+    Form(RunForm<M>),
 }
 
 /// An action, whatever it asks: what the panel keeps of an [`Action`].
@@ -202,12 +206,13 @@ impl<M: Model> Spec<M> {
             Run::Missing => "nothing",
             Run::One(_) => "`.run(..)`",
             Run::Many(_) => "`.run_many(..)`",
+            Run::Form(_) => "`.run_form(..)`",
         }
     }
 }
 
-/// Something a user runs: on a record ([`Actions::row`]) or on the selected records
-/// ([`Actions::bulk`]). `I` is what it asks,
+/// Something a user runs: on a record ([`Actions::row`]), on the selected records
+/// ([`Actions::bulk`]), or from a form's field ([`Form::suffix_action`]). `I` is what it asks,
 /// the application's input struct, or nothing.
 #[must_use = "an action does nothing until a resource lists it"]
 pub struct Action<M: Model, I = ()> {
@@ -273,6 +278,17 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
             },
             input: PhantomData,
         }
+    }
+    /// Runs from a form's field ([`Form::suffix_action`]), with the record being edited (none in
+    /// the form for a new record) and what the form holds now. What it returns may set fields
+    /// of the form, `Done::set(Product::sku, sku)`, which the user then saves or not.
+    pub fn run_form<F, Fut>(mut self, run: F) -> Self
+    where
+        F: Fn(Option<M>, Values<M>) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
+    {
+        self.spec.run = Run::Form(Arc::new(move |record, values| Box::pin(run(record, values))));
+        self
     }
 }
 
@@ -378,6 +394,33 @@ impl<M: Model + Send + Sync + 'static, I: Send + 'static> Action<M, I> {
     }
 }
 
+/// What a form holds when one of its fields' actions runs, as the user typed it.
+pub struct Values<M> {
+    values: Map<String, Value>,
+    model: PhantomData<fn() -> M>,
+}
+
+impl<M> Values<M> {
+    pub(crate) const fn new(values: Map<String, Value>) -> Self {
+        Self {
+            values,
+            model: PhantomData,
+        }
+    }
+
+    /// What the field of this column holds, as text; `None` when the form doesn't send it.
+    #[must_use]
+    pub fn text<T>(&self, column: Column<M, T>) -> Option<&str> {
+        self.text_named(column.name())
+    }
+
+    /// What the field of this name holds, as text, for a field that isn't a column.
+    #[must_use]
+    pub fn text_named(&self, name: &str) -> Option<&str> {
+        self.values.get(name).and_then(Value::as_str)
+    }
+}
+
 /// How a notice looks: good news goes after a while, the rest stays until it is closed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub enum Tone {
@@ -392,12 +435,13 @@ pub enum Tone {
     Danger,
 }
 
-/// What an action did: a notice to show, or a page to go to.
+/// What an action did: a notice to show, a page to go to, or values for the form's fields.
 #[derive(Debug, Default)]
 #[must_use]
 pub struct Done {
     pub(crate) notice: Option<(String, Tone, Option<String>)>,
     pub(crate) redirect: Option<String>,
+    pub(crate) set: Vec<(&'static str, Value)>,
 }
 
 impl Done {
@@ -418,6 +462,19 @@ impl Done {
         }
     }
 
+    /// From a field's action: the form's field of this column holds `value` now, as if the user
+    /// had typed it. Nothing is saved until the user saves the form.
+    pub fn set<M, T: Serialize>(column: Column<M, T>, value: impl Into<T>) -> Self {
+        Self::default().and_set(column, value)
+    }
+
+    /// Another field the action fills.
+    pub fn and_set<M, T: Serialize>(mut self, column: Column<M, T>, value: impl Into<T>) -> Self {
+        let value = serde_json::to_value(value.into()).unwrap_or(Value::Null);
+        self.set.push((column.name(), value));
+        self
+    }
+
     /// The notice's look: a [`Tone::Warning`] or [`Tone::Danger`] stays until it is closed.
     pub fn tone(mut self, tone: Tone) -> Self {
         if let Some(notice) = self.notice.as_mut() {
@@ -432,5 +489,15 @@ impl Done {
             notice.2 = Some(text.into());
         }
         self
+    }
+}
+
+/// A value an action set, as a form's field writes it: text, `1` or `0` for a box to tick.
+pub(crate) fn as_typed(value: &Value) -> Value {
+    match value {
+        Value::Null => Value::String(String::new()),
+        Value::Bool(flag) => Value::String(if *flag { "1" } else { "0" }.to_owned()),
+        Value::Number(number) => Value::String(number.to_string()),
+        Value::String(_) | Value::Array(_) | Value::Object(_) => value.clone(),
     }
 }

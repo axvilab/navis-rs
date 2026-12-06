@@ -1,5 +1,17 @@
 {% import "navis::components" as nv %}
 {#- One field of a form: `field` is a FieldView. A failed save brings back what was typed. -#}
+{#- A field's action: a button in its box that sends the whole form to the action. With the
+    script the form comes back in place; without it, the page does. -#}
+{%- macro field_action(view, url, form) -%}
+{%- if view.confirm %}
+{{- nv.affix_button(label=view.label, icon=view.icon or "wand-sparkles", type="submit", attrs={"formaction": url, "formnovalidate": "", "hx-post": url, "hx-target": "#" ~ form, "hx-select": "#" ~ form, "hx-swap": "morph:outerHTML", "hx-push-url": "false", "data-confirm": view.confirm, "data-confirm-label": view.label, "data-confirm-color": view.color}) -}}
+{%- else %}
+{{- nv.affix_button(label=view.label, icon=view.icon or "wand-sparkles", type="submit", attrs={"formaction": url, "formnovalidate": "", "hx-post": url, "hx-target": "#" ~ form, "hx-select": "#" ~ form, "hx-swap": "morph:outerHTML", "hx-push-url": "false"}) -}}
+{%- endif %}
+{%- endmacro -%}
+{%- set form_id = "nv-dialog-form" if in_dialog else "nv-page-form" -%}
+{%- set before = field_action(field.prefix_action, action ~ "/fields/" ~ field.name ~ "/" ~ field.prefix_action.slug, form_id) if field.prefix_action else none -%}
+{%- set after = field_action(field.suffix_action, action ~ "/fields/" ~ field.name ~ "/" ~ field.suffix_action.slug, form_id) if field.suffix_action else none -%}
 {%- set problem = error(field.name) -%}
 {#- A field shown only while another holds some value: hidden from the start when it doesn't,
     by what was sent or else by the record; the script follows the other field from there. -#}
@@ -31,7 +43,7 @@
     {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), placeholder=__("Select an option"), invalid=true if problem else false, required=field.required) }}
   {%- elif field.control == "money" %}
     {#- Text, not a number box: people write amounts their own way, `1 234,50`. -#}
-    {{ nv.input(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, inputmode="decimal", autocomplete="off", prefix=field.prefix, suffix=field.suffix, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none) }}
+    {{ nv.input(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, inputmode="decimal", autocomplete="off", prefix=field.prefix, suffix=field.suffix, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after) }}
   {%- elif field.control == "tags" %}
     {%- set items = old(field.name, field.items) %}
     {% include "navis::partials.list-tags" %}
@@ -46,7 +58,7 @@
   {%- elif field.control == "password" %}
     {{ nv.input(name=field.name, id=field.id, type="password", autocomplete="new-password", invalid=true if problem else false, required=field.required) }}
   {%- else %}
-    {{ nv.input(name=field.name, id=field.id, type=field.control, value=old(field.name, field.value), placeholder=field.placeholder, step=field.step, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none) }}
+    {{ nv.input(name=field.name, id=field.id, type=field.control, value=old(field.name, field.value), placeholder=field.placeholder, step=field.step, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after) }}
   {%- endif %}
   {% endcall %}
 {%- endif %}

@@ -212,7 +212,7 @@ pub(crate) trait AnyResource: Send + Sync {
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
 
     /// The form for a new record.
-    fn new_form<'a>(&'a self, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>>;
+    fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>>;
 
     /// The form for the record with this key. `None` when there is no such record; a 403 when
     /// the user may not change it.
@@ -251,6 +251,17 @@ pub(crate) trait AnyResource: Send + Sync {
         keys: &'a [String],
         reader: Reader<'a>,
     ) -> Boxed<'a, Option<ActionPage>>;
+
+    /// Runs the action at `slug` of the form's field `field`, for the record with this key or
+    /// for a new one, on what the form holds now.
+    fn field_action<'a>(
+        &'a self,
+        request: &'a Request,
+        key: Option<&'a str>,
+        field: &'a str,
+        slug: &'a str,
+        sent: FieldSent,
+    ) -> Boxed<'a, FieldRan>;
 
     /// Runs the action on the records with these keys that exist and that the user may run it
     /// on, with what its form sent.
@@ -291,6 +302,26 @@ pub(crate) struct ActionPage {
     /// The keys of the records the user may run it on.
     pub keys: Vec<String>,
     pub sections: Vec<SectionView>,
+}
+
+/// What a form sent to one of its fields' actions.
+pub(crate) struct FieldSent {
+    /// Everything the form holds, as typed.
+    pub values: serde_json::Map<String, serde_json::Value>,
+    /// Its question was answered.
+    pub confirmed: bool,
+}
+
+/// What a field's action did.
+pub(crate) enum FieldRan {
+    Done(Done),
+    /// It asks first: its question and its label, as the application wrote them, and what the
+    /// record is called (nothing in the form for a new record).
+    Asks {
+        question: String,
+        label: String,
+        title: String,
+    },
 }
 
 /// What running an action did.
@@ -398,6 +429,61 @@ impl<R: Queries + Access + Writes> Handle<R> {
             Gate::Permission(Permission::Delete) => R::allows(request, Action::Delete(record)).await,
             Gate::Policy(asks) => asks(request, record).await,
         }
+    }
+
+    /// Whether the user of `request` may run a form's field action, for `record` or, without
+    /// one, in the form for a new record, which the policy's `create` allows.
+    async fn may_run_in_form(
+        &self,
+        request: &Request,
+        spec: &Spec<R::Model>,
+        record: Option<&R::Model>,
+    ) -> laravel::Result<bool> {
+        match record {
+            Some(record) => self.may_run(request, spec, record).await,
+            None => Ok(!matches!(spec.gate, Gate::Permission(Permission::Delete))
+                && R::allows(request, Action::Create).await?),
+        }
+    }
+
+    /// The buttons of the fields' actions the user may run, put in their fields.
+    async fn affix_buttons(
+        &self,
+        request: &Request,
+        form: &Form<R::Model>,
+        record: Option<&R::Model>,
+        sections: &mut [SectionView],
+        reader: Reader<'_>,
+    ) -> laravel::Result<()> {
+        let title = record.map(R::title).unwrap_or_default();
+        for affix in form.affixes() {
+            let spec = &affix.spec;
+            if !self.may_run_in_form(request, spec, record).await? {
+                continue;
+            }
+            let view = form::AffixView {
+                slug: spec.slug(),
+                label: reader.i18n.get(reader.lang, &spec.label, &[]),
+                icon: spec.icon,
+                confirm: spec
+                    .confirm
+                    .as_deref()
+                    .map(|question| reader.i18n.get(reader.lang, question, &[("title", title.clone())])),
+                color: spec.color.as_str(),
+            };
+            let field = sections
+                .iter_mut()
+                .flat_map(|section| section.fields.iter_mut())
+                .find(|field| field.name == affix.field);
+            if let Some(field) = field {
+                if affix.prefix {
+                    field.prefix_action = Some(view);
+                } else {
+                    field.suffix_action = Some(view);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The records with these keys that exist, as (key, record); a key that isn't one, or a
@@ -550,13 +636,15 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         Box::pin(async move { Ok(self.form.is_some() && R::allows(request, Action::Create).await?) })
     }
 
-    fn new_form<'a>(&'a self, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>> {
+    fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>> {
         Box::pin(async move {
             let Some(form) = &self.form else {
                 return Ok(Vec::new());
             };
             let names = reader.names();
-            Ok(form::view(form, None, &names, reader.zone))
+            let mut sections = form::view(form, None, &names, reader.zone);
+            self.affix_buttons(request, form, None, &mut sections, reader).await?;
+            Ok(sections)
         })
     }
 
@@ -567,6 +655,8 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             };
             let names = reader.names();
             let mut sections = form::view(form, Some(&record), &names, reader.zone);
+            self.affix_buttons(request, form, Some(&record), &mut sections, reader)
+                .await?;
             // The files stored now, with where they can be opened.
             let shelves = form.shelves(&self.info.slug);
             for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
@@ -679,6 +769,47 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         })
     }
 
+    fn field_action<'a>(
+        &'a self,
+        request: &'a Request,
+        key: Option<&'a str>,
+        field: &'a str,
+        slug: &'a str,
+        sent: FieldSent,
+    ) -> Boxed<'a, FieldRan> {
+        Box::pin(async move {
+            let Some(spec) = self.form.as_ref().and_then(|form| form.affix_of(field, slug)) else {
+                return Err(laravel::abort(404));
+            };
+            let record = match key {
+                Some(key) => {
+                    let Some(key) = R::parse_key(key) else {
+                        return Err(laravel::abort(404));
+                    };
+                    let Some(record) = R::find(key).await? else {
+                        return Err(laravel::abort(404));
+                    };
+                    Some(record)
+                }
+                None => None,
+            };
+            if !self.may_run_in_form(request, spec, record.as_ref()).await? {
+                return Err(laravel::abort(403));
+            }
+            if let Some(question) = spec.confirm.as_deref().filter(|_| !sent.confirmed) {
+                return Ok(FieldRan::Asks {
+                    question: question.to_owned(),
+                    label: spec.label.clone(),
+                    title: record.as_ref().map(R::title).unwrap_or_default(),
+                });
+            }
+            let Run::Form(run) = &spec.run else {
+                return Err(laravel::abort(404));
+            };
+            Ok(FieldRan::Done(run(record, action::Values::new(sent.values)).await?))
+        })
+    }
+
     fn run_action<'a>(&'a self, request: &'a Request, kind: Kind, slug: &'a str, keys: &'a [String]) -> Boxed<'a, Ran> {
         Box::pin(async move {
             let Some(spec) = self.spec(kind, slug) else {
@@ -716,7 +847,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
                     }
                 }
                 Run::Many(run) => run(allowed, input).await?,
-                Run::Missing => return Err(laravel::abort(404)),
+                Run::Missing | Run::Form(_) => return Err(laravel::abort(404)),
             };
             Ok(Ran::Done { done, ran, refused })
         })

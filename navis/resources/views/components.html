@@ -259,10 +259,12 @@
 
 {#- The box around a control, with text or icons before and after it; an icon is
     named (`prefix_icon`) or given by a panel icon alias (`prefix_icon_alias`), which
-    apps can replace. `suffix_action` is a button at the box's end, drawn by `nv.affix_button`.
+    apps can replace. `suffix_action` and `prefix_action` are buttons at the box's ends, drawn by
+    `nv.affix_button`.
     Its arguments have no types, so other components can pass theirs on, empty or not. -#}
-{% macro input_wrapper(prefix=none, suffix=none, prefix_icon=none, suffix_icon=none, prefix_icon_alias=none, suffix_icon_alias=none, prefix_icon_color="gray", suffix_icon_color="gray", inline_prefix=false, inline_suffix=false, invalid=false, disabled=false, size=none, suffix_action=none) -%}
+{% macro input_wrapper(prefix=none, suffix=none, prefix_icon=none, suffix_icon=none, prefix_icon_alias=none, suffix_icon_alias=none, prefix_icon_color="gray", suffix_icon_color="gray", inline_prefix=false, inline_suffix=false, invalid=false, disabled=false, size=none, suffix_action=none, prefix_action=none) -%}
 <div class="nv-control{% if invalid %} is-invalid{% endif %}{% if disabled %} is-disabled{% endif %}"{% if size %} data-size="{{ size }}"{% endif %}>
+  {%- if prefix_action %}{{ prefix_action }}{% endif %}
   {%- if prefix_icon or prefix_icon_alias or prefix %}<span class="nv-affix is-prefix{% if inline_prefix %} is-inline{% endif %}"{% if prefix_icon or prefix_icon_alias %} data-color="{{ prefix_icon_color }}"{% endif %}>{% if prefix_icon_alias %}{{ svg_icon(alias=prefix_icon_alias) }}{% elif prefix_icon %}{{ svg_icon(name=prefix_icon) }}{% endif %}{% if prefix %}<span>{{ prefix }}</span>{% endif %}</span>{% endif -%}
   {{ caller() }}
   {%- if suffix_icon or suffix_icon_alias or suffix %}<span class="nv-affix is-suffix{% if inline_suffix %} is-inline{% endif %}"{% if suffix_icon or suffix_icon_alias %} data-color="{{ suffix_icon_color }}"{% endif %}>{% if suffix %}<span>{{ suffix }}</span>{% endif %}{% if suffix_icon_alias %}{{ svg_icon(alias=suffix_icon_alias) }}{% elif suffix_icon %}{{ svg_icon(name=suffix_icon) }}{% endif %}</span>{% endif -%}
@@ -285,8 +287,8 @@
 
 {#- A text input in its box. `described_by` lists ids of help and error texts
     (`nv.field` makes `{id}-helper` and `{id}-error`). -#}
-{% macro input(name=none, id=none, type="text", value=none, placeholder=none, prefix=none, suffix=none, prefix_icon=none, suffix_icon=none, inline_prefix=false, inline_suffix=false, invalid=false, disabled=false, readonly=false, required=false, autofocus=false, autocomplete=none, inputmode=none, min=none, max=none, step=none, maxlength=none, described_by=none, size=none, suffix_action=none, attrs={}) -%}
-{% call input_wrapper(prefix=prefix, suffix=suffix, prefix_icon=prefix_icon, suffix_icon=suffix_icon, inline_prefix=inline_prefix, inline_suffix=inline_suffix, invalid=invalid, disabled=disabled, size=size, suffix_action=suffix_action) %}
+{% macro input(name=none, id=none, type="text", value=none, placeholder=none, prefix=none, suffix=none, prefix_icon=none, suffix_icon=none, inline_prefix=false, inline_suffix=false, invalid=false, disabled=false, readonly=false, required=false, autofocus=false, autocomplete=none, inputmode=none, min=none, max=none, step=none, maxlength=none, described_by=none, size=none, suffix_action=none, prefix_action=none, attrs={}) -%}
+{% call input_wrapper(prefix=prefix, suffix=suffix, prefix_icon=prefix_icon, suffix_icon=suffix_icon, inline_prefix=inline_prefix, inline_suffix=inline_suffix, invalid=invalid, disabled=disabled, size=size, suffix_action=suffix_action, prefix_action=prefix_action) %}
 <input class="nv-control-input" name="{{ name }}" id="{{ id if id else name }}" type="{{ type }}"
   {%- if value %} value="{{ value }}"{% endif %}
   {%- if placeholder %} placeholder="{{ placeholder }}"{% endif %}

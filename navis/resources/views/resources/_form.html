@@ -14,6 +14,11 @@
   {%- if errors %}
   {{ nv.callout(color="danger", heading=trans_choice("One field needs your attention.|:count fields need your attention.", count=errors | length)) }}
   {%- endif %}
+  {%- if asking is defined and asking %}
+  {#- A field's action asks first, without the script: its button answers, keeping the form. -#}
+  {% set answer %}{{ nv.button(label=asking.label, type="submit", size="sm", attrs={"formaction": asking.url, "formnovalidate": "", "name": "_confirmed", "value": "1"}) }}{% endset %}
+  {{ nv.callout(color="warning", heading=asking.question, actions=answer) }}
+  {%- endif %}
   {%- for section in sections %}
   {%- if section.heading %}
   {% call nv.section(heading=section.heading, description=section.description) %}

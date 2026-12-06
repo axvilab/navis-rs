@@ -16,7 +16,7 @@ use crate::form::{self, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
 use crate::panel::Density;
 use crate::panel::State;
-use crate::resource::{ActionInfo, ActionPage, AnyResource, Kind, Ran, Saved};
+use crate::resource::{ActionInfo, ActionPage, AnyResource, FieldRan, Kind, Ran, Saved};
 use crate::shell::{
     self, DENSITY_COOKIE, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, THEME_COOKIE, Theme, Tone, Visitor,
 };
@@ -259,6 +259,20 @@ fn form_view<U: PanelUser>(
     back: &str,
     dialog: bool,
 ) -> laravel::Result<View> {
+    let (template, data) = form_data(state, visit, resource, sections, editing, back, dialog)?;
+    Ok(view(template, data))
+}
+
+/// The template and data of [`form_view`].
+fn form_data<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    sections: Vec<SectionView>,
+    editing: Option<Editing<'_>>,
+    back: &str,
+    dialog: bool,
+) -> laravel::Result<(&'static str, Value)> {
     let info = resource.info();
     let table = format!("{}/{}", state.0.path, info.slug);
     let name = info.label(&state.0.i18n, &visit.lang);
@@ -315,7 +329,7 @@ fn form_view<U: PanelUser>(
     } else {
         "navis::resources.form"
     };
-    Ok(view(template, data))
+    Ok((template, data))
 }
 
 /// The address to come back to that the request names: the form's `back` field when it was sent,
@@ -349,7 +363,7 @@ pub(crate) async fn create<U: PanelUser>(
         resource.as_ref(),
         query.back.as_deref().or_else(|| came_from(&request)),
     );
-    let sections = resource.new_form(reader(&state, &visit)).await?;
+    let sections = resource.new_form(&request, reader(&state, &visit)).await?;
     let form = form_view(
         &state,
         &visit,
@@ -393,6 +407,142 @@ pub(crate) async fn edit<U: PanelUser>(
         from_dialog(&request),
     )?;
     Ok(view.into_response())
+}
+
+/// What a form sends to one of its fields' actions besides its fields: the table to come back
+/// to, and that the action's question was answered.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct FieldActionSent {
+    #[serde(default)]
+    back: Option<String>,
+    #[serde(default, rename = "_confirmed")]
+    confirmed: Option<String>,
+}
+
+/// `POST {panel}/{resource}/fields/{field}/{action}`: a field's action in the form for a new
+/// record.
+pub(crate) async fn new_field_action<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, field, action)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    field_action(&auth, &state, &slug, None, &field, &action, request).await
+}
+
+/// `POST {panel}/{resource}/{key}/fields/{field}/{action}`: a field's action in a record's form.
+pub(crate) async fn record_field_action<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key, field, action)): Params<(String, String, String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    field_action(&auth, &state, &slug, Some(&key), &field, &action, request).await
+}
+
+/// A field's action, sent from its button with everything the form holds. It runs on that, and
+/// the form comes back with the values the action set and what the user typed: with the script
+/// in place, without it as the form's page. Nothing is saved. An action with a question asks it
+/// in the form first when the script didn't, with a button that answers it.
+async fn field_action<U: PanelUser>(
+    auth: &Auth<U>,
+    state: &State,
+    slug: &str,
+    key: Option<&str>,
+    field: &str,
+    action: &str,
+    mut request: Request,
+) -> laravel::Result<Response> {
+    let mut visit = match enter(auth, state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(state, &visit, slug)?;
+    if !resource.has_form() {
+        return Err(laravel::abort(404));
+    }
+    // Everything the form holds, as the user typed it.
+    let kept = Arc::new(Mutex::new(serde_json::Map::new()));
+    let into = Arc::clone(&kept);
+    request.transform_input(move |input| {
+        *into.lock().unwrap_or_else(PoisonError::into_inner) = input.clone();
+    });
+    let sent: FieldActionSent = request.validate().await?;
+    let values = std::mem::take(&mut *kept.lock().unwrap_or_else(PoisonError::into_inner));
+    let sent_to = crate::resource::FieldSent {
+        values,
+        confirmed: sent.confirmed.is_some(),
+    };
+    let ran = resource.field_action(&request, key, field, action, sent_to).await?;
+    let back = back_to(state, resource.as_ref(), sent.back.as_deref());
+    let script = request.header("hx-request") == Some("true");
+    let i18n = &state.0.i18n;
+    let mut asking = Value::Null;
+    let mut notices = Vec::new();
+    match ran {
+        FieldRan::Asks { question, label, title } => {
+            asking = serde_json::json!({
+                "question": i18n.get(&visit.lang, &question, &[("title", title)]),
+                "label": i18n.get(&visit.lang, &label, &[]),
+                "url": request.path(),
+            });
+        }
+        FieldRan::Done(done) => {
+            if let Some((title, tone, body)) = &done.notice {
+                let mut notice = Notice::new(*tone, i18n.get(&visit.lang, title, &[]));
+                notice.body = body.as_deref().map(|body| i18n.get(&visit.lang, body, &[]));
+                notices.push(notice);
+            }
+            if let Some(next) = done.redirect {
+                request.session()?.flash(NOTICES_KEY, notices);
+                if script {
+                    let location = serde_json::json!({ "path": next, "target": "body", "swap": "morph:innerHTML" });
+                    return Ok(().into_response().with_header("hx-location", header_json(&location)));
+                }
+                return Ok(Redirect::to(next).into_response());
+            }
+            let set = done.set;
+            request.transform_input(move |input| {
+                for (name, value) in &set {
+                    input.insert((*name).to_owned(), crate::action::as_typed(value));
+                }
+            });
+        }
+    }
+    // The form again, with what it holds now.
+    let (sections, editing) = match key {
+        Some(key) => match resource.edit_form(&request, key, reader(state, &visit)).await? {
+            Some(form) => (form.sections, Some((key, form.title, form.deletable))),
+            None => return Err(laravel::abort(404)),
+        },
+        None => (resource.new_form(&request, reader(state, &visit)).await?, None),
+    };
+    let editing = editing.as_ref().map(|(key, title, deletable)| Editing {
+        key,
+        title,
+        deletable: *deletable,
+    });
+    if !script {
+        visit.notices.extend(notices.iter().cloned());
+    }
+    let (template, mut data) = form_data(
+        state,
+        &visit,
+        resource.as_ref(),
+        sections,
+        editing,
+        &back,
+        from_dialog(&request),
+    )?;
+    data["asking"] = asking;
+    let response = view(template, data).with_input(&request).into_response();
+    if script && !notices.is_empty() {
+        let views: Vec<Value> = notices.iter().map(Notice::view).collect();
+        let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
+        return Ok(response.with_header("hx-trigger", header_json(&trigger)));
+    }
+    Ok(response)
 }
 
 /// What a form sends besides its fields: the table to come back to, and whether to open the
@@ -646,7 +796,7 @@ async fn answer<U: PanelUser>(
                     Some(form) => (Some((key, form.title, form.deletable)), form.sections),
                     None => return Err(laravel::abort(404)),
                 },
-                None => (None, resource.new_form(reader(state, visit)).await?),
+                None => (None, resource.new_form(request, reader(state, visit)).await?),
             };
             let editing = editing.as_ref().map(|(key, title, deletable)| Editing {
                 key,
@@ -667,7 +817,7 @@ async fn answer<U: PanelUser>(
             let another = key.is_none() && sent.another.is_some();
             if another && dialog {
                 // The empty form in place of the one sent, and the notice right away.
-                let sections = resource.new_form(reader(state, visit)).await?;
+                let sections = resource.new_form(request, reader(state, visit)).await?;
                 let form = form_view(state, visit, resource, sections, None, &back, true)?;
                 let trigger = serde_json::json!({ "navis:notify": { "notifications": [notice.view()] } });
                 return Ok(form.into_response().with_header("hx-trigger", header_json(&trigger)));
