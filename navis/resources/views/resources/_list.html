@@ -12,7 +12,7 @@
         {%- if table.filters %}
         <div class="nv-filters" role="group" aria-label="{{ __("Filters") }}">
           {%- for filter in table.filters if filter.active %}{% include "navis::partials.filter" %}{% endfor %}
-          {%- if table.clear_filters_url %}{{ nv.link(label=__("Clear filters"), href=table.clear_filters_url, color="gray", size="sm", attrs={"hx-get": table.clear_filters_url}) }}{% endif %}
+          {%- if table.clear_filters_url %}{{ nv.link(label=__("Clear"), href=table.clear_filters_url, color="gray", size="sm", attrs={"hx-get": table.clear_filters_url, "aria-label": __("Clear filters")}) }}{% endif %}
         </div>
         {%- endif %}
       </div>

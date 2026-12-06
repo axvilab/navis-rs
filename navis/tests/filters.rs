@@ -3,7 +3,7 @@ mod support;
 use laravel::config::database::ConnectionConfig;
 use laravel::testing::prelude::*;
 use navis::{Icon, Resource, Table};
-use support::{Product, app, on_each_database, products};
+use support::{Product, app, on_each_database, products, sqlite};
 
 /// A table filtered by its columns' types.
 pub struct Products;
@@ -143,4 +143,24 @@ on_each_database! {
     what_no_filter_understands_is_ignored => "navis_filters_4",
     nothing_left_says_so_with_a_way_back => "navis_filters_5",
     a_swap_puts_the_tables_own_address_in_the_bar => "navis_filters_6",
+}
+
+/// The link that clears every filter says "Clear" beside the chips, and names what it clears to
+/// screen readers.
+#[tokio::test]
+async fn the_link_beside_the_chips_says_clear() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    let page = app.get("/admin/products?in_stock=1").acting_as(&admin).await;
+    page.assert_ok();
+    let html = page.text();
+    let link = html
+        .split("<a class=\"nv-link\"")
+        .skip(1)
+        .map(|rest| rest.split("</a>").next().unwrap_or(""))
+        .find(|link| link.contains("aria-label=\"Clear filters\""));
+    assert!(
+        link.is_some_and(|link| link.contains("href=\"/admin/products\"") && link.contains("<span>Clear</span>")),
+        "{link:?}"
+    );
+    Ok(())
 }
