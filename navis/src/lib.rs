@@ -30,7 +30,7 @@ pub mod table;
 mod user;
 
 pub use crate::action::{Action, Actions, Done, Notice, Permission, Tone, Values};
-pub use crate::form::{FileKind, Form, Place};
+pub use crate::form::{Columns, FileKind, Form, Place};
 pub use crate::icon::Icon;
 pub use crate::language::Language;
 pub use crate::panel::{Density, Navigation, Panel};

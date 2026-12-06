@@ -5,8 +5,8 @@ use laravel::http::UploadedFile;
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
 use navis::{
-    Action, Actions, Color, Currency, Direction, Done, FileKind, Form, Icon, Notice, Place, Resource, Table, Tone,
-    Values,
+    Action, Actions, Color, Columns, Currency, Direction, Done, FileKind, Form, Icon, Notice, Place, Resource, Table,
+    Tone, Values,
 };
 
 use std::collections::BTreeMap;
@@ -219,6 +219,7 @@ impl Resource for Products {
             .field(Product::origin)
             .label("Made in")
             .section("Price and stock")
+            .columns(Columns::Three)
             .field(Product::price_cents)
             .label("Price")
             .money_minor(Currency::USD)

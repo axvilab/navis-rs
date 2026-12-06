@@ -215,6 +215,10 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Whether the resource names a policy.
     fn has_policy(&self) -> bool;
 
+    /// Stops at start when a field of its form or an action's form spans more columns than
+    /// its section has, `panel` being the panel's columns.
+    fn check_columns(&self, panel: crate::form::Columns);
+
     /// Whether the user of `request` may see the resource.
     fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
 
@@ -687,6 +691,18 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
 
     fn has_policy(&self) -> bool {
         R::HAS_POLICY
+    }
+
+    fn check_columns(&self, panel: crate::form::Columns) {
+        let plural = &self.info.plural;
+        if let Some(form) = &self.form {
+            form.check_columns(panel, &format!("`{plural}`'s form"));
+        }
+        for spec in self.actions.row.iter().chain(&self.actions.bulk) {
+            if let Some(form) = &spec.form {
+                form.check_columns(panel, &format!("the form of `{plural}`'s action “{}”", spec.label));
+            }
+        }
     }
 
     fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {

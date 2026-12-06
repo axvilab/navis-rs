@@ -334,6 +334,7 @@ fn form_data<U: PanelUser>(
             // What the calendar beside a date field needs.
             "first_day": shell::first_day(&state.0, &visit.lang),
             "time_zone": shell::time_zone(&state.0),
+            "form_columns": state.0.form_columns.count(),
         })
     } else {
         let current = format!("/{}", info.slug);
@@ -1181,6 +1182,7 @@ fn action_view<U: PanelUser>(
             // What the calendar beside a date field needs.
             "first_day": shell::first_day(&state.0, &visit.lang),
             "time_zone": shell::time_zone(&state.0),
+            "form_columns": state.0.form_columns.count(),
         })
     } else {
         let current = format!("/{}", info.slug);

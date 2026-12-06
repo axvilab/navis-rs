@@ -51,6 +51,31 @@ pub enum Place {
     Drawer,
 }
 
+/// How many columns a form lays its fields out in, and how many a field spans: set for the
+/// panel ([`Panel::form_columns`](crate::Panel::form_columns), two by default), a form
+/// ([`Form::columns`]), a section, or a field ([`Form::span`]), the nearest winning. On a narrow
+/// window every form is one column.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Columns {
+    One,
+    #[default]
+    Two,
+    Three,
+    Four,
+}
+
+impl Columns {
+    /// The number of columns.
+    pub const fn count(self) -> u8 {
+        match self {
+            Self::One => 1,
+            Self::Two => 2,
+            Self::Three => 3,
+            Self::Four => 4,
+        }
+    }
+}
+
 impl Place {
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
@@ -71,8 +96,10 @@ struct FieldSpec {
     rows: Option<u8>,
     /// Takes the form's whole width.
     wide: bool,
-    /// A section that starts with this field: its heading and description.
-    section: Option<(String, Option<String>)>,
+    /// Takes this many of its section's columns.
+    span: Option<Columns>,
+    /// A section that starts with this field: its heading, description and columns.
+    section: Option<(String, Option<String>, Option<Columns>)>,
     /// For a file field: the disk and directory its files go to (the resource's address by
     /// default), and the kinds of file the browser offers.
     disk: String,
@@ -186,7 +213,9 @@ pub struct Form<M: Model> {
     /// The field being described: the last one named.
     current: Option<usize>,
     /// A section announced with [`section`](Self::section), waiting for its first field.
-    pending_section: Option<(String, Option<String>)>,
+    pending_section: Option<(String, Option<String>, Option<Columns>)>,
+    /// The form's columns, when it sets them; the panel's otherwise.
+    columns: Option<Columns>,
     create_in: Place,
     edit_in: Place,
     /// Buttons in fields' boxes that run actions.
@@ -226,6 +255,7 @@ impl<M: Model> Form<M> {
                 placeholder: None,
                 rows: None,
                 wide: false,
+                span: None,
                 section: None,
                 disk: "public".into(),
                 directory: None,
@@ -241,6 +271,7 @@ impl<M: Model> Form<M> {
             fields,
             current: None,
             pending_section: None,
+            columns: None,
             create_in: Place::Page,
             edit_in: Place::Page,
             affixes: Vec::new(),
@@ -611,7 +642,7 @@ impl<M: Model> Form<M> {
     /// Starts a section at the field named next; it runs to the next section or the form's end.
     #[must_use]
     pub fn section(mut self, heading: impl Into<String>) -> Self {
-        self.pending_section = Some((heading.into(), None));
+        self.pending_section = Some((heading.into(), None, None));
         self
     }
 
@@ -630,6 +661,70 @@ impl<M: Model> Form<M> {
         };
         section.1 = Some(text.into());
         self
+    }
+
+    /// How many columns the fields are laid out in: the form's, when given before any field
+    /// or section is named, or the section's, right after [`section`](Self::section). The
+    /// panel's [`form_columns`](crate::Panel::form_columns) otherwise.
+    ///
+    /// ```ignore
+    /// form.columns(Columns::One)                          // this form
+    ///     .section("Price and stock").columns(Columns::Three)  // this section
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When a field was named since the last section started, so it isn't clear what the
+    /// columns are for.
+    #[must_use]
+    pub fn columns(mut self, columns: Columns) -> Self {
+        if let Some(section) = &mut self.pending_section {
+            section.2 = Some(columns);
+            return self;
+        }
+        assert!(
+            self.current.is_none(),
+            "Navis: the form of `{}` sets columns after naming a field; give the form's before its first field, or a section's right after `.section(..)`",
+            M::META.name
+        );
+        self.columns = Some(columns);
+        self
+    }
+
+    /// How many of its section's columns the field takes; one by default.
+    /// [`wide`](Self::wide) takes them all, however many there are.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the field spans more columns than its section has.
+    #[must_use]
+    pub fn span(mut self, columns: Columns) -> Self {
+        self.last().span = Some(columns);
+        self
+    }
+
+    /// Stops at start when a field spans more columns than its section has, `panel` being the
+    /// panel's columns.
+    pub(crate) fn check_columns(&self, panel: Columns, form: &str) {
+        let mut section: Option<&(String, Option<String>, Option<Columns>)> = None;
+        for spec in &self.fields {
+            if spec.section.is_some() {
+                section = spec.section.as_ref();
+            }
+            let Some(span) = spec.span else { continue };
+            let columns = section.and_then(|section| section.2).or(self.columns).unwrap_or(panel);
+            let place = section.map_or_else(
+                || "the form".to_owned(),
+                |section| format!("its section “{}”", section.0),
+            );
+            assert!(
+                span <= columns,
+                "Navis: the field `{}` of {form} spans {} columns, but {place} has {}; give it fewer, or give the section more with `.columns(..)`",
+                spec.field.name,
+                span.count(),
+                columns.count()
+            );
+        }
     }
 
     /// A button at the end of the field's box that runs `action` on the form as it is now,
@@ -783,7 +878,7 @@ pub(crate) struct FieldView {
     pub helper: Option<String>,
     pub placeholder: Option<String>,
     pub rows: Option<u8>,
-    /// `full` for the form's whole width, else `1`.
+    /// `full` for its section's whole width, else how many of its columns it takes: `1` to `4`.
     pub span: &'static str,
     /// For a file field: the kinds of file offered, and the file stored now.
     pub accept: Option<String>,
@@ -809,6 +904,9 @@ pub(crate) struct FieldView {
 pub(crate) struct SectionView {
     pub heading: Option<String>,
     pub description: Option<String>,
+    /// How many columns its fields are laid out in, when the section or the form says; the
+    /// panel's otherwise.
+    pub columns: Option<u8>,
     pub fields: Vec<FieldView>,
 }
 
@@ -820,17 +918,20 @@ pub(crate) fn view<M: Model>(
     names: &Names<'_>,
     zone: &TimeZone,
 ) -> Vec<SectionView> {
+    let form_columns = form.columns.map(Columns::count);
     let mut sections = vec![SectionView {
         heading: None,
         description: None,
+        columns: form_columns,
         fields: Vec::new(),
     }];
     for spec in &form.fields {
-        if let Some((heading, description)) = &spec.section {
+        if let Some((heading, description, columns)) = &spec.section {
             let text = |text: &str| names.text(text);
             sections.push(SectionView {
                 heading: Some(text(heading)),
                 description: description.as_deref().map(text),
+                columns: columns.map(Columns::count).or(form_columns),
                 fields: Vec::new(),
             });
         }
@@ -951,7 +1052,12 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         span: if spec.wide || matches!(control, "rows" | "pairs") {
             "full"
         } else {
-            "1"
+            match spec.span {
+                Some(Columns::Two) => "2",
+                Some(Columns::Three) => "3",
+                Some(Columns::Four) => "4",
+                _ => "1",
+            }
         },
         accept: (!spec.accept.is_empty())
             .then(|| spec.accept.iter().map(FileKind::accept).collect::<Vec<_>>().join(",")),

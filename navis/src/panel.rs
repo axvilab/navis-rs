@@ -16,6 +16,7 @@ use laravel::view::minijinja::value::Kwargs;
 
 use crate::Language;
 use crate::csp::{self, Csp, Policy};
+use crate::form::Columns;
 use crate::i18n::I18n;
 use crate::icon::{self, IconSet};
 use crate::resource::{self, AnyResource};
@@ -93,6 +94,8 @@ pub(crate) struct Settings {
     pub debounce: Duration,
     /// The day the calendar's weeks start on, whatever the language says.
     pub first_day: Option<Weekday>,
+    /// How many columns a form lays its fields out in, unless it says.
+    pub form_columns: Columns,
     /// The application's resources, by the part of the address that names them.
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
 }
@@ -129,6 +132,7 @@ pub struct Panel<U> {
     timezone: TimeZone,
     debounce: Duration,
     first_day: Option<Weekday>,
+    form_columns: Columns,
     require_policies: bool,
     csp: Csp,
     user: PhantomData<fn() -> U>,
@@ -158,6 +162,7 @@ impl<U: PanelUser> Panel<U> {
             timezone: TimeZone::UTC,
             debounce: Duration::from_millis(500),
             first_day: None,
+            form_columns: Columns::Two,
             require_policies: false,
             csp: Csp::new(),
             user: PhantomData,
@@ -293,6 +298,19 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// How many columns forms lay their fields out in: two by default. A form, a section and a
+    /// field may say otherwise (see [`Form::columns`](crate::Form::columns)); on a narrow window
+    /// every form is one column.
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().form_columns(Columns::Three)
+    /// ```
+    #[must_use]
+    pub fn form_columns(mut self, columns: Columns) -> Self {
+        self.form_columns = columns;
+        self
+    }
+
     /// Refuses to start while a resource names no policy. Without this, everyone who may enter
     /// the panel may do everything with such a resource; turn it on when the panel has users
     /// with different rights, so a forgotten policy can't open a resource to all of them.
@@ -365,6 +383,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         let i18n = I18n::new(&self.languages, &self.translations).unwrap_or_else(|error| panic!("Navis: {error}"));
         let icons = IconSet::new(&[]).unwrap_or_else(|error| panic!("Navis: {error}"));
         let resources = resource::all();
+        for resource in resources.values() {
+            resource.check_columns(self.form_columns);
+        }
         if self.require_policies {
             let open: Vec<&str> = resources
                 .values()
@@ -392,6 +413,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             timezone: self.timezone.clone(),
             debounce: self.debounce,
             first_day: self.first_day,
+            form_columns: self.form_columns,
             resources,
         });
 

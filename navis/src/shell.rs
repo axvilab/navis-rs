@@ -204,6 +204,8 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "lang_tag": Language::custom(lang).tag(),
         "first_day": first_day(settings, lang),
         "time_zone": time_zone(settings),
+        // How many columns a form lays its fields out in, unless it says.
+        "form_columns": settings.form_columns.count(),
         "dir": if i18n::is_rtl(lang) { "rtl" } else { "ltr" },
         "density": visitor.look.density.as_str(),
         "sidebar_mode": "rail",

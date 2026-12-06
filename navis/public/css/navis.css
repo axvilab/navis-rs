@@ -2756,7 +2756,7 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-language[aria-checked="true"] { font-weight: 600; }
 .nv-language[aria-checked="true"] svg { color: var(--nv-brand-ink); }
 
-/* Resource forms: fields on a grid of the form's columns, one column on phones. */
+/* Resource forms: fields on a grid of the form's columns, one column on narrow windows. */
 .nv-form { display: grid; gap: calc(var(--gap) * 1.25); }
 .nv-form-grid {
   display: grid;
@@ -2765,6 +2765,11 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
   align-items: start;
 }
 .nv-form-item { grid-column: span min(var(--span, 1), var(--nv-form-columns, 2)); min-width: 0; }
+/* The columns the panel, the form or the section asks for. */
+.nv-form-grid[data-columns="1"] { --nv-form-columns: 1; }
+.nv-form-grid[data-columns="2"] { --nv-form-columns: 2; }
+.nv-form-grid[data-columns="3"] { --nv-form-columns: 3; }
+.nv-form-grid[data-columns="4"] { --nv-form-columns: 4; }
 /* A section whose every field waits for another field's value hides with them. */
 .nv-form .nv-section:has(.nv-form-grid):not(:has(.nv-form-item:not([hidden]))) { display: none; }
 .nv-form-item.is-appearing { animation: nv-field-appear 0.25s ease-out; }
@@ -2776,7 +2781,14 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-form-actions { display: flex; flex-wrap: wrap; gap: calc(var(--gap) * 0.75); }
 .nv-radio-group { display: grid; gap: 0.5rem; }
 .nv-radio-group.is-inline { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
-@media (max-width: 40rem) {
+/* By the form's own width, so a dialog or a drawer counts as well as the window: three or four
+   columns become two where they would be too narrow for a date and time, and a narrow form is
+   one column. */
+.nv-form { container-type: inline-size; }
+@container (max-width: 48rem) {
+  .nv-form-grid:is([data-columns="3"], [data-columns="4"]) { --nv-form-columns: 2; }
+}
+@container (max-width: 30rem) {
   .nv-form-grid { grid-template-columns: minmax(0, 1fr); }
   .nv-form-item { grid-column: 1 / -1; }
 }
