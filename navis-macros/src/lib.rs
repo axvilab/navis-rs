@@ -1,7 +1,8 @@
 //! Macros of the Navis admin panel. Use them through the `navis` crate.
 
 use proc_macro::TokenStream;
-use quote::quote;
+use quote::{quote, quote_spanned};
+use syn::spanned::Spanned;
 use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 
 /// Adds a resource to the panel. Put it on the resource's `impl Resource`:
@@ -31,6 +32,15 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 /// - `json(tags, parts)` names the input struct's lists and maps (`Vec<String>`, `Vec<Part>`,
 ///   `BTreeMap<String, String>`, with `#[fill(skip)]`) that fill a JSON column of the same name,
 ///   such as `Json<Vec<String>>`: the panel writes them there.
+/// - `relations(author, comments, images)` names the model's relations the panel uses, by the
+///   relation's own name, so a name that isn't one doesn't compile. What each is comes from the
+///   method the model has for it. Two settings, in brackets after a name, say what the model
+///   can't: `comments(by = Comment::post)` names the related model's relation back when it has
+///   two, and `author(owner = User::email)` the related column a belongs-to's key holds when it
+///   isn't the related model's key.
+/// - `sync(tags)` names a many-to-many relation whose links a form writes; it needn't be in
+///   `relations(..)` too. `sync(tags(join = PostTag))` names its join row, whose fields the form
+///   writes as well.
 /// - `policy = ProductPolicy` asks the model's policy who may do what. Without it, everyone who
 ///   may enter the panel may do everything with the resource. The policy needs `view_any(user)`,
 ///   `create(user)`, `update(user, record)` and `delete(user, record)`.
@@ -91,6 +101,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         Ok(writes) => writes,
         Err(error) => return error.to_compile_error().into(),
     };
+    let relations = relations(resource, model, &settings.relations);
 
     quote! {
         #item
@@ -98,6 +109,8 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         #access
 
         #writes
+
+        #relations
 
         #scope_impl
 
@@ -164,6 +177,53 @@ struct Settings {
     policy: Option<Path>,
     files: Vec<syn::Ident>,
     json: Vec<syn::Ident>,
+    relations: Vec<Relation>,
+}
+
+/// A relation named in `relations(..)` or `sync(..)`, with its settings.
+struct Relation {
+    name: syn::Ident,
+    by: Option<Path>,
+    owner: Option<Path>,
+    join: Option<Type>,
+    sync: bool,
+}
+
+impl Relation {
+    /// The relation `meta` names, with what its brackets say; `sync` for one in `sync(..)`.
+    fn parse(meta: &syn::meta::ParseNestedMeta<'_>, sync: bool) -> syn::Result<Self> {
+        let name = meta
+            .path
+            .get_ident()
+            .ok_or_else(|| meta.error("a relation is named by its field name"))?
+            .clone();
+        let mut relation = Self {
+            name,
+            by: None,
+            owner: None,
+            join: None,
+            sync,
+        };
+        if meta.input.peek(syn::token::Paren) {
+            meta.parse_nested_meta(|setting| {
+                if setting.path.is_ident("by") && !sync {
+                    relation.by = Some(setting.value()?.parse()?);
+                } else if setting.path.is_ident("owner") && !sync {
+                    relation.owner = Some(setting.value()?.parse()?);
+                } else if setting.path.is_ident("join") && sync {
+                    relation.join = Some(setting.value()?.parse()?);
+                } else if sync {
+                    return Err(setting.error("a relation in `sync(..)` takes `join = JoinRow`"));
+                } else {
+                    return Err(
+                        setting.error("a relation's settings are `by = Child::relation` and `owner = Related::column`")
+                    );
+                }
+                Ok(())
+            })?;
+        }
+        Ok(relation)
+    }
 }
 
 impl Settings {
@@ -183,6 +243,16 @@ impl Settings {
                     settings.files.push(name.clone());
                     Ok(())
                 })?;
+            } else if meta.path.is_ident("relations") || meta.path.is_ident("sync") {
+                let sync = meta.path.is_ident("sync");
+                meta.parse_nested_meta(|named| {
+                    let relation = Relation::parse(&named, sync)?;
+                    if settings.relations.iter().any(|kept| kept.name == relation.name) {
+                        return Err(named.error("this relation is named already; name it once"));
+                    }
+                    settings.relations.push(relation);
+                    Ok(())
+                })?;
             } else if meta.path.is_ident("json") {
                 meta.parse_nested_meta(|field| {
                     let name = field
@@ -194,7 +264,7 @@ impl Settings {
                 })?;
             } else {
                 return Err(meta.error(
-                    "the settings here are `input = YourInput`, `files(field, ..)`, `json(field, ..)` and `policy = YourPolicy`",
+                    "the settings here are `input = YourInput`, `files(field, ..)`, `json(field, ..)`, `relations(name, ..)`, `sync(name, ..)` and `policy = YourPolicy`",
                 ));
             }
             Ok(())
@@ -369,6 +439,40 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
             }
         }
     })
+}
+
+/// The relations the attribute names, each through the model's own method, so a name that isn't
+/// one of its relations doesn't compile. Which kind each is, the probe's traits find from what
+/// the method returns, the first of them that fits.
+fn relations(resource: &Type, model: &Type, relations: &[Relation]) -> proc_macro2::TokenStream {
+    let specs = relations.iter().map(|relation| {
+        let name = &relation.name;
+        let text = name.to_string();
+        // Each setting's mistake is reported at the setting.
+        let by = relation.by.as_ref().map(|by| quote_spanned! {by.span()=> .by(#by) });
+        let owner = relation
+            .owner
+            .as_ref()
+            .map(|owner| quote_spanned! {owner.span()=> .owner(#owner) });
+        let join = relation
+            .join
+            .as_ref()
+            .map(|join| quote_spanned! {join.span()=> .join(::std::marker::PhantomData::<#join>) });
+        let sync = relation.sync.then(|| quote_spanned! {name.span()=> .sync() });
+        quote! {
+            (&&&::navis::__private::Probe::<#model, _>::new(<#model>::#name))
+                .declare(#text) #by #owner #join #sync .spec()
+        }
+    });
+    quote! {
+        impl ::navis::__private::Relating for #resource {
+            fn declared() -> ::std::vec::Vec<::navis::__private::RelationSpec> {
+                #[allow(unused_imports)]
+                use ::navis::__private::{ToMany as _, ToModel as _, ToMorph as _};
+                ::std::vec![#(#specs),*]
+            }
+        }
+    }
 }
 
 /// Who may do what: the policy's answer, or "yes" when the resource names no policy.

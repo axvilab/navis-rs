@@ -1,0 +1,15 @@
+error[E0599]: no associated function or constant named `autor` found for struct `Note` in the current scope
+  --> tests/compile-fail/relation_wrong_name.rs:20:29
+   |
+11 | pub struct Note {
+   | --------------- associated function or constant `autor` not found for this struct
+...
+20 | #[navis::resource(relations(autor))]
+   |                             ^^^^^ associated function or constant not found in `Note`
+   |
+help: there is a method `author` with a similar name
+  --> tests/compile-fail/relation_wrong_name.rs:10:1
+   |
+10 | #[model]
+   | ^^^^^^^^
+   = note: this error originates in the attribute macro `model` (in Nightly builds, run with -Z macro-backtrace for more info)

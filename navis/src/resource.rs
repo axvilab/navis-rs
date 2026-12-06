@@ -30,6 +30,7 @@ use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
+use crate::relation::RelationSpec;
 use crate::table::columns::{Arranged, Choices, Sent};
 use crate::table::list::{self, ActionButton, Facts, ListState, RowRights, Shape, TableView, ViewContext};
 use crate::table::{Table, cell, export};
@@ -170,6 +171,13 @@ pub trait Writes: Resource {
     ) -> impl Future<Output = laravel::Result<Checked<Self::Model>>> + Send;
 }
 
+/// The relations the attribute names in `relations(..)` and `sync(..)`, which
+/// `#[navis::resource]` writes.
+#[doc(hidden)]
+pub trait Relating: Resource {
+    fn declared() -> Vec<RelationSpec>;
+}
+
 /// A resource added to the panel with `#[navis::resource]`.
 #[doc(hidden)]
 pub struct Registration {
@@ -178,7 +186,7 @@ pub struct Registration {
 
 impl Registration {
     #[must_use]
-    pub const fn of<R: Queries + Access + Writes>() -> Self {
+    pub const fn of<R: Queries + Access + Writes + Relating>() -> Self {
         Self {
             build: || Arc::new(Handle::<R>::new()),
         }
@@ -232,6 +240,9 @@ type Boxed<'a, T> = Pin<Box<dyn Future<Output = laravel::Result<T>> + Send + 'a>
 /// A resource of any model, as the panel's routes use it.
 pub(crate) trait AnyResource: Send + Sync {
     fn info(&self) -> &Info;
+
+    /// The relations the resource names.
+    fn relations(&self) -> &[RelationSpec];
 
     /// Whether the resource names a policy.
     fn has_policy(&self) -> bool;
@@ -477,7 +488,6 @@ pub(crate) fn all() -> BTreeMap<String, Arc<dyn AnyResource>> {
 
 /// The resource of the model of type `model`: none when no resource shows it, an error naming
 /// them when more than one does, as a relation to the model can't tell which to use.
-#[expect(dead_code, reason = "relations look resources up by model")]
 pub(crate) fn of_model(
     resources: &BTreeMap<String, Arc<dyn AnyResource>>,
     model: TypeId,
@@ -502,7 +512,6 @@ pub(crate) fn of_morph<'a>(
 }
 
 /// The one resource `wanted` picks: none, or an error naming them when it picks several.
-#[cfg_attr(not(test), expect(dead_code, reason = "relations look resources up by model"))]
 fn only<'a>(infos: impl Iterator<Item = &'a Info>, wanted: impl Fn(&Info) -> bool) -> Result<Option<&'a Info>, String> {
     let found: Vec<&Info> = infos.filter(|info| wanted(info)).collect();
     match found.as_slice() {
@@ -520,7 +529,7 @@ fn only<'a>(infos: impl Iterator<Item = &'a Info>, wanted: impl Fn(&Info) -> boo
 }
 
 /// One resource with its definitions, built once.
-struct Handle<R: Queries + Access + Writes> {
+struct Handle<R: Queries + Access + Writes + Relating> {
     info: Info,
     table: Table<R::Model>,
     /// The form, when the resource names an input struct.
@@ -529,12 +538,15 @@ struct Handle<R: Queries + Access + Writes> {
     actions: Actions<R::Model>,
     /// What the first row seen told about the columns.
     facts: OnceLock<Facts>,
+    /// The relations the attribute names.
+    relations: Vec<RelationSpec>,
 }
 
-impl<R: Queries + Access + Writes> Handle<R> {
+impl<R: Queries + Access + Writes + Relating> Handle<R> {
     fn new() -> Self {
         let name = short_name(std::any::type_name::<R>());
         let slug = R::SLUG.map_or_else(|| words(name).to_lowercase().replace(' ', "-"), str::to_owned);
+        let relations = R::declared();
         let fields = R::fields();
         let choices: Vec<(&str, Vec<&'static str>)> = fields
             .iter()
@@ -545,7 +557,7 @@ impl<R: Queries + Access + Writes> Handle<R> {
             })
             .collect();
         let table = R::table(Table::generated()).mark_choices(&choices);
-        let form = fields.map(|fields| checked_form::<R>(fields).borrow_marks(table.columns()));
+        let form = fields.map(|fields| checked_form::<R>(fields, &relations).borrow_marks(table.columns()));
         let shelves = form.as_ref().map(|form| form.shelves(&slug)).unwrap_or_default();
         Self {
             info: Info {
@@ -563,6 +575,7 @@ impl<R: Queries + Access + Writes> Handle<R> {
             form,
             actions: checked_actions::<R>(R::actions(Actions::new()), &shelves),
             facts: OnceLock::new(),
+            relations,
         }
     }
 
@@ -762,9 +775,13 @@ impl<R: Queries + Access + Writes> Handle<R> {
     }
 }
 
-impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
+impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn info(&self) -> &Info {
         &self.info
+    }
+
+    fn relations(&self) -> &[RelationSpec] {
+        &self.relations
     }
 
     fn has_policy(&self) -> bool {
@@ -1222,8 +1239,8 @@ fn saved<M>(checked: Checked<M>) -> Saved {
 
 /// The resource's form, checked. A column the model requires and the form doesn't fill can't be
 /// told from one the application fills itself, so it is only reported, once, at start.
-fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>) -> Form<R::Model> {
-    let form = R::form(Form::generated(fields)).checked();
+fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>, relations: &[RelationSpec]) -> Form<R::Model> {
+    let form = R::form(Form::generated(fields, relations.to_vec())).checked();
     let resource = short_name(std::any::type_name::<R>());
     // A file field the attribute doesn't name would be dropped without a word, and a name that
     // isn't a file field can't be stored.

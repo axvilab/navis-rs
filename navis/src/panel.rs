@@ -383,6 +383,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         let i18n = I18n::new(&self.languages, &self.translations).unwrap_or_else(|error| panic!("Navis: {error}"));
         let icons = IconSet::new(&[]).unwrap_or_else(|error| panic!("Navis: {error}"));
         let resources = resource::all();
+        crate::relation::check(&resources);
         for resource in resources.values() {
             resource.check_columns(self.form_columns);
         }

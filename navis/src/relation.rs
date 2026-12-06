@@ -1,0 +1,421 @@
+//! The relations a resource names in its attribute, `relations(author, comments)` and
+//! `sync(tags)`, and what the panel reads from each: its kind, the model it leads to, and the
+//! relation back from there.
+//!
+//! The attribute writes the model's own method for each name, `<Post>::author`, so a name that
+//! isn't a relation of the model doesn't compile. The kind comes from what the method returns: a
+//! query of one model is a belongs-to when it sets a column of this model (the model's `META`
+//! says which), and a relation owned by this record otherwise (has-one, has-many, morph-one,
+//! morph-many, or through); a `ManyToMany` is a many-to-many of any of its three kinds; a
+//! morph-to returns a query whose related type is a `#[morph]` enum.
+
+use std::any::TypeId;
+use std::collections::BTreeMap;
+use std::marker::PhantomData;
+use std::sync::Arc;
+
+use laravel::db::Builder;
+use laravel::model::{Column, IntoHas, JoinItem, JoinRow, ManyToMany, Model, Morph, MorphType};
+
+use crate::resource::{self, AnyResource, Info};
+
+/// The types a value is about, without holding any of them.
+type Of<T> = PhantomData<fn() -> T>;
+
+/// A relation of a resource's model, as the panel knows it.
+#[derive(Clone, Debug)]
+pub struct RelationSpec {
+    /// The relation's name, the model's field and method.
+    pub(crate) name: &'static str,
+    /// The type of the model's method, which finds the relation again from `Post::author`.
+    pub(crate) method: TypeId,
+    pub(crate) kind: RelationKind,
+    pub(crate) related: Related,
+}
+
+/// What a relation is, as the panel reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RelationKind {
+    /// The model's own column holds the related record's key, or the column `owner` names.
+    BelongsTo {
+        foreign_key: &'static str,
+        owner: Option<&'static str>,
+    },
+    /// The related records are this record's: has-one, has-many, morph-one, morph-many, or a
+    /// relation through others. `by` names the related model's relation back, when it has two.
+    Owned { by: Option<TypeId> },
+    /// Records linked through a join table; `join` names the join row's table when the
+    /// attribute names its type, and `synced` says a form writes the links.
+    ManyToMany { join: Option<&'static str>, synced: bool },
+    /// The model's own two columns hold the related record's type and key.
+    MorphTo {
+        type_column: &'static str,
+        id_column: &'static str,
+    },
+}
+
+/// Where a relation leads.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Related {
+    /// To records of one model.
+    Model { model: TypeId, name: &'static str },
+    /// To a record of any model of a `#[morph]` enum: `parses` says whether the enum lists the
+    /// model of a morph name.
+    Morph { parses: fn(&str) -> bool },
+}
+
+/// A relation method of the model `M`, before the panel knows its kind. The attribute writes
+/// `(&&&Probe::<Post, _>::new(<Post>::author)).declare("author")`: which of [`ToMany`],
+/// [`ToModel`] and [`ToMorph`] answers depends on what the method returns.
+pub struct Probe<M, F> {
+    types: Of<(M, F)>,
+}
+
+impl<M, F> Probe<M, F> {
+    /// The probe of `method`, known by its type alone.
+    pub fn new(_method: F) -> Self {
+        Self { types: PhantomData }
+    }
+}
+
+/// A relation whose method returns a `ManyToMany`.
+pub trait ToMany<M, N, J> {
+    fn declare(&self, name: &'static str) -> ManyDeclaration<M, N, J>;
+}
+
+impl<M, N, J, F> ToMany<M, N, J> for Probe<M, F>
+where
+    M: Model,
+    N: Model,
+    J: JoinItem<N>,
+    F: Fn(&M) -> ManyToMany<M, N, J> + 'static,
+{
+    fn declare(&self, name: &'static str) -> ManyDeclaration<M, N, J> {
+        ManyDeclaration {
+            name,
+            method: TypeId::of::<F>(),
+            join: None,
+            synced: false,
+            types: PhantomData,
+        }
+    }
+}
+
+/// A relation whose method returns a query of one model.
+pub trait ToModel<M, N> {
+    fn declare(&self, name: &'static str) -> ModelDeclaration<M, N>;
+}
+
+impl<M, N, F> ToModel<M, N> for &Probe<M, F>
+where
+    M: Model,
+    N: Model,
+    F: Fn(&M) -> Builder<N> + 'static,
+{
+    fn declare(&self, name: &'static str) -> ModelDeclaration<M, N> {
+        ModelDeclaration {
+            name,
+            method: TypeId::of::<F>(),
+            by: None,
+            owner: None,
+            types: PhantomData,
+        }
+    }
+}
+
+/// A morph-to: a relation whose related type is a `#[morph]` enum.
+pub trait ToMorph<M> {
+    fn declare(&self, name: &'static str) -> MorphDeclaration<M>;
+}
+
+impl<M, F> ToMorph<M> for &&Probe<M, F>
+where
+    M: Model,
+    F: IntoHas<M> + 'static,
+    F::Related: Morph,
+{
+    fn declare(&self, name: &'static str) -> MorphDeclaration<M> {
+        MorphDeclaration {
+            name,
+            method: TypeId::of::<F>(),
+            parses: parses::<F::Related>,
+            model: PhantomData,
+        }
+    }
+}
+
+/// Whether the `#[morph]` enum `E` lists the model whose morph name is `name`.
+fn parses<E: Morph>(name: &str) -> bool {
+    MorphType::<E>::parse(name).is_some()
+}
+
+/// A relation to records of one model `N`, as the attribute declares it.
+pub struct ModelDeclaration<M, N> {
+    name: &'static str,
+    method: TypeId,
+    by: Option<TypeId>,
+    owner: Option<&'static str>,
+    types: Of<(M, N)>,
+}
+
+impl<M: Model, N: Model> ModelDeclaration<M, N> {
+    /// The related model's relation back to this one, for `comments(by = Comment::post)`.
+    #[must_use]
+    pub fn by<G: IntoHas<N> + 'static>(mut self, _back: G) -> Self {
+        self.by = Some(TypeId::of::<G>());
+        self
+    }
+
+    /// The related model's column the foreign key holds, for `author(owner = User::email)`.
+    #[must_use]
+    pub fn owner<T>(mut self, column: Column<N, T>) -> Self {
+        self.owner = Some(column.name());
+        self
+    }
+
+    /// The relation as the panel keeps it: a belongs-to when it sets a column of `M`.
+    ///
+    /// # Panics
+    ///
+    /// When `owner` is given for a relation that isn't a belongs-to, or `by` for one that is.
+    #[must_use]
+    pub fn spec(self) -> RelationSpec {
+        let foreign_key = M::META
+            .columns
+            .iter()
+            .find(|column| column.relations.contains(&self.name))
+            .map(|column| column.name);
+        let kind = match foreign_key {
+            Some(foreign_key) => {
+                assert!(
+                    self.by.is_none(),
+                    "Navis: `{}::{}` is a belongs-to; `by` is for the relations whose records point back",
+                    M::META.name,
+                    self.name
+                );
+                RelationKind::BelongsTo {
+                    foreign_key,
+                    owner: self.owner,
+                }
+            }
+            None => {
+                assert!(
+                    self.owner.is_none(),
+                    "Navis: `{}::{}` isn't a belongs-to; `owner` names the related column a belongs-to's key holds",
+                    M::META.name,
+                    self.name
+                );
+                RelationKind::Owned { by: self.by }
+            }
+        };
+        RelationSpec {
+            name: self.name,
+            method: self.method,
+            kind,
+            related: Related::Model {
+                model: TypeId::of::<N>(),
+                name: N::META.name,
+            },
+        }
+    }
+}
+
+/// A many-to-many relation to `N` through the join item `J`, as the attribute declares it.
+pub struct ManyDeclaration<M, N, J> {
+    name: &'static str,
+    method: TypeId,
+    join: Option<&'static str>,
+    synced: bool,
+    types: Of<(M, N, J)>,
+}
+
+impl<M: Model, N: Model, J: JoinItem<N>> ManyDeclaration<M, N, J> {
+    /// The relation's join row, for `sync(tags(join = PostTag))`: it must be the relation's own.
+    #[must_use]
+    pub fn join(mut self, _row: PhantomData<J>) -> Self
+    where
+        J: JoinRow,
+    {
+        self.join = Some(J::TABLE);
+        self
+    }
+
+    /// A form writes the links, for `sync(tags)`.
+    #[must_use]
+    pub const fn sync(mut self) -> Self {
+        self.synced = true;
+        self
+    }
+
+    /// The relation as the panel keeps it.
+    #[must_use]
+    pub fn spec(self) -> RelationSpec {
+        RelationSpec {
+            name: self.name,
+            method: self.method,
+            kind: RelationKind::ManyToMany {
+                join: self.join,
+                synced: self.synced,
+            },
+            related: Related::Model {
+                model: TypeId::of::<N>(),
+                name: N::META.name,
+            },
+        }
+    }
+}
+
+/// A morph-to relation, as the attribute declares it.
+pub struct MorphDeclaration<M> {
+    name: &'static str,
+    method: TypeId,
+    parses: fn(&str) -> bool,
+    model: PhantomData<fn() -> M>,
+}
+
+impl<M: Model> MorphDeclaration<M> {
+    /// The relation as the panel keeps it, with the model's columns that hold the related
+    /// record's type and key.
+    ///
+    /// # Panics
+    ///
+    /// When the model doesn't have the relation's two columns.
+    #[must_use]
+    pub fn spec(self) -> RelationSpec {
+        let columns: Vec<&'static str> = M::META
+            .columns
+            .iter()
+            .filter(|column| column.relations.contains(&self.name))
+            .map(|column| column.name)
+            .collect();
+        let type_column = columns.iter().copied().find(|name| name.ends_with("_type"));
+        let id_column = columns.iter().copied().find(|name| !name.ends_with("_type"));
+        let (Some(type_column), Some(id_column)) = (type_column, id_column) else {
+            panic!(
+                "Navis: `{}::{}` is a morph-to without its type and key columns",
+                M::META.name,
+                self.name
+            );
+        };
+        RelationSpec {
+            name: self.name,
+            method: self.method,
+            kind: RelationKind::MorphTo { type_column, id_column },
+            related: Related::Morph { parses: self.parses },
+        }
+    }
+}
+
+impl RelationSpec {
+    /// The relation of `relations` whose method has the type `method`.
+    pub(crate) fn find(relations: &[Self], method: TypeId) -> Option<&Self> {
+        relations.iter().find(|relation| relation.method == method)
+    }
+}
+
+/// Checks every resource's relations against the others: each leads to a model with a resource,
+/// and the relation back from there is clear.
+///
+/// # Panics
+///
+/// With every problem found, one a line.
+pub(crate) fn check(resources: &BTreeMap<String, Arc<dyn AnyResource>>) {
+    let mut problems = Vec::new();
+    for resource in resources.values() {
+        for relation in resource.relations() {
+            if let Err(problem) = related_resources(resources, resource.info(), relation)
+                .and_then(|_| inverse(resources, resource.info(), relation).map(|_| ()))
+            {
+                problems.push(problem);
+            }
+        }
+    }
+    assert!(problems.is_empty(), "Navis: {}", problems.join("\nNavis: "));
+}
+
+/// The resources a relation of `parent`'s model leads to: one for a relation to one model, every
+/// resource whose model the enum lists for a morph-to.
+pub(crate) fn related_resources<'a>(
+    resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
+    parent: &Info,
+    relation: &RelationSpec,
+) -> Result<Vec<&'a Arc<dyn AnyResource>>, String> {
+    let path = format!("`{}::{}`", parent.model_name, relation.name);
+    match relation.related {
+        Related::Model { model, name } => match resource::of_model(resources, model) {
+            Ok(Some(found)) => Ok(vec![found]),
+            Ok(None) => Err(format!(
+                "{path} of `{}` leads to `{name}`, which has no resource; add one (`const IN_MENU: bool = false` keeps it out of the menu)",
+                parent.plural
+            )),
+            Err(problem) => Err(format!("{path} of `{}`: {problem}", parent.plural)),
+        },
+        Related::Morph { parses } => {
+            let found: Vec<_> = resources
+                .values()
+                .filter(|resource| parses(resource.info().morph))
+                .collect();
+            if found.is_empty() {
+                return Err(format!(
+                    "{path} of `{}` is a morph-to none of whose models has a resource; add one",
+                    parent.plural
+                ));
+            }
+            Ok(found)
+        }
+    }
+}
+
+/// The name of the related model's relation back to `parent`'s, for a relation `parent`'s
+/// records own: its belongs-to to the parent's model, or its morph-to whose enum lists it.
+/// `None` when there is none, which makes the relation read-only, and for other kinds.
+pub(crate) fn inverse(
+    resources: &BTreeMap<String, Arc<dyn AnyResource>>,
+    parent: &Info,
+    relation: &RelationSpec,
+) -> Result<Option<&'static str>, String> {
+    let RelationKind::Owned { by } = relation.kind else {
+        return Ok(None);
+    };
+    let Some(child) = related_resources(resources, parent, relation)?.into_iter().next() else {
+        return Ok(None);
+    };
+    let path = format!("`{}::{}`", parent.model_name, relation.name);
+    let back: Vec<&RelationSpec> = child
+        .relations()
+        .iter()
+        .filter(|candidate| match (&candidate.kind, candidate.related) {
+            (RelationKind::BelongsTo { .. }, Related::Model { model, .. }) => model == parent.model,
+            (RelationKind::MorphTo { .. }, Related::Morph { parses }) => parses(parent.morph),
+            _ => false,
+        })
+        .collect();
+    let child_info = child.info();
+    if let Some(by) = by {
+        return match back.iter().find(|candidate| candidate.method == by) {
+            Some(found) => Ok(Some(found.name)),
+            None => Err(format!(
+                "{path} of `{}` says `by` a relation of `{}` that `{}` doesn't list as one leading back to `{}`; list it in `relations(..)` of `{}`",
+                parent.plural, child_info.model_name, child_info.plural, parent.model_name, child_info.plural
+            )),
+        };
+    }
+    match back.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(one.name)),
+        many => Err(format!(
+            "{path} of `{}`: `{}` has {} relations back to `{}` ({}); say which: `{}(by = {}::{})`",
+            parent.plural,
+            child_info.model_name,
+            many.len(),
+            parent.model_name,
+            many.iter()
+                .map(|candidate| format!("`{}`", candidate.name))
+                .collect::<Vec<_>>()
+                .join(", "),
+            relation.name,
+            child_info.model_name,
+            many[0].name
+        )),
+    }
+}

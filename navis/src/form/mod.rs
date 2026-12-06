@@ -23,7 +23,7 @@ pub(crate) mod upload;
 
 use std::marker::PhantomData;
 
-use laravel::model::{Column, Model};
+use laravel::model::{Column, IntoHas, Model};
 use laravel::time::tz::TimeZone;
 use serde::Serialize;
 
@@ -33,6 +33,7 @@ use crate::action::{Action, Run, Spec};
 use crate::format::Formats;
 use crate::i18n::Names;
 use crate::icon::Icon;
+use crate::relation::{RelationKind, RelationSpec};
 use crate::resource::words;
 use crate::table::cell::{self, Scalar};
 use crate::table::list::Choice;
@@ -220,7 +221,45 @@ pub struct Form<M: Model> {
     edit_in: Place,
     /// Buttons in fields' boxes that run actions.
     affixes: Vec<Affix<M>>,
+    /// The relations the resource names, which [`field`](Self::field) may name a field by.
+    relations: Vec<RelationSpec>,
     model: PhantomData<fn() -> M>,
+}
+
+/// What [`Form::field`] takes: a column of the model, `Post::title`, or a relation of the model
+/// the resource lists in `relations(..)`, `Post::author`. `K` tells the two apart and is never
+/// written.
+pub trait FieldOf<M: Model, K> {
+    /// The input struct's field it names, and the label the field gets unless it has one.
+    #[doc(hidden)]
+    fn field(self, relations: &[RelationSpec]) -> Result<(&'static str, Option<String>), String>;
+}
+
+/// Tells [`FieldOf`] a column of the model.
+pub struct ByColumn<T>(PhantomData<fn() -> T>);
+
+/// Tells [`FieldOf`] a relation of the model.
+pub struct ByRelation;
+
+impl<M: Model, T> FieldOf<M, ByColumn<T>> for Column<M, T> {
+    fn field(self, _relations: &[RelationSpec]) -> Result<(&'static str, Option<String>), String> {
+        Ok((self.name(), None))
+    }
+}
+
+impl<M: Model, F: IntoHas<M> + 'static> FieldOf<M, ByRelation> for F {
+    fn field(self, relations: &[RelationSpec]) -> Result<(&'static str, Option<String>), String> {
+        let Some(relation) = RelationSpec::find(relations, std::any::TypeId::of::<F>()) else {
+            return Err("names a relation its resource doesn't list; name it in the attribute: `relations(..)`".into());
+        };
+        match relation.kind {
+            RelationKind::BelongsTo { foreign_key, .. } => Ok((foreign_key, Some(words(relation.name)))),
+            _ => Err(format!(
+                "names `{}`, which isn't a belongs-to: a field holds the key a belongs-to sets",
+                relation.name
+            )),
+        }
+    }
 }
 
 /// An action on a button in a field's box.
@@ -245,7 +284,7 @@ pub(crate) struct AffixView {
 
 impl<M: Model> Form<M> {
     /// The form generated from the input struct's fields.
-    pub(crate) fn generated(fields: Vec<Field>) -> Self {
+    pub(crate) fn generated(fields: Vec<Field>, relations: Vec<RelationSpec>) -> Self {
         let fields = fields
             .into_iter()
             .map(|field| FieldSpec {
@@ -275,6 +314,7 @@ impl<M: Model> Form<M> {
             create_in: Place::Page,
             edit_in: Place::Page,
             affixes: Vec::new(),
+            relations,
             model: PhantomData,
         }
     }
@@ -304,14 +344,35 @@ impl<M: Model> Form<M> {
         if editing { self.edit_in } else { self.create_in }
     }
 
-    /// Names the field that fills this column. The methods that follow change this field.
+    /// Names the field that fills this column, `.field(Post::title)`, or the foreign key of a
+    /// belongs-to the resource lists in `relations(..)`, `.field(Post::author)`. The methods that
+    /// follow change this field.
     ///
     /// # Panics
     ///
-    /// When the input struct has no field of that name.
+    /// When the input struct has no field of that name, or the relation isn't listed or isn't a
+    /// belongs-to.
     #[must_use]
-    pub fn field<T>(self, column: Column<M, T>) -> Self {
-        self.field_named(column.name())
+    #[track_caller]
+    pub fn field<C: FieldOf<M, K>, K>(self, column: C) -> Self {
+        let (name, label) = match column.field(&self.relations) {
+            Ok(found) => found,
+            Err(problem) => panic!("Navis: the form of `{}` {problem}", M::META.name),
+        };
+        let form = self.field_named(name);
+        match label {
+            Some(label) => form.default_label(label),
+            None => form,
+        }
+    }
+
+    /// The label of the field being described, unless it has one.
+    fn default_label(mut self, label: String) -> Self {
+        let field = self.last();
+        if field.label.is_none() {
+            field.label = Some(label);
+        }
+        self
     }
 
     /// Names a field of the input struct that isn't a column of the model.
@@ -320,6 +381,7 @@ impl<M: Model> Form<M> {
     ///
     /// When the input struct has no field of that name.
     #[must_use]
+    #[track_caller]
     pub fn field_named(mut self, name: &str) -> Self {
         let at = self.fields.iter().position(|spec| spec.field.name == name);
         let Some(at) = at else {
