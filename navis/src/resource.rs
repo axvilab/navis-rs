@@ -12,6 +12,7 @@
 //! That is a working table of products in the menu. Everything else is an override in the same
 //! `impl`.
 
+use std::any::TypeId;
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -70,6 +71,11 @@ pub trait Resource: Send + Sync + 'static {
     /// The heading of the menu group the resource sits in. Without one it sits at the top.
     const GROUP: Option<&'static str> = None;
 
+    /// Whether the resource has an entry in the menu. `false` keeps out of it a resource whose
+    /// records are reached through other records, such as an order's lines; its pages still
+    /// open for whoever may see them.
+    const IN_MENU: bool = true;
+
     /// What a record is called in the panel: in the question before deleting it, in its form's
     /// title. By default the first of its `name`, `title`, `label`, `subject`, `reference`, `sku`
     /// or `email` columns that has text, else its key.
@@ -100,8 +106,17 @@ pub trait Resource: Send + Sync + 'static {
 pub trait Queries: Resource {
     /// The model's whole table.
     fn query() -> Builder<Self::Model>;
+    /// The records of `base` the user of `request` sees: the resource's own `fn query` applied
+    /// to it, or `base` as it is. `base` may be any query of the model, such as a record's
+    /// relation, which then keeps the resource's scope.
+    fn scoped_from(
+        request: &Request,
+        base: Builder<Self::Model>,
+    ) -> impl Future<Output = laravel::Result<Builder<Self::Model>>> + Send;
     /// The records the user of `request` sees: the resource's own `fn query`, or the whole table.
-    fn scoped(request: &Request) -> impl Future<Output = laravel::Result<Builder<Self::Model>>> + Send;
+    fn scoped(request: &Request) -> impl Future<Output = laravel::Result<Builder<Self::Model>>> + Send {
+        Self::scoped_from(request, Self::query())
+    }
     fn delete(model: Self::Model) -> impl Future<Output = laravel::Result<()>> + Send;
     /// A record's key from the text it has in an address or a form.
     fn parse_key(text: &str) -> Option<<Self::Model as Model>::Key>;
@@ -204,6 +219,12 @@ pub(crate) struct Info {
     pub plural: String,
     pub icon: Icon,
     pub group: Option<&'static str>,
+    pub in_menu: bool,
+    /// The model it shows, by its type, its name and the name a polymorphic relation's type
+    /// column stores for it.
+    pub model: TypeId,
+    pub model_name: &'static str,
+    pub morph: &'static str,
 }
 
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = laravel::Result<T>> + Send + 'a>>;
@@ -454,6 +475,50 @@ pub(crate) fn all() -> BTreeMap<String, Arc<dyn AnyResource>> {
     resources
 }
 
+/// The resource of the model of type `model`: none when no resource shows it, an error naming
+/// them when more than one does, as a relation to the model can't tell which to use.
+#[expect(dead_code, reason = "relations look resources up by model")]
+pub(crate) fn of_model(
+    resources: &BTreeMap<String, Arc<dyn AnyResource>>,
+    model: TypeId,
+) -> Result<Option<&Arc<dyn AnyResource>>, String> {
+    let found = only(resources.values().map(|resource| resource.info()), |info| {
+        info.model == model
+    })?;
+    Ok(found.and_then(|info| resources.get(&info.slug)))
+}
+
+/// The resource of the model a polymorphic relation's type column names `morph`, such as
+/// `post`: none when no resource shows such a model, an error when more than one does.
+#[expect(dead_code, reason = "relations look resources up by morph name")]
+pub(crate) fn of_morph<'a>(
+    resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
+    morph: &str,
+) -> Result<Option<&'a Arc<dyn AnyResource>>, String> {
+    let found = only(resources.values().map(|resource| resource.info()), |info| {
+        info.morph == morph
+    })?;
+    Ok(found.and_then(|info| resources.get(&info.slug)))
+}
+
+/// The one resource `wanted` picks: none, or an error naming them when it picks several.
+#[cfg_attr(not(test), expect(dead_code, reason = "relations look resources up by model"))]
+fn only<'a>(infos: impl Iterator<Item = &'a Info>, wanted: impl Fn(&Info) -> bool) -> Result<Option<&'a Info>, String> {
+    let found: Vec<&Info> = infos.filter(|info| wanted(info)).collect();
+    match found.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(one)),
+        many => Err(format!(
+            "`{}` is shown by more than one resource ({}), so a relation to it can't tell which to use",
+            many[0].model_name,
+            many.iter()
+                .map(|info| format!("`{}`", info.plural))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+}
+
 /// One resource with its definitions, built once.
 struct Handle<R: Queries + Access + Writes> {
     info: Info,
@@ -487,6 +552,10 @@ impl<R: Queries + Access + Writes> Handle<R> {
                 plural: R::PLURAL_LABEL.map_or_else(|| words(name), str::to_owned),
                 icon: R::ICON,
                 group: R::GROUP,
+                in_menu: R::IN_MENU,
+                model: TypeId::of::<R::Model>(),
+                model_name: <R::Model as Model>::META.name,
+                morph: <R::Model as Model>::META.morph,
             },
             table,
             form,
@@ -1243,7 +1312,56 @@ pub(crate) fn words(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{short_name, words};
+    use std::any::TypeId;
+
+    use super::{Info, only, short_name, words};
+    use crate::Icon;
+
+    fn info<M: 'static>(plural: &str, model_name: &'static str, morph: &'static str) -> Info {
+        Info {
+            slug: plural.to_lowercase(),
+            label: model_name.into(),
+            plural: plural.into(),
+            icon: Icon::Table,
+            group: None,
+            in_menu: true,
+            model: TypeId::of::<M>(),
+            model_name,
+            morph,
+        }
+    }
+
+    #[test]
+    fn a_resource_is_found_by_its_model_and_its_morph_name() {
+        let infos = [
+            info::<u8>("Posts", "Post", "post"),
+            info::<u16>("Users", "User", "user"),
+        ];
+        let by_model = only(infos.iter(), |info| info.model == TypeId::of::<u16>());
+        assert_eq!(
+            by_model.map(|found| found.map(|info| info.plural.as_str())),
+            Ok(Some("Users"))
+        );
+        let by_morph = only(infos.iter(), |info| info.morph == "post");
+        assert_eq!(
+            by_morph.map(|found| found.map(|info| info.plural.as_str())),
+            Ok(Some("Posts"))
+        );
+        let none = only(infos.iter(), |info| info.model == TypeId::of::<u32>());
+        assert_eq!(none.map(|found| found.is_some()), Ok(false));
+    }
+
+    #[test]
+    fn two_resources_of_one_model_are_named_when_looked_up() {
+        let infos = [
+            info::<u8>("Orders", "Order", "order"),
+            info::<u8>("Shipments", "Order", "order"),
+        ];
+        assert_eq!(
+            only(infos.iter(), |info| info.model == TypeId::of::<u8>()).map(|found| found.is_some()),
+            Err("`Order` is shown by more than one resource (`Orders`, `Shipments`), so a relation to it can't tell which to use".to_owned())
+        );
+    }
 
     #[test]
     fn names_in_code_become_words() {

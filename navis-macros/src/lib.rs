@@ -77,7 +77,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
                 let ::std::option::Option::Some(user) = request.user::<#user>().await? else {
                     return ::std::result::Result::Err(::navis::__private::forbidden());
                 };
-                ::std::result::Result::Ok(#resource::query(<#model>::query(), &user))
+                ::std::result::Result::Ok(#resource::query(base, &user))
             },
             quote! {
                 impl #resource {
@@ -85,7 +85,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
                 }
             },
         ),
-        None => (quote! { ::std::result::Result::Ok(<#model>::query()) }, quote! {}),
+        None => (quote! { ::std::result::Result::Ok(base) }, quote! {}),
     };
     let writes = match writes(resource, model, &settings) {
         Ok(writes) => writes,
@@ -107,8 +107,9 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
             }
 
             #[allow(unused_variables)]
-            fn scoped(
+            fn scoped_from(
                 request: &::navis::__private::Request,
+                base: ::navis::__private::Builder<#model>,
             ) -> impl ::std::future::Future<Output = ::navis::__private::Result<::navis::__private::Builder<#model>>> + Send {
                 async move { #scoped }
             }

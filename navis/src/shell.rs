@@ -288,7 +288,7 @@ fn navigation(settings: &Settings, lang: &str, visible: &[String], dashboard: &s
     let mut groups: Vec<(Option<&str>, Vec<Value>)> = vec![(None, vec![item("/", dashboard, Icon::LayoutDashboard)])];
     for resource in settings.resources.values() {
         let info = resource.info();
-        if !visible.contains(&info.slug) {
+        if !info.in_menu || !visible.contains(&info.slug) {
             continue;
         }
         let entry = item(

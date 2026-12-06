@@ -310,9 +310,21 @@ pub async fn app_with(
     connection: ConnectionConfig,
     change: impl FnOnce(Panel<User>) -> Panel<User> + Send + 'static,
 ) -> laravel::Result<(Application, User, User)> {
+    app_routed(connection, change, |_| {}).await
+}
+
+/// [`app_with`], with the application's own web pages added by `routes`.
+pub async fn app_routed(
+    connection: ConnectionConfig,
+    change: impl FnOnce(Panel<User>) -> Panel<User> + Send + 'static,
+    routes: impl FnOnce(&mut Router) + 'static,
+) -> laravel::Result<(Application, User, User)> {
     let app = Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_views(views)
+        .with_routing(|routing, _| {
+            routing.web(routes);
+        })
         .with_config(move |config, _| {
             config.database.default = "app".into();
             config.database.add_connection("app", connection);
