@@ -232,7 +232,7 @@ pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -
         Show::Auto => match &value {
             Scalar::Boolean(flag) => boolean(&mut cell, *flag, cx),
             // An enum's value in words, translated, as its badge, form and filter read it.
-            Scalar::Text(text) if column.choice => {
+            Scalar::Text(text) if column.choices.is_some() => {
                 cell.color = column
                     .colors
                     .iter()

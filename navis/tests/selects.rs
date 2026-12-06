@@ -8,8 +8,8 @@ use laravel::db::Json;
 use laravel::model::{create, model};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
-use navis::{Color, Form, Icon, Resource, Table};
-use support::{Product, app, sqlite};
+use navis::{Color, Form, Icon, Language, Resource, Table};
+use support::{Product, app_with, sqlite};
 
 /// Where a boat may be moored: more values than a select shows without a search box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, laravel::Enum)]
@@ -74,7 +74,9 @@ impl Resource for Boats {
     fn table(table: Table<Boat>) -> Table<Boat> {
         table
             .column(Boat::name)
+            .searchable()
             .column(Boat::harbour)
+            .searchable()
             .icon_for(Harbour::Odesa, Icon::Anchor)
             .column(Boat::rig)
             .badge()
@@ -110,7 +112,10 @@ impl Resource for Products {
 const SCRIPT: &str = "http://localhost/vendor/navis/vendor/tom-select-2.7.0.min.js";
 
 async fn boats_app() -> laravel::Result<(Application, support::User)> {
-    let (app, admin, _) = app(sqlite()).await?;
+    let (app, admin, _) = app_with(sqlite(), |panel| {
+        panel.translations(Language::Uk, r#"{ "Odesa": "Одеса", "Bergen": "Берген" }"#)
+    })
+    .await?;
     app.scope(async || {
         laravel::db::transaction(async |tx| {
             tx.schema()
@@ -266,6 +271,53 @@ async fn an_enum_column_shows_its_values_in_words() -> laravel::Result<()> {
         .assert_dont_see(">odesa<")
         .assert_dont_see(">kyiv<");
     Ok(())
+}
+
+/// A search finds an enum's values by the words they show in, in the panel's language or in
+/// English, whatever their case; the stored value is what the database is asked for.
+#[tokio::test]
+async fn a_search_finds_an_enum_by_its_words() -> laravel::Result<()> {
+    let (app, admin) = boats_app().await?;
+    for term in ["odes", "ODESA"] {
+        app.get(format!("/admin/boats?search={term}"))
+            .acting_as(&admin)
+            .await
+            .assert_ok()
+            .assert_see("Swift")
+            .assert_dont_see("Gull")
+            .assert_dont_see("Tern");
+    }
+    // Words no value shows in find nothing in that column; other columns still search.
+    app.get("/admin/boats?search=gul")
+        .acting_as(&admin)
+        .await
+        .assert_see("Gull")
+        .assert_dont_see("Swift");
+    let picked = app
+        .post("/admin/language")
+        .acting_as(&admin)
+        .from("/admin")
+        .form([("lang", "uk")])
+        .await;
+    for (term, found, not) in [
+        ("одес", "Swift", "Tern"),
+        ("берг", "Tern", "Swift"),
+        ("Kyi", "Gull", "Swift"),
+    ] {
+        app.get(format!("/admin/boats?search={}", urlencode(term)))
+            .acting_as(&admin)
+            .with_cookies_from(&picked)
+            .await
+            .assert_ok()
+            .assert_see(found)
+            .assert_dont_see(not);
+    }
+    Ok(())
+}
+
+/// `text` as a query string writes it.
+fn urlencode(text: &str) -> String {
+    form_urlencoded::byte_serialize(text.as_bytes()).collect()
 }
 
 /// The library is loaded only where a page has such a select; the file is served.

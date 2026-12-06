@@ -14,7 +14,7 @@ use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::filter::{self, Chosen, FilterKind, FilterSpec, Units};
 use super::{ColumnSpec, Direction, Show, Table};
 use crate::format::Formats;
-use crate::i18n::I18n;
+use crate::i18n::{I18n, Names};
 use crate::icon::IconSet;
 use laravel::stream::{BoxStream, try_stream};
 use laravel::time::Timestamp;
@@ -233,11 +233,20 @@ impl<'a, M: Model> Shape<'a, M> {
         }
     }
 
-    /// The conditions, one per searched column, of which a row must match one.
-    fn search(&self, term: &str) -> Vec<Condition> {
+    /// The conditions, one per searched column, of which a row must match one. An enum's column
+    /// is searched by the words its values show in, in `names`' language or in English, and
+    /// matches the values found.
+    fn search(&self, term: &str, names: &Names<'_>) -> Vec<Condition> {
         let mut conditions = Vec::new();
         for column in self.columns() {
             if !self.is_searched(column) {
+                continue;
+            }
+            if let Some(values) = &column.choices {
+                let found = values_shown_with(values, term, names);
+                if !found.is_empty() {
+                    conditions.push(col(column.name).is_in(found));
+                }
                 continue;
             }
             match self.kind(column) {
@@ -308,6 +317,24 @@ impl<'a, M: Model> Shape<'a, M> {
     }
 }
 
+/// The values of an enum whose words hold `term`, in any case: as stored, in English, or in
+/// `names`' language. So "norw" and "норв" both find `norway`, and the database is asked for
+/// those values, not for words it doesn't hold.
+fn values_shown_with(values: &[&'static str], term: &str, names: &Names<'_>) -> Vec<&'static str> {
+    let term = term.to_lowercase();
+    values
+        .iter()
+        .copied()
+        .filter(|value| {
+            let english = crate::resource::words(value);
+            let shown = names.value(|| english.clone());
+            [*value, english.as_str(), shown.as_str()]
+                .iter()
+                .any(|text| text.to_lowercase().contains(&term))
+        })
+        .collect()
+}
+
 /// One page of a table's rows.
 pub(crate) struct Page<M> {
     pub rows: Vec<M>,
@@ -325,11 +352,16 @@ pub(crate) fn query<M: Model>(
     mut query: Builder<M>,
     shape: &Shape<'_, M>,
     state: &ListState,
-    zone: &TimeZone,
+    cx: &ViewContext<'_>,
 ) -> Builder<M> {
+    let zone = cx.zone;
     if !state.search.is_empty() {
+        let names = Names {
+            i18n: cx.i18n,
+            lang: cx.lang,
+        };
         // `db::any` of nothing matches no row, which is right: nothing can be searched.
-        query = query.filter(db::any(shape.search(&state.search)));
+        query = query.filter(db::any(shape.search(&state.search, &names)));
     }
     // In a block of its own: the formatter isn't sent between threads, as the queries are.
     let conditions: Vec<_> = {
@@ -449,10 +481,10 @@ pub(crate) async fn load<M: Model>(
     base: Builder<M>,
     shape: &Shape<'_, M>,
     state: &ListState,
-    zone: &TimeZone,
+    cx: &ViewContext<'_>,
 ) -> laravel::Result<Page<M>> {
     let per_page = state.per_page.unwrap_or(shape.table.per_page);
-    let query = query(base, shape, state, zone);
+    let query = query(base, shape, state, cx);
 
     // An offset the database can hold, whatever page the address asks for.
     let last_possible = u64::try_from(i64::MAX).unwrap_or(u64::MAX) / per_page;

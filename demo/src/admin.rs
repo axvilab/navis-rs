@@ -123,6 +123,7 @@ impl Resource for Products {
             .toggleable()
             .column(Product::origin)
             .label("Made in")
+            .searchable()
             .toggleable()
             .column(Product::updated_at)
             .label("Updated")

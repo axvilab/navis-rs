@@ -174,9 +174,9 @@ pub(crate) struct ColumnSpec<M> {
     /// The icon before the value, and the icons of particular values, as the value's text.
     pub icon: Option<Icon>,
     pub icons: Vec<(String, Icon)>,
-    /// The column holds one of an enum's values, which it shows in words, as forms and filters
-    /// do.
-    pub choice: bool,
+    /// The enum's values, as stored, when the column holds one of them: it shows them in words,
+    /// as forms and filters do, and a search finds them by those words.
+    pub choices: Option<Vec<&'static str>>,
 }
 
 /// The icons and badge colours a column gives some of its values, as the values' text. A
@@ -252,7 +252,7 @@ impl<M> ColumnSpec<M> {
             tooltip: None,
             icon: None,
             icons: Vec::new(),
-            choice: false,
+            choices: None,
         }
     }
 }
@@ -363,18 +363,26 @@ impl<M: Model> Table<M> {
         }
     }
 
-    /// Marks the columns that hold one of an enum's values: those the table filters by such
-    /// values and those named in `choices`, the form's fields of an enum.
-    pub(crate) fn mark_choices(mut self, choices: &[&str]) -> Self {
-        let enums: Vec<&str> = self
+    /// Marks the columns that hold one of an enum's values, with the values: those the table
+    /// filters by such values and those in `choices`, the form's fields of an enum.
+    pub(crate) fn mark_choices(mut self, choices: &[(&str, Vec<&'static str>)]) -> Self {
+        let enums: Vec<(&str, Vec<&'static str>)> = self
             .filters
             .iter()
-            .filter(|filter| matches!(filter.kind, filter::FilterKind::Choice(_)))
-            .map(|filter| filter.name)
-            .chain(choices.iter().copied())
+            .filter_map(|filter| match &filter.kind {
+                filter::FilterKind::Choice(values) => Some((filter.name, values.clone())),
+                _ => None,
+            })
+            .chain(choices.iter().cloned())
             .collect();
         for column in self.generated.iter_mut().chain(self.named.iter_mut()) {
-            column.choice = !column.is_computed() && enums.contains(&column.name);
+            if column.is_computed() {
+                continue;
+            }
+            column.choices = enums
+                .iter()
+                .find(|(name, _)| *name == column.name)
+                .map(|(_, values)| values.clone());
         }
         self
     }

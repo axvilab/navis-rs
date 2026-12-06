@@ -536,11 +536,13 @@ impl<R: Queries + Access + Writes> Handle<R> {
         let name = short_name(std::any::type_name::<R>());
         let slug = R::SLUG.map_or_else(|| words(name).to_lowercase().replace(' ', "-"), str::to_owned);
         let fields = R::fields();
-        let choices: Vec<&str> = fields
+        let choices: Vec<(&str, Vec<&'static str>)> = fields
             .iter()
             .flatten()
-            .filter(|field| matches!(field.kind, form::probe::FieldKind::Choice(_)))
-            .map(|field| field.name)
+            .filter_map(|field| match &field.kind {
+                form::probe::FieldKind::Choice(values) => Some((field.name, values.clone())),
+                _ => None,
+            })
             .collect();
         let table = R::table(Table::generated()).mark_choices(&choices);
         let form = fields.map(|fields| checked_form::<R>(fields).borrow_marks(table.columns()));
@@ -789,7 +791,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         Box::pin(async move {
             let shape = Shape::new(&self.table, self.facts().await?);
             let state = &shape.clean(state);
-            let page = list::load(R::scoped(request).await?, &shape, state, cx.zone).await?;
+            let page = list::load(R::scoped(request).await?, &shape, state, cx).await?;
             let mut rights = Vec::with_capacity(page.rows.len());
             let mut bulk = vec![false; self.actions.bulk.len()];
             for row in &page.rows {
@@ -846,7 +848,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             let shape = Shape::new(&self.table, self.facts().await?);
             let state = shape.clean(state);
             let (headings, columns) = export::columns(&shape, cx);
-            let query = list::query(R::scoped(request).await?, &shape, &state, cx.zone);
+            let query = list::query(R::scoped(request).await?, &shape, &state, cx);
             let rows = list::in_chunks(query, shape.order(&state), export::CHUNK);
             let date = cx.zone.to_datetime(cx.now).date();
             let name = format!("{}-{date}.csv", self.info.slug);
