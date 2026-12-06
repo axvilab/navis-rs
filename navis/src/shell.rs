@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::i18n;
 use crate::icon::alias;
-use crate::panel::Settings;
+use crate::panel::{Navigation, Settings};
 use crate::user::PanelUser;
 use crate::{Density, Icon, Language};
 
@@ -202,7 +202,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
             "scripts": [],
             "switcher": settings.theme_switch,
         },
-        "top_navigation": false,
+        "top_navigation": settings.navigation == Navigation::Top,
         "has_topbar": true,
         "has_navigation": user.is_some(),
         "slots": {},

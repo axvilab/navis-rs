@@ -21,6 +21,21 @@ use crate::resource::{self, AnyResource};
 use crate::routes;
 use crate::user::PanelUser;
 
+/// Where the panel's menu is.
+///
+/// ```ignore
+/// Panel::<User>::new().navigation(Navigation::Top)
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Navigation {
+    /// A sidebar on the side, which the user may fold.
+    #[default]
+    Sidebar,
+    /// A row in the top bar, each menu group a drop-down. A narrow window keeps the sidebar,
+    /// as a drawer.
+    Top,
+}
+
 /// How large the panel's controls are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Density {
@@ -62,6 +77,7 @@ pub(crate) struct Settings {
     /// The brand's mark, as SVG markup.
     pub mark: String,
     pub density: Density,
+    pub navigation: Navigation,
     pub density_switch: bool,
     pub theme_switch: bool,
     pub i18n: Arc<I18n>,
@@ -85,6 +101,7 @@ pub struct Panel<U> {
     brand: String,
     mark: String,
     density: Density,
+    navigation: Navigation,
     density_switch: bool,
     theme_switch: bool,
     languages: Vec<Language>,
@@ -112,6 +129,7 @@ impl<U: PanelUser> Panel<U> {
             brand: "Navis".into(),
             mark: DEFAULT_MARK.into(),
             density: Density::default(),
+            navigation: Navigation::default(),
             density_switch: true,
             theme_switch: true,
             languages: Vec::new(),
@@ -151,6 +169,19 @@ impl<U: PanelUser> Panel<U> {
     #[must_use]
     pub fn density(mut self, density: Density) -> Self {
         self.density = density;
+        self
+    }
+
+    /// Where the panel's menu is: a sidebar (the default) or a row in the top bar.
+    ///
+    /// ```ignore
+    /// use navis::Navigation;
+    ///
+    /// Panel::<User>::new().navigation(Navigation::Top)
+    /// ```
+    #[must_use]
+    pub fn navigation(mut self, navigation: Navigation) -> Self {
+        self.navigation = navigation;
         self
     }
 
@@ -309,6 +340,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             brand: self.brand.clone(),
             mark: self.mark.clone(),
             density: self.density,
+            navigation: self.navigation,
             density_switch: self.density_switch,
             theme_switch: self.theme_switch,
             i18n: Arc::new(i18n),

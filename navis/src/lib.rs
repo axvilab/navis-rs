@@ -31,7 +31,7 @@ mod user;
 pub use crate::form::{FileKind, Form, Place};
 pub use crate::icon::{Icon, IconPosition, IconSize};
 pub use crate::language::Language;
-pub use crate::panel::{Density, Panel};
+pub use crate::panel::{Density, Navigation, Panel};
 pub use crate::resource::Resource;
 pub use crate::table::{Align, Color, Direction, Table, Trigger};
 pub use navis_macros::resource;

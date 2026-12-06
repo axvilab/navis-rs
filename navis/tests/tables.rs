@@ -324,6 +324,67 @@ async fn moments_are_shown_in_the_panels_time_zone() -> laravel::Result<()> {
     Ok(())
 }
 
+/// The menu in a row of the top bar: ungrouped items as links, each group a drop-down that opens
+/// without the script; the brand moves into the top bar. The sidebar stays as a narrow window's
+/// drawer. By default the menu is a sidebar.
+#[tokio::test]
+async fn the_menu_may_be_in_the_top_bar() -> laravel::Result<()> {
+    use laravel::model;
+    use navis::{Navigation, Panel};
+
+    let (app, admin, _) = support::app(support::sqlite()).await?;
+    app.get("/admin")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("data-top-navigation")
+        .assert_dont_see("<nav class=\"nv-top-nav\"");
+
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_config(|config, _| {
+            config.database.default = "app".into();
+            config.database.add_connection("app", support::sqlite());
+        })
+        .with_auth(|auth, _| {
+            auth.session::<model::Users<User>>();
+        })
+        .with_providers(|providers| {
+            providers.add(Panel::<User>::new().navigation(Navigation::Top));
+        })
+        .create();
+    let admin = app
+        .scope(async || {
+            laravel::db::transaction(async |tx| support::tables(tx).await).await?;
+            laravel::model::create!(User {
+                name: "A",
+                email: "a@example.com",
+                is_admin: true,
+                password: "x"
+            })
+            .await
+        })
+        .await?;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(" data-top-navigation")
+        .assert_see_in_order(&[
+            "<header class=\"nv-topbar\">",
+            "<a class=\"nv-topbar-brand\" href=\"/admin/\">",
+            "<nav class=\"nv-top-nav\" aria-label=\"Main navigation\">",
+            "<a class=\"nv-top-nav-item\" href=\"/admin/\"",
+            "<details class=\"nv-dd\" data-dropdown data-placement=\"bottom-start\">",
+            "<summary class=\"nv-top-nav-item nv-dd-trigger is-active\" data-dropdown-trigger>",
+            "<span>Shop</span>",
+            "href=\"/admin/products\" aria-current=\"page\">",
+            "</nav>",
+        ])
+        .assert_see("<aside class=\"nv-sidebar\"");
+    Ok(())
+}
+
 on_each_database! {
     the_menu_lists_the_resources_in_their_groups => "navis_tables_1",
     a_generated_table_shows_what_the_model_shows => "navis_tables_2",
