@@ -1,12 +1,19 @@
 [package]
 name = "navis-macros"
-version = "0.1.0-dev"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT OR Apache-2.0"
-description = "Macros of the Navis admin panel"
+description = "Macros of the Navis admin panel for Laravel Rust; use them through the `navis` crate"
 repository = "https://github.com/axvilab/navis-rs"
+homepage = "https://axvi.dev/packages/navis"
+documentation = "https://docs.rs/navis-macros"
+readme = "README.md"
+keywords = ["laravel", "admin", "admin-panel", "macros"]
+categories = ["web-programming"]
+# Flipped to `true` when 0.1 is released.
 publish = false
+include = ["src/**", "Cargo.toml", "README.md", "LICENSE-MIT", "LICENSE-APACHE"]
 
 [lib]
 proc-macro = true

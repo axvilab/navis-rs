@@ -1,13 +1,32 @@
 [package]
 name = "navis"
-version = "0.1.0-dev"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT OR Apache-2.0"
-description = "An admin panel for Laravel Rust"
+description = "An admin panel for Laravel Rust: tables, forms, filters and actions from your models"
 repository = "https://github.com/axvilab/navis-rs"
+homepage = "https://axvi.dev/packages/navis"
+documentation = "https://docs.rs/navis"
+readme = "../README.md"
+keywords = ["laravel", "admin", "admin-panel", "crud", "dashboard"]
+categories = ["web-programming", "web-programming::http-server"]
+# Flipped to `true` when 0.1 is released.
 publish = false
-include = ["src/**", "resources/views/**", "public/**", "lang/**", "build.rs", "Cargo.toml", "README.md", "THIRD-PARTY-LICENSES"]
+include = [
+    "src/**",
+    "resources/views/**",
+    "public/**",
+    "lang/**",
+    "build.rs",
+    "Cargo.toml",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "THIRD-PARTY-LICENSES",
+]
+
+[package.metadata.docs.rs]
+features = ["sqlite"]
 
 [features]
 sqlite = ["laravel-rust/database-sqlite"]
@@ -21,7 +40,8 @@ serde_json = "1"
 
 tracing = "0.1"
 inventory = "0.3"
-navis-macros = { path = "../navis-macros" }
+# Exact: the macros write code against `navis::__private`, which changes with each release.
+navis-macros = { version = "=0.1.0", path = "../navis-macros" }
 icu_calendar = "2.4"
 icu_datetime = "2.4"
 icu_decimal = "2.4"

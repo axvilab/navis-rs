@@ -34,3 +34,9 @@ Panel::<User>::new()
 ```
 
 `Csp` also adds sources for scripts, styles, fonts, requests and frames, and a `report_uri`.
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT)
+at your option. The third-party files the crate ships (htmx, its morph extension, the Lucide icons)
+are listed with their licenses in [`navis/THIRD-PARTY-LICENSES`](navis/THIRD-PARTY-LICENSES).
