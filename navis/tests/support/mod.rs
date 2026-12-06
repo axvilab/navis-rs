@@ -383,3 +383,55 @@ pub async fn products(app: &Application, count: i64) -> laravel::Result<()> {
     })
     .await
 }
+
+/// The queries an application runs, kept while a request is being counted. Each test has an
+/// application of its own, and a listener belongs to its application's database manager, so
+/// tests running side by side never count each other's queries.
+#[derive(Clone, Default)]
+pub struct QueryLog(std::sync::Arc<std::sync::Mutex<Option<Vec<String>>>>);
+
+impl QueryLog {
+    /// Listens to the queries of `app`.
+    pub async fn listen(app: &Application) -> Self {
+        let log = Self::default();
+        let kept = log.0.clone();
+        app.scope(async move || {
+            laravel::db::listen(move |query| {
+                if let Some(queries) = kept.lock().unwrap().as_mut() {
+                    queries.push(query.sql.clone());
+                }
+            });
+        })
+        .await;
+        log
+    }
+
+    /// What `work` answers, with the SQL of every query it ran, in order.
+    pub async fn count<T>(&self, work: impl std::future::IntoFuture<Output = T>) -> (T, Vec<String>) {
+        *self.0.lock().unwrap() = Some(Vec::new());
+        let answer = work.await;
+        let queries = self.0.lock().unwrap().take().unwrap_or_default();
+        (answer, queries)
+    }
+}
+
+/// Checks that a page ran as many queries with many rows as with few, so it reads no row by
+/// row, and no more than `budget`; on failure it prints the queries of both.
+pub fn assert_queries(page: &str, few: &[String], many: &[String], budget: usize) {
+    let listed = |queries: &[String]| {
+        queries
+            .iter()
+            .enumerate()
+            .map(|(at, sql)| format!("  {}. {sql}", at + 1))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert!(
+        few.len() == many.len() && many.len() <= budget,
+        "{page}: {} queries with few rows, {} with many, at most {budget} expected\nwith few rows:\n{}\nwith many rows:\n{}",
+        few.len(),
+        many.len(),
+        listed(few),
+        listed(many),
+    );
+}
