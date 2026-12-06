@@ -111,10 +111,19 @@ async fn every_built_in_language_is_in_the_switch() -> laravel::Result<()> {
         ("zh_CN", "简体中文"),
     ] {
         page.assert_see(&format!("value=\"{code}\""));
-        page.assert_see(&format!(">{name}</button>"));
+        page.assert_see(&format!("<span class=\"nv-dd-label\">{name}</span>"));
     }
     // The page's language is written the way browsers read it.
     page.assert_see("lang=\"pt-BR\"").assert_see("lang=\"zh-CN\"");
+    // One folded row says the current language; only it is checked.
+    page.assert_see("<details class=\"nv-menu-languages\">")
+        .assert_see("<span class=\"nv-language-current\" lang=\"en\">English");
+    assert_eq!(
+        page.text()
+            .matches("aria-checked=\"true\" class=\"nv-dd-item nv-language\"")
+            .count(),
+        1
+    );
     app.get("/admin")
         .acting_as(&admin)
         .header("accept-language", "pt-BR,pt;q=0.9")

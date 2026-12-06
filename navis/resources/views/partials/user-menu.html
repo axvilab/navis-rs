@@ -45,17 +45,26 @@
   {% endif %}
 
   {%- if languages | length > 1 %}
-  {#- The panel's language: a form per language, so it works without the script. -#}
-  <div class="nv-menu-row nv-menu-languages">
-    <span class="nv-menu-label" id="nv-language-label">{{ __("Language", lang=lang) }}</span>
+  {#- The panel's language: one row that says the current one and folds out the others, each a
+      button of one form, so it works without the script and with any number of languages. -#}
+  <details class="nv-menu-languages">
+    <summary class="nv-menu-row" tabindex="-1">
+      <span class="nv-menu-label" id="nv-language-label">{{ __("Language", lang=lang) }}</span>
+      {%- for language in languages if language.code == lang %}
+      <span class="nv-language-current" lang="{{ language.tag }}">{{ language.name }}{{ svg_icon(name="chevron-down") }}</span>
+      {%- endfor %}
+    </summary>
     <form method="post" action="{{ panel }}/language" class="nv-languages" role="group" aria-labelledby="nv-language-label" hx-boost="false">
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="" data-language-back>
       {%- for language in languages %}
-      <button type="submit" name="lang" value="{{ language.code }}" role="menuitemradio" tabindex="-1" lang="{{ language.tag }}" aria-checked="{{ 'true' if language.code == lang else 'false' }}" class="nv-language{% if language.code == lang %} is-current{% endif %}">{{ language.name }}</button>
+      <button type="submit" name="lang" value="{{ language.code }}" role="menuitemradio" tabindex="-1" lang="{{ language.tag }}" aria-checked="{{ 'true' if language.code == lang else 'false' }}" class="nv-dd-item nv-language">
+        <span class="nv-dd-label">{{ language.name }}</span>
+        {%- if language.code == lang %}{{ svg_icon(name="check") }}{% endif %}
+      </button>
       {%- endfor %}
     </form>
-  </div>
+  </details>
   {%- endif %}
 
   {%- for group in user_menu.groups %}

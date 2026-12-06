@@ -2349,20 +2349,26 @@ details.nv-chart-widget:not([open]) .nv-chart-fold svg { transform: rotate(-90de
 }
 .nv-skip-link:focus { top: var(--gap); outline: 2px solid var(--nv-focus); outline-offset: 2px; }
 
-/* The languages in the user menu. */
-.nv-languages { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0; }
-.nv-language {
-  padding: 0.3rem 0.6rem;
-  border: 1px solid var(--nv-line);
-  border-radius: var(--r);
-  background: none;
-  color: var(--nv-ink);
-  font: 500 calc(var(--fs) * 0.9)/1.2 var(--nv-font);
-  cursor: pointer;
+/* The languages in the user menu: a row with the current one, folding out the list. */
+.nv-menu-languages > summary { list-style: none; cursor: pointer; }
+.nv-menu-languages > summary::-webkit-details-marker { display: none; }
+.nv-menu-languages > summary:hover,
+.nv-menu-languages > summary:focus-visible { background: var(--nv-surface-2); outline: none; }
+.nv-menu-languages > summary:focus-visible { box-shadow: inset 0 0 0 2px var(--nv-focus); }
+.nv-language-current { display: inline-flex; align-items: center; gap: 0.3rem; min-width: 0; font-weight: 500; }
+.nv-language-current svg { flex: none; width: 1em; height: 1em; color: var(--nv-muted); transition: transform 0.12s; }
+.nv-menu-languages[open] .nv-language-current svg { transform: rotate(180deg); }
+.nv-languages {
+  display: grid;
+  /* Five and a half rows, so a cut row says there are more; less at the larger densities. */
+  max-height: min(calc(var(--h) * 0.92 * 5.5), 11rem);
+  margin: 0;
+  padding: 0.15rem 0 0.3rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-.nv-language:hover { background: var(--nv-surface-2); }
-.nv-language.is-current { border-color: var(--nv-brand); background: var(--nv-brand-soft); font-weight: 650; }
-.nv-language:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 1px; }
+.nv-language[aria-checked="true"] { font-weight: 600; }
+.nv-language[aria-checked="true"] svg { color: var(--nv-brand-ink); }
 
 /* Resource forms: fields on a grid of the form's columns, one column on phones. */
 .nv-form { display: grid; gap: calc(var(--gap) * 1.25); }

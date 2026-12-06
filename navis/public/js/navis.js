@@ -1471,10 +1471,12 @@ document.addEventListener("DOMContentLoaded", function () {
     panel.style.top = top - origin.top + "px";
   }
 
+  // The items arrows move between: a folding row's summary too, and what it shows only
+  // while it is open.
   function menuItems(dropdown) {
     return Array.prototype.filter.call(
-      dropdown.querySelectorAll('[data-dropdown-panel] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"])'),
-      function (item) { return !item.disabled; }
+      dropdown.querySelectorAll('[data-dropdown-panel] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], summary)'),
+      function (item) { return !item.disabled && item.getClientRects().length > 0; }
     );
   }
 
@@ -1552,7 +1554,10 @@ document.addEventListener("DOMContentLoaded", function () {
     } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !event.target.closest("input, select, textarea")) {
       // Fields in a panel, such as a filter's, keep their own arrows.
       event.preventDefault();
-      if (panel.hidden) openDropdown(dropdown, false);
+      if (panel.hidden) {
+        openDropdown(dropdown, false);
+        items = menuItems(dropdown);
+      }
       if (!items.length) return;
       var step = event.key === "ArrowDown" ? 1 : -1;
       items[(index + step + items.length) % items.length].focus();
