@@ -713,6 +713,9 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
   font-size: calc(var(--fs) * 0.92);
   font-weight: 600;
 }
+/* A heading longer than its column's values wraps between its words rather than widen the
+   table. */
+.nv-table thead tr:last-child th { white-space: normal; }
 .nv-table tbody tr:last-child td { border-bottom: 0; }
 .nv-table tbody tr:hover td { background: color-mix(in oklab, var(--nv-surface-2) 70%, transparent); }
 /* A row that opens something when clicked anywhere outside its own controls. */
@@ -2456,6 +2459,26 @@ tr:has(.is-row-link):hover > td { background: var(--nv-surface-2); }
 /* Hidden labels in the table (such as the actions' header) stay inside its scrolling
    box, not stretching the page on phones. */
 .nv-table-scroll { position: relative; }
+/* The row actions stay in sight when a wide table scrolls sideways: their column keeps to the
+   table's end, on the row's own background, with a soft edge while there is more to scroll. */
+.nv-table [data-trailing] { position: sticky; inset-inline-end: 0; z-index: 1; background-color: var(--nv-surface); }
+/* A row's open menu stays above the rows under it. */
+.nv-table [data-trailing]:has([data-dropdown].is-open) { z-index: 2; }
+.nv-table th[data-trailing],
+.nv-group-row > [data-trailing],
+.nv-table-striped tbody tr:nth-child(even) > [data-trailing],
+tr:has(.is-row-link):hover > [data-trailing] { background-color: var(--nv-surface-2); }
+.nv-table tbody tr:hover > td[data-trailing] {
+  background: linear-gradient(color-mix(in oklab, var(--nv-surface-2) 70%, transparent), color-mix(in oklab, var(--nv-surface-2) 70%, transparent)) var(--nv-surface);
+}
+tr:has([data-select-row]:checked) > td[data-trailing] {
+  background: linear-gradient(color-mix(in oklch, var(--nv-brand) 7%, transparent), color-mix(in oklch, var(--nv-brand) 7%, transparent)) var(--nv-surface);
+}
+.nv-table-scroll { container-type: scroll-state; }
+@container scroll-state(scrollable: inline-end) {
+  .nv-table [data-trailing] { box-shadow: inset 1px 0 0 var(--nv-line), -10px 0 10px -10px rgb(21 35 45 / 0.3); }
+  [dir="rtl"] .nv-table [data-trailing] { box-shadow: inset -1px 0 0 var(--nv-line), 10px 0 10px -10px rgb(21 35 45 / 0.3); }
+}
 
 
 /* A markdown field: modes and buttons above its text, and a preview in its place. */
