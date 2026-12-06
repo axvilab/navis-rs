@@ -38,6 +38,19 @@ impl Resource for Products {
     }
 }
 
+/// A long table that doesn't count its rows.
+pub struct Ledger;
+
+#[navis::resource]
+impl Resource for Ledger {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("ledger");
+
+    fn table(table: Table<Product>) -> Table<Product> {
+        table.column(Product::name).per_page(10).without_count()
+    }
+}
+
 /// A resource generated from its model.
 pub struct Users;
 
@@ -209,6 +222,26 @@ async fn pages_keep_the_search_and_the_sort(connection: ConnectionConfig) -> lar
         .assert_ok()
         .assert_see("Showing 1 to 25 of 25 results")
         .assert_dont_see("rel=\"next\"");
+    Ok(())
+}
+
+async fn a_page_number_past_any_table_is_harmless(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 3).await?;
+    for page in ["18446744073709551615", "9223372036854775807", "922337203685477581"] {
+        // Not counted: nothing there, and no failure.
+        let ledger = app.get(format!("/admin/ledger?page={page}")).acting_as(&admin).await;
+        ledger
+            .assert_ok()
+            .assert_dont_see("Product 01")
+            .assert_dont_see("rel=\"next\"");
+        // Counted: the last page.
+        app.get(format!("/admin/products?page={page}"))
+            .acting_as(&admin)
+            .await
+            .assert_ok()
+            .assert_see("Showing 1 to 3 of 3 results");
+    }
     Ok(())
 }
 
@@ -400,6 +433,7 @@ async fn the_menu_may_be_in_the_top_bar() -> laravel::Result<()> {
 }
 
 on_each_database! {
+    a_page_number_past_any_table_is_harmless => "navis_tables_page_overflow",
     the_menu_lists_the_resources_in_their_groups => "navis_tables_1",
     a_generated_table_shows_what_the_model_shows => "navis_tables_2",
     cells_show_values_as_their_columns_ask => "navis_tables_3",

@@ -329,7 +329,9 @@ pub(crate) async fn load<R: Queries>(
     let per_page = state.per_page.unwrap_or(shape.table.per_page);
     let query = query::<R>(shape, state, zone);
 
-    let mut number = state.page;
+    // An offset the database can hold, whatever page the address asks for.
+    let last_possible = u64::try_from(i64::MAX).unwrap_or(u64::MAX) / per_page;
+    let mut number = state.page.clamp(1, last_possible.max(1));
     let mut total = None;
     if shape.table.counted {
         let count = query.clone().count().await?;
@@ -340,7 +342,8 @@ pub(crate) async fn load<R: Queries>(
 
     let query = ordered(shape, state, query);
     // One row more than the page holds tells whether another page follows.
-    let mut rows = query.offset((number - 1) * per_page).limit(per_page + 1).get().await?;
+    let offset = (number - 1).saturating_mul(per_page);
+    let mut rows = query.offset(offset).limit(per_page.saturating_add(1)).get().await?;
     let has_more = rows.len() as u64 > per_page;
     rows.truncate(usize::try_from(per_page).unwrap_or(usize::MAX));
     Ok(Page {
@@ -893,8 +896,8 @@ fn pagination<M>(page: &Page<M>, state: &ListState, cx: &ViewContext<'_>, format
     let url = |number: u64| state.with_page(number).url(cx.url);
     let (i18n, lang) = (cx.i18n, cx.lang);
     let number = |value: u64| formats.number(to_f64(value), 0);
-    let first = (page.number - 1) * page.per_page + 1;
-    let last = first + page.rows.len() as u64 - 1;
+    let first = (page.number - 1).saturating_mul(page.per_page).saturating_add(1);
+    let last = first.saturating_add(page.rows.len() as u64).saturating_sub(1);
     let range = [("first", number(first)), ("last", number(last))];
     let last_page = page.total.map(|total| total.div_ceil(page.per_page).max(1));
 
@@ -919,7 +922,7 @@ fn pagination<M>(page: &Page<M>, state: &ListState, cx: &ViewContext<'_>, format
         per_page_value: page.per_page.to_string(),
         first_url: None,
         previous_url: (page.number > 1).then(|| url(page.number - 1)),
-        next_url: page.has_more.then(|| url(page.number + 1)),
+        next_url: page.has_more.then(|| url(page.number.saturating_add(1))),
         last_url: None,
         pages: last_page.map_or_else(Vec::new, |last_page| {
             page_window(page.number, last_page)
@@ -957,7 +960,7 @@ fn page_window(current: u64, last: u64) -> Vec<Option<u64>> {
         return (1..=last).map(Some).collect();
     }
     let from = current.saturating_sub(2).max(2);
-    let to = (current + 2).min(last - 1);
+    let to = current.saturating_add(2).min(last - 1);
     let mut pages = vec![Some(1)];
     if from > 2 {
         pages.push(None);
