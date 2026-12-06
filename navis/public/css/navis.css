@@ -1187,6 +1187,10 @@ a.nv-page:hover { background: var(--nv-surface-2); }
 .nv-btn[data-loading-indicator]:is(.htmx-request, .is-submitting) .nv-btn-spinner { display: inline-block; }
 .nv-btn[data-loading-indicator]:is(.htmx-request, .is-submitting) .nv-btn-icon { display: none; }
 @keyframes nv-spin { to { transform: rotate(360deg); } }
+/* HTMX's own indicator classes (`hx-indicator`), here because the panel turns off the inline
+   <style> HTMX would add for them. */
+.htmx-indicator { opacity: 0; }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; transition: opacity 200ms ease-in; }
 .nv-btn-badge { margin-inline-start: 0.15rem; }
 .nv-btn-badge.is-corner { position: absolute; top: -0.35rem; inset-inline-end: -0.35rem; margin: 0; }
 @media (max-width: 39.99rem) { .nv-btn[data-labeled-from="sm"] .nv-btn-label { display: none; } }

@@ -12,6 +12,7 @@ use laravel::time::tz::TimeZone;
 use laravel::view::minijinja::Error;
 use laravel::view::minijinja::value::Kwargs;
 
+use crate::csp::{self, Csp, Policy};
 use crate::i18n::I18n;
 use crate::icon::{self, IconSet};
 use crate::resource::{self, AnyResource};
@@ -81,6 +82,7 @@ pub struct Panel<U> {
     login_attempts: u32,
     timezone: String,
     require_policies: bool,
+    csp: Csp,
     user: PhantomData<fn() -> U>,
 }
 
@@ -107,6 +109,7 @@ impl<U: PanelUser> Panel<U> {
             login_attempts: 5,
             timezone: "UTC".into(),
             require_policies: false,
+            csp: Csp::new(),
             user: PhantomData,
         }
     }
@@ -204,6 +207,29 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// What the panel's Content-Security-Policy also allows, such as pictures from another
+    /// address:
+    ///
+    /// ```ignore
+    /// use navis::csp::{Csp, Source};
+    ///
+    /// .content_security_policy(Csp::new().img(Source::host("images.example.com")))
+    /// ```
+    ///
+    /// The panel's policy is `default-src 'self'; script-src 'self'; style-src 'self';
+    /// style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none';
+    /// base-uri 'self'; frame-ancestors 'self'; form-action 'self'`. Each request's nonce is
+    /// added to `script-src` and `style-src`; a template reads it with `csp_nonce()`.
+    ///
+    /// # Panics
+    ///
+    /// At start, when a host holds a space, a `;`, a `,` or a quote.
+    #[must_use]
+    pub fn content_security_policy(mut self, csp: Csp) -> Self {
+        self.csp = csp;
+        self
+    }
+
     /// How many sign-in attempts one address may make a minute. 5 by default.
     #[must_use]
     pub fn login_attempts(mut self, per_minute: u32) -> Self {
@@ -280,27 +306,31 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
 
         let path = settings.path.clone();
         let attempts = settings.login_attempts;
+        let policy = Arc::new(Policy::new(&self.csp).unwrap_or_else(|error| panic!("Navis: {error}")));
         app.routing().web(move |route| {
-            route.prefix(&path).group(|route| {
-                route.get("/login", routes::show_login::<U>);
-                route
-                    .post("/login", routes::login::<U>)
-                    .middleware(Throttle::per_minute(attempts).bucket("navis-login"));
-                route.post("/logout", routes::logout::<U>);
-                route.post("/language", routes::language);
-                route.post("/markdown", routes::markdown::<U>);
-                route.get("/", routes::dashboard::<U>);
-                if cfg!(debug_assertions) {
-                    route.get("/components", routes::gallery::<U>);
-                }
-                route.get("/{resource}", routes::list::<U>);
-                route.post("/{resource}/delete", routes::delete::<U>);
-                route.post("/{resource}/columns", routes::columns::<U>);
-                route.get("/{resource}/create", routes::create::<U>);
-                route.post("/{resource}", routes::store::<U>);
-                route.get("/{resource}/{key}/edit", routes::edit::<U>);
-                route.post("/{resource}/{key}", routes::update::<U>);
-            });
+            route
+                .prefix(&path)
+                .middleware(csp::content_security_policy(policy))
+                .group(|route| {
+                    route.get("/login", routes::show_login::<U>);
+                    route
+                        .post("/login", routes::login::<U>)
+                        .middleware(Throttle::per_minute(attempts).bucket("navis-login"));
+                    route.post("/logout", routes::logout::<U>);
+                    route.post("/language", routes::language);
+                    route.post("/markdown", routes::markdown::<U>);
+                    route.get("/", routes::dashboard::<U>);
+                    if cfg!(debug_assertions) {
+                        route.get("/components", routes::gallery::<U>);
+                    }
+                    route.get("/{resource}", routes::list::<U>);
+                    route.post("/{resource}/delete", routes::delete::<U>);
+                    route.post("/{resource}/columns", routes::columns::<U>);
+                    route.get("/{resource}/create", routes::create::<U>);
+                    route.post("/{resource}", routes::store::<U>);
+                    route.get("/{resource}/{key}/edit", routes::edit::<U>);
+                    route.post("/{resource}/{key}", routes::update::<U>);
+                });
         });
     }
 }

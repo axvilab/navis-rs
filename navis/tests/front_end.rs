@@ -148,3 +148,162 @@ async fn deleting_asks_in_the_panels_dialog() -> laravel::Result<()> {
         .assert_see("data-confirm-yes");
     Ok(())
 }
+
+/// The nonce a response's policy allows, from its `script-src`.
+fn nonce_of(policy: &str) -> String {
+    policy
+        .split(';')
+        .find(|directive| directive.trim().starts_with("script-src "))
+        .and_then(|directive| directive.split("'nonce-").nth(1))
+        .and_then(|rest| rest.split('\'').next())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Every `<style>` of a page carries the policy's nonce, and so does any other tag with one.
+fn assert_nonces_are(page: &str, html: &str, nonce: &str) {
+    for tag in tags(html) {
+        if tag == "style" || tag.starts_with("style ") {
+            assert!(tag.contains(" nonce="), "{page}: a style without the nonce: <{tag}>");
+        }
+    }
+    for found in html
+        .split(" nonce=\"")
+        .skip(1)
+        .map(|rest| rest.split('"').next().unwrap_or(""))
+    {
+        assert_eq!(found, nonce, "{page}: a tag's nonce isn't the policy's");
+    }
+}
+
+/// Every page of the panel, the sign-in and error pages too, is sent with a strict policy whose
+/// nonce is new for each request and is the one any `<style>` or `<script>` of the page carries.
+#[tokio::test]
+async fn pages_are_sent_with_a_strict_policy() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 2).await?;
+
+    let login = app.get("/admin/login").await;
+    login.assert_ok();
+    let policy = login.header("content-security-policy").unwrap_or_default().to_owned();
+    let nonce = nonce_of(&policy);
+    assert!(nonce.len() >= 16, "no nonce in: {policy}");
+    for directive in [
+        "default-src 'self'",
+        &format!("script-src 'self' 'nonce-{nonce}'"),
+        &format!("style-src 'self' 'nonce-{nonce}'"),
+        "style-src-attr 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "frame-ancestors 'self'",
+        "form-action 'self'",
+    ] {
+        assert!(
+            policy.split("; ").any(|part| part == directive),
+            "{directive} not in: {policy}"
+        );
+    }
+    assert!(!policy.contains("unsafe-eval"), "{policy}");
+    assert_nonces_are("/admin/login", &login.text(), &nonce);
+
+    let again = app.get("/admin/login").await;
+    let other = nonce_of(again.header("content-security-policy").unwrap_or_default());
+    assert!(!other.is_empty() && other != nonce, "the nonce stays the same: {other}");
+
+    for page in [
+        "/admin",
+        "/admin/products",
+        "/admin/products/1/edit",
+        "/admin/nothing-here",
+    ] {
+        let response = app.get(page).acting_as(&admin).await;
+        let policy = response
+            .header("content-security-policy")
+            .unwrap_or_default()
+            .to_owned();
+        let nonce = nonce_of(&policy);
+        assert!(!nonce.is_empty(), "{page}: no policy with a nonce: {policy}");
+        if page == "/admin/nothing-here" {
+            // The framework's own error page writes its style in the page, without the nonce.
+            response.assert_not_found();
+            assert!(policy.contains("style-src 'self' 'unsafe-inline';"), "{policy}");
+        } else {
+            response.assert_ok();
+            assert_nonces_are(page, &response.text(), &nonce);
+        }
+    }
+    Ok(())
+}
+
+/// HTMX doesn't add its indicator styles as an inline `<style>`, which the policy would block;
+/// the panel's stylesheet holds them.
+#[tokio::test]
+async fn htmx_adds_no_inline_style() -> laravel::Result<()> {
+    let (app, _, _) = app(sqlite()).await?;
+    app.get("/admin/login").await.assert_ok().assert_see_in_order(&[
+        r#"<meta name="htmx-config" content='{"includeIndicatorStyles":false}'>"#,
+        "vendor/htmx-2.0.11.min.js",
+    ]);
+    let css = app.get("/vendor/navis/css/navis.css").await;
+    css.assert_ok();
+    assert!(css.text().contains(".htmx-request .htmx-indicator"));
+    Ok(())
+}
+
+/// The application adds sources to a kind of content; the rest of the policy stays, the nonce
+/// too, and pages outside the panel are left alone.
+#[tokio::test]
+async fn the_application_adds_to_the_policy() -> laravel::Result<()> {
+    use laravel::Application;
+    use laravel::model;
+    use navis::Panel;
+    use navis::csp::{Csp, Source};
+    use support::User;
+
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_config(|config, _| {
+            config.database.default = "app".into();
+            config.database.add_connection("app", sqlite());
+        })
+        .with_auth(|auth, _| {
+            auth.session::<model::Users<User>>();
+        })
+        .with_providers(|providers| {
+            providers.add(
+                Panel::<User>::new().content_security_policy(
+                    Csp::new()
+                        .img(Source::host("images.example.com"))
+                        .style(Source::host("https://fonts.example.com"))
+                        .font(Source::host("https://fonts.example.com")),
+                ),
+            );
+        })
+        .with_routing(|routing, _| {
+            routing.web(|route| {
+                route.get("/", async || "Home");
+            });
+        })
+        .create();
+
+    let login = app.get("/admin/login").await;
+    let policy = login.header("content-security-policy").unwrap_or_default().to_owned();
+    let nonce = nonce_of(&policy);
+    assert!(!nonce.is_empty(), "{policy}");
+    let parts: Vec<&str> = policy.split("; ").collect();
+    for directive in [
+        "img-src 'self' data: blob: images.example.com",
+        &format!("style-src 'self' https://fonts.example.com 'nonce-{nonce}'"),
+        "font-src 'self' https://fonts.example.com",
+        "object-src 'none'",
+    ] {
+        assert!(parts.contains(&directive), "{directive} not in: {policy}");
+    }
+
+    app.get("/")
+        .await
+        .assert_ok()
+        .assert_header_missing("content-security-policy");
+    Ok(())
+}
