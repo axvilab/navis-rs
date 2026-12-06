@@ -153,6 +153,7 @@ pub(crate) async fn list<U: PanelUser>(
         url: &url,
         plural: &plural,
         columns: &choices,
+        debounce: state.0.debounce,
     };
     let table = resource
         .list(&request, &ListState::parse(&params, request.uri().query()), &cx)

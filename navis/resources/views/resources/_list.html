@@ -20,8 +20,9 @@
         {%- if table.searchable %}
         <form class="nv-search-form" id="nv-search-form" method="get" action="{{ list_url }}" role="search" hx-get="{{ list_url }}">
           {% for field in table.keep %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
-          {#- The box searches as the user types; without the script Enter sends the form. -#}
-          {{ nv.search_field(label=__("Search"), id="nv-search", value=table.search, attrs={"hx-get": list_url, "hx-include": "#nv-search-form", "hx-trigger": "input changed delay:500ms, search"}) }}
+          {#- Enter sends the form, with the script or without; the box may also search by itself,
+              as the user types or when it loses the focus. -#}
+          {{ nv.search_field(label=__("Search"), id="nv-search", value=table.search, attrs={"hx-get": list_url, "hx-include": "#nv-search-form", "hx-trigger": table.search_trigger} if table.search_trigger else {}) }}
         </form>
         {%- endif %}
         {%- if table.filters %}{% include "navis::partials.filter-menu" %}{% endif %}

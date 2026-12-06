@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::marker::PhantomData;
 use std::sync::Arc;
+use std::time::Duration;
 
 use laravel::config::{Config, Env};
 use laravel::container::Registrar;
@@ -68,6 +69,8 @@ pub(crate) struct Settings {
     pub login_attempts: u32,
     /// The zone whose clocks times are shown by.
     pub timezone: TimeZone,
+    /// How long typing pauses before an input that searches as the user types sends it.
+    pub debounce: Duration,
     /// The application's resources, by the part of the address that names them.
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
 }
@@ -88,6 +91,7 @@ pub struct Panel<U> {
     translations: Vec<(Language, String)>,
     login_attempts: u32,
     timezone: TimeZone,
+    debounce: Duration,
     require_policies: bool,
     csp: Csp,
     user: PhantomData<fn() -> U>,
@@ -114,6 +118,7 @@ impl<U: PanelUser> Panel<U> {
             translations: Vec::new(),
             login_attempts: 5,
             timezone: TimeZone::UTC,
+            debounce: Duration::from_millis(500),
             require_policies: false,
             csp: Csp::new(),
             user: PhantomData,
@@ -193,6 +198,24 @@ impl<U: PanelUser> Panel<U> {
     #[must_use]
     pub fn timezone(mut self, zone: TimeZone) -> Self {
         self.timezone = zone;
+        self
+    }
+
+    /// How long typing pauses before an input that works as the user types sends what they
+    /// typed: a table's search box and the boxes of its filters. 500 ms by default;
+    /// `Duration::ZERO` sends on every key. A table's search and a single filter may set their
+    /// own, which wins:
+    ///
+    /// ```ignore
+    /// use std::time::Duration;
+    ///
+    /// Panel::<User>::new().debounce(Duration::from_millis(400)) // every table
+    /// table.search_debounce(Duration::from_millis(800))         // this table's search
+    /// table.filter(Product::name).debounce(Duration::ZERO)      // this filter
+    /// ```
+    #[must_use]
+    pub fn debounce(mut self, pause: Duration) -> Self {
+        self.debounce = pause;
         self
     }
 
@@ -292,6 +315,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             icons: Arc::new(icons),
             login_attempts: self.login_attempts,
             timezone: self.timezone.clone(),
+            debounce: self.debounce,
             resources,
         });
 

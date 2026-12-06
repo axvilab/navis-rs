@@ -19,6 +19,7 @@ pub(crate) mod filter;
 pub(crate) mod list;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use laravel::db::Value;
 use laravel::model::{Column, Model};
@@ -205,6 +206,43 @@ impl<M> ColumnSpec<M> {
     }
 }
 
+/// When an input that searches as the user types sends what they typed. Enter sends it in every
+/// case.
+///
+/// ```ignore
+/// table.search_on(Trigger::Enter)
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Trigger {
+    /// As the user types, once they pause for the debounce ([`Panel::debounce`](crate::Panel::debounce)).
+    #[default]
+    Typing,
+    /// Only on Enter.
+    Enter,
+    /// When the input loses the focus with a changed value, and on Enter.
+    Blur,
+}
+
+/// The `hx-trigger` events of typing in a box, sent once typing pauses for `debounce`.
+pub(crate) fn typing(debounce: Duration) -> String {
+    if debounce.is_zero() {
+        return "input changed".to_owned();
+    }
+    format!("input changed delay:{}ms", debounce.as_millis())
+}
+
+impl Trigger {
+    /// The table's search box's own `hx-trigger`, if it sends itself: Enter sends the search
+    /// form, whatever the trigger.
+    pub(crate) fn search(self, debounce: Duration) -> Option<String> {
+        match self {
+            Self::Typing => Some(typing(debounce)),
+            Self::Enter => None,
+            Self::Blur => Some("change".to_owned()),
+        }
+    }
+}
+
 /// The definition of a resource's table. See the [module](self) for how it is written.
 pub struct Table<M: Model> {
     /// A column for every column of the model.
@@ -222,6 +260,9 @@ pub struct Table<M: Model> {
     /// Where a click on a row leads, instead of the row's form.
     pub(crate) row_url: Option<RowText<M>>,
     pub(crate) filters: Vec<filter::FilterSpec>,
+    /// How long typing pauses before a search; the panel's when not set.
+    pub(crate) search_debounce: Option<Duration>,
+    pub(crate) search_on: Trigger,
 }
 
 impl<M: Model> Table<M> {
@@ -241,6 +282,8 @@ impl<M: Model> Table<M> {
             reorderable: false,
             row_url: None,
             filters: Vec::new(),
+            search_debounce: None,
+            search_on: Trigger::Typing,
         }
     }
 
@@ -613,6 +656,53 @@ impl<M: Model> Table<M> {
     #[must_use]
     pub fn default_sort<T>(mut self, column: Column<M, T>, direction: Direction) -> Self {
         self.default_sort = Some((column.name(), direction));
+        self
+    }
+
+    /// How long typing in the search box pauses before it searches, for this table; the
+    /// panel's [`debounce`](crate::Panel::debounce) otherwise. `Duration::ZERO` searches on
+    /// every key.
+    ///
+    /// ```ignore
+    /// table.search_debounce(Duration::from_millis(800))
+    /// ```
+    #[must_use]
+    pub fn search_debounce(mut self, pause: Duration) -> Self {
+        self.search_debounce = Some(pause);
+        self
+    }
+
+    /// When the search box searches: as the user types (the default), only on Enter, or when
+    /// the box loses the focus.
+    ///
+    /// ```ignore
+    /// table.search_on(Trigger::Enter)
+    /// ```
+    #[must_use]
+    pub fn search_on(mut self, on: Trigger) -> Self {
+        self.search_on = on;
+        self
+    }
+
+    /// How long typing in the boxes of the filter named last pauses before it applies; the
+    /// panel's [`debounce`](crate::Panel::debounce) otherwise. Filters of values to tick apply
+    /// at once.
+    ///
+    /// ```ignore
+    /// table.filter(Product::name).debounce(Duration::from_millis(300))
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the table names no filter before it.
+    #[must_use]
+    pub fn debounce(mut self, pause: Duration) -> Self {
+        let model = M::META.name;
+        let filter = self
+            .filters
+            .last_mut()
+            .unwrap_or_else(|| panic!("Navis: the table of `{model}` sets a debounce before naming a filter"));
+        filter.debounce = Some(pause);
         self
     }
 

@@ -422,6 +422,8 @@ pub(crate) struct FilterView {
     pub keep: Vec<Keep>,
     /// The table without this filter.
     pub clear_url: String,
+    /// When its form sends itself, as `hx-trigger`.
+    pub trigger: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -470,6 +472,7 @@ fn filter_view<M: Model>(
             ..state.clone()
         }
         .url(cx.url),
+        trigger: String::new(),
     };
     match &filter.kind {
         FilterKind::Choice(values) => {
@@ -548,6 +551,15 @@ fn filter_view<M: Model>(
             }
         }
     }
+    // Values to tick apply at once; boxes to type in once typing pauses.
+    view.trigger = if matches!(view.kind, "choice" | "boolean") {
+        "change, submit".to_owned()
+    } else {
+        format!(
+            "{}, change, submit",
+            super::typing(filter.debounce.unwrap_or(cx.debounce))
+        )
+    };
     view
 }
 
@@ -601,6 +613,9 @@ pub(crate) struct TableView {
     pub rows: Vec<Row>,
     pub searchable: bool,
     pub search: String,
+    /// When the search box searches by itself, as `hx-trigger`; without it only Enter, which
+    /// sends the search form, searches.
+    pub search_trigger: Option<String>,
     /// The state the search form keeps: the sort and the page size.
     pub keep: Vec<Keep>,
     /// The state the page size form keeps: the search and the sort.
@@ -632,6 +647,8 @@ pub(crate) struct ViewContext<'a> {
     pub plural: &'a str,
     /// What the user chose in the column manager.
     pub columns: &'a Choices,
+    /// The panel's pause in typing before a box that works as the user types sends it.
+    pub debounce: std::time::Duration,
 }
 
 /// The view of `page`; `rights` says for each of its rows what the user may do with it.
@@ -778,6 +795,10 @@ pub(crate) fn view<M: Model>(
         manager: arranged.manager(&names),
         searchable: columns.iter().any(|column| shape.is_searched(column)),
         search: state.search.clone(),
+        search_trigger: shape
+            .table
+            .search_on
+            .search(shape.table.search_debounce.unwrap_or(cx.debounce)),
         keep: keeps(state, "search"),
         per_page_keep: keeps(state, "per_page"),
         filters,

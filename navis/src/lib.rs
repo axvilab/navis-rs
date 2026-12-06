@@ -33,7 +33,7 @@ pub use crate::icon::{Icon, IconPosition, IconSize};
 pub use crate::language::Language;
 pub use crate::panel::{Density, Panel};
 pub use crate::resource::Resource;
-pub use crate::table::{Align, Color, Direction, Table};
+pub use crate::table::{Align, Color, Direction, Table, Trigger};
 pub use navis_macros::resource;
 
 /// What the code written by `#[navis::resource]` uses. Not for applications.

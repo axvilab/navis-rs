@@ -40,6 +40,8 @@ pub(crate) struct FilterSpec {
     /// The column's name, which is also the filter's name in the address.
     pub name: &'static str,
     pub kind: FilterKind,
+    /// How long typing in its boxes pauses before it applies; the panel's when not set.
+    pub debounce: Option<std::time::Duration>,
 }
 
 impl FilterSpec {
@@ -63,7 +65,11 @@ impl FilterSpec {
             FieldKind::Text => FilterKind::Text,
             other => panic!("Navis: the table of `{model}` can't filter by `{name}`, which holds {other:?}"),
         };
-        Self { name, kind }
+        Self {
+            name,
+            kind,
+            debounce: None,
+        }
     }
 }
 
@@ -270,7 +276,11 @@ mod tests {
     use super::{Chosen, FilterKind, FilterSpec, raw, read};
 
     fn spec(kind: FilterKind) -> FilterSpec {
-        FilterSpec { name: "x", kind }
+        FilterSpec {
+            name: "x",
+            kind,
+            debounce: None,
+        }
     }
 
     #[test]

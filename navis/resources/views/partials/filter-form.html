@@ -5,7 +5,7 @@
     in its chip too, so its copy in the menu takes ids of its own. -#}
 {%- set own = "nv-filter-menu-" if back and filter.active else "nv-filter-" %}
 <form class="nv-filter-form" id="{{ own }}form-{{ filter.name }}" method="get" action="{{ list_url }}" hx-get="{{ list_url }}"
-      hx-trigger="{{ 'change, submit' if filter.kind in ['choice', 'boolean'] else 'input delay:500ms, change, submit' }}">
+      hx-trigger="{{ filter.trigger }}">
   {%- for field in filter.keep %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
   <div class="nv-dd-header nv-filter-header">
     {%- if back %}
