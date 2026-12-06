@@ -400,7 +400,7 @@ pub(crate) async fn create<U: PanelUser>(
         query.back.as_deref().or_else(|| came_from(&request)),
     );
     let sections = resource.new_form(&request, reader(&state, &visit)).await?;
-    let form = form_view(
+    let (template, mut data) = form_data(
         &state,
         &visit,
         resource.as_ref(),
@@ -409,7 +409,8 @@ pub(crate) async fn create<U: PanelUser>(
         &back,
         from_dialog(&request),
     )?;
-    Ok(form.into_response())
+    data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
+    Ok(view(template, data).into_response())
 }
 
 /// `GET {panel}/{resource}/{key}/edit`: the form for a record.
@@ -433,7 +434,7 @@ pub(crate) async fn edit<U: PanelUser>(
         title: &form.title,
         deletable: form.deletable,
     };
-    let view = form_view(
+    let (template, mut data) = form_data(
         &state,
         &visit,
         resource.as_ref(),
@@ -442,8 +443,13 @@ pub(crate) async fn edit<U: PanelUser>(
         &back,
         from_dialog(&request),
     )?;
-    Ok(view.into_response())
+    data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
+    Ok(view(template, data).into_response())
 }
+
+/// The session key of a field action's question, asked on the form's page it sends the browser
+/// back to when the script didn't ask it.
+const ASKING_KEY: &str = "navis.asking";
 
 /// What a form sends to one of its fields' actions besides its fields: the table to come back
 /// to, and that the action's question was answered.
@@ -490,7 +496,7 @@ async fn field_action<U: PanelUser>(
     action: &str,
     mut request: Request,
 ) -> laravel::Result<Response> {
-    let mut visit = match enter(auth, state, &request).await? {
+    let visit = match enter(auth, state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
@@ -547,6 +553,20 @@ async fn field_action<U: PanelUser>(
             });
         }
     }
+    // Without the script: back to the form's page, which shows what the form holds now from
+    // the session, so a reload doesn't send the action again.
+    if !script {
+        let session = request.session()?;
+        session.flash(NOTICES_KEY, notices);
+        if !asking.is_null() {
+            session.flash(ASKING_KEY, asking);
+        }
+        let page = match key {
+            Some(key) => format!("{}/{slug}/{key}/edit", state.0.path),
+            None => format!("{}/{slug}/create", state.0.path),
+        };
+        return Ok(Redirect::to(page).with_input(&request).into_response());
+    }
     // The form again, with what it holds now.
     let (sections, editing) = match key {
         Some(key) => match resource.edit_form(&request, key, reader(state, &visit)).await? {
@@ -560,9 +580,6 @@ async fn field_action<U: PanelUser>(
         title,
         deletable: *deletable,
     });
-    if !script {
-        visit.notices.extend(notices.iter().cloned());
-    }
     let (template, mut data) = form_data(
         state,
         &visit,
@@ -574,7 +591,7 @@ async fn field_action<U: PanelUser>(
     )?;
     data["asking"] = asking;
     let response = view(template, data).with_input(&request).into_response();
-    if script && !notices.is_empty() {
+    if !notices.is_empty() {
         let views: Vec<Value> = notices.iter().map(Notice::view).collect();
         let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
         return Ok(response.with_header("hx-trigger", header_json(&trigger)));

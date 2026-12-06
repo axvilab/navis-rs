@@ -2,6 +2,7 @@ mod support;
 
 use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use navis::{Action, Currency, Done, Form, Icon, Resource, Values};
 use support::{Order, OrderPolicy, Product, app, on_each_database, products};
@@ -101,6 +102,13 @@ impl Resource for Orders {
     }
 }
 
+/// Without the script a field's action answers with a redirect to the form's page, which shows
+/// what the form holds now: that page, followed.
+async fn back_at(app: &Application, admin: &support::User, sent: &TestResponse, form: &str) -> TestResponse {
+    sent.assert_redirect_to(form);
+    app.get(form).acting_as(admin).with_cookies_from(sent).await
+}
+
 async fn a_fields_action_is_a_button_in_its_box(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
     products(&app, 1).await?;
@@ -131,8 +139,9 @@ async fn a_fields_action_is_a_button_in_its_box(connection: ConnectionConfig) ->
 async fn a_fields_action_fills_the_form_without_saving(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
     products(&app, 1).await?;
-    // Without the script: the form's page again, the action's values in, what was typed kept.
-    let page = app
+    // Without the script: a redirect to the form's page, so a reload doesn't send the action
+    // again; the page shows the action's values and keeps what was typed.
+    let sent = app
         .post("/admin/products/fields/sku/generate")
         .acting_as(&admin)
         .form([
@@ -143,7 +152,9 @@ async fn a_fields_action_fills_the_form_without_saving(connection: ConnectionCon
             ("back", "/admin/products?sort=name"),
         ])
         .await;
-    page.assert_ok()
+    back_at(&app, &admin, &sent, "/admin/products/create")
+        .await
+        .assert_ok()
         .assert_see("<title>Create product · Harbor Supplies</title>")
         .assert_see("value=\"BRA-000\"")
         .assert_see("value=\"Brass hook\"")
@@ -151,6 +162,25 @@ async fn a_fields_action_fills_the_form_without_saving(connection: ConnectionCon
         .assert_see("value=\"draft\"")
         .assert_see("value=\"/admin/products?sort=name\"");
     app.assert_database_count("products", 1).await;
+    // What the session kept shows once; the page after shows the record again.
+    app.get("/admin/products/create")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("value=\"BRA-000\"");
+    // A record's form comes back at its own page.
+    let sent = app
+        .post("/admin/products/1/fields/sku/generate")
+        .acting_as(&admin)
+        .form([("name", "Rope"), ("sku", "SKU-001")])
+        .await;
+    back_at(&app, &admin, &sent, "/admin/products/1/edit")
+        .await
+        .assert_ok()
+        .assert_see("value=\"ROP-001\"")
+        .assert_see("value=\"Rope\"");
+    app.assert_database_has("products", serde_json::json!({ "id": 1, "sku": "SKU-001" }))
+        .await;
     // With the script: the same form, which it puts in place of the one sent.
     app.post("/admin/products/1/fields/sku/generate")
         .acting_as(&admin)
@@ -164,12 +194,16 @@ async fn a_fields_action_fills_the_form_without_saving(connection: ConnectionCon
     app.assert_database_has("products", serde_json::json!({ "id": 1, "sku": "SKU-001" }))
         .await;
     // A notice shows with the form: in the page, or for the script in a header.
-    app.post("/admin/products/fields/price_cents/check-the-price")
+    let sent = app
+        .post("/admin/products/fields/price_cents/check-the-price")
         .acting_as(&admin)
         .form([("name", "Rope")])
+        .await;
+    back_at(&app, &admin, &sent, "/admin/products/create")
         .await
         .assert_ok()
-        .assert_see("The price looks right");
+        .assert_see("The price looks right")
+        .assert_see("value=\"Rope\"");
     app.post("/admin/products/fields/price_cents/check-the-price")
         .acting_as(&admin)
         .header("HX-Request", "true")
@@ -196,15 +230,19 @@ async fn a_fields_action_sets_money_as_the_box_shows_it(connection: ConnectionCo
     let (app, admin, _) = app(connection).await?;
     products(&app, 1).await?;
     // Cents, shown in whole units, with the language's decimal separator.
-    app.post("/admin/products/1/fields/price_cents/round")
+    let sent = app
+        .post("/admin/products/1/fields/price_cents/round")
         .acting_as(&admin)
         .form([("name", "Rope"), ("price_cents", "5")])
+        .await;
+    back_at(&app, &admin, &sent, "/admin/products/1/edit")
         .await
         .assert_ok()
         .assert_see("value=\"19.99\"")
         .assert_dont_see("value=\"1999\"");
     app.post("/admin/products/1/fields/price_cents/round")
         .acting_as(&admin)
+        .header("HX-Request", "true")
         .header("accept-language", "uk")
         .form([("name", "Rope"), ("price_cents", "5")])
         .await
@@ -226,6 +264,7 @@ async fn a_fields_action_sets_money_as_the_box_shows_it(connection: ConnectionCo
     // Whole units, as the field keeps them.
     app.post("/admin/whole-prices/1/fields/price_cents/round")
         .acting_as(&admin)
+        .header("HX-Request", "true")
         .form([("name", "Rope"), ("price_cents", "5")])
         .await
         .assert_ok()
@@ -238,9 +277,12 @@ async fn a_fields_question_is_asked_in_the_form_without_the_script(
 ) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
     products(&app, 1).await?;
-    app.post("/admin/products/1/fields/name/tidy")
+    let sent = app
+        .post("/admin/products/1/fields/name/tidy")
         .acting_as(&admin)
         .form([("name", "rope"), ("sku", "SKU-001")])
+        .await;
+    back_at(&app, &admin, &sent, "/admin/products/1/edit")
         .await
         .assert_ok()
         .assert_see("Tidy the name of Product 01?")
@@ -249,9 +291,12 @@ async fn a_fields_question_is_asked_in_the_form_without_the_script(
         )
         .assert_see("value=\"rope\"");
     // The form for a new record has no title yet: the question names the new record.
-    app.post("/admin/products/fields/name/tidy")
+    let sent = app
+        .post("/admin/products/fields/name/tidy")
         .acting_as(&admin)
         .form([("name", "rope")])
+        .await;
+    back_at(&app, &admin, &sent, "/admin/products/create")
         .await
         .assert_ok()
         .assert_see("Tidy the name of the new product?");
@@ -261,9 +306,12 @@ async fn a_fields_question_is_asked_in_the_form_without_the_script(
         .await
         .assert_ok()
         .assert_see("data-confirm=\"Tidy the name of новий запис?\"");
-    app.post("/admin/products/1/fields/name/tidy")
+    let sent = app
+        .post("/admin/products/1/fields/name/tidy")
         .acting_as(&admin)
         .form([("name", "rope"), ("sku", "SKU-001"), ("_confirmed", "1")])
+        .await;
+    back_at(&app, &admin, &sent, "/admin/products/1/edit")
         .await
         .assert_ok()
         .assert_see("value=\"Rope\"")
@@ -298,6 +346,7 @@ async fn a_fields_action_is_allowed_as_its_form_is(connection: ConnectionConfig)
     }
     app.post("/admin/orders/1/fields/reference/next-reference")
         .acting_as(&admin)
+        .header("HX-Request", "true")
         .form([("reference", "x")])
         .await
         .assert_ok()
