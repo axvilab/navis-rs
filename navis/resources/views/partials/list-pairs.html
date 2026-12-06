@@ -12,7 +12,7 @@
     <div class="nv-control{% if problem %} is-invalid{% endif %}"><input class="nv-control-input" type="text" name="{{ field.name }}[{{ index }}][value]" id="{{ field.id }}-{{ index }}-value" value="{{ value }}"{% if problem %} aria-invalid="true"{% endif %}></div>
     {%- if problem %}<p class="nv-field-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
   </div>
-  <div class="nv-row-actions">
+  <div class="nv-repeat-actions">
     <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="danger" data-size="sm" data-repeat-remove aria-label="{{ __("Remove the row") }}" data-tooltip="{{ __("Remove the row") }}"><span class="nv-btn-icon">{{ svg_icon(name="trash") }}</span></button>
   </div>
 </li>

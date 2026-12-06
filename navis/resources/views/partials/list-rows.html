@@ -23,7 +23,7 @@
     {%- if problem %}<p class="nv-field-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
   </div>
   {%- endfor %}
-  <div class="nv-row-actions">
+  <div class="nv-repeat-actions">
     <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="gray" data-size="sm" data-repeat-up aria-label="{{ __("Move up") }}" data-tooltip="{{ __("Move up") }}"><span class="nv-btn-icon">{{ svg_icon(name="arrow-up") }}</span></button>
     <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="gray" data-size="sm" data-repeat-down aria-label="{{ __("Move down") }}" data-tooltip="{{ __("Move down") }}"><span class="nv-btn-icon">{{ svg_icon(name="arrow-down") }}</span></button>
     <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="danger" data-size="sm" data-repeat-remove aria-label="{{ __("Remove the row") }}" data-tooltip="{{ __("Remove the row") }}"><span class="nv-btn-icon">{{ svg_icon(name="trash") }}</span></button>
