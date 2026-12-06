@@ -95,6 +95,54 @@ impl Resource for Users {
     type Model = User;
 }
 
+/// A product whose notes are kept like a code to open it: the input reads them as a password.
+#[laravel::input(fills = Product)]
+#[validate(anyone)]
+pub struct StoreLockedProduct {
+    #[validate(required)]
+    pub name: String,
+    pub sku: String,
+    pub price_cents: i64,
+    pub status: String,
+    #[fill(skip)]
+    pub notes: Option<laravel::hash::Password>,
+}
+
+pub struct LockedProducts;
+
+#[navis::resource(input = StoreLockedProduct)]
+impl Resource for LockedProducts {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("locked-products");
+
+    fn form(form: Form<Product>) -> Form<Product> {
+        // Drawn as a box of several lines, it is still a password.
+        form.field(Product::notes).textarea()
+    }
+}
+
+async fn a_password_is_never_filled_in(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.scope(async || {
+        create!(Product {
+            name: "Safe",
+            sku: "SAFE-1",
+            price_cents: 100,
+            status: "active",
+            notes: "open-sesame",
+        })
+        .await
+    })
+    .await?;
+    app.get("/admin/locked-products/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("name=\"notes\"")
+        .assert_dont_see("open-sesame");
+    Ok(())
+}
+
 async fn the_form_has_a_field_for_each_field_of_the_input(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
     app.get("/admin/orders")
@@ -680,6 +728,7 @@ async fn a_page_form_goes_back_to_the_table_it_came_from(connection: ConnectionC
 }
 
 on_each_database! {
+    a_password_is_never_filled_in => "navis_forms_password",
     the_form_has_a_field_for_each_field_of_the_input => "navis_forms_1",
     a_valid_form_creates_a_record => "navis_forms_2",
     an_invalid_form_comes_back_with_what_was_typed => "navis_forms_3",

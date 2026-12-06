@@ -16,8 +16,10 @@ use serde::de::{self, DeserializeOwned, Deserializer, MapAccess, SeqAccess, Visi
 /// What kind of value a field takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FieldKind {
-    /// Text, and what else is written as text, such as passwords and decimals.
+    /// Text, and what else is written as text, such as decimals.
     Text,
+    /// A password (the framework's `Password`): never shown, never filled in from the record.
+    Password,
     /// A calendar date.
     Date,
     /// A time of day.
@@ -233,6 +235,10 @@ impl<'de> Deserializer<'de> for Down<'_> {
         if expecting(&visitor) == "an uploaded file" {
             return self.leaf(FieldKind::File);
         }
+        // So is its password, which says what it is the same way.
+        if expecting(&visitor) == "a password string" {
+            return self.leaf(FieldKind::Password);
+        }
         visitor.visit_newtype_struct(self)
     }
 
@@ -437,7 +443,7 @@ mod tests {
                 field("published_at", FieldKind::Moment, true),
                 field("opens_at", FieldKind::Time, false),
                 field("starts", FieldKind::DateTime, false),
-                field("password", FieldKind::Text, false),
+                field("password", FieldKind::Password, false),
                 field("photo", FieldKind::File, true),
                 field("tag_ids", FieldKind::List(Box::new(FieldKind::Integer)), false),
                 field("tags", FieldKind::List(Box::new(FieldKind::Text)), false),

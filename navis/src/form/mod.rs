@@ -843,7 +843,8 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         _ => serde_json::Value::Null,
     };
     let value = match read {
-        Some(_) if control == "password" => String::new(),
+        // A password is never shown, whatever the field is drawn as.
+        Some(_) if control == "password" || field.kind == FieldKind::Password => String::new(),
         Some(Scalar::Json(_)) => String::new(),
         // Money kept in its smallest unit is edited in whole units, with the language's decimal
         // separator: 1999 cents as 19.99, or 19,99.
@@ -1026,6 +1027,7 @@ fn control(field: &Field) -> Option<&'static str> {
             ListShape::Pairs => "pairs",
         },
         FieldKind::Group(_) | FieldKind::Other => return None,
+        FieldKind::Password => "password",
         FieldKind::Text if field.name.ends_with("password") => "password",
         FieldKind::Text => "text",
     })
