@@ -6,7 +6,7 @@ front end: server-rendered pages, htmx, and one small script.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-dark.png">
-  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-light.png" alt="The products table of the demo: search, filters, export, column groups, badges and row actions">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-light.png" alt="The products table of the demo: filter chips, search, export, a column group, badges and row actions">
 </picture>
 
 > **Early release.** Navis 0.1 is the first public version. It works and is tested on SQLite,
@@ -118,12 +118,29 @@ follow it.
 error pages in the panel's look.
 
 <p>
-  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/row-actions.png" alt="A row's menu with Restock, Feature and Delete" width="49%">
-  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/action-dialog.png" alt="An action's dialog asking how many items came in, with a validation error" width="49%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/form.png" alt="A product's edit page at spacious density: fields, sections and helper texts" width="49%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/create.png" alt="Creating a product in a modal, with the SKU filled by the field's Generate button" width="49%">
 </p>
 <p>
-  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/field-action.png" alt="A SKU field with a button inside it that generates the code" width="66%">
-  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/phone.png" alt="The products table on a phone" width="24%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/slide-over.png" alt="Editing a product in a slide-over over the table, with Markdown in the description" width="49%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/action.png" alt="The Restock action's dialog asking how many items came in" width="49%">
+</p>
+<p>
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/bulk.png" alt="Three rows selected and the bar of bulk actions: Feature, Archive, Delete" width="49%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/filters.png" alt="The filter menu with the price filter's form unfolded" width="49%">
+</p>
+<p>
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/columns.png" alt="The column manager: a column group, hidden columns and drag handles to reorder" width="49%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/empty.png" alt="An empty search result with buttons to clear the search or the filters" width="49%">
+</p>
+<p>
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/language.png" alt="The products table in Ukrainian" width="49%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/density.png" alt="The table at compact density, with the user menu open: theme, density and language" width="49%">
+</p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/phone-list.png" alt="The products table on a phone" width="32%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/phone-menu.png" alt="The navigation drawer open on a phone" width="32%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/phone-form.png" alt="A product's edit page on a phone" width="32%">
 </p>
 
 ## Languages
