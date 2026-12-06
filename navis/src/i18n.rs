@@ -13,8 +13,9 @@
 //!
 //! The panel's own texts are built in for German, Spanish, French, Italian, Japanese, Dutch,
 //! Polish, Brazilian Portuguese (`pt_BR`), Turkish, Ukrainian and Simplified Chinese (`zh_CN`),
-//! one file each in `navis/lang/`. An application adds its texts, and words any of the panel's
-//! differently, with [`Panel::translations`](crate::Panel::translations). When the
+//! one file each in `navis/lang/`; [`Language`] names them. An application adds its texts, and
+//! words any of the panel's differently, with [`Panel::translations`](crate::Panel::translations).
+//! When the
 //! framework ships its own translations, this module gives way to them.
 
 use std::collections::HashMap;
@@ -23,19 +24,21 @@ use std::sync::Arc;
 use laravel::view::minijinja::Error;
 use laravel::view::minijinja::value::{Kwargs, Value};
 
-/// The languages built into the crate, by code. English needs no file: it is the keys.
-const BUILT_IN: &[(&str, &str)] = &[
-    ("de", include_str!("../lang/de.json")),
-    ("es", include_str!("../lang/es.json")),
-    ("fr", include_str!("../lang/fr.json")),
-    ("it", include_str!("../lang/it.json")),
-    ("ja", include_str!("../lang/ja.json")),
-    ("nl", include_str!("../lang/nl.json")),
-    ("pl", include_str!("../lang/pl.json")),
-    ("pt_BR", include_str!("../lang/pt_BR.json")),
-    ("tr", include_str!("../lang/tr.json")),
-    ("uk", include_str!("../lang/uk.json")),
-    ("zh_CN", include_str!("../lang/zh_CN.json")),
+use crate::Language;
+
+/// The translations built into the crate. English needs no file: it is the keys.
+const BUILT_IN: [(Language, &str); 11] = [
+    (Language::De, include_str!("../lang/de.json")),
+    (Language::Es, include_str!("../lang/es.json")),
+    (Language::Fr, include_str!("../lang/fr.json")),
+    (Language::It, include_str!("../lang/it.json")),
+    (Language::Ja, include_str!("../lang/ja.json")),
+    (Language::Nl, include_str!("../lang/nl.json")),
+    (Language::Pl, include_str!("../lang/pl.json")),
+    (Language::PtBr, include_str!("../lang/pt_BR.json")),
+    (Language::Tr, include_str!("../lang/tr.json")),
+    (Language::Uk, include_str!("../lang/uk.json")),
+    (Language::ZhCn, include_str!("../lang/zh_CN.json")),
 ];
 
 /// The language texts are written in.
@@ -44,59 +47,76 @@ pub const FALLBACK: &str = "en";
 /// The panel's languages and their texts.
 pub struct I18n {
     default: String,
-    available: Vec<String>,
+    available: Vec<Language>,
     /// For each language, its translations: the panel's, with the application's laid over them.
     texts: HashMap<String, HashMap<String, String>>,
 }
 
 impl I18n {
-    /// The panel's `default` language and the `enabled` others, with the application's `extra`
-    /// translations (language code, JSON) laid over the built-in ones.
+    /// The panel's `languages`, the first the default (English when there are none), with the
+    /// application's `extra` translations (language, JSON) laid over the built-in ones.
     ///
     /// # Errors
     ///
-    /// When a language code isn't one, or a source isn't a JSON object of texts.
-    pub fn new(default: &str, enabled: &[String], extra: &[(String, String)]) -> Result<Self, String> {
-        let default = language_code(default)?;
-        let mut available = vec![default.clone()];
-        for code in enabled {
-            let code = language_code(code)?;
-            if !available.contains(&code) {
-                available.push(code);
+    /// When a language code isn't one, a language is listed twice, a language of the
+    /// application's own has no translations, or a source isn't a JSON object of texts.
+    pub fn new(languages: &[Language], extra: &[(Language, String)]) -> Result<Self, String> {
+        let mut available: Vec<Language> = Vec::new();
+        for language in languages {
+            // `Language::Custom("de")` written by hand is still German.
+            let language = Language::custom(language.code());
+            if !language.is_valid() {
+                return Err(format!("`{language}` is not a language code"));
             }
+            if available.contains(&language) {
+                return Err(format!("`{language}` is listed twice in `Panel::languages`"));
+            }
+            available.push(language);
+        }
+        if available.is_empty() {
+            available.push(Language::En);
         }
         let mut texts: HashMap<String, HashMap<String, String>> = HashMap::new();
-        let sources = BUILT_IN.iter().map(|(code, source)| ((*code).to_owned(), *source));
-        let extra = extra.iter().map(|(code, source)| (code.clone(), source.as_str()));
-        for (code, source) in sources.chain(extra) {
-            let code = language_code(&code)?;
+        let sources = BUILT_IN.iter().map(|(language, source)| (language.clone(), *source));
+        let extra = extra
+            .iter()
+            .map(|(language, source)| (Language::custom(language.code()), source.as_str()));
+        for (language, source) in sources.chain(extra) {
+            if !language.is_valid() {
+                return Err(format!("`{language}` is not a language code"));
+            }
             let parsed: HashMap<String, String> = serde_json::from_str(source)
-                .map_err(|error| format!("the `{code}` translations aren't a JSON object of texts: {error}"))?;
-            texts.entry(code).or_default().extend(parsed);
+                .map_err(|error| format!("the `{language}` translations aren't a JSON object of texts: {error}"))?;
+            texts.entry(language.code().to_owned()).or_default().extend(parsed);
+        }
+        if let Some(bare) = available
+            .iter()
+            .find(|language| !language.is_built_in() && !texts.contains_key(language.code()))
+        {
+            return Err(format!(
+                "`{bare}` is enabled, but the panel has no texts in it; add them with \
+                 `Panel::translations(Language::custom(\"{bare}\"), include_str!(..))`"
+            ));
         }
         Ok(Self {
-            default,
+            default: available[0].code().to_owned(),
             available,
             texts,
         })
     }
 
-    /// The panel's languages: each code with the language's own name for itself, in the order
-    /// they were enabled.
-    pub fn languages(&self) -> Vec<(String, String)> {
-        self.available
-            .iter()
-            .map(|code| (code.clone(), autonym(code)))
-            .collect()
+    /// The panel's languages, in the order they were enabled.
+    pub fn languages(&self) -> &[Language] {
+        &self.available
     }
 
-    /// The enabled language `code` names, if it is one: `pt-BR` and `pt_br` name `pt_BR`.
+    /// The enabled language a code or tag names, by its code: `pt-BR` and `pt_br` name `pt_BR`.
     pub fn enabled(&self, code: &str) -> Option<String> {
-        let code = code.replace('-', "_");
+        let wanted = Language::custom(code);
         self.available
             .iter()
-            .find(|own| own.eq_ignore_ascii_case(&code))
-            .cloned()
+            .find(|own| own.code().eq_ignore_ascii_case(wanted.code()))
+            .map(|own| own.code().to_owned())
     }
 
     /// The language for a request: the one its `Accept-Language` header prefers most among the
@@ -148,21 +168,6 @@ impl I18n {
             .iter()
             .find_map(|code| self.texts.get(*code)?.get(text))
             .map_or(text, String::as_str)
-    }
-}
-
-/// A language code as the panel writes it: `uk`, `pt_BR`.
-fn language_code(code: &str) -> Result<String, String> {
-    let code = code.trim().replace('-', "_");
-    let valid = !code.is_empty()
-        && code.len() <= 12
-        && code
-            .split('_')
-            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric()));
-    if valid {
-        Ok(code)
-    } else {
-        Err(format!("`{code}` is not a language code"))
     }
 }
 
@@ -229,34 +234,6 @@ fn plural_index(lang: &str, count: i64) -> usize {
         "ja" | "ko" | "zh" | "tr" | "th" | "vi" | "id" | "ka" => 0,
         _ => usize::from(n != 1),
     }
-}
-
-/// A language's name for itself, as the language menu shows it.
-fn autonym(code: &str) -> String {
-    match code {
-        "pt_BR" => return "Português (Brasil)".to_owned(),
-        "zh_CN" => return "简体中文".to_owned(),
-        _ => {}
-    }
-    let name = match base(code) {
-        "en" => "English",
-        "uk" => "Українська",
-        "de" => "Deutsch",
-        "fr" => "Français",
-        "es" => "Español",
-        "it" => "Italiano",
-        "pl" => "Polski",
-        "pt" => "Português",
-        "nl" => "Nederlands",
-        "cs" => "Čeština",
-        "ja" => "日本語",
-        "zh" => "中文",
-        "ar" => "العربية",
-        "he" => "עברית",
-        "tr" => "Türkçe",
-        _ => return code.to_uppercase(),
-    };
-    name.to_owned()
 }
 
 /// Who reads a page: their language and the clock times are shown by.
@@ -371,9 +348,10 @@ pub fn is_rtl(lang: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{BUILT_IN, I18n, fill, plural_index};
+    use crate::Language;
 
     fn ukrainian() -> I18n {
-        I18n::new("en", &["uk".to_owned()], &[]).unwrap()
+        I18n::new(&[Language::En, Language::Uk], &[]).unwrap()
     }
 
     #[test]
@@ -391,8 +369,8 @@ mod tests {
 
     #[test]
     fn the_application_adds_and_rewords() {
-        let extra = vec![("uk".to_owned(), r#"{ "Price": "Ціна", "Saved": "Готово" }"#.to_owned())];
-        let i18n = I18n::new("en", &["uk".to_owned()], &extra).unwrap();
+        let extra = vec![(Language::Uk, r#"{ "Price": "Ціна", "Saved": "Готово" }"#.to_owned())];
+        let i18n = I18n::new(&[Language::En, Language::Uk], &extra).unwrap();
         assert_eq!(i18n.get("uk", "Price", &[]), "Ціна");
         assert_eq!(i18n.get("uk", "Saved", &[]), "Готово");
     }
@@ -426,31 +404,48 @@ mod tests {
         assert_eq!(i18n.pick(Some("de-DE,de;q=0.9,uk;q=0.5")), "uk");
         assert_eq!(i18n.pick(Some("de-DE,de;q=0.9")), "en");
         assert_eq!(i18n.pick(None), "en");
-        assert_eq!(I18n::new("uk", &[], &[]).unwrap().pick(Some("en")), "uk");
-    }
-
-    #[test]
-    fn languages_name_themselves() {
+        assert_eq!(I18n::new(&[Language::Uk], &[]).unwrap().pick(Some("en")), "uk");
         assert_eq!(
-            ukrainian().languages(),
-            vec![
-                ("en".to_owned(), "English".to_owned()),
-                ("uk".to_owned(), "Українська".to_owned())
-            ]
+            I18n::new(&[], &[]).unwrap().pick(Some("uk")),
+            "en",
+            "English when none is named"
         );
     }
 
     #[test]
+    fn languages_name_themselves() {
+        assert_eq!(ukrainian().languages(), [Language::En, Language::Uk]);
+    }
+
+    #[test]
     fn bad_sources_are_reported() {
-        assert!(I18n::new("not a language!", &[], &[]).is_err());
-        assert!(I18n::new("en", &[], &[("uk".to_owned(), "[1, 2]".to_owned())]).is_err());
+        assert!(I18n::new(&[Language::custom("not a language!")], &[]).is_err());
+        assert!(I18n::new(&[Language::En], &[(Language::Uk, "[1, 2]".to_owned())]).is_err());
+    }
+
+    #[test]
+    fn a_language_without_texts_or_listed_twice_stops_the_panel() {
+        let czech = Language::custom("cs");
+        let error = I18n::new(&[Language::En, czech.clone()], &[]).err().unwrap();
+        assert!(
+            error.contains("`cs` is enabled") && error.contains("Panel::translations"),
+            "{error}"
+        );
+        let texts = vec![(czech.clone(), r#"{ "Saved": "Uloženo" }"#.to_owned())];
+        let i18n = I18n::new(&[Language::En, czech], &texts).unwrap();
+        assert_eq!(i18n.get("cs", "Saved", &[]), "Uloženo");
+        let error = I18n::new(&[Language::Uk, Language::En, Language::custom("uk")], &[])
+            .err()
+            .unwrap();
+        assert!(error.contains("`uk` is listed twice"), "{error}");
     }
 
     /// Every text the panel shows is translated into every built-in language.
     #[test]
     fn built_in_translations_are_whole() {
         let english_texts = english_texts();
-        for (code, source) in BUILT_IN {
+        for (language, source) in BUILT_IN {
+            let code = language.code();
             let texts: std::collections::HashMap<String, String> = serde_json::from_str(source).unwrap();
             let missing: Vec<&String> = english_texts.iter().filter(|text| !texts.contains_key(*text)).collect();
             assert!(missing.is_empty(), "`{code}` lacks {missing:?}");
@@ -474,8 +469,15 @@ mod tests {
     fn built_in_languages_match_ukrainian() {
         let parse =
             |source: &str| -> std::collections::BTreeMap<String, String> { serde_json::from_str(source).unwrap() };
-        let ukrainian = parse(BUILT_IN.iter().find(|(code, _)| *code == "uk").unwrap().1);
-        for (code, source) in BUILT_IN {
+        let ukrainian = parse(
+            BUILT_IN
+                .iter()
+                .find(|(language, _)| *language == Language::Uk)
+                .unwrap()
+                .1,
+        );
+        for (language, source) in BUILT_IN {
+            let code = language.code();
             let texts = parse(source);
             let missing: Vec<&String> = ukrainian.keys().filter(|key| !texts.contains_key(*key)).collect();
             let extra: Vec<&String> = texts.keys().filter(|key| !ukrainian.contains_key(*key)).collect();
@@ -511,13 +513,14 @@ mod tests {
 
     #[test]
     fn every_built_in_language_is_offered_by_its_own_name() {
-        let codes: Vec<String> = BUILT_IN.iter().map(|(code, _)| (*code).to_owned()).collect();
-        let i18n = I18n::new("en", &codes, &[]).unwrap();
-        let names: Vec<String> = i18n.languages().into_iter().map(|(_, name)| name).collect();
+        let all: Vec<Language> = Language::built_in().collect();
+        let i18n = I18n::new(&all, &[]).unwrap();
+        let names: Vec<String> = i18n.languages().iter().map(Language::name).collect();
         assert_eq!(
             names,
             [
                 "English",
+                "Українська",
                 "Deutsch",
                 "Español",
                 "Français",
@@ -527,12 +530,12 @@ mod tests {
                 "Polski",
                 "Português (Brasil)",
                 "Türkçe",
-                "Українська",
                 "简体中文"
             ]
         );
         assert_eq!(i18n.pick(Some("pt-BR,pt;q=0.9")), "pt_BR");
         assert_eq!(i18n.pick(Some("zh-CN,zh;q=0.9")), "zh_CN");
+        assert_eq!(i18n.pick(Some("pt_br")), "pt_BR");
         assert_eq!(i18n.enabled("pt-br").as_deref(), Some("pt_BR"));
         assert_eq!(i18n.get("pt_BR", "Saved", &[]), "Salvo");
         assert_eq!(

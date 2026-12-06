@@ -12,6 +12,7 @@ use laravel::time::tz::TimeZone;
 use laravel::view::minijinja::Error;
 use laravel::view::minijinja::value::Kwargs;
 
+use crate::Language;
 use crate::csp::{self, Csp, Policy};
 use crate::i18n::I18n;
 use crate::icon::{self, IconSet};
@@ -76,9 +77,8 @@ pub struct Panel<U> {
     density: Density,
     density_switch: bool,
     theme_switch: bool,
-    language: String,
-    languages: Vec<String>,
-    translations: Vec<(String, String)>,
+    languages: Vec<Language>,
+    translations: Vec<(Language, String)>,
     login_attempts: u32,
     timezone: String,
     require_policies: bool,
@@ -103,7 +103,6 @@ impl<U: PanelUser> Panel<U> {
             density: Density::default(),
             density_switch: true,
             theme_switch: true,
-            language: "en".into(),
             languages: Vec::new(),
             translations: Vec::new(),
             login_attempts: 5,
@@ -158,19 +157,21 @@ impl<U: PanelUser> Panel<U> {
     }
 
     /// The panel's languages: the first is the default, and users may switch between them in their
-    /// menu. Built in: `en`, `de`, `es`, `fr`, `it`, `ja`, `nl`, `pl`, `pt_BR`, `tr`, `uk` and
-    /// `zh_CN`; another language needs its texts from [`Panel::translations`].
+    /// menu. English only by default.
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().languages([Language::Uk, Language::En, Language::De])
+    /// ```
+    ///
+    /// Every [`Language`] but [`Language::custom`] has the panel's texts built in; an
+    /// application's own language needs them from [`Panel::translations`].
+    ///
+    /// # Panics
+    ///
+    /// At start, when a language is listed twice or an application's own has no translations.
     #[must_use]
-    pub fn languages<I, S>(mut self, codes: I) -> Self
-    where
-        I: IntoIterator<Item = S>,
-        S: Into<String>,
-    {
-        let mut codes: Vec<String> = codes.into_iter().map(Into::into).collect();
-        if !codes.is_empty() {
-            self.language = codes.remove(0);
-            self.languages = codes;
-        }
+    pub fn languages(mut self, languages: impl IntoIterator<Item = Language>) -> Self {
+        self.languages = languages.into_iter().collect();
         self
     }
 
@@ -193,7 +194,15 @@ impl<U: PanelUser> Panel<U> {
 
     /// The application's own texts in a language, as JSON keyed by the English text: what it calls
     /// its resources, menu groups, columns and values, and any of the panel's texts it words
-    /// differently. A column's English text is its label, else its name in words.
+    /// differently. A column's English text is its label, else its name in words. For a language
+    /// of the application's own, these are all the panel has, so they translate the panel's texts
+    /// too (the keys of `navis/lang/uk.json`).
+    ///
+    /// ```ignore
+    /// Panel::<User>::new()
+    ///     .translations(Language::Uk, include_str!("../lang/uk.json"))
+    ///     .translations(Language::custom("cs"), include_str!("../lang/cs.json"))
+    /// ```
     ///
     /// ```json
     /// { "Product": "Товар", "Products": "Товари", "Price": "Ціна", "Active": "Активний", "Shop": "Магазин" }
@@ -203,8 +212,8 @@ impl<U: PanelUser> Panel<U> {
     ///
     /// At start, when the source isn't a JSON object of texts.
     #[must_use]
-    pub fn translations(mut self, language: impl Into<String>, source: impl Into<String>) -> Self {
-        self.translations.push((language.into(), source.into()));
+    pub fn translations(mut self, language: Language, source: impl Into<String>) -> Self {
+        self.translations.push((language, source.into()));
         self
     }
 
@@ -243,8 +252,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
     fn config(&self, _config: &mut Config, _env: &Env) {}
 
     fn register(&self, app: &mut Registrar) {
-        let i18n = I18n::new(&self.language, &self.languages, &self.translations)
-            .unwrap_or_else(|error| panic!("Navis: {error}"));
+        let i18n = I18n::new(&self.languages, &self.translations).unwrap_or_else(|error| panic!("Navis: {error}"));
         let icons = IconSet::new(&[]).unwrap_or_else(|error| panic!("Navis: {error}"));
         let resources = resource::all();
         if self.require_policies {

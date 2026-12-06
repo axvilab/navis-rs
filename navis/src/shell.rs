@@ -4,11 +4,11 @@ use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::Icon;
 use crate::i18n;
 use crate::icon::alias;
 use crate::panel::Settings;
 use crate::user::PanelUser;
+use crate::{Icon, Language};
 
 /// The session key of the language a user picked.
 pub(crate) const LANGUAGE_KEY: &str = "navis.language";
@@ -121,7 +121,12 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
     );
     let mark_url = format!("data:image/svg+xml,{}", data_url(&settings.mark));
 
-    let languages: Vec<(String, String)> = settings.i18n.languages();
+    let languages: Vec<Value> = settings
+        .i18n
+        .languages()
+        .iter()
+        .map(|language| json!({ "code": language.code(), "tag": language.tag(), "name": language.name() }))
+        .collect();
     let user_view = user.map(|user| json!({ "name": user.name(), "email": user.email() }));
     let name = user.map(PanelUser::name).unwrap_or_default();
     let email = user.map(PanelUser::email).unwrap_or_default();
@@ -131,6 +136,8 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
 
     json!({
         "lang": lang,
+        // As `lang=""` reads it: `pt-BR` for `pt_BR`.
+        "lang_tag": Language::custom(lang).tag(),
         "dir": if i18n::is_rtl(lang) { "rtl" } else { "ltr" },
         "density": settings.density.as_str(),
         "sidebar_mode": "rail",

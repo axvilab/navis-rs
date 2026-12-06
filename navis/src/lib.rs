@@ -18,6 +18,7 @@ mod format;
 mod html;
 mod i18n;
 pub mod icon;
+mod language;
 pub mod markdown;
 mod panel;
 pub mod resource;
@@ -28,6 +29,7 @@ mod user;
 
 pub use crate::form::{Form, Place};
 pub use crate::icon::{Icon, IconPosition, IconSize};
+pub use crate::language::Language;
 pub use crate::panel::{Density, Panel};
 pub use crate::resource::Resource;
 pub use crate::table::{Align, Color, Direction, Table};

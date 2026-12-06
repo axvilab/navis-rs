@@ -9,7 +9,7 @@ use laravel::model::{self, create, model};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
-use navis::{Panel, PanelUser};
+use navis::{Language, Panel, PanelUser};
 
 #[model]
 #[derive(Authenticatable)]
@@ -304,9 +304,20 @@ pub async fn app(connection: ConnectionConfig) -> laravel::Result<(Application, 
                 Panel::<User>::new()
                     .brand("Harbor Supplies")
                     .languages([
-                        "en", "uk", "de", "es", "fr", "it", "ja", "nl", "pl", "pt_BR", "tr", "zh_CN",
+                        Language::En,
+                        Language::Uk,
+                        Language::De,
+                        Language::Es,
+                        Language::Fr,
+                        Language::It,
+                        Language::Ja,
+                        Language::Nl,
+                        Language::Pl,
+                        Language::PtBr,
+                        Language::Tr,
+                        Language::ZhCn,
                     ])
-                    .translations("uk", UKRAINIAN)
+                    .translations(Language::Uk, UKRAINIAN)
                     .timezone("Europe/Kyiv"),
             );
         })

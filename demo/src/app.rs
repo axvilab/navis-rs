@@ -1,7 +1,7 @@
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::model;
-use navis::Panel;
+use navis::{Language, Panel};
 
 use crate::models::User;
 
@@ -17,10 +17,8 @@ pub fn configure() -> ApplicationBuilder {
             providers.add(
                 Panel::<User>::new()
                     .brand("Harbor Supplies")
-                    .languages([
-                        "en", "uk", "de", "es", "fr", "it", "ja", "nl", "pl", "pt_BR", "tr", "zh_CN",
-                    ])
-                    .translations("uk", include_str!("../lang/uk.json"))
+                    .languages(Language::built_in())
+                    .translations(Language::Uk, include_str!("../lang/uk.json"))
                     .timezone("Europe/Kyiv"),
             );
         })

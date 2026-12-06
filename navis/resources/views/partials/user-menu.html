@@ -52,7 +52,7 @@
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="" data-language-back>
       {%- for language in languages %}
-      <button type="submit" name="lang" value="{{ language[0] }}" role="menuitemradio" tabindex="-1" lang="{{ language[0] | replace("_", "-") }}" aria-checked="{{ 'true' if language[0] == lang else 'false' }}" class="nv-language{% if language[0] == lang %} is-current{% endif %}">{{ language[1] }}</button>
+      <button type="submit" name="lang" value="{{ language.code }}" role="menuitemradio" tabindex="-1" lang="{{ language.tag }}" aria-checked="{{ 'true' if language.code == lang else 'false' }}" class="nv-language{% if language.code == lang %} is-current{% endif %}">{{ language.name }}</button>
       {%- endfor %}
     </form>
   </div>

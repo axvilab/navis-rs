@@ -23,6 +23,8 @@ use laravel::time::Timestamp;
 use laravel::time::civil;
 use writeable::Writeable;
 
+use crate::Language;
+
 /// Formats values for one language. Cheap to create; each formatter is built when
 /// first needed.
 pub struct Formats {
@@ -49,8 +51,7 @@ impl Formats {
     /// Formats for `lang`, such as `uk` or `pt_BR`; an unknown code falls back to the root locale.
     pub fn new(lang: &str) -> Self {
         Self {
-            // The panel writes `pt_BR`; a locale is written `pt-BR`.
-            locale: lang.replace('_', "-").parse().unwrap_or(Locale::UNKNOWN),
+            locale: Language::custom(lang).tag().parse().unwrap_or(Locale::UNKNOWN),
             decimal: OnceCell::new(),
             date: OnceCell::new(),
             date_time: OnceCell::new(),

@@ -1,6 +1,6 @@
 {% import "navis::components" as nv %}
 <!doctype html>
-<html lang="{{ lang | replace("_", "-") }}" dir="{{ dir }}" data-density="{{ density }}" data-theme="light" data-sidebar-mode="{{ sidebar_mode }}" data-theme-default="{{ theme.default_mode }}"{% if theme.lock %} data-theme-lock="{{ theme.lock }}"{% endif %}{% if user_density_switch %} data-density-switch{% endif %}{% if top_navigation %} data-top-navigation{% endif %}{% if not has_topbar %} data-no-topbar{% endif %}>
+<html lang="{{ lang_tag }}" dir="{{ dir }}" data-density="{{ density }}" data-theme="light" data-sidebar-mode="{{ sidebar_mode }}" data-theme-default="{{ theme.default_mode }}"{% if theme.lock %} data-theme-lock="{{ theme.lock }}"{% endif %}{% if user_density_switch %} data-density-switch{% endif %}{% if top_navigation %} data-top-navigation{% endif %}{% if not has_topbar %} data-no-topbar{% endif %}>
 <head>
   <meta charset="utf-8">
   {{ slots.head_start | default("") | safe }}
