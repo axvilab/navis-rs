@@ -120,6 +120,7 @@ async fn a_tables_search_sets_its_own() -> laravel::Result<()> {
 async fn the_panels_pause_is_the_default() -> laravel::Result<()> {
     let app = Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_views(support::views)
         .with_config(|config, _| {
             config.database.default = "app".into();
             config.database.add_connection("app", sqlite());

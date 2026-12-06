@@ -326,7 +326,7 @@
   {%- if disabled %} disabled{% endif %}{% if required %} required{% endif %}
   {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
   {%- if placeholder %}<option value=""{% if not value %} selected{% endif %}{% if required %} disabled{% endif %}>{{ placeholder }}</option>{% endif %}
-  {%- for option in options %}<option value="{{ option.value }}"{% if value and option.value == value %} selected{% endif %}{% if option.disabled %} disabled{% endif %}>{{ option.label }}</option>{% endfor %}
+  {%- for option in options %}<option value="{{ option.value }}"{% if value and option.value == value %} selected{% endif %}{% if option.disabled | default(false) %} disabled{% endif %}>{{ option.label }}</option>{% endfor %}
   {{- extra | safe -}}
 </select>
 <span class="nv-select-chevron" aria-hidden="true">{{ svg_icon(name="chevron-down") }}</span>

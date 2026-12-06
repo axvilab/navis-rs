@@ -187,6 +187,7 @@ async fn the_strict_panel_refuses_a_resource_without_a_policy() {
 
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_views(support::views)
         .with_config(|config, _| {
             config.database.default = "app".into();
             config.database.add_connection("app", support::sqlite());

@@ -99,7 +99,7 @@
       {% block navigation %}{% endblock navigation %}
       {{ slots.sidebar_nav_end | default("") | safe }}
     </nav>
-    {% if slots.sidebar_footer %}<div class="nv-sidebar-extra">{{ slots.sidebar_footer | default("") | safe }}</div>{% endif %}
+    {% if slots.sidebar_footer | default("") %}<div class="nv-sidebar-extra">{{ slots.sidebar_footer | default("") | safe }}</div>{% endif %}
     {% if user and has_user_menu and user_menu_in_sidebar %}<div class="nv-sidebar-footer">{% include "navis::partials.user-menu" %}</div>{% endif %}
   </aside>
   <div class="nv-scrim" data-sidebar-close hidden></div>
@@ -136,7 +136,7 @@
       {{ slots.content_end | default("") | safe }}
     </main>
     {{ slots.content_after | default("") | safe }}
-    {% if slots.footer %}<footer class="nv-footer">{{ slots.footer | default("") | safe }}</footer>{% endif %}
+    {% if slots.footer | default("") %}<footer class="nv-footer">{{ slots.footer | default("") | safe }}</footer>{% endif %}
   </div>
   {{ slots.layout_end | default("") | safe }}
 </div>

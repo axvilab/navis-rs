@@ -291,6 +291,7 @@ async fn moments_are_shown_in_the_panels_time_zone() -> laravel::Result<()> {
 
     let app = Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_views(support::views)
         .with_config(|config, _| {
             config.database.default = "app".into();
             config.database.add_connection("app", support::sqlite());
@@ -342,6 +343,7 @@ async fn the_menu_may_be_in_the_top_bar() -> laravel::Result<()> {
 
     let app = Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_views(support::views)
         .with_config(|config, _| {
             config.database.default = "app".into();
             config.database.add_connection("app", support::sqlite());

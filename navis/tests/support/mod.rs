@@ -289,10 +289,22 @@ const UKRAINIAN: &str = r#"{
     "Shop": "Магазин"
 }"#;
 
+/// The views of every test application: with `NAVIS_TEST_STRICT_TEMPLATES` set, templates run
+/// under MiniJinja's `Strict` undefined behaviour, as an application may choose, so a template
+/// that reads a value the panel doesn't send fails instead of drawing nothing.
+pub fn views(views: &mut laravel::view::ViewConfig, _: &laravel::config::Config) {
+    if std::env::var_os("NAVIS_TEST_STRICT_TEMPLATES").is_some() {
+        views.minijinja(|environment| {
+            environment.set_undefined_behavior(laravel::view::minijinja::UndefinedBehavior::Strict);
+        });
+    }
+}
+
 /// A test application on `connection` with the panel, an admin and a customer.
 pub async fn app(connection: ConnectionConfig) -> laravel::Result<(Application, User, User)> {
     let app = Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_views(views)
         .with_config(move |config, _| {
             config.database.default = "app".into();
             config.database.add_connection("app", connection);

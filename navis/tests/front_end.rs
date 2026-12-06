@@ -391,6 +391,7 @@ async fn the_application_adds_to_the_policy() -> laravel::Result<()> {
 
     let app = Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_views(support::views)
         .with_config(|config, _| {
             config.database.default = "app".into();
             config.database.add_connection("app", sqlite());

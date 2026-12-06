@@ -2,6 +2,9 @@
 
 An admin panel for [Laravel Rust](https://crates.io/crates/laravel-rust). Work in progress.
 
+Navis works with strict templates: an application may set MiniJinja's
+`UndefinedBehavior::Strict` in its views hook, and every Navis page still renders.
+
 ## Languages
 
 The panel speaks English, German, Spanish, French, Italian, Japanese, Dutch, Polish, Brazilian
