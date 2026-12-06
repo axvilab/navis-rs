@@ -416,9 +416,10 @@ document.addEventListener("DOMContentLoaded", function () {
         var at = keys.indexOf(item.dataset.managerItem);
         return at === -1 ? keys.length + Number(item.dataset.index) : at;
       };
-      items.sort(function (a, b) { return rank(a) - rank(b); }).forEach(function (item) {
-        container.appendChild(item);
-      });
+      var sorted = items.slice().sort(function (a, b) { return rank(a) - rank(b); });
+      // Entries already in order stay where they are: moving one takes the focus out of it.
+      if (sorted.every(function (item, at) { return item === items[at]; })) return;
+      sorted.forEach(function (item) { container.appendChild(item); });
     };
     var top = manager.querySelector(".nv-columns-list");
     arrange(top, choices.order);
@@ -1512,8 +1513,26 @@ document.addEventListener("DOMContentLoaded", function () {
     placeDropdown(dropdown);
     if (focusFirst) {
       var items = menuItems(dropdown);
-      if (items.length) items[0].focus();
+      if (items.length) {
+        items[0].focus();
+      } else {
+        // A panel of fields, such as the column manager, has no menu items: the keyboard goes
+        // to its first field, and Escape brings it back to the trigger.
+        var field = firstField(dropdown);
+        if (field) field.focus();
+      }
     }
+  }
+
+  // The first field of a panel, else its first button: the column manager's Reset comes
+  // before its boxes, and shouldn't be what Enter presses next.
+  function firstField(dropdown) {
+    var usable = function (selector) {
+      return Array.prototype.find.call(dropdown.querySelectorAll("[data-dropdown-panel] " + selector), function (field) {
+        return !field.disabled && field.getClientRects().length > 0;
+      });
+    };
+    return usable(":is(input:not([type=hidden]), select, textarea)") || usable(":is(button, a[href])");
   }
 
   function closeDropdown(dropdown, refocus) {
@@ -1533,7 +1552,8 @@ document.addEventListener("DOMContentLoaded", function () {
       var panel = dropdown.querySelector("[data-dropdown-panel]");
       if (!trigger || !panel) return;
       if (!panel.id) panel.id = "nv-dd-" + Math.random().toString(36).slice(2, 9);
-      trigger.setAttribute("aria-haspopup", "menu");
+      // A menu of items, or a panel of fields (`role="dialog"`), such as the column manager.
+      trigger.setAttribute("aria-haspopup", panel.getAttribute("role") === "dialog" ? "dialog" : "menu");
       trigger.setAttribute("aria-expanded", "false");
       trigger.setAttribute("aria-controls", panel.id);
     });
