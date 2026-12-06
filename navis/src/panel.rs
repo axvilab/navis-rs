@@ -27,6 +27,7 @@ use crate::user::PanelUser;
 /// Panel::<User>::new().navigation(Navigation::Top)
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Navigation {
     /// A sidebar on the side, which the user may fold.
     #[default]
@@ -38,6 +39,7 @@ pub enum Navigation {
 
 /// How large the panel's controls are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Density {
     /// Small controls, the most rows on a screen.
     Compact,

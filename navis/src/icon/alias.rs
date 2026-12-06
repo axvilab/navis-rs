@@ -1,5 +1,5 @@
-//! Names for the icons Navis draws itself, so an app can swap any of them with
-//! [`Panel::icon`](crate::Panel::icon).
+//! Names for the icons Navis draws itself, which its templates ask for by name
+//! (`svg_icon(alias="table.search")`).
 
 use std::collections::HashMap;
 
@@ -93,7 +93,7 @@ const DEFAULTS: &[(&str, Icon)] = &[
 
 /// The panel's interface icons: the defaults with the app's replacements.
 #[derive(Clone, Debug)]
-pub struct IconSet {
+pub(crate) struct IconSet {
     icons: HashMap<&'static str, Icon>,
 }
 
@@ -103,13 +103,11 @@ impl IconSet {
     /// # Errors
     ///
     /// When an override names an alias Navis does not have.
-    pub fn new(overrides: &[(String, Icon)]) -> Result<Self, String> {
+    pub(crate) fn new(overrides: &[(String, Icon)]) -> Result<Self, String> {
         let mut icons: HashMap<&'static str, Icon> = DEFAULTS.iter().copied().collect();
         for (alias, icon) in overrides {
             let Some((known, _)) = DEFAULTS.iter().find(|(known, _)| known == alias) else {
-                return Err(format!(
-                    "Navis has no icon named `{alias}`; see the constants in `navis::icon_alias`"
-                ));
+                return Err(format!("Navis has no icon named `{alias}`"));
             };
             icons.insert(known, *icon);
         }
@@ -118,7 +116,7 @@ impl IconSet {
 
     /// The icon for `alias`.
     #[must_use]
-    pub fn get(&self, alias: &str) -> Option<Icon> {
+    pub(crate) fn get(&self, alias: &str) -> Option<Icon> {
         self.icons.get(alias).copied()
     }
 }

@@ -59,6 +59,7 @@ impl<M> Read<M> {
 
 /// A colour from the panel's palette.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Color {
     /// Neutral.
     #[default]
@@ -90,6 +91,7 @@ impl Color {
 
 /// Where a column's text sits in its cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Align {
     /// Left in left-to-right languages.
     Start,
@@ -223,6 +225,7 @@ impl<M> ColumnSpec<M> {
 /// table.search_on(Trigger::Enter)
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Trigger {
     /// As the user types, once they pause for the debounce ([`Panel::debounce`](crate::Panel::debounce)).
     #[default]

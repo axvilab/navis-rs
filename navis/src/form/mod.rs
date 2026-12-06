@@ -17,10 +17,9 @@
 //! }
 //! ```
 
-pub mod json;
-#[doc(hidden)]
-pub mod probe;
-pub mod upload;
+pub(crate) mod json;
+pub(crate) mod probe;
+pub(crate) mod upload;
 
 use std::marker::PhantomData;
 
@@ -40,6 +39,7 @@ use crate::table::list::Choice;
 
 /// Where a form opens.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Place {
     /// A page of its own.
     #[default]

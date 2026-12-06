@@ -24,6 +24,7 @@ const DEFAULT: [(&str, &str); 9] = [
 
 /// Where else a kind of content may come from, besides the application's own origin.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Source {
     /// `data:` addresses.
     Data,

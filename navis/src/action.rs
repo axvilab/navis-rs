@@ -152,6 +152,7 @@ impl<M: Model> Actions<M> {
 /// Which of the resource's own policy methods allows an action, when it names no policy method
 /// of its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Permission {
     /// Changing the record: the policy's `update`, and `create` for a field's action in the form
     /// for a new record.
@@ -478,6 +479,7 @@ impl<M> Values<M> {
 
 /// How a notice looks: good news goes after a while, the rest stays until it is closed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[non_exhaustive]
 pub enum Tone {
     /// It worked.
     #[default]

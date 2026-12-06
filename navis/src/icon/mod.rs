@@ -8,7 +8,7 @@
 //! assert_eq!(Icon::from_name("house"), Some(Icon::House));
 //! ```
 
-pub mod alias;
+pub(crate) mod alias;
 mod lucide;
 mod variants;
 
@@ -17,51 +17,8 @@ use std::sync::Arc;
 use laravel::view::minijinja::value::{Kwargs, Value};
 use laravel::view::minijinja::{Error, ErrorKind};
 
-pub use alias::IconSet;
+pub(crate) use alias::IconSet;
 pub use variants::Icon;
-
-/// How big an icon is, relative to the text around it, so icons follow the panel's
-/// density like everything else.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum IconSize {
-    /// Smaller than the text.
-    ExtraSmall,
-    /// A little smaller than the text.
-    Small,
-    /// About the text's height.
-    #[default]
-    Medium,
-    /// Larger than the text.
-    Large,
-    /// Much larger than the text.
-    ExtraLarge,
-    /// Twice the text's height.
-    TwoExtraLarge,
-}
-
-impl IconSize {
-    #[allow(dead_code)] // read by table columns, which arrive with the tables
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::ExtraSmall => "xs",
-            Self::Small => "sm",
-            Self::Medium => "md",
-            Self::Large => "lg",
-            Self::ExtraLarge => "xl",
-            Self::TwoExtraLarge => "2xl",
-        }
-    }
-}
-
-/// Which side of the text an icon sits on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum IconPosition {
-    /// Before the text.
-    #[default]
-    Before,
-    /// After the text.
-    After,
-}
 
 impl Icon {
     /// The icon as inline SVG, drawn in the current text colour.
