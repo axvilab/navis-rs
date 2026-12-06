@@ -474,8 +474,8 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
   background: none;
   cursor: pointer;
 }
-.nv-avatar-button[aria-expanded="true"],
-[open] > .nv-avatar-button { box-shadow: 0 0 0 2px var(--nv-focus); }
+/* No ring at rest, after a click or while the menu is open: only the keyboard's focus ring. */
+.nv-avatar-button:focus:not(:focus-visible) { outline: none; }
 .nv-user-menu .nv-dd-panel { --nv-dd-width: 17rem; }
 
 
@@ -1526,6 +1526,7 @@ details.nv-section:not([open]) > .nv-section-header { border-bottom-color: trans
    in the window instead, and marks the menu open. */
 summary.nv-dd-trigger { list-style: none; }
 summary.nv-dd-trigger::-webkit-details-marker { display: none; }
+summary.nv-dd-trigger::marker { content: ""; }
 details.nv-dd[open]:not(.is-open) > .nv-dd-panel { position: absolute; top: calc(100% + 6px); inset-inline-start: 0; }
 details.nv-dd[data-placement$="end"]:not(.is-open) > .nv-dd-panel { inset-inline: auto 0; }
 details.nv-dd[data-placement^="top"]:not(.is-open) > .nv-dd-panel { top: auto; bottom: calc(100% + 6px); }

@@ -1534,6 +1534,12 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
+  // A click doesn't focus a `<details>` menu's trigger, so no browser draws a focus ring on it
+  // for a click; the keyboard still focuses it and shows the ring.
+  document.addEventListener("mousedown", function (event) {
+    if (event.target.closest && event.target.closest("summary[data-dropdown-trigger]")) event.preventDefault();
+  });
+
   document.addEventListener("click", function (event) {
     var trigger = event.target.closest && event.target.closest("[data-dropdown-trigger]");
     var dropdown = dropdownOf(event.target);
@@ -1544,6 +1550,11 @@ document.addEventListener("DOMContentLoaded", function () {
       if (!isOpen(parent)) {
         openDropdown(parent, event.detail === 0);
         showFilterPane(parent, null);
+        // Opened by a click, a `<details>` menu's panel takes the focus its trigger didn't
+        // (below), so the arrow keys work without a focus ring showing.
+        if (event.detail !== 0 && trigger.tagName === "SUMMARY") {
+          parent.querySelector("[data-dropdown-panel]").focus({ preventScroll: true, focusVisible: false });
+        }
       } else {
         closeDropdown(parent, false);
       }
