@@ -6,7 +6,6 @@ rust-version = "1.99"
 license = "MIT OR Apache-2.0"
 description = "Macros of the Navis admin panel for Laravel Rust; use them through the `navis` crate"
 repository = "https://github.com/axvilab/navis-rs"
-homepage = "https://github.com/axvilab/navis-rs"
 documentation = "https://docs.rs/navis-macros"
 readme = "README.md"
 keywords = ["laravel", "admin", "admin-panel", "macros"]

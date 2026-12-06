@@ -6,7 +6,6 @@ rust-version = "1.99"
 license = "MIT OR Apache-2.0"
 description = "An admin panel for Laravel Rust: tables, forms, filters and actions from your models"
 repository = "https://github.com/axvilab/navis-rs"
-homepage = "https://github.com/axvilab/navis-rs"
 documentation = "https://docs.rs/navis"
 readme = "../README.md"
 keywords = ["laravel", "admin", "admin-panel", "crud", "htmx"]
