@@ -163,8 +163,6 @@
     "Showing :first to :last": ":first bis :last",
     "Showing :first to :last of :total results": ":first bis :last von :total",
     "Sign in": "Anmelden",
-    "Sign in again to carry on where you left off.": "Melden Sie sich erneut an, um dort weiterzumachen, wo Sie aufgehört haben.",
-    "Sign in again, and you come back to the page you were on. What the form held was not saved.": "Melden Sie sich erneut an, dann kehren Sie zur vorherigen Seite zurück. Der Inhalt des Formulars wurde nicht gespeichert.",
     "Sign in to the panel": "Anmeldung",
     "Sign out": "Abmelden",
     "Sign out?": "Abmelden?",
@@ -174,7 +172,6 @@
     "Something went wrong": "Etwas ist schiefgelaufen",
     "Something went wrong. Nothing was changed.": "Etwas ist schiefgelaufen. Es wurde nichts geändert.",
     "Spacious": "Großzügig",
-    "Stay signed in": "Angemeldet bleiben",
     "Strikethrough": "Durchgestrichen",
     "System": "System",
     "Take back": "Zurücknehmen",
@@ -211,9 +208,5 @@
     "Yes": "Ja",
     "You have unsaved changes. Leave this page?": "Es gibt ungespeicherte Änderungen. Seite verlassen?",
     "You may not do this": "Dazu sind Sie nicht berechtigt",
-    "You signed out in another tab": "Sie haben sich in einem anderen Tab abgemeldet",
-    "You will be signed out in { \"{time}\" } without activity.": "Ohne Aktivität werden Sie in { \"{time}\" } abgemeldet.",
-    "Your account cannot open this page.": "Ihr Konto hat keinen Zugriff auf diese Seite.",
-    "Your session has ended": "Ihre Sitzung ist abgelaufen",
-    "Your session is about to end": "Ihre Sitzung läuft bald ab"
+    "Your account cannot open this page.": "Ihr Konto hat keinen Zugriff auf diese Seite."
 }

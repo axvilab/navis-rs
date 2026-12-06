@@ -163,8 +163,6 @@
     "Showing :first to :last": ":first tot :last",
     "Showing :first to :last of :total results": ":first tot :last van :total",
     "Sign in": "Inloggen",
-    "Sign in again to carry on where you left off.": "Log opnieuw in om verder te gaan waar je gebleven was.",
-    "Sign in again, and you come back to the page you were on. What the form held was not saved.": "Log opnieuw in en je komt terug op de pagina waar je was. De inhoud van het formulier is niet opgeslagen.",
     "Sign in to the panel": "Inloggen",
     "Sign out": "Uitloggen",
     "Sign out?": "Uitloggen?",
@@ -174,7 +172,6 @@
     "Something went wrong": "Er is iets misgegaan",
     "Something went wrong. Nothing was changed.": "Er is iets misgegaan. Er is niets gewijzigd.",
     "Spacious": "Ruim",
-    "Stay signed in": "Ingelogd blijven",
     "Strikethrough": "Doorgehaald",
     "System": "Systeem",
     "Take back": "Terugnemen",
@@ -211,9 +208,5 @@
     "Yes": "Ja",
     "You have unsaved changes. Leave this page?": "Er zijn niet-opgeslagen wijzigingen. Deze pagina verlaten?",
     "You may not do this": "Je hebt hiervoor geen toestemming",
-    "You signed out in another tab": "Je bent uitgelogd in een ander tabblad",
-    "You will be signed out in { \"{time}\" } without activity.": "Zonder activiteit word je over { \"{time}\" } uitgelogd.",
-    "Your account cannot open this page.": "Je account heeft geen toegang tot deze pagina.",
-    "Your session has ended": "Je sessie is verlopen",
-    "Your session is about to end": "Je sessie verloopt binnenkort"
+    "Your account cannot open this page.": "Je account heeft geen toegang tot deze pagina."
 }

@@ -163,8 +163,6 @@
     "Showing :first to :last": ":first à :last",
     "Showing :first to :last of :total results": ":first à :last sur :total",
     "Sign in": "Se connecter",
-    "Sign in again to carry on where you left off.": "Reconnectez-vous pour reprendre là où vous en étiez.",
-    "Sign in again, and you come back to the page you were on. What the form held was not saved.": "Reconnectez-vous pour revenir à la page où vous étiez. Le contenu du formulaire n’a pas été enregistré.",
     "Sign in to the panel": "Connexion",
     "Sign out": "Se déconnecter",
     "Sign out?": "Se déconnecter ?",
@@ -174,7 +172,6 @@
     "Something went wrong": "Une erreur s’est produite",
     "Something went wrong. Nothing was changed.": "Une erreur s’est produite. Rien n’a été modifié.",
     "Spacious": "Aérée",
-    "Stay signed in": "Rester connecté",
     "Strikethrough": "Barré",
     "System": "Système",
     "Take back": "Annuler le choix",
@@ -211,9 +208,5 @@
     "Yes": "Oui",
     "You have unsaved changes. Leave this page?": "Des modifications ne sont pas enregistrées. Quitter cette page ?",
     "You may not do this": "Vous n’êtes pas autorisé à effectuer cette action",
-    "You signed out in another tab": "Vous vous êtes déconnecté dans un autre onglet",
-    "You will be signed out in { \"{time}\" } without activity.": "Sans activité, vous serez déconnecté dans { \"{time}\" }.",
-    "Your account cannot open this page.": "Votre compte ne peut pas ouvrir cette page.",
-    "Your session has ended": "Votre session a expiré",
-    "Your session is about to end": "Votre session va bientôt expirer"
+    "Your account cannot open this page.": "Votre compte ne peut pas ouvrir cette page."
 }

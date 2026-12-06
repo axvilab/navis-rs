@@ -163,8 +163,6 @@
     "Showing :first to :last": ":first〜:last件を表示",
     "Showing :first to :last of :total results": ":total件中 :first〜:last件を表示",
     "Sign in": "ログイン",
-    "Sign in again to carry on where you left off.": "再度ログインすると、中断したところから続けられます。",
-    "Sign in again, and you come back to the page you were on. What the form held was not saved.": "再度ログインすると、元のページに戻ります。フォームの内容は保存されていません。",
     "Sign in to the panel": "ログイン",
     "Sign out": "ログアウト",
     "Sign out?": "ログアウトしますか？",
@@ -174,7 +172,6 @@
     "Something went wrong": "問題が発生しました",
     "Something went wrong. Nothing was changed.": "問題が発生しました。変更はありません。",
     "Spacious": "ゆったり",
-    "Stay signed in": "ログインを続ける",
     "Strikethrough": "取り消し線",
     "System": "システム",
     "Take back": "取り消す",
@@ -211,9 +208,5 @@
     "Yes": "はい",
     "You have unsaved changes. Leave this page?": "保存していない変更があります。このページを離れますか？",
     "You may not do this": "この操作を行う権限がありません",
-    "You signed out in another tab": "別のタブでログアウトしました",
-    "You will be signed out in { \"{time}\" } without activity.": "操作がない場合、{ \"{time}\" }後にログアウトされます。",
-    "Your account cannot open this page.": "このアカウントではこのページを開けません。",
-    "Your session has ended": "セッションが終了しました",
-    "Your session is about to end": "まもなくセッションが終了します"
+    "Your account cannot open this page.": "このアカウントではこのページを開けません。"
 }

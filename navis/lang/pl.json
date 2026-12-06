@@ -163,8 +163,6 @@
     "Showing :first to :last": "Wyświetlono od :first do :last",
     "Showing :first to :last of :total results": "Wyświetlono od :first do :last z :total",
     "Sign in": "Zaloguj się",
-    "Sign in again to carry on where you left off.": "Zaloguj się ponownie, aby kontynuować od miejsca, w którym przerwano.",
-    "Sign in again, and you come back to the page you were on. What the form held was not saved.": "Zaloguj się ponownie, a wrócisz na poprzednią stronę. Zawartość formularza nie została zapisana.",
     "Sign in to the panel": "Logowanie",
     "Sign out": "Wyloguj się",
     "Sign out?": "Wylogować się?",
@@ -174,7 +172,6 @@
     "Something went wrong": "Coś poszło nie tak",
     "Something went wrong. Nothing was changed.": "Coś poszło nie tak. Nic nie zostało zmienione.",
     "Spacious": "Przestronnie",
-    "Stay signed in": "Nie wylogowuj mnie",
     "Strikethrough": "Przekreślenie",
     "System": "Systemowy",
     "Take back": "Cofnij",
@@ -211,9 +208,5 @@
     "Yes": "Tak",
     "You have unsaved changes. Leave this page?": "Masz niezapisane zmiany. Opuścić stronę?",
     "You may not do this": "Nie masz uprawnień do tej czynności",
-    "You signed out in another tab": "Wylogowano w innej karcie",
-    "You will be signed out in { \"{time}\" } without activity.": "Bez aktywności nastąpi wylogowanie za { \"{time}\" }.",
-    "Your account cannot open this page.": "Twoje konto nie ma dostępu do tej strony.",
-    "Your session has ended": "Sesja wygasła",
-    "Your session is about to end": "Sesja wkrótce wygaśnie"
+    "Your account cannot open this page.": "Twoje konto nie ma dostępu do tej strony."
 }

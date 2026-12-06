@@ -163,8 +163,6 @@
     "Showing :first to :last": "Da :first a :last",
     "Showing :first to :last of :total results": "Da :first a :last di :total",
     "Sign in": "Accedi",
-    "Sign in again to carry on where you left off.": "Accedi di nuovo per riprendere da dove avevi lasciato.",
-    "Sign in again, and you come back to the page you were on. What the form held was not saved.": "Accedi di nuovo e tornerai alla pagina in cui eri. Il contenuto del modulo non è stato salvato.",
     "Sign in to the panel": "Accesso",
     "Sign out": "Esci",
     "Sign out?": "Uscire?",
@@ -174,7 +172,6 @@
     "Something went wrong": "Si è verificato un errore",
     "Something went wrong. Nothing was changed.": "Si è verificato un errore. Non è stato modificato nulla.",
     "Spacious": "Ampia",
-    "Stay signed in": "Resta connesso",
     "Strikethrough": "Barrato",
     "System": "Sistema",
     "Take back": "Annulla scelta",
@@ -211,9 +208,5 @@
     "Yes": "Sì",
     "You have unsaved changes. Leave this page?": "Ci sono modifiche non salvate. Uscire da questa pagina?",
     "You may not do this": "Non hai il permesso di farlo",
-    "You signed out in another tab": "Sei uscito in un’altra scheda",
-    "You will be signed out in { \"{time}\" } without activity.": "Senza attività, verrai disconnesso tra { \"{time}\" }.",
-    "Your account cannot open this page.": "Il tuo account non può aprire questa pagina.",
-    "Your session has ended": "La sessione è scaduta",
-    "Your session is about to end": "La sessione sta per scadere"
+    "Your account cannot open this page.": "Il tuo account non può aprire questa pagina."
 }

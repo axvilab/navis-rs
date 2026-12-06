@@ -34,7 +34,7 @@
 {#- History snapshots stay off: htmx would keep pages, with their records, in the
     browser's storage; going back fetches the page fresh instead. With SPA links, the
     body is morphed so the menu keeps its scroll and open groups. -#}
-<body class="nv-body" data-panel="{{ panel }}" data-chart-src="{{ vendor_asset("navis", "vendor/chart-4.6.2.umd.min.js") }}"{% if session_left %} data-session-left="{{ session_left }}"{% endif %} hx-ext="morph" hx-history="false" data-csrf="{{ csrf_token() }}"{% if spa %} hx-boost="true" hx-swap="morph:innerHTML" data-spa-exceptions="{{ spa_exceptions }}"{% endif %}>
+<body class="nv-body" data-panel="{{ panel }}" hx-ext="morph" hx-history="false" data-csrf="{{ csrf_token() }}"{% if spa %} hx-boost="true" hx-swap="morph:innerHTML" data-spa-exceptions="{{ spa_exceptions }}"{% endif %}>
 {% if spa %}<div class="nv-progress" aria-hidden="true"></div>{% endif %}
 {{ slots.body_start | default("") | safe }}
 <a class="nv-skip-link" href="#content">{{ __("Skip to content", lang=lang) }}</a>
@@ -164,7 +164,6 @@
 {{ nv.modal(id="nv-confirm", heading=__("Confirm", lang=lang), description=__("Are you sure you would like to do this?", lang=lang), icon="triangle-exclamation-point", icon_color="danger", alert=true, footer=confirm_buttons) }}
 {%- if user %}
 {#- The texts of the warning before the session ends, for the page's script. -#}
-<script type="application/json" id="nv-session-texts">{{ session_texts | safe }}</script>
 {%- endif %}
 {{ slots.body_end | default("") | safe }}
 </body>

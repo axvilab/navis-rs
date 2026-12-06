@@ -199,8 +199,6 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
             "switcher": settings.theme_switch,
         },
         "top_navigation": settings.navigation == Navigation::Top,
-        // How long the session has left, for the page's warning; not tracked yet.
-        "session_left": null,
         // A page's own content width, as CSS; the layout's by default.
         "content_width": null,
         "has_topbar": true,
@@ -244,7 +242,6 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         })
         .to_string()
         .replace("</", "<\\/"),
-        "session_texts": "{}",
         // The page header's parts a page may set: the trail above the heading, the link back
         // to the level above on a narrow window, a line under the heading and its button.
         "breadcrumbs": [],

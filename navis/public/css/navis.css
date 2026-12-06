@@ -1027,7 +1027,7 @@ a.nv-page:hover { background: var(--nv-surface-2); }
   cursor: pointer;
 }
 .nv-notification-close:hover { color: var(--nv-ink); background: var(--nv-surface-2); }
-/* A notification's own button, such as "Stay signed in". */
+/* A notification's own button. */
 .nv-notification-action {
   margin-top: 0.45rem;
   padding: 0.3rem 0.7rem;
@@ -2347,7 +2347,7 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
   .nv-footer { padding-inline: var(--nv-edge); }
 }
 
-/* ---- Widgets: the dashboard's grid, figures, charts and the user's card ---------- */
+/* ---- Widgets: the dashboard's grid, figures and the user's card ---------------- */
 .nv-widgets {
   display: grid;
   grid-template-columns: repeat(var(--nv-dashboard-columns, 2), minmax(0, 1fr));
@@ -2407,28 +2407,14 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 .nv-stat-chart-area { fill: currentColor; opacity: 0.12; }
 .nv-stat-chart-line { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
 
-/* Charts, in a card. */
-.nv-chart-widget, .nv-account-widget {
+/* The user's card. */
+.nv-account-widget {
   padding: var(--px);
   border: 1px solid var(--nv-line);
   border-radius: calc(var(--r) * 1.25);
   background: var(--nv-surface);
   box-shadow: var(--nv-shadow);
 }
-.nv-chart { position: relative; height: var(--nv-chart-height, 16rem); }
-/* Chart.js writes the canvas's width in pixels; capped at its box, it never holds the card
-   wider than where it stands, so the chart follows a narrower window. */
-.nv-chart canvas { max-width: 100%; }
-.nv-chart-filter { flex: none; min-width: 9rem; }
-/* A chart that folds is a <details>; its head is the summary. */
-summary.nv-widget-head { list-style: none; cursor: pointer; }
-summary.nv-widget-head::-webkit-details-marker { display: none; }
-details.nv-chart-widget:not([open]) > .nv-widget-head { margin-bottom: 0; }
-.nv-chart-fold { display: inline-grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: var(--r); color: var(--nv-muted); }
-summary.nv-widget-head:hover .nv-chart-fold { background: var(--nv-surface-2); color: var(--nv-ink); }
-details.nv-chart-widget:not([open]) .nv-chart-fold svg { transform: rotate(-90deg); }
-.nv-chart-fold svg { width: 1rem; height: 1rem; transition: transform 0.15s; }
-
 /* The user's own card. */
 .nv-account-widget { display: flex; align-items: center; gap: var(--gap); }
 .nv-account-widget-text { flex: 1; min-width: 0; }
@@ -2442,8 +2428,7 @@ details.nv-chart-widget:not([open]) .nv-chart-fold svg { transform: rotate(-90de
 /* Right to left: chevrons of folded groups point the way of reading, panels slide in
    from the other side. */
 [dir="rtl"] details:not([open]) > .nv-nav-group .nv-nav-group-chevron,
-[dir="rtl"] details.nv-section:not([open]) > .nv-section-header .nv-section-chevron,
-[dir="rtl"] details.nv-chart-widget:not([open]) .nv-chart-fold svg { transform: rotate(90deg); }
+[dir="rtl"] details.nv-section:not([open]) > .nv-section-header .nv-section-chevron { transform: rotate(90deg); }
 [dir="rtl"] .nv-modal.is-slide-over[open] { animation-name: nv-slide-in-rtl; }
 [dir="rtl"] .nv-modal.is-slide-over[data-slide-from="start"][open] { animation-name: nv-slide-in-start-rtl; }
 @keyframes nv-slide-in-rtl { from { transform: translateX(-100%); } }

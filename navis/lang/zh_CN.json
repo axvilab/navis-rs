@@ -163,8 +163,6 @@
     "Showing :first to :last": "显示第 :first 至 :last 条",
     "Showing :first to :last of :total results": "显示第 :first 至 :last 条，共 :total 条",
     "Sign in": "登录",
-    "Sign in again to carry on where you left off.": "重新登录后即可从中断处继续。",
-    "Sign in again, and you come back to the page you were on. What the form held was not saved.": "重新登录后将返回您之前所在的页面。表单内容未保存。",
     "Sign in to the panel": "登录",
     "Sign out": "退出登录",
     "Sign out?": "退出登录？",
@@ -174,7 +172,6 @@
     "Something went wrong": "出错了",
     "Something went wrong. Nothing was changed.": "出错了，未做任何更改。",
     "Spacious": "宽松",
-    "Stay signed in": "保持登录",
     "Strikethrough": "删除线",
     "System": "跟随系统",
     "Take back": "撤回",
@@ -211,9 +208,5 @@
     "Yes": "是",
     "You have unsaved changes. Leave this page?": "有未保存的更改。确定离开此页面吗？",
     "You may not do this": "您无权执行此操作",
-    "You signed out in another tab": "您已在其他标签页中退出登录",
-    "You will be signed out in { \"{time}\" } without activity.": "如无操作，将在 { \"{time}\" } 后退出登录。",
-    "Your account cannot open this page.": "您的账号无权打开此页面。",
-    "Your session has ended": "会话已结束",
-    "Your session is about to end": "会话即将结束"
+    "Your account cannot open this page.": "您的账号无权打开此页面。"
 }

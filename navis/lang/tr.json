@@ -163,8 +163,6 @@
     "Showing :first to :last": ":first–:last",
     "Showing :first to :last of :total results": ":first–:last / :total",
     "Sign in": "Giriş yap",
-    "Sign in again to carry on where you left off.": "Kaldığınız yerden devam etmek için yeniden giriş yapın.",
-    "Sign in again, and you come back to the page you were on. What the form held was not saved.": "Yeniden giriş yaptığınızda bulunduğunuz sayfaya döneceksiniz. Formdaki bilgiler kaydedilmedi.",
     "Sign in to the panel": "Giriş",
     "Sign out": "Çıkış yap",
     "Sign out?": "Çıkış yapılsın mı?",
@@ -174,7 +172,6 @@
     "Something went wrong": "Bir şeyler ters gitti",
     "Something went wrong. Nothing was changed.": "Bir şeyler ters gitti. Hiçbir şey değiştirilmedi.",
     "Spacious": "Geniş",
-    "Stay signed in": "Oturumu açık tut",
     "Strikethrough": "Üstü çizili",
     "System": "Sistem",
     "Take back": "Geri al",
@@ -211,9 +208,5 @@
     "Yes": "Evet",
     "You have unsaved changes. Leave this page?": "Kaydedilmemiş değişiklikler var. Sayfadan çıkılsın mı?",
     "You may not do this": "Bunu yapma izniniz yok",
-    "You signed out in another tab": "Başka bir sekmede çıkış yaptınız",
-    "You will be signed out in { \"{time}\" } without activity.": "İşlem yapmazsanız { \"{time}\" } içinde oturumunuz kapatılacak.",
-    "Your account cannot open this page.": "Hesabınız bu sayfayı açamaz.",
-    "Your session has ended": "Oturumunuz sona erdi",
-    "Your session is about to end": "Oturumunuz sona ermek üzere"
+    "Your account cannot open this page.": "Hesabınız bu sayfayı açamaz."
 }

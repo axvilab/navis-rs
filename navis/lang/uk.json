@@ -163,8 +163,6 @@
     "Showing :first to :last": "Показано з :first по :last",
     "Showing :first to :last of :total results": "Показано з :first по :last з :total",
     "Sign in": "Увійти",
-    "Sign in again to carry on where you left off.": "Увійдіть знову, щоб продовжити з того самого місця.",
-    "Sign in again, and you come back to the page you were on. What the form held was not saved.": "Увійдіть знову, і ви повернетеся на сторінку, де були. Те, що було у формі, не збережено.",
     "Sign in to the panel": "Вхід",
     "Sign out": "Вийти",
     "Sign out?": "Вийти з системи?",
@@ -174,7 +172,6 @@
     "Something went wrong": "Щось пішло не так",
     "Something went wrong. Nothing was changed.": "Щось пішло не так. Нічого не змінено.",
     "Spacious": "Просторо",
-    "Stay signed in": "Залишитися в системі",
     "Strikethrough": "Закреслений",
     "System": "Системна",
     "Take back": "Прибрати",
@@ -211,9 +208,5 @@
     "Yes": "Так",
     "You have unsaved changes. Leave this page?": "Є незбережені зміни. Покинути сторінку?",
     "You may not do this": "Вам це не дозволено",
-    "You signed out in another tab": "Ви вийшли з системи в іншій вкладці",
-    "You will be signed out in { \"{time}\" } without activity.": "Без активності вас буде виведено з системи через { \"{time}\" }.",
-    "Your account cannot open this page.": "Ваш обліковий запис не може відкрити цю сторінку.",
-    "Your session has ended": "Сесію завершено",
-    "Your session is about to end": "Сесія скоро закінчиться"
+    "Your account cannot open this page.": "Ваш обліковий запис не може відкрити цю сторінку."
 }

@@ -116,7 +116,44 @@ async fn the_script_loads_in_the_head_before_the_libraries() -> laravel::Result<
     app.get("/vendor/navis/vendor/sortable-1.15.6.min.js")
         .await
         .assert_not_found();
+    // No chart library until the panel draws charts.
+    app.get("/vendor/navis/vendor/chart-4.6.2.umd.min.js")
+        .await
+        .assert_not_found();
     Ok(())
+}
+
+/// Every vendor file the crate ships is listed with its license, and nothing listed is missing.
+#[test]
+fn every_vendor_file_has_its_license() {
+    let root = env!("CARGO_MANIFEST_DIR");
+    let licenses = std::fs::read_to_string(format!("{root}/THIRD-PARTY-LICENSES")).unwrap();
+    let shipped: Vec<String> = std::fs::read_dir(format!("{root}/public/vendor"))
+        .unwrap()
+        .map(|entry| format!("public/vendor/{}", entry.unwrap().file_name().to_string_lossy()))
+        .collect();
+    for file in &shipped {
+        assert!(
+            licenses.contains(&format!("File: {file}")),
+            "{file} has no license entry"
+        );
+    }
+    for listed in licenses.lines().filter_map(|line| line.strip_prefix("File: ")) {
+        let listed = listed.split(' ').next().unwrap_or(listed);
+        assert!(
+            shipped.iter().any(|file| file == listed),
+            "{listed} is listed but not shipped"
+        );
+    }
+}
+
+/// The script asks only for addresses the panel answers.
+#[test]
+fn the_script_asks_only_for_routes_that_exist() {
+    let script = include_str!("../public/js/navis.js");
+    for gone in ["/session", "/login?next="] {
+        assert!(!script.contains(gone), "navis.js still asks for {gone}");
+    }
 }
 
 /// A section that folds is a `<details>`: it opens and closes without the script; so does a
