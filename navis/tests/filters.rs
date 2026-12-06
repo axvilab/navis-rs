@@ -77,6 +77,19 @@ async fn filters_narrow_the_rows(connection: ConnectionConfig) -> laravel::Resul
     // In whole dollars, though the column keeps cents.
     let priced = app.get("/admin/products?price_cents=20..40").acting_as(&admin).await;
     assert_eq!(names(&priced), ["Product 02", "Product 03"]);
+    // Exactly at the ends: 20.99 and 30.99 are Product 02 and 03, whatever floats would say.
+    for range in ["20.99..30.99", "20,99..30,99", "20.990..30.99"] {
+        let exact = app
+            .get(format!("/admin/products?price_cents={range}"))
+            .acting_as(&admin)
+            .await;
+        assert_eq!(names(&exact), ["Product 02", "Product 03"], "{range}");
+    }
+    let past = app
+        .get("/admin/products?price_cents=20.991..30.989")
+        .acting_as(&admin)
+        .await;
+    assert!(names(&past).is_empty(), "{:?}", names(&past));
 
     let released = app
         .get("/admin/products?released_on=2026-01-01..2026-01-31")

@@ -237,14 +237,26 @@ pub(crate) fn condition(filter: &FilterSpec, chosen: &Chosen, units: Units, zone
                         ends.push(column().lt(after));
                     }
                 }
-                FilterKind::Number { .. } => {
-                    if let Some(from) = from.as_deref().and_then(number) {
-                        ends.push(compare(column(), from, units, true));
+                FilterKind::Number { .. } => match units.minor_digits {
+                    // Money kept in its smallest unit is read digit by digit, never through a
+                    // float: 19.99 is 1999 cents exactly.
+                    Some(digits) => {
+                        if let Some(from) = from.as_deref().and_then(|from| in_minor_units(from, digits, true)) {
+                            ends.push(column().ge(from));
+                        }
+                        if let Some(to) = to.as_deref().and_then(|to| in_minor_units(to, digits, false)) {
+                            ends.push(column().le(to));
+                        }
                     }
-                    if let Some(to) = to.as_deref().and_then(number) {
-                        ends.push(compare(column(), to, units, false));
+                    None => {
+                        if let Some(from) = from.as_deref().and_then(number) {
+                            ends.push(compare(column(), from, units, true));
+                        }
+                        if let Some(to) = to.as_deref().and_then(number) {
+                            ends.push(compare(column(), to, units, false));
+                        }
                     }
-                }
+                },
                 _ => {}
             }
             (!ends.is_empty()).then(|| laravel::db::all(ends))
@@ -252,11 +264,27 @@ pub(crate) fn condition(filter: &FilterSpec, chosen: &Chosen, units: Units, zone
     }
 }
 
+/// An amount typed in whole units (`19,99`, `1 234.5`, `-1.10`) as a bound in the currency's
+/// smallest unit, which has `digits` decimals: 1999 for 19.99 in cents. An amount finer than the
+/// unit is rounded inwards, so the range holds only whole units between its ends: from 1.005
+/// means from 101, up to 1.005 means up to 100. `None` when it isn't an amount.
+pub(crate) fn in_minor_units(typed: &str, digits: u32, from: bool) -> Option<i64> {
+    let fraction = typed
+        .rfind(['.', ','])
+        .map_or(0, |at| typed[at + 1..].chars().filter(char::is_ascii_digit).count());
+    let finer = u32::try_from(fraction).ok()?.max(digits);
+    let amount = crate::form::in_smallest_units(typed, finer)?;
+    let scale = 10_i64.checked_pow(finer - digits)?;
+    // Floor up to the bound, ceiling from it; `div_euclid` floors for a positive divisor.
+    Some(if from {
+        -(amount.checked_neg()?.div_euclid(scale))
+    } else {
+        amount.div_euclid(scale)
+    })
+}
+
 /// `column >= number` or `column <= number`, in the column's units.
 fn compare(column: laravel::db::Expr, number: f64, units: Units, from: bool) -> Condition {
-    let number = units
-        .minor_digits
-        .map_or(number, |digits| number * 10f64.powi(digits as i32));
     if units.whole {
         // Whole numbers between the ends: from 2.5 means from 3, to 2.5 means to 2.
         let end = if from { number.ceil() } else { number.floor() };
@@ -273,7 +301,7 @@ fn compare(column: laravel::db::Expr, number: f64, units: Units, from: bool) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{Chosen, FilterKind, FilterSpec, raw, read};
+    use super::{Chosen, FilterKind, FilterSpec, in_minor_units, raw, read};
 
     fn spec(kind: FilterKind) -> FilterSpec {
         FilterSpec {
@@ -333,5 +361,30 @@ mod tests {
         let chosen = read(&date, "2026-01-01..").unwrap();
         assert_eq!(chosen.text(), "2026-01-01..");
         assert_eq!(read(&date, &chosen.text()), Some(chosen));
+    }
+
+    #[test]
+    fn money_bounds_are_read_digit_by_digit() {
+        // In cents, as typed in any language, exactly at the ends.
+        assert_eq!(in_minor_units("19.99", 2, false), Some(1999));
+        assert_eq!(in_minor_units("19,99", 2, false), Some(1999));
+        assert_eq!(in_minor_units("1.10", 2, true), Some(110));
+        assert_eq!(in_minor_units("1,1", 2, true), Some(110));
+        assert_eq!(in_minor_units("1 234,50", 2, true), Some(123_450));
+        assert_eq!(in_minor_units("1.234,50", 2, false), Some(123_450));
+        assert_eq!(in_minor_units("20", 2, true), Some(2000));
+        assert_eq!(in_minor_units("-1.10", 2, true), Some(-110));
+        assert_eq!(in_minor_units("-19,99", 2, false), Some(-1999));
+        // Finer than a cent: inwards, so only whole cents between the ends.
+        assert_eq!(in_minor_units("1.005", 2, true), Some(101));
+        assert_eq!(in_minor_units("1.005", 2, false), Some(100));
+        assert_eq!(in_minor_units("-1.005", 2, true), Some(-100));
+        assert_eq!(in_minor_units("-1.005", 2, false), Some(-101));
+        // A currency without decimals, and one with three.
+        assert_eq!(in_minor_units("1500", 0, true), Some(1500));
+        assert_eq!(in_minor_units("1.5", 0, true), Some(2));
+        assert_eq!(in_minor_units("1.5", 0, false), Some(1));
+        assert_eq!(in_minor_units("2.125", 3, false), Some(2125));
+        assert_eq!(in_minor_units("cheap", 2, true), None);
     }
 }
