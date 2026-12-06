@@ -25,6 +25,7 @@ impl Resource for Products {
             .column(Product::in_stock)
             .toggleable()
             .column(Product::released_on)
+            .sortable()
             .column(Product::notes)
             .column(Product::sku)
             .hidden_by_default()
@@ -190,6 +191,34 @@ async fn a_large_table_comes_in_chunks(connection: ConnectionConfig) -> laravel:
     assert_eq!(rows.len(), 1201);
     assert!(rows[0].starts_with("Product 01,"), "{}", rows[0]);
     assert!(rows[1200].starts_with("Product 999,"), "{}", rows[1200]);
+
+    // By a column of few values and empty ones, across chunks: each row once, the empty ones
+    // last, equal ones in the order of their key.
+    for sort in ["released_on", "-released_on"] {
+        let text = csv(&app
+            .get(format!("/admin/products/export?sort={sort}"))
+            .acting_as(&admin)
+            .await);
+        let rows: Vec<(u32, bool)> = text
+            .split("\r\n")
+            .skip(1)
+            .filter(|line| !line.is_empty())
+            .map(|line| {
+                let fields: Vec<&str> = line.split(',').collect();
+                let number = fields[0].trim_start_matches("Product ").parse().unwrap();
+                (number, !fields[3].is_empty())
+            })
+            .collect();
+        assert_eq!(rows.len(), 1201, "{sort}");
+        let mut numbers: Vec<u32> = rows.iter().map(|(number, _)| *number).collect();
+        let dated = rows.iter().take_while(|(_, dated)| *dated).count();
+        assert_eq!(dated, 901, "{sort}: the dated rows come first");
+        assert!(rows[dated..].iter().all(|(_, dated)| !dated), "{sort}");
+        assert!(numbers[..dated].is_sorted() && numbers[dated..].is_sorted(), "{sort}");
+        numbers.sort_unstable();
+        numbers.dedup();
+        assert_eq!(numbers.len(), 1201, "{sort}: every row once");
+    }
     Ok(())
 }
 

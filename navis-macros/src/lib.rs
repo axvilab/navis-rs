@@ -15,7 +15,7 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 /// }
 /// ```
 ///
-/// The model's `query`, `find` and `delete` are generated per model and aren't on a trait, so the
+/// The model's `query` and `delete` are generated per model and aren't on a trait, so the
 /// attribute, which sees the concrete model, writes the few lines that call them. It also adds the
 /// resource to the panel's list, so there is nowhere else to name it.
 ///
@@ -34,13 +34,31 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 /// - `policy = ProductPolicy` asks the model's policy who may do what. Without it, everyone who
 ///   may enter the panel may do everything with the resource. The policy needs `view_any(user)`,
 ///   `create(user)`, `update(user, record)` and `delete(user, record)`.
+///
+/// In the `impl`, besides the trait's own items, a resource may write which records a user sees
+/// at all, from the model's whole table and the signed-in user, of the application's own type:
+///
+/// ```ignore
+/// fn query(query: Builder<Order>, user: &User) -> Builder<Order> {
+///     if user.is_admin { query } else { query.filter(Order::customer_id.eq(user.id)) }
+/// }
+/// ```
+///
+/// Every record the resource reads goes through it: the table, its search, filters, count and
+/// download, the forms and saving, and every action. A record outside it is a 404, as one that
+/// isn't there. The attribute takes it out of the trait's `impl`, as the trait can't name the
+/// application's user type.
 #[proc_macro_attribute]
 pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let settings = match Settings::parse(arguments) {
         Ok(settings) => settings,
         Err(error) => return error.to_compile_error().into(),
     };
-    let item = parse_macro_input!(item as ItemImpl);
+    let mut item = parse_macro_input!(item as ItemImpl);
+    let scope = match take_scope(&mut item) {
+        Ok(scope) => scope,
+        Err(error) => return error.to_compile_error().into(),
+    };
     let resource = &item.self_ty;
     let model = item.items.iter().find_map(|item| match item {
         ImplItem::Type(alias) if alias.ident == "Model" => Some(&alias.ty),
@@ -53,6 +71,22 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
     };
 
     let access = access(resource, model, settings.policy.as_ref());
+    let (scoped, scope_impl) = match &scope {
+        Some((function, user)) => (
+            quote! {
+                let ::std::option::Option::Some(user) = request.user::<#user>().await? else {
+                    return ::std::result::Result::Err(::navis::__private::forbidden());
+                };
+                ::std::result::Result::Ok(#resource::query(<#model>::query(), &user))
+            },
+            quote! {
+                impl #resource {
+                    #function
+                }
+            },
+        ),
+        None => (quote! { ::std::result::Result::Ok(<#model>::query()) }, quote! {}),
+    };
     let writes = match writes(resource, model, &settings) {
         Ok(writes) => writes,
         Err(error) => return error.to_compile_error().into(),
@@ -65,15 +99,18 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
 
         #writes
 
+        #scope_impl
+
         impl ::navis::__private::Queries for #resource {
             fn query() -> ::navis::__private::Builder<#model> {
                 <#model>::query()
             }
 
-            fn find(
-                key: <#model as ::navis::__private::Model>::Key,
-            ) -> impl ::std::future::Future<Output = ::navis::__private::Result<::std::option::Option<#model>>> + Send {
-                <#model>::find(key)
+            #[allow(unused_variables)]
+            fn scoped(
+                request: &::navis::__private::Request,
+            ) -> impl ::std::future::Future<Output = ::navis::__private::Result<::navis::__private::Builder<#model>>> + Send {
+                async move { #scoped }
             }
 
             fn delete(model: #model) -> impl ::std::future::Future<Output = ::navis::__private::Result<()>> + Send {
@@ -90,6 +127,33 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         }
     }
     .into()
+}
+
+/// Takes the resource's `fn query(query, user: &User)` out of the trait's `impl`, with the
+/// user's type, when it has one.
+fn take_scope(item: &mut ItemImpl) -> syn::Result<Option<(syn::ImplItemFn, Type)>> {
+    let Some(at) = item
+        .items
+        .iter()
+        .position(|item| matches!(item, ImplItem::Fn(function) if function.sig.ident == "query"))
+    else {
+        return Ok(None);
+    };
+    let ImplItem::Fn(function) = item.items.remove(at) else {
+        return Ok(None);
+    };
+    let shape = "a resource's query is `fn query(query: Builder<Order>, user: &User) -> Builder<Order>`";
+    if function.sig.asyncness.is_some() || function.sig.inputs.len() != 2 {
+        return Err(syn::Error::new_spanned(&function.sig, shape));
+    }
+    let user = match function.sig.inputs.iter().nth(1) {
+        Some(syn::FnArg::Typed(argument)) => match &*argument.ty {
+            Type::Reference(reference) if reference.mutability.is_none() => (*reference.elem).clone(),
+            other => return Err(syn::Error::new_spanned(other, shape)),
+        },
+        _ => return Err(syn::Error::new_spanned(&function.sig, shape)),
+    };
+    Ok(Some((function, user)))
 }
 
 /// What `#[navis::resource(..)]` was given.

@@ -56,6 +56,11 @@ pub mod __private {
     pub fn not_found() -> laravel::Error {
         laravel::abort(404)
     }
+
+    /// The answer when no user of the resource's query's type is signed in.
+    pub fn forbidden() -> laravel::Error {
+        laravel::abort(403)
+    }
 }
 pub use crate::user::PanelUser;
 /// An ISO 4217 currency, for money columns and fields: [`Currency::USD`], [`Currency::UAH`].

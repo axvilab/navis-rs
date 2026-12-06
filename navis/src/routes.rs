@@ -232,7 +232,7 @@ pub(crate) async fn export<U: PanelUser>(
         debounce: state.0.debounce,
     };
     let list = ListState::parse(&params, request.uri().query());
-    match resource.export(&list, &cx).await? {
+    match resource.export(&request, &list, &cx).await? {
         Some(download) => Ok(download.into_response()),
         None => Err(laravel::abort(404)),
     }

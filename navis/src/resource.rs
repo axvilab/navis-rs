@@ -36,6 +36,19 @@ use crate::{Color, Icon};
 
 /// A model's screens in the panel. Implement it on a unit struct, with `#[navis::resource]` on
 /// the `impl`.
+///
+/// Which records a user sees at all is the resource's `fn query`, written in the same `impl`
+/// with the application's own user type (the attribute takes it out of the trait's `impl`):
+///
+/// ```ignore
+/// fn query(query: Builder<Order>, user: &User) -> Builder<Order> {
+///     if user.is_admin { query } else { query.filter(Order::customer_id.eq(user.id)) }
+/// }
+/// ```
+///
+/// The table, its count, search, filters and download, the forms and saving, and every action
+/// read records through it; a record outside it is a 404. Without it a user sees every record
+/// the policy's `view_any` lets them see the table of.
 pub trait Resource: Send + Sync + 'static {
     /// The model the resource shows.
     type Model: Model + Serialize + Send + Sync;
@@ -85,8 +98,10 @@ pub trait Resource: Send + Sync + 'static {
 /// The model's own queries, which `#[navis::resource]` writes for each resource.
 #[doc(hidden)]
 pub trait Queries: Resource {
+    /// The model's whole table.
     fn query() -> Builder<Self::Model>;
-    fn find(key: <Self::Model as Model>::Key) -> impl Future<Output = laravel::Result<Option<Self::Model>>> + Send;
+    /// The records the user of `request` sees: the resource's own `fn query`, or the whole table.
+    fn scoped(request: &Request) -> impl Future<Output = laravel::Result<Builder<Self::Model>>> + Send;
     fn delete(model: Self::Model) -> impl Future<Output = laravel::Result<()>> + Send;
     /// A record's key from the text it has in an address or a form.
     fn parse_key(text: &str) -> Option<<Self::Model as Model>::Key>;
@@ -212,7 +227,12 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// The table at the state the address asks for, every page of it, as a CSV download;
     /// `None` when the table isn't offered for download.
-    fn export<'a>(&'a self, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, Option<Download>>;
+    fn export<'a>(
+        &'a self,
+        request: &'a Request,
+        state: &'a ListState,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<Download>>;
 
     /// Whether the resource has a form to create and edit records with.
     fn has_form(&self) -> bool;
@@ -555,7 +575,7 @@ impl<R: Queries + Access + Writes> Handle<R> {
     /// The records with these keys that exist, each once, as (key, record), in the order of
     /// `keys`, read with one query, and how many of the keys name no record: one that isn't a key,
     /// or a record already gone.
-    async fn records(&self, keys: &[String]) -> laravel::Result<(Vec<(String, R::Model)>, u64)> {
+    async fn records(&self, request: &Request, keys: &[String]) -> laravel::Result<(Vec<(String, R::Model)>, u64)> {
         let mut parsed: Vec<<R::Model as Model>::Key> = Vec::new();
         let mut gone = 0_u64;
         for text in keys {
@@ -570,7 +590,11 @@ impl<R: Queries + Access + Writes> Handle<R> {
         }
         let asked = parsed.len();
         let key = <R::Model as Model>::META.key.name();
-        let found = R::query().filter(laravel::db::col(key).is_in(parsed)).get().await?;
+        let found = R::scoped(request)
+            .await?
+            .filter(laravel::db::col(key).is_in(parsed))
+            .get()
+            .await?;
         gone += (asked - found.len().min(asked)) as u64;
         let mut records: Vec<(String, R::Model)> = found
             .into_iter()
@@ -610,16 +634,27 @@ impl<R: Queries + Access + Writes> Handle<R> {
         if self.form.is_none() {
             return Ok(None);
         }
-        let Some(key) = R::parse_key(key) else {
-            return Ok(None);
-        };
-        let Some(record) = R::find(key).await? else {
+        let Some(record) = self.find(request, key).await? else {
             return Ok(None);
         };
         if !R::allows(request, Operation::Update(&record)).await? {
             return Err(laravel::abort(403));
         }
         Ok(Some(record))
+    }
+
+    /// The record with this key among those the user of `request` sees; `None` when there is
+    /// none, or it isn't theirs to see.
+    async fn find(&self, request: &Request, key: &str) -> laravel::Result<Option<R::Model>> {
+        let Some(key) = R::parse_key(key) else {
+            return Ok(None);
+        };
+        let name = <R::Model as Model>::META.key.name();
+        R::scoped(request)
+            .await?
+            .filter(laravel::db::col(name).eq(key))
+            .first()
+            .await
     }
 
     /// The form's file fields for one request.
@@ -661,7 +696,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         Box::pin(async move {
             let shape = Shape::new(&self.table, self.facts().await?);
             let state = &shape.clean(state);
-            let page = list::load::<R>(&shape, state, cx.zone).await?;
+            let page = list::load(R::scoped(request).await?, &shape, state, cx.zone).await?;
             let mut rights = Vec::with_capacity(page.rows.len());
             let mut bulk = vec![false; self.actions.bulk.len()];
             for row in &page.rows {
@@ -705,7 +740,12 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
         })
     }
 
-    fn export<'a>(&'a self, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, Option<Download>> {
+    fn export<'a>(
+        &'a self,
+        request: &'a Request,
+        state: &'a ListState,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<Download>> {
         Box::pin(async move {
             if !self.table.export {
                 return Ok(None);
@@ -713,8 +753,8 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             let shape = Shape::new(&self.table, self.facts().await?);
             let state = shape.clean(state);
             let (headings, columns) = export::columns(&shape, cx);
-            let query = list::ordered(&shape, &state, list::query::<R>(&shape, &state, cx.zone));
-            let rows = query.chunk(export::CHUNK);
+            let query = list::query(R::scoped(request).await?, &shape, &state, cx.zone);
+            let rows = list::in_chunks(query, shape.order(&state), export::CHUNK);
             let date = cx.zone.to_datetime(cx.now).date();
             let name = format!("{}-{date}.csv", self.info.slug);
             Ok(Some(export::download(name, &headings, columns, rows)))
@@ -841,7 +881,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             let Some(spec) = self.spec(kind, slug) else {
                 return Ok(None);
             };
-            let (records, gone) = self.records(keys).await?;
+            let (records, gone) = self.records(request, keys).await?;
             let mut page = ActionPage {
                 titles: Vec::new(),
                 keys: Vec::new(),
@@ -885,10 +925,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             };
             let record = match key {
                 Some(key) => {
-                    let Some(key) = R::parse_key(key) else {
-                        return Err(laravel::abort(404));
-                    };
-                    let Some(record) = R::find(key).await? else {
+                    let Some(record) = self.find(request, key).await? else {
                         return Err(laravel::abort(404));
                     };
                     Some(record)
@@ -921,7 +958,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             let Some(spec) = self.spec(kind, slug) else {
                 return Err(laravel::abort(404));
             };
-            let (records, gone) = self.records(keys).await?;
+            let (records, gone) = self.records(request, keys).await?;
             let mut allowed = Vec::new();
             let mut refused = 0;
             for (_, record) in records {

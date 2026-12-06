@@ -16,7 +16,7 @@ use super::{ColumnSpec, Direction, Show, Table};
 use crate::format::Formats;
 use crate::i18n::I18n;
 use crate::icon::IconSet;
-use crate::resource::Queries;
+use laravel::stream::{BoxStream, try_stream};
 use laravel::time::Timestamp;
 use laravel::time::tz::TimeZone;
 
@@ -319,9 +319,14 @@ pub(crate) struct Page<M> {
     pub per_page: u64,
 }
 
-/// The rows `state` asks for, every page of them, unordered: its search and filters.
-pub(crate) fn query<R: Queries>(shape: &Shape<'_, R::Model>, state: &ListState, zone: &TimeZone) -> Builder<R::Model> {
-    let mut query = R::query();
+/// The rows of `query`, the records the user sees, that `state` asks for, every page of them,
+/// unordered: its search and filters.
+pub(crate) fn query<M: Model>(
+    mut query: Builder<M>,
+    shape: &Shape<'_, M>,
+    state: &ListState,
+    zone: &TimeZone,
+) -> Builder<M> {
     if !state.search.is_empty() {
         // `db::any` of nothing matches no row, which is right: nothing can be searched.
         query = query.filter(db::any(shape.search(&state.search)));
@@ -341,21 +346,91 @@ pub(crate) fn query<R: Queries>(shape: &Shape<'_, R::Model>, state: &ListState, 
     query
 }
 
-/// `query` in the order `state` asks for.
+/// `query` in the order `state` asks for: by the column, empty values last whichever way, and by
+/// the key where values are equal, so every row has one place from page to page.
 pub(crate) fn ordered<M: Model>(shape: &Shape<'_, M>, state: &ListState, query: Builder<M>) -> Builder<M> {
-    let (name, direction) = shape.order(state);
-    let order = if direction == Direction::Descending {
+    in_order(query, shape.order(state))
+}
+
+fn in_order<M: Model>(query: Builder<M>, (name, direction): (&'static str, Direction)) -> Builder<M> {
+    let key = M::META.key.name();
+    if name == key {
+        return query.order_by(by(key, direction));
+    }
+    query
+        .order_by(db::expr(col(name).is_null()).asc())
+        .order_by(by(name, direction))
+        .order_by(col(key).asc())
+}
+
+fn by(name: &str, direction: Direction) -> db::Order {
+    if direction == Direction::Descending {
         col(name).desc()
     } else {
         col(name).asc()
-    };
-    let key = M::META.key.name();
-    let query = query.order_by(order);
-    if name == key {
-        return query;
     }
-    // Rows with equal values keep one order from page to page.
-    query.order_by(col(key).asc())
+}
+
+/// The rows of `query` in `order`, `size` at a time, each chunk read after the last row of the
+/// one before (by its value and key), not by an offset: every chunk costs the same however far
+/// into the table it is, and a row isn't read twice or skipped when rows before it come or go.
+pub(crate) fn in_chunks<M: Model>(
+    query: Builder<M>,
+    order: (&'static str, Direction),
+    size: u64,
+) -> BoxStream<'static, laravel::Result<Vec<M>>> {
+    let (name, direction) = order;
+    let key = M::META.key.name();
+    let read = |row: &M, column: &str| -> Option<db::Value<'static>> {
+        let field = M::META.columns.iter().find(|field| field.name == column)?;
+        Some((field.value)(row).into_owned())
+    };
+    Box::pin(try_stream! {
+        let mut after: Option<(Option<db::Value<'static>>, db::Value<'static>)> = None;
+        loop {
+            let mut page = query.clone();
+            if let Some((value, last_key)) = after.clone() {
+                page = page.filter(past(name, direction, key, value, last_key));
+            }
+            let rows = in_order(page, order).limit(size).get().await?;
+            let full = rows.len() as u64 == size;
+            let Some(last) = rows.last() else { break };
+            let Some(last_key) = read(last, key) else { break };
+            let value = if name == key { None } else { read(last, name) };
+            after = Some((value.filter(|value| cell::read(value.clone()).1.is_some()), last_key));
+            yield rows;
+            if !full {
+                break;
+            }
+        }
+    })
+}
+
+/// The rows after the one whose column `name` holds `value` (`None` when empty) and whose key is
+/// `last_key`, in the order [`in_order`] reads them.
+fn past(
+    name: &'static str,
+    direction: Direction,
+    key: &'static str,
+    value: Option<db::Value<'static>>,
+    last_key: db::Value<'static>,
+) -> Condition {
+    let beyond = |column: &str, value: db::Value<'static>| {
+        if direction == Direction::Descending {
+            col(column).lt(value)
+        } else {
+            col(column).gt(value)
+        }
+    };
+    if name == key {
+        return beyond(key, last_key);
+    }
+    let later_key = col(key).gt(last_key);
+    match value {
+        // Among the empty values, which come last: only those with a later key.
+        None => col(name).is_null() & later_key,
+        Some(value) => col(name).is_null() | beyond(name, value.clone()) | (col(name).eq(value) & later_key),
+    }
 }
 
 /// A record's key as text, as an address or a form names the record: `12`.
@@ -370,13 +445,14 @@ pub(crate) fn key_of<M: Model>(model: &M) -> String {
 }
 
 /// Loads the page of rows that `state` asks for.
-pub(crate) async fn load<R: Queries>(
-    shape: &Shape<'_, R::Model>,
+pub(crate) async fn load<M: Model>(
+    base: Builder<M>,
+    shape: &Shape<'_, M>,
     state: &ListState,
     zone: &TimeZone,
-) -> laravel::Result<Page<R::Model>> {
+) -> laravel::Result<Page<M>> {
     let per_page = state.per_page.unwrap_or(shape.table.per_page);
-    let query = query::<R>(shape, state, zone);
+    let query = query(base, shape, state, zone);
 
     // An offset the database can hold, whatever page the address asks for.
     let last_possible = u64::try_from(i64::MAX).unwrap_or(u64::MAX) / per_page;
