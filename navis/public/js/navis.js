@@ -370,21 +370,49 @@ document.addEventListener("DOMContentLoaded", function () {
     return stored;
   }
 
+  // An attribute set or taken away only when it changes, so a table already right isn't
+  // restyled.
+  function setFlag(element, name, on) {
+    if (element.hasAttribute(name) !== on) element.toggleAttribute(name, on);
+  }
+
   // A group's label spans the columns of the group that are shown right now: some
-  // may be turned off by the user or hidden on narrow screens.
-  function layoutGroups(list) {
-    list.querySelectorAll("[data-members]").forEach(function (cell) {
+  // may be turned off by the user or hidden on narrow screens. Measuring only reads, so
+  // the spans of every table are measured first and set after.
+  function groupSpans(list) {
+    var cells = list.querySelectorAll("[data-members]");
+    if (!cells.length) return [];
+    var headers = {};
+    list.querySelectorAll("thead th[data-col]").forEach(function (header) { headers[header.dataset.col] = header; });
+    return Array.prototype.map.call(cells, function (cell) {
       var shown = cell.dataset.members.split(" ").filter(function (name) {
-        var header = list.querySelector('thead th[data-col="' + name + '"]');
-        return header && getComputedStyle(header).display !== "none";
+        return headers[name] && getComputedStyle(headers[name]).display !== "none";
       }).length;
-      cell.colSpan = Math.max(shown, 1);
-      cell.toggleAttribute("data-empty", shown === 0);
+      return { cell: cell, shown: shown };
     });
   }
 
+  function setGroupSpans(spans) {
+    spans.forEach(function (span) {
+      var wide = Math.max(span.shown, 1);
+      if (span.cell.colSpan !== wide) span.cell.colSpan = wide;
+      setFlag(span.cell, "data-empty", span.shown === 0);
+    });
+  }
+
+  function layoutGroups(lists) {
+    lists.map(groupSpans).forEach(setGroupSpans);
+  }
+
+  // Columns hidden on narrow screens come and go with the window's width: the spans follow,
+  // once a frame however often the window reports.
+  var resizeFrame = 0;
   window.addEventListener("resize", function () {
-    document.querySelectorAll("[data-table]").forEach(layoutGroups);
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(function () {
+      resizeFrame = 0;
+      layoutGroups(Array.prototype.slice.call(document.querySelectorAll("[data-table]")));
+    });
   });
 
   // Sends the choice to keep; an empty one forgets it. The table is already shown by it.
@@ -491,10 +519,12 @@ document.addEventListener("DOMContentLoaded", function () {
       if (row.classList.contains("nv-group-row")) return;
       var cells = Array.prototype.filter.call(row.children, function (cell) { return cell.dataset.col; });
       if (cells.length < 2) return;
-      cells
+      var sorted = cells
         .map(function (cell, at) { return { cell: cell, rank: place(cell.dataset.col) * 1000 + at }; })
-        .sort(function (a, b) { return a.rank - b.rank; })
-        .forEach(function (entry) { row.appendChild(entry.cell); });
+        .sort(function (a, b) { return a.rank - b.rank; });
+      // A row already in order, as the server draws it, is left alone.
+      if (sorted.every(function (entry, at) { return entry.cell === cells[at]; })) return;
+      sorted.forEach(function (entry) { row.appendChild(entry.cell); });
       // Cells after the columns, such as the row's actions, stay last.
       row.querySelectorAll(":scope > [data-trailing]").forEach(function (cell) { row.appendChild(cell); });
     });
@@ -503,6 +533,13 @@ document.addEventListener("DOMContentLoaded", function () {
       // One cell per group, and one per column outside a group, in the new order.
       var groups = {};
       groupRow.querySelectorAll("[data-group]").forEach(function (cell) { groups[cell.dataset.group] = cell; });
+      var now = Array.prototype.filter.call(groupRow.children, function (cell) { return cell.hasAttribute("data-members"); })
+        .map(function (cell) { return cell.dataset.group ? "g " + cell.dataset.group : "m " + cell.dataset.members; });
+      var wanted = childItems(top).map(function (item) {
+        var key = item.dataset.managerItem;
+        return groups[key] ? "g " + key : "m " + key.slice(2);
+      });
+      if (now.join("|") === wanted.join("|")) return;
       groupRow.querySelectorAll("td[data-members]").forEach(function (cell) { cell.remove(); });
       childItems(top).forEach(function (item) {
         var key = item.dataset.managerItem;
@@ -528,22 +565,28 @@ document.addEventListener("DOMContentLoaded", function () {
       // Attributes, not inline styles, so a column hidden on small screens stays
       // hidden there even after the user turned it on.
       list.querySelectorAll('[data-col="' + name + '"]').forEach(function (cell) {
-        cell.toggleAttribute("data-user-hidden", !box.checked);
-        cell.toggleAttribute("data-shown", box.checked);
+        setFlag(cell, "data-user-hidden", !box.checked);
+        setFlag(cell, "data-shown", box.checked);
       });
     });
     orderManager(manager, choices);
     if (manager.hasAttribute("data-reorderable")) orderTable(list, manager);
     syncGroupBoxes(manager);
     syncMoveButtons(manager);
-    layoutGroups(list);
+  }
+
+  // The tables' columns as chosen, then their groups' spans: every change first, then one
+  // measuring of them all, so the browser works out the styles once.
+  function layoutTables(lists) {
+    lists.forEach(applyColumns);
+    layoutGroups(lists);
   }
 
   // A change in the manager: shown at once and kept.
   function managerChanged(manager) {
     var choices = managerChoices(manager);
     saveColumnChoices(manager, choices);
-    applyColumns(manager.closest("[data-table]"));
+    layoutTables([manager.closest("[data-table]")]);
   }
 
   document.addEventListener("change", function (event) {
@@ -603,7 +646,7 @@ document.addEventListener("DOMContentLoaded", function () {
     // Back in the table's own order.
     orderManager(resetManager, { order: [], groups: {} });
     saveColumnChoices(resetManager, null);
-    applyColumns(resetManager.closest("[data-table]"));
+    layoutTables([resetManager.closest("[data-table]")]);
   });
 
   // A click on a row, outside its links, buttons and boxes, does what the row's link does:
@@ -711,10 +754,30 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   function applyAllColumns() {
-    document.querySelectorAll("[data-table]").forEach(applyColumns);
+    layoutTables(Array.prototype.slice.call(document.querySelectorAll("[data-table]")));
   }
 
-  document.addEventListener("htmx:afterSettle", applyAllColumns);
+  // A swap lays out only the tables it touched: the one it is in, or those it brought. A
+  // dialog or a menu leaves the tables alone, and a new page is laid out when it is ready.
+  // Swaps settling together are laid out once, before the next frame is drawn.
+  var settledTables = [];
+  document.addEventListener("htmx:afterSettle", function (event) {
+    var element = event.detail.elt;
+    if (!element || !element.querySelectorAll || event.detail.target === document.body) return;
+    var own = element.closest("[data-table]");
+    var touched = own ? [own] : Array.prototype.slice.call(element.querySelectorAll("[data-table]"));
+    if (!touched.length) return;
+    var waiting = settledTables.length > 0;
+    touched.forEach(function (list) {
+      if (settledTables.indexOf(list) === -1) settledTables.push(list);
+    });
+    if (waiting) return;
+    requestAnimationFrame(function () {
+      var lists = settledTables.filter(function (list) { return list.isConnected; });
+      settledTables = [];
+      layoutTables(lists);
+    });
+  });
 
   // Copy buttons: the text in `data-copy`, or the text of the element `data-copy-from`
   // points at. They say what happened in a tooltip and to screen readers, and say so
