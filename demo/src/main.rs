@@ -1,5 +1,11 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    app::app::configure().run()
+    match app::app::configure() {
+        Ok(app) => app.run(),
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
 }
