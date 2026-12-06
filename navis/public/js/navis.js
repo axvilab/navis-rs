@@ -1966,14 +1966,33 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  function setUpSelects() {
-    var first = document.querySelector("select[data-select-search]");
-    if (!first) return;
-    loadLibrary(first.dataset.script, "TomSelect").then(function () {
-      document.querySelectorAll("select[data-select-search]").forEach(searchSelect);
+  // The elements matching `selector` in `root`, `root` itself included.
+  function within(root, selector) {
+    var found = Array.prototype.slice.call(root.querySelectorAll(selector));
+    if (root.matches && root.matches(selector)) found.unshift(root);
+    return found;
+  }
+
+  // The selects with search in `root` (the whole page by default). One in a folded menu, such
+  // as a filter's, waits until the menu opens: building its list measures the page, which a
+  // swap elsewhere shouldn't pay for.
+  function setUpSelects(root) {
+    var selects = within(root || document, "select[data-select-search]").filter(function (select) {
+      return !select.closest("details:not([open])");
+    });
+    if (!selects.length) return;
+    loadLibrary(selects[0].dataset.script, "TomSelect").then(function () {
+      selects.forEach(function (select) {
+        if (select.isConnected) searchSelect(select);
+      });
     }).catch(function () {});
   }
-  document.addEventListener("htmx:afterSettle", setUpSelects);
+  document.addEventListener("htmx:afterSettle", function (event) {
+    setUpSelects(event.detail.elt || document);
+  });
+  document.addEventListener("toggle", function (event) {
+    if (event.target.tagName === "DETAILS" && event.target.open) setUpSelects(event.target);
+  }, true);
   ["scroll", "resize"].forEach(function (type) {
     window.addEventListener(type, function () {
       document.querySelectorAll("select.tomselected").forEach(function (select) {
@@ -1990,12 +2009,13 @@ document.addEventListener("DOMContentLoaded", function () {
   // server says, and "today" and "now" are the panel's clock.
   var calendar = null;
 
-  function setUpCalendars() {
+  // The boxes with a calendar in `root` (the whole page by default) that aren't ready yet.
+  function setUpCalendars(root) {
     if (calendar && !calendar.popup.isConnected) closeCalendar(false);
-    var first = document.querySelector("input[data-calendar]");
-    if (!first) return;
-    loadLibrary(first.dataset.script, "VanillaCalendarPro").then(function () {
-      document.querySelectorAll("input[data-calendar]").forEach(function (input) {
+    var inputs = within(root || document, "input[data-calendar]:not([data-calendar-ready])");
+    if (!inputs.length) return;
+    loadLibrary(inputs[0].dataset.script, "VanillaCalendarPro").then(function () {
+      inputs.forEach(function (input) {
         input.setAttribute("data-calendar-ready", "");
         var box = input.closest(".nv-control");
         var button = box && box.querySelector("[data-calendar-open]");
@@ -2003,7 +2023,9 @@ document.addEventListener("DOMContentLoaded", function () {
       });
     }).catch(function () {});
   }
-  document.addEventListener("htmx:afterSettle", setUpCalendars);
+  document.addEventListener("htmx:afterSettle", function (event) {
+    setUpCalendars(event.detail.elt || document);
+  });
 
   // The panel's date and time now, in its time zone.
   function nowOn(zone) {
