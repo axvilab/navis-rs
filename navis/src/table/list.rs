@@ -592,6 +592,9 @@ pub(crate) struct FilterView {
     pub clear_url: String,
     /// When its form sends itself, as `hx-trigger`.
     pub trigger: String,
+    /// What a range of money's boxes have before and after them: the currency's code.
+    pub prefix: Option<String>,
+    pub suffix: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -644,6 +647,8 @@ fn filter_view<M: Model>(
         }
         .url(cx.url),
         trigger: String::new(),
+        prefix: None,
+        suffix: None,
     };
     match &filter.kind {
         FilterKind::Choice(values) => {
@@ -703,6 +708,11 @@ fn filter_view<M: Model>(
         FilterKind::Date | FilterKind::Moment | FilterKind::Number { .. } => {
             let dates = !matches!(filter.kind, FilterKind::Number { .. });
             view.input = if dates { "date" } else { "number" };
+            if let Some(Show::Money { currency, .. }) = column.map(|column| &column.show) {
+                let (before, after) = formats.currency_affixes(currency.code());
+                view.prefix = Some(before).filter(|text| !text.is_empty());
+                view.suffix = Some(after).filter(|text| !text.is_empty());
+            }
             if let Some(Chosen::Range { from, to }) = chosen {
                 let money = column.and_then(|column| match &column.show {
                     Show::Money { currency, .. } => Some(currency.code()),

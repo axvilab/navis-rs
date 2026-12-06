@@ -36,11 +36,11 @@
     <div class="nv-filter-range" data-input="{{ filter.input }}">
       <label class="nv-filter-end">
         <span class="nv-filter-end-label">{{ __("From") }}</span>
-        {% call nv.input_wrapper(size="sm", suffix_action=calendar) %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-from" type="{{ filter.input }}" name="{{ filter.name }}:from" value="{{ filter.from }}"{% if filter.input == "number" %} step="any" inputmode="decimal"{% else %}{{ calendar_attrs }} data-calendar-end="from"{% endif %}>{% endcall %}
+        {% call nv.input_wrapper(size="sm", prefix=filter.prefix, suffix=filter.suffix, suffix_action=calendar) %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-from" type="{{ filter.input }}" name="{{ filter.name }}:from" value="{{ filter.from }}"{% if filter.input == "number" %} step="any" inputmode="decimal"{% else %}{{ calendar_attrs }} data-calendar-end="from"{% endif %}>{% endcall %}
       </label>
       <label class="nv-filter-end">
         <span class="nv-filter-end-label">{{ __("To") }}</span>
-        {% call nv.input_wrapper(size="sm", suffix_action=calendar) %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-to" type="{{ filter.input }}" name="{{ filter.name }}:to" value="{{ filter.to }}"{% if filter.input == "number" %} step="any" inputmode="decimal"{% else %}{{ calendar_attrs }} data-calendar-end="to"{% endif %}>{% endcall %}
+        {% call nv.input_wrapper(size="sm", prefix=filter.prefix, suffix=filter.suffix, suffix_action=calendar) %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-to" type="{{ filter.input }}" name="{{ filter.name }}:to" value="{{ filter.to }}"{% if filter.input == "number" %} step="any" inputmode="decimal"{% else %}{{ calendar_attrs }} data-calendar-end="to"{% endif %}>{% endcall %}
       </label>
     </div>
   {%- else %}

@@ -129,17 +129,21 @@ impl Formats {
         self.number(1.5, 1).chars().find(|c| !c.is_ascii_digit()).unwrap_or('.')
     }
 
-    /// What is written before and after an amount of `currency` in this language: (`$`, ``) in
-    /// English, (``, `₴`) in Ukrainian. The currency's code when there is no symbol.
+    /// What a box to type an amount of `currency` in has before and after it: the currency's
+    /// ISO code, which no one misreads while typing, on the side the language writes the
+    /// currency: (`USD`, ``) in English, (``, `USD`) in Ukrainian and German.
     pub fn currency_affixes(&self, currency: &str) -> (String, String) {
         let pattern = self.currency(1.0, currency);
         let code = currency.trim().to_uppercase();
-        match self.currency_unit_number(currency) {
-            Some(one) if pattern.matches(&one).count() == 1 => {
-                let (before, after) = pattern.split_once(&one).unwrap_or_default();
-                (before.trim().to_owned(), after.trim().to_owned())
-            }
-            _ => (String::new(), code),
+        let before = self
+            .currency_unit_number(currency)
+            .filter(|one| pattern.matches(one.as_str()).count() == 1)
+            .and_then(|one| pattern.split_once(&one).map(|(before, _)| !before.trim().is_empty()))
+            .unwrap_or(false);
+        if before {
+            (code, String::new())
+        } else {
+            (String::new(), code)
         }
     }
 
@@ -416,9 +420,14 @@ mod tests {
         assert_eq!(en.currency_digits("USD"), 2);
         assert_eq!(en.currency_digits("JPY"), 0);
         assert_eq!(en.currency_digits("BHD"), 3);
-        assert_eq!(en.currency_affixes("USD"), ("$".to_owned(), String::new()));
-        assert_eq!(uk.currency_affixes("UAH"), (String::new(), "₴".to_owned()));
+        // A box to type money in says the currency's code, on the language's side.
+        let de = Formats::new("de");
+        assert_eq!(en.currency_affixes("USD"), ("USD".to_owned(), String::new()));
         assert_eq!(en.currency_affixes("UAH"), ("UAH".to_owned(), String::new()));
+        assert_eq!(uk.currency_affixes("UAH"), (String::new(), "UAH".to_owned()));
+        assert_eq!(uk.currency_affixes("USD"), (String::new(), "USD".to_owned()));
+        assert_eq!(de.currency_affixes("EUR"), (String::new(), "EUR".to_owned()));
+        assert_eq!(de.currency_affixes("USD"), (String::new(), "USD".to_owned()));
         assert_eq!(en.decimal_separator(), '.');
         assert_eq!(uk.decimal_separator(), ',');
     }

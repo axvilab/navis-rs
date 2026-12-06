@@ -395,7 +395,7 @@ impl<M: Model> Form<M> {
         self
     }
 
-    /// Edits an amount of money in `currency`, such as [`Currency::USD`], with its symbol
+    /// Edits an amount of money in `currency`, such as [`Currency::USD`], with its code
     /// beside the box. The field holds the amount: a decimal, or text a decimal is read from.
     ///
     /// # Panics

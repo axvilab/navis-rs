@@ -86,7 +86,8 @@ async fn money_is_typed_in_whole_units_and_kept_in_cents(connection: ConnectionC
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("<span class=\"nv-affix is-prefix\"><span>$</span></span>")
+        // The currency's code, not its symbol, beside a box to type an amount in.
+        .assert_see("<span class=\"nv-affix is-prefix\"><span>USD</span></span>")
         .assert_see("name=\"price_cents\" id=\"nv-field-price_cents\" type=\"text\"")
         .assert_see("inputmode=\"decimal\"");
 
@@ -104,6 +105,22 @@ async fn money_is_typed_in_whole_units_and_kept_in_cents(connection: ConnectionC
         .acting_as(&admin)
         .await
         .assert_see("value=\"1234.50\"");
+
+    // In Ukrainian and German the code stands after the box, as they write the currency.
+    for lang in ["uk", "de"] {
+        let picked = app
+            .post("/admin/language")
+            .acting_as(&admin)
+            .from("/admin")
+            .form([("lang", lang)])
+            .await;
+        app.get("/admin/products/1/edit")
+            .acting_as(&admin)
+            .with_cookies_from(&picked)
+            .await
+            .assert_see("<span class=\"nv-affix is-suffix\"><span>USD</span></span>")
+            .assert_dont_see("$</span>");
+    }
     Ok(())
 }
 
