@@ -207,8 +207,9 @@ impl Resource for Products {
             .helper("Printed on the label; it can't be reused.")
             .suffix_action(Action::new("Generate a SKU").icon(Icon::WandSparkles).run_form(
                 async |_product: Option<Product>, form: Values<Product>| {
-                    // The category the form holds now gives the SKU its first letters.
-                    let category = form.text(Product::category).unwrap_or("item");
+                    // The category the form holds now gives the SKU its first letters; the
+                    // shop's own before one is chosen.
+                    let category = form.text(Product::category).unwrap_or("hs");
                     let letters: String = category.chars().take(3).collect();
                     let sku = format!("{}-{}", letters.to_uppercase(), laravel::str::random(5).to_uppercase());
                     Ok(Done::set(Product::sku, sku))

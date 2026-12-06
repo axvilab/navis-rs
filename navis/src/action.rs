@@ -569,6 +569,8 @@ pub struct Done {
     pub(crate) notice: Option<Notice>,
     pub(crate) redirect: Option<String>,
     pub(crate) set: Vec<(&'static str, Value)>,
+    /// From a field's action: what is wrong with what the form holds, by field.
+    pub(crate) invalid: Vec<(&'static str, String)>,
 }
 
 impl Done {
@@ -608,6 +610,25 @@ impl Done {
     pub fn and_set<M, T: Serialize>(mut self, column: Column<M, T>, value: impl Into<T>) -> Self {
         let value = serde_json::to_value(value.into()).unwrap_or(Value::Null);
         self.set.push((column.name(), value));
+        self
+    }
+
+    /// From a field's action that can't run on what the form holds: the form comes back with
+    /// `message` under the field of this column, as a broken rule does, and nothing else
+    /// changes. The message is text or the id of one of the application's messages.
+    ///
+    /// ```ignore
+    /// let Some(category) = form.text(Product::category) else {
+    ///     return Ok(Done::invalid(Product::category, "Choose a category first."));
+    /// };
+    /// ```
+    pub fn invalid<M, T>(column: Column<M, T>, message: impl Into<String>) -> Self {
+        Self::default().and_invalid(column, message)
+    }
+
+    /// Another field with something wrong.
+    pub fn and_invalid<M, T>(mut self, column: Column<M, T>, message: impl Into<String>) -> Self {
+        self.invalid.push((column.name(), message.into()));
         self
     }
 }

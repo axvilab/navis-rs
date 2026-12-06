@@ -8,7 +8,7 @@ use laravel::http::Method;
 use laravel::prelude::*;
 use laravel::time::civil;
 use laravel::time::tz::TimeZone;
-use laravel::validation::{ValidRequest, ValidationError, invalid};
+use laravel::validation::{InvalidInput, ValidRequest, ValidationError, invalid};
 use laravel::view::View;
 use serde_json::Value;
 
@@ -534,6 +534,7 @@ async fn field_action<U: PanelUser>(
     let i18n = &state.0.i18n;
     let mut asking = Value::Null;
     let mut notices = Vec::new();
+    let mut invalid = None;
     match ran {
         FieldRan::Asks { question, label, title } => {
             let title = title.unwrap_or_else(|| resource.info().new_title(i18n, &visit.lang));
@@ -542,6 +543,19 @@ async fn field_action<U: PanelUser>(
                 "label": i18n.get(&visit.lang, &label, &[]),
                 "url": request.path(),
             });
+        }
+        FieldRan::Done(done) if !done.invalid.is_empty() => {
+            // What the form holds won't do: the form again with the messages at their fields.
+            let errors = done
+                .invalid
+                .iter()
+                .fold(InvalidInput::new(), |errors, (name, message)| {
+                    errors.with(*name, i18n.get(&visit.lang, message, &[]))
+                });
+            if !script {
+                return Err(ValidationError::Invalid(errors).into());
+            }
+            invalid = Some(errors);
         }
         FieldRan::Done(done) => {
             if let Some(notice) = &done.notice {
@@ -602,7 +616,14 @@ async fn field_action<U: PanelUser>(
         from_dialog(&request),
     )?;
     data["asking"] = asking;
-    let response = view(template, data).with_input(&request).into_response();
+    let form = view(template, data).with_input(&request);
+    if let Some(errors) = invalid {
+        return Ok(form
+            .with_errors(errors)
+            .with_status(StatusCode::UNPROCESSABLE_ENTITY)
+            .into_response());
+    }
+    let response = form.into_response();
     if !notices.is_empty() {
         let views: Vec<Value> = notices.iter().map(Notice::view).collect();
         let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
