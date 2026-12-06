@@ -3179,6 +3179,19 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 .nv-gallery .nv-tabs.is-contained { justify-self: start; }
 
 /* ---- Actions: an action's page or dialog, with its question, its records and its form. ---- */
+/* A picker without the script: a search, the records as links back to the form, and pages. */
+.nv-pick-page { display: grid; gap: var(--gap); max-width: 40rem; padding: calc(var(--gap) * 1.5); border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.4); background: var(--nv-surface); }
+.nv-pick-search { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.nv-pick-search .nv-search-field { flex: 1 1 14rem; min-width: 0; }
+.nv-pick-hint { margin: 0; color: var(--nv-muted); }
+.nv-pick-list { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--nv-line); border-radius: var(--r); }
+.nv-pick-list > li + li { border-top: 1px solid var(--nv-line); }
+.nv-pick-record { display: block; padding: calc(var(--px) * 0.6) var(--px); color: var(--nv-ink); overflow-wrap: anywhere; }
+a.nv-pick-record { text-decoration: none; }
+a.nv-pick-record:hover { background: var(--nv-surface-2); }
+a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: -2px; }
+.nv-pick-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.nv-pick-pages-end { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-inline-start: auto; }
 .nv-action-page { max-width: 40rem; padding: calc(var(--gap) * 1.5); border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.4); background: var(--nv-surface); }
 .nv-action-question { margin: 0; color: var(--nv-ink); font-size: calc(var(--fs) * 1.05); font-weight: 600; overflow-wrap: anywhere; }
 .nv-action-subject { display: flex; align-items: flex-start; gap: 0.45rem; margin: 0; color: var(--nv-muted); overflow-wrap: anywhere; }

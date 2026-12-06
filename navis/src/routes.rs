@@ -381,6 +381,150 @@ fn form_data<U: PanelUser>(
 }
 
 /// The address to come back to that the request names: the form's `back` field when it was sent,
+/// What a picker's address asks: words to search, a page, the record whose form it fills (none
+/// for a new one), and the form to go back to with the pick.
+#[laravel::query]
+pub(crate) struct PickQuery {
+    search: Option<String>,
+    page: Option<u64>,
+    key: Option<String>,
+    back: Option<String>,
+}
+
+/// `GET {panel}/pick/{resource}/{field}`: a page of the records the form's field `field` may
+/// pick, searched by the related resource's search, among those the user sees there and the
+/// field offers. A script gets the `<option>`s, and a header with the next page when there is
+/// one; without the script it is a page whose records lead back to the form with the pick.
+///
+/// Allowed when the user sees the related resource and may create a record of the form's
+/// resource, or change the record `key` names.
+pub(crate) async fn pick<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, field)): Params<(String, String)>,
+    Query(query): Query<PickQuery>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let Some(picker) = resource.picker(&field) else {
+        return Err(laravel::abort(404));
+    };
+    let related = match crate::resource::of_model(&state.0.resources, picker.related) {
+        Ok(Some(related)) => related,
+        _ => return Err(laravel::abort(404)),
+    };
+    if !visit.resources.iter().any(|visible| *visible == related.info().slug) {
+        return Err(laravel::abort(403));
+    }
+    let key = query.key.as_deref().filter(|key| !key.is_empty());
+    let allowed = match key {
+        Some(key) => resource.may_update(&request, key).await?,
+        None => resource.may_create(&request).await?,
+    };
+    if !allowed {
+        return Err(laravel::abort(403));
+    }
+    let search = query
+        .search
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(100)
+        .collect::<String>();
+    let page = query.page.unwrap_or(1).max(1);
+    let picked = related
+        .pick(
+            &request,
+            crate::resource::Pick {
+                search: &search,
+                page,
+                narrowing: picker.narrowing.as_ref(),
+                names: crate::i18n::Names {
+                    i18n: &state.0.i18n,
+                    lang: &visit.lang,
+                },
+            },
+        )
+        .await?;
+    if request.header("hx-request") == Some("true") {
+        let response = view("navis::pick.options", serde_json::json!({ "records": picked.records })).into_response();
+        return Ok(if picked.more {
+            response.with_header("Navis-Pick-Next", (page + 1).to_string())
+        } else {
+            response
+        });
+    }
+
+    // Without the script: a page whose records lead back to the form, which it came from.
+    let form = state.0.url(&format!("/{slug}/"));
+    let back = query
+        .back
+        .as_deref()
+        .map(local_part)
+        .filter(|back| back.starts_with(&form) && !back.contains("//"));
+    let pick_url = |record_key: &str| {
+        back.map(|back| {
+            let joiner = if back.contains('?') { '&' } else { '?' };
+            let pair: String = form_urlencoded::Serializer::new(String::new())
+                .append_pair(&format!("_picked[{field}]"), record_key)
+                .finish();
+            format!("{back}{joiner}{pair}")
+        })
+    };
+    let records: Vec<Value> = picked
+        .records
+        .iter()
+        .map(|record| serde_json::json!({ "key": record.key, "title": record.title, "url": pick_url(&record.key) }))
+        .collect();
+    let here = |page: u64| {
+        let mut pairs = form_urlencoded::Serializer::new(String::new());
+        if !search.is_empty() {
+            pairs.append_pair("search", &search);
+        }
+        if let Some(key) = key {
+            pairs.append_pair("key", key);
+        }
+        if let Some(back) = back {
+            pairs.append_pair("back", back);
+        }
+        if page > 1 {
+            pairs.append_pair("page", &page.to_string());
+        }
+        let pairs = pairs.finish();
+        let url = state.0.url(&format!("/pick/{slug}/{field}"));
+        if pairs.is_empty() {
+            url
+        } else {
+            format!("{url}?{pairs}")
+        }
+    };
+    let title = related.info().plural(&state.0.i18n, &visit.lang);
+    let current = format!("/{slug}");
+    let mut data = shell::context(
+        &state.0,
+        &visit.visitor(),
+        &Page {
+            title,
+            current: &current,
+        },
+    );
+    data["pick"] = serde_json::json!({
+        "action": state.0.url(&format!("/pick/{slug}/{field}")),
+        "search": search,
+        "key": key,
+        "back": back,
+        "records": records,
+        "previous": (page > 1).then(|| here(page - 1)),
+        "next": picked.more.then(|| here(page + 1)),
+    });
+    Ok(view("navis::pick.page", data).into_response())
+}
+
 /// else `?back=` for a form opened again after "create and create another".
 #[laravel::query]
 pub(crate) struct BackQuery {

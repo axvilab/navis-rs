@@ -21,8 +21,11 @@ pub(crate) mod json;
 pub(crate) mod probe;
 pub(crate) mod upload;
 
+use std::any::Any;
 use std::marker::PhantomData;
+use std::sync::Arc;
 
+use laravel::db::Builder;
 use laravel::model::{Column, IntoHas, Model};
 use laravel::time::tz::TimeZone;
 use serde::Serialize;
@@ -33,7 +36,7 @@ use crate::action::{Action, Run, Spec};
 use crate::format::Formats;
 use crate::i18n::Names;
 use crate::icon::Icon;
-use crate::relation::{RelationKind, RelationSpec};
+use crate::relation::{Related, RelationKind, RelationSpec};
 use crate::resource::words;
 use crate::table::cell::{self, Scalar};
 use crate::table::list::Choice;
@@ -116,6 +119,31 @@ struct FieldSpec {
     searchable: bool,
     /// The icons and colours of its values, borrowed from the table's column of the same name.
     marks: Marks,
+    /// For a belongs-to's key: which of the related records it offers.
+    options: Option<Narrowing>,
+}
+
+/// Which of a related model's records a field offers, as [`Form::options`] narrows them: a
+/// `Narrow<N>` for the related model `N`.
+#[derive(Clone)]
+pub(crate) struct Narrowing(Arc<dyn Any + Send + Sync>);
+
+/// A query of the related records, narrowed.
+pub(crate) type Narrow<N> = Arc<dyn Fn(Builder<N>) -> Builder<N> + Send + Sync>;
+
+impl Narrowing {
+    /// The narrowing as a query of `N` takes it: none when it was written for another model.
+    pub(crate) fn of<N: Model>(&self) -> Option<&Narrow<N>> {
+        self.0.downcast_ref::<Narrow<N>>()
+    }
+}
+
+/// A field that picks one of a related model's records: the model, by type, and which of its
+/// records the field offers.
+#[derive(Clone)]
+pub(crate) struct Picker {
+    pub related: std::any::TypeId,
+    pub narrowing: Option<Narrowing>,
 }
 
 /// A select of more values than this has a search box.
@@ -304,6 +332,7 @@ impl<M: Model> Form<M> {
                 markdown: false,
                 searchable: false,
                 marks: Marks::default(),
+                options: None,
             })
             .collect();
         Self {
@@ -364,6 +393,65 @@ impl<M: Model> Form<M> {
             Some(label) => form.default_label(label),
             None => form,
         }
+    }
+
+    /// Which of the related records the belongs-to's field offers, from the related resource's
+    /// own, which its scope already narrows:
+    ///
+    /// ```ignore
+    /// form.field(Post::author).options(|users: Builder<User>| users.filter(User::is_admin.eq(true)))
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't the key of a belongs-to the resource lists, or `N` isn't the model the
+    /// relation leads to.
+    #[must_use]
+    #[track_caller]
+    pub fn options<N: Model>(mut self, narrow: impl Fn(Builder<N>) -> Builder<N> + Send + Sync + 'static) -> Self {
+        let field = self.last().field.name;
+        let related = self
+            .relations
+            .iter()
+            .find_map(|relation| match (&relation.kind, relation.related) {
+                (RelationKind::BelongsTo { foreign_key, .. }, Related::Model { model, name })
+                    if *foreign_key == field =>
+                {
+                    Some((model, name))
+                }
+                _ => None,
+            });
+        let Some((model, name)) = related else {
+            panic!(
+                "Navis: the form of `{}` gives `{field}` options, which only the key of a belongs-to in `relations(..)` takes",
+                M::META.name
+            );
+        };
+        assert!(
+            model == std::any::TypeId::of::<N>(),
+            "Navis: the form of `{}` gives `{field}` options of `{}`; its relation leads to `{name}`",
+            M::META.name,
+            N::META.name
+        );
+        let narrow: Narrow<N> = Arc::new(narrow);
+        self.last().options = Some(Narrowing(Arc::new(narrow)));
+        self
+    }
+
+    /// The picker of the field `name`: the key of a belongs-to the resource lists.
+    pub(crate) fn picker(&self, name: &str) -> Option<Picker> {
+        let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
+        self.relations
+            .iter()
+            .find_map(|relation| match (&relation.kind, relation.related) {
+                (RelationKind::BelongsTo { foreign_key, .. }, Related::Model { model, .. }) if *foreign_key == name => {
+                    Some(Picker {
+                        related: model,
+                        narrowing: spec.options.clone(),
+                    })
+                }
+                _ => None,
+            })
     }
 
     /// The label of the field being described, unless it has one.

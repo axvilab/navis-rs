@@ -471,6 +471,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     // Under the panel, not the resource: `/{resource}/columns` would take the
                     // place of saving a record whose key is `columns`.
                     route.post("/columns/{resource}", routes::columns::<U>);
+                    route.get("/pick/{resource}/{field}", routes::pick::<U>);
                     route.get("/", routes::dashboard::<U>);
                     if cfg!(debug_assertions) {
                         route.get("/components", routes::gallery::<U>);

@@ -236,7 +236,7 @@ impl<'a, M: Model> Shape<'a, M> {
     /// The conditions, one per searched column, of which a row must match one. An enum's column
     /// is searched by the words its values show in, in `names`' language or in English, and
     /// matches the values found.
-    fn search(&self, term: &str, names: &Names<'_>) -> Vec<Condition> {
+    pub(crate) fn search(&self, term: &str, names: &Names<'_>) -> Vec<Condition> {
         let mut conditions = Vec::new();
         for column in self.columns() {
             if !self.is_searched(column) {

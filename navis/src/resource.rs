@@ -280,6 +280,17 @@ pub(crate) trait AnyResource: Send + Sync {
     /// agrees.
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
 
+    /// Whether the user of `request` may change the record with this key: it is theirs to see
+    /// and the policy agrees.
+    fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
+
+    /// The picker of the form's field `field`, the key of a belongs-to the resource lists.
+    fn picker(&self, field: &str) -> Option<form::Picker>;
+
+    /// A page of the records a picker of this resource's model offers: those the user of
+    /// `request` sees, narrowed as the field asks, found by the resource's search.
+    fn pick<'a>(&'a self, request: &'a Request, asked: Pick<'a>) -> Boxed<'a, Picked>;
+
     /// The form for a new record.
     fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>>;
 
@@ -340,6 +351,33 @@ pub(crate) trait AnyResource: Send + Sync {
     /// on, with what its form sent.
     fn run_action<'a>(&'a self, request: &'a Request, kind: Kind, slug: &'a str, keys: &'a [String]) -> Boxed<'a, Ran>;
 }
+
+/// What a picker asks a resource for.
+pub(crate) struct Pick<'a> {
+    pub search: &'a str,
+    /// Counted from 1.
+    pub page: u64,
+    pub narrowing: Option<&'a form::Narrowing>,
+    pub names: crate::i18n::Names<'a>,
+}
+
+/// One record a picker offers.
+#[derive(Debug, Serialize)]
+pub(crate) struct Offered {
+    pub key: String,
+    pub title: String,
+}
+
+/// A page of the records a picker offers.
+#[derive(Debug)]
+pub(crate) struct Picked {
+    pub records: Vec<Offered>,
+    /// Another page follows.
+    pub more: bool,
+}
+
+/// How many records a picker shows at a time.
+pub(crate) const PICK_PAGE: u64 = 20;
 
 /// Where an action runs: on one record, or on the selected ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -443,7 +481,7 @@ pub(crate) enum Saved {
 
 /// The parts of an address right under the panel's path that are the panel's own pages, which no
 /// resource's `SLUG` may take.
-pub(crate) const RESERVED: [&str; 8] = [
+pub(crate) const RESERVED: [&str; 9] = [
     "login",
     "logout",
     "language",
@@ -452,6 +490,7 @@ pub(crate) const RESERVED: [&str; 8] = [
     "markdown",
     "components",
     "columns",
+    "pick",
 ];
 
 /// Every resource of the application, by slug.
@@ -883,6 +922,49 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
         Box::pin(async move { Ok(self.form.is_some() && R::allows(request, Operation::Create).await?) })
+    }
+
+    fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool> {
+        Box::pin(async move {
+            if self.form.is_none() {
+                return Ok(false);
+            }
+            match self.find(request, key).await? {
+                Some(record) => R::allows(request, Operation::Update(&record)).await,
+                None => Ok(false),
+            }
+        })
+    }
+
+    fn picker(&self, field: &str) -> Option<form::Picker> {
+        self.form.as_ref()?.picker(field)
+    }
+
+    fn pick<'a>(&'a self, request: &'a Request, asked: Pick<'a>) -> Boxed<'a, Picked> {
+        Box::pin(async move {
+            let shape = Shape::new(&self.table, self.facts().await?);
+            let mut query = R::scoped(request).await?;
+            if let Some(narrow) = asked.narrowing.and_then(form::Narrowing::of::<R::Model>) {
+                query = narrow(query);
+            }
+            if !asked.search.is_empty() {
+                // `db::any` of nothing matches no row: a table that searches nothing finds nothing.
+                query = query.filter(laravel::db::any(shape.search(asked.search, &asked.names)));
+            }
+            let query = list::ordered(&shape, &ListState::default(), query);
+            let offset = asked.page.saturating_sub(1).saturating_mul(PICK_PAGE);
+            let mut rows = query.offset(offset).limit(PICK_PAGE + 1).get().await?;
+            let more = rows.len() as u64 > PICK_PAGE;
+            rows.truncate(PICK_PAGE as usize);
+            let records = rows
+                .iter()
+                .map(|record| Offered {
+                    key: list::key_of(record),
+                    title: R::title(record),
+                })
+                .collect();
+            Ok(Picked { records, more })
+        })
     }
 
     fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>> {

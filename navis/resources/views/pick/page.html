@@ -1,0 +1,34 @@
+{% extends "navis::layout" %}
+{#- A picker without the script: the records a field may pick, searched and paged, each leading
+    back to the form with the pick. -#}
+{% import "navis::components" as nv %}
+{% block content %}
+{% include "navis::partials.page-header" %}
+<div class="nv-pick-page">
+  <form class="nv-pick-search" method="get" action="{{ pick.action }}" role="search">
+    {%- if pick.key %}<input type="hidden" name="key" value="{{ pick.key }}">{% endif %}
+    {%- if pick.back %}<input type="hidden" name="back" value="{{ pick.back }}">{% endif %}
+    {{ nv.search_field(label=__("Search"), id="nv-pick-search", value=pick.search) }}
+    {{ nv.button(label=__("Search"), type="submit", variant="soft", color="gray") }}
+  </form>
+  {% if pick.records %}
+  <p class="nv-pick-hint">{{ __("Choose a record") }}</p>
+  <ul class="nv-pick-list">
+    {%- for record in pick.records %}
+    <li>{% if record.url %}<a class="nv-pick-record" href="{{ record.url }}">{{ record.title }}</a>{% else %}<span class="nv-pick-record">{{ record.title }}</span>{% endif %}</li>
+    {%- endfor %}
+  </ul>
+  {% else %}
+  {{ nv.empty_state(heading=__("No results"), icon="search", compact=true) }}
+  {% endif %}
+  {% if pick.previous or pick.next or pick.back %}
+  <nav class="nv-pick-pages" aria-label="{{ __("Pagination") }}">
+    {%- if pick.back %}{{ nv.button(label=__("Cancel"), href=pick.back, variant="ghost", color="gray") }}{% endif %}
+    <span class="nv-pick-pages-end">
+    {%- if pick.previous %}{{ nv.button(label=__("Previous page"), href=pick.previous, variant="soft", color="gray", icon="chevron-left") }}{% endif %}
+    {%- if pick.next %}{{ nv.button(label=__("Next page"), href=pick.next, variant="soft", color="gray", icon="chevron-right", icon_after=true) }}{% endif %}
+    </span>
+  </nav>
+  {% endif %}
+</div>
+{% endblock content %}
