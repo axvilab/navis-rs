@@ -2,7 +2,7 @@ mod support;
 
 use laravel::config::database::ConnectionConfig;
 use laravel::testing::prelude::*;
-use navis::{Icon, Resource, Table};
+use navis::{Currency, Icon, Resource, Table};
 use support::{Product, app, on_each_database, products, sqlite};
 
 /// A table filtered by its columns' types.
@@ -19,7 +19,7 @@ impl Resource for Products {
             .sortable()
             .column(Product::price_cents)
             .label("Price")
-            .money_minor("USD")
+            .money_minor(Currency::USD)
             .column(Product::status)
             .filter(Product::status)
             .filter(Product::in_stock)

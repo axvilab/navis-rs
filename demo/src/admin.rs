@@ -3,7 +3,7 @@
 use laravel::auth::policy;
 use laravel::http::UploadedFile;
 use laravel::time::civil::Date;
-use navis::{Color, Direction, Form, Icon, Place, Resource, Table};
+use navis::{Color, Currency, Direction, Form, Icon, Place, Resource, Table};
 
 use std::collections::BTreeMap;
 
@@ -77,7 +77,7 @@ impl Resource for Products {
                 group
                     .column(Product::price_cents)
                     .label("Price")
-                    .money_minor("USD")
+                    .money_minor(Currency::USD)
                     .sortable()
                     .column(Product::stock)
                     .numeric(0)
@@ -87,7 +87,7 @@ impl Resource for Products {
                         product.price_cents * i64::from(product.stock)
                     })
                     .label("Stock value")
-                    .money_minor("USD")
+                    .money_minor(Currency::USD)
                     .hidden_by_default()
             })
             .column(Product::status)
@@ -126,7 +126,7 @@ impl Resource for Products {
             .section("Price and stock")
             .field(Product::price_cents)
             .label("Price")
-            .money_minor("USD")
+            .money_minor(Currency::USD)
             .section("Visibility")
             .section_description("Who sees the product in the shop, and since when.")
             .field(Product::status)

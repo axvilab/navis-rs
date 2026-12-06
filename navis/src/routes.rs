@@ -549,7 +549,7 @@ fn in_the_fields_units(request: &mut Request, fields: Vec<Money>) {
     let fields: Vec<(Money, u32)> = fields
         .into_iter()
         .map(|money| {
-            let digits = formats.currency_digits(&money.currency);
+            let digits = formats.currency_digits(money.currency.code());
             (money, digits)
         })
         .collect();

@@ -5,7 +5,7 @@ mod support;
 use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use navis::{Form, Resource};
+use navis::{Currency, Form, Resource};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -34,7 +34,7 @@ impl Resource for Products {
     fn form(form: Form<Product>) -> Form<Product> {
         form.field(Product::price_cents)
             .label("Price")
-            .money_minor("USD")
+            .money_minor(Currency::USD)
             .field(Product::notes)
             .markdown()
             .visible_when(Product::in_stock, true)

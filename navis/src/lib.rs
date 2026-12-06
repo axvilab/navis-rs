@@ -56,3 +56,5 @@ pub mod __private {
     }
 }
 pub use crate::user::PanelUser;
+/// An ISO 4217 currency, for money columns and fields: [`Currency::USD`], [`Currency::UAH`].
+pub use iso_currency::Currency;

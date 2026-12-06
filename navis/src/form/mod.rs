@@ -29,6 +29,7 @@ use laravel::time::tz::TimeZone;
 use serde::Serialize;
 
 use self::probe::{Field, FieldKind};
+use crate::Currency;
 use crate::format::Formats;
 use crate::i18n::Names;
 use crate::resource::words;
@@ -82,11 +83,11 @@ struct FieldSpec {
     markdown: bool,
 }
 
-/// A money field's currency, an ISO 4217 code, and whether the field holds its smallest unit.
+/// A money field's currency and whether the field holds its smallest unit.
 #[derive(Clone, Debug)]
 pub(crate) struct Money {
     pub field: &'static str,
-    pub currency: String,
+    pub currency: Currency,
     pub minor: bool,
 }
 
@@ -255,14 +256,14 @@ impl<M: Model> Form<M> {
         self
     }
 
-    /// Edits an amount of money in `currency`, an ISO 4217 code such as `USD`, with its symbol
+    /// Edits an amount of money in `currency`, such as [`Currency::USD`], with its symbol
     /// beside the box. The field holds the amount: a decimal, or text a decimal is read from.
     ///
     /// # Panics
     ///
     /// When the field holds neither a number nor text.
     #[must_use]
-    pub fn money(mut self, currency: impl Into<String>) -> Self {
+    pub fn money(mut self, currency: Currency) -> Self {
         let model = M::META.name;
         let spec = self.last();
         assert!(
@@ -275,7 +276,7 @@ impl<M: Model> Form<M> {
         );
         spec.money = Some(Money {
             field: spec.field.name,
-            currency: currency.into(),
+            currency,
             minor: false,
         });
         self
@@ -288,7 +289,7 @@ impl<M: Model> Form<M> {
     ///
     /// When the field isn't a whole number.
     #[must_use]
-    pub fn money_minor(mut self, currency: impl Into<String>) -> Self {
+    pub fn money_minor(mut self, currency: Currency) -> Self {
         let model = M::META.name;
         let spec = self.last();
         assert!(
@@ -298,7 +299,7 @@ impl<M: Model> Form<M> {
         );
         spec.money = Some(Money {
             field: spec.field.name,
-            currency: currency.into(),
+            currency,
             minor: true,
         });
         self
@@ -617,7 +618,7 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
     let affixes = spec
         .money
         .as_ref()
-        .map(|money| formats.currency_affixes(&money.currency));
+        .map(|money| formats.currency_affixes(money.currency.code()));
     let minor_money = spec.money.as_ref().filter(|money| money.minor);
     let read = read.and_then(|(_, value)| value);
     // A list or map, as the template walks it.
@@ -633,7 +634,7 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         // Money kept in its smallest unit is edited in whole units, with the language's decimal
         // separator: 1999 cents as 19.99, or 19,99.
         Some(Scalar::Integer(amount)) if let Some(money) = minor_money => {
-            let digits = formats.currency_digits(&money.currency);
+            let digits = formats.currency_digits(money.currency.code());
             in_whole_units(amount, digits).replace('.', &formats.decimal_separator().to_string())
         }
         Some(Scalar::Boolean(flag)) => if flag { "1" } else { "0" }.to_owned(),

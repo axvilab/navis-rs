@@ -250,11 +250,11 @@ pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -
                 |amount| {
                     // Kept in the currency's smallest unit: cents for USD, yen for JPY.
                     let amount = if *minor {
-                        amount / 10f64.powi(cx.formats.currency_digits(currency) as i32)
+                        amount / 10f64.powi(cx.formats.currency_digits(currency.code()) as i32)
                     } else {
                         amount
                     };
-                    cx.formats.money(amount, currency)
+                    cx.formats.money(amount, currency.code())
                 },
             );
         }

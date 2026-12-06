@@ -2,7 +2,7 @@ mod support;
 
 use laravel::config::database::ConnectionConfig;
 use laravel::testing::prelude::*;
-use navis::{Color, Icon, Resource, Table};
+use navis::{Color, Currency, Icon, Resource, Table};
 use support::{Product, User, app, on_each_database, products};
 
 /// A resource that names its columns.
@@ -26,7 +26,7 @@ impl Resource for Products {
             .copyable()
             .column(Product::price_cents)
             .label("Price")
-            .money_minor("USD")
+            .money_minor(Currency::USD)
             .sortable()
             .column(Product::status)
             .badge()

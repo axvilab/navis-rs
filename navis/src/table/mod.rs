@@ -8,7 +8,7 @@
 //! fn table(table: Table<Product>) -> Table<Product> {
 //!     table
 //!         .column(Product::name).searchable().sortable()
-//!         .column(Product::price_cents).label("Price").money_minor("USD").sortable()
+//!         .column(Product::price_cents).label("Price").money_minor(Currency::USD).sortable()
 //!         .column(Product::status).badge().color("active", Color::Success)
 //! }
 //! ```
@@ -23,6 +23,7 @@ use std::sync::Arc;
 use laravel::db::Value;
 use laravel::model::{Column, Model};
 
+use crate::Currency;
 use crate::icon::Icon;
 
 /// Text worked out from a row, such as a description or an address.
@@ -114,7 +115,7 @@ pub(crate) enum Show {
     Badge,
     /// Money in a currency; `minor` when the column holds cents.
     Money {
-        currency: String,
+        currency: Currency,
         minor: bool,
     },
     /// A number with thousands separators and this many decimals.
@@ -288,7 +289,7 @@ impl<M: Model> Table<M> {
     /// ```ignore
     /// table.computed("value", |product: &Product| product.price_cents * i64::from(product.stock))
     ///     .label("Stock value")
-    ///     .money_minor("USD")
+    ///     .money_minor(Currency::USD)
     /// ```
     ///
     /// # Panics
@@ -391,22 +392,16 @@ impl<M: Model> Table<M> {
         self
     }
 
-    /// Shows the value as money in `currency`, an ISO 4217 code such as `USD`.
+    /// Shows the value as money in `currency`, such as [`Currency::USD`].
     #[must_use]
-    pub fn money(self, currency: impl Into<String>) -> Self {
-        self.show(Show::Money {
-            currency: currency.into(),
-            minor: false,
-        })
+    pub fn money(self, currency: Currency) -> Self {
+        self.show(Show::Money { currency, minor: false })
     }
 
     /// Money kept in the currency's smallest unit, such as cents: `1999` shows as `$19.99`.
     #[must_use]
-    pub fn money_minor(self, currency: impl Into<String>) -> Self {
-        self.show(Show::Money {
-            currency: currency.into(),
-            minor: true,
-        })
+    pub fn money_minor(self, currency: Currency) -> Self {
+        self.show(Show::Money { currency, minor: true })
     }
 
     /// Shows a number with thousands separators and `decimals` digits after the decimal point.
