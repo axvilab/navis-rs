@@ -2500,12 +2500,6 @@ details.nv-chart-widget:not([open]) .nv-chart-fold svg { transform: rotate(-90de
   cursor: pointer;
 }
 .nv-row-action .nv-icon { width: 1rem; height: 1rem; }
-.nv-row-action:hover span { text-decoration: underline; }
-.nv-row-action[data-style="button"] {
-  padding: 0.3rem 0.6rem;
-  border: 1px solid var(--nv-line);
-  border-radius: var(--r);
-}
 .nv-row-action[data-style="icon-button"] { padding: 0.3rem; border-radius: var(--r); }
 .nv-row-action[data-style="icon-button"]:hover { background: var(--nv-surface-2); }
 .nv-row-action:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 2px; border-radius: var(--r); }
@@ -2527,7 +2521,6 @@ tr:has([data-select-row]:checked) > td { background: color-mix(in oklch, var(--n
 .nv-cell-link.is-row-link:hover .nv-cell-text { text-decoration: none; }
 tr:has(.is-row-link) { cursor: pointer; }
 tr:has(.is-row-link):hover > td { background: var(--nv-surface-2); }
-.nv-row-action.is-disabled { opacity: 0.45; cursor: not-allowed; }
 /* Hidden labels in the table (such as the actions' header) stay inside its scrolling
    box, not stretching the page on phones. */
 .nv-table-scroll { position: relative; }
