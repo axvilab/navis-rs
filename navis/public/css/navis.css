@@ -349,6 +349,11 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
 }
 
 .nv-page-heading { display: grid; gap: 0.35rem; min-width: 0; }
+/* The header's buttons keep together and wrap under the heading when they don't fit beside it;
+   a label longer than the window ends in an ellipsis rather than pushing past the edge. */
+.nv-page-header > .nv-actions { display: flex; flex-wrap: wrap; gap: calc(var(--gap) * 0.5); max-width: 100%; min-width: 0; }
+.nv-page-header > .nv-actions > .nv-btn { max-width: 100%; }
+.nv-page-header > .nv-actions .nv-btn-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nv-page-subheading { margin: 0; color: var(--nv-muted); }
 .nv-breadcrumbs ol {
   display: flex;
@@ -2299,6 +2304,7 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 
 /* Phones and narrow windows: the menu slides in over the page. */
 @media (max-width: 52rem) {
+  :root { --nv-edge: max(var(--gap), 0.75rem); }
   .nv-shell,
   [data-sidebar="collapsed"] .nv-shell { grid-template-columns: minmax(0, 1fr); }
   .nv-sidebar {
@@ -2333,7 +2339,11 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
   :root:not([data-script]):has(.nv-sidebar:target) .nv-scrim { display: block; }
   /* Going back to the content, by the skip link or the scrim, leaves it under the sticky top bar. */
   .nv-content { scroll-margin-top: calc(var(--h) + var(--gap) * 1.5); }
-  .nv-content { padding: var(--gap); }
+  /* A narrow window keeps less room at its sides, the same for the top bar, the content and
+     the footer, so the page header's button lines up under the user's menu. */
+  .nv-content { padding: var(--nv-edge); }
+  .nv-topbar { padding-inline: var(--nv-edge); }
+  .nv-footer { padding-inline: var(--nv-edge); }
 }
 
 /* ---- Widgets: the dashboard's grid, figures, charts and the user's card ---------- */
