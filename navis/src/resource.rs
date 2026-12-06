@@ -163,6 +163,13 @@ impl Info {
         i18n.get(lang, &self.label, &[])
     }
 
+    /// What a question's `:title` names in the form for a new record, which has no title yet:
+    /// "the new product", translated.
+    pub(crate) fn new_title(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
+        let label = self.label(i18n, lang).to_lowercase();
+        i18n.get(lang, "the new :label", &[("label", label)])
+    }
+
     /// The name of many records in `lang`, such as "Products", translated.
     pub(crate) fn plural(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
         i18n.get(lang, &self.plural, &[])
@@ -322,11 +329,11 @@ pub(crate) struct FieldSent {
 pub(crate) enum FieldRan {
     Done(Done),
     /// It asks first: its question and its label, as the application wrote them, and what the
-    /// record is called (nothing in the form for a new record).
+    /// record is called (none in the form for a new record).
     Asks {
         question: String,
         label: String,
-        title: String,
+        title: Option<String>,
     },
 }
 
@@ -461,7 +468,7 @@ impl<R: Queries + Access + Writes> Handle<R> {
         sections: &mut [SectionView],
         reader: Reader<'_>,
     ) -> laravel::Result<()> {
-        let title = record.map(R::title).unwrap_or_default();
+        let title = record.map_or_else(|| self.info.new_title(reader.i18n, reader.lang), R::title);
         for affix in form.affixes() {
             let spec = &affix.spec;
             if !self.may_run_in_form(request, spec, record).await? {
@@ -822,7 +829,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
                 return Ok(FieldRan::Asks {
                     question: question.to_owned(),
                     label: spec.label.clone(),
-                    title: record.as_ref().map(R::title).unwrap_or_default(),
+                    title: record.as_ref().map(R::title),
                 });
             }
             let Run::Form(run) = &spec.run else {

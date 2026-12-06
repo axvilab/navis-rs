@@ -116,7 +116,7 @@ async fn a_fields_action_is_a_button_in_its_box(connection: ConnectionConfig) ->
         .assert_see_in_order(&[
             "aria-label=\"Tidy\"",
             "formaction=\"/admin/products/fields/name/tidy\"",
-            "data-confirm=\"Tidy the name of ?\"",
+            "data-confirm=\"Tidy the name of the new product?\"",
             "id=\"nv-field-name\"",
         ]);
     app.get("/admin/products/1/edit")
@@ -248,6 +248,19 @@ async fn a_fields_question_is_asked_in_the_form_without_the_script(
             "formaction=\"/admin/products/1/fields/name/tidy\" formnovalidate=\"\" name=\"_confirmed\" value=\"1\"",
         )
         .assert_see("value=\"rope\"");
+    // The form for a new record has no title yet: the question names the new record.
+    app.post("/admin/products/fields/name/tidy")
+        .acting_as(&admin)
+        .form([("name", "rope")])
+        .await
+        .assert_ok()
+        .assert_see("Tidy the name of the new product?");
+    app.get("/admin/products/create")
+        .acting_as(&admin)
+        .header("accept-language", "uk")
+        .await
+        .assert_ok()
+        .assert_see("data-confirm=\"Tidy the name of новий запис?\"");
     app.post("/admin/products/1/fields/name/tidy")
         .acting_as(&admin)
         .form([("name", "rope"), ("sku", "SKU-001"), ("_confirmed", "1")])

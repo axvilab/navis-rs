@@ -389,7 +389,8 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
     }
 
     /// Asks this question in the panel's dialog before running. `:title` is the record's title
-    /// and `:count` the number of selected records (`"Refund :title?"`, `"Archive :count
+    /// ("the new product" in the form for a new record, which has none yet) and `:count` the
+    /// number of selected records (`"Refund :title?"`, `"Archive :count
     /// products?|..."` with the language's count forms). Without the script the question is a
     /// page of its own. An action with an input asks it above its form instead.
     pub fn confirm(mut self, question: impl Into<String>) -> Self {

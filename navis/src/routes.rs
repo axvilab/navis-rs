@@ -518,6 +518,7 @@ async fn field_action<U: PanelUser>(
     let mut notices = Vec::new();
     match ran {
         FieldRan::Asks { question, label, title } => {
+            let title = title.unwrap_or_else(|| resource.info().new_title(i18n, &visit.lang));
             asking = serde_json::json!({
                 "question": i18n.get(&visit.lang, &question, &[("title", title)]),
                 "label": i18n.get(&visit.lang, &label, &[]),

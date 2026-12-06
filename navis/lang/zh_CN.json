@@ -180,6 +180,7 @@
     "The address may be mistyped, or the page has moved.": "网址可能输入有误，或页面已移动。",
     "The example does not render:": "示例无法渲染：",
     "The form expired. Please try again.": "表单已过期，请重试。",
+    "the new :label": "新:label",
     "The page could not be loaded. Try again in a moment.": "页面加载失败。请稍后重试。",
     "The page expired, so you are still signed in. Sign out again.": "页面已过期，因此您仍处于登录状态。请重新退出登录。",
     "The preview couldn't be drawn. Try again.": "无法生成预览，请重试。",

@@ -180,6 +180,7 @@
     "The address may be mistyped, or the page has moved.": "L’indirizzo potrebbe contenere un errore, oppure la pagina è stata spostata.",
     "The example does not render:": "L’esempio non viene visualizzato:",
     "The form expired. Please try again.": "Il modulo è scaduto. Riprova.",
+    "the new :label": "il nuovo record",
     "The page could not be loaded. Try again in a moment.": "Impossibile caricare la pagina. Riprova tra un momento.",
     "The page expired, so you are still signed in. Sign out again.": "La pagina era scaduta, quindi sei ancora connesso. Esci di nuovo.",
     "The preview couldn't be drawn. Try again.": "Impossibile generare l’anteprima. Riprova.",
