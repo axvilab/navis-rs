@@ -828,7 +828,8 @@ pub(crate) async fn markdown<U: PanelUser>(
 }
 
 /// What the column manager sends: the user's choice as JSON, or nothing to forget it. Sent
-/// without the script, it is the columns ticked (`shown`) among those it offers to hide.
+/// without the script, it is a form: the columns ticked (`shown`) among those it offers to hide,
+/// the groups ticked among those with a box, an entry to move (`up` or `down`), or `reset`.
 #[laravel::input]
 #[validate(anyone)]
 pub(crate) struct ColumnChoices {
@@ -838,6 +839,13 @@ pub(crate) struct ColumnChoices {
     shown: Vec<String>,
     #[serde(default)]
     offered: Vec<String>,
+    #[serde(default)]
+    groups: Vec<String>,
+    #[serde(default)]
+    offered_groups: Vec<String>,
+    up: Option<String>,
+    down: Option<String>,
+    reset: Option<String>,
 }
 
 /// `POST {panel}/{resource}/columns`: keeps what the user chose in the table's column manager,
@@ -855,14 +863,22 @@ pub(crate) async fn columns<U: PanelUser>(
     };
     let resource = resource_of(&state, &visit, &slug)?;
     let name = columns::cookie_name(&resource.info().slug);
-    if !form.offered.is_empty() {
-        // The form without the script: the columns it offers are shown or hidden as ticked; the
-        // order and anything else kept stay as they were.
-        let mut choices = Choices::parse(request.cookie(&name).as_deref());
-        for column in form.offered {
-            let shown = form.shown.contains(&column);
-            choices.visible.insert(column, shown);
-        }
+    let forget = Cookie::new(name.clone(), "").path(&state.0.path);
+    if form.reset.is_some() {
+        return Ok(Redirect::back().into_response().without_cookie(forget));
+    }
+    let sent = columns::Sent {
+        offered: form.offered,
+        shown: form.shown,
+        offered_groups: form.offered_groups,
+        groups: form.groups,
+        up: form.up,
+        down: form.down,
+    };
+    if !sent.offered.is_empty() || !sent.offered_groups.is_empty() || sent.up.is_some() || sent.down.is_some() {
+        // The form without the script: the choice kept so far, changed as the form says.
+        let kept = Choices::parse(request.cookie(&name).as_deref());
+        let choices = resource.choose_columns(&kept, &sent).await?;
         let kept = serde_json::to_string(&choices)?;
         let back = Redirect::back().into_response();
         if kept.len() > columns::LONGEST {
@@ -873,7 +889,7 @@ pub(crate) async fn columns<U: PanelUser>(
     let choices = Choices::parse(form.choices.as_deref());
     let response = Response::new("").with_status(StatusCode::NO_CONTENT);
     if choices == Choices::default() {
-        return Ok(response.without_cookie(Cookie::new(name, "").path(&state.0.path)));
+        return Ok(response.without_cookie(forget));
     }
     let kept = serde_json::to_string(&choices)?;
     Ok(response.with_cookie(Cookie::new(name, kept).path(&state.0.path).forever()))

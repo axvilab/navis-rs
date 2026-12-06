@@ -3,26 +3,29 @@
 {#- The column manager's content: groups and columns to show, hide and, when the
     table allows it, move, and "Reset". The page's script shows a change at once and sends
     it to the server, which keeps it for this browser. Without the script it is a form whose
-    "Apply" sends which columns are ticked. -#}
+    "Apply" sends which columns and groups are ticked, whose arrows move an entry and whose
+    "Reset" forgets the choice; the server keeps it and sends the user back. -#}
 <form class="nv-columns" method="post" action="{{ list_url }}/columns" hx-boost="false" data-column-manager data-save="{{ list_url }}/columns" data-choices="{{ manager.choices }}" data-moved-text="{{ __(":column: position :position of :count", column='{column}', position='{position}', count='{count}') }}"{% if manager.reorderable %} data-reorderable{% endif %} style="--nv-columns-count: {{ manager.columns }}">
   <div class="nv-dd-header nv-columns-header">
     <span>{{ __("Columns") }}</span>
-    {{ nv.link(label=__("Reset"), color="danger", size="sm", attrs={"data-columns-reset": ""}) }}
+    <button type="submit" class="nv-link" data-color="danger" data-size="sm" name="reset" value="1" data-columns-reset><span>{{ __("Reset") }}</span></button>
   </div>
   <div class="nv-columns-list" data-manager-list>
     {%- for item in manager.items %}
+    {%- set first = loop.first %}{% set last = loop.last %}
     {%- if item.group %}
     <div class="nv-columns-group" data-manager-item="{{ item.key }}" data-index="{{ item.index }}">
       <div class="nv-columns-item is-group">
         {%- if item.toggleable %}
-        {{ nv.checkbox(value=item.key, id="nv-column-" ~ slug ~ "-group-" ~ item.name, label=item.label, checked=not item.hidden, attrs={"data-column-group": item.key}) }}
+        {{ nv.checkbox(name="groups[]", value=item.key, id="nv-column-" ~ slug ~ "-group-" ~ item.name, label=item.label, checked=not item.hidden, attrs={"data-column-group": item.key}) }}
+        <input type="hidden" name="offered_groups[]" value="{{ item.key }}">
         {%- else %}
         <span class="nv-columns-group-label">{{ item.label }}</span>
         {%- endif %}
         {%- if manager.reorderable %}{% set entry = item %}{% include "navis::partials.column-manager-move" %}{% endif %}
       </div>
       <div class="nv-columns-children" data-manager-list>
-        {%- for entry in item.columns %}{% include "navis::partials.column-manager-item" %}{% endfor %}
+        {%- for entry in item.columns %}{% set first = loop.first %}{% set last = loop.last %}{% include "navis::partials.column-manager-item" %}{% endfor %}
       </div>
     </div>
     {%- else %}

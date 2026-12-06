@@ -8,6 +8,8 @@
   "use strict";
 
   var root = document.documentElement;
+  // Styles that only make sense with this file running, such as the column manager's grip.
+  root.setAttribute("data-script", "");
   if (root.dataset.userTheme === "system" && matchMedia("(prefers-color-scheme: dark)").matches) root.dataset.theme = "dark";
   // The sidebar as the user left it, when the panel lets them fold it.
   var sidebar = localStorage.getItem("nv-sidebar");
@@ -570,6 +572,8 @@ document.addEventListener("DOMContentLoaded", function () {
   document.addEventListener("click", function (event) {
     var move = event.target.closest && event.target.closest("[data-column-move]");
     if (move) {
+      // Without the script the button sends the manager's form; here the move shows at once.
+      event.preventDefault();
       var item = move.closest("[data-manager-item]");
       var manager = item.closest("[data-column-manager]");
       var siblings = childItems(item.parentElement);
@@ -590,6 +594,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     var reset = event.target.closest && event.target.closest("[data-columns-reset]");
     if (!reset) return;
+    event.preventDefault();
     var resetManager = reset.closest("[data-column-manager]");
     resetManager.querySelectorAll("[data-column-toggle]").forEach(function (box) {
       box.checked = box.dataset.default === "true";

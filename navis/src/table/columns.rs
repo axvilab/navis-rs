@@ -56,6 +56,33 @@ fn group_key(heading: &str) -> String {
     format!("g:{heading}")
 }
 
+/// What the column manager sends as a form, without the script.
+#[derive(Debug, Default)]
+pub(crate) struct Sent {
+    /// The columns it offers to hide, and those of them ticked.
+    pub offered: Vec<String>,
+    pub shown: Vec<String>,
+    /// The groups with a box, by key, and those of them ticked.
+    pub offered_groups: Vec<String>,
+    pub groups: Vec<String>,
+    /// The entry to move one place up, or down, by key.
+    pub up: Option<String>,
+    pub down: Option<String>,
+}
+
+/// Swaps the entry `key` with the one before it (`up`) or after it, when `keys` holds it;
+/// whether it held it.
+fn move_one(keys: &mut [String], key: &str, up: bool) -> bool {
+    let Some(at) = keys.iter().position(|kept| kept == key) else {
+        return false;
+    };
+    let other = if up { at.checked_sub(1) } else { Some(at + 1) };
+    if let Some(other) = other.filter(|other| *other < keys.len()) {
+        keys.swap(at, other);
+    }
+    true
+}
+
 /// A column outside a group, or a group of columns; columns by their place in the table's shown
 /// columns.
 #[derive(Debug, PartialEq, Eq)]
@@ -129,6 +156,72 @@ impl<'a, M: Model> Arranged<'a, M> {
             .collect();
         ranked.sort_by_key(|(rank, _)| *rank);
         self.entries = ranked.into_iter().map(|(_, entry)| entry).collect();
+    }
+
+    /// The choice after the column manager was sent as a form, without the script: the
+    /// columns it offers are shown as ticked, a group whose box changed shows or hides all its
+    /// columns, and an entry moved one place up or down takes its neighbour's place.
+    pub(crate) fn apply(&self, sent: &Sent) -> Choices {
+        let mut choices = self.choices.clone();
+        for column in &self.columns {
+            if column.toggle != Toggle::Fixed && sent.offered.iter().any(|name| name == column.name) {
+                let shown = sent.shown.iter().any(|name| name == column.name);
+                choices.visible.insert(column.name.to_owned(), shown);
+            }
+        }
+        for entry in &self.entries {
+            let Entry::Group(_, members) = entry else {
+                continue;
+            };
+            let key = self.key(entry);
+            if !sent.offered_groups.contains(&key) {
+                continue;
+            }
+            let was_shown = members.iter().any(|at| !self.hides(self.columns[*at]));
+            let shown = sent.groups.contains(&key);
+            if shown == was_shown {
+                continue;
+            }
+            for at in members {
+                let column = self.columns[*at];
+                if column.toggle != Toggle::Fixed {
+                    choices.visible.insert(column.name.to_owned(), shown);
+                }
+            }
+        }
+        if self.table.reorderable {
+            self.apply_move(sent, &mut choices);
+        }
+        choices
+    }
+
+    /// Moves the entry `sent` names one place up or down within its list, and keeps the whole
+    /// order.
+    fn apply_move(&self, sent: &Sent, choices: &mut Choices) {
+        let (key, up) = match (&sent.up, &sent.down) {
+            (Some(key), _) => (key, true),
+            (None, Some(key)) => (key, false),
+            (None, None) => return,
+        };
+        let mut order: Vec<String> = self.entries.iter().map(|entry| self.key(entry)).collect();
+        let mut groups: BTreeMap<String, Vec<String>> = self
+            .entries
+            .iter()
+            .filter_map(|entry| match entry {
+                Entry::Group(_, members) => Some((
+                    self.key(entry),
+                    members.iter().map(|at| column_key(self.columns[*at].name)).collect(),
+                )),
+                Entry::Column(_) => None,
+            })
+            .collect();
+        let moved = std::iter::once(&mut order)
+            .chain(groups.values_mut())
+            .any(|keys| move_one(keys, key, up));
+        if moved {
+            choices.order = order;
+            choices.groups = groups;
+        }
     }
 
     /// The columns in the user's order.

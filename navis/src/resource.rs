@@ -28,6 +28,7 @@ use crate::form::probe::Field;
 use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Form, ListShape, Money, Place, SectionView};
 use crate::i18n::Reader;
+use crate::table::columns::{Arranged, Choices, Sent};
 use crate::table::list::{self, Facts, ListState, RowRights, Shape, TableView, ViewContext};
 use crate::table::{Table, cell};
 
@@ -187,6 +188,10 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// The table at the state the address asks for, with what the user may do to each row.
     fn list<'a>(&'a self, request: &'a Request, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, TableView>;
+
+    /// What the user chose in the table's column manager after it was sent as a form, from
+    /// what they had chosen before.
+    fn choose_columns<'a>(&'a self, kept: &'a Choices, sent: &'a Sent) -> Boxed<'a, Choices>;
 
     /// Whether the resource has a form to create and edit records with.
     fn has_form(&self) -> bool;
@@ -384,6 +389,13 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
                 });
             }
             Ok(list::view(&shape, &page, &rights, state, cx))
+        })
+    }
+
+    fn choose_columns<'a>(&'a self, kept: &'a Choices, sent: &'a Sent) -> Boxed<'a, Choices> {
+        Box::pin(async move {
+            let shape = Shape::new(&self.table, self.facts().await?);
+            Ok(Arranged::new(&self.table, shape.columns(), kept).apply(sent))
         })
     }
 

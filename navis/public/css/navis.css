@@ -1995,15 +1995,18 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 .nv-columns-group-label { font-weight: 600; }
 .nv-columns-group-label { color: var(--nv-muted); font-size: calc(var(--fs) * 0.9); }
 .nv-columns-move { display: inline-flex; align-items: center; gap: 0.1rem; }
-/* The arrows are for keyboards and screen readers: out of sight until focused, the
-   grip is what a mouse or a finger uses. */
-.nv-columns-move:not(:focus-within) .nv-columns-move-button {
+/* With the script the arrows are for keyboards and screen readers: out of sight until
+   focused, the grip is what a mouse or a finger uses. Without it nothing drags: the arrows,
+   each a button of the manager's form, take the grip's place. `data-script` is set by
+   navis.js before the first paint. */
+[data-script] .nv-columns-move:not(:focus-within) .nv-columns-move-button {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
 }
+:root:not([data-script]) .nv-columns-drag { display: none; }
 .nv-columns-drag { display: inline-grid; place-items: center; width: 1.3rem; height: 1.5rem; color: var(--nv-muted); cursor: grab; touch-action: none; }
 .nv-columns-drag:hover { color: var(--nv-ink); }
 .nv-columns-drag svg { width: 1rem; height: 1rem; }

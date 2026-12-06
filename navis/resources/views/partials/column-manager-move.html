@@ -1,7 +1,8 @@
 {#- The grip that drags an entry of the column manager, and buttons that move it one place
-    up or down from the keyboard. -#}
+    up or down: from the keyboard, and without the script, where each sends the manager's form.
+    `first` and `last` say where the entry is in its list. -#}
 <span class="nv-columns-move">
   <span class="nv-columns-drag" aria-hidden="true" data-tooltip="{{ __("Drag to move") }}">{{ svg_icon(name="grip-vertical") }}</span>
-  <button type="button" class="nv-columns-move-button" data-column-move="up" aria-label="{{ __("Move :column up", column=entry.label) }}" data-tooltip="{{ __("Move :column up", column=entry.label) }}">{{ svg_icon(name="chevron-up") }}</button>
-  <button type="button" class="nv-columns-move-button" data-column-move="down" aria-label="{{ __("Move :column down", column=entry.label) }}" data-tooltip="{{ __("Move :column down", column=entry.label) }}">{{ svg_icon(name="chevron-down") }}</button>
+  <button type="submit" name="up" value="{{ entry.key }}"{% if first %} disabled{% endif %} class="nv-columns-move-button" data-column-move="up" aria-label="{{ __("Move :column up", column=entry.label) }}" data-tooltip="{{ __("Move :column up", column=entry.label) }}">{{ svg_icon(name="chevron-up") }}</button>
+  <button type="submit" name="down" value="{{ entry.key }}"{% if last %} disabled{% endif %} class="nv-columns-move-button" data-column-move="down" aria-label="{{ __("Move :column down", column=entry.label) }}" data-tooltip="{{ __("Move :column down", column=entry.label) }}">{{ svg_icon(name="chevron-down") }}</button>
 </span>

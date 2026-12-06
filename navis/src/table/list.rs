@@ -166,7 +166,7 @@ impl<'a, M: Model> Shape<'a, M> {
     }
 
     /// The columns shown: the named ones, or of the generated ones those the model exposes.
-    fn columns(&self) -> Vec<&'a ColumnSpec<M>> {
+    pub(crate) fn columns(&self) -> Vec<&'a ColumnSpec<M>> {
         let shown = |column: &&ColumnSpec<M>| match self.facts {
             Some(facts) if !self.table.is_named() => facts.exposed.contains(column.name),
             _ => true,
