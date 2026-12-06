@@ -172,6 +172,15 @@ fn nonce_of(policy: &str) -> String {
         .to_owned()
 }
 
+/// A policy's `style-src`, which holds `<style>` elements and stylesheets (not `style=""`).
+fn style_src(policy: &str) -> &str {
+    policy
+        .split(';')
+        .map(str::trim)
+        .find(|directive| directive.starts_with("style-src "))
+        .unwrap_or_default()
+}
+
 /// Every `<style>` of a page carries the policy's nonce, and so does any other tag with one.
 fn assert_nonces_are(page: &str, html: &str, nonce: &str) {
     for tag in tags(html) {
@@ -237,14 +246,74 @@ async fn pages_are_sent_with_a_strict_policy() -> laravel::Result<()> {
         let nonce = nonce_of(&policy);
         assert!(!nonce.is_empty(), "{page}: no policy with a nonce: {policy}");
         if page == "/admin/nothing-here" {
-            // The framework's own error page writes its style in the page, without the nonce.
             response.assert_not_found();
-            assert!(policy.contains("style-src 'self' 'unsafe-inline';"), "{policy}");
         } else {
             response.assert_ok();
-            assert_nonces_are(page, &response.text(), &nonce);
         }
+        assert!(!style_src(&policy).contains("unsafe-inline"), "{page}: {policy}");
+        assert_nonces_are(page, &response.text(), &nonce);
     }
+    Ok(())
+}
+
+/// An error under the panel's path is drawn by the panel, in its look and language, with the
+/// nonce, under the same strict policy; one outside it is left to the application.
+#[tokio::test]
+async fn errors_in_the_panel_are_its_own_pages() -> laravel::Result<()> {
+    let (app, admin, customer) = app(sqlite()).await?;
+    let checks = [
+        (
+            app.get("/admin/nothing-here").acting_as(&admin).await,
+            404,
+            "Page not found",
+        ),
+        (
+            app.get("/admin/a/b/c/d/e").acting_as(&admin).await,
+            404,
+            "Page not found",
+        ),
+        (app.get("/admin").acting_as(&customer).await, 403, "No access"),
+    ];
+    for (response, status, heading) in checks {
+        response
+            .assert_status(status)
+            .assert_see("class=\"nv-error-page\"")
+            .assert_see(&format!("<p class=\"nv-error-code\" aria-hidden=\"true\">{status}</p>"))
+            .assert_see(heading)
+            .assert_see("Back to the dashboard")
+            .assert_see("/vendor/navis/css/navis.css");
+        let policy = response
+            .header("content-security-policy")
+            .unwrap_or_default()
+            .to_owned();
+        let nonce = nonce_of(&policy);
+        assert!(!nonce.is_empty(), "{status}: no policy with a nonce: {policy}");
+        assert!(
+            policy.contains(&format!("style-src 'self' 'nonce-{nonce}';")),
+            "{status}: {policy}"
+        );
+        assert!(!style_src(&policy).contains("unsafe-inline"), "{status}: {policy}");
+        assert_nonces_are(heading, &response.text(), &nonce);
+    }
+
+    let picked = app
+        .post("/admin/language")
+        .acting_as(&admin)
+        .from("/admin")
+        .form([("lang", "uk")])
+        .await;
+    app.get("/admin/nothing-here")
+        .acting_as(&admin)
+        .with_cookies_from(&picked)
+        .await
+        .assert_not_found()
+        .assert_see("lang=\"uk\"")
+        .assert_see("Сторінку не знайдено");
+
+    app.get("/elsewhere")
+        .await
+        .assert_not_found()
+        .assert_dont_see("nv-error-page");
     Ok(())
 }
 

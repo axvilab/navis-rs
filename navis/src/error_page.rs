@@ -1,0 +1,114 @@
+//! The panel's own error pages. The framework draws an error's page itself, with its style
+//! written in the page; under the panel's path Navis draws it instead, with `error.html`, in the
+//! panel's look and language, with the request's nonce, so the strict policy holds for it too.
+
+use std::sync::Arc;
+
+use laravel::http::{IntoResponse, Request, Response, StatusCode};
+use laravel::view::view;
+use serde_json::json;
+
+use crate::csp::Policy;
+use crate::panel::Settings;
+use crate::shell::{self, Page, Visitor};
+use crate::user::PanelUser;
+
+/// The error's answer drawn again by Navis, for a page of the panel that a browser asked for.
+/// Everything else passes as it is: answers outside the panel, JSON, redirects, invalid input
+/// (422), and in debug a failure's page with what went wrong.
+pub(crate) fn respond<U: PanelUser>(
+    settings: &Settings,
+    policy: &Arc<Policy>,
+    response: Response,
+    request: &Request,
+) -> Response {
+    let status = response.status();
+    let in_panel = request.path() == settings.path || request.path().starts_with(&format!("{}/", settings.path));
+    let html = response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("text/html"));
+    let debug_failure = status.is_server_error() && laravel::config().app.debug;
+    if !in_panel || !html || status.as_u16() < 400 || status == StatusCode::UNPROCESSABLE_ENTITY || debug_failure {
+        return response;
+    }
+
+    // An error raised before the panel's own middleware, such as a stale form's 419, has no
+    // nonce yet: give it one, and the policy, here.
+    let nonce = match laravel::view::csp_nonce() {
+        Some(_) => None,
+        None => {
+            let nonce = laravel::str::random(32);
+            laravel::view::use_csp_nonce(&nonce);
+            Some(nonce)
+        }
+    };
+
+    let lang = shell::language(settings, request);
+    let text = |key: &str| settings.i18n.get(&lang, key, &[]);
+    let (icon, heading, description) = match status.as_u16() {
+        403 => (
+            "shield-x",
+            text("No access"),
+            text("Your account cannot open this page."),
+        ),
+        404 => (
+            "compass",
+            text("Page not found"),
+            text("The address may be mistyped, or the page has moved."),
+        ),
+        419 => (
+            "clock-exclamation-point",
+            text("This page has expired"),
+            text(
+                "It was open for a long time, or you signed in again in another tab. Go back to the page and send it once more.",
+            ),
+        ),
+        _ => (
+            "server-crash",
+            text("Something went wrong"),
+            text("The page could not be loaded. Try again in a moment."),
+        ),
+    };
+    let visitor = Visitor::<U> {
+        lang: &lang,
+        user: None,
+        resources: &[],
+        notices: &[],
+    };
+    let page = Page {
+        title: heading.clone(),
+        current: "",
+    };
+    let mut data = shell::context(settings, &visitor, &page);
+    data["status"] = json!(status.as_u16());
+    data["heading"] = json!(heading);
+    data["description"] = json!(description);
+    data["error_icon"] = json!(icon);
+    // Who is signed in isn't known here; the dashboard sends a guest on to sign in.
+    data["action"] =
+        json!({ "label": text("Back to the dashboard"), "url": format!("{}/", settings.path), "icon": "house" });
+
+    let page = match view("navis::error", data).render() {
+        Ok(page) => page,
+        Err(error) => {
+            tracing::error!(%error, "Navis: the error page couldn't be rendered");
+            return response;
+        }
+    };
+    let mut drawn = (status, page).into_response();
+    // What the error added to its answer, such as `Retry-After`, stays.
+    for name in response.headers().keys() {
+        if name == "content-type" || name == "content-length" || drawn.headers().contains_key(name) {
+            continue;
+        }
+        for value in response.headers().get_all(name) {
+            drawn.headers_mut().append(name.clone(), value.clone());
+        }
+    }
+    match nonce {
+        Some(nonce) => drawn.with_header("content-security-policy", policy.header(&nonce)),
+        None => drawn,
+    }
+}

@@ -158,14 +158,12 @@ impl Policy {
         Ok(policy)
     }
 
-    /// The header's value for a request whose nonce is `nonce`. The framework draws an error's
-    /// page itself, with its style written in the page and no nonce, so an error's answer allows
-    /// inline styles in place of the nonce; its scripts stay held to the nonce.
-    pub(crate) fn header(&self, nonce: &str, error: bool) -> String {
+    /// The header's value for a request whose nonce is `nonce`. An error's answer is held to it
+    /// too: the panel draws its own error pages, with the nonce (`error_page.rs`).
+    pub(crate) fn header(&self, nonce: &str) -> String {
         self.0
             .iter()
             .map(|(name, sources)| match name.as_str() {
-                "style-src" if error => format!("{name} {sources} 'unsafe-inline'"),
                 "script-src" | "style-src" => format!("{name} {sources} 'nonce-{nonce}'"),
                 _ => format!("{name} {sources}"),
             })
@@ -189,8 +187,7 @@ pub(crate) async fn content_security_policy(request: Request, next: Next, policy
     let nonce = laravel::str::random(32);
     laravel::view::use_csp_nonce(&nonce);
     let response = next.run(request).await;
-    let error = response.status().is_client_error() || response.status().is_server_error();
-    response.with_header("content-security-policy", policy.header(&nonce, error))
+    response.with_header("content-security-policy", policy.header(&nonce))
 }
 
 #[cfg(test)]
@@ -204,9 +201,7 @@ mod tests {
             .connect(Source::host("api.example.com"))
             .connect(Source::Https)
             .report_uri("/csp-reports");
-        let header = Policy::new(&csp)
-            .map(|policy| policy.header("abc", false))
-            .unwrap_or_default();
+        let header = Policy::new(&csp).map(|policy| policy.header("abc")).unwrap_or_default();
         assert!(
             header.contains("; img-src 'self' data: blob: images.example.com;"),
             "{header}"
@@ -225,14 +220,5 @@ mod tests {
         for host in ["a.example.com; script-src *", "'unsafe-inline'", ""] {
             assert!(Policy::new(&Csp::new().script(Source::host(host))).is_err(), "{host}");
         }
-    }
-
-    #[test]
-    fn an_error_page_may_have_inline_style_but_not_script() {
-        let header = Policy::new(&Csp::new())
-            .map(|policy| policy.header("abc", true))
-            .unwrap_or_default();
-        assert!(header.contains("script-src 'self' 'nonce-abc';"), "{header}");
-        assert!(header.contains("style-src 'self' 'unsafe-inline';"), "{header}");
     }
 }

@@ -316,6 +316,10 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         let path = settings.path.clone();
         let attempts = settings.login_attempts;
         let policy = Arc::new(Policy::new(&self.csp).unwrap_or_else(|error| panic!("Navis: {error}")));
+        let (pages, page_policy) = (settings.clone(), policy.clone());
+        app.errors().respond(move |response, _error, request| {
+            crate::error_page::respond::<U>(&pages, &page_policy, response, request)
+        });
         app.routing().web(move |route| {
             route
                 .prefix(&path)
@@ -339,6 +343,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.post("/{resource}", routes::store::<U>);
                     route.get("/{resource}/{key}/edit", routes::edit::<U>);
                     route.post("/{resource}/{key}", routes::update::<U>);
+                    // An address under the panel's path that no route takes is a 404 of the
+                    // panel, drawn as its own with the panel's policy.
+                    route.fallback(|| async { laravel::abort(404) });
                 });
         });
     }

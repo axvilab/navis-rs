@@ -13,6 +13,7 @@
 //! ```
 
 pub mod csp;
+mod error_page;
 pub mod form;
 mod format;
 mod html;
