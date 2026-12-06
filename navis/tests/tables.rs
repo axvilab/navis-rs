@@ -299,7 +299,7 @@ async fn moments_are_shown_in_the_panels_time_zone() -> laravel::Result<()> {
             auth.session::<model::Users<User>>();
         })
         .with_providers(|providers| {
-            providers.add(Panel::<User>::new().timezone("Europe/Kyiv"));
+            providers.add(Panel::<User>::new().timezone(laravel::time::tz::TimeZone::get("Europe/Kyiv").unwrap()));
         })
         .create();
     app.travel_to("2026-12-03T22:41:00Z".parse::<laravel::time::Timestamp>()?);

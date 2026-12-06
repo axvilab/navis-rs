@@ -1,6 +1,7 @@
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::model;
+use laravel::time::tz::TimeZone;
 use navis::{Language, Panel};
 
 use crate::models::User;
@@ -22,7 +23,7 @@ pub fn configure() -> ApplicationBuilder {
                     .translations(Language::De, include_str!("../lang/de.json"))
                     .translations(Language::Es, include_str!("../lang/es.json"))
                     .translations(Language::Pl, include_str!("../lang/pl.json"))
-                    .timezone("Europe/Kyiv"),
+                    .timezone(TimeZone::get("Europe/Kyiv").expect("the bundled time zone database has Europe/Kyiv")),
             );
         })
         .with_routing(|routing, _| {

@@ -87,7 +87,7 @@ pub struct Panel<U> {
     languages: Vec<Language>,
     translations: Vec<(Language, String)>,
     login_attempts: u32,
-    timezone: String,
+    timezone: TimeZone,
     require_policies: bool,
     csp: Csp,
     user: PhantomData<fn() -> U>,
@@ -113,7 +113,7 @@ impl<U: PanelUser> Panel<U> {
             languages: Vec::new(),
             translations: Vec::new(),
             login_attempts: 5,
-            timezone: "UTC".into(),
+            timezone: TimeZone::UTC,
             require_policies: false,
             csp: Csp::new(),
             user: PhantomData,
@@ -182,11 +182,17 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
-    /// The zone whose clocks times are shown by, such as `Europe/Kyiv`. The application keeps
-    /// its times in UTC; this only changes how the panel shows them. UTC by default.
+    /// The zone whose clocks times are shown and typed by. The application keeps its times in
+    /// UTC; this only changes how the panel shows and reads them. UTC by default.
+    ///
+    /// ```ignore
+    /// use laravel::time::tz::TimeZone;
+    ///
+    /// Panel::<User>::new().timezone(TimeZone::get("Europe/Kyiv")?)
+    /// ```
     #[must_use]
-    pub fn timezone(mut self, name: impl Into<String>) -> Self {
-        self.timezone = name.into();
+    pub fn timezone(mut self, zone: TimeZone) -> Self {
+        self.timezone = zone;
         self
     }
 
@@ -275,8 +281,6 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                 open.join(", ")
             );
         }
-        let timezone = TimeZone::get(&self.timezone)
-            .unwrap_or_else(|error| panic!("Navis: `{}` is not a time zone: {error}", self.timezone));
         let settings = Arc::new(Settings {
             path: self.path.clone(),
             brand: self.brand.clone(),
@@ -287,7 +291,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             i18n: Arc::new(i18n),
             icons: Arc::new(icons),
             login_attempts: self.login_attempts,
-            timezone,
+            timezone: self.timezone.clone(),
             resources,
         });
 

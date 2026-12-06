@@ -9,6 +9,7 @@ use laravel::model::{self, create, model};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
+use laravel::time::tz::TimeZone;
 use navis::{Language, Panel, PanelUser};
 
 #[model]
@@ -318,7 +319,7 @@ pub async fn app(connection: ConnectionConfig) -> laravel::Result<(Application, 
                         Language::ZhCn,
                     ])
                     .translations(Language::Uk, UKRAINIAN)
-                    .timezone("Europe/Kyiv"),
+                    .timezone(TimeZone::get("Europe/Kyiv").unwrap()),
             );
         })
         .create();
