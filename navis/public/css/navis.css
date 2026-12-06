@@ -625,6 +625,9 @@ summary.nv-filter-item::-webkit-details-marker { display: none; }
 summary.nv-filter-item::marker { content: ""; }
 .nv-filter-entry[open] > .nv-filter-item .nv-filter-chip-icon { transform: rotate(90deg); }
 .nv-filter-menu:not(.is-pane) .nv-filter-entry .nv-filter-header { justify-content: flex-end; }
+/* The way back to the list belongs to the script's pane: without the script the filter's name
+   above its form folds it, so the button, which would do nothing, isn't drawn. */
+:root:not([data-script]) .nv-filter-back,
 .nv-filter-menu:not(.is-pane) .nv-filter-entry .nv-filter-back,
 .nv-filter-menu:not(.is-pane) .nv-filter-entry .nv-filter-header:not(:has(.nv-link)) { display: none; }
 .nv-filter-menu.is-pane [data-filter-list-part],

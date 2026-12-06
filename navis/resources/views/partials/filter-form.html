@@ -1,7 +1,8 @@
 {% import "navis::components" as nv %}
 {#- A filter's form: what it may be set to, sent as the user changes it. Each field has an id of
     its own, so an answer arriving while the user types in another field leaves that field as it
-    is. `back` adds a way back to the list of filters, in the filter menu. A set filter's form is
+    is. `back` adds a way back to the list of filters, in the filter menu, for the script's pane
+    (without the script the filter's name above the form folds it, and the button isn't drawn). A set filter's form is
     in its chip too, so its copy in the menu takes ids of its own. -#}
 {%- set own = "nv-filter-menu-" if back and filter.active else "nv-filter-" %}
 <form class="nv-filter-form" id="{{ own }}form-{{ filter.name }}" method="get" action="{{ list_url }}" hx-get="{{ list_url }}"

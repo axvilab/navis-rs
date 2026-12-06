@@ -46,7 +46,15 @@ async fn every_filter_waits_in_the_menu_until_set(connection: ConnectionConfig) 
             "data-filter-open=\"in_stock\"",
             "data-filter-open=\"price_cents\"",
         ])
-        .assert_dont_see("class=\"nv-filter is-active\"");
+        .assert_dont_see("class=\"nv-filter is-active\"")
+        // Each form folds out under the filter's name, which closes it again without the
+        // script; the way back to the list is the script's and isn't drawn without it.
+        .assert_see_in_order(&[
+            "<summary class=\"nv-filter-item\" data-filter-open=\"status\">",
+            "<button type=\"button\" class=\"nv-filter-back\" data-filter-back",
+        ]);
+    let css = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/public/css/navis.css"))?;
+    assert!(css.contains(":root:not([data-script]) .nv-filter-back,"));
     Ok(())
 }
 
