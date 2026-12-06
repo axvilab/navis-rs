@@ -1397,6 +1397,8 @@ document.addEventListener("DOMContentLoaded", function () {
     if (!dialog || dialog.open || typeof dialog.showModal !== "function") return;
     modalOpeners.set(dialog, opener || document.activeElement);
     dialog.showModal();
+    // Its text areas could only be measured once it shows.
+    dialog.querySelectorAll("textarea[data-autosize]").forEach(autosize);
     // The browser focuses the first control, the close button; the window takes the
     // focus instead, unless a control asks for it with autofocus.
     var window_ = dialog.querySelector(".nv-modal-window");
@@ -2354,7 +2356,6 @@ document.addEventListener("DOMContentLoaded", function () {
   document.addEventListener("htmx:afterSwap", function () {
     var overlay = document.getElementById("nv-overlay");
     if (!overlay) return;
-    overlay.querySelectorAll("textarea[data-autosize]").forEach(autosize);
     overlay.querySelectorAll("dialog[data-open-on-load]").forEach(function (dialog) {
       openModal(dialog.id);
     });
@@ -2553,6 +2554,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // Text areas that grow with what is typed.
   function autosize(area) {
+    // Hidden, as in a dialog not open yet, it measures nothing; its rows stand until it shows.
+    if (!area.getClientRects().length) return;
     area.style.height = "auto";
     area.style.height = area.scrollHeight + "px";
   }
