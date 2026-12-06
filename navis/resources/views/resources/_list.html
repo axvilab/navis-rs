@@ -25,10 +25,15 @@
           {{ nv.search_field(label=__("Search"), id="nv-search", value=table.search, attrs={"hx-get": list_url, "hx-include": "#nv-search-form", "hx-trigger": table.search_trigger} if table.search_trigger else {}) }}
         </form>
         {%- endif %}
+        {#- The buttons keep together: on a narrow window the search takes a row of its own. -#}
+        {%- if table.filters or table.manager %}
+        <div class="nv-table-tools">
         {%- if table.filters %}{% include "navis::partials.filter-menu" %}{% endif %}
         {%- if table.manager %}
         {% set manager_trigger %}{{ nv.icon_button(label=__("Columns"), icon_alias="table.columns", variant="outlined", loading=false, summary=true) }}{% endset %}
         {% call nv.dropdown(label=__("Columns"), trigger=manager_trigger, placement="bottom-end", role="dialog", width="17rem" if table.manager.columns == 1 else "30rem", max_height="70vh", id="nv-columns-" ~ slug) %}{% include "navis::partials.column-manager" %}{% endcall %}
+        {%- endif %}
+        </div>
         {%- endif %}
       </div>
     </div>
