@@ -16,3 +16,18 @@ Panel::<User>::new()
 
 If a translation reads wrong or stiff in your language,
 corrections are welcome: open an issue or a pull request against that file.
+
+## Content-Security-Policy
+
+The panel's pages are sent with a strict Content-Security-Policy: scripts, styles and pictures
+come from your application's own origin. A picture from another host, such as one in a Markdown
+field (`![](https://cdn.example.com/a.png)`), is blocked until you allow that host:
+
+```rust
+use navis::csp::{Csp, Source};
+
+Panel::<User>::new()
+    .content_security_policy(Csp::new().img(Source::host("cdn.example.com")))
+```
+
+`Csp` also adds sources for scripts, styles, fonts, requests and frames, and a `report_uri`.
