@@ -22,7 +22,7 @@
 //!             Action::new("Mark featured")
 //!                 .icon(Icon::Star)
 //!                 .confirm("Feature :count products?")
-//!                 .run_many(async |products: Vec<Product>, _: ()| {
+//!                 .run_many(async |products: Vec<Product>| {
 //!                     for mut product in products {
 //!                         product.update().is_featured(true).await?;
 //!                     }
@@ -44,7 +44,7 @@
 //!
 //! ```ignore
 //! Action::new("Send the catalogue")
-//!     .run_many(async |customers: Vec<Customer>, _: ()| {
+//!     .run_many(async |customers: Vec<Customer>| {
 //!         let ids = customers.iter().map(|customer| customer.id).collect();
 //!         SendCatalogue { customers: ids }.dispatch().await?;
 //!         Ok(Done::notice("The catalogue is on its way"))
@@ -212,13 +212,18 @@ impl<M: Model> Spec<M> {
 }
 
 /// Something a user runs: on a record ([`Actions::row`]), on the selected records
-/// ([`Actions::bulk`]), or from a form's field ([`Form::suffix_action`]). `I` is what it asks,
-/// the application's input struct, or nothing.
+/// ([`Actions::bulk`]), or from a form's field ([`Form::suffix_action`]). `I` is what it asks:
+/// `()` for nothing, so it runs with the records alone, or [`WithInput<T>`] after
+/// [`input::<T>()`](Action::input), so it runs with the records and a `T`.
 #[must_use = "an action does nothing until a resource lists it"]
 pub struct Action<M: Model, I = ()> {
     spec: Spec<M>,
     input: PhantomData<fn() -> I>,
 }
+
+/// What an [`Action`] asks once it names the application's input struct `T` with
+/// [`Action::input`]: it runs with a `T` beside the records.
+pub struct WithInput<T>(PhantomData<fn() -> T>);
 
 fn nothing_asked<'a>(_: &'a Request) -> Boxed<'a, laravel::Result<Result<Box<dyn Any + Send>, InvalidInput>>> {
     Box::pin(async { Ok(Ok(Box::new(()) as Box<dyn Any + Send>)) })
@@ -246,12 +251,12 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
     /// Asks for the application's `#[laravel::input]` struct `T` before running: a form
     /// generated from its fields, like a resource's, with its validation and errors. A field
     /// named like one of the model's columns starts with the record's value. Name it before
-    /// [`run`](Self::run), which then receives a `T`.
+    /// [`run`](Action::run), which then receives a `T` beside the record.
     ///
     /// # Panics
     ///
     /// At start, when the action already runs: `.input::<T>()` comes before `.run(..)`.
-    pub fn input<T>(self) -> Action<M, T>
+    pub fn input<T>(self) -> Action<M, WithInput<T>>
     where
         T: DeserializeOwned + ValidatesRequest + Send + 'static,
     {
@@ -279,6 +284,34 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
             input: PhantomData,
         }
     }
+
+    /// Runs on one record. For a row action.
+    ///
+    /// ```ignore
+    /// Action::new("Archive").run(async |mut product: Product| {
+    ///     product.update().status(Status::Archived).await?;
+    ///     Ok(Done::notice("Archived"))
+    /// })
+    /// ```
+    pub fn run<F, Fut>(mut self, run: F) -> Self
+    where
+        F: Fn(M) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
+    {
+        self.spec.run = Run::One(Arc::new(move |record, _| Box::pin(run(record))));
+        self
+    }
+
+    /// Runs once on all the selected records the user may run it on. For a bulk action.
+    pub fn run_many<F, Fut>(mut self, run: F) -> Self
+    where
+        F: Fn(Vec<M>) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
+    {
+        self.spec.run = Run::Many(Arc::new(move |records, _| Box::pin(run(records))));
+        self
+    }
+
     /// Runs from a form's field ([`Form::suffix_action`]), with the record being edited (none in
     /// the form for a new record) and what the form holds now. What it returns may set fields
     /// of the form, `Done::set(Product::sku, sku)`, which the user then saves or not.
@@ -292,7 +325,57 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
     }
 }
 
-impl<M: Model + Send + Sync + 'static, I: Send + 'static> Action<M, I> {
+impl<M: Model + Send + Sync + 'static, T: Send + 'static> Action<M, WithInput<T>> {
+    /// Changes the form of what the action asks: labels, help, sections, as a resource's form.
+    pub fn form(mut self, change: impl FnOnce(Form<M>) -> Form<M>) -> Self {
+        if let Some(form) = self.spec.form.take() {
+            self.spec.form = Some(change(form).checked());
+        }
+        self
+    }
+
+    /// Runs on one record with what the action asked. For a row action.
+    ///
+    /// ```ignore
+    /// Action::new("Restock")
+    ///     .input::<Restock>()
+    ///     .run(async |mut product: Product, restock: Restock| {
+    ///         product.update().stock(product.stock + restock.quantity).await?;
+    ///         Ok(Done::notice("Restocked"))
+    ///     })
+    /// ```
+    pub fn run<F, Fut>(mut self, run: F) -> Self
+    where
+        F: Fn(M, T) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
+    {
+        self.spec.run = Run::One(Arc::new(move |record, input: Box<dyn Any + Send>| {
+            match input.downcast::<T>() {
+                Ok(input) => Box::pin(run(record, *input)),
+                Err(_) => Box::pin(async { Err(laravel::abort(500)) }),
+            }
+        }));
+        self
+    }
+
+    /// Runs once on all the selected records the user may run it on, with what the action
+    /// asked. For a bulk action.
+    pub fn run_many<F, Fut>(mut self, run: F) -> Self
+    where
+        F: Fn(Vec<M>, T) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
+    {
+        self.spec.run = Run::Many(Arc::new(move |records, input: Box<dyn Any + Send>| {
+            match input.downcast::<T>() {
+                Ok(input) => Box::pin(run(records, *input)),
+                Err(_) => Box::pin(async { Err(laravel::abort(500)) }),
+            }
+        }));
+        self
+    }
+}
+
+impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
     /// The icon beside the label, or alone where there is no room for the label.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.spec.icon = Some(icon);
@@ -311,22 +394,6 @@ impl<M: Model + Send + Sync + 'static, I: Send + 'static> Action<M, I> {
     /// page of its own. An action with an input asks it above its form instead.
     pub fn confirm(mut self, question: impl Into<String>) -> Self {
         self.spec.confirm = Some(question.into());
-        self
-    }
-
-    /// Changes the form of what the action asks: labels, help, sections, as a resource's form.
-    ///
-    /// # Panics
-    ///
-    /// At start, when the action asks nothing: name its input first with `.input::<T>()`.
-    pub fn form(mut self, change: impl FnOnce(Form<M>) -> Form<M>) -> Self {
-        let Some(form) = self.spec.form.take() else {
-            panic!(
-                "Navis: the action `{}` changes its form, but it asks nothing; name its input first with `.input::<T>()`",
-                self.spec.label
-            );
-        };
-        self.spec.form = Some(change(form).checked());
         self
     }
 
@@ -354,38 +421,6 @@ impl<M: Model + Send + Sync + 'static, I: Send + 'static> Action<M, I> {
     /// Allows the action where the resource's own policy allows this, such as deleting.
     pub fn permission(mut self, permission: Permission) -> Self {
         self.spec.gate = Gate::Permission(permission);
-        self
-    }
-
-    /// Runs on one record, with what the action asked (`()` when it asks nothing). For a row
-    /// action.
-    pub fn run<F, Fut>(mut self, run: F) -> Self
-    where
-        F: Fn(M, I) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
-    {
-        self.spec.run = Run::One(Arc::new(move |record, input: Box<dyn Any + Send>| {
-            match input.downcast::<I>() {
-                Ok(input) => Box::pin(run(record, *input)),
-                Err(_) => Box::pin(async { Err(laravel::abort(500)) }),
-            }
-        }));
-        self
-    }
-
-    /// Runs once on all the selected records the user may run it on, with what the action
-    /// asked. For a bulk action.
-    pub fn run_many<F, Fut>(mut self, run: F) -> Self
-    where
-        F: Fn(Vec<M>, I) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
-    {
-        self.spec.run = Run::Many(Arc::new(move |records, input: Box<dyn Any + Send>| {
-            match input.downcast::<I>() {
-                Ok(input) => Box::pin(run(records, *input)),
-                Err(_) => Box::pin(async { Err(laravel::abort(500)) }),
-            }
-        }));
         self
     }
 

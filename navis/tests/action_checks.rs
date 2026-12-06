@@ -14,7 +14,7 @@ impl Resource for Products {
     type Model = Product;
 
     fn actions(actions: Actions<Product>) -> Actions<Product> {
-        actions.row(Action::new("Count").run_many(async |_: Vec<Product>, ()| Ok(Done::notice("Counted"))))
+        actions.row(Action::new("Count").run_many(async |_: Vec<Product>| Ok(Done::notice("Counted"))))
     }
 }
 

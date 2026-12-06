@@ -925,7 +925,7 @@ fn delete<R: Queries + Access + Writes>(shelves: Vec<Shelf>, question: &str) -> 
         .color(Color::Danger)
         .confirm(question)
         .permission(Permission::Delete)
-        .run(move |record: R::Model, ()| {
+        .run(move |record: R::Model| {
             let shelves = shelves.clone();
             async move {
                 delete_with_files::<R>(record, shelves).await?;
@@ -941,7 +941,7 @@ fn delete_many<R: Queries + Access + Writes>(shelves: Vec<Shelf>) -> action::Act
         .color(Color::Danger)
         .confirm("Delete selected :plural")
         .permission(Permission::Delete)
-        .run_many(move |records: Vec<R::Model>, ()| {
+        .run_many(move |records: Vec<R::Model>| {
             let shelves = shelves.clone();
             async move {
                 for record in records {

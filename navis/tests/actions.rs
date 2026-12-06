@@ -50,19 +50,19 @@ impl Resource for Products {
                     .color(Color::Warning)
                     .confirm("Make :title a draft?")
                     .visible(|product: &Product| product.status == "active")
-                    .run(async |mut product: Product, ()| {
+                    .run(async |mut product: Product| {
                         product.update().status("draft".to_owned()).await?;
                         Ok(Done::notice("Now a draft").tone(Tone::Info))
                     }),
             )
             .row(
                 Action::new("Open the shop")
-                    .run(async |product: Product, ()| Ok(Done::redirect(format!("/shop/{}", product.sku)))),
+                    .run(async |product: Product| Ok(Done::redirect(format!("/shop/{}", product.sku)))),
             )
             .bulk(
                 Action::new("Mark in stock")
                     .icon(Icon::PackageCheck)
-                    .run_many(async |products: Vec<Product>, ()| {
+                    .run_many(async |products: Vec<Product>| {
                         for mut product in products {
                             product.update().in_stock(true).await?;
                         }
@@ -72,7 +72,7 @@ impl Resource for Products {
             .bulk(
                 Action::new("Archive")
                     .confirm("Archive one product?|Archive :count products?")
-                    .run_many(async |products: Vec<Product>, ()| {
+                    .run_many(async |products: Vec<Product>| {
                         let ids = products.iter().map(|product| product.id).collect();
                         ArchiveProducts { ids }.dispatch().await?;
                         Ok(Done::notice("Archiving has started"))
@@ -115,7 +115,7 @@ impl Resource for Orders {
                 Action::new("Ship")
                     .icon(Icon::Truck)
                     .policy(OrderPolicy::ship)
-                    .run(async |mut order: Order, ()| {
+                    .run(async |mut order: Order| {
                         let shipped = format!("{}-SHIPPED", order.reference);
                         order.update().reference(shipped).await?;
                         Ok(Done::notice("Shipped"))
@@ -124,7 +124,7 @@ impl Resource for Orders {
             .row(
                 Action::new("Cancel")
                     .permission(Permission::Delete)
-                    .run(async |_order: Order, ()| Ok(Done::notice("Cancelled"))),
+                    .run(async |_order: Order| Ok(Done::notice("Cancelled"))),
             )
             .without_delete()
     }

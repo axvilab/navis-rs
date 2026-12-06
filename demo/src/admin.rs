@@ -155,7 +155,7 @@ impl Resource for Products {
                     .color(Color::Warning)
                     .confirm("Show :title on the shop's front page?")
                     .visible(|product: &Product| !product.is_featured && product.status == Status::Active)
-                    .run(async |mut product: Product, ()| {
+                    .run(async |mut product: Product| {
                         product.update().is_featured(true).await?;
                         Ok(Done::notice("Featured"))
                     }),
@@ -163,7 +163,7 @@ impl Resource for Products {
             .bulk(
                 Action::new("Feature")
                     .icon(Icon::Star)
-                    .run_many(async |products: Vec<Product>, ()| {
+                    .run_many(async |products: Vec<Product>| {
                         for mut product in products {
                             product.update().is_featured(true).await?;
                         }
@@ -174,7 +174,7 @@ impl Resource for Products {
                 Action::new("Archive")
                     .icon(Icon::Archive)
                     .confirm("Archive the selected product?|Archive :count selected products?")
-                    .run_many(async |products: Vec<Product>, ()| {
+                    .run_many(async |products: Vec<Product>| {
                         for mut product in products {
                             product.update().status(Status::Archived).is_featured(false).await?;
                         }
