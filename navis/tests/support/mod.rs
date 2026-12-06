@@ -302,6 +302,14 @@ pub fn views(views: &mut laravel::view::ViewConfig, _: &laravel::config::Config)
 
 /// A test application on `connection` with the panel, an admin and a customer.
 pub async fn app(connection: ConnectionConfig) -> laravel::Result<(Application, User, User)> {
+    app_with(connection, |panel| panel).await
+}
+
+/// [`app`], with the panel changed by `change`.
+pub async fn app_with(
+    connection: ConnectionConfig,
+    change: impl FnOnce(Panel<User>) -> Panel<User> + Send + 'static,
+) -> laravel::Result<(Application, User, User)> {
     let app = Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_views(views)
@@ -313,7 +321,7 @@ pub async fn app(connection: ConnectionConfig) -> laravel::Result<(Application, 
             auth.session::<model::Users<User>>();
         })
         .with_providers(|providers| {
-            providers.add(
+            providers.add(change(
                 Panel::<User>::new()
                     .brand("Harbor Supplies")
                     .languages([
@@ -332,7 +340,7 @@ pub async fn app(connection: ConnectionConfig) -> laravel::Result<(Application, 
                     ])
                     .translations(Language::Uk, UKRAINIAN)
                     .timezone(TimeZone::get("Europe/Kyiv").unwrap()),
-            );
+            ));
         })
         .create();
     let users = app

@@ -142,7 +142,7 @@ pub(crate) struct Page<'a> {
 pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U>, page: &Page<'_>) -> Value {
     let (lang, user) = (visitor.lang, visitor.user);
     let text = |key: &str| settings.i18n.get(lang, key, &[]);
-    let url = |path: &str| format!("{}{path}", settings.path);
+    let url = |path: &str| settings.url(path);
     let home = url("/");
 
     let navigation = navigation(settings, lang, visitor.resources, &text("Dashboard"), page.current);
@@ -260,7 +260,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
 fn navigation(settings: &Settings, lang: &str, visible: &[String], dashboard: &str, current: &str) -> Value {
     let item = |path: &str, label: &str, icon: Icon| {
         json!({
-            "url": format!("{}{path}", settings.path),
+            "url": settings.url(path),
             "label": label,
             "new_tab": false,
             "active": current == path,

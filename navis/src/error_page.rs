@@ -88,8 +88,7 @@ pub(crate) fn respond<U: PanelUser>(
     data["description"] = json!(description);
     data["error_icon"] = json!(icon);
     // Who is signed in isn't known here; the dashboard sends a guest on to sign in.
-    data["action"] =
-        json!({ "label": text("Back to the dashboard"), "url": format!("{}/", settings.path), "icon": "house" });
+    data["action"] = json!({ "label": text("Back to the dashboard"), "url": settings.url("/"), "icon": "house" });
 
     let page = match view("navis::error", data).render() {
         Ok(page) => page,

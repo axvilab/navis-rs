@@ -58,7 +58,7 @@ async fn enter<U: PanelUser>(
         if request.method() == Method::GET {
             request.session()?.put(NEXT_KEY, local_part(&request.full_url()));
         }
-        return Ok(Err(Redirect::to(format!("{}/login", state.0.path)).into_response()));
+        return Ok(Err(Redirect::to(state.0.url("/login")).into_response()));
     };
     if !user.can_access_panel() {
         return Err(laravel::abort(403));
@@ -142,7 +142,7 @@ pub(crate) async fn list<U: PanelUser>(
         info.label(&state.0.i18n, &visit.lang),
         info.plural(&state.0.i18n, &visit.lang),
     );
-    let url = format!("{}/{}", state.0.path, info.slug);
+    let url = state.0.url(&format!("/{}", info.slug));
     let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
     let cx = ViewContext {
         lang: &visit.lang,
@@ -217,7 +217,7 @@ pub(crate) async fn export<U: PanelUser>(
     let resource = resource_of(&state, &visit, &slug)?;
     let info = resource.info();
     let plural = info.plural(&state.0.i18n, &visit.lang);
-    let url = format!("{}/{}", state.0.path, info.slug);
+    let url = state.0.url(&format!("/{}", info.slug));
     let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
     let cx = ViewContext {
         lang: &visit.lang,
@@ -253,7 +253,7 @@ fn from_page_script(request: &Request) -> bool {
 /// The table to come back to after a form: the address in `back` when it is this resource's
 /// table, with its search, sort and page; else the plain table.
 fn back_to(state: &State, resource: &dyn AnyResource, back: Option<&str>) -> String {
-    let table = format!("{}/{}", state.0.path, resource.info().slug);
+    let table = state.0.url(&format!("/{}", resource.info().slug));
     back.map(local_part)
         .filter(|local| *local == table || local.starts_with(&format!("{table}?")))
         .map_or(table, str::to_owned)
@@ -310,7 +310,7 @@ fn form_data<U: PanelUser>(
     dialog: bool,
 ) -> laravel::Result<(&'static str, Value)> {
     let info = resource.info();
-    let table = format!("{}/{}", state.0.path, info.slug);
+    let table = state.0.url(&format!("/{}", info.slug));
     let name = info.label(&state.0.i18n, &visit.lang);
     let plural = info.plural(&state.0.i18n, &visit.lang);
     let label = name.to_lowercase();
@@ -562,8 +562,8 @@ async fn field_action<U: PanelUser>(
             session.flash(ASKING_KEY, asking);
         }
         let page = match key {
-            Some(key) => format!("{}/{slug}/{key}/edit", state.0.path),
-            None => format!("{}/{slug}/create", state.0.path),
+            Some(key) => state.0.url(&format!("/{slug}/{key}/edit")),
+            None => state.0.url(&format!("/{slug}/create")),
         };
         return Ok(Redirect::to(page).with_input(&request).into_response());
     }
@@ -895,7 +895,7 @@ async fn answer<U: PanelUser>(
             }
             request.session()?.flash(NOTICES_KEY, vec![notice]);
             let next = if another {
-                let table = format!("{}/{}", state.0.path, resource.info().slug);
+                let table = state.0.url(&format!("/{}", resource.info().slug));
                 format!("{table}/create?back={}", crate::table::list::encode(&back))
             } else {
                 back
@@ -1083,7 +1083,7 @@ fn action_view<U: PanelUser>(
     let i18n = &state.0.i18n;
     let lang = visit.lang.as_str();
     let info = resource.info();
-    let table = format!("{}/{}", state.0.path, info.slug);
+    let table = state.0.url(&format!("/{}", info.slug));
     let label = i18n.get(lang, &shown.info.label, &[]);
     let count = i64::try_from(page.keys.len()).unwrap_or(i64::MAX);
     let single = page.titles.first().filter(|_| shown.kind == Kind::Row).cloned();
@@ -1150,7 +1150,7 @@ pub(crate) async fn show_login<U: PanelUser>(
     request: Request,
 ) -> laravel::Result<Response> {
     if auth.user().await?.is_some_and(|user| user.can_access_panel()) {
-        return Ok(Redirect::to(format!("{}/", state.0.path)).into_response());
+        return Ok(Redirect::to(state.0.url("/")).into_response());
     }
     let lang = shell::language(&state.0, &request);
     let title = state.0.i18n.get(&lang, "Please sign in", &[]);
@@ -1194,7 +1194,7 @@ pub(crate) async fn login<U: PanelUser>(
         _ => invalid!(email => "These credentials do not match our records."),
     };
     auth.login(&user).remember(form.remember.is_some()).await?;
-    let home = format!("{}/", state.0.path);
+    let home = state.0.url("/");
     let next: Option<String> = request.session()?.pull(NEXT_KEY);
     // Only back into the panel: never to an address a link could have planted.
     let target = next.filter(|next| inside_panel(next, &state.0.path)).unwrap_or(home);
@@ -1220,7 +1220,7 @@ fn inside_panel(local: &str, path: &str) -> bool {
 /// column manager's: the page the browser says it came from, when it is the panel's; else the
 /// panel's home. Never to another site, whatever the browser sends.
 fn back_in_panel(state: &State, request: &Request) -> Redirect {
-    let home = format!("{}/", state.0.path);
+    let home = state.0.url("/");
     let back = request
         .header("referer")
         .map(local_part)
@@ -1232,7 +1232,7 @@ fn back_in_panel(state: &State, request: &Request) -> Redirect {
 /// `POST {panel}/logout`: signs out and shows the sign-in page.
 pub(crate) async fn logout<U: PanelUser>(auth: Auth<U>, state: Inject<State>) -> laravel::Result<Redirect> {
     auth.logout().await?;
-    Ok(Redirect::to(format!("{}/login", state.0.path)))
+    Ok(Redirect::to(state.0.url("/login")))
 }
 
 /// What a markdown field sends for its preview.
@@ -1293,7 +1293,7 @@ pub(crate) async fn columns<U: PanelUser>(
     };
     let resource = resource_of(&state, &visit, &slug)?;
     let name = columns::cookie_name(&resource.info().slug);
-    let forget = Cookie::new(name.clone(), "").path(&state.0.path);
+    let forget = Cookie::new(name.clone(), "").path(state.0.cookie_path());
     if form.reset.is_some() {
         return Ok(back_in_panel(&state, &request).into_response().without_cookie(forget));
     }
@@ -1314,7 +1314,7 @@ pub(crate) async fn columns<U: PanelUser>(
         if kept.len() > columns::LONGEST {
             return Ok(back);
         }
-        return Ok(back.with_cookie(Cookie::new(name, kept).path(&state.0.path).forever()));
+        return Ok(back.with_cookie(Cookie::new(name, kept).path(state.0.cookie_path()).forever()));
     }
     let choices = Choices::parse(form.choices.as_deref());
     let response = Response::new("").with_status(StatusCode::NO_CONTENT);
@@ -1322,7 +1322,7 @@ pub(crate) async fn columns<U: PanelUser>(
         return Ok(response.without_cookie(forget));
     }
     let kept = serde_json::to_string(&choices)?;
-    Ok(response.with_cookie(Cookie::new(name, kept).path(&state.0.path).forever()))
+    Ok(response.with_cookie(Cookie::new(name, kept).path(state.0.cookie_path()).forever()))
 }
 
 /// What the language buttons in the user menu send.
@@ -1387,7 +1387,7 @@ fn remember_look(state: &State, request: &Request, name: &str, picked: Option<&s
         back_in_panel(state, request).into_response()
     };
     match picked {
-        Some(value) => response.with_cookie(Cookie::new(name, value).path(&state.0.path).forever()),
+        Some(value) => response.with_cookie(Cookie::new(name, value).path(state.0.cookie_path()).forever()),
         None => response,
     }
 }
@@ -1409,6 +1409,11 @@ mod tests {
         assert!(!inside_panel("/", "/admin"));
         assert!(!inside_panel("https://evil.example/admin/x", "/admin"));
         assert!(!inside_panel("//evil.example/admin", "/admin"));
+        // A panel at the root of its host takes every local address, and still no other host.
+        assert!(inside_panel("/products?page=2", ""));
+        assert!(inside_panel("/", ""));
+        assert!(!inside_panel("//evil.example/x", ""));
+        assert!(!inside_panel("https://evil.example/x", ""));
     }
 
     #[test]

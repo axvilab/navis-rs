@@ -71,7 +71,8 @@ const DEFAULT_MARK: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0
 
 /// What every request of the panel reads.
 pub(crate) struct Settings {
-    /// The panel's path, such as `/admin`.
+    /// The panel's path, such as `/admin`, or empty for a panel at the root of its host. Build
+    /// addresses with [`Settings::url`].
     pub path: String,
     pub brand: String,
     /// The brand's mark, as SVG markup.
@@ -89,6 +90,19 @@ pub(crate) struct Settings {
     pub debounce: Duration,
     /// The application's resources, by the part of the address that names them.
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
+}
+
+impl Settings {
+    /// The address of `rest`, a path that starts with `/`, in the panel: `/admin/products`, or
+    /// `/products` for a panel at the root.
+    pub(crate) fn url(&self, rest: &str) -> String {
+        format!("{}{rest}", self.path)
+    }
+
+    /// The path the panel's cookies are sent under: the panel's, or `/` at the root.
+    pub(crate) fn cookie_path(&self) -> &str {
+        if self.path.is_empty() { "/" } else { &self.path }
+    }
 }
 
 /// The settings, shared with the panel's handlers.
@@ -143,10 +157,18 @@ impl<U: PanelUser> Panel<U> {
         }
     }
 
-    /// The path the panel lives under. `/admin` by default.
+    /// The path the panel lives under. `/admin` by default; `/` puts the panel at the root of
+    /// its host, such as an admin on a subdomain of its own, where every address the
+    /// application doesn't route itself is the panel's 404.
     #[must_use]
     pub fn path(mut self, path: impl Into<String>) -> Self {
-        self.path = format!("/{}", path.into().trim_matches('/'));
+        let path = path.into();
+        let path = path.trim_matches('/');
+        self.path = if path.is_empty() {
+            String::new()
+        } else {
+            format!("/{path}")
+        };
         self
     }
 
