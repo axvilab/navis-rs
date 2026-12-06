@@ -2,6 +2,7 @@
 {#- One column in the column manager: its checkbox (fixed for columns that cannot be
     hidden) and, when the table lets users order its columns, buttons to move it. -#}
 <div class="nv-columns-item" data-manager-item="{{ entry.key }}" data-index="{{ entry.index }}">
-  {{ nv.checkbox(value=entry.name, id="nv-column-" ~ slug ~ "-" ~ entry.name, label=entry.label, checked=not entry.hidden, disabled=not entry.toggleable, attrs={"data-column-toggle": entry.name, "data-default": "false" if entry.hidden_by_default else "true"} if entry.toggleable else {"data-column-fixed": entry.name}) }}
+  {{ nv.checkbox(name="shown[]" if entry.toggleable else none, value=entry.name, id="nv-column-" ~ slug ~ "-" ~ entry.name, label=entry.label, checked=not entry.hidden, disabled=not entry.toggleable, attrs={"data-column-toggle": entry.name, "data-default": "false" if entry.hidden_by_default else "true"} if entry.toggleable else {"data-column-fixed": entry.name}) }}
+  {%- if entry.toggleable %}<input type="hidden" name="offered[]" value="{{ entry.name }}">{% endif %}
   {%- if manager.reorderable %}{% include "navis::partials.column-manager-move" %}{% endif %}
 </div>

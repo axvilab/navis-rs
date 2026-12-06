@@ -475,8 +475,6 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
   background: none;
   cursor: pointer;
 }
-/* No ring at rest, after a click or while the menu is open: only the keyboard's focus ring. */
-.nv-avatar-button:focus:not(:focus-visible) { outline: none; }
 /* The user menu grows within the window, and its list of languages gives way on a short one,
    so Sign out stays in sight with the list unfolded. */
 .nv-user-menu .nv-dd-panel { --nv-dd-width: 17rem; --nv-dd-max-height: calc(100vh - 5rem); }
@@ -619,7 +617,18 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
 .nv-filter-clear svg { width: calc(var(--fs) * 0.95); height: calc(var(--fs) * 0.95); }
 .nv-filter-header { justify-content: space-between; color: var(--nv-ink); }
 .nv-filter-list { display: grid; gap: 0.1rem; padding-bottom: 0.35rem; }
-.nv-filter-list[hidden] { display: none; }
+/* A filter not yet set folds its form out under its name (a `<details>`), which says what the
+   form's header would. With the script the form takes the menu's place instead, with a way
+   back to the list. */
+summary.nv-filter-item { list-style: none; }
+summary.nv-filter-item::-webkit-details-marker { display: none; }
+summary.nv-filter-item::marker { content: ""; }
+.nv-filter-entry[open] > .nv-filter-item .nv-filter-chip-icon { transform: rotate(90deg); }
+.nv-filter-menu:not(.is-pane) .nv-filter-entry .nv-filter-header { display: none; }
+.nv-filter-menu.is-pane [data-filter-list-part],
+.nv-filter-menu.is-pane [data-filter-entry]:not([open]),
+.nv-filter-menu.is-pane .nv-filter-entry > .nv-filter-item { display: none; }
+.nv-filter-menu.is-pane .nv-filter-list { padding-bottom: 0; }
 .nv-filter-find { padding: 0 0.6rem 0.3rem; }
 .nv-filter-item {
   display: flex;
@@ -1541,16 +1550,32 @@ details.nv-section:not([open]) > .nv-section-header { border-bottom-color: trans
   box-shadow: 0 12px 32px rgb(21 35 45 / 0.16), 0 2px 6px rgb(21 35 45 / 0.08);
   animation: nv-dd-in 0.12s ease-out;
 }
-.nv-dd-panel[hidden] { display: none; }
-/* A drop-down on a `<details>` (the user menu) opens without the script too: then its panel
-   hangs under its trigger, or above it, at the side its placement names. The script places it
-   in the window instead, and marks the menu open. */
+/* A drop-down is a `<details>`, so it opens without the script too: then its panel hangs under
+   its trigger, or above it, at the side its placement names. Where the browser can anchor it,
+   the panel is fixed to its trigger instead, so a scrolling table doesn't cut it off. The
+   script places it in the window, and marks the menu open. */
 summary.nv-dd-trigger { list-style: none; }
 summary.nv-dd-trigger::-webkit-details-marker { display: none; }
 summary.nv-dd-trigger::marker { content: ""; }
+/* No ring at rest, after a click or while the menu is open: only the keyboard's focus ring. */
+summary.nv-dd-trigger:focus:not(:focus-visible) { outline: none; }
 details.nv-dd[open]:not(.is-open) > .nv-dd-panel { position: absolute; top: calc(100% + 6px); inset-inline-start: 0; }
 details.nv-dd[data-placement$="end"]:not(.is-open) > .nv-dd-panel { inset-inline: auto 0; }
 details.nv-dd[data-placement^="top"]:not(.is-open) > .nv-dd-panel { top: auto; bottom: calc(100% + 6px); }
+@supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
+  details.nv-dd { anchor-scope: --nv-dd; }
+  details.nv-dd > summary { anchor-name: --nv-dd; }
+  details.nv-dd[open]:not(.is-open) > .nv-dd-panel {
+    position: fixed;
+    position-anchor: --nv-dd;
+    position-try-fallbacks: flip-block, flip-inline;
+    inset: auto;
+    top: calc(anchor(bottom) + 6px);
+    inset-inline-start: anchor(start);
+  }
+  details.nv-dd[data-placement$="end"]:not(.is-open) > .nv-dd-panel { inset-inline: auto anchor(end); }
+  details.nv-dd[data-placement^="top"]:not(.is-open) > .nv-dd-panel { top: auto; bottom: calc(anchor(top) + 6px); }
+}
 @keyframes nv-dd-in { from { opacity: 0; transform: translateY(-3px); } }
 .nv-dd-list + .nv-dd-list,
 .nv-dd-header + .nv-dd-list { margin-top: 0.3rem; padding-top: 0.3rem; border-top: 1px solid var(--nv-line); }
@@ -1949,6 +1974,7 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
    and grips and buttons to move them. */
 .nv-columns { display: grid; gap: 0.2rem; }
 .nv-columns-header { justify-content: space-between; color: var(--nv-ink); }
+.nv-columns-foot { display: flex; justify-content: flex-end; padding: 0 0.6rem 0.6rem; }
 .nv-columns-list {
   display: grid;
   grid-template-columns: repeat(var(--nv-columns-count, 1), minmax(0, 1fr));

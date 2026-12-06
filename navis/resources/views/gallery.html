@@ -116,7 +116,7 @@
   {% call nv.tabs(label="Product") %}{{ nv.tab(label="Details", active=true, href="#") }}{{ nv.tab(label="Orders", href="#", badge="12") }}{{ nv.tab(label="History", href="#") }}{% endcall %}
   {% call nv.tabs(label="Contained", contained=true) %}{{ nv.tab(label="Day", active=true, href="#") }}{{ nv.tab(label="Week", href="#") }}{{ nv.tab(label="Month", href="#") }}{% endcall %}
   <div class="nv-gallery-row">
-    {% set g_trigger %}{{ nv.button(label="Menu", variant="outlined", color="gray", icon="chevron-down", icon_after=true) }}{% endset %}
+    {% set g_trigger %}{{ nv.button(label="Menu", variant="outlined", color="gray", icon="chevron-down", icon_after=true, summary=true) }}{% endset %}
     {% call nv.dropdown(label="Menu", trigger=g_trigger) %}
       {{ nv.dropdown_header(label="Product") }}
       {% call nv.dropdown_list() %}

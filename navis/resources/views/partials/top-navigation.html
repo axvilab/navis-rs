@@ -4,7 +4,7 @@
 <nav class="nv-top-nav" aria-label="{{ __("Main navigation", lang=lang) }}">
   {% for group in navigation %}
     {% if group.label %}
-    {% set group_trigger %}<button type="button" class="nv-top-nav-item{% if group.active %} is-active{% endif %}">{% if group.icon %}{{ group.icon | safe }}{% endif %}<span>{{ group.label }}</span>{{ svg_icon(name="chevron-down", class="nv-nav-group-chevron") }}</button>{% endset %}
+    {% set group_trigger %}<summary class="nv-top-nav-item nv-dd-trigger{% if group.active %} is-active{% endif %}" data-dropdown-trigger>{% if group.icon %}{{ group.icon | safe }}{% endif %}<span>{{ group.label }}</span>{{ svg_icon(name="chevron-down", class="nv-nav-group-chevron") }}</summary>{% endset %}
     {% call nv.dropdown(label=group.label, trigger=group_trigger, placement="bottom-start", width="15rem") %}
       {% call nv.dropdown_list() %}
       {% for item in group.items %}

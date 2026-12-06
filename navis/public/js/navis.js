@@ -2,16 +2,13 @@
 // without this file; it only makes the panel nicer to use.
 
 // Loaded in the head without defer, so this part runs before the first paint: the page
-// never flashes a theme, density or sidebar other than the one the user chose.
+// never flashes a theme or sidebar other than the one the user chose. The server draws the
+// page in the theme and density the user picked; only "as the system says" needs the browser.
 (function () {
   "use strict";
 
   var root = document.documentElement;
-  // A theme the panel fixes, else the user's, else the panel's default.
-  var theme = root.dataset.themeLock || localStorage.getItem("nv-theme") || root.dataset.themeDefault || "system";
-  if (theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)) root.dataset.theme = "dark";
-  var density = root.hasAttribute("data-density-switch") && localStorage.getItem("nv-density");
-  if (density) root.dataset.density = density;
+  if (root.dataset.userTheme === "system" && matchMedia("(prefers-color-scheme: dark)").matches) root.dataset.theme = "dark";
   // The sidebar as the user left it, when the panel lets them fold it.
   var sidebar = localStorage.getItem("nv-sidebar");
   if (sidebar === "collapsed" && root.dataset.sidebarMode === "rail") root.dataset.sidebar = "collapsed";
@@ -24,16 +21,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
   var root = document.documentElement;
 
-  // Theme: light, dark or following the system, remembered per browser.
+  // Theme: light, dark or following the system; density: compact, comfortable or spacious.
+  // Each is a form of the user menu the server answers with a cookie; here a pick shows at
+  // once and the form is sent in the background.
   var prefersDark = matchMedia("(prefers-color-scheme: dark)");
 
-  // A theme the panel fixes, else the user's, else the panel's default.
-  function currentTheme() {
-    return root.dataset.themeLock || localStorage.getItem("nv-theme") || root.dataset.themeDefault || "system";
-  }
-
   function applyTheme() {
-    var theme = currentTheme();
+    var theme = root.dataset.userTheme || "system";
     var dark = theme === "dark" || (theme === "system" && prefersDark.matches);
     root.dataset.theme = dark ? "dark" : "light";
     document.querySelectorAll("[data-theme-choice]").forEach(function (button) {
@@ -41,24 +35,30 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  function setTheme(theme) {
-    localStorage.setItem("nv-theme", theme);
-    applyTheme();
-  }
-
   prefersDark.addEventListener("change", applyTheme);
 
-  // Density: compact, comfortable or spacious, remembered per browser.
   function showDensity() {
     document.querySelectorAll("[data-density-choice]").forEach(function (button) {
       button.setAttribute("aria-checked", String(button.dataset.densityChoice === root.dataset.density));
     });
   }
 
-  function setDensity(density) {
-    root.dataset.density = density;
-    localStorage.setItem("nv-density", density);
-    showDensity();
+  function pickLook(button) {
+    if (button.hasAttribute("data-theme-choice")) {
+      root.dataset.userTheme = button.dataset.themeChoice;
+      applyTheme();
+    } else {
+      root.dataset.density = button.dataset.densityChoice;
+      showDensity();
+    }
+    var body = new URLSearchParams(new FormData(button.form));
+    body.set(button.name, button.value);
+    fetch(button.form.action, {
+      method: "POST",
+      body: body,
+      credentials: "same-origin",
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    }).catch(function () {});
   }
 
   // Sidebar: on wide screens its button folds it to a rail of icons or hides it, as
@@ -343,10 +343,12 @@ document.addEventListener("DOMContentLoaded", function () {
       "[data-theme-choice], [data-density-choice], [data-sidebar-toggle], [data-sidebar-close]"
     );
     if (!target) return;
-    if (target.hasAttribute("data-theme-choice")) setTheme(target.dataset.themeChoice);
-    else if (target.hasAttribute("data-sidebar-toggle")) toggleSidebar(target);
+    if (target.hasAttribute("data-sidebar-toggle")) toggleSidebar(target);
     else if (target.hasAttribute("data-sidebar-close")) openDrawer(false);
-    else setDensity(target.dataset.densityChoice);
+    else {
+      event.preventDefault();
+      pickLook(target);
+    }
   });
 
   // Table columns: users hide, show and (when the table allows it) move them in the
@@ -1239,9 +1241,12 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   // HTMX swaps the list by morphing. A section the user folded or opened stays so: the
-  // morph leaves a <details> element's `open` alone.
+  // morph leaves a <details> element's `open` alone. An open menu keeps its place in the
+  // window and, in the filter menu, the form it shows, until the swap is settled.
   if (window.Idiomorph) {
     window.Idiomorph.defaults.callbacks.beforeAttributeUpdated = function (name, element) {
+      if (name === "class" && element.matches("[data-dropdown], [data-filter-menu]")) return false;
+      if (name === "style" && element.matches("[data-dropdown-panel]")) return false;
       return !(name === "open" && element.tagName === "DETAILS");
     };
   }
@@ -1445,19 +1450,18 @@ document.addEventListener("DOMContentLoaded", function () {
   // Drop-down menus: a trigger opens the panel beside it (flipping above when there
   // is no room below); arrow keys move through the items, Escape and clicks outside
   // close it, and the focus goes back to the trigger.
-  // A menu on a `<details>` (the user menu) opens without this script too; this script keeps
-  // its `open` in step, so both kinds are open or closed the same way here.
+  // Every menu is a `<details>` whose `<summary>` is the trigger, so it opens without this
+  // script too; here it is opened and closed by this script, not by the browser.
   function dropdownOf(element) {
     return element && element.closest ? element.closest("[data-dropdown]") : null;
   }
 
   function dropdownTrigger(dropdown) {
-    return dropdown.querySelector("summary[data-dropdown-trigger], [data-dropdown-trigger] button, [data-dropdown-trigger] a");
+    return dropdown.querySelector("summary[data-dropdown-trigger]");
   }
 
   function isOpen(dropdown) {
-    if (dropdown.tagName === "DETAILS") return dropdown.open;
-    return !dropdown.querySelector("[data-dropdown-panel]").hidden;
+    return dropdown.open;
   }
 
   function placeDropdown(dropdown) {
@@ -1498,9 +1502,7 @@ document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll("[data-dropdown].is-open").forEach(function (other) {
       if (other !== dropdown) closeDropdown(other, false);
     });
-    var panel = dropdown.querySelector("[data-dropdown-panel]");
-    panel.hidden = false;
-    if (dropdown.tagName === "DETAILS") dropdown.open = true;
+    dropdown.open = true;
     dropdown.classList.add("is-open");
     // The trigger's tooltip would cover the menu.
     hideTooltip();
@@ -1515,8 +1517,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function closeDropdown(dropdown, refocus) {
     if (!isOpen(dropdown)) return;
-    if (dropdown.tagName === "DETAILS") dropdown.open = false;
-    else dropdown.querySelector("[data-dropdown-panel]").hidden = true;
+    dropdown.open = false;
     dropdown.classList.remove("is-open");
     var trigger = dropdownTrigger(dropdown);
     if (trigger) {
@@ -1537,8 +1538,8 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // A click doesn't focus a `<details>` menu's trigger, so no browser draws a focus ring on it
-  // for a click; the keyboard still focuses it and shows the ring.
+  // A click doesn't focus a menu's trigger, so no browser draws a focus ring on it for a
+  // click; the keyboard still focuses it and shows the ring.
   document.addEventListener("mousedown", function (event) {
     if (event.target.closest && event.target.closest("summary[data-dropdown-trigger]")) event.preventDefault();
   });
@@ -1548,14 +1549,13 @@ document.addEventListener("DOMContentLoaded", function () {
     var dropdown = dropdownOf(event.target);
     if (trigger) {
       var parent = dropdownOf(trigger);
-      // A `<details>` menu is opened and closed here, not by the browser.
       event.preventDefault();
       if (!isOpen(parent)) {
         openDropdown(parent, event.detail === 0);
         showFilterPane(parent, null);
-        // Opened by a click, a `<details>` menu's panel takes the focus its trigger didn't
-        // (below), so the arrow keys work without a focus ring showing.
-        if (event.detail !== 0 && trigger.tagName === "SUMMARY") {
+        // Opened by a click, a menu's panel takes the focus its trigger didn't (above), so the
+        // arrow keys work without a focus ring showing.
+        if (event.detail !== 0) {
           parent.querySelector("[data-dropdown-panel]").focus({ preventScroll: true, focusVisible: false });
         }
       } else {
@@ -1612,9 +1612,14 @@ document.addEventListener("DOMContentLoaded", function () {
   var openBeforeSwap = [];
   var focusBeforeSwap = null;
   document.addEventListener("htmx:beforeSwap", function () {
+    // A morph leaves a `<details>` element's `open` alone: a menu that can't be found again
+    // after the swap is closed before it.
+    document.querySelectorAll("[data-dropdown].is-open:not([id])").forEach(function (open) {
+      closeDropdown(open, false);
+    });
     openBeforeSwap = Array.prototype.map.call(document.querySelectorAll("[data-dropdown].is-open[id]"), function (open) {
-      var pane = open.querySelector("[data-filter-pane]:not([hidden])");
-      return { id: open.id, pane: pane && pane.dataset.filterPane };
+      var pane = open.querySelector(".is-pane [data-filter-entry][open]");
+      return { id: open.id, pane: pane && pane.dataset.filterEntry };
     });
     var focused = document.activeElement;
     focusBeforeSwap = focused && focused.id && focused.closest("[data-dropdown]") ? focused.id : null;
@@ -1636,13 +1641,14 @@ document.addEventListener("DOMContentLoaded", function () {
     focusBeforeSwap = null;
   });
 
-  // The filter menu: a list of the table's filters, and a pane with each one's form.
+  // The filter menu: a list of the table's filters, each folding out its form. Here the form
+  // of the one picked takes the list's place instead (`is-pane`), and the others fold away.
   function showFilterPane(dropdown, name) {
     var menu = dropdown.querySelector("[data-filter-menu]");
     if (!menu) return;
-    menu.querySelector("[data-filter-list]").hidden = Boolean(name);
-    menu.querySelectorAll("[data-filter-pane]").forEach(function (pane) {
-      pane.hidden = pane.dataset.filterPane !== name;
+    menu.classList.toggle("is-pane", Boolean(name));
+    menu.querySelectorAll("details[data-filter-entry]").forEach(function (entry) {
+      entry.open = entry.dataset.filterEntry === name;
     });
     placeDropdown(dropdown);
   }
@@ -1651,9 +1657,12 @@ document.addEventListener("DOMContentLoaded", function () {
     var open = event.target.closest && event.target.closest("[data-filter-open]");
     var back = event.target.closest && event.target.closest("[data-filter-back]");
     if (!open && !back) return;
+    // A filter's `<summary>` folds out its form without the script; here the form takes the
+    // list's place.
+    event.preventDefault();
     var dropdown = dropdownOf(event.target);
     if (back) {
-      var from = back.closest("[data-filter-pane]").dataset.filterPane;
+      var from = back.closest("[data-filter-entry]").dataset.filterEntry;
       showFilterPane(dropdown, null);
       var item = dropdown.querySelector('[data-filter-open="' + from + '"]');
       if (item) item.focus();
@@ -1678,8 +1687,9 @@ document.addEventListener("DOMContentLoaded", function () {
     var find = event.target.closest && event.target.closest("[data-filter-find]");
     if (!find) return;
     var words = find.value.trim().toLowerCase();
-    find.closest("[data-filter-list]").querySelectorAll("[data-filter-open]").forEach(function (item) {
-      item.hidden = words !== "" && item.textContent.toLowerCase().indexOf(words) === -1;
+    find.closest("[data-filter-menu]").querySelectorAll("[data-filter-entry]").forEach(function (entry) {
+      var label = entry.querySelector(".nv-filter-item-label");
+      entry.hidden = words !== "" && label.textContent.toLowerCase().indexOf(words) === -1;
     });
   });
   window.addEventListener("scroll", function () {

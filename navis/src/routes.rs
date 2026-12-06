@@ -14,9 +14,12 @@ use serde_json::Value;
 
 use crate::form::{self, Money, Place, SectionView};
 use crate::i18n::Reader;
+use crate::panel::Density;
 use crate::panel::State;
 use crate::resource::{AnyResource, Saved};
-use crate::shell::{self, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, Tone, Visitor};
+use crate::shell::{
+    self, DENSITY_COOKIE, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, THEME_COOKIE, Theme, Tone, Visitor,
+};
 use crate::table::columns::{self, Choices};
 use crate::table::list::{ListParams, ListState, ViewContext};
 use crate::user::PanelUser;
@@ -26,6 +29,7 @@ use laravel::cookie::Cookie;
 struct Visit<U> {
     user: U,
     lang: String,
+    look: shell::Look,
     /// The addresses of the resources the user may see.
     resources: Vec<String>,
     notices: Vec<Notice>,
@@ -35,6 +39,7 @@ impl<U: PanelUser> Visit<U> {
     fn visitor(&self) -> Visitor<'_, U> {
         Visitor {
             lang: &self.lang,
+            look: self.look,
             user: Some(&self.user),
             resources: &self.resources,
             notices: &self.notices,
@@ -67,6 +72,7 @@ async fn enter<U: PanelUser>(
     Ok(Ok(Visit {
         user,
         lang: shell::language(&state.0, request),
+        look: shell::look(&state.0, request),
         resources,
         notices: request.session()?.pull(NOTICES_KEY).unwrap_or_default(),
     }))
@@ -737,6 +743,7 @@ pub(crate) async fn show_login<U: PanelUser>(
     };
     let visitor = Visitor::<U> {
         lang: &lang,
+        look: shell::look(&state.0, &request),
         user: None,
         resources: &[],
         notices: &[],
@@ -820,12 +827,17 @@ pub(crate) async fn markdown<U: PanelUser>(
     Ok(laravel::view::Html::raw(crate::markdown::to_html(&sent.text)).into_response())
 }
 
-/// What the column manager sends: the user's choice as JSON, or nothing to forget it.
+/// What the column manager sends: the user's choice as JSON, or nothing to forget it. Sent
+/// without the script, it is the columns ticked (`shown`) among those it offers to hide.
 #[laravel::input]
 #[validate(anyone)]
 pub(crate) struct ColumnChoices {
     #[validate(max_length(2000))]
     choices: Option<String>,
+    #[serde(default)]
+    shown: Vec<String>,
+    #[serde(default)]
+    offered: Vec<String>,
 }
 
 /// `POST {panel}/{resource}/columns`: keeps what the user chose in the table's column manager,
@@ -843,6 +855,21 @@ pub(crate) async fn columns<U: PanelUser>(
     };
     let resource = resource_of(&state, &visit, &slug)?;
     let name = columns::cookie_name(&resource.info().slug);
+    if !form.offered.is_empty() {
+        // The form without the script: the columns it offers are shown or hidden as ticked; the
+        // order and anything else kept stay as they were.
+        let mut choices = Choices::parse(request.cookie(&name).as_deref());
+        for column in form.offered {
+            let shown = form.shown.contains(&column);
+            choices.visible.insert(column, shown);
+        }
+        let kept = serde_json::to_string(&choices)?;
+        let back = Redirect::back().into_response();
+        if kept.len() > columns::LONGEST {
+            return Ok(back);
+        }
+        return Ok(back.with_cookie(Cookie::new(name, kept).path(&state.0.path).forever()));
+    }
     let choices = Choices::parse(form.choices.as_deref());
     let response = Response::new("").with_status(StatusCode::NO_CONTENT);
     if choices == Choices::default() {
@@ -867,6 +894,56 @@ pub(crate) async fn language(state: Inject<State>, input: ValidRequest<PickLangu
         request.session()?.put(LANGUAGE_KEY, code);
     }
     Ok(Redirect::back())
+}
+
+/// What the theme buttons in the user menu send.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct PickTheme {
+    #[validate(required, max_length(16))]
+    theme: String,
+}
+
+/// `POST {panel}/theme`: remembers the theme for this browser.
+pub(crate) async fn theme(state: Inject<State>, input: ValidRequest<PickTheme>) -> laravel::Result<Response> {
+    let (form, request) = input.into_parts();
+    let picked = Theme::parse(&form.theme).filter(|_| state.0.theme_switch);
+    Ok(remember_look(&state, &request, THEME_COOKIE, picked.map(Theme::as_str)))
+}
+
+/// What the density buttons in the user menu send.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct PickDensity {
+    #[validate(required, max_length(16))]
+    density: String,
+}
+
+/// `POST {panel}/density`: remembers the density for this browser.
+pub(crate) async fn density(state: Inject<State>, input: ValidRequest<PickDensity>) -> laravel::Result<Response> {
+    let (form, request) = input.into_parts();
+    let picked = Density::parse(&form.density).filter(|_| state.0.density_switch);
+    Ok(remember_look(
+        &state,
+        &request,
+        DENSITY_COOKIE,
+        picked.map(Density::as_str),
+    ))
+}
+
+/// Keeps a pick of the user menu in the cookie `name`, which the next page is drawn by. The
+/// script, which already shows the pick, gets nothing back; a form sent without it goes back to
+/// its page. A pick the panel doesn't offer changes nothing.
+fn remember_look(state: &State, request: &Request, name: &str, picked: Option<&str>) -> Response {
+    let response = if request.header("x-requested-with") == Some("XMLHttpRequest") {
+        Response::new("").with_status(StatusCode::NO_CONTENT)
+    } else {
+        Redirect::back().into_response()
+    };
+    match picked {
+        Some(value) => response.with_cookie(Cookie::new(name, value).path(&state.0.path).forever()),
+        None => response,
+    }
 }
 
 #[cfg(test)]

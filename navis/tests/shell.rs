@@ -91,6 +91,84 @@ async fn the_language_is_remembered() -> laravel::Result<()> {
     Ok(())
 }
 
+/// Theme and density are forms of the user menu: the server keeps a pick in a cookie and the
+/// next page is drawn by it, without the script.
+#[tokio::test]
+async fn theme_and_density_are_remembered_without_the_script() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    let page = app.get("/admin").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("data-theme=\"light\" data-user-theme=\"system\"")
+        .assert_see("<form method=\"post\" action=\"/admin/theme\" class=\"nv-menu-row\"")
+        .assert_see("<button type=\"submit\" name=\"theme\" value=\"system\" role=\"menuitemradio\" aria-checked=\"true\"")
+        .assert_see("<form method=\"post\" action=\"/admin/density\" class=\"nv-menu-row\"")
+        .assert_see("<button type=\"submit\" name=\"density\" value=\"comfortable\" role=\"menuitemradio\" aria-checked=\"true\"");
+
+    let theme = app
+        .post("/admin/theme")
+        .acting_as(&admin)
+        .from("/admin/products")
+        .form([("theme", "dark")])
+        .await;
+    theme.assert_redirect_to("/admin/products");
+    let theme = theme.cookie("navis_theme").expect("the theme is kept in a cookie");
+    let density = app
+        .post("/admin/density")
+        .acting_as(&admin)
+        .from("/admin")
+        .form([("density", "spacious")])
+        .await;
+    density.assert_redirect_to("/admin");
+    let density = density
+        .cookie("navis_density")
+        .expect("the density is kept in a cookie");
+
+    app.get("/admin")
+        .acting_as(&admin)
+        .cookie("navis_theme", &theme)
+        .cookie("navis_density", &density)
+        .await
+        .assert_ok()
+        .assert_see("data-density=\"spacious\" data-theme=\"dark\" data-user-theme=\"dark\"")
+        .assert_see(
+            "<button type=\"submit\" name=\"theme\" value=\"dark\" role=\"menuitemradio\" aria-checked=\"true\"",
+        )
+        .assert_see(
+            "<button type=\"submit\" name=\"density\" value=\"spacious\" role=\"menuitemradio\" aria-checked=\"true\"",
+        );
+    Ok(())
+}
+
+/// The script sends a pick it already shows, and gets no page back; a pick the panel doesn't
+/// offer is kept nowhere.
+#[tokio::test]
+async fn the_script_gets_no_page_and_an_unknown_pick_is_ignored() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    let sent = app
+        .post("/admin/density")
+        .acting_as(&admin)
+        .header("x-requested-with", "XMLHttpRequest")
+        .form([("density", "compact")])
+        .await;
+    sent.assert_no_content();
+    assert!(sent.cookie("navis_density").is_some());
+    let unknown = app
+        .post("/admin/theme")
+        .acting_as(&admin)
+        .from("/admin")
+        .form([("theme", "neon")])
+        .await;
+    unknown.assert_redirect_to("/admin");
+    assert!(unknown.cookie("navis_theme").is_none());
+    app.get("/admin")
+        .acting_as(&admin)
+        .cookie("navis_theme", "neon")
+        .await
+        .assert_ok()
+        .assert_see("data-user-theme=\"system\"");
+    Ok(())
+}
+
 #[tokio::test]
 async fn every_built_in_language_is_in_the_switch() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;

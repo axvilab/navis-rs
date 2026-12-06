@@ -5,17 +5,15 @@
 <div class="nv-filter is-active">
   {#- The menu's markup written out, not through the dropdown macro: a macro's body doesn't see
       the loop's `filter` in what it includes. -#}
-  <div class="nv-dd" data-dropdown data-placement="bottom-start" id="nv-filter-{{ filter.name }}">
-    <div class="nv-dd-trigger" data-dropdown-trigger>
-      <button type="button" class="nv-filter-chip">
-        <span class="nv-filter-label">{{ filter.label }}</span>
-        <span class="nv-filter-value">{{ filter.summary }}</span>
-        {{ svg_icon(name="chevron-down", class="nv-filter-chip-icon") }}
-      </button>
-    </div>
-    <div class="nv-dd-panel nv-filter-panel" data-dropdown-panel role="dialog" aria-label="{{ filter.label }}" tabindex="-1" hidden>
+  <details class="nv-dd" data-dropdown data-placement="bottom-start" id="nv-filter-{{ filter.name }}">
+    <summary class="nv-filter-chip nv-dd-trigger" data-dropdown-trigger>
+      <span class="nv-filter-label">{{ filter.label }}</span>
+      <span class="nv-filter-value">{{ filter.summary }}</span>
+      {{ svg_icon(name="chevron-down", class="nv-filter-chip-icon") }}
+    </summary>
+    <div class="nv-dd-panel nv-filter-panel" data-dropdown-panel role="dialog" aria-label="{{ filter.label }}" tabindex="-1">
       {%- set back = false %}{% include "navis::partials.filter-form" %}
     </div>
-  </div>
+  </details>
   <a class="nv-filter-clear" href="{{ filter.clear_url }}" hx-get="{{ filter.clear_url }}" aria-label="{{ __("Clear :label", label=filter.label) }}" data-tooltip="{{ __("Clear") }}">{{ svg_icon(name="x") }}</a>
 </div>

@@ -3,26 +3,35 @@
     one opens its form in the same panel, or, for a filter already set, its chip. A long list can
     be searched. -#}
 {%- set set_count = table.filters | selectattr("active") | list | length %}
-{%- set filter_trigger %}{{ nv.icon_button(label=__("Filters"), icon="funnel", variant="outlined", loading=false, badge=set_count if set_count else none, badge_color="primary") }}{% endset %}
+{%- set filter_trigger %}{{ nv.icon_button(label=__("Filters"), icon="funnel", variant="outlined", loading=false, badge=set_count if set_count else none, badge_color="primary", summary=true) }}{% endset %}
 {%- call nv.dropdown(label=__("Filters"), trigger=filter_trigger, placement="bottom-end", role="dialog", width="17rem", max_height="70vh", id="nv-filter-menu") %}
 <div class="nv-filter-menu" data-filter-menu>
-  <div class="nv-filter-list" data-filter-list>
-    <div class="nv-dd-header"><span>{{ __("Filters") }}</span></div>
-    {%- if table.filters | length > 8 %}
-    <div class="nv-filter-find">{% call nv.input_wrapper(size="sm", prefix_icon_alias="table.search", inline_prefix=true) %}<input class="nv-control-input" type="search" data-filter-find aria-label="{{ __("Find a filter") }}" autocomplete="off">{% endcall %}</div>
-    {%- endif %}
+  <div class="nv-dd-header" data-filter-list-part><span>{{ __("Filters") }}</span></div>
+  {%- if table.filters | length > 8 %}
+  <div class="nv-filter-find" data-filter-list-part>{% call nv.input_wrapper(size="sm", prefix_icon_alias="table.search", inline_prefix=true) %}<input class="nv-control-input" type="search" data-filter-find aria-label="{{ __("Find a filter") }}" autocomplete="off">{% endcall %}</div>
+  {%- endif %}
+  <div class="nv-filter-list">
     {%- for filter in table.filters %}
-    <button type="button" class="nv-filter-item" data-filter-open="{{ filter.name }}">
+    {#- A filter that isn't set folds out its form under its name, which works without the
+        script; with it, the form takes the list's place. A set one's form is its chip's. -#}
+    {%- if filter.active %}
+    <button type="button" class="nv-filter-item" data-filter-entry="{{ filter.name }}" data-filter-open="{{ filter.name }}">
       <span class="nv-filter-item-label">{{ filter.label }}</span>
-      {%- if filter.active %}<span class="nv-filter-item-value">{{ filter.summary }}</span>{% endif %}
+      <span class="nv-filter-item-value">{{ filter.summary }}</span>
       {{ svg_icon(name="chevron-right", class="nv-filter-chip-icon") }}
     </button>
+    {%- else %}
+    <details class="nv-filter-entry" data-filter-entry="{{ filter.name }}">
+      <summary class="nv-filter-item" data-filter-open="{{ filter.name }}">
+        <span class="nv-filter-item-label">{{ filter.label }}</span>
+        {{ svg_icon(name="chevron-right", class="nv-filter-chip-icon") }}
+      </summary>
+      <div class="nv-filter-pane" data-filter-pane="{{ filter.name }}">
+        {% set back = true %}{% include "navis::partials.filter-form" %}
+      </div>
+    </details>
+    {%- endif %}
     {%- endfor %}
   </div>
-  {%- for filter in table.filters if not filter.active %}
-  <div class="nv-filter-pane" data-filter-pane="{{ filter.name }}" hidden>
-    {% set back = true %}{% include "navis::partials.filter-form" %}
-  </div>
-  {%- endfor %}
 </div>
 {%- endcall %}

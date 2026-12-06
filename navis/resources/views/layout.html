@@ -1,6 +1,6 @@
 {% import "navis::components" as nv %}
 <!doctype html>
-<html lang="{{ lang_tag }}" dir="{{ dir }}" data-density="{{ density }}" data-theme="light" data-sidebar-mode="{{ sidebar_mode }}" data-theme-default="{{ theme.default_mode }}"{% if theme.lock %} data-theme-lock="{{ theme.lock }}"{% endif %}{% if user_density_switch %} data-density-switch{% endif %}{% if top_navigation %} data-top-navigation{% endif %}{% if not has_topbar %} data-no-topbar{% endif %}>
+<html lang="{{ lang_tag }}" dir="{{ dir }}" data-density="{{ density }}" data-theme="{{ 'dark' if theme.choice == 'dark' else 'light' }}" data-user-theme="{{ theme.choice }}" data-sidebar-mode="{{ sidebar_mode }}"{% if top_navigation %} data-top-navigation{% endif %}{% if not has_topbar %} data-no-topbar{% endif %}>
 <head>
   <meta charset="utf-8">
   {{ slots.head_start | default("") | safe }}
@@ -20,8 +20,9 @@
   {% endfor %}
   {{ slots.styles_after | default("") | safe }}
   {{ slots.scripts_before | default("") | safe }}
-  {#- Not deferred: it sets the theme, density and sidebar the user chose before the first
-      paint, so the page never flashes the wrong ones; the rest of it waits for the page. -#}
+  {#- Not deferred: it follows the system's theme, when the user picked that, and sets the
+      sidebar as they left it before the first paint, so the page never flashes the wrong
+      ones; the rest of it waits for the page. -#}
   <script src="{{ vendor_asset("navis", "js/navis.js") }}"></script>
   <script defer src="{{ vendor_asset("navis", "vendor/htmx-2.0.11.min.js") }}"></script>
   <script defer src="{{ vendor_asset("navis", "vendor/idiomorph-ext-0.8.0.min.js") }}"></script>

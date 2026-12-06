@@ -13,14 +13,16 @@
 
 {#- A button, or a link that looks like one with `href`. `variant` is `solid`, `soft`,
     `outlined` or `ghost`; `loading` shows a spinner while an HTMX request it sends
-    runs; `keys` such as "mod+s" press it from the keyboard. -#}
-{% macro button(label=none, color="primary", variant="solid", size=none, icon=none, icon_alias=none, icon_after=false, href=none, target=none, type="button", disabled=false, loading=true, badge=none, badge_color="danger", tooltip=none, keys=none, label_hidden=false, labeled_from=none, class=none, confirm=none, confirm_description=none, confirm_label=none, attrs={}) -%}
-{%- set tag = "a" if href and not disabled else "button" -%}
-<{{ tag }} class="nv-btn{% if class %} {{ class }}{% endif %}" data-variant="{{ variant }}" data-color="{{ color }}"
+    runs; `keys` such as "mod+s" press it from the keyboard. `summary=true` draws it as
+    the `<summary>` that opens a `dropdown`. -#}
+{% macro button(label=none, color="primary", variant="solid", size=none, icon=none, icon_alias=none, icon_after=false, href=none, target=none, type="button", disabled=false, loading=true, badge=none, badge_color="danger", tooltip=none, keys=none, label_hidden=false, labeled_from=none, class=none, confirm=none, confirm_description=none, confirm_label=none, summary=false, attrs={}) -%}
+{%- set tag = "summary" if summary else ("a" if href and not disabled else "button") -%}
+<{{ tag }} class="nv-btn{% if summary %} nv-dd-trigger{% endif %}{% if class %} {{ class }}{% endif %}" data-variant="{{ variant }}" data-color="{{ color }}"
+  {%- if summary %} data-dropdown-trigger{% endif %}
   {%- if size %} data-size="{{ size }}"{% endif %}
-  {%- if tag == "a" %} href="{{ href }}"{% if target %} target="{{ target }}"{% if target == "_blank" %} rel="noopener noreferrer"{% endif %}{% endif %}{% else %} type="{{ type }}"{% endif %}
+  {%- if tag == "a" %} href="{{ href }}"{% if target %} target="{{ target }}"{% if target == "_blank" %} rel="noopener noreferrer"{% endif %}{% endif %}{% elif tag == "button" %} type="{{ type }}"{% endif %}
   {%- if disabled %} disabled aria-disabled="true"{% endif %}
-  {%- if loading %} data-loading-indicator{% endif %}
+  {%- if loading and not summary %} data-loading-indicator{% endif %}
   {%- if tooltip %} data-tooltip="{{ tooltip }}"{% endif %}
   {%- if keys %} data-keys="{{ keys }}"{% endif %}
   {%- if label_hidden or labeled_from %} aria-label="{{ label }}"{% endif %}
@@ -35,14 +37,15 @@
 {%- endmacro %}
 
 {#- A square button with only an icon; `label` names it for screen readers and the
-    tooltip. -#}
-{% macro icon_button(label=none, icon=none, icon_alias=none, color="gray", variant="ghost", size=none, href=none, target=none, type="button", disabled=false, loading=true, badge=none, badge_color="danger", tooltip=true, keys=none, class=none, confirm=none, confirm_description=none, confirm_label=none, attrs={}) -%}
-{%- set tag = "a" if href and not disabled else "button" -%}
-<{{ tag }} class="nv-btn is-square{% if class %} {{ class }}{% endif %}" data-variant="{{ variant }}" data-color="{{ color }}" aria-label="{{ label }}"
+    tooltip. `summary=true` draws it as the `<summary>` that opens a `dropdown`. -#}
+{% macro icon_button(label=none, icon=none, icon_alias=none, color="gray", variant="ghost", size=none, href=none, target=none, type="button", disabled=false, loading=true, badge=none, badge_color="danger", tooltip=true, keys=none, class=none, confirm=none, confirm_description=none, confirm_label=none, summary=false, attrs={}) -%}
+{%- set tag = "summary" if summary else ("a" if href and not disabled else "button") -%}
+<{{ tag }} class="nv-btn is-square{% if summary %} nv-dd-trigger{% endif %}{% if class %} {{ class }}{% endif %}" data-variant="{{ variant }}" data-color="{{ color }}" aria-label="{{ label }}"
+  {%- if summary %} data-dropdown-trigger{% endif %}
   {%- if size %} data-size="{{ size }}"{% endif %}
-  {%- if tag == "a" %} href="{{ href }}"{% if target %} target="{{ target }}"{% if target == "_blank" %} rel="noopener noreferrer"{% endif %}{% endif %}{% else %} type="{{ type }}"{% endif %}
+  {%- if tag == "a" %} href="{{ href }}"{% if target %} target="{{ target }}"{% if target == "_blank" %} rel="noopener noreferrer"{% endif %}{% endif %}{% elif tag == "button" %} type="{{ type }}"{% endif %}
   {%- if disabled %} disabled aria-disabled="true"{% endif %}
-  {%- if loading %} data-loading-indicator{% endif %}
+  {%- if loading and not summary %} data-loading-indicator{% endif %}
   {%- if tooltip %} data-tooltip="{{ label }}"{% endif %}
   {%- if keys %} data-keys="{{ keys }}"{% endif %}
   {%- if confirm %} data-confirm="{% if confirm != true %}{{ confirm }}{% endif %}"{% if confirm_description %} data-confirm-description="{{ confirm_description }}"{% endif %}{% if confirm_label %} data-confirm-label="{{ confirm_label }}"{% endif %}{% endif %}
@@ -447,18 +450,18 @@
 {#- Navis components: drop-down menus, modal dialogs and tabs. Their behaviour (opening,
     closing, keys, focus) comes from navis.js, keyed on data attributes. -#}
 
-{#- A menu that opens from a trigger. `role` is `menu` for a list of actions (arrow keys
-    move through them) or `dialog` for a panel of controls, such as checkboxes. The trigger is captured HTML of a button
-    (`{% set trigger %}{{ icon_button(…) }}{% endset %}`) or, without one, a button
-    with `label`. `placement`: `bottom-start`, `bottom-end`, `top-start`, `top-end`; it
-    flips when there is no room. -#}
+{#- A menu that opens from a trigger, on a `<details>`, so it opens without the script; with
+    it, navis.js adds the keys, the placement in the window and closing on a click outside.
+    `role` is `menu` for a list of actions (arrow keys move through them) or `dialog` for a
+    panel of controls, such as checkboxes. The trigger is captured HTML of a button drawn as
+    a `<summary>` (`{% set trigger %}{{ icon_button(…, summary=true) }}{% endset %}`) or,
+    without one, a button with `label`. `placement`: `bottom-start`, `bottom-end`,
+    `top-start`, `top-end`; it flips when there is no room. -#}
 {% macro dropdown(label=none, trigger=none, placement="bottom-start", width="14rem", max_height=none, role="menu", id=none) -%}
-<div class="nv-dd" data-dropdown data-placement="{{ placement }}"{% if id %} id="{{ id }}"{% endif %}>
-  <div class="nv-dd-trigger" data-dropdown-trigger>
-    {%- if trigger %}{{ trigger | safe }}{% else %}{{ button(label=label, variant="outlined", color="gray", icon="chevron-down", icon_after=true) }}{% endif -%}
-  </div>
-  <div class="nv-dd-panel" data-dropdown-panel role="{{ role }}" aria-label="{{ label }}" tabindex="-1" hidden style="--nv-dd-width: {{ width }}{% if max_height %}; --nv-dd-max-height: {{ max_height }}{% endif %}">{{ caller() }}</div>
-</div>
+<details class="nv-dd" data-dropdown data-placement="{{ placement }}"{% if id %} id="{{ id }}"{% endif %}>
+  {%- if trigger %}{{ trigger | safe }}{% else %}{{ button(label=label, variant="outlined", color="gray", icon="chevron-down", icon_after=true, summary=true) }}{% endif %}
+  <div class="nv-dd-panel" data-dropdown-panel role="{{ role }}" aria-label="{{ label }}" tabindex="-1" style="--nv-dd-width: {{ width }}{% if max_height %}; --nv-dd-max-height: {{ max_height }}{% endif %}">{{ caller() }}</div>
+</details>
 {%- endmacro %}
 
 {#- A heading inside a menu, such as the signed-in user's name. -#}

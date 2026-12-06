@@ -8,7 +8,7 @@ use crate::i18n;
 use crate::icon::alias;
 use crate::panel::Settings;
 use crate::user::PanelUser;
-use crate::{Icon, Language};
+use crate::{Density, Icon, Language};
 
 /// The session key of the language a user picked.
 pub(crate) const LANGUAGE_KEY: &str = "navis.language";
@@ -17,6 +17,59 @@ pub(crate) const NEXT_KEY: &str = "navis.next";
 
 /// The session key of the notices to show on the next page.
 pub(crate) const NOTICES_KEY: &str = "navis.notices";
+
+/// The cookie that keeps the theme a user picked in their menu.
+pub(crate) const THEME_COOKIE: &str = "navis_theme";
+/// The cookie that keeps the density a user picked in their menu.
+pub(crate) const DENSITY_COOKIE: &str = "navis_density";
+
+/// The colours a user picked: light, dark, or as their system says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Theme {
+    Light,
+    Dark,
+    #[default]
+    System,
+}
+
+impl Theme {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+            Self::System => "system",
+        }
+    }
+
+    /// The theme `as_str` names, else `None`.
+    pub(crate) fn parse(name: &str) -> Option<Self> {
+        [Self::Light, Self::Dark, Self::System]
+            .into_iter()
+            .find(|theme| theme.as_str() == name)
+    }
+}
+
+/// How a user's pages look: the theme and density they picked, kept in cookies so the page is
+/// drawn by them with or without the script.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Look {
+    pub theme: Theme,
+    pub density: Density,
+}
+
+/// The look of this request: what the user picked where the panel lets them, else the panel's.
+pub(crate) fn look(settings: &Settings, request: &Request) -> Look {
+    let picked = |name: &str| request.cookie(name);
+    let theme = picked(THEME_COOKIE)
+        .filter(|_| settings.theme_switch)
+        .and_then(|name| Theme::parse(&name))
+        .unwrap_or_default();
+    let density = picked(DENSITY_COOKIE)
+        .filter(|_| settings.density_switch)
+        .and_then(|name| Density::parse(&name))
+        .unwrap_or(settings.density);
+    Look { theme, density }
+}
 
 /// A message shown in the corner of the next page, such as "Deleted".
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,6 +115,7 @@ impl Notice {
 /// Who is looking at the panel, and what surrounds every page they see.
 pub(crate) struct Visitor<'a, U> {
     pub lang: &'a str,
+    pub look: Look,
     /// `None` on the sign-in page.
     pub user: Option<&'a U>,
     /// The addresses of the resources the user may see, for the menu.
@@ -139,11 +193,10 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         // As `lang=""` reads it: `pt-BR` for `pt_BR`.
         "lang_tag": Language::custom(lang).tag(),
         "dir": if i18n::is_rtl(lang) { "rtl" } else { "ltr" },
-        "density": settings.density.as_str(),
+        "density": visitor.look.density.as_str(),
         "sidebar_mode": "rail",
         "theme": {
-            "default_mode": "system",
-            "lock": null,
+            "choice": visitor.look.theme.as_str(),
             "css": "",
             "stylesheets": [],
             "scripts": [],

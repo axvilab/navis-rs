@@ -5,7 +5,7 @@
 {%- for action in row.actions %}
   {%- if action.group %}
   {%- set menu_id = "nv-row-menu-" ~ row.key ~ "-" ~ loop.index %}
-  {% set menu_trigger %}{{ nv.icon_button(label=action.label, icon=action.icon, size="sm", loading=false) }}{% endset %}
+  {% set menu_trigger %}{{ nv.icon_button(label=action.label, icon=action.icon, size="sm", loading=false, summary=true) }}{% endset %}
   {% call nv.dropdown(label=action.label, trigger=menu_trigger, placement="bottom-end", id=menu_id) %}{% call nv.dropdown_list() %}
     {%- for item in action.group %}
     {%- if item.url %}

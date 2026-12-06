@@ -109,8 +109,7 @@ async fn the_script_loads_in_the_head_before_the_libraries() -> laravel::Result<
             "vendor/htmx-2.0.11.min.js",
             "vendor/idiomorph-ext-0.8.0.min.js",
             "</head>",
-        ])
-        .assert_see("data-density-switch");
+        ]);
     app.get("/vendor/navis/vendor/alpine-csp-3.17.5.min.js")
         .await
         .assert_not_found();
@@ -145,6 +144,33 @@ async fn the_user_menu_opens_without_the_script() -> laravel::Result<()> {
         .assert_see("<details class=\"nv-dd\" data-dropdown data-placement=\"bottom-end\">")
         .assert_see("<summary class=\"nv-dd-trigger nv-avatar-button\" data-dropdown-trigger aria-label=\"User menu\">")
         .assert_see("data-dropdown-panel role=\"menu\" aria-label=\"User menu\" tabindex=\"-1\">");
+    Ok(())
+}
+
+/// Every drop-down is a `<details>` whose trigger is its `<summary>`: none waits for the script
+/// to open, and no panel is `hidden`.
+#[tokio::test]
+async fn every_menu_opens_without_the_script() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    let page = app.get("/admin/components").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("<details class=\"nv-dd\" data-dropdown data-placement=\"bottom-start\">")
+        .assert_see("<summary class=\"nv-btn nv-dd-trigger\" data-variant=\"outlined\" data-color=\"gray\" data-dropdown-trigger>");
+    let html = page.text();
+    for tag in tags(&html) {
+        if tag.contains("data-dropdown ") || tag.ends_with("data-dropdown") {
+            assert!(tag.starts_with("details "), "a menu that isn't a <details>: <{tag}>");
+        }
+        if tag.contains("data-dropdown-trigger") {
+            assert!(tag.starts_with("summary "), "a trigger that isn't a <summary>: <{tag}>");
+        }
+        if tag.contains("data-dropdown-panel") {
+            assert!(
+                !tag.contains(" hidden"),
+                "a panel hidden until the script shows it: <{tag}>"
+            );
+        }
+    }
     Ok(())
 }
 

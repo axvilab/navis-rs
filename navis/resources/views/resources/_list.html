@@ -26,7 +26,7 @@
         {%- endif %}
         {%- if table.filters %}{% include "navis::partials.filter-menu" %}{% endif %}
         {%- if table.manager %}
-        {% set manager_trigger %}{{ nv.icon_button(label=__("Columns"), icon_alias="table.columns", variant="outlined", loading=false) }}{% endset %}
+        {% set manager_trigger %}{{ nv.icon_button(label=__("Columns"), icon_alias="table.columns", variant="outlined", loading=false, summary=true) }}{% endset %}
         {% call nv.dropdown(label=__("Columns"), trigger=manager_trigger, placement="bottom-end", role="dialog", width="17rem" if table.manager.columns == 1 else "30rem", max_height="70vh", id="nv-columns-" ~ slug) %}{% include "navis::partials.column-manager" %}{% endcall %}
         {%- endif %}
       </div>

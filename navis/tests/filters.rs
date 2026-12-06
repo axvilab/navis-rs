@@ -152,6 +152,30 @@ on_each_database! {
     a_swap_puts_the_tables_own_address_in_the_bar => "navis_filters_6",
 }
 
+/// The filter menu and a set filter's chip are `<details>`: they open without the script, and a
+/// filter not yet set folds its form out under its name.
+#[tokio::test]
+async fn the_filter_menus_open_without_the_script() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    app.get("/admin/products?in_stock=1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("<details class=\"nv-dd\" data-dropdown data-placement=\"bottom-end\" id=\"nv-filter-menu\">")
+        .assert_see("<summary class=\"nv-btn is-square nv-dd-trigger\" data-variant=\"outlined\" data-color=\"gray\" aria-label=\"Filters\" data-dropdown-trigger")
+        .assert_see_in_order(&[
+            "<details class=\"nv-filter-entry\" data-filter-entry=\"status\">",
+            "<summary class=\"nv-filter-item\" data-filter-open=\"status\">",
+            "<div class=\"nv-filter-pane\" data-filter-pane=\"status\">",
+            "<form class=\"nv-filter-form\" id=\"nv-filter-form-status\"",
+            "</details>",
+        ])
+        .assert_see("<details class=\"nv-dd\" data-dropdown data-placement=\"bottom-start\" id=\"nv-filter-in_stock\">")
+        .assert_see("<summary class=\"nv-filter-chip nv-dd-trigger\" data-dropdown-trigger>")
+        .assert_dont_see("data-dropdown-panel role=\"dialog\" aria-label=\"In stock\" tabindex=\"-1\" hidden");
+    Ok(())
+}
+
 /// The link that clears every filter says "Clear" beside the chips, and names what it clears to
 /// screen readers.
 #[tokio::test]

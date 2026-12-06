@@ -24,28 +24,33 @@
   {% call nv.dropdown_list() %}{% for item in user_menu.above %}{% include "navis::partials.user-menu-item" %}{% endfor %}{% endcall %}
   {%- endif %}
 
+  {#- Theme and density: each a form the server answers with a cookie the next page is drawn
+      by, so they work without the script; with it, a pick shows at once and is sent in the
+      background. -#}
   {% if theme.switcher %}
-  <div class="nv-menu-row">
+  <form method="post" action="{{ panel }}/theme" class="nv-menu-row" hx-boost="false">
+    <input type="hidden" name="_token" value="{{ csrf_token() }}">
     <span class="nv-menu-label" id="nv-theme-label">{{ __("Theme", lang=lang) }}</span>
     <div class="nv-segmented" role="group" aria-labelledby="nv-theme-label">
       {%- for choice, wording in [("light", "Light"), ("dark", "Dark"), ("system", "System")] %}
       {%- set choice_label = __(wording, lang=lang) %}
-      <button type="button" role="menuitemradio" tabindex="-1" data-theme-choice="{{ choice }}" aria-label="{{ choice_label }}" data-tooltip="{{ choice_label }}">{{ svg_icon(alias="user-menu.theme-" ~ choice) }}</button>
+      <button type="submit" name="theme" value="{{ choice }}" role="menuitemradio" aria-checked="{{ 'true' if choice == theme.choice else 'false' }}" tabindex="-1" data-theme-choice="{{ choice }}" aria-label="{{ choice_label }}" data-tooltip="{{ choice_label }}">{{ svg_icon(alias="user-menu.theme-" ~ choice) }}</button>
       {%- endfor %}
     </div>
-  </div>
+  </form>
   {% endif %}
 
   {% if user_density_switch %}
-  <div class="nv-menu-row">
+  <form method="post" action="{{ panel }}/density" class="nv-menu-row" hx-boost="false">
+    <input type="hidden" name="_token" value="{{ csrf_token() }}">
     <span class="nv-menu-label" id="nv-density-label">{{ __("Density", lang=lang) }}</span>
     <div class="nv-segmented" role="group" aria-labelledby="nv-density-label">
       {%- for choice, wording in [("compact", "Compact"), ("comfortable", "Comfortable"), ("spacious", "Spacious")] %}
       {%- set choice_label = __(wording, lang=lang) %}
-      <button type="button" role="menuitemradio" tabindex="-1" data-density-choice="{{ choice }}" aria-label="{{ choice_label }}" data-tooltip="{{ choice_label }}">{{ svg_icon(alias="user-menu.density-" ~ choice) }}</button>
+      <button type="submit" name="density" value="{{ choice }}" role="menuitemradio" aria-checked="{{ 'true' if choice == density else 'false' }}" tabindex="-1" data-density-choice="{{ choice }}" aria-label="{{ choice_label }}" data-tooltip="{{ choice_label }}">{{ svg_icon(alias="user-menu.density-" ~ choice) }}</button>
       {%- endfor %}
     </div>
-  </div>
+  </form>
   {% endif %}
 
   {%- if languages | length > 1 %}

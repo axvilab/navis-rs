@@ -40,6 +40,13 @@ impl Density {
             Self::Spacious => "spacious",
         }
     }
+
+    /// The density `as_str` names, else `None`.
+    pub(crate) fn parse(name: &str) -> Option<Self> {
+        [Self::Compact, Self::Comfortable, Self::Spacious]
+            .into_iter()
+            .find(|density| density.as_str() == name)
+    }
 }
 
 /// The mark the panel shows until the application sets its own: a sailing ship on the brand
@@ -331,6 +338,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                         .middleware(Throttle::per_minute(attempts).bucket("navis-login"));
                     route.post("/logout", routes::logout::<U>);
                     route.post("/language", routes::language);
+                    route.post("/theme", routes::theme);
+                    route.post("/density", routes::density);
                     route.post("/markdown", routes::markdown::<U>);
                     route.get("/", routes::dashboard::<U>);
                     if cfg!(debug_assertions) {

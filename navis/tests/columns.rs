@@ -120,10 +120,49 @@ async fn only_those_who_may_see_the_table_keep_a_choice(connection: ConnectionCo
     Ok(())
 }
 
+/// The column manager is a `<details>` holding a form: without the script, "Apply" sends the
+/// columns ticked among those it may hide, and the table comes back drawn by them.
+async fn the_manager_works_without_the_script(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 1).await?;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("<details class=\"nv-dd\" data-dropdown data-placement=\"bottom-end\" id=\"nv-columns-products\">")
+        .assert_see("<form class=\"nv-columns\" method=\"post\" action=\"/admin/products/columns\"")
+        .assert_see("name=\"shown[]\" id=\"nv-column-products-sku\" value=\"sku\" checked")
+        .assert_see("<input type=\"hidden\" name=\"offered[]\" value=\"sku\">");
+
+    let kept = app
+        .post("/admin/products/columns")
+        .acting_as(&admin)
+        .from("/admin/products")
+        .form([
+            ("offered[]", "sku"),
+            ("offered[]", "status"),
+            ("offered[]", "released_on"),
+            ("shown[]", "released_on"),
+        ])
+        .await;
+    kept.assert_redirect_to("/admin/products");
+    let cookie = kept.cookie(COOKIE).expect("the choice is kept in a cookie");
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .cookie(COOKIE, &cookie)
+        .await
+        .assert_ok()
+        .assert_see("data-col=\"sku\" data-align=\"start\" data-user-hidden")
+        .assert_see("data-col=\"status\" data-align=\"start\" data-user-hidden")
+        .assert_dont_see("data-col=\"released_on\" data-align=\"start\" data-user-hidden");
+    Ok(())
+}
+
 on_each_database! {
     the_table_starts_with_the_columns_it_shows_by_default => "navis_columns_1",
     the_choice_is_kept_and_the_table_drawn_by_it => "navis_columns_2",
     an_empty_choice_forgets_the_kept_one => "navis_columns_3",
     a_broken_choice_is_no_choice => "navis_columns_4",
     only_those_who_may_see_the_table_keep_a_choice => "navis_columns_5",
+    the_manager_works_without_the_script => "navis_columns_6",
 }

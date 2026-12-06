@@ -73,6 +73,7 @@ pub(crate) fn respond<U: PanelUser>(
     };
     let visitor = Visitor::<U> {
         lang: &lang,
+        look: shell::look(settings, request),
         user: None,
         resources: &[],
         notices: &[],

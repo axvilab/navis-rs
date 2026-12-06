@@ -2,8 +2,9 @@
 {%- set manager = table.manager %}
 {#- The column manager's content: groups and columns to show, hide and, when the
     table allows it, move, and "Reset". The page's script shows a change at once and sends
-    it to the server, which keeps it for this browser. -#}
-<div class="nv-columns" data-column-manager data-save="{{ list_url }}/columns" data-choices="{{ manager.choices }}" data-moved-text="{{ __(":column: position :position of :count", column='{column}', position='{position}', count='{count}') }}"{% if manager.reorderable %} data-reorderable{% endif %} style="--nv-columns-count: {{ manager.columns }}">
+    it to the server, which keeps it for this browser. Without the script it is a form whose
+    "Apply" sends which columns are ticked. -#}
+<form class="nv-columns" method="post" action="{{ list_url }}/columns" hx-boost="false" data-column-manager data-save="{{ list_url }}/columns" data-choices="{{ manager.choices }}" data-moved-text="{{ __(":column: position :position of :count", column='{column}', position='{position}', count='{count}') }}"{% if manager.reorderable %} data-reorderable{% endif %} style="--nv-columns-count: {{ manager.columns }}">
   <div class="nv-dd-header nv-columns-header">
     <span>{{ __("Columns") }}</span>
     {{ nv.link(label=__("Reset"), color="danger", size="sm", attrs={"data-columns-reset": ""}) }}
@@ -30,4 +31,6 @@
     {%- endfor %}
   </div>
   <span class="nv-visually-hidden" role="status" aria-live="polite" data-columns-announce></span>
-</div>
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  <noscript><div class="nv-columns-foot">{{ nv.button(label=__("Apply"), type="submit", size="sm") }}</div></noscript>
+</form>
