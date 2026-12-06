@@ -580,6 +580,7 @@ mod tests {
                 "Action::new(\"",
                 ".confirm(\"",
                 "Done::notice(\"",
+                "Notice::new(\"",
             ] {
                 for piece in source.split(opener).skip(1) {
                     if let Some(end) = piece.find('"') {

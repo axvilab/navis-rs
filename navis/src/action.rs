@@ -512,31 +512,88 @@ pub enum Tone {
     Danger,
 }
 
+/// A message an action leaves for the user, shown in the corner of the page it goes on to and
+/// translated by the panel's languages. A plain text is a notice of [`Tone::Success`]:
+///
+/// ```ignore
+/// Ok(Done::notice("Restocked"))
+/// Ok(Done::notice(Notice::new("Archived").tone(Tone::Info).body("Archived products stay out of the shop.")))
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[must_use]
+pub struct Notice {
+    pub(crate) title: String,
+    pub(crate) tone: Tone,
+    pub(crate) body: Option<String>,
+}
+
+impl Notice {
+    /// A notice with this text, good news by default.
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            title: text.into(),
+            tone: Tone::Success,
+            body: None,
+        }
+    }
+
+    /// How it looks: a [`Tone::Warning`] or [`Tone::Danger`] stays until it is closed.
+    pub const fn tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
+
+    /// A second line under it.
+    pub fn body(mut self, text: impl Into<String>) -> Self {
+        self.body = Some(text.into());
+        self
+    }
+}
+
+impl From<&str> for Notice {
+    fn from(text: &str) -> Self {
+        Self::new(text)
+    }
+}
+
+impl From<String> for Notice {
+    fn from(text: String) -> Self {
+        Self::new(text)
+    }
+}
+
 /// What an action did: a notice to show, a page to go to, or values for the form's fields.
 #[derive(Debug, Default)]
 #[must_use]
 pub struct Done {
-    pub(crate) notice: Option<(String, Tone, Option<String>)>,
+    pub(crate) notice: Option<Notice>,
     pub(crate) redirect: Option<String>,
     pub(crate) set: Vec<(&'static str, Value)>,
 }
 
 impl Done {
-    /// Back where the action was run, with this notice, translated by the panel's languages.
-    /// The table shows the action's result in place.
-    pub fn notice(text: impl Into<String>) -> Self {
+    /// Back where the action was run, with this notice: a text, or a [`Notice`] with its tone
+    /// and a second line. The table shows the action's result in place.
+    pub fn notice(notice: impl Into<Notice>) -> Self {
         Self {
-            notice: Some((text.into(), Tone::Success, None)),
+            notice: Some(notice.into()),
             ..Self::default()
         }
     }
 
-    /// Goes on to this address instead, such as the page of what the action made.
+    /// Goes on to this address instead, such as the page of what the action made. With
+    /// [`and_notice`](Self::and_notice) the next page of the panel shows a notice too.
     pub fn redirect(url: impl Into<String>) -> Self {
         Self {
             redirect: Some(url.into()),
             ..Self::default()
         }
+    }
+
+    /// A notice besides going on, or besides the fields set: `Done::redirect(url).and_notice("Created")`.
+    pub fn and_notice(mut self, notice: impl Into<Notice>) -> Self {
+        self.notice = Some(notice.into());
+        self
     }
 
     /// From a field's action: the form's field of this column holds `value` now, as if the user
@@ -551,22 +608,6 @@ impl Done {
     pub fn and_set<M, T: Serialize>(mut self, column: Column<M, T>, value: impl Into<T>) -> Self {
         let value = serde_json::to_value(value.into()).unwrap_or(Value::Null);
         self.set.push((column.name(), value));
-        self
-    }
-
-    /// The notice's look: a [`Tone::Warning`] or [`Tone::Danger`] stays until it is closed.
-    pub fn tone(mut self, tone: Tone) -> Self {
-        if let Some(notice) = self.notice.as_mut() {
-            notice.1 = tone;
-        }
-        self
-    }
-
-    /// A second line under the notice.
-    pub fn body(mut self, text: impl Into<String>) -> Self {
-        if let Some(notice) = self.notice.as_mut() {
-            notice.2 = Some(text.into());
-        }
         self
     }
 }

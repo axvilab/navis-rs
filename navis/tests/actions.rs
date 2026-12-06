@@ -4,7 +4,7 @@ use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::queue;
 use laravel::testing::prelude::*;
-use navis::{Action, Actions, Color, Done, Icon, Permission, Resource, Tone};
+use navis::{Action, Actions, Color, Done, Icon, Notice, Permission, Resource, Tone};
 use support::{Order, Product, User, app, on_each_database, products};
 
 /// What the reprice action asks: a new price, which starts at the product's own.
@@ -52,13 +52,12 @@ impl Resource for Products {
                     .visible(|product: &Product| product.status == "active")
                     .run(async |mut product: Product| {
                         product.update().status("draft".to_owned()).await?;
-                        Ok(Done::notice("Now a draft").tone(Tone::Info))
+                        Ok(Done::notice(Notice::new("Now a draft").tone(Tone::Info)))
                     }),
             )
-            .row(
-                Action::new("Open the shop")
-                    .run(async |product: Product| Ok(Done::redirect(format!("/shop/{}", product.sku)))),
-            )
+            .row(Action::new("Open the shop").run(async |product: Product| {
+                Ok(Done::redirect(format!("/shop/{}", product.sku)).and_notice("Opened the shop"))
+            }))
             .bulk(
                 Action::new("Mark in stock")
                     .icon(Icon::PackageCheck)
@@ -327,12 +326,18 @@ async fn an_action_answers_the_script_in_place(connection: ConnectionConfig) -> 
         .assert_header_contains("hx-location", "\"target\":\"body\"");
     app.assert_database_has("products", serde_json::json!({ "id": 1, "in_stock": true }))
         .await;
-    // Or it goes where the action says.
-    app.post("/admin/products/actions/open-the-shop")
+    // Or it goes where the action says, with its notice for the next page of the panel.
+    let opened = app
+        .post("/admin/products/actions/open-the-shop")
         .acting_as(&admin)
         .form([("records[]", "2")])
+        .await;
+    opened.assert_redirect_to("/shop/SKU-002");
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .with_cookies_from(&opened)
         .await
-        .assert_redirect_to("/shop/SKU-002");
+        .assert_see("Opened the shop");
     // An action no resource has, or no record selected.
     app.post("/admin/products/actions/fly")
         .acting_as(&admin)

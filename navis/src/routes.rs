@@ -537,10 +537,8 @@ async fn field_action<U: PanelUser>(
             });
         }
         FieldRan::Done(done) => {
-            if let Some((title, tone, body)) = &done.notice {
-                let mut notice = Notice::new(*tone, i18n.get(&visit.lang, title, &[]));
-                notice.body = body.as_deref().map(|body| i18n.get(&visit.lang, body, &[]));
-                notices.push(notice);
+            if let Some(notice) = &done.notice {
+                notices.push(shown_notice(state, &visit.lang, notice));
             }
             if let Some(next) = done.redirect {
                 request.session()?.flash(NOTICES_KEY, notices);
@@ -1053,17 +1051,22 @@ async fn run_action<U: PanelUser>(
         Ran::Done {
             done, refused, gone, ..
         } => {
-            let text = |key: &str| state.0.i18n.get(&visit.lang, key, &[]);
             let mut notices = Vec::new();
-            if let Some((title, tone, body)) = &done.notice {
-                let mut notice = Notice::new(*tone, text(title));
-                notice.body = body.as_deref().map(text);
-                notices.push(notice);
+            if let Some(notice) = &done.notice {
+                notices.push(shown_notice(state, &visit.lang, notice));
             }
             notices.extend(left_out(state, &visit.lang, refused, gone));
             back_with(&request, notices, done.redirect.unwrap_or(back))
         }
     }
+}
+
+/// An action's notice in the user's language.
+fn shown_notice(state: &State, lang: &str, notice: &crate::Notice) -> Notice {
+    let text = |key: &str| state.0.i18n.get(lang, key, &[]);
+    let mut shown = Notice::new(notice.tone, text(&notice.title));
+    shown.body = notice.body.as_deref().map(text);
+    shown
 }
 
 /// What a bulk action says about the selected records it didn't run on: those the user may not

@@ -4,7 +4,8 @@ use laravel::auth::policy;
 use laravel::http::UploadedFile;
 use laravel::time::civil::Date;
 use navis::{
-    Action, Actions, Color, Currency, Direction, Done, FileKind, Form, Icon, Place, Resource, Table, Tone, Values,
+    Action, Actions, Color, Currency, Direction, Done, FileKind, Form, Icon, Notice, Place, Resource, Table, Tone,
+    Values,
 };
 
 use std::collections::BTreeMap;
@@ -178,9 +179,11 @@ impl Resource for Products {
                         for mut product in products {
                             product.update().status(Status::Archived).is_featured(false).await?;
                         }
-                        Ok(Done::notice("Archived")
-                            .tone(Tone::Info)
-                            .body("Archived products stay out of the shop."))
+                        Ok(Done::notice(
+                            Notice::new("Archived")
+                                .tone(Tone::Info)
+                                .body("Archived products stay out of the shop."),
+                        ))
                     }),
             )
     }
