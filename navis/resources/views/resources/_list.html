@@ -105,7 +105,7 @@
             {% if table.selectable %}<td class="nv-select-cell">{% if row.selectable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="nv-bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% endif %}</td>{% endif %}
             {% for cell in row.cells %}
             <td data-col="{{ cell.name }}" data-align="{{ cell.align }}"{% if table.columns[loop.index0].hidden %} data-user-hidden{% endif %}>
-              {%- set lead %}{% if cell.lead %}<span class="nv-cell-text-icon">{{ cell.lead | safe }}</span>{% endif %}{% endset %}
+              {%- set lead %}{% if cell.lead %}<span class="nv-cell-text-icon"{% if cell.color %} data-color="{{ cell.color }}"{% endif %}>{{ cell.lead | safe }}</span>{% endif %}{% endset %}
               {%- set value %}
               {%- if cell.placeholder %}<span class="nv-cell-text is-placeholder">{{ cell.text }}</span>
               {%- elif cell.kind == "icon" %}<span class="nv-cell-icon" data-color="{{ cell.color }}" role="img" aria-label="{{ cell.text }}">{{ cell.icon | safe }}</span>

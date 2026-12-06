@@ -231,6 +231,15 @@ pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -
     match &column.show {
         Show::Auto => match &value {
             Scalar::Boolean(flag) => boolean(&mut cell, *flag, cx),
+            // An enum's value in words, translated, as its badge, form and filter read it.
+            Scalar::Text(text) if column.choice => {
+                cell.color = column
+                    .colors
+                    .iter()
+                    .find(|(value, _)| value == text)
+                    .map(|(_, color)| color.as_str());
+                cell.text = cx.i18n.get(cx.lang, &crate::resource::words(text), &[]);
+            }
             other => cell.text = limited(automatic(other, cx), column.limit),
         },
         Show::Badge => {

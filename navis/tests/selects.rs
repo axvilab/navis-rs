@@ -248,6 +248,26 @@ async fn a_filter_of_many_values_is_a_select_of_several() -> laravel::Result<()>
     Ok(())
 }
 
+/// An enum's column without a badge shows each value in words, as its select does, with the
+/// icon the column gives the value.
+#[tokio::test]
+async fn an_enum_column_shows_its_values_in_words() -> laravel::Result<()> {
+    let (app, admin) = boats_app().await?;
+    app.get("/admin/boats")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&[
+            "data-col=\"harbour\"",
+            "<span class=\"nv-cell-text-icon\"><svg",
+            "<span class=\"nv-cell-text\">Odesa</span>",
+        ])
+        .assert_see("<span class=\"nv-cell-text\">Kyiv</span>")
+        .assert_dont_see(">odesa<")
+        .assert_dont_see(">kyiv<");
+    Ok(())
+}
+
 /// The library is loaded only where a page has such a select; the file is served.
 #[tokio::test]
 async fn the_library_loads_only_where_a_select_searches() -> laravel::Result<()> {

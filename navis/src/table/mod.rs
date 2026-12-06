@@ -174,6 +174,9 @@ pub(crate) struct ColumnSpec<M> {
     /// The icon before the value, and the icons of particular values, as the value's text.
     pub icon: Option<Icon>,
     pub icons: Vec<(String, Icon)>,
+    /// The column holds one of an enum's values, which it shows in words, as forms and filters
+    /// do.
+    pub choice: bool,
 }
 
 /// The icons and badge colours a column gives some of its values, as the values' text. A
@@ -249,6 +252,7 @@ impl<M> ColumnSpec<M> {
             tooltip: None,
             icon: None,
             icons: Vec::new(),
+            choice: false,
         }
     }
 }
@@ -357,6 +361,22 @@ impl<M: Model> Table<M> {
         } else {
             &self.named
         }
+    }
+
+    /// Marks the columns that hold one of an enum's values: those the table filters by such
+    /// values and those named in `choices`, the form's fields of an enum.
+    pub(crate) fn mark_choices(mut self, choices: &[&str]) -> Self {
+        let enums: Vec<&str> = self
+            .filters
+            .iter()
+            .filter(|filter| matches!(filter.kind, filter::FilterKind::Choice(_)))
+            .map(|filter| filter.name)
+            .chain(choices.iter().copied())
+            .collect();
+        for column in self.generated.iter_mut().chain(self.named.iter_mut()) {
+            column.choice = !column.is_computed() && enums.contains(&column.name);
+        }
+        self
     }
 
     /// Shows a column of the model. The methods that follow change this column.
@@ -480,7 +500,8 @@ impl<M: Model> Table<M> {
     }
 
     /// The badge's colour for a value: `.color("active", Color::Success)`, or with the model's
-    /// enum, `.color(Status::Active, Color::Success)`.
+    /// enum, `.color(Status::Active, Color::Success)`. In an enum's column without a badge it
+    /// colours the value's icon.
     ///
     /// # Panics
     ///

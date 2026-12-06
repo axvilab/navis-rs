@@ -470,8 +470,15 @@ impl<R: Queries + Access + Writes> Handle<R> {
     fn new() -> Self {
         let name = short_name(std::any::type_name::<R>());
         let slug = R::SLUG.map_or_else(|| words(name).to_lowercase().replace(' ', "-"), str::to_owned);
-        let table = R::table(Table::generated());
-        let form = R::fields().map(|fields| checked_form::<R>(fields).borrow_marks(table.columns()));
+        let fields = R::fields();
+        let choices: Vec<&str> = fields
+            .iter()
+            .flatten()
+            .filter(|field| matches!(field.kind, form::probe::FieldKind::Choice(_)))
+            .map(|field| field.name)
+            .collect();
+        let table = R::table(Table::generated()).mark_choices(&choices);
+        let form = fields.map(|fields| checked_form::<R>(fields).borrow_marks(table.columns()));
         let shelves = form.as_ref().map(|form| form.shelves(&slug)).unwrap_or_default();
         Self {
             info: Info {
