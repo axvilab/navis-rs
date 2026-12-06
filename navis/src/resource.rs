@@ -94,7 +94,7 @@ pub trait Queries: Resource {
 
 /// Something a user does with a resource, as its policy is asked about it.
 #[doc(hidden)]
-pub enum Action<'a, M> {
+pub enum Operation<'a, M> {
     /// Seeing the resource at all: its place in the menu and its table.
     ViewAny,
     Create,
@@ -107,8 +107,10 @@ pub enum Action<'a, M> {
 #[doc(hidden)]
 pub trait Access: Resource {
     const HAS_POLICY: bool;
-    fn allows(request: &Request, action: Action<'_, Self::Model>)
-    -> impl Future<Output = laravel::Result<bool>> + Send;
+    fn allows(
+        request: &Request,
+        operation: Operation<'_, Self::Model>,
+    ) -> impl Future<Output = laravel::Result<bool>> + Send;
 }
 
 /// The record a form saved, or what was wrong with the form's input.
@@ -429,8 +431,8 @@ impl<R: Queries + Access + Writes> Handle<R> {
             return Ok(false);
         }
         match &spec.gate {
-            Gate::Permission(Permission::Update) => R::allows(request, Action::Update(record)).await,
-            Gate::Permission(Permission::Delete) => R::allows(request, Action::Delete(record)).await,
+            Gate::Permission(Permission::Update) => R::allows(request, Operation::Update(record)).await,
+            Gate::Permission(Permission::Delete) => R::allows(request, Operation::Delete(record)).await,
             Gate::Policy(asks) => asks(request, record).await,
         }
     }
@@ -446,7 +448,7 @@ impl<R: Queries + Access + Writes> Handle<R> {
         match record {
             Some(record) => self.may_run(request, spec, record).await,
             None => Ok(!matches!(spec.gate, Gate::Permission(Permission::Delete))
-                && R::allows(request, Action::Create).await?),
+                && R::allows(request, Operation::Create).await?),
         }
     }
 
@@ -539,7 +541,7 @@ impl<R: Queries + Access + Writes> Handle<R> {
         let Some(record) = R::find(key).await? else {
             return Ok(None);
         };
-        if !R::allows(request, Action::Update(&record)).await? {
+        if !R::allows(request, Operation::Update(&record)).await? {
             return Err(laravel::abort(403));
         }
         Ok(Some(record))
@@ -577,7 +579,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
     }
 
     fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
-        Box::pin(R::allows(request, Action::ViewAny))
+        Box::pin(R::allows(request, Operation::ViewAny))
     }
 
     fn list<'a>(&'a self, request: &'a Request, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, TableView> {
@@ -603,7 +605,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
                     }
                 }
                 rights.push(RowRights {
-                    edit: self.form.is_some() && R::allows(request, Action::Update(row)).await?,
+                    edit: self.form.is_some() && R::allows(request, Operation::Update(row)).await?,
                     title,
                     actions,
                     selectable,
@@ -653,7 +655,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
     }
 
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
-        Box::pin(async move { Ok(self.form.is_some() && R::allows(request, Action::Create).await?) })
+        Box::pin(async move { Ok(self.form.is_some() && R::allows(request, Operation::Create).await?) })
     }
 
     fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>> {
@@ -694,7 +696,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             Ok(Some(EditForm {
                 title: R::title(&record),
                 sections,
-                deletable: self.actions.delete && R::allows(request, Action::Delete(&record)).await?,
+                deletable: self.actions.delete && R::allows(request, Operation::Delete(&record)).await?,
             }))
         })
     }

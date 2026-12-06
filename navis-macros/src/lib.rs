@@ -312,11 +312,11 @@ fn access(resource: &Type, model: &Type, policy: Option<&Path>) -> proc_macro2::
         Some(policy) => (
             true,
             quote! {
-                match action {
-                    ::navis::__private::Action::ViewAny => request.can(#policy::view_any, ()).await,
-                    ::navis::__private::Action::Create => request.can(#policy::create, ()).await,
-                    ::navis::__private::Action::Update(record) => request.can(#policy::update, record).await,
-                    ::navis::__private::Action::Delete(record) => request.can(#policy::delete, record).await,
+                match operation {
+                    ::navis::__private::Operation::ViewAny => request.can(#policy::view_any, ()).await,
+                    ::navis::__private::Operation::Create => request.can(#policy::create, ()).await,
+                    ::navis::__private::Operation::Update(record) => request.can(#policy::update, record).await,
+                    ::navis::__private::Operation::Delete(record) => request.can(#policy::delete, record).await,
                 }
             },
         ),
@@ -329,7 +329,7 @@ fn access(resource: &Type, model: &Type, policy: Option<&Path>) -> proc_macro2::
             #[allow(unused_variables)]
             async fn allows(
                 request: &::navis::__private::Request,
-                action: ::navis::__private::Action<'_, #model>,
+                operation: ::navis::__private::Operation<'_, #model>,
             ) -> ::navis::__private::Result<bool> {
                 #answer
             }
