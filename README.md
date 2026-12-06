@@ -1,9 +1,130 @@
 # Navis
 
-An admin panel for [Laravel Rust](https://crates.io/crates/laravel-rust). Work in progress.
+An admin panel for [Laravel Rust](https://crates.io/crates/laravel-rust). Describe a model as a
+resource and Navis serves its table, forms, filters and actions, with nothing to build on the
+front end: server-rendered pages, htmx, and one small script.
 
-Navis works with strict templates: an application may set MiniJinja's
-`UndefinedBehavior::Strict` in its views hook, and every Navis page still renders.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-dark.png">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-light.png" alt="The products table of the demo: search, filters, export, column groups, badges and row actions">
+</picture>
+
+> **Early release.** Navis 0.1 is the first public version. It works and is tested on SQLite,
+> PostgreSQL and MySQL, but the API may still change between 0.x releases.
+
+## Why Navis
+
+- **A resource in a few lines.** The table and the form come from the model; you change only what
+  you want to.
+- **No front-end build.** No Node, no npm, no React. The core of the panel (sign-in, navigation,
+  lists, search, filters, forms, actions) works even without JavaScript; the script makes it
+  quicker, it isn't required.
+- **Typed all the way.** Columns and fields name the model's own columns, colours and icons are
+  enums, money takes an ISO 4217 currency: a typo doesn't compile.
+- **Strict by default.** Every page is sent with a strict Content-Security-Policy, every action is
+  checked against the model's policy on the server, and the panel renders under strict templates.
+- **Twelve languages built in**, with the right plural forms and the language's own number and
+  date formats.
+
+## Quick start
+
+```toml
+[dependencies]
+navis = { version = "0.1", features = ["sqlite"] } # or "postgres", "mysql"
+```
+
+Add the panel in `src/app.rs` and say who may enter it:
+
+```rust
+providers.add(navis::Panel::<User>::new().brand("Harbor Supplies"));
+
+impl navis::PanelUser for User {
+    fn name(&self) -> String { self.name.clone() }
+    fn email(&self) -> String { self.email.clone() }
+    fn can_access_panel(&self) -> bool { self.is_admin }
+}
+```
+
+Describe a model. With nothing else, Navis builds its table and form from the model and writes
+through your `#[laravel::input]` struct, so your validation rules apply:
+
+```rust
+use navis::Resource;
+
+pub struct Posts;
+
+#[navis::resource(input = StorePost)]
+impl Resource for Posts {
+    type Model = Post;
+}
+```
+
+Change what you need:
+
+```rust
+#[navis::resource(input = StorePost)]
+impl Resource for Posts {
+    type Model = Post;
+
+    fn table(t: Table<Post>) -> Table<Post> {
+        t.column(Post::title).searchable().sortable()
+            .column(Post::status).badge()
+                .color(Status::Published, Color::Success)
+            .column(Post::published_at).since()
+            .filter(Post::status)
+            .export_csv()
+    }
+
+    fn actions(a: Actions<Post>) -> Actions<Post> {
+        a.row(Action::new("Publish").icon(Icon::Send)
+            .confirm("Publish :title?")
+            .visible(|post: &Post| post.status == Status::Draft)
+            .run(async |mut post: Post| {
+                post.update().status(Status::Published).await?;
+                Ok(Done::notice("Published"))
+            }))
+    }
+}
+```
+
+The panel is at `/admin`. Navis needs Rust 1.99 and Laravel Rust 0.2.
+
+## What's in 0.1
+
+**Tables.** Columns from the model or chosen by you: text, badges with colours and icons, money,
+numbers, dates and "3 days ago", booleans, computed columns, descriptions, tooltips, copy buttons.
+Search with a configurable debounce, sorting, pagination, column groups, and a column manager where
+users hide, show and drag columns. A sticky actions column keeps row actions in reach on wide
+tables and phones.
+
+**Filters.** By column type, kept in the address, one menu and a chip for each active filter.
+
+**Forms.** Generated from the model and your input struct: text, numbers, money, selects, toggles,
+dates and times, Markdown with preview, files and images, tags, repeating rows, key-value pairs,
+sections, fields shown only when another field holds a value. Open as a page, a modal or a
+slide-over. Validation errors appear under their fields.
+
+**Actions.** On one record, on the selected rows, and as a button inside a form field (for example
+"Generate a SKU"). An action can ask for confirmation, ask questions through its own form, dispatch
+a queued job, and is allowed only where the model's policy allows it. Delete is one of them.
+
+**Export.** CSV of the current table, with its search, filters, sort and visible columns, streamed
+in chunks so large tables don't fill memory.
+
+**Scoping.** A resource can say which records a user sees; lists, exports, actions and edits all
+follow it.
+
+**Shell.** Light and dark themes, three densities, sidebar or top navigation, notifications,
+error pages in the panel's look.
+
+<p>
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/row-actions.png" alt="A row's menu with Restock, Feature and Delete" width="49%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/action-dialog.png" alt="An action's dialog asking how many items came in, with a validation error" width="49%">
+</p>
+<p>
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/field-action.png" alt="A SKU field with a button inside it that generates the code" width="66%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/phone.png" alt="The products table on a phone" width="24%">
+</p>
 
 ## Languages
 
@@ -17,8 +138,8 @@ Panel::<User>::new()
     .translations(Language::Uk, include_str!("../lang/uk.json")) // your resources' words
 ```
 
-If a translation reads wrong or stiff in your language,
-corrections are welcome: open an issue or a pull request against that file.
+If a translation reads wrong or stiff in your language, corrections are welcome: open an issue or
+a pull request against that file.
 
 ## Content-Security-Policy
 
@@ -34,6 +155,9 @@ Panel::<User>::new()
 ```
 
 `Csp` also adds sources for scripts, styles, fonts, requests and frames, and a `report_uri`.
+
+Navis also works with strict templates: an application may set MiniJinja's
+`UndefinedBehavior::Strict` in its views hook, and every Navis page still renders.
 
 ## License
 
