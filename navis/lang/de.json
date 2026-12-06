@@ -127,6 +127,7 @@
     "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.": "Nichts wurde getan: Wählen Sie höchstens einen Eintrag auf einmal.|Nichts wurde getan: Wählen Sie höchstens :count Einträge auf einmal.",
     "Numbered list": "Nummerierte Liste",
     "One field needs your attention.|:count fields need your attention.": "Ein Feld muss überprüft werden.|:count Felder müssen überprüft werden.",
+    "One selected record is gone: someone may have deleted it.|:count selected records are gone: someone may have deleted them.": "Ein ausgewählter Eintrag existiert nicht mehr: Jemand hat ihn vielleicht gelöscht.|:count ausgewählte Einträge existieren nicht mehr: Jemand hat sie vielleicht gelöscht.",
     "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.": "Ein ausgewählter Eintrag wurde ausgelassen: Dafür fehlt Ihnen die Berechtigung.|:count ausgewählte Einträge wurden ausgelassen: Dafür fehlt Ihnen die Berechtigung.",
     "Open": "Öffnen",
     "Page :page": "Seite :page",

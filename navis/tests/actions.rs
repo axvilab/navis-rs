@@ -461,7 +461,62 @@ async fn a_bulk_action_runs_once_on_each_record(connection: ConnectionConfig) ->
     Ok(())
 }
 
+async fn a_record_gone_is_said_so(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 3).await?;
+    // A row's record that isn't there, asked about or run: a 404, as the script's notice expects.
+    for form in [
+        vec![("records[]", "99")],
+        vec![("records[]", "99"), ("_confirmed", "1")],
+    ] {
+        app.post("/admin/products/actions/mark-draft")
+            .acting_as(&admin)
+            .form(form)
+            .await
+            .assert_not_found();
+    }
+    app.post("/admin/products/actions/reprice")
+        .acting_as(&admin)
+        .form([("records[]", "nonsense")])
+        .await
+        .assert_not_found();
+    app.get("/admin/products/99/edit")
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
+
+    // Of the selected rows, those still there run; the rest are counted.
+    let done = app
+        .post("/admin/products/bulk/mark-in-stock")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("records[]", "98"), ("records[]", "99")])
+        .await;
+    done.assert_redirect_to("/admin/products");
+    app.assert_database_has("products", serde_json::json!({ "id": 1, "in_stock": true }))
+        .await;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .with_cookies_from(&done)
+        .await
+        .assert_see("In stock")
+        .assert_see("2 selected records are gone: someone may have deleted them.");
+    // None of them there: nothing to ask, only the word why.
+    let none = app
+        .post("/admin/products/bulk/archive")
+        .acting_as(&admin)
+        .form([("records[]", "99")])
+        .await;
+    none.assert_redirect_to("/admin/products");
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .with_cookies_from(&none)
+        .await
+        .assert_see("One selected record is gone: someone may have deleted it.");
+    Ok(())
+}
+
 on_each_database! {
+    a_record_gone_is_said_so => "navis_actions_7",
     a_bulk_action_runs_once_on_each_record => "navis_actions_6",
     a_rows_actions_are_its_menu => "navis_actions_1",
     an_action_with_a_form_asks_first => "navis_actions_2",

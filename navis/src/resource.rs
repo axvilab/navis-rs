@@ -255,7 +255,8 @@ pub(crate) trait AnyResource: Send + Sync {
     fn action_shapes(&self, kind: Kind, slug: &str) -> Shapes;
 
     /// The records with these keys that the user may run the action on, with the action's form:
-    /// what its page or dialog shows. `None` when the user may run it on none of them.
+    /// what its page or dialog shows, and how many were refused or gone. `None` when the resource
+    /// has no such action.
     fn action_page<'a>(
         &'a self,
         request: &'a Request,
@@ -318,6 +319,10 @@ pub(crate) struct ActionPage {
     /// The keys of the records the user may run it on.
     pub keys: Vec<String>,
     pub sections: Vec<SectionView>,
+    /// How many of the records the user may not run it on.
+    pub refused: u64,
+    /// How many of the keys name no record, such as one deleted meanwhile.
+    pub gone: u64,
 }
 
 /// What a form sent to one of its fields' actions.
@@ -342,8 +347,14 @@ pub(crate) enum FieldRan {
 
 /// What running an action did.
 pub(crate) enum Ran {
-    /// It ran on `ran` records; `refused` were left out, as the user may not run it on them.
-    Done { done: Done, ran: u64, refused: u64 },
+    /// It ran on `ran` records; `refused` were left out, as the user may not run it on them, and
+    /// `gone` keys named no record.
+    Done {
+        done: Done,
+        ran: u64,
+        refused: u64,
+        gone: u64,
+    },
     /// What the action's form sent broke its input struct's rules; nothing ran.
     Invalid(InvalidInput),
 }
@@ -530,20 +541,31 @@ impl<R: Queries + Access + Writes> Handle<R> {
     }
 
     /// The records with these keys that exist, each once, as (key, record), in the order of
-    /// `keys`, read with one query; a key that isn't one, or a record already gone, is left out.
-    async fn records(&self, keys: &[String]) -> laravel::Result<Vec<(String, R::Model)>> {
-        let parsed: Vec<<R::Model as Model>::Key> = keys.iter().filter_map(|text| R::parse_key(text)).collect();
-        if parsed.is_empty() {
-            return Ok(Vec::new());
+    /// `keys`, read with one query, and how many of the keys name no record: one that isn't a key,
+    /// or a record already gone.
+    async fn records(&self, keys: &[String]) -> laravel::Result<(Vec<(String, R::Model)>, u64)> {
+        let mut parsed: Vec<<R::Model as Model>::Key> = Vec::new();
+        let mut gone = 0_u64;
+        for text in keys {
+            match R::parse_key(text) {
+                Some(key) if !parsed.contains(&key) => parsed.push(key),
+                Some(_) => {}
+                None => gone += 1,
+            }
         }
+        if parsed.is_empty() {
+            return Ok((Vec::new(), gone));
+        }
+        let asked = parsed.len();
         let key = <R::Model as Model>::META.key.name();
         let found = R::query().filter(laravel::db::col(key).is_in(parsed)).get().await?;
+        gone += (asked - found.len().min(asked)) as u64;
         let mut records: Vec<(String, R::Model)> = found
             .into_iter()
             .map(|record| (list::key_of(&record), record))
             .collect();
         records.sort_by_key(|(key, _)| keys.iter().position(|sent| sent == key).unwrap_or(usize::MAX));
-        Ok(records)
+        Ok((records, gone))
     }
 
     /// The button of `spec` for `record` (none for a bulk action), in `cx`'s language.
@@ -807,21 +829,26 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             let Some(spec) = self.spec(kind, slug) else {
                 return Ok(None);
             };
+            let (records, gone) = self.records(keys).await?;
             let mut page = ActionPage {
                 titles: Vec::new(),
                 keys: Vec::new(),
                 sections: Vec::new(),
+                refused: 0,
+                gone,
             };
             let mut first = None;
-            for (key, record) in self.records(keys).await? {
+            for (key, record) in records {
                 if self.may_run(request, spec, &record).await? {
                     page.titles.push(R::title(&record));
                     page.keys.push(key);
                     first.get_or_insert(record);
+                } else {
+                    page.refused += 1;
                 }
             }
             if page.keys.is_empty() {
-                return Ok(None);
+                return Ok(Some(page));
             }
             if let Some(form) = &spec.form {
                 // A row action's fields start with its record's values.
@@ -882,9 +909,10 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
             let Some(spec) = self.spec(kind, slug) else {
                 return Err(laravel::abort(404));
             };
+            let (records, gone) = self.records(keys).await?;
             let mut allowed = Vec::new();
             let mut refused = 0;
-            for (_, record) in self.records(keys).await? {
+            for (_, record) in records {
                 if self.may_run(request, spec, &record).await? {
                     allowed.push(record);
                 } else {
@@ -896,6 +924,7 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
                     done: Done::default(),
                     ran: 0,
                     refused,
+                    gone,
                 });
             }
             let input = match (spec.read)(request).await? {
@@ -916,7 +945,12 @@ impl<R: Queries + Access + Writes> AnyResource for Handle<R> {
                 Run::Many(run) => run(allowed, input).await?,
                 Run::Missing | Run::Form(_) => return Err(laravel::abort(404)),
             };
-            Ok(Ran::Done { done, ran, refused })
+            Ok(Ran::Done {
+                done,
+                ran,
+                refused,
+                gone,
+            })
         })
     }
 }

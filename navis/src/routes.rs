@@ -1019,20 +1019,27 @@ async fn run_action<U: PanelUser>(
             .action_page(&request, kind, action, &keys, reader(state, &visit))
             .await?
         else {
-            return Err(laravel::abort(403));
+            return Err(laravel::abort(404));
         };
+        if page.keys.is_empty() {
+            // Nothing to ask about: a row's record is gone or not the user's to run it on; of
+            // the selected rows, the table says why none is left.
+            if kind == Kind::Row {
+                return Err(laravel::abort(if page.gone > 0 { 404 } else { 403 }));
+            }
+            return back_with(&request, left_out(state, &visit.lang, page.refused, page.gone), back);
+        }
         let view = action_view(state, &visit, resource.as_ref(), &shown, page, &request)?;
         return Ok(into_overlay(view.into_response(), &request));
     }
     match resource.run_action(&request, kind, action, &keys).await? {
         Ran::Invalid(errors) => {
             typed.put_back(&mut request);
-            let Some(page) = resource
+            let page = resource
                 .action_page(&request, kind, action, &keys, reader(state, &visit))
                 .await?
-            else {
-                return Err(laravel::abort(403));
-            };
+                .filter(|page| !page.keys.is_empty())
+                .ok_or_else(|| laravel::abort(404))?;
             let view = action_view(state, &visit, resource.as_ref(), &shown, page, &request)?;
             Ok(view
                 .with_errors(errors)
@@ -1040,8 +1047,12 @@ async fn run_action<U: PanelUser>(
                 .with_status(StatusCode::UNPROCESSABLE_ENTITY)
                 .into_response())
         }
+        // A row's one record: gone is a 404, not the user's to run it on a 403.
+        Ran::Done { ran: 0, gone, .. } if gone > 0 && kind == Kind::Row => Err(laravel::abort(404)),
         Ran::Done { ran: 0, refused, .. } if refused > 0 && kind == Kind::Row => Err(laravel::abort(403)),
-        Ran::Done { done, refused, .. } => {
+        Ran::Done {
+            done, refused, gone, ..
+        } => {
             let text = |key: &str| state.0.i18n.get(&visit.lang, key, &[]);
             let mut notices = Vec::new();
             if let Some((title, tone, body)) = &done.notice {
@@ -1049,21 +1060,33 @@ async fn run_action<U: PanelUser>(
                 notice.body = body.as_deref().map(text);
                 notices.push(notice);
             }
-            if refused > 0 {
-                let count = i64::try_from(refused).unwrap_or(i64::MAX);
-                notices.push(Notice::new(
-                    Tone::Warning,
-                    state.0.i18n.choice(
-                        &visit.lang,
-                        "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.",
-                        count,
-                        &[],
-                    ),
-                ));
-            }
+            notices.extend(left_out(state, &visit.lang, refused, gone));
             back_with(&request, notices, done.redirect.unwrap_or(back))
         }
     }
+}
+
+/// What a bulk action says about the selected records it didn't run on: those the user may not
+/// run it on, and those gone, such as deleted by someone else meanwhile.
+fn left_out(state: &State, lang: &str, refused: u64, gone: u64) -> Vec<Notice> {
+    let warning = |text: &str, count: u64| {
+        let count = i64::try_from(count).unwrap_or(i64::MAX);
+        Notice::new(Tone::Warning, state.0.i18n.choice(lang, text, count, &[]))
+    };
+    let mut notices = Vec::new();
+    if refused > 0 {
+        notices.push(warning(
+            "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.",
+            refused,
+        ));
+    }
+    if gone > 0 {
+        notices.push(warning(
+            "One selected record is gone: someone may have deleted it.|:count selected records are gone: someone may have deleted them.",
+            gone,
+        ));
+    }
+    notices
 }
 
 /// Goes on to `next`, usually the table the action was run from, showing `notices` there: with
