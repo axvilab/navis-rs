@@ -65,7 +65,6 @@
     </summary>
     <form method="post" action="{{ panel }}/language" class="nv-languages" role="group" aria-labelledby="nv-language-label" hx-boost="false">
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="back" value="" data-language-back>
       {%- for language in languages %}
       <button type="submit" name="lang" value="{{ language.code }}" role="menuitemradio" tabindex="-1" lang="{{ language.tag }}" aria-checked="{{ 'true' if language.code == lang else 'false' }}" class="nv-dd-item nv-language">
         <span class="nv-dd-label">{{ language.name }}</span>

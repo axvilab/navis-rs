@@ -800,6 +800,19 @@ fn inside_panel(local: &str, path: &str) -> bool {
         && (local == path || local.starts_with(&format!("{path}/")) || local.starts_with(&format!("{path}?")))
 }
 
+/// Back to the page a form of the panel's own was sent from, such as the user menu's or the
+/// column manager's: the page the browser says it came from, when it is the panel's; else the
+/// panel's home. Never to another site, whatever the browser sends.
+fn back_in_panel(state: &State, request: &Request) -> Redirect {
+    let home = format!("{}/", state.0.path);
+    let back = request
+        .header("referer")
+        .map(local_part)
+        .filter(|local| inside_panel(local, &state.0.path))
+        .map_or(home, str::to_owned);
+    Redirect::to(back)
+}
+
 /// `POST {panel}/logout`: signs out and shows the sign-in page.
 pub(crate) async fn logout<U: PanelUser>(auth: Auth<U>, state: Inject<State>) -> laravel::Result<Redirect> {
     auth.logout().await?;
@@ -866,7 +879,7 @@ pub(crate) async fn columns<U: PanelUser>(
     let name = columns::cookie_name(&resource.info().slug);
     let forget = Cookie::new(name.clone(), "").path(&state.0.path);
     if form.reset.is_some() {
-        return Ok(Redirect::back().into_response().without_cookie(forget));
+        return Ok(back_in_panel(&state, &request).into_response().without_cookie(forget));
     }
     let sent = columns::Sent {
         offered: form.offered,
@@ -881,7 +894,7 @@ pub(crate) async fn columns<U: PanelUser>(
         let kept = Choices::parse(request.cookie(&name).as_deref());
         let choices = resource.choose_columns(&kept, &sent).await?;
         let kept = serde_json::to_string(&choices)?;
-        let back = Redirect::back().into_response();
+        let back = back_in_panel(&state, &request).into_response();
         if kept.len() > columns::LONGEST {
             return Ok(back);
         }
@@ -910,7 +923,7 @@ pub(crate) async fn language(state: Inject<State>, input: ValidRequest<PickLangu
     if let Some(code) = state.0.i18n.enabled(&form.lang) {
         request.session()?.put(LANGUAGE_KEY, code);
     }
-    Ok(Redirect::back())
+    Ok(back_in_panel(&state, &request))
 }
 
 /// What the theme buttons in the user menu send.
@@ -955,7 +968,7 @@ fn remember_look(state: &State, request: &Request, name: &str, picked: Option<&s
     let response = if request.header("x-requested-with") == Some("XMLHttpRequest") {
         Response::new("").with_status(StatusCode::NO_CONTENT)
     } else {
-        Redirect::back().into_response()
+        back_in_panel(state, request).into_response()
     };
     match picked {
         Some(value) => response.with_cookie(Cookie::new(name, value).path(&state.0.path).forever()),

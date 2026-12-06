@@ -239,3 +239,43 @@ async fn the_component_gallery_renders() -> laravel::Result<()> {
         .assert_see("nv-pagination");
     Ok(())
 }
+
+/// The user menu's forms, sent without the script, go back to the panel's page they were sent
+/// from (the column manager's too, see `columns.rs`), with its address; never to another site, and to the
+/// panel's home when the browser doesn't say where it came from.
+#[tokio::test]
+async fn the_menus_forms_go_back_only_inside_the_panel() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    let forms: [(&str, [(&str, &str); 1]); 3] = [
+        ("/admin/theme", [("theme", "dark")]),
+        ("/admin/density", [("density", "compact")]),
+        ("/admin/language", [("lang", "uk")]),
+    ];
+    for (action, form) in forms {
+        app.post(action)
+            .acting_as(&admin)
+            .from("/admin/products?search=rope&page=2")
+            .form(form)
+            .await
+            .assert_redirect_to("/admin/products?search=rope&page=2");
+        for elsewhere in [
+            "https://evil.example/phish",
+            "//evil.example/admin",
+            "/administrator",
+            "/",
+        ] {
+            app.post(action)
+                .acting_as(&admin)
+                .header("referer", elsewhere)
+                .form(form)
+                .await
+                .assert_redirect_to("/admin/");
+        }
+        app.post(action)
+            .acting_as(&admin)
+            .form(form)
+            .await
+            .assert_redirect_to("/admin/");
+    }
+    Ok(())
+}

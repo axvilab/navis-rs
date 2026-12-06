@@ -1049,12 +1049,6 @@ document.addEventListener("DOMContentLoaded", function () {
     if (tabs) tabs.postMessage({ type: "renewed", ends: sessionEnds });
   });
 
-  // Picking a language comes back to the same page.
-  document.addEventListener("submit", function (event) {
-    var back = event.target.querySelector && event.target.querySelector("[data-language-back]");
-    if (back) back.value = location.pathname + location.search;
-  }, true);
-
   // Signing out here tells the other tabs.
   document.addEventListener("submit", function (event) {
     var form = event.target;

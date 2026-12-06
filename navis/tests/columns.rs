@@ -283,6 +283,15 @@ async fn reset_works_without_the_script(connection: ConnectionConfig) -> laravel
         .await
         .assert_redirect_to("/admin/products")
         .assert_cookie_expired(COOKIE);
+    // Back only into the panel, as the user menu's forms.
+    for elsewhere in ["https://evil.example/phish", "//evil.example/admin"] {
+        app.post("/admin/products/columns")
+            .acting_as(&admin)
+            .header("referer", elsewhere)
+            .form([("offered[]", "sku")])
+            .await
+            .assert_redirect_to("/admin/");
+    }
     Ok(())
 }
 
