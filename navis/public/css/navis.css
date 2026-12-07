@@ -706,6 +706,12 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-table-header-end { flex-wrap: wrap; }
 .nv-table-header-end > .nv-search-form { flex: 1 1 12rem; }
 .nv-table-tools { display: flex; flex: none; align-items: center; gap: calc(var(--gap) * 0.75); margin-inline-start: auto; }
+/* With no filter set, the chips' place takes no room; on a narrow window the search fills the
+   row beside the buttons. */
+.nv-table-header-start:not(:has(.nv-filters > *)) { display: none; }
+@media (max-width: 48rem) {
+  .nv-table-header-end { flex: 1 1 100%; }
+}
 
 
 
