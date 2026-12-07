@@ -16,7 +16,7 @@ use crate::form::{self, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
 use crate::panel::Density;
 use crate::panel::State;
-use crate::resource::{ActionInfo, ActionPage, AnyResource, FieldRan, Kind, Ran, Saved};
+use crate::resource::{ActionInfo, ActionPage, AnyResource, FieldRan, Kind, Limits, ListBase, Ran, Saved};
 use crate::shell::{
     self, DENSITY_COOKIE, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, THEME_COOKIE, Theme, Tone, Visitor,
 };
@@ -161,6 +161,7 @@ pub(crate) async fn list<U: PanelUser>(
         now: laravel::now().timestamp(),
         zone: &state.0.timezone,
         url: &url,
+        here: &url,
         plural: &plural,
         columns: &choices,
         debounce: state.0.debounce,
@@ -239,6 +240,7 @@ pub(crate) async fn export<U: PanelUser>(
         now: laravel::now().timestamp(),
         zone: &state.0.timezone,
         url: &url,
+        here: &url,
         plural: &plural,
         columns: &choices,
         debounce: state.0.debounce,
@@ -273,8 +275,338 @@ fn from_page_script(request: &Request) -> bool {
 fn back_to(state: &State, resource: &dyn AnyResource, back: Option<&str>) -> String {
     let table = state.0.url(&format!("/{}", resource.info().slug));
     back.map(local_part)
-        .filter(|local| *local == table || local.starts_with(&format!("{table}?")))
+        .filter(|local| {
+            *local == table || local.starts_with(&format!("{table}?")) || lists_here(state, resource, local)
+        })
         .map_or(table, str::to_owned)
+}
+
+/// Whether the panel's page at `local` shows a related list of `resource`'s records: another
+/// resource's edit page, or the list's own page.
+fn lists_here(state: &State, resource: &dyn AnyResource, local: &str) -> bool {
+    let Some(rest) = local.strip_prefix(&state.0.url("/")) else {
+        return false;
+    };
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    let model = resource.info().model;
+    let lists = |slug: &str, relation: Option<&str>| {
+        state.0.resources.get(slug).is_some_and(|parent| {
+            parent
+                .lists()
+                .iter()
+                .any(|list| list.related == model && relation.is_none_or(|name| name == list.relation))
+        })
+    };
+    match path.split('/').collect::<Vec<_>>().as_slice() {
+        [slug, _, "edit"] => lists(slug, None),
+        ["related", slug, _, relation] => lists(slug, Some(relation)),
+        _ => false,
+    }
+}
+
+/// The address of the related list `relation` of the record with this key of the resource at
+/// `slug`: the list's own page.
+fn related_url(state: &State, slug: &str, key: &str, relation: &str) -> String {
+    state.0.url(&format!(
+        "/related/{slug}/{}/{relation}",
+        crate::table::list::encode_segment(key)
+    ))
+}
+
+/// The address of the form of the record with this key of the resource at `slug`.
+fn edit_url(state: &State, slug: &str, key: &str) -> String {
+    state
+        .0
+        .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key)))
+}
+
+/// What opens a form: a link to its page, which the script fetches into the overlay when the
+/// form opens in a dialog.
+fn opener(url: &str, place: Place) -> Value {
+    match place {
+        Place::Page => serde_json::json!({}),
+        Place::Modal | Place::Drawer => serde_json::json!({
+            "hx-get": url,
+            "hx-target": "#nv-overlay",
+            "hx-swap": "innerHTML",
+            "hx-push-url": "false",
+        }),
+    }
+}
+
+/// A related list of the record with this key of `parent`, at `list_state`, as its section
+/// draws it; `None` when the user doesn't see the related resource. `embedded` says it is drawn
+/// on the record's form, which its rows' actions and forms come back to (`back`), rather than
+/// on its own page.
+#[allow(clippy::too_many_arguments)]
+async fn related_view<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    parent: &dyn AnyResource,
+    key: &str,
+    base: ListBase,
+    list_state: &ListState,
+    embedded: bool,
+    back: &str,
+) -> laravel::Result<Option<Value>> {
+    let Ok(Some(child)) = crate::resource::of_model(&state.0.resources, base.list.related) else {
+        return Ok(None);
+    };
+    let info = child.info();
+    if !visit.resources.contains(&info.slug) {
+        return Ok(None);
+    }
+    let i18n = &state.0.i18n;
+    let parent_slug = &parent.info().slug;
+    let relation = base.list.relation;
+    let url = state.0.url(&format!("/{}", info.slug));
+    let here = related_url(state, parent_slug, key, relation);
+    let plural = info.plural(i18n, &visit.lang);
+    let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
+    let cx = ViewContext {
+        lang: &visit.lang,
+        i18n,
+        icons: &state.0.icons,
+        now: laravel::now().timestamp(),
+        zone: &state.0.timezone,
+        url: &url,
+        here: &here,
+        plural: &plural,
+        columns: &choices,
+        debounce: state.0.debounce,
+        panel: &state.0,
+        visible: &visit.resources,
+    };
+    let limits = Limits {
+        edit: base.list.edit,
+        delete: base.list.delete,
+    };
+    let table = child
+        .related_list(request, base.query, base.foreign_key, limits, list_state, &cx)
+        .await?;
+    let mut table = serde_json::to_value(table)?;
+    // The related resource's own table downloads its records.
+    table["export_url"] = Value::Null;
+    let create = match &base.fill {
+        Some(_) if child.may_create(request).await? => {
+            let mut query = form_urlencoded::Serializer::new(String::new());
+            query.append_pair(
+                "via",
+                &format!("{parent_slug}/{}/{relation}", crate::table::list::encode_segment(key)),
+            );
+            query.append_pair("back", back);
+            let address = format!("{url}/create?{}", query.finish());
+            serde_json::json!({
+                "label": info.create_label(i18n, &visit.lang),
+                "attrs": opener(&address, child.place(false)),
+                "url": address,
+            })
+        }
+        _ => Value::Null,
+    };
+    Ok(Some(serde_json::json!({
+        "id": format!("nv-related-{relation}"),
+        "heading": i18n.get(&visit.lang, &crate::resource::words(relation), &[]),
+        "url": here,
+        "table": table,
+        "slug": info.slug,
+        "columns_url": state.0.url(&format!("/columns/{}", info.slug)),
+        "edit_in": child.place(true).as_str(),
+        "push_url": if embedded { "false" } else { "true" },
+        "back": back,
+        "create": create,
+    })))
+}
+
+/// What the list template reads of a related list, as its own names: the list's table, where
+/// its links lead, its ids, and where its actions come back to.
+fn list_data(list: &Value) -> Value {
+    serde_json::json!({
+        "related": list,
+        "table": list["table"],
+        "list_url": list["url"],
+        "slug": list["slug"],
+        "columns_url": list["columns_url"],
+        "edit_in": list["edit_in"],
+        "list_id": list["id"],
+        "push_url": list["push_url"],
+        "back_here": list["back"],
+    })
+}
+
+/// A related list's section under a record's form, drawn on its own: the list template reads
+/// its table under the names a resource's table page gives it.
+fn list_html<U>(state: &State, visit: &Visit<U>, list: &Value) -> laravel::Result<String> {
+    let mut data = list_data(list);
+    data["lang"] = Value::from(visit.lang.clone());
+    data["first_day"] = Value::from(shell::first_day(&state.0, &visit.lang));
+    data["time_zone"] = Value::from(shell::time_zone(&state.0));
+    Ok(view("navis::resources._related", data).render()?.into_string())
+}
+
+/// The related list of another record a form creates a record from, as `via` names it
+/// (`customers/5/orders`): what ties the new record to that record, and the list's records.
+/// A 404 when there is no such list of `child`'s records, or it doesn't create them; a 403 when
+/// the user may not change that record.
+async fn via_of<U>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    child: &dyn AnyResource,
+    via: &str,
+) -> laravel::Result<(ViaShown, Box<dyn std::any::Any + Send>)> {
+    let [slug, key, relation] = via.split('/').collect::<Vec<_>>()[..] else {
+        return Err(laravel::abort(404));
+    };
+    let key = form_urlencoded::parse(format!("k={key}").as_bytes())
+        .next()
+        .map(|(_, key)| key.into_owned())
+        .unwrap_or_default();
+    let parent = resource_of(state, visit, slug)?;
+    let Some(lists) = parent.lists_of(request, &key, &state.0.resources).await? else {
+        return Err(laravel::abort(404));
+    };
+    let found = lists
+        .into_iter()
+        .find(|base| base.list.relation == relation && base.list.related == child.info().model);
+    let Some(ListBase {
+        title,
+        query,
+        fill: Some(fill),
+        ..
+    }) = found
+    else {
+        return Err(laravel::abort(404));
+    };
+    let shown = ViaShown {
+        via: format!("{slug}/{}/{relation}", crate::table::list::encode_segment(&key)),
+        foreign_key: fill.foreign_key,
+        value: fill.value,
+        title,
+        back: edit_url(state, slug, &key),
+    };
+    Ok((shown, query))
+}
+
+/// The related list a form creates a record from, as the form shows it.
+#[derive(Clone)]
+struct ViaShown {
+    /// As the form sends it back.
+    via: String,
+    /// The new record's column that ties it to the list's record, and its value.
+    foreign_key: &'static str,
+    value: String,
+    /// What the list's record is called.
+    title: String,
+    /// The list's record's form.
+    back: String,
+}
+
+impl ViaShown {
+    /// The form's field that ties the new record to the list's record, which the form shows
+    /// and sends as it is: the record's title.
+    fn lock(&self, sections: &mut [SectionView]) {
+        let field = sections
+            .iter_mut()
+            .flat_map(|section| section.fields.iter_mut())
+            .find(|field| field.name == self.foreign_key);
+        if let Some(field) = field {
+            field.value.clone_from(&self.value);
+            field.control = "picker";
+            field.options = Vec::new();
+            field.picker = Some(form::PickerView {
+                url: String::new(),
+                choose: String::new(),
+                remote: false,
+                read_only: Some(self.title.clone()),
+                create: None,
+                edit: None,
+            });
+        }
+    }
+}
+
+/// `GET {panel}/related/{resource}/{key}/{relation}`: a related list of a record, on a page of
+/// its own, at the state the address asks for; what the list under the record's form links to,
+/// and what its links fetch with the script. For whoever may change the record and see the
+/// related resource.
+pub(crate) async fn related<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key, relation)): Params<(String, String, String)>,
+    Query(params): Query<ListParams>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let parent = resource_of(&state, &visit, &slug)?;
+    let Some(lists) = parent.lists_of(&request, &key, &state.0.resources).await? else {
+        return Err(laravel::abort(404));
+    };
+    let Some(base) = lists.into_iter().find(|base| base.list.relation == relation) else {
+        return Err(laravel::abort(404));
+    };
+    let form = edit_url(&state, &slug, &key);
+    let here = related_url(&state, &slug, &key, &relation);
+    // Fetched by the list under the record's form, which stays where it is.
+    let embedded = request.header("hx-request") == Some("true")
+        && request
+            .header("hx-current-url")
+            .map(local_part)
+            .is_some_and(|current| current.split(['?', '#']).next() == Some(form.as_str()));
+    let list_state = ListState::parse(&params, request.uri().query());
+    let back = if embedded { form.clone() } else { list_state.url(&here) };
+    let title = base.title.clone();
+    let Some(list) = related_view(
+        &state,
+        &visit,
+        &request,
+        parent.as_ref(),
+        &key,
+        base,
+        &list_state,
+        embedded,
+        &back,
+    )
+    .await?
+    else {
+        return Err(laravel::abort(403));
+    };
+    let info = parent.info();
+    let heading = list["heading"].as_str().unwrap_or_default().to_owned();
+    let current = format!("/{}", info.slug);
+    let page = Page {
+        title: heading.clone(),
+        current: &current,
+    };
+    let mut data = shell::context(&state.0, &visit.visitor(), &page);
+    data["subheading"] = Value::from(title.clone());
+    data["breadcrumbs"] = serde_json::json!([
+        { "label": info.plural(&state.0.i18n, &visit.lang), "url": state.0.url(&current) },
+        { "label": title, "url": form },
+        { "label": heading, "url": null },
+    ]);
+    data["back"] = serde_json::json!({ "label": title, "url": form });
+    if !list["create"].is_null() {
+        data["header_action"] = serde_json::json!({
+            "label": list["create"]["label"],
+            "url": list["create"]["url"],
+            "icon": "plus",
+            "attrs": list["create"]["attrs"],
+        });
+    }
+    let pushed = list["table"]["here_url"].as_str().unwrap_or_default().to_owned();
+    if let (Some(data), Value::Object(own)) = (data.as_object_mut(), list_data(&list)) {
+        data.extend(own);
+    }
+    let response = view("navis::resources.related", data).into_response();
+    if request.header("hx-request") == Some("true") && !embedded && !pushed.is_empty() {
+        return Ok(response.with_header("HX-Push-Url", pushed));
+    }
+    Ok(response)
 }
 
 /// The address the user came to a form from: the page that fetched it, else the one that linked
@@ -384,6 +716,7 @@ fn form_data<U: PanelUser>(
     data["in_dialog"] = Value::from(dialog);
     data["drawer"] = Value::from(place == Place::Drawer);
     data["picking"] = Value::Null;
+    data["via"] = Value::Null;
     if let Some(editing) = editing.filter(|editing| editing.deletable) {
         data["delete"] = serde_json::json!({
             "url": format!("{table}/actions/delete"),
@@ -671,6 +1004,9 @@ async fn pick_answer<U: PanelUser>(
 #[laravel::query]
 pub(crate) struct BackQuery {
     back: Option<String>,
+    /// The related list of another record the new record is created from, such as
+    /// `customers/5/orders`.
+    via: Option<String>,
     /// The form whose picker the new record is for, and the picker's field.
     pick_for: Option<String>,
     pick_field: Option<String>,
@@ -787,7 +1123,19 @@ pub(crate) async fn create<U: PanelUser>(
         query.pick_field.as_deref(),
         false,
     );
-    let sections = resource.new_form(&request, reader(&state, &visit)).await?;
+    let via = match query.via.as_deref() {
+        Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?.0),
+        None => None,
+    };
+    let mut sections = resource.new_form(&request, reader(&state, &visit)).await?;
+    let back = match &via {
+        // Back to the record whose list the new one joins, unless the list's own page asks.
+        Some(via) if query.back.is_none() => via.back.clone(),
+        _ => back,
+    };
+    if let Some(via) = &via {
+        via.lock(&mut sections);
+    }
     let (template, mut data) = form_data(
         &state,
         &visit,
@@ -798,6 +1146,9 @@ pub(crate) async fn create<U: PanelUser>(
         from_dialog(&request),
     )?;
     data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
+    if let Some(via) = &via {
+        data["via"] = Value::from(via.via.clone());
+    }
     if let Some(picking) = &picking {
         data["picking"] = picking.view();
         // Back to choosing, where the form's draft waits.
@@ -836,6 +1187,7 @@ pub(crate) async fn edit<U: PanelUser>(
         title: &form.title,
         deletable: form.deletable,
     };
+    let dialog = from_dialog(&request);
     let (template, mut data) = form_data(
         &state,
         &visit,
@@ -843,9 +1195,35 @@ pub(crate) async fn edit<U: PanelUser>(
         form.sections,
         Some(editing),
         &back,
-        from_dialog(&request),
+        dialog,
     )?;
     data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
+    // The related lists under a form on its page, at their first page; a dialog has none.
+    let mut related = String::new();
+    if !dialog {
+        let here = edit_url(&state, &slug, &key);
+        let mut lists = Vec::new();
+        for base in form.lists {
+            let shown = related_view(
+                &state,
+                &visit,
+                &request,
+                resource.as_ref(),
+                &key,
+                base,
+                &ListState::default(),
+                true,
+                &here,
+            )
+            .await?;
+            lists.extend(shown);
+        }
+        related = lists
+            .iter()
+            .map(|list| list_html(&state, &visit, list))
+            .collect::<laravel::Result<Vec<_>>>()?
+            .join("");
+    }
     let picking = pick_target(
         &state,
         &visit,
@@ -870,7 +1248,9 @@ pub(crate) async fn edit<U: PanelUser>(
             data.remove("delete");
         }
     }
-    Ok(view(template, data).into_response())
+    Ok(view(template, data)
+        .with_html("related_lists", laravel::view::Html::raw(related))
+        .into_response())
 }
 
 /// The session key of a field action's question, asked on the form's page it sends the browser
@@ -1322,6 +1702,9 @@ pub(crate) struct Sent {
     pick_for: Option<String>,
     #[serde(default, rename = "_pick_field")]
     pick_field: Option<String>,
+    /// The related list of another record the new record is created from.
+    #[serde(default, rename = "_via")]
+    via: Option<String>,
 }
 
 /// `POST {panel}/{resource}`: creates a record from the form.
@@ -1337,8 +1720,19 @@ pub(crate) async fn store<U: PanelUser>(
     };
     let resource = resource_of(&state, &visit, &slug)?;
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
-    let picks = sent_picks(resource.as_ref(), &mut request).await?;
     let sent: Sent = request.validate().await?;
+    let via = match sent.via.as_deref() {
+        Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?),
+        None => None,
+    };
+    if let Some((via, _)) = &via {
+        // Tied to the list's record, whatever the form sent.
+        let (field, value) = (via.foreign_key, via.value.clone());
+        request.transform_input(move |input| {
+            input.insert(field.to_owned(), Value::String(value.clone()));
+        });
+    }
+    let picks = sent_picks(resource.as_ref(), &mut request).await?;
     let picking = pick_target(
         &state,
         &visit,
@@ -1347,6 +1741,14 @@ pub(crate) async fn store<U: PanelUser>(
         sent.pick_field.as_deref(),
         false,
     );
+    let (shown, within) = match via {
+        Some((shown, query)) => (Some(shown), Some(query)),
+        None => (None, None),
+    };
+    let via = within.zip(shown.as_ref()).map(|(query, shown)| crate::resource::Via {
+        query,
+        foreign_key: shown.foreign_key,
+    });
     let saved = match refused_picks(&state, &visit, resource.as_ref(), &request, &picks, None).await? {
         Some(errors) => Saved::Invalid(errors),
         None => {
@@ -1355,9 +1757,20 @@ pub(crate) async fn store<U: PanelUser>(
                     &request,
                     picking.as_ref().map(|picking| &picking.picker),
                     visit.seen(&state),
+                    via,
                 )
                 .await?
         }
+    };
+    let saved = match saved {
+        Saved::Outside(field) => {
+            let message = state
+                .0
+                .i18n
+                .get(&visit.lang, "This list can't add records that way.", &[]);
+            Saved::Invalid(InvalidInput::new().with(field, message))
+        }
+        saved => saved,
     };
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
@@ -1365,6 +1778,7 @@ pub(crate) async fn store<U: PanelUser>(
     let sending = Sending {
         picks: &picks,
         picking: picking.as_ref(),
+        via: shown.as_ref(),
     };
     answer(&state, &visit, resource.as_ref(), &request, sending, saved, None).await
 }
@@ -1411,6 +1825,7 @@ pub(crate) async fn update<U: PanelUser>(
     let sending = Sending {
         picks: &picks,
         picking: picking.as_ref(),
+        via: None,
     };
     answer(&state, &visit, resource.as_ref(), &request, sending, saved, Some(&key)).await
 }
@@ -1583,6 +1998,8 @@ fn header_json(value: &Value) -> String {
 struct Sending<'a> {
     picks: &'a serde_json::Map<String, Value>,
     picking: Option<&'a PickTarget>,
+    /// The related list of another record the new record is created from.
+    via: Option<&'a ViaShown>,
 }
 
 /// The answer to a sent form.
@@ -1603,13 +2020,15 @@ async fn answer<U: PanelUser>(
     saved: Saved,
     key: Option<&str>,
 ) -> laravel::Result<Response> {
-    let Sending { picks, picking } = sending;
+    let Sending { picks, picking, via } = sending;
     let sent: Sent = request.validate().await?;
     let back = back_to(state, resource, sent.back.as_deref());
     let dialog = from_dialog(request);
     let script = dialog || from_page_script(request);
     match saved {
         Saved::Missing => Err(laravel::abort(404)),
+        // Turned into what is wrong at its field by the route that created it.
+        Saved::Outside(_) => Err(laravel::abort(422)),
         Saved::Invalid(errors) if script => {
             // The records picked, which the form shows as sent.
             let reader = Reader {
@@ -1621,7 +2040,13 @@ async fn answer<U: PanelUser>(
                     Some(form) => (Some((key, form.title, form.deletable)), form.sections),
                     None => return Err(laravel::abort(404)),
                 },
-                None => (None, resource.new_form(request, reader).await?),
+                None => {
+                    let mut sections = resource.new_form(request, reader).await?;
+                    if let Some(via) = via {
+                        via.lock(&mut sections);
+                    }
+                    (None, sections)
+                }
             };
             let editing = editing.as_ref().map(|(key, title, deletable)| Editing {
                 key,
@@ -1631,6 +2056,9 @@ async fn answer<U: PanelUser>(
             let (template, mut data) = form_data(state, visit, resource, sections, editing, &back, dialog)?;
             if let Some(picking) = picking {
                 data["picking"] = picking.view();
+            }
+            if let Some(via) = via {
+                data["via"] = Value::from(via.via.clone());
             }
             Ok(view(template, data)
                 .with_errors(errors)

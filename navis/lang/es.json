@@ -241,5 +241,6 @@
     "Choose one of the offered records.": "Elija uno de los registros ofrecidos.",
     "Hidden": "Oculto",
     "Loading more…": "Cargando más…",
-    ":titles +:count": ":titles +:count"
+    ":titles +:count": ":titles +:count",
+    "This list can't add records that way.": "Esta lista no puede añadir registros de esta manera."
 }

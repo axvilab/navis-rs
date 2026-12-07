@@ -241,5 +241,6 @@
     "Choose one of the offered records.": "请从提供的记录中选择一条。",
     "Hidden": "已隐藏",
     "Loading more…": "正在加载更多…",
-    ":titles +:count": ":titles +:count"
+    ":titles +:count": ":titles +:count",
+    "This list can't add records that way.": "此列表无法以这种方式添加记录。"
 }

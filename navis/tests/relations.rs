@@ -147,11 +147,41 @@ async fn blog(connection: ConnectionConfig, count: i64) -> laravel::Result<(Appl
                     table.big_integer("tag_id");
                     table.boolean("pinned").default(false);
                 })
+                .await?;
+            tx.schema()
+                .create("comments", |table| {
+                    table.id();
+                    table.big_integer("post_id");
+                    table.big_integer("pinned_post_id").nullable();
+                    table.string("body");
+                    table.timestamps();
+                })
+                .await?;
+            tx.schema()
+                .create("images", |table| {
+                    table.id();
+                    table.string("path");
+                    table.string("imageable_type");
+                    table.big_integer("imageable_id");
+                })
                 .await
         })
         .await?;
         create!(Tag { name: "Rust" }).await?;
-        more_posts(admin.id, 1, count).await
+        more_posts(admin.id, 1, count).await?;
+        // A comment and an image, whose lists learn their columns from them once.
+        create!(Comment {
+            post_id: 1,
+            body: "First"
+        })
+        .await?;
+        create!(Image {
+            path: "a.png",
+            imageable_type: MorphType::<Imageable>::parse("post").expect("a post's type"),
+            imageable_id: 1
+        })
+        .await
+        .map(|_| ())
     })
     .await?;
     Ok((app, admin))
@@ -187,8 +217,8 @@ async fn a_belongs_to_is_the_field_of_its_key(connection: ConnectionConfig) -> l
 }
 
 /// Naming relations adds one query to the list, the authors' titles in its generated column,
-/// the author's picker two to the form, and the tags' field three: as many with fifty posts as
-/// with three.
+/// the author's picker two to the form, the tags' field three, and the lists of comments and
+/// images two each: as many with fifty posts as with three.
 async fn relations_add_no_queries(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin) = blog(connection, 3).await?;
     let log = QueryLog::listen(&app).await;
@@ -208,8 +238,9 @@ async fn relations_add_no_queries(connection: ConnectionConfig) -> laravel::Resu
     // The count, the page and the authors.
     assert_queries("the list", &few_list, &many_list, 3);
     // The record, then the author's picker: how many users, and the users; then the tags' field:
-    // the post's tags, how many tags, and the tags.
-    assert_queries("the edit page", &few_edit, &many_edit, 6);
+    // the post's tags, how many tags, and the tags; then the comments' and images' lists: how
+    // many, and the page.
+    assert_queries("the edit page", &few_edit, &many_edit, 10);
     Ok(())
 }
 

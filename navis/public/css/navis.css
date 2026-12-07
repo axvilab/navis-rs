@@ -3181,6 +3181,19 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 /* A record's delete button sits at the far end of its form's buttons. */
 .nv-form-actions .nv-form-delete { margin-inline-start: auto; }
 
+/* A related list under a record's form: its heading, a button to create one, and the related
+   resource's own table. */
+.nv-related { margin-top: calc(var(--gap) * 2); }
+.nv-related-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--gap) * 0.75);
+  margin-bottom: calc(var(--gap) * 0.75);
+}
+.nv-related-heading { margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; letter-spacing: -0.01em; }
+
 /* The component gallery, a page for checking the look. */
 .nv-gallery { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nv-gap, 1.25rem); }
 .nv-gallery-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }

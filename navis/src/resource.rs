@@ -12,7 +12,7 @@
 //! That is a working table of products in the menu. Everything else is an override in the same
 //! `impl`.
 
-use std::any::TypeId;
+use std::any::{Any, TypeId};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
@@ -30,7 +30,7 @@ use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
-use crate::relation::{Linker, Owner, Related, RelationKind, RelationSpec};
+use crate::relation::{Linker, ListSpec, Owner, Related, RelatedQuery, RelationKind, RelationSpec, Relations};
 use crate::table::columns::{Arranged, Choices, Sent};
 use crate::table::filter::{Chosen, FilterKind, FilterRelation};
 use crate::table::list::{
@@ -104,6 +104,12 @@ pub trait Resource: Send + Sync + 'static {
     /// [`crate::action`].
     fn actions(actions: Actions<Self::Model>) -> Actions<Self::Model> {
         actions
+    }
+
+    /// The related lists under a record's form. They arrive generated, one for each has-many
+    /// relation the resource names in `relations(..)`; return them changed. See [`Relations`].
+    fn relations(relations: Relations<Self::Model>) -> Relations<Self::Model> {
+        relations
     }
 }
 
@@ -305,6 +311,35 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The relations the resource names.
     fn relations(&self) -> &[RelationSpec];
 
+    /// The related lists under a record's form.
+    fn lists(&self) -> &[ListSpec];
+
+    /// Whether the resource's form has a field of this name.
+    fn has_field(&self, name: &str) -> bool;
+
+    /// The related lists under the record with this key, when the user may change it: `None`
+    /// when there is no such record, or no form; a 403 when the policy refuses.
+    fn lists_of<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
+    ) -> Boxed<'a, Option<Vec<ListBase>>>;
+
+    /// The table of the records of `base`, another record's related records of this resource's
+    /// model, at the state the address asks for: a related list, which shows neither the column
+    /// `left_out` that ties them to that record nor its filter, and whose rows do no more than
+    /// `limits` allow.
+    fn related_list<'a>(
+        &'a self,
+        request: &'a Request,
+        base: Box<dyn Any + Send>,
+        left_out: Option<&'static str>,
+        limits: Limits,
+        state: &'a ListState,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, TableView>;
+
     /// The to-many columns of its table sorted by a sum or another value of a column of the
     /// related records, by the relation's name: such a sort follows the relation back.
     fn sorted_aggregates(&self) -> Vec<&'static str>;
@@ -498,9 +533,15 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Creates a record from the request's input when the user may.
     ///
     /// `picking` is the picker of another form the record is created for: the record saved comes
-    /// back as that picker offers it.
-    fn store<'a>(&'a self, request: &'a Request, picking: Option<&'a form::Picker>, seen: Seen<'a>)
-    -> Boxed<'a, Saved>;
+    /// back as that picker offers it. `via` is the related list of another record it is created
+    /// from: the record is kept only when that list then holds it.
+    fn store<'a>(
+        &'a self,
+        request: &'a Request,
+        picking: Option<&'a form::Picker>,
+        seen: Seen<'a>,
+        via: Option<Via>,
+    ) -> Boxed<'a, Saved>;
 
     /// Updates the record with this key from the request's input; `removed` names the file
     /// fields whose file the user asked to remove. `picking` is the picker of another form the
@@ -549,6 +590,40 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Runs the action on the records with these keys that exist and that the user may run it
     /// on, with what its form sent.
     fn run_action<'a>(&'a self, request: &'a Request, kind: Kind, slug: &'a str, keys: &'a [String]) -> Boxed<'a, Ran>;
+}
+
+/// A related list under a record, ready to be read.
+pub(crate) struct ListBase {
+    pub list: ListSpec,
+    /// What the record is called.
+    pub title: String,
+    /// The relation's own query of the related model, boxed: the list's records.
+    pub query: Box<dyn Any + Send>,
+    /// The related model's column that holds the record's value, when it has a belongs-to back.
+    pub foreign_key: Option<&'static str>,
+    /// What ties a new record to the record, when the list creates them.
+    pub fill: Option<Fill>,
+}
+
+/// The column of a related record that ties it to its parent, and the parent's value it holds.
+#[derive(Clone, Debug)]
+pub(crate) struct Fill {
+    pub foreign_key: &'static str,
+    pub value: String,
+}
+
+/// What a related list's rows may do, besides what the related resource's policy allows.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Limits {
+    pub edit: bool,
+    pub delete: bool,
+}
+
+/// A record created from a related list of another record: the list's records, as the
+/// relation's own query, boxed, and the column that ties the record to the other.
+pub(crate) struct Via {
+    pub query: Box<dyn Any + Send>,
+    pub foreign_key: &'static str,
 }
 
 /// The panel's resources and those the user sees, which saving a form's links needs.
@@ -694,6 +769,8 @@ pub(crate) struct EditForm {
     pub sections: Vec<SectionView>,
     /// Whether the user may delete the record, so the form offers it.
     pub deletable: bool,
+    /// The related lists under the form.
+    pub lists: Vec<ListBase>,
 }
 
 /// What saving a form did.
@@ -704,11 +781,14 @@ pub(crate) enum Saved {
     Invalid(InvalidInput),
     /// There is no record with that key.
     Missing,
+    /// Created from a related list that then didn't hold it: nothing was written. The column
+    /// that tied it to the list's record.
+    Outside(&'static str),
 }
 
 /// The parts of an address right under the panel's path that are the panel's own pages, which no
 /// resource's `SLUG` may take.
-pub(crate) const RESERVED: [&str; 9] = [
+pub(crate) const RESERVED: [&str; 10] = [
     "login",
     "logout",
     "language",
@@ -718,6 +798,7 @@ pub(crate) const RESERVED: [&str; 9] = [
     "components",
     "columns",
     "pick",
+    "related",
 ];
 
 /// Every resource of the application, by slug.
@@ -806,6 +887,8 @@ struct Handle<R: Queries + Access + Writes + Relating> {
     facts: OnceLock<Facts>,
     /// The relations the attribute names.
     relations: Vec<RelationSpec>,
+    /// The related lists under a record's form.
+    lists: Vec<ListSpec>,
 }
 
 impl<R: Queries + Access + Writes + Relating> Handle<R> {
@@ -827,6 +910,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .mark_choices(&choices);
         let form = fields.map(|fields| checked_form::<R>(fields, &relations).borrow_marks(table.columns()));
         let shelves = form.as_ref().map(|form| form.shelves(&slug)).unwrap_or_default();
+        let lists = R::relations(Relations::generated(relations.clone())).lists();
         Self {
             info: Info {
                 slug,
@@ -844,7 +928,92 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             actions: checked_actions::<R>(R::actions(Actions::new()), &shelves),
             facts: OnceLock::new(),
             relations,
+            lists,
         }
+    }
+
+    /// The related lists under `record`: each the relation's own query, and, when the list
+    /// creates records, what ties a new one to `record`.
+    fn bases(&self, record: &R::Model, resources: &BTreeMap<String, Arc<dyn AnyResource>>) -> Vec<ListBase> {
+        let title = R::title(record);
+        self.lists
+            .iter()
+            .filter_map(|list| {
+                let relation = self.relations.iter().find(|relation| relation.name == list.relation)?;
+                let query = relation.query.as_ref()?.downcast_ref::<RelatedQuery<R::Model>>()?;
+                let tie = crate::relation::tie(resources, &self.info, relation);
+                let fill = tie
+                    .filter(|(child, foreign_key, _)| list.create && child.has_form() && child.has_field(foreign_key))
+                    .map(|(_, foreign_key, owner)| Fill {
+                        foreign_key,
+                        value: value_of(record, owner.map(|owner| owner.name)),
+                    });
+                Some(ListBase {
+                    list: list.clone(),
+                    title: title.clone(),
+                    query: query(record),
+                    foreign_key: tie.map(|(_, foreign_key, _)| foreign_key),
+                    fill,
+                })
+            })
+            .collect()
+    }
+
+    /// The table of the records of `base`, the records the user sees among them, at `state`;
+    /// see [`AnyResource::related_list`]. The resource's own table is the same with all of them
+    /// and nothing left out.
+    async fn table_of(
+        &self,
+        request: &Request,
+        base: Builder<R::Model>,
+        left_out: Option<&'static str>,
+        limits: Limits,
+        state: &ListState,
+        cx: &ViewContext<'_>,
+    ) -> laravel::Result<TableView> {
+        let shape = Shape::new(&self.table, self.facts().await?).without(left_out);
+        let state = &seen_filters(&shape, shape.clean(state), cx);
+        let parent = (&self.info, self.relations.as_slice());
+        let related = relation_query::<R::Model>(request, &shape, state, parent, true, cx).await?;
+        let page = list::load(R::scoped_from(request, base).await?, &shape, state, related, cx).await?;
+        let allowed = |spec: &&Spec<R::Model>| limits.delete || !is_delete(spec);
+        let mut rights = Vec::with_capacity(page.rows.len());
+        let mut bulk = vec![false; self.actions.bulk.len()];
+        for row in &page.rows {
+            let title = R::title(row);
+            let mut actions = Vec::new();
+            for spec in self.actions.row.iter().filter(allowed) {
+                if self.may_run(request, spec, row).await? {
+                    actions.push(self.button(Kind::Row, spec, Some(&title), cx));
+                }
+            }
+            let mut selectable = false;
+            for (at, spec) in self.actions.bulk.iter().enumerate() {
+                if allowed(&spec) && self.may_run(request, spec, row).await? {
+                    bulk[at] = true;
+                    selectable = true;
+                }
+            }
+            rights.push(RowRights {
+                edit: limits.edit && self.form.is_some() && R::allows(request, Operation::Update(row)).await?,
+                title,
+                actions,
+                selectable,
+            });
+        }
+        let bulk: Vec<ActionButton> = self
+            .actions
+            .bulk
+            .iter()
+            .zip(bulk)
+            .filter(|(_, offered)| *offered)
+            .map(|(spec, _)| self.button(Kind::Bulk, spec, None, cx))
+            .collect();
+        let many = many_values(&shape, &page.rows, cx);
+        let titles = page_titles(request, &shape, &page.rows, &many, cx).await?;
+        let filters = relation_filters(request, &shape, state, &self.info.slug, cx).await?;
+        let related = list::PageRelated { titles, many, filters };
+        Ok(list::view(&shape, &page, &rights, &bulk, &related, state, cx))
     }
 
     /// The action of this kind at `slug`.
@@ -1367,6 +1536,17 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         Ok(())
     }
 
+    /// Whether `query`, a relation's own query of the model, holds `record`. One query.
+    async fn holds(&self, query: Builder<R::Model>, record: &R::Model) -> laravel::Result<bool> {
+        let meta = <R::Model as Model>::META;
+        let Some(key) = R::parse_key(&list::key_of(record)) else {
+            return Ok(false);
+        };
+        // Named with its table, as the relation's query may join another.
+        let key_column = format!("{}.{}", meta.table, meta.key.name());
+        query.filter(laravel::db::col(key_column).eq(key)).exists().await
+    }
+
     /// What saving `record` did: for another form's picker, the record as it offers it.
     async fn saved_for(
         &self,
@@ -1437,48 +1617,55 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn list<'a>(&'a self, request: &'a Request, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, TableView> {
         Box::pin(async move {
-            let shape = Shape::new(&self.table, self.facts().await?);
-            let state = &seen_filters(&shape, shape.clean(state), cx);
-            let parent = (&self.info, self.relations.as_slice());
-            let related = relation_query::<R::Model>(request, &shape, state, parent, true, cx).await?;
-            let page = list::load(R::scoped(request).await?, &shape, state, related, cx).await?;
-            let mut rights = Vec::with_capacity(page.rows.len());
-            let mut bulk = vec![false; self.actions.bulk.len()];
-            for row in &page.rows {
-                let title = R::title(row);
-                let mut actions = Vec::new();
-                for spec in &self.actions.row {
-                    if self.may_run(request, spec, row).await? {
-                        actions.push(self.button(Kind::Row, spec, Some(&title), cx));
-                    }
-                }
-                let mut selectable = false;
-                for (at, spec) in self.actions.bulk.iter().enumerate() {
-                    if self.may_run(request, spec, row).await? {
-                        bulk[at] = true;
-                        selectable = true;
-                    }
-                }
-                rights.push(RowRights {
-                    edit: self.form.is_some() && R::allows(request, Operation::Update(row)).await?,
-                    title,
-                    actions,
-                    selectable,
-                });
-            }
-            let bulk: Vec<ActionButton> = self
-                .actions
-                .bulk
-                .iter()
-                .zip(bulk)
-                .filter(|(_, offered)| *offered)
-                .map(|(spec, _)| self.button(Kind::Bulk, spec, None, cx))
-                .collect();
-            let many = many_values(&shape, &page.rows, cx);
-            let titles = page_titles(request, &shape, &page.rows, &many, cx).await?;
-            let filters = relation_filters(request, &shape, state, &self.info.slug, cx).await?;
-            let related = list::PageRelated { titles, many, filters };
-            Ok(list::view(&shape, &page, &rights, &bulk, &related, state, cx))
+            let every = Limits {
+                edit: true,
+                delete: true,
+            };
+            self.table_of(request, R::query(), None, every, state, cx).await
+        })
+    }
+
+    fn related_list<'a>(
+        &'a self,
+        request: &'a Request,
+        base: Box<dyn Any + Send>,
+        left_out: Option<&'static str>,
+        limits: Limits,
+        state: &'a ListState,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, TableView> {
+        Box::pin(async move {
+            let Ok(base) = base.downcast::<Builder<R::Model>>() else {
+                return Err(laravel::Error::msg(format!(
+                    "Navis: a related list of `{}` was given another model's records",
+                    self.info.plural
+                )));
+            };
+            self.table_of(request, *base, left_out, limits, state, cx).await
+        })
+    }
+
+    fn lists(&self) -> &[ListSpec] {
+        &self.lists
+    }
+
+    fn has_field(&self, name: &str) -> bool {
+        self.form
+            .as_ref()
+            .is_some_and(|form| form.names().any(|field| field == name))
+    }
+
+    fn lists_of<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
+    ) -> Boxed<'a, Option<Vec<ListBase>>> {
+        Box::pin(async move {
+            Ok(self
+                .editable(request, key)
+                .await?
+                .map(|record| self.bases(&record, resources)))
         })
     }
 
@@ -1904,6 +2091,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 title: R::title(&record),
                 sections,
                 deletable: self.actions.delete && R::allows(request, Operation::Delete(&record)).await?,
+                lists: self.bases(&record, &reader.panel.resources),
             }))
         })
     }
@@ -1929,6 +2117,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         request: &'a Request,
         picking: Option<&'a form::Picker>,
         seen: Seen<'a>,
+        via: Option<Via>,
     ) -> Boxed<'a, Saved> {
         Box::pin(async move {
             if !self.has_form() {
@@ -1937,11 +2126,26 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if !self.may_create(request).await? {
                 return Err(laravel::abort(403));
             }
+            let (within, foreign_key) = match via {
+                Some(via) => match via.query.downcast::<Builder<R::Model>>() {
+                    Ok(query) => (Some(*query), via.foreign_key),
+                    Err(_) => return Err(laravel::abort(404)),
+                },
+                None => (None, ""),
+            };
+            let outside = std::sync::atomic::AtomicBool::new(false);
             let uploads = self.uploads(Removed::default());
             let links = Links::default();
-            // The record and its links together, or neither.
+            // The record and its links together, or neither; and, from a related list, only
+            // when the list's relation holds it.
             let saved = laravel::db::transaction(async |_| match R::create(request, &uploads, &links).await? {
                 Ok(record) => {
+                    if let Some(within) = within
+                        && !self.holds(within, &record).await?
+                    {
+                        outside.store(true, std::sync::atomic::Ordering::Relaxed);
+                        return Err(laravel::Error::msg("Navis: the related list doesn't hold the record"));
+                    }
                     self.write_links(request, &record, links.take(), seen, true).await?;
                     Ok(Ok(record))
                 }
@@ -1953,6 +2157,14 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 Ok(Err(errors)) => Ok(Saved::Invalid(errors)),
                 Err(error) => {
                     uploads.undo().await;
+                    if outside.load(std::sync::atomic::Ordering::Relaxed) {
+                        tracing::debug!(
+                            resource = %self.info.plural,
+                            "Navis: a record created from a related list isn't one of the list's records, so it wasn't kept; \
+                             a list whose relation can't be written that way takes `.read_only()` or `.without_create()`"
+                        );
+                        return Ok(Saved::Outside(foreign_key));
+                    }
                     Err(error)
                 }
             }
@@ -2143,6 +2355,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             })
         })
     }
+}
+
+/// Whether `spec` is the built-in delete.
+fn is_delete<M: Model>(spec: &Spec<M>) -> bool {
+    spec.slug() == "delete" && matches!(spec.gate, Gate::Permission(Permission::Delete))
 }
 
 /// The resource's actions, checked, with the built-in delete last. A row action runs on one
@@ -2483,7 +2700,7 @@ async fn relation_filters<M: Model>(
 ) -> laravel::Result<HashMap<&'static str, list::RelationFilter>> {
     let mut filters = HashMap::new();
     let chosen = shape.chosen(state);
-    for filter in &shape.table().filters {
+    for filter in shape.filters() {
         let Some(by) = &filter.relation else {
             continue;
         };
@@ -2525,7 +2742,7 @@ async fn relation_filters<M: Model>(
             }
             if view.all.is_none() {
                 let url = cx.panel.url(&format!("/pick/{slug}/filters/{}", filter.name));
-                let back = state.with_page(1).url(cx.url);
+                let back = state.with_page(1).url(cx.here);
                 view.pick = Some(list::FilterPick {
                     choose: format!("{url}?back={}", list::encode(&back)),
                     url,

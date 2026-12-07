@@ -2,9 +2,14 @@
 {# The list: search, table and pagination. A search, a sort or another page swaps this part
    alone; the links and the form also work as plain HTML. The swap leaves the field being typed
    in alone, so a reply to an earlier click never eats keystrokes. HTMX splits `hx-swap` at
-   spaces: the morph settings must have none. #}
-<div id="nv-list" class="nv-list" data-table="{{ slug }}"
-     hx-target="#nv-list" hx-select="#nv-list" hx-swap="morph:outerHTML" hx-push-url="true">
+   spaces: the morph settings must have none. A related list under a record's form has ids of
+   its own (`list_id`), keeps the page's address (`push_url`), and its actions come back to the
+   form (`back_here`). #}
+{%- set list_id = list_id | default("nv-list") %}
+{%- set own_id = "nv-" if list_id == "nv-list" else list_id ~ "-" %}
+{%- set back_here = back_here | default(table.here_url) %}
+<div id="{{ list_id }}" class="nv-list" data-table="{{ slug }}"
+     hx-target="#{{ list_id }}" hx-select="#{{ list_id }}" hx-swap="morph:outerHTML" hx-push-url="{{ push_url | default("true") }}">
   <div class="nv-table-card">
     {% if table.searchable or table.manager or table.filters or table.export_url %}
     <div class="nv-table-header">
@@ -22,9 +27,9 @@
             as the user types or when it loses the focus. Every trigger is the form's, so Enter
             takes the place of a search still waiting for a pause in typing, and a newer search
             replaces one still on its way. -#}
-        <form class="nv-search-form" id="nv-search-form" method="get" action="{{ list_url }}" role="search" hx-get="{{ list_url }}" hx-trigger="submit{% if table.search_trigger %}, {{ table.search_trigger }} from:#nv-search{% endif %}" hx-sync="this:replace">
+        <form class="nv-search-form" id="{{ own_id }}search-form" method="get" action="{{ list_url }}" role="search" hx-get="{{ list_url }}" hx-trigger="submit{% if table.search_trigger %}, {{ table.search_trigger }} from:#{{ own_id }}search{% endif %}" hx-sync="this:replace">
           {% for field in table.keep %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
-          {{ nv.search_field(label=__("Search"), id="nv-search", value=table.search) }}
+          {{ nv.search_field(label=__("Search"), id=own_id ~ "search", value=table.search) }}
         </form>
         {%- endif %}
         {#- The buttons keep together: on a narrow window the search takes a row of its own. -#}
@@ -50,9 +55,9 @@
         form, and each button sends it to its action. It shows while a row is selected, by the
         stylesheet without the script. An action that asks something first comes back as a dialog
         over the table, which the server sends to the overlay. -#}
-    <form class="nv-bulk" id="nv-bulk" method="post" action="{{ table.bulk_actions[0].url }}" hx-post="{{ table.bulk_actions[0].url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" data-bulk>
+    <form class="nv-bulk" id="{{ own_id }}bulk" method="post" action="{{ table.bulk_actions[0].url }}" hx-post="{{ table.bulk_actions[0].url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" data-bulk>
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="back" value="{{ table.here_url }}">
+      <input type="hidden" name="back" value="{{ back_here }}">
       <span class="nv-bulk-count" data-bulk-count aria-live="polite" data-forms="{{ __("1 record selected|:count records selected") }}">{{ __("With the selected records") }}</span>
       <div class="nv-bulk-actions" role="group" aria-label="{{ __("Bulk actions") }}">
         {%- for action in table.bulk_actions %}
@@ -63,9 +68,9 @@
     {%- endif %}
     {%- if table.has_actions %}
     {#- The rows' action buttons belong to this form: each sends its row's key to its action. -#}
-    <form id="nv-row-actions" method="post" action="{{ list_url }}" hx-post="{{ list_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" hidden>
+    <form id="{{ own_id }}row-actions" method="post" action="{{ list_url }}" hx-post="{{ list_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" hidden>
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="back" value="{{ table.here_url }}">
+      <input type="hidden" name="back" value="{{ back_here }}">
     </form>
     {%- endif %}
     <div class="nv-table-scroll">
@@ -102,7 +107,7 @@
         <tbody>
           {% for row in table.rows %}
           <tr data-key="{{ row.key }}"{% if row.url or row.editable %} data-row-click{% endif %}>
-            {% if table.selectable %}<td class="nv-select-cell">{% if row.selectable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="nv-bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% endif %}</td>{% endif %}
+            {% if table.selectable %}<td class="nv-select-cell">{% if row.selectable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="{{ own_id }}bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% endif %}</td>{% endif %}
             {% for cell in row.cells %}
             <td data-col="{{ cell.name }}" data-align="{{ cell.align }}"{% if table.columns[loop.index0].hidden %} data-user-hidden{% endif %}>
               {%- set lead %}{% if cell.lead %}<span class="nv-cell-text-icon"{% if cell.color %} data-color="{{ cell.color }}"{% endif %}>{{ cell.lead | safe }}</span>{% endif %}{% endset %}
@@ -134,13 +139,13 @@
                 {#- One more action with an icon is a button of its own; more go in a menu. -#}
                 {%- if row.actions | length == 1 and row.actions[0].icon %}
                 {%- set action = row.actions[0] %}
-                <button type="submit" form="nv-row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-row-action" data-style="icon-button" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}" data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %} aria-label="{{ action.label }}" data-tooltip="{{ action.label }}">{{ svg_icon(name=action.icon) }}</button>
+                <button type="submit" form="{{ own_id }}row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-row-action" data-style="icon-button" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}" data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %} aria-label="{{ action.label }}" data-tooltip="{{ action.label }}">{{ svg_icon(name=action.icon) }}</button>
                 {%- elif row.actions %}
                 {%- set more %}<summary class="nv-row-action nv-dd-trigger" data-style="icon-button" data-color="gray" data-dropdown-trigger aria-label="{{ __("More actions") }}" data-tooltip="{{ __("More actions") }}">{{ svg_icon(name="ellipsis") }}</summary>{% endset %}
                 {%- call nv.dropdown(label=__("More actions"), trigger=more, placement="bottom-end", width="13rem") %}
                 <div class="nv-dd-list" role="group">
                   {%- for action in row.actions %}
-                  <button type="submit" form="nv-row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}" data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
+                  <button type="submit" form="{{ own_id }}row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}" data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
                   {%- endfor %}
                 </div>
                 {%- endcall %}

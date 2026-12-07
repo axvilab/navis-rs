@@ -241,5 +241,6 @@
     "Choose one of the offered records.": "表示されたレコードから選択してください。",
     "Hidden": "非表示",
     "Loading more…": "さらに読み込み中…",
-    ":titles +:count": ":titles +:count"
+    ":titles +:count": ":titles +:count",
+    "This list can't add records that way.": "この一覧ではこの方法でレコードを追加できません。"
 }

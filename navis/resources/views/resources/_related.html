@@ -1,0 +1,13 @@
+{% import "navis::components" as nv %}
+{#- A related list under a record's form: the related resource's own table of the record's
+    related records, which swaps in place with the script and leads to the list's own page
+    without it. -#}
+<section class="nv-related" aria-labelledby="{{ related.id }}-heading">
+  <div class="nv-related-header">
+    <h2 class="nv-related-heading" id="{{ related.id }}-heading">{{ related.heading }}</h2>
+    {%- if related.create %}
+    {{ nv.button(label=related.create.label, href=related.create.url, icon="plus", size="sm", variant="outlined", attrs=related.create.attrs) }}
+    {%- endif %}
+  </div>
+  {% include "navis::resources._list" %}
+</section>

@@ -1,0 +1,7 @@
+{% extends "navis::layout" %}
+{#- A related list of a record on a page of its own: where the list under the record's form
+    leads without the script. -#}
+{% block content %}
+{% include "navis::partials.page-header" %}
+{% include "navis::resources._list" %}
+{% endblock content %}

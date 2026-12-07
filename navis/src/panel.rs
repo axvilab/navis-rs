@@ -500,6 +500,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.post("/columns/{resource}", routes::columns::<U>);
                     route.get("/pick/{resource}/{field}", routes::pick::<U>);
                     route.get("/pick/{resource}/filters/{filter}", routes::pick_filter::<U>);
+                    route.get("/related/{resource}/{key}/{relation}", routes::related::<U>);
                     route.get("/", routes::dashboard::<U>);
                     if cfg!(debug_assertions) {
                         route.get("/components", routes::gallery::<U>);

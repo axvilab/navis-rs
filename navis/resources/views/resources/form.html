@@ -3,4 +3,5 @@
 {% block content %}
 {% include "navis::partials.page-header" %}
 {% include "navis::resources._form" %}
+{{ related_lists | default("") }}
 {% endblock content %}

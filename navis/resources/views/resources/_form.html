@@ -16,6 +16,10 @@
   <input type="hidden" name="_pick_for" value="{{ picking.for }}">
   <input type="hidden" name="_pick_field" value="{{ picking.field }}">
   {%- endif %}
+  {%- if via %}
+  {#- The related list of another record the new record joins. -#}
+  <input type="hidden" name="_via" value="{{ via }}">
+  {%- endif %}
   {%- if errors %}
   {{ nv.callout(color="danger", heading=trans_choice("One field needs your attention.|:count fields need your attention.", count=errors | length)) }}
   {%- endif %}
@@ -39,7 +43,7 @@
   {%- endfor %}
   <div class="nv-form-actions">
     {{ nv.button(label=__("Save changes" if editing else "Create"), type="submit", keys="mod+s") }}
-    {%- if not editing and not picking %}
+    {%- if not editing and not picking and not via %}
     {{ nv.button(label=__("Create & create another"), type="submit", variant="outlined", color="gray", attrs={"name": "_another", "value": "1"}) }}
     {%- endif %}
     {%- if in_dialog %}

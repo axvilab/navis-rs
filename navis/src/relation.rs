@@ -36,7 +36,14 @@ pub struct RelationSpec {
     /// How a form reads and writes the links of a many-to-many named in `sync(..)`: a
     /// [`Linker`] of the parent's model.
     pub(crate) linker: Option<Arc<dyn Any + Send + Sync>>,
+    /// The related records of a parent, as the relation's own query: a [`RelatedQuery`] of the
+    /// parent's model, for the relations a related list shows.
+    pub(crate) query: Option<Arc<dyn Any + Send + Sync>>,
 }
+
+/// The related records of a parent of the model `M`: the relation's own query of the related
+/// model, boxed, which the related resource reads as its own model's query.
+pub(crate) type RelatedQuery<M> = Arc<dyn Fn(&M) -> Box<dyn Any + Send> + Send + Sync>;
 
 /// Work on the database that ends with a `T`.
 pub(crate) type Pending<T> = Pin<Box<dyn Future<Output = laravel::Result<T>> + Send>>;
@@ -188,14 +195,17 @@ impl<M, N, F> ToModel<M, N> for &Probe<M, F>
 where
     M: Model,
     N: Model,
-    F: Fn(&M) -> Builder<N> + 'static,
+    F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static,
 {
     fn declare(&self, name: &'static str) -> ModelDeclaration<M, N> {
+        let method = self.method;
+        let query: RelatedQuery<M> = Arc::new(move |parent: &M| Box::new(method(parent)) as Box<dyn Any + Send>);
         ModelDeclaration {
             name,
             method: TypeId::of::<F>(),
             by: None,
             owner: None,
+            query,
             types: PhantomData,
         }
     }
@@ -233,6 +243,7 @@ pub struct ModelDeclaration<M, N> {
     method: TypeId,
     by: Option<TypeId>,
     owner: Option<Owner>,
+    query: RelatedQuery<M>,
     types: Of<(M, N)>,
 }
 
@@ -301,6 +312,7 @@ impl<M: Model, N: Model> ModelDeclaration<M, N> {
                 name: N::META.name,
             },
             linker: None,
+            query: Some(Arc::new(self.query) as Arc<dyn Any + Send + Sync>),
         }
     }
 }
@@ -348,6 +360,7 @@ impl<M: Model, N: Model, J: JoinItem<N>> ManyDeclaration<M, N, J> {
                 name: N::META.name,
             },
             linker: self.synced.then(|| Arc::new(self.linker) as Arc<dyn Any + Send + Sync>),
+            query: None,
         }
     }
 }
@@ -390,8 +403,160 @@ impl<M: Model> MorphDeclaration<M> {
             kind: RelationKind::MorphTo { type_column, id_column },
             related: Related::Morph { parses: self.parses },
             linker: None,
+            query: None,
         }
     }
+}
+
+/// The related lists under a record's form: the records of its has-many relations, each the
+/// related resource's own table narrowed to the record's. It arrives generated, with a list for
+/// every has-many relation the resource names in `relations(..)`; naming any list replaces
+/// that.
+///
+/// ```ignore
+/// fn relations(relations: Relations<Customer>) -> Relations<Customer> {
+///     relations.list(Customer::orders).without_delete()
+/// }
+/// ```
+pub struct Relations<M: Model> {
+    /// The relations the attribute names.
+    relations: Vec<RelationSpec>,
+    named: Vec<ListSpec>,
+    model: Of<M>,
+}
+
+/// A related list, as the panel keeps it.
+#[derive(Clone, Debug)]
+pub(crate) struct ListSpec {
+    /// The relation's name.
+    pub relation: &'static str,
+    /// The related model.
+    pub related: TypeId,
+    pub create: bool,
+    pub edit: bool,
+    pub delete: bool,
+    /// The resource names the list, rather than having it generated.
+    pub named: bool,
+}
+
+impl<M: Model> Relations<M> {
+    /// The lists of a resource whose attribute names `relations`.
+    pub(crate) fn generated(relations: Vec<RelationSpec>) -> Self {
+        Self {
+            relations,
+            named: Vec::new(),
+            model: PhantomData,
+        }
+    }
+
+    /// The lists: those named, else one for each relation a list shows.
+    pub(crate) fn lists(self) -> Vec<ListSpec> {
+        if !self.named.is_empty() {
+            return self.named;
+        }
+        self.relations
+            .iter()
+            .filter(|relation| matches!(relation.kind, RelationKind::Owned { .. }))
+            .filter_map(|relation| list_of(relation, false))
+            .collect()
+    }
+
+    /// Shows the records of the relation under the record's form: the related resource's
+    /// table, with its columns, search, sorting, filters, pages and actions, of the records of
+    /// this one. A button creates one with the key that ties it to this record filled in.
+    /// The methods that follow change this list.
+    ///
+    /// # Panics
+    ///
+    /// When the relation isn't one the resource names in `relations(..)`, isn't one whose
+    /// records a list shows, or is named twice.
+    #[must_use]
+    #[track_caller]
+    pub fn list<F: IntoHas<M> + 'static>(mut self, relation: F) -> Self {
+        let _ = relation;
+        let Some(spec) = RelationSpec::find(&self.relations, TypeId::of::<F>()) else {
+            panic!(
+                "Navis: the related lists of `{}` name a relation its resource doesn't list; name it in the attribute: `relations(..)`",
+                M::META.name
+            );
+        };
+        let Some(list) = list_of(spec, true) else {
+            panic!(
+                "Navis: the related lists of `{}` name `{}`, whose records a list can't show; a list shows a has-many",
+                M::META.name,
+                spec.name
+            );
+        };
+        assert!(
+            self.named.iter().all(|named| named.relation != list.relation),
+            "Navis: the related lists of `{}` name `{}` twice",
+            M::META.name,
+            list.relation
+        );
+        self.named.push(list);
+        self
+    }
+
+    /// The list offers no button to create a record.
+    #[must_use]
+    #[track_caller]
+    pub fn without_create(self) -> Self {
+        self.change("without_create", |list| list.create = false)
+    }
+
+    /// The list's rows don't lead to their records' forms.
+    #[must_use]
+    #[track_caller]
+    pub fn without_edit(self) -> Self {
+        self.change("without_edit", |list| list.edit = false)
+    }
+
+    /// The list offers no way to delete its records.
+    #[must_use]
+    #[track_caller]
+    pub fn without_delete(self) -> Self {
+        self.change("without_delete", |list| list.delete = false)
+    }
+
+    /// The list only shows its records: it neither creates, changes nor deletes them. Its rows
+    /// still run the related resource's own actions.
+    #[must_use]
+    #[track_caller]
+    pub fn read_only(self) -> Self {
+        self.change("read_only", |list| {
+            list.create = false;
+            list.edit = false;
+            list.delete = false;
+        })
+    }
+
+    /// The last list named, changed by `change`.
+    #[track_caller]
+    fn change(mut self, method: &str, change: impl FnOnce(&mut ListSpec)) -> Self {
+        let Some(list) = self.named.last_mut() else {
+            panic!(
+                "Navis: `.{method}()` in the related lists of `{}` follows no list; name one first: `.list(..)`",
+                M::META.name
+            );
+        };
+        change(list);
+        self
+    }
+}
+
+/// The list of `relation`, when a list shows its records.
+fn list_of(relation: &RelationSpec, named: bool) -> Option<ListSpec> {
+    let (RelationKind::Owned { .. }, Related::Model { model, .. }) = (&relation.kind, relation.related) else {
+        return None;
+    };
+    Some(ListSpec {
+        relation: relation.name,
+        related: model,
+        create: true,
+        edit: true,
+        delete: true,
+        named,
+    })
 }
 
 impl RelationSpec {
@@ -431,6 +596,28 @@ pub(crate) fn check(resources: &BTreeMap<String, Arc<dyn AnyResource>>) {
                 ));
             }
         }
+        for list in resource.lists().iter().filter(|list| list.named && list.create) {
+            let Some(relation) = resource
+                .relations()
+                .iter()
+                .find(|relation| relation.name == list.relation)
+            else {
+                continue;
+            };
+            let Some((child, foreign_key, _)) = tie(resources, resource.info(), relation) else {
+                continue;
+            };
+            if child.has_form() && !child.has_field(foreign_key) {
+                let info = resource.info();
+                problems.push(format!(
+                    "the list `{}` of `{}` creates records whose `{foreign_key}` ties them to the {}, but the input of `{}` has no field `{foreign_key}`; add one, or say `.without_create()`",
+                    list.relation,
+                    info.plural,
+                    info.model_name,
+                    child.info().plural
+                ));
+            }
+        }
     }
     assert!(problems.is_empty(), "Navis: {}", problems.join("\nNavis: "));
 }
@@ -465,6 +652,26 @@ pub(crate) fn related_resources<'a>(
             }
             Ok(found)
         }
+    }
+}
+
+/// What ties a record of the related resource of `parent`'s relation to its parent: the related
+/// resource, the column of its belongs-to back that holds the parent's value, and the parent's
+/// column it holds (the key without one). `None` when it has no belongs-to back.
+pub(crate) fn tie<'a>(
+    resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
+    parent: &Info,
+    relation: &RelationSpec,
+) -> Option<(&'a Arc<dyn AnyResource>, &'static str, Option<Owner>)> {
+    let back = inverse(resources, parent, relation).ok().flatten()?;
+    let child = related_resources(resources, parent, relation)
+        .ok()?
+        .into_iter()
+        .next()?;
+    let spec = child.relations().iter().find(|candidate| candidate.name == back)?;
+    match spec.kind {
+        RelationKind::BelongsTo { foreign_key, owner } => Some((child, foreign_key, owner)),
+        _ => None,
     }
 }
 

@@ -182,11 +182,36 @@ fn is_secret(name: &str) -> bool {
 pub(crate) struct Shape<'a, M: Model> {
     table: &'a Table<M>,
     facts: Option<&'a Facts>,
+    /// The model's column a related list fills: the list shows neither it nor its filter.
+    left_out: Option<&'a str>,
 }
 
 impl<'a, M: Model> Shape<'a, M> {
     pub(crate) fn new(table: &'a Table<M>, facts: Option<&'a Facts>) -> Self {
-        Self { table, facts }
+        Self {
+            table,
+            facts,
+            left_out: None,
+        }
+    }
+
+    /// The table without the column `column` (a belongs-to whose key it is included) and its
+    /// filter, as a related list that fills it shows it.
+    pub(crate) const fn without(mut self, column: Option<&'a str>) -> Self {
+        self.left_out = column;
+        self
+    }
+
+    /// The filters the table offers.
+    pub(crate) fn filters(&self) -> impl Iterator<Item = &'a FilterSpec> + use<'a, M> {
+        let left_out = self.left_out;
+        self.table.filters.iter().filter(move |filter| {
+            let held = match &filter.relation {
+                Some(filter::FilterRelation::BelongsTo { foreign_key, .. }) => *foreign_key,
+                _ => filter.name,
+            };
+            left_out != Some(held)
+        })
     }
 
     /// The table's definition.
@@ -203,8 +228,9 @@ impl<'a, M: Model> Shape<'a, M> {
     /// that don't hold a secret. Until a row has told what the model exposes, a generated table
     /// shows none: nothing is shown that might be hidden.
     pub(crate) fn columns(&self) -> Vec<&'a ColumnSpec<M>> {
+        let left_out = |column: &&ColumnSpec<M>| self.left_out == Some(column.field());
         if self.table.is_named() {
-            return self.table.columns().iter().collect();
+            return self.table.columns().iter().filter(|column| !left_out(column)).collect();
         }
         let Some(facts) = self.facts else {
             return Vec::new();
@@ -212,7 +238,7 @@ impl<'a, M: Model> Shape<'a, M> {
         self.table
             .columns()
             .iter()
-            .filter(|column| facts.exposed.contains(column.field()) && !is_secret(column.field()))
+            .filter(|column| facts.exposed.contains(column.field()) && !is_secret(column.field()) && !left_out(column))
             .collect()
     }
 
@@ -311,9 +337,7 @@ impl<'a, M: Model> Shape<'a, M> {
 
     /// The filters `state` sets, in the table's order.
     pub(crate) fn chosen(&self, state: &ListState) -> Vec<(&'a FilterSpec, Chosen)> {
-        self.table
-            .filters
-            .iter()
+        self.filters()
             .filter_map(|filter| {
                 let (_, text) = state.filters.iter().find(|(name, _)| name == filter.name)?;
                 Some((filter, filter::read(filter, text)?))
@@ -792,7 +816,7 @@ fn filter_view<M: Model>(
             page: 1,
             ..state.clone()
         }
-        .url(cx.url),
+        .url(cx.here),
         trigger: String::new(),
         prefix: None,
         suffix: None,
@@ -1077,8 +1101,12 @@ pub(crate) struct ViewContext<'a> {
     pub icons: &'a IconSet,
     pub now: Timestamp,
     pub zone: &'a TimeZone,
-    /// The table's own address, such as `/admin/products`.
+    /// The table's own address, such as `/admin/products`: its records' forms and actions are
+    /// under it.
     pub url: &'a str,
+    /// Where the table's search, sorting, filters and pages lead: its own address, or that of
+    /// a related list of its records.
+    pub here: &'a str,
     /// The resource's plural label, for the empty state.
     pub plural: &'a str,
     /// What the user chose in the column manager.
@@ -1163,7 +1191,7 @@ pub(crate) fn view<M: Model>(
                         page: 1,
                         ..state.clone()
                     }
-                    .url(cx.url)
+                    .url(cx.here)
                 }),
                 sorted: sorted.map(|direction| {
                     if direction == Direction::Ascending {
@@ -1224,13 +1252,13 @@ pub(crate) fn view<M: Model>(
         page: 1,
         ..state.clone()
     }
-    .url(cx.url);
+    .url(cx.here);
     let clear_search_url = ListState {
         search: String::new(),
         page: 1,
         ..state.clone()
     }
-    .url(cx.url);
+    .url(cx.here);
     let empty = rows.is_empty().then(|| {
         let clear_search = || Clear {
             label: text("Clear search"),
@@ -1275,9 +1303,7 @@ pub(crate) fn view<M: Model>(
         }
     });
     let filters = shape
-        .table
-        .filters
-        .iter()
+        .filters()
         .filter_map(|filter| {
             // A relation's filter only for those who see its related resource.
             let relation = related.filters.get(filter.name);
@@ -1302,7 +1328,7 @@ pub(crate) fn view<M: Model>(
         per_page_keep: keeps(state, "per_page"),
         filters,
         clear_filters_url: filtered.then_some(clear_filters_url),
-        here_url: state.url(cx.url),
+        here_url: state.url(cx.here),
         export_url: shape.table.export.then(|| {
             ListState {
                 page: 1,
@@ -1422,7 +1448,7 @@ fn to_many<M>(
 }
 
 fn pagination<M>(page: &Page<M>, state: &ListState, cx: &ViewContext<'_>, formats: &Formats) -> Pagination {
-    let url = |number: u64| state.with_page(number).url(cx.url);
+    let url = |number: u64| state.with_page(number).url(cx.here);
     let (i18n, lang) = (cx.i18n, cx.lang);
     let number = |value: u64| formats.number(to_f64(value), 0);
     let first = (page.number - 1).saturating_mul(page.per_page).saturating_add(1);
