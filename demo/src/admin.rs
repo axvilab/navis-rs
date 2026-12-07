@@ -413,7 +413,7 @@ pub struct StoreOrder {
     pub placed_at: Timestamp,
 }
 
-/// The shop's orders, each by a customer the form picks.
+/// The shop's orders, each by a customer the form picks; the order's page shows the customer.
 pub struct Orders;
 
 #[navis::resource(input = StoreOrder, relations(customer))]
@@ -452,7 +452,6 @@ impl Resource for Orders {
 
     fn form(form: Form<Order>) -> Form<Order> {
         form.create_in(Place::Modal)
-            .edit_in(Place::Drawer)
             .field(Order::number)
             .field(Order::customer)
             .record_title(|customer: &Customer| format!("{} — {}", customer.name, customer.city))
@@ -464,6 +463,11 @@ impl Resource for Orders {
             .money_minor(Currency::USD)
             .field(Order::placed_at)
             .label("Placed")
+    }
+
+    /// The order's customer beside its form.
+    fn relations(relations: Relations<Order>) -> Relations<Order> {
+        relations.card(Order::customer)
     }
 }
 

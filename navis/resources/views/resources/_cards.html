@@ -1,0 +1,36 @@
+{% import "navis::components" as nv %}
+{#- The cards of a record's one related records, under its form: each the values the related
+    resource's table shows, and a link to the record's form when the user may change it. -#}
+<div class="nv-cards">
+  {%- for card in cards %}
+  {%- set edit = nv.button(label=__("Edit"), href=card.record.edit.url, icon="pencil", size="sm", variant="outlined", color="gray", tooltip=__("Edit :title", title=card.record.title), attrs=card.record.edit.attrs) if card.record and card.record.edit else none %}
+  {% call nv.section(heading=card.heading, compact=true, actions=edit, id=card.id) %}
+  {%- if card.record %}
+    <dl class="nv-card-values">
+      {%- for item in card.record.values %}
+      {%- set cell = item.cell %}
+      <div class="nv-card-value">
+        <dt>{{ item.label }}</dt>
+        <dd>
+          {%- set lead %}{% if cell.lead %}<span class="nv-cell-text-icon"{% if cell.color %} data-color="{{ cell.color }}"{% endif %}>{{ cell.lead | safe }}</span>{% endif %}{% endset %}
+          {%- set value %}
+          {%- if cell.placeholder %}<span class="nv-cell-text is-placeholder">{{ cell.text }}</span>
+          {%- elif cell.kind == "icon" %}<span class="nv-cell-icon" data-color="{{ cell.color }}" role="img" aria-label="{{ cell.text }}">{{ cell.icon | safe }}</span>
+          {%- elif cell.kind == "badge" %}<span class="nv-badge" data-color="{{ cell.color }}">{% if cell.lead %}{{ cell.lead | safe }}{% endif %}{{ cell.text }}</span>
+          {%- else %}{{ lead }}<span class="nv-cell-text">{{ cell.text }}</span>
+          {%- endif %}
+          {%- endset %}
+          <span class="nv-cell-main"{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>
+          {%- if cell.url %}<a class="nv-cell-link" href="{{ cell.url }}"{% if cell.new_tab %} target="_blank" rel="noopener noreferrer"{% else %} hx-boost="false"{% endif %}>{{ value }}</a>{% else %}{{ value }}{% endif -%}
+          </span>
+          {%- if cell.description %}<span class="nv-cell-description">{{ cell.description }}</span>{% endif %}
+        </dd>
+      </div>
+      {%- endfor %}
+    </dl>
+  {%- else %}
+    <p class="nv-card-empty">{{ __("None") }}</p>
+  {%- endif %}
+  {% endcall %}
+  {%- endfor %}
+</div>

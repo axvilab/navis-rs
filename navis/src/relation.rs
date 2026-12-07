@@ -564,6 +564,8 @@ pub(crate) struct ListSpec {
     pub detach: bool,
     /// The join row's columns the list switches on and off.
     pub toggles: Vec<JoinToggle>,
+    /// A card of the one related record rather than a list: a belongs-to's, or a has-one's.
+    pub card: bool,
 }
 
 /// A boolean column of a many-to-many's join row that its related list switches in each row.
@@ -643,6 +645,57 @@ impl<M: Model> Relations<M> {
             list.relation
         );
         self.named.push(list);
+        self
+    }
+
+    /// Shows the one record of the relation beside the record's form as a card: the values of
+    /// the related resource's table that the user shows, and a link to the record's form when
+    /// the related resource's policy lets the user change it. For a belongs-to, such as an
+    /// order's customer, or a relation of one record, such as a customer's address.
+    /// `.without_edit()` takes the link away.
+    ///
+    /// # Panics
+    ///
+    /// When the relation isn't one the resource names in `relations(..)`, leads to a
+    /// many-to-many or a morph-to, or is named twice.
+    #[must_use]
+    #[track_caller]
+    pub fn card<F: IntoHas<M> + 'static>(mut self, relation: F) -> Self {
+        let _ = relation;
+        let Some(spec) = RelationSpec::find(&self.relations, TypeId::of::<F>()) else {
+            panic!(
+                "Navis: the cards of `{}` name a relation its resource doesn't list; name it in the attribute: `relations(..)`",
+                M::META.name
+            );
+        };
+        let (RelationKind::BelongsTo { .. } | RelationKind::Owned { .. }, Related::Model { model, .. }) =
+            (&spec.kind, spec.related)
+        else {
+            panic!(
+                "Navis: the cards of `{}` name `{}`, which leads to more than one record or to records of several models; a card shows a belongs-to or a relation of one record",
+                M::META.name,
+                spec.name
+            );
+        };
+        assert!(
+            self.named.iter().all(|named| named.relation != spec.name),
+            "Navis: the related lists and cards of `{}` name `{}` twice",
+            M::META.name,
+            spec.name
+        );
+        self.named.push(ListSpec {
+            relation: spec.name,
+            related: model,
+            create: false,
+            edit: true,
+            delete: false,
+            named: true,
+            linked: false,
+            attach: false,
+            detach: false,
+            toggles: Vec::new(),
+            card: true,
+        });
         self
     }
 
@@ -788,6 +841,7 @@ fn list_of(relation: &RelationSpec, named: bool) -> Option<ListSpec> {
         attach: linked,
         detach: linked,
         toggles: Vec::new(),
+        card: false,
     })
 }
 

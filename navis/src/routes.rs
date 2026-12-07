@@ -452,6 +452,82 @@ async fn related_view<U: PanelUser>(
     })))
 }
 
+/// The card of a record's one related record, as its template draws it: the values the
+/// related resource's table shows (those the user keeps), the record's title and a link to its
+/// form when the related resource's policy lets the user change it. `None` when the user
+/// doesn't see the related resource.
+async fn card_view<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    base: ListBase,
+) -> laravel::Result<Option<Value>> {
+    let Ok(Some(child)) = crate::resource::of_model(&state.0.resources, base.list.related) else {
+        return Ok(None);
+    };
+    let info = child.info();
+    if !visit.resources.contains(&info.slug) {
+        return Ok(None);
+    }
+    let i18n = &state.0.i18n;
+    let url = state.0.url(&format!("/{}", info.slug));
+    let plural = info.plural(i18n, &visit.lang);
+    let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
+    let cx = ViewContext {
+        lang: &visit.lang,
+        i18n,
+        icons: &state.0.icons,
+        now: laravel::now().timestamp(),
+        zone: &state.0.timezone,
+        url: &url,
+        here: &url,
+        plural: &plural,
+        columns: &choices,
+        debounce: state.0.debounce,
+        panel: &state.0,
+        visible: &visit.resources,
+    };
+    let limits = Limits {
+        edit: base.list.edit,
+        delete: false,
+    };
+    let first = ListState::default();
+    let table = child
+        .related_list(request, base.query, base.left_out, limits, &first, &cx)
+        .await?;
+    let relation = base.list.relation;
+    let heading = i18n.get(&visit.lang, &crate::resource::words(relation), &[]);
+    let Some(row) = table.rows.first() else {
+        return Ok(Some(serde_json::json!({
+            "id": format!("nv-card-{relation}"),
+            "heading": heading,
+            "record": null,
+        })));
+    };
+    let values: Vec<Value> = table
+        .columns
+        .iter()
+        .zip(&row.cells)
+        .filter(|(column, _)| !column.hidden)
+        .map(|(column, cell)| serde_json::json!({ "label": column.label, "cell": cell }))
+        .collect();
+    let edit = (base.list.edit && row.editable).then(|| {
+        serde_json::json!({
+            "url": row.edit_url,
+            "attrs": opener(&row.edit_url, child.place(true)),
+        })
+    });
+    Ok(Some(serde_json::json!({
+        "id": format!("nv-card-{relation}"),
+        "heading": heading,
+        "record": {
+            "title": row.title,
+            "values": values,
+            "edit": edit,
+        },
+    })))
+}
+
 /// A many-to-many's related list, as [`link_view`] draws what it adds.
 struct Linked<'a> {
     /// The related resource.
@@ -1038,7 +1114,10 @@ pub(crate) async fn related<U: PanelUser>(
     let Some(lists) = parent.lists_of(&request, &key, &state.0.resources).await? else {
         return Err(laravel::abort(404));
     };
-    let Some(base) = lists.into_iter().find(|base| base.list.relation == relation) else {
+    let Some(base) = lists
+        .into_iter()
+        .find(|base| base.list.relation == relation && !base.list.card)
+    else {
         return Err(laravel::abort(404));
     };
     let form = edit_url(&state, &slug, &key);
@@ -1700,7 +1779,12 @@ pub(crate) async fn edit<U: PanelUser>(
         let here = edit_url(&state, &slug, &key);
         let first = ListState::default();
         let mut lists = Vec::new();
+        let mut cards = Vec::new();
         for base in form.lists {
+            if base.list.card {
+                cards.extend(card_view(&state, &visit, &request, base).await?);
+                continue;
+            }
             let at = RelatedAt {
                 parent: resource.as_ref(),
                 key: &key,
@@ -1712,7 +1796,12 @@ pub(crate) async fn edit<U: PanelUser>(
             };
             lists.extend(related_view(&state, &visit, &request, at).await?);
         }
-        related = lists
+        if !cards.is_empty() {
+            let mut data = serde_json::json!({ "cards": cards });
+            data["lang"] = Value::from(visit.lang.clone());
+            related = view("navis::resources._cards", data).render()?.into_string();
+        }
+        related += &lists
             .iter()
             .map(|list| list_html(&state, &visit, list))
             .collect::<laravel::Result<Vec<_>>>()?
