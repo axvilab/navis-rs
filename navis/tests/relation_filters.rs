@@ -1,0 +1,386 @@
+//! A table filters by its relations: by the records of a belongs-to, picked by their titles, and
+//! by whether a has-many or many-to-many has any related records. Both go through the related
+//! resource, among the records the user sees there, and only for those who see it.
+mod support;
+
+use laravel::config::database::ConnectionConfig;
+use laravel::db::Builder;
+use laravel::model::{BelongsTo, BelongsToMany, HasMany, create, model};
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use navis::{Resource, Table};
+use support::{QueryLog, User, app, assert_queries, on_each_database};
+
+#[model]
+pub struct Author {
+    pub id: i64,
+    pub name: String,
+    pub hidden: bool,
+    #[has_many]
+    pub posts: HasMany<Post>,
+}
+
+#[model]
+pub struct Post {
+    pub id: i64,
+    pub author_id: i64,
+    pub title: String,
+    pub draft: bool,
+    #[belongs_to]
+    pub author: BelongsTo<Author>,
+    #[belongs_to_many]
+    pub tags: BelongsToMany<Tag>,
+}
+
+#[model]
+pub struct Tag {
+    pub id: i64,
+    pub name: String,
+    pub secret: bool,
+}
+
+/// Clerks don't see the authors.
+pub struct AuthorPolicy;
+
+#[laravel::auth::policy]
+impl AuthorPolicy {
+    pub fn view_any(user: &User) -> bool {
+        !user.is_clerk
+    }
+    pub fn create(_user: &User) -> bool {
+        true
+    }
+    pub fn update(_user: &User, _author: &Author) -> bool {
+        true
+    }
+    pub fn delete(_user: &User, _author: &Author) -> bool {
+        true
+    }
+}
+
+/// Authors by whether they have posts.
+pub struct Authors;
+
+#[navis::resource(policy = AuthorPolicy, relations(posts))]
+impl Resource for Authors {
+    type Model = Author;
+
+    /// A hidden author is nobody's to see.
+    fn query(query: Builder<Author>, _user: &User) -> Builder<Author> {
+        query.filter(Author::hidden.eq(false))
+    }
+
+    fn table(table: Table<Author>) -> Table<Author> {
+        table.column(Author::name).searchable().filter(Author::posts)
+    }
+}
+
+/// Posts by their author and by whether they have tags.
+pub struct Posts;
+
+#[navis::resource(relations(author, tags))]
+impl Resource for Posts {
+    type Model = Post;
+
+    /// A draft is nobody's to see.
+    fn query(query: Builder<Post>, _user: &User) -> Builder<Post> {
+        query.filter(Post::draft.eq(false))
+    }
+
+    fn table(table: Table<Post>) -> Table<Post> {
+        table
+            .column(Post::title)
+            .filter(Post::author)
+            .filter(Post::tags)
+            .export_csv()
+    }
+}
+
+pub struct Tags;
+
+#[navis::resource]
+impl Resource for Tags {
+    type Model = Tag;
+
+    /// A secret tag is nobody's to see.
+    fn query(query: Builder<Tag>, _user: &User) -> Builder<Tag> {
+        query.filter(Tag::secret.eq(false))
+    }
+}
+
+/// The tables; Ann (1) with two posts, Bo (2) with one, Cy (3) with none, Dee (4) with only a
+/// draft, Eve (5) hidden with one; tags on Ann's first post, a secret one on Bo's.
+async fn blog(app: &Application) -> laravel::Result<User> {
+    app.scope(async || {
+        laravel::db::transaction(async |tx| {
+            tx.schema()
+                .create("authors", |table| {
+                    table.id();
+                    table.string("name");
+                    table.boolean("hidden");
+                })
+                .await?;
+            tx.schema()
+                .create("posts", |table| {
+                    table.id();
+                    table.big_integer("author_id");
+                    table.string("title");
+                    table.boolean("draft");
+                })
+                .await?;
+            tx.schema()
+                .create("tags", |table| {
+                    table.id();
+                    table.string("name");
+                    table.boolean("secret");
+                })
+                .await?;
+            tx.schema()
+                .create("post_tag", |table| {
+                    table.big_integer("post_id");
+                    table.big_integer("tag_id");
+                })
+                .await
+        })
+        .await?;
+        for (name, hidden) in [
+            ("Ann", false),
+            ("Bo", false),
+            ("Cy", false),
+            ("Dee", false),
+            ("Eve", true),
+        ] {
+            create!(Author { name, hidden }).await?;
+        }
+        let rust = create!(Tag {
+            name: "Rust",
+            secret: false
+        })
+        .await?;
+        let plans = create!(Tag {
+            name: "Plans",
+            secret: true
+        })
+        .await?;
+        let posts = [
+            (1, "Ann one", false),
+            (1, "Ann two", false),
+            (2, "Bo one", false),
+            (4, "Dee draft", true),
+            (5, "Eve one", false),
+        ];
+        for (author_id, title, draft) in posts {
+            let post = create!(Post {
+                author_id,
+                title,
+                draft
+            })
+            .await?;
+            if title == "Ann one" {
+                post.tags().attach([rust.id]).await?;
+            }
+            if title == "Bo one" {
+                post.tags().attach([plans.id]).await?;
+            }
+        }
+        create!(User {
+            name: "Clerk",
+            email: "clerk@example.com",
+            is_clerk: true,
+            password: "demo-password"
+        })
+        .await
+    })
+    .await
+}
+
+const POSTS: [&str; 4] = ["Ann one", "Ann two", "Bo one", "Eve one"];
+const AUTHORS: [&str; 4] = ["Ann", "Bo", "Cy", "Dee"];
+
+/// The names of the rows in a page, as `of` lists them.
+fn names(page: &TestResponse, of: &[&str]) -> Vec<String> {
+    let text = page.text();
+    let rows = text.find("<tbody").map_or(text.as_str(), |at| &text[at..]);
+    of.iter()
+        .filter(|name| rows.contains(&format!(">{name}<")))
+        .map(|name| (*name).to_owned())
+        .collect()
+}
+
+/// What the chip of the filter `name` says it is set to.
+fn chip(page: &TestResponse, name: &str) -> String {
+    let text = page.text();
+    let start = text
+        .find(&format!("id=\"nv-filter-{name}\""))
+        .unwrap_or_else(|| panic!("no chip for {name} in {text}"));
+    let value = &text[start..];
+    let value = &value[value.find("nv-filter-value\">").map(|at| at + 17).unwrap_or(0)..];
+    value[..value.find('<').unwrap_or(0)].to_owned()
+}
+
+async fn a_belongs_to_filter_keeps_the_rows_of_the_records_picked(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let clerk = blog(&app).await?;
+    // Few authors: each one to tick, by name; the hidden one isn't offered.
+    let page = app.get("/admin/posts").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("name=\"author\" id=\"nv-filter-author-1\" value=\"1\"")
+        .assert_see("Ann")
+        .assert_dont_see("id=\"nv-filter-author-5\"");
+    let page = app.get("/admin/posts?author=1").acting_as(&admin).await;
+    page.assert_ok();
+    assert_eq!(names(&page, &POSTS), ["Ann one", "Ann two"]);
+    // The chip names the author, not the key.
+    assert_eq!(chip(&page, "author"), "Ann");
+    let page = app.get("/admin/posts?author=2&author=1").acting_as(&admin).await;
+    assert_eq!(names(&page, &POSTS), ["Ann one", "Ann two", "Bo one"]);
+    assert_eq!(chip(&page, "author"), "Bo, Ann");
+    // An author the user doesn't see keeps no row, and the chip doesn't name them.
+    let page = app.get("/admin/posts?author=5").acting_as(&admin).await;
+    assert!(names(&page, &POSTS).is_empty());
+    assert_eq!(chip(&page, "author"), "");
+    assert!(!page.text().contains(">Eve<"));
+    // The download keeps the filter.
+    let file = app.get("/admin/posts/export?author=2").acting_as(&admin).await;
+    let text = file.text();
+    assert!(text.contains("Bo one") && !text.contains("Ann one"), "{text}");
+    // Who doesn't see the authors gets no such filter, and the address can't set it.
+    let page = app.get("/admin/posts?author=1").acting_as(&clerk).await;
+    page.assert_ok().assert_dont_see("name=\"author\"");
+    assert_eq!(names(&page, &POSTS), ["Ann one", "Ann two", "Bo one", "Eve one"]);
+    Ok(())
+}
+
+async fn a_has_filter_keeps_rows_with_or_without_related_records(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app).await?;
+    let page = app.get("/admin/authors?posts=yes").acting_as(&admin).await;
+    page.assert_ok();
+    assert_eq!(names(&page, &AUTHORS), ["Ann", "Bo"]);
+    assert_eq!(chip(&page, "posts"), "Some");
+    // Dee's draft is nobody's to see, so she has none.
+    let page = app.get("/admin/authors?posts=no").acting_as(&admin).await;
+    assert_eq!(names(&page, &AUTHORS), ["Cy", "Dee"]);
+    assert_eq!(chip(&page, "posts"), "None");
+    // A many-to-many the same way; Bo's only tag is a secret one.
+    let page = app.get("/admin/posts?tags=yes").acting_as(&admin).await;
+    assert_eq!(names(&page, &POSTS), ["Ann one"]);
+    let page = app.get("/admin/posts?tags=no").acting_as(&admin).await;
+    assert_eq!(names(&page, &POSTS), ["Ann two", "Bo one", "Eve one"]);
+    Ok(())
+}
+
+async fn many_records_are_picked_through_the_pick_address(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let clerk = blog(&app).await?;
+    app.scope(async || {
+        for number in 1..=50 {
+            create!(Author {
+                name: format!("Writer {number:02}"),
+                hidden: false
+            })
+            .await?;
+        }
+        Ok::<_, laravel::Error>(())
+    })
+    .await?;
+    // Too many to list: the select holds the one picked and asks for the rest.
+    let page = app.get("/admin/posts?author=2").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("data-pick-url=\"/admin/pick/posts/filters/author\"")
+        .assert_see("<option value=\"2\" selected>Bo</option>")
+        .assert_dont_see("Writer 01");
+    assert_eq!(chip(&page, "author"), "Bo");
+    // With the script: a page of options found by the authors' search.
+    let options = app
+        .get("/admin/pick/posts/filters/author?search=writer")
+        .header("HX-Request", "true")
+        .acting_as(&admin)
+        .await;
+    options
+        .assert_ok()
+        .assert_see("<option value=\"55\">Writer 50</option>")
+        .assert_header("Navis-Pick-Next", "2");
+    let options = app
+        .get("/admin/pick/posts/filters/author?search=eve")
+        .header("HX-Request", "true")
+        .acting_as(&admin)
+        .await;
+    options.assert_ok().assert_dont_see("Eve");
+    // Without it: a page whose records lead back to the table, keeping what was picked.
+    let page = app
+        .get("/admin/pick/posts/filters/author?search=ann&back=%2Fadmin%2Fposts%3Fauthor%3D2")
+        .acting_as(&admin)
+        .await;
+    page.assert_ok()
+        .assert_see("href=\"/admin/posts?author=2&amp;author=1\"");
+    // Never back to another page.
+    let page = app
+        .get("/admin/pick/posts/filters/author?search=ann&back=%2Fadmin%2Fauthors")
+        .acting_as(&admin)
+        .await;
+    page.assert_ok()
+        .assert_see("<span class=\"nv-pick-record\">Ann</span>")
+        .assert_dont_see("author=1");
+    // Only a filter by records, and only for who sees the authors.
+    app.get("/admin/pick/posts/filters/tags")
+        .acting_as(&admin)
+        .await
+        .assert_status(404);
+    app.get("/admin/pick/posts/filters/author")
+        .acting_as(&clerk)
+        .await
+        .assert_status(403);
+    Ok(())
+}
+
+async fn a_filtered_page_reads_the_filters_once(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app).await?;
+    let log = QueryLog::listen(&app).await;
+    app.get("/admin/posts").acting_as(&admin).await.assert_ok();
+    let few = log
+        .count(app.get("/admin/posts?author=1,2&tags=no").acting_as(&admin))
+        .await
+        .1;
+    let few_authors = log.count(app.get("/admin/authors?posts=no").acting_as(&admin)).await.1;
+    app.scope(async || {
+        for number in 1..=47 {
+            create!(Post {
+                author_id: 1 + number % 2,
+                title: format!("Post {number:02}"),
+                draft: false
+            })
+            .await?;
+        }
+        for number in 1..=46 {
+            create!(Author {
+                name: format!("Writer {number:02}"),
+                hidden: false
+            })
+            .await?;
+        }
+        Ok::<_, laravel::Error>(())
+    })
+    .await?;
+    let many = log
+        .count(app.get("/admin/posts?author=1,2&tags=no&per_page=50").acting_as(&admin))
+        .await
+        .1;
+    let many_authors = log
+        .count(app.get("/admin/authors?posts=no&per_page=50").acting_as(&admin))
+        .await
+        .1;
+    // The user, the count, the page, and the authors offered: how many, then all of them.
+    assert_queries("a table filtered by a belongs-to", &few, &many, 5);
+    // The user, the count and the page.
+    assert_queries("a table filtered by a has-many", &few_authors, &many_authors, 3);
+    Ok(())
+}
+
+on_each_database! {
+    a_belongs_to_filter_keeps_the_rows_of_the_records_picked => "navis_relation_filters_1",
+    a_has_filter_keeps_rows_with_or_without_related_records => "navis_relation_filters_2",
+    many_records_are_picked_through_the_pick_address => "navis_relation_filters_3",
+    a_filtered_page_reads_the_filters_once => "navis_relation_filters_4",
+}

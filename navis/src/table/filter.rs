@@ -6,6 +6,9 @@
 //! A form without the script sends a range as `released_on:from` and `released_on:to`, which
 //! read the same.
 
+use std::any::TypeId;
+use std::sync::Arc;
+
 use laravel::db::{Condition, col};
 use laravel::time::civil::Date;
 use laravel::time::tz::TimeZone;
@@ -32,16 +35,61 @@ pub(crate) enum FilterKind {
         whole: bool,
     },
     Text,
+    /// Rows whose belongs-to leads to any of the records picked, by their keys.
+    Records,
+    /// Rows with related records, or without any: yes or no.
+    Has,
 }
+
+/// The most records a filter by records keeps from the address.
+const MOST_RECORDS: usize = 50;
 
 /// A filter of a table.
 #[derive(Clone, Debug)]
 pub(crate) struct FilterSpec {
-    /// The column's name, which is also the filter's name in the address.
+    /// The column's or relation's name, which is also the filter's name in the address.
     pub name: &'static str,
     pub kind: FilterKind,
     /// How long typing in its boxes pauses before it applies; the panel's when not set.
     pub debounce: Option<std::time::Duration>,
+    /// The relation a filter of [`FilterKind::Records`] or [`FilterKind::Has`] goes through.
+    pub relation: Option<FilterRelation>,
+}
+
+/// The relation a filter goes through: the condition on its related records is built when the
+/// table is read, from the records the user sees through the related resource.
+#[derive(Clone)]
+pub(crate) enum FilterRelation {
+    /// A belongs-to: the rows hold the related record's key, or its column `owner`, in
+    /// `foreign_key`.
+    BelongsTo {
+        related: TypeId,
+        foreign_key: &'static str,
+        owner: Option<&'static str>,
+    },
+    /// A has-many or many-to-many: whether a related record meets a condition.
+    Many {
+        related: TypeId,
+        exists_where: Arc<dyn Fn(Condition) -> Condition + Send + Sync>,
+    },
+}
+
+impl FilterRelation {
+    /// The related model.
+    pub(crate) const fn related(&self) -> TypeId {
+        match self {
+            Self::BelongsTo { related, .. } | Self::Many { related, .. } => *related,
+        }
+    }
+}
+
+impl std::fmt::Debug for FilterRelation {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::BelongsTo { foreign_key, .. } => write!(formatter, "BelongsTo({foreign_key})"),
+            Self::Many { .. } => formatter.write_str("Many"),
+        }
+    }
 }
 
 impl FilterSpec {
@@ -69,6 +117,26 @@ impl FilterSpec {
             name,
             kind,
             debounce: None,
+            relation: None,
+        }
+    }
+
+    /// The filter of a relation named `name`: by records for a belongs-to, by whether there
+    /// are any for the rest.
+    pub(crate) fn of_relation(name: &'static str, relation: FilterRelation, model: &str) -> Self {
+        assert!(
+            !RESERVED.contains(&name),
+            "Navis: the table of `{model}` filters by `{name}`, a name the table's address keeps for itself"
+        );
+        let kind = match relation {
+            FilterRelation::BelongsTo { .. } => FilterKind::Records,
+            FilterRelation::Many { .. } => FilterKind::Has,
+        };
+        Self {
+            name,
+            kind,
+            debounce: None,
+            relation: Some(relation),
         }
     }
 }
@@ -84,6 +152,8 @@ pub(crate) enum Chosen {
         to: Option<String>,
     },
     Text(String),
+    /// The related records' keys, as the address writes them.
+    Records(Vec<String>),
 }
 
 impl Chosen {
@@ -96,6 +166,7 @@ impl Chosen {
                 format!("{}..{}", from.as_deref().unwrap_or(""), to.as_deref().unwrap_or(""))
             }
             Self::Text(text) => text.clone(),
+            Self::Records(keys) => keys.join(","),
         }
     }
 }
@@ -155,7 +226,16 @@ pub(crate) fn read(filter: &FilterSpec, text: &str) -> Option<Chosen> {
             chosen.sort_by_key(|value| values.iter().position(|known| known == value));
             (!chosen.is_empty()).then_some(Chosen::Choices(chosen))
         }
-        FilterKind::Boolean => match text {
+        FilterKind::Records => {
+            let mut keys: Vec<String> = Vec::new();
+            for part in text.split(',').map(str::trim) {
+                if !part.is_empty() && !keys.iter().any(|key| key == part) && keys.len() < MOST_RECORDS {
+                    keys.push(part.to_owned());
+                }
+            }
+            (!keys.is_empty()).then_some(Chosen::Records(keys))
+        }
+        FilterKind::Boolean | FilterKind::Has => match text {
             "yes" | "1" | "true" => Some(Chosen::Flag(true)),
             "no" | "0" | "false" => Some(Chosen::Flag(false)),
             _ => None,
@@ -197,9 +277,13 @@ pub(crate) struct Units {
     pub minor_digits: Option<u32>,
 }
 
-/// The condition a row must meet for `filter` set to `chosen`; `zone` is the panel's clock.
+/// The condition a row must meet for `filter` set to `chosen`; `zone` is the panel's clock. A
+/// relation's filter has none here: its condition reads the related resource's records.
 pub(crate) fn condition(filter: &FilterSpec, chosen: &Chosen, units: Units, zone: &TimeZone) -> Option<Condition> {
     let column = || col(filter.name);
+    if filter.relation.is_some() {
+        return None;
+    }
     match chosen {
         Chosen::Choices(values) => {
             let values: Vec<String> = values.iter().map(|value| (*value).to_owned()).collect();
@@ -207,6 +291,7 @@ pub(crate) fn condition(filter: &FilterSpec, chosen: &Chosen, units: Units, zone
         }
         Chosen::Flag(flag) => Some(column().eq(*flag)),
         Chosen::Text(text) => Some(column().contains(text.as_str())),
+        Chosen::Records(_) => None,
         Chosen::Range { from, to } => {
             let mut ends = Vec::new();
             match filter.kind {
@@ -308,6 +393,7 @@ mod tests {
             name: "x",
             kind,
             debounce: None,
+            relation: None,
         }
     }
 
@@ -353,6 +439,12 @@ mod tests {
             })
         );
         assert_eq!(read(&spec(FilterKind::Text), "  "), None);
+        assert_eq!(
+            read(&spec(FilterKind::Records), " 7, 3,,7 "),
+            Some(Chosen::Records(vec!["7".into(), "3".into()]))
+        );
+        assert_eq!(read(&spec(FilterKind::Records), ","), None);
+        assert_eq!(read(&spec(FilterKind::Has), "no"), Some(Chosen::Flag(false)));
     }
 
     #[test]

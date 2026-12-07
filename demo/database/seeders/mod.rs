@@ -104,7 +104,8 @@ const FIRST_NAMES: [&str; 12] = [
 const LAST_NAMES: [&str; 6] = ["Koval", "Bondar", "Melnyk", "Shevchuk", "Tkach", "Hrytsenko"];
 const CITIES: [&str; 6] = ["Odesa", "Kyiv", "Mykolaiv", "Izmail", "Kherson", "Lviv"];
 
-/// Seventy-two customers, more than a form lists at once, and two orders each.
+/// Seventy-two customers, more than a form lists at once, and two orders each but for every
+/// seventh, who hasn't ordered yet.
 async fn customers() -> laravel::Result<()> {
     if Customer::query().count().await? > 0 {
         return Ok(());
@@ -119,7 +120,8 @@ async fn customers() -> laravel::Result<()> {
             city: CITIES[(at * 5) % CITIES.len()],
         })
         .await?;
-        for order in 0..2_i64 {
+        let orders = if number % 7 == 6 { 0 } else { 2 };
+        for order in 0..orders {
             let day = i8::try_from((number + order * 11) % 27 + 1).unwrap_or(1);
             let placed = date(2026, i8::try_from((number + order) % 11 + 1).unwrap_or(1), day).at(10, 30, 0, 0);
             create!(Order {

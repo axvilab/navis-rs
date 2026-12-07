@@ -689,6 +689,74 @@ where
     }
 }
 
+/// What [`Table::filter`] takes: a column of the model, or a relation the resource lists in
+/// `relations(..)`: a belongs-to filters by the related records picked, a has-many or
+/// many-to-many by whether there are any.
+pub trait FilterOf<M: Model, K> {
+    /// The filter it names, or why it can't be one.
+    #[doc(hidden)]
+    fn filter(self, relations: &[RelationSpec]) -> Result<Filtered, String>;
+}
+
+/// A filter [`FilterOf`] names.
+#[doc(hidden)]
+pub struct Filtered(filter::FilterSpec);
+
+impl<M: Model, T: serde::de::DeserializeOwned> FilterOf<M, ByColumn<T>> for Column<M, T> {
+    fn filter(self, _relations: &[RelationSpec]) -> Result<Filtered, String> {
+        Ok(Filtered(filter::FilterSpec::of::<T>(self.name(), M::META.name)))
+    }
+}
+
+impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static> FilterOf<M, ByQuery<N>> for F {
+    fn filter(self, relations: &[RelationSpec]) -> Result<Filtered, String> {
+        let relation = listed(relations, TypeId::of::<F>())?;
+        let by = match relation.kind {
+            RelationKind::BelongsTo { foreign_key, owner } => filter::FilterRelation::BelongsTo {
+                related: TypeId::of::<N>(),
+                foreign_key,
+                owner,
+            },
+            RelationKind::Owned { .. } => filter::FilterRelation::Many {
+                related: TypeId::of::<N>(),
+                exists_where: Arc::new(move |condition| self.exists_where(condition)),
+            },
+            _ => {
+                return Err(format!(
+                    "filters by `{}`, which a filter can't go through yet",
+                    relation.name
+                ));
+            }
+        };
+        Ok(Filtered(filter::FilterSpec::of_relation(
+            relation.name,
+            by,
+            M::META.name,
+        )))
+    }
+}
+
+impl<M, N, J, F> FilterOf<M, ByJoin<N, J>> for F
+where
+    M: Model,
+    N: Model,
+    J: JoinItem<N>,
+    F: Fn(&M) -> ManyToMany<M, N, J> + Copy + Send + Sync + 'static,
+{
+    fn filter(self, relations: &[RelationSpec]) -> Result<Filtered, String> {
+        let relation = listed(relations, TypeId::of::<F>())?;
+        let by = filter::FilterRelation::Many {
+            related: TypeId::of::<N>(),
+            exists_where: Arc::new(move |condition| self.exists_where(condition)),
+        };
+        Ok(Filtered(filter::FilterSpec::of_relation(
+            relation.name,
+            by,
+            M::META.name,
+        )))
+    }
+}
+
 /// Reads a value of type `T` the framework wrote into a row's JSON; empty when it is `null` or
 /// can't be read.
 fn from_json<T: serde::de::DeserializeOwned + Into<Value<'static>>>() -> FromJson {
@@ -1449,23 +1517,35 @@ impl<M: Model> Table<M> {
     /// filter takes its heading and its money from the table's column of the same name, if the
     /// table shows one.
     ///
+    /// A relation the resource lists filters through the related resource, among the records
+    /// the user sees there: a belongs-to by the records picked (`?customer=3,7`), a has-many
+    /// or many-to-many by whether a row has any (`?orders=yes`). Users who don't see the
+    /// related resource don't get the filter.
+    ///
     /// ```ignore
     /// table.filter(Product::status).filter(Product::released_on).filter(Product::price_cents)
+    /// table.filter(Order::customer)
+    /// table.filter(Customer::orders)
     /// ```
     ///
     /// # Panics
     ///
-    /// When the column holds a kind of value no filter is made for, such as a list, or is
-    /// filtered by twice.
+    /// When the column holds a kind of value no filter is made for, such as a list, the
+    /// relation isn't one the resource lists, or the name is filtered by twice.
     #[must_use]
-    pub fn filter<T: serde::de::DeserializeOwned>(mut self, column: Column<M, T>) -> Self {
-        let name = column.name();
+    #[track_caller]
+    pub fn filter<C: FilterOf<M, K>, K>(mut self, column: C) -> Self {
+        let spec = match column.filter(&self.relations) {
+            Ok(Filtered(spec)) => spec,
+            Err(problem) => panic!("Navis: the table of `{}` {problem}", M::META.name),
+        };
+        let name = spec.name;
         assert!(
             self.filters.iter().all(|filter| filter.name != name),
             "Navis: the table of `{}` filters by `{name}` twice",
             M::META.name
         );
-        self.filters.push(filter::FilterSpec::of::<T>(name, M::META.name));
+        self.filters.push(spec);
         self
     }
 

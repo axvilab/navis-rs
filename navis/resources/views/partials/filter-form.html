@@ -23,7 +23,12 @@
     {{ nv.checkbox(name=filter.name, value=option.value, id=own ~ filter.name ~ "-" ~ option.value, label=option.label, checked=option.checked) }}
     {%- endfor %}
   {%- elif filter.kind == "select" %}
-    {{ nv.select(name=filter.name, id=own ~ filter.name ~ "-select", options=filter.options, values=filter.options | selectattr("checked") | map(attribute="value") | list, multiple=true, searchable=true, label=filter.label, placeholder=__("Select an option"), size="sm") }}
+    {#- Records too many to list: the select holds those picked and asks for the rest as the
+        user types; without the script a page of its own picks one. -#}
+    {{ nv.select(name=filter.name, id=own ~ filter.name ~ "-select", options=filter.options, values=filter.options | selectattr("checked") | map(attribute="value") | list, multiple=true, searchable=true, label=filter.label, placeholder=__("Select an option"), size="sm", attrs={"data-pick-url": filter.pick.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if filter.pick else {}) }}
+    {%- if filter.pick %}
+    <noscript>{{ nv.button(label=__("Choose…"), href=filter.pick.choose, variant="soft", color="gray", size="sm", class="nv-pick-choose") }}</noscript>
+    {%- endif %}
   {%- elif filter.kind == "boolean" %}
     {%- for option in filter.options %}
     {{ nv.radio(name=filter.name, value=option.value, id=own ~ filter.name ~ "-" ~ (option.value or "any"), label=option.label, checked=option.checked) }}

@@ -32,6 +32,7 @@ use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
 use crate::relation::{RelationKind, RelationSpec};
 use crate::table::columns::{Arranged, Choices, Sent};
+use crate::table::filter::{Chosen, FilterRelation};
 use crate::table::list::{
     self, ActionButton, Facts, ListState, RelationQuery, RowRights, Shape, TableView, ViewContext,
 };
@@ -363,6 +364,24 @@ pub(crate) trait AnyResource: Send + Sync {
         names: &'a crate::i18n::Names<'a>,
     ) -> Boxed<'a, Builder>;
 
+    /// The values in `owner` (the key by default) of the records the user of `request` sees
+    /// among those `keys` name, as an address writes them: what a filter by records keeps.
+    fn picked<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        keys: &'a [String],
+    ) -> Boxed<'a, Builder>;
+
+    /// The records the user of `request` sees among those `keys` name, titled by the resource:
+    /// what a filter by records says it is set to. One query.
+    fn picked_records<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        keys: &'a [String],
+    ) -> Boxed<'a, Vec<Offered>>;
+
     /// The column `show` of the record the user of `request` sees whose value in `owner` (the
     /// key by default) is in the column `outer` of another table's row, to sort its rows by.
     fn sort_value<'a>(
@@ -390,6 +409,10 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// The form's fields that pick a related record.
     fn picker_fields(&self) -> Vec<&'static str>;
+
+    /// The related model and column of the table's filter `name`, when it filters by the
+    /// records of a belongs-to.
+    fn records_filter(&self, name: &str) -> Option<(TypeId, Option<&'static str>)>;
 
     /// A page of the records a picker of this resource's model offers: those the user of
     /// `request` sees, narrowed as the field asks, found by the resource's search.
@@ -497,7 +520,7 @@ pub(crate) struct Pick<'a> {
 }
 
 /// One record a picker offers.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub(crate) struct Offered {
     pub key: String,
     pub title: String,
@@ -958,6 +981,25 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
 
     /// `query` narrowed to the record whose value in `owner` (the key by default) is `value`;
     /// to none when `value` can't be a key.
+    /// The records of `query` whose value in `owner` (the key by default) is one of `values`, as
+    /// an address writes them.
+    fn among(&self, query: Builder<R::Model>, owner: Option<&str>, values: &[String]) -> Builder<R::Model> {
+        let conditions: Vec<laravel::db::Condition> = match owner {
+            Some(column) => vec![laravel::db::col(column).is_in(values.to_vec())],
+            None => {
+                let name = <R::Model as Model>::META.key.name();
+                let keys: Vec<_> = values.iter().filter_map(|value| R::parse_key(value)).collect();
+                if keys.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![laravel::db::col(name).is_in(keys)]
+                }
+            }
+        };
+        // `db::any` of nothing matches no row.
+        query.filter(laravel::db::any(conditions))
+    }
+
     fn with_value(&self, query: Builder<R::Model>, owner: Option<&str>, value: &str) -> Builder<R::Model> {
         match owner {
             Some(column) => query.filter(laravel::db::col(column).eq(value.to_owned())),
@@ -1194,7 +1236,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn list<'a>(&'a self, request: &'a Request, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, TableView> {
         Box::pin(async move {
             let shape = Shape::new(&self.table, self.facts().await?);
-            let state = &shape.clean(state);
+            let state = &seen_filters(&shape, shape.clean(state), cx);
             let parent = (&self.info, self.relations.as_slice());
             let related = relation_query::<R::Model>(request, &shape, state, parent, true, cx).await?;
             let page = list::load(R::scoped(request).await?, &shape, state, related, cx).await?;
@@ -1232,7 +1274,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 .collect();
             let many = many_values(&shape, &page.rows, cx);
             let titles = page_titles(request, &shape, &page.rows, &many, cx).await?;
-            let related = list::PageRelated { titles, many };
+            let filters = relation_filters(request, &shape, state, &self.info.slug, cx).await?;
+            let related = list::PageRelated { titles, many, filters };
             Ok(list::view(&shape, &page, &rights, &bulk, &related, state, cx))
         })
     }
@@ -1255,7 +1298,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Ok(None);
             }
             let shape = Shape::new(&self.table, self.facts().await?);
-            let state = shape.clean(state);
+            let state = seen_filters(&shape, shape.clean(state), cx);
             let hidden = cx.i18n.get(cx.lang, "Hidden", &[]);
             let mut related = HashMap::new();
             for column in shape.columns() {
@@ -1435,6 +1478,30 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
+    fn picked<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        keys: &'a [String],
+    ) -> Boxed<'a, Builder> {
+        Box::pin(async move {
+            let by = owner.unwrap_or(<R::Model as Model>::META.key.name());
+            Ok(self.among(R::scoped(request).await?, owner, keys).select_column(by))
+        })
+    }
+
+    fn picked_records<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        keys: &'a [String],
+    ) -> Boxed<'a, Vec<Offered>> {
+        Box::pin(async move {
+            let rows = self.among(R::scoped(request).await?, owner, keys).get().await?;
+            Ok(rows.iter().map(|row| offered::<R>(row, owner, None)).collect())
+        })
+    }
+
     fn sort_value<'a>(
         &'a self,
         request: &'a Request,
@@ -1481,6 +1548,14 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn picker_fields(&self) -> Vec<&'static str> {
         self.form.as_ref().map(Form::picker_fields).unwrap_or_default()
+    }
+
+    fn records_filter(&self, name: &str) -> Option<(TypeId, Option<&'static str>)> {
+        let filter = self.table.filters.iter().find(|filter| filter.name == name)?;
+        match filter.relation.as_ref()? {
+            FilterRelation::BelongsTo { related, owner, .. } => Some((*related, *owner)),
+            FilterRelation::Many { .. } => None,
+        }
     }
 
     fn pick<'a>(&'a self, request: &'a Request, asked: Pick<'a>) -> Boxed<'a, Picked> {
@@ -2036,6 +2111,27 @@ async fn relation_query<M: Model>(
     let mut query = RelationQuery::default();
     let names = cx.names();
     let sorted = shape.sorted_relation(state).map(|column| column.name.as_ref());
+    // The relations' filters, through the records the user sees in their related resource.
+    for (filter, chosen) in shape.chosen(state) {
+        let Some(by) = &filter.relation else {
+            continue;
+        };
+        let Some(related) = seen_model(cx, by.related()) else {
+            continue;
+        };
+        match (by, chosen) {
+            (FilterRelation::BelongsTo { foreign_key, owner, .. }, Chosen::Records(keys)) => {
+                let kept = related.picked(request, *owner, &keys).await?;
+                let held = laravel::db::col(format!("{}.{foreign_key}", M::META.table));
+                query.filters.push(held.is_in(kept));
+            }
+            (FilterRelation::Many { exists_where, .. }, Chosen::Flag(some)) => {
+                let any = exists_where(related.keeps(request, None).await?);
+                query.filters.push(if some { any } else { !any });
+            }
+            _ => {}
+        }
+    }
     for column in shape.columns() {
         if let Some(many) = &column.many {
             let Some(related) = seen_model(cx, many.related) else {
@@ -2085,6 +2181,83 @@ async fn relation_query<M: Model>(
         }
     }
     Ok(query)
+}
+
+/// `state` without the filters of relations whose related resource the user doesn't see: the
+/// table neither draws nor keeps them.
+fn seen_filters<M: Model>(shape: &Shape<'_, M>, mut state: ListState, cx: &ViewContext<'_>) -> ListState {
+    state.filters.retain(|(name, _)| {
+        let relation = shape
+            .table()
+            .filters
+            .iter()
+            .find(|filter| filter.name == name.as_str())
+            .and_then(|filter| filter.relation.as_ref());
+        relation.is_none_or(|by| seen_model(cx, by.related()).is_some())
+    });
+    state
+}
+
+/// What the table's relation filters offer on a page, by the filter's name, for those whose
+/// related resource the user sees: every record a filter by records offers when they are few
+/// (a count and a query), else where its select asks for them; and the records picked now,
+/// with their titles (one query when they weren't all read).
+async fn relation_filters<M: Model>(
+    request: &Request,
+    shape: &Shape<'_, M>,
+    state: &ListState,
+    slug: &str,
+    cx: &ViewContext<'_>,
+) -> laravel::Result<HashMap<&'static str, list::RelationFilter>> {
+    let mut filters = HashMap::new();
+    let chosen = shape.chosen(state);
+    for filter in &shape.table().filters {
+        let Some(by) = &filter.relation else {
+            continue;
+        };
+        let Some(related) = seen_model(cx, by.related()) else {
+            continue;
+        };
+        let mut view = list::RelationFilter::default();
+        if let FilterRelation::BelongsTo { owner, .. } = by {
+            let picker = form::Picker {
+                related: by.related(),
+                narrowing: None,
+                owner: *owner,
+                title: None,
+                creatable: false,
+                editable: false,
+            };
+            view.all = related.offer(request, &picker, None).await?.all;
+            let keys = chosen
+                .iter()
+                .find(|(spec, _)| spec.name == filter.name)
+                .and_then(|(_, chosen)| match chosen {
+                    Chosen::Records(keys) => Some(keys.as_slice()),
+                    _ => None,
+                });
+            if let Some(keys) = keys {
+                view.picked = match &view.all {
+                    Some(all) => all
+                        .iter()
+                        .filter(|record| keys.contains(&record.key))
+                        .cloned()
+                        .collect(),
+                    None => related.picked_records(request, *owner, keys).await?,
+                };
+            }
+            if view.all.is_none() {
+                let url = cx.panel.url(&format!("/pick/{slug}/filters/{}", filter.name));
+                let back = state.with_page(1).url(cx.url);
+                view.pick = Some(list::FilterPick {
+                    choose: format!("{url}?back={}", list::encode(&back)),
+                    url,
+                });
+            }
+        }
+        filters.insert(filter.name, view);
+    }
+    Ok(filters)
 }
 
 /// The related records' column that points back to the rows of `parent`'s relation `name`, and

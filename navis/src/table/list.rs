@@ -107,7 +107,7 @@ impl ListState {
         format!("{base}?{}", query.join("&"))
     }
 
-    fn with_page(&self, page: u64) -> Self {
+    pub(crate) fn with_page(&self, page: u64) -> Self {
         Self { page, ..self.clone() }
     }
 }
@@ -310,7 +310,7 @@ impl<'a, M: Model> Shape<'a, M> {
     }
 
     /// The filters `state` sets, in the table's order.
-    fn chosen(&self, state: &ListState) -> Vec<(&'a FilterSpec, Chosen)> {
+    pub(crate) fn chosen(&self, state: &ListState) -> Vec<(&'a FilterSpec, Chosen)> {
         self.table
             .filters
             .iter()
@@ -408,7 +408,7 @@ pub(crate) fn query<M: Model>(
             .filter_map(|(filter, chosen)| filter::condition(filter, &chosen, shape.units(filter, &formats), zone))
             .collect()
     };
-    for condition in conditions {
+    for condition in conditions.into_iter().chain(related.filters.iter().cloned()) {
         query = query.filter(condition);
     }
     query
@@ -420,6 +420,8 @@ pub(crate) fn query<M: Model>(
 /// related records the user sees.
 pub(crate) struct RelationQuery<M> {
     pub search: Vec<Condition>,
+    /// What the relations' filters set keep.
+    pub filters: Vec<Condition>,
     pub sort: Option<Expr>,
     pub loads: Vec<(Load<M>, Condition)>,
 }
@@ -428,6 +430,7 @@ impl<M> Default for RelationQuery<M> {
     fn default() -> Self {
         Self {
             search: Vec::new(),
+            filters: Vec::new(),
             sort: None,
             loads: Vec::new(),
         }
@@ -716,11 +719,33 @@ pub(crate) struct FilterView {
     /// What a range of money's boxes have before and after them: the currency's code.
     pub prefix: Option<String>,
     pub suffix: Option<String>,
+    /// A filter by records too many to list: where the select asks for those matching what is
+    /// typed, and, without the script, the page to choose one on.
+    pub pick: Option<FilterPick>,
+}
+
+/// Where a filter by records finds the records to pick.
+#[derive(Debug, Serialize)]
+pub(crate) struct FilterPick {
+    pub url: String,
+    pub choose: String,
+}
+
+/// What a relation's filter offers on a page, read from the related resource: present only
+/// when the user sees that resource.
+#[derive(Debug, Default)]
+pub(crate) struct RelationFilter {
+    /// Every record a filter by records offers, when they are few; else `None`, and its select
+    /// asks for them as the user types.
+    pub all: Option<Vec<crate::resource::Offered>>,
+    /// The records picked now, with their titles.
+    pub picked: Vec<crate::resource::Offered>,
+    pub pick: Option<FilterPick>,
 }
 
 #[derive(Debug, Serialize)]
 pub(crate) struct FilterOption {
-    pub value: &'static str,
+    pub value: String,
     pub label: String,
     pub checked: bool,
     /// The value's icon as SVG and its colour, from the table's column of the same name.
@@ -731,6 +756,7 @@ pub(crate) struct FilterOption {
 fn filter_view<M: Model>(
     shape: &Shape<'_, M>,
     filter: &FilterSpec,
+    relation: Option<&RelationFilter>,
     state: &ListState,
     cx: &ViewContext<'_>,
     names: &crate::i18n::Names<'_>,
@@ -770,8 +796,78 @@ fn filter_view<M: Model>(
         trigger: String::new(),
         prefix: None,
         suffix: None,
+        pick: None,
     };
     match &filter.kind {
+        FilterKind::Records => {
+            let picked: &[String] = match &chosen {
+                Some(Chosen::Records(keys)) => keys,
+                _ => &[],
+            };
+            let found = relation.map(|relation| relation.picked.as_slice()).unwrap_or_default();
+            let option = |record: &crate::resource::Offered| FilterOption {
+                value: record.key.clone(),
+                label: record.title.clone(),
+                checked: picked.contains(&record.key),
+                icon: None,
+                color: None,
+            };
+            match relation.and_then(|relation| relation.all.as_ref()) {
+                Some(all) => {
+                    view.kind = if all.len() > crate::form::SEARCH_ABOVE {
+                        "select"
+                    } else {
+                        "choice"
+                    };
+                    view.options = all.iter().map(option).collect();
+                }
+                // Too many to list: the select holds those picked and asks for the rest.
+                None => {
+                    view.kind = "select";
+                    view.options = found.iter().map(option).collect();
+                    view.pick = relation
+                        .and_then(|relation| relation.pick.as_ref())
+                        .map(|pick| FilterPick {
+                            url: pick.url.clone(),
+                            choose: pick.choose.clone(),
+                        });
+                }
+            }
+            // The titles in the order picked; a key the user doesn't see stays out of them.
+            let labels: Vec<&str> = picked
+                .iter()
+                .filter_map(|key| found.iter().find(|record| &record.key == key))
+                .map(|record| record.title.as_str())
+                .collect();
+            view.summary = match labels.len() {
+                0..=2 => labels.join(", "),
+                more => format!("{}, +{}", labels[0], more - 1),
+            };
+        }
+        FilterKind::Has => {
+            view.kind = "boolean";
+            let flag = match chosen {
+                Some(Chosen::Flag(flag)) => Some(flag),
+                _ => None,
+            };
+            view.options = [
+                ("", "Any", None),
+                ("yes", "Some", Some(true)),
+                ("no", "None", Some(false)),
+            ]
+            .into_iter()
+            .map(|(value, label, means)| FilterOption {
+                value: value.to_owned(),
+                label: text(label),
+                checked: flag == means,
+                icon: None,
+                color: None,
+            })
+            .collect();
+            view.summary = flag
+                .map(|flag| text(if flag { "Some" } else { "None" }))
+                .unwrap_or_default();
+        }
         FilterKind::Choice(values) => {
             view.kind = if values.len() > crate::form::SEARCH_ABOVE {
                 "select"
@@ -786,7 +882,7 @@ fn filter_view<M: Model>(
             view.options = values
                 .iter()
                 .map(|value| FilterOption {
-                    value,
+                    value: (*value).to_owned(),
                     label: words(value),
                     checked: ticked.contains(value),
                     icon: marks.icon(value),
@@ -808,7 +904,7 @@ fn filter_view<M: Model>(
             view.options = [("", "Any", None), ("yes", "Yes", Some(true)), ("no", "No", Some(false))]
                 .into_iter()
                 .map(|(value, label, means)| FilterOption {
-                    value,
+                    value: value.to_owned(),
                     label: text(label),
                     checked: flag == means,
                     icon: None,
@@ -1003,6 +1099,8 @@ impl ViewContext<'_> {
 pub(crate) struct PageRelated<'a> {
     pub titles: HashMap<String, ColumnTitles<'a>>,
     pub many: HashMap<String, Vec<ManyCell>>,
+    /// What the relations' filters offer, by the filter's name.
+    pub filters: HashMap<&'static str, RelationFilter>,
 }
 
 /// The view of `page`; `rights` says for each of its rows what the user may do with it,
@@ -1173,7 +1271,14 @@ pub(crate) fn view<M: Model>(
         .table
         .filters
         .iter()
-        .map(|filter| filter_view(shape, filter, state, cx, &names, &formats))
+        .filter_map(|filter| {
+            // A relation's filter only for those who see its related resource.
+            let relation = related.filters.get(filter.name);
+            if filter.relation.is_some() && relation.is_none() {
+                return None;
+            }
+            Some(filter_view(shape, filter, relation, state, cx, &names, &formats))
+        })
         .collect();
 
     TableView {

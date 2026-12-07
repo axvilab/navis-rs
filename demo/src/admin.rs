@@ -331,6 +331,7 @@ impl Resource for Customers {
             .max(Order::placed_at)
             .label("Last order")
             .since()
+            .filter(Customer::orders)
             .default_sort(Customer::name, Direction::Ascending)
     }
 }
@@ -381,6 +382,7 @@ impl Resource for Orders {
             .label("Placed")
             .sortable()
             .filter(Order::status)
+            .filter(Order::customer)
             .default_sort(Order::placed_at, Direction::Descending)
     }
 
