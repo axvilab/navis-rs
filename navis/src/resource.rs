@@ -30,7 +30,9 @@ use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
-use crate::relation::{Linker, ListSpec, Owner, Related, RelatedQuery, RelationKind, RelationSpec, Relations};
+use crate::relation::{
+    Linker, Linking, ListSpec, Owner, Pending, Related, RelatedQuery, RelationKind, RelationSpec, Relations,
+};
 use crate::table::columns::{Arranged, Choices, Sent};
 use crate::table::filter::{Chosen, FilterKind, FilterRelation};
 use crate::table::list::{
@@ -603,6 +605,31 @@ pub(crate) struct ListBase {
     pub foreign_key: Option<&'static str>,
     /// What ties a new record to the record, when the list creates them.
     pub fill: Option<Fill>,
+    /// How a many-to-many's list links records to the record and unlinks them.
+    pub links: Option<LinkOps>,
+}
+
+/// The keys of related records, as an address sends them, and the work done with them.
+pub(crate) type KeysDo<T> = Arc<dyn Fn(Vec<String>) -> Pending<T> + Send + Sync>;
+
+/// Changes the join row of one related record, by key, with a toggle's values.
+pub(crate) type UpdateOne = Arc<dyn Fn(String, Box<dyn Any + Send>) -> Pending<u64> + Send + Sync>;
+
+/// What a many-to-many's related list does with the links of one record.
+#[derive(Clone)]
+pub(crate) struct LinkOps {
+    /// Links the records of these keys.
+    pub attach: KeysDo<()>,
+    /// Unlinks them.
+    pub detach: KeysDo<u64>,
+    /// Changes the join row of the record of this key with a toggle's values.
+    pub update: UpdateOne,
+    /// The join rows of these records, by key, when the list shows any of their columns.
+    pub joins: Option<KeysDo<HashMap<String, serde_json::Value>>>,
+    /// The related records linked to the record.
+    pub linked: form::Narrowing,
+    /// The related records not linked to it.
+    pub unlinked: form::Narrowing,
 }
 
 /// The column of a related record that ties it to its parent, and the parent's value it holds.
@@ -620,10 +647,12 @@ pub(crate) struct Limits {
 }
 
 /// A record created from a related list of another record: the list's records, as the
-/// relation's own query, boxed, and the column that ties the record to the other.
+/// relation's own query, boxed, and the column that ties the record to the other, or, for a
+/// many-to-many's list, what links the new record to the other.
 pub(crate) struct Via {
     pub query: Box<dyn Any + Send>,
     pub foreign_key: &'static str,
+    pub attach: Option<KeysDo<()>>,
 }
 
 /// The panel's resources and those the user sees, which saving a form's links needs.
@@ -948,12 +977,18 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                         foreign_key,
                         value: value_of(record, owner.map(|owner| owner.name)),
                     });
+                let links = relation
+                    .links
+                    .as_ref()
+                    .and_then(|links| links.downcast_ref::<Linking<R::Model>>())
+                    .map(|links| bound_links(links, record));
                 Some(ListBase {
                     list: list.clone(),
                     title: title.clone(),
                     query: query(record),
                     foreign_key: tie.map(|(_, foreign_key, _)| foreign_key),
                     fill,
+                    links,
                 })
             })
             .collect()
@@ -2126,12 +2161,12 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if !self.may_create(request).await? {
                 return Err(laravel::abort(403));
             }
-            let (within, foreign_key) = match via {
+            let (within, foreign_key, attach) = match via {
                 Some(via) => match via.query.downcast::<Builder<R::Model>>() {
-                    Ok(query) => (Some(*query), via.foreign_key),
+                    Ok(query) => (Some(*query), via.foreign_key, via.attach),
                     Err(_) => return Err(laravel::abort(404)),
                 },
-                None => (None, ""),
+                None => (None, "", None),
             };
             let outside = std::sync::atomic::AtomicBool::new(false);
             let uploads = self.uploads(Removed::default());
@@ -2140,13 +2175,24 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             // when the list's relation holds it.
             let saved = laravel::db::transaction(async |_| match R::create(request, &uploads, &links).await? {
                 Ok(record) => {
+                    self.write_links(request, &record, links.take(), seen, true).await?;
+                    // From a many-to-many's list: linked to the list's record, after the form's
+                    // own links, which would otherwise replace it.
+                    if let Some(attach) = &attach {
+                        let linked = match &within {
+                            Some(within) => self.holds(within.clone(), &record).await?,
+                            None => false,
+                        };
+                        if !linked {
+                            attach(vec![list::key_of(&record)]).await?;
+                        }
+                    }
                     if let Some(within) = within
                         && !self.holds(within, &record).await?
                     {
                         outside.store(true, std::sync::atomic::Ordering::Relaxed);
                         return Err(laravel::Error::msg("Navis: the related list doesn't hold the record"));
                     }
-                    self.write_links(request, &record, links.take(), seen, true).await?;
                     Ok(Ok(record))
                 }
                 Err(errors) => Ok(Err(errors)),
@@ -2354,6 +2400,34 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 gone,
             })
         })
+    }
+}
+
+/// What a many-to-many's list does with the links of `record`.
+fn bound_links<M: Model + Clone>(links: &Linking<M>, record: &M) -> LinkOps {
+    let keys_do = |work: &crate::relation::WithKeys<M, ()>| -> KeysDo<()> {
+        let (work, record) = (Arc::clone(work), record.clone());
+        Arc::new(move |keys| work(&record, keys))
+    };
+    let detach: KeysDo<u64> = {
+        let (work, record) = (Arc::clone(&links.detach), record.clone());
+        Arc::new(move |keys| work(&record, keys))
+    };
+    let update = {
+        let (work, record) = (Arc::clone(&links.update), record.clone());
+        Arc::new(move |key: String, values: Box<dyn Any + Send>| work(&record, key, values))
+    };
+    let joins = links.joins.as_ref().map(|work| {
+        let (work, record) = (Arc::clone(work), record.clone());
+        Arc::new(move |keys: Vec<String>| work(&record, keys)) as KeysDo<HashMap<String, serde_json::Value>>
+    });
+    LinkOps {
+        attach: keys_do(&links.attach),
+        detach,
+        update,
+        joins,
+        linked: (links.narrow)(record, true),
+        unlinked: (links.narrow)(record, false),
     }
 }
 

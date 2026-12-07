@@ -2,11 +2,12 @@
 
 use laravel::auth::policy;
 use laravel::http::UploadedFile;
+use laravel::model::joined;
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
 use navis::{
-    Action, Actions, Color, Columns, Currency, Direction, Done, FileKind, Form, Icon, Notice, Place, Resource, Table,
-    Tone, Values,
+    Action, Actions, Color, Columns, Currency, Direction, Done, FileKind, Form, Icon, Notice, Place, Relations,
+    Resource, Table, Tone, Values,
 };
 
 use std::collections::BTreeMap;
@@ -359,15 +360,13 @@ impl Resource for Customers {
 pub struct StoreCollection {
     #[validate(required, max_length(60))]
     pub name: String,
-    #[fill(skip)]
-    #[validate(max_items(100))]
-    pub products: Vec<i64>,
 }
 
-/// The collections the shop shows products in, each with the products it holds.
+/// The collections the shop shows products in, each with the products it holds, which its
+/// page lists under the form.
 pub struct Collections;
 
-#[navis::resource(input = StoreCollection, sync(products(join = Placement)))]
+#[navis::resource(input = StoreCollection, relations(products(join = Placement)))]
 impl Resource for Collections {
     type Model = Collection;
     const ICON: Icon = Icon::LayoutGrid;
@@ -388,11 +387,16 @@ impl Resource for Collections {
             .default_sort(Collection::name, Direction::Ascending)
     }
 
+    /// A new collection opens in a dialog; an existing one on its page, with its products
+    /// listed under the form.
     fn form(form: Form<Collection>) -> Form<Collection> {
-        form.create_in(Place::Modal)
-            .edit_in(Place::Drawer)
-            .field(Collection::name)
-            .field(Collection::products)
+        form.create_in(Place::Modal).field(Collection::name)
+    }
+
+    fn relations(relations: Relations<Collection>) -> Relations<Collection> {
+        relations
+            .list(Collection::products)
+            .join_toggle(Placement::featured, |featured| joined!(Placement { featured }))
     }
 }
 

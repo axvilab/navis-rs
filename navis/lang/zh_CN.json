@@ -242,5 +242,15 @@
     "Hidden": "已隐藏",
     "Loading more…": "正在加载更多…",
     ":titles +:count": ":titles +:count",
-    "This list can't add records that way.": "此列表无法以这种方式添加记录。"
+    "This list can't add records that way.": "此列表无法以这种方式添加记录。",
+    "Attach": "关联",
+    "Detach": "取消关联",
+    "Attached": "已关联",
+    "Detached": "已取消关联",
+    "Detach :title from this record?": "取消“:title”与此记录的关联?",
+    "Detach the selected records from this record?": "取消所选记录与此记录的关联?",
+    "Nothing was attached: choose among the records offered.": "未关联任何记录:请从提供的记录中选择。",
+    "Nothing was detached: choose among the list's records.": "未取消任何关联:请从列表的记录中选择。",
+    "Find records to attach…": "查找要关联的记录…",
+    ":column here": "此处的:column"
 }

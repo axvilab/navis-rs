@@ -242,5 +242,15 @@
     "Hidden": "Приховано",
     "Loading more…": "Завантаження ще…",
     ":titles +:count": ":titles +:count",
-    "This list can't add records that way.": "Цей список не може додавати записи так."
+    "This list can't add records that way.": "Цей список не може додавати записи так.",
+    "Attach": "Приєднати",
+    "Detach": "Від’єднати",
+    "Attached": "Приєднано",
+    "Detached": "Від’єднано",
+    "Detach :title from this record?": "Від’єднати «:title» від цього запису?",
+    "Detach the selected records from this record?": "Від’єднати вибрані записи від цього запису?",
+    "Nothing was attached: choose among the records offered.": "Нічого не приєднано: виберіть серед запропонованих записів.",
+    "Nothing was detached: choose among the list's records.": "Нічого не від’єднано: виберіть серед записів списку.",
+    "Find records to attach…": "Знайдіть записи, щоб приєднати…",
+    ":column here": ":column тут"
 }

@@ -114,6 +114,7 @@
               {%- set value %}
               {%- if cell.placeholder %}<span class="nv-cell-text is-placeholder">{{ cell.text }}</span>
               {%- elif cell.kind == "icon" %}<span class="nv-cell-icon" data-color="{{ cell.color }}" role="img" aria-label="{{ cell.text }}">{{ cell.icon | safe }}</span>
+              {%- elif cell.kind == "toggle" %}<form class="nv-toggle-form" method="post" action="{{ cell.action }}" hx-post="{{ cell.action }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ back_here }}"><button type="submit" class="nv-toggle nv-toggle-button" data-color="primary" role="switch" aria-checked="{{ "true" if cell.on else "false" }}" aria-label="{{ cell.text }}" name="{{ cell.field }}" value="{{ "0" if cell.on else "1" }}"><span class="nv-toggle-track" aria-hidden="true"><span class="nv-toggle-knob"></span></span></button></form>
               {%- elif cell.kind == "badge" %}<span class="nv-badge" data-color="{{ cell.color }}">{% if cell.lead %}{{ cell.lead | safe }}{% endif %}{{ cell.text }}</span>
               {%- else %}{{ lead }}<span class="nv-cell-text">{{ cell.text }}</span>
               {%- endif %}

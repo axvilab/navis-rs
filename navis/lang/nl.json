@@ -242,5 +242,15 @@
     "Hidden": "Verborgen",
     "Loading more…": "Meer laden…",
     ":titles +:count": ":titles +:count",
-    "This list can't add records that way.": "Deze lijst kan op deze manier geen records toevoegen."
+    "This list can't add records that way.": "Deze lijst kan op deze manier geen records toevoegen.",
+    "Attach": "Koppelen",
+    "Detach": "Ontkoppelen",
+    "Attached": "Gekoppeld",
+    "Detached": "Ontkoppeld",
+    "Detach :title from this record?": "„:title” loskoppelen van dit record?",
+    "Detach the selected records from this record?": "De geselecteerde records loskoppelen van dit record?",
+    "Nothing was attached: choose among the records offered.": "Er is niets gekoppeld: kies uit de aangeboden records.",
+    "Nothing was detached: choose among the list's records.": "Er is niets losgekoppeld: kies uit de records van de lijst.",
+    "Find records to attach…": "Zoek records om te koppelen…",
+    ":column here": ":column hier"
 }

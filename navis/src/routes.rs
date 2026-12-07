@@ -347,6 +347,8 @@ struct RelatedAt<'a> {
     embedded: bool,
     /// Where its rows' actions and forms come back to.
     back: &'a str,
+    /// The record picked to link, without the script: the list's own page shows it ready.
+    picked: Option<&'a str>,
 }
 
 /// A related list of a record, as its section draws it; `None` when the user doesn't see the
@@ -364,6 +366,7 @@ async fn related_view<U: PanelUser>(
         list_state,
         embedded,
         back,
+        picked,
     } = at;
     let Ok(Some(child)) = crate::resource::of_model(&state.0.resources, base.list.related) else {
         return Ok(None);
@@ -397,14 +400,28 @@ async fn related_view<U: PanelUser>(
         edit: base.list.edit,
         delete: base.list.delete,
     };
+    let links = base.links.clone();
     let table = child
         .related_list(request, base.query, base.foreign_key, limits, list_state, &cx)
         .await?;
     let mut table = serde_json::to_value(table)?;
     // The related resource's own table downloads its records.
     table["export_url"] = Value::Null;
-    let create = match &base.fill {
-        Some(_) if child.may_create(request).await? => {
+    let mut attach = Value::Null;
+    if let Some(links) = &links {
+        let shown = Linked {
+            child: child.as_ref(),
+            list: &base.list,
+            links,
+            here: &here,
+            picked,
+            parent_label: parent.info().label(i18n, &visit.lang),
+        };
+        attach = link_view(state, visit, request, shown, &mut table).await?;
+    }
+    let creates = base.fill.is_some() || (base.list.linked && base.list.create && links.is_some() && child.has_form());
+    let create = match creates {
+        true if child.may_create(request).await? => {
             let mut query = form_urlencoded::Serializer::new(String::new());
             query.append_pair(
                 "via",
@@ -431,7 +448,193 @@ async fn related_view<U: PanelUser>(
         "push_url": if embedded { "false" } else { "true" },
         "back": back,
         "create": create,
+        "attach": attach,
     })))
+}
+
+/// A many-to-many's related list, as [`link_view`] draws what it adds.
+struct Linked<'a> {
+    /// The related resource.
+    child: &'a dyn AnyResource,
+    list: &'a crate::relation::ListSpec,
+    links: &'a crate::resource::LinkOps,
+    /// The list's own address, which its links' addresses are under.
+    here: &'a str,
+    /// The record picked to link without the script.
+    picked: Option<&'a str>,
+    /// What the list's record is, as the heading of the join row's columns.
+    parent_label: String,
+}
+
+/// What a many-to-many's list adds to the related resource's table, `table`: "Detach" on each
+/// row and for the selected rows, and a switch for each join row column it toggles. Returns how
+/// it links records the user picks ("Attach"), when it does: those not linked yet, all of them
+/// when few, else searched as the user types or on a page of their own.
+async fn link_view<U>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    shown: Linked<'_>,
+    table: &mut Value,
+) -> laravel::Result<Value> {
+    let Linked {
+        child,
+        list,
+        links,
+        here,
+        picked,
+        parent_label,
+    } = shown;
+    let i18n = &state.0.i18n;
+    let lang = visit.lang.as_str();
+    let text = |key: &str| i18n.get(lang, key, &[]);
+    let rows = table["rows"].as_array().cloned().unwrap_or_default();
+    if list.detach && !rows.is_empty() {
+        let url = format!("{here}/detach");
+        for row in table["rows"].as_array_mut().into_iter().flatten() {
+            let title = row["title"].as_str().unwrap_or_default().to_owned();
+            let detach = serde_json::json!({
+                "url": url,
+                "label": text("Detach"),
+                "icon": "unlink",
+                "color": "gray",
+                "confirm": i18n.get(lang, "Detach :title from this record?", &[("title", title)]),
+                "asks": false,
+            });
+            if let Some(actions) = row["actions"].as_array_mut() {
+                actions.push(detach);
+            }
+            row["selectable"] = Value::Bool(true);
+        }
+        if let Some(bulk) = table["bulk_actions"].as_array_mut() {
+            bulk.push(serde_json::json!({
+                "url": url,
+                "label": text("Detach"),
+                "icon": "unlink",
+                "color": "gray",
+                "confirm": text("Detach the selected records from this record?"),
+                "asks": false,
+            }));
+        }
+        table["selectable"] = Value::Bool(true);
+        table["has_actions"] = Value::Bool(true);
+    }
+    if let (false, Some(joins)) = (list.toggles.is_empty(), &links.joins) {
+        let keys: Vec<String> = rows
+            .iter()
+            .filter_map(|row| row["key"].as_str().map(str::to_owned))
+            .collect();
+        let values = if keys.is_empty() {
+            Default::default()
+        } else {
+            joins(keys).await?
+        };
+        // Under a heading of their own: the record's, not the related record's columns.
+        let names: Vec<String> = list
+            .toggles
+            .iter()
+            .map(|toggle| format!("join_{}", toggle.column))
+            .collect();
+        let group = serde_json::json!({
+            "key": "join",
+            "heading": parent_label,
+            "members": names.join(" "),
+            "span": names.len(),
+            "empty": false,
+        });
+        match table["groups"].as_array_mut() {
+            Some(groups) => groups.push(group),
+            None => {
+                let span = table["columns"].as_array().map_or(0, Vec::len);
+                let before =
+                    serde_json::json!({ "key": "", "heading": null, "members": "", "span": span, "empty": true });
+                table["groups"] = Value::Array(if span > 0 { vec![before, group] } else { vec![group] });
+            }
+        }
+        for toggle in &list.toggles {
+            let label = i18n.get(
+                lang,
+                ":column here",
+                &[("column", i18n.get(lang, &crate::resource::words(toggle.column), &[]))],
+            );
+            let name = format!("join_{}", toggle.column);
+            if let Some(columns) = table["columns"].as_array_mut() {
+                columns.push(serde_json::json!({
+                    "name": name,
+                    "label": label,
+                    "align": "center",
+                    "sort_url": null,
+                    "sorted": null,
+                    "hidden": false,
+                }));
+            }
+            for row in table["rows"].as_array_mut().into_iter().flatten() {
+                let key = row["key"].as_str().unwrap_or_default().to_owned();
+                let on = values
+                    .get(&key)
+                    .and_then(|join| join[toggle.column].as_bool())
+                    .unwrap_or(false);
+                let cell = serde_json::json!({
+                    "name": name,
+                    "field": toggle.column,
+                    "align": "center",
+                    "kind": "toggle",
+                    "text": label,
+                    "on": on,
+                    "action": format!("{here}/link/{}", crate::table::list::encode_segment(&key)),
+                    "color": null,
+                    "icon": null,
+                    "placeholder": false,
+                    "copy": null,
+                    "description": null,
+                    "url": null,
+                    "new_tab": false,
+                    "tooltip": null,
+                    "lead": null,
+                });
+                if let Some(cells) = row["cells"].as_array_mut() {
+                    cells.push(cell);
+                }
+            }
+        }
+    }
+    if !list.attach {
+        return Ok(Value::Null);
+    }
+    let picker = form::Picker {
+        related: list.related,
+        narrowing: Some(links.unlinked.clone()),
+        owner: None,
+        title: None,
+        creatable: false,
+        editable: false,
+        many: true,
+    };
+    let offering = child.offer(request, &picker, picked).await?;
+    let remote = offering.all.is_none();
+    let options: Vec<Value> = offering
+        .all
+        .unwrap_or_else(|| offering.current.into_iter().collect())
+        .into_iter()
+        .map(|record| serde_json::json!({ "value": record.key, "label": record.title }))
+        .collect();
+    if options.is_empty() && !remote {
+        // Every record the user sees is linked already.
+        return Ok(Value::Null);
+    }
+    let pick = format!("{here}/attach");
+    let mut choose = form_urlencoded::Serializer::new(String::new());
+    choose.append_pair("back", here);
+    Ok(serde_json::json!({
+        "url": pick,
+        "label": text("Attach"),
+        "placeholder": text("Find records to attach…"),
+        "options": options,
+        "picked": picked.map(|key| vec![key]).unwrap_or_default(),
+        "remote": remote,
+        "pick_url": pick,
+        "choose": format!("{pick}?{}", choose.finish()),
+    }))
 }
 
 /// What the list template reads of a related list, as its own names: the list's table, where
@@ -486,20 +689,32 @@ async fn via_of<U>(
         .into_iter()
         .find(|base| base.list.relation == relation && base.list.related == child.info().model);
     let Some(ListBase {
+        list,
         title,
         query,
-        fill: Some(fill),
+        fill,
+        links,
         ..
     }) = found
     else {
         return Err(laravel::abort(404));
     };
+    // A has-many's list fills the key that ties a new record to the record; a many-to-many's
+    // links it.
+    let (foreign_key, value, attach) = match (fill, links) {
+        (Some(fill), _) => (fill.foreign_key, fill.value, None),
+        (None, Some(links)) if list.linked && list.create && child.has_form() => {
+            ("", String::new(), Some(links.attach))
+        }
+        _ => return Err(laravel::abort(404)),
+    };
     let shown = ViaShown {
         via: format!("{slug}/{}/{relation}", crate::table::list::encode_segment(&key)),
-        foreign_key: fill.foreign_key,
-        value: fill.value,
+        foreign_key,
+        value,
         title,
         back: edit_url(state, slug, &key),
+        attach,
     };
     Ok((shown, query))
 }
@@ -509,13 +724,16 @@ async fn via_of<U>(
 struct ViaShown {
     /// As the form sends it back.
     via: String,
-    /// The new record's column that ties it to the list's record, and its value.
+    /// The new record's column that ties it to the list's record, and its value; none for a
+    /// many-to-many's list.
     foreign_key: &'static str,
     value: String,
     /// What the list's record is called.
     title: String,
     /// The list's record's form.
     back: String,
+    /// Links the new record to the list's record, for a many-to-many's list.
+    attach: Option<crate::resource::KeysDo<()>>,
 }
 
 impl ViaShown {
@@ -539,6 +757,257 @@ impl ViaShown {
                 edit: None,
             });
         }
+    }
+}
+
+/// A many-to-many's related list of the record with this key of the resource at `slug`, and its
+/// related resource, for whoever may change the record and sees the related resource: a 404
+/// without the record or such a list, a 403 when the policy refuses or the user doesn't see the
+/// related resource.
+async fn linked_list<'a, U>(
+    state: &'a State,
+    visit: &Visit<U>,
+    request: &Request,
+    (slug, key, relation): (&str, &str, &str),
+) -> laravel::Result<(ListBase, crate::resource::LinkOps, &'a Arc<dyn AnyResource>)> {
+    let parent = resource_of(state, visit, slug)?;
+    let Some(lists) = parent.lists_of(request, key, &state.0.resources).await? else {
+        return Err(laravel::abort(404));
+    };
+    let Some(mut base) = lists
+        .into_iter()
+        .find(|base| base.list.relation == relation && base.list.linked)
+    else {
+        return Err(laravel::abort(404));
+    };
+    let Some(links) = base.links.take() else {
+        return Err(laravel::abort(404));
+    };
+    let Ok(Some(child)) = crate::resource::of_model(&state.0.resources, base.list.related) else {
+        return Err(laravel::abort(404));
+    };
+    if !visit.resources.contains(&child.info().slug) {
+        return Err(laravel::abort(403));
+    }
+    Ok((base, links, child))
+}
+
+/// Where a change to a related list's links goes back to: the record's form or the list's own
+/// page, as the form sent, else the record's form.
+fn back_to_list(state: &State, (slug, key, relation): (&str, &str, &str), back: Option<&str>) -> String {
+    let form = edit_url(state, slug, key);
+    let list = related_url(state, slug, key, relation);
+    back.map(local_part)
+        .filter(|back| {
+            let path = back.split(['?', '#']).next().unwrap_or(back);
+            (path == form || path == list) && !back.contains("//")
+        })
+        .map_or(form, str::to_owned)
+}
+
+/// The related records a list's link changes name, and where to go back to.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct LinkSent {
+    #[serde(default)]
+    records: Vec<String>,
+    #[serde(default)]
+    back: Option<String>,
+}
+
+/// The related records named once each, at most as many as a bulk action takes.
+fn named_once(mut keys: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    keys.retain(|key| !key.is_empty() && seen.insert(key.clone()));
+    keys.truncate(1000);
+    keys
+}
+
+/// `POST {panel}/related/{resource}/{key}/{relation}/attach`: links the records picked to the
+/// record, all or none in one transaction. Every one must be a record the user sees and not
+/// linked yet; otherwise nothing is linked and the list says so.
+pub(crate) async fn attach<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key, relation)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let names = (slug.as_str(), key.as_str(), relation.as_str());
+    let (base, links, child) = linked_list(&state, &visit, &request, names).await?;
+    if !base.list.attach {
+        return Err(laravel::abort(404));
+    }
+    let sent: LinkSent = request.validate().await?;
+    let back = back_to_list(&state, names, sent.back.as_deref());
+    let keys = named_once(sent.records);
+    if keys.is_empty() {
+        return Ok(Redirect::to(back).into_response());
+    }
+    let picker = link_picker(&base, &links, false);
+    let text = |key: &str| state.0.i18n.get(&visit.lang, key, &[]);
+    let attached = laravel::db::transaction(async |_| {
+        if !child.offers_all(&request, &picker, &keys).await? {
+            return Ok(false);
+        }
+        (links.attach)(keys.clone()).await?;
+        Ok(true)
+    })
+    .await?;
+    let notice = if attached {
+        Notice::new(Tone::Success, text("Attached"))
+    } else {
+        Notice::new(
+            Tone::Warning,
+            text("Nothing was attached: choose among the records offered."),
+        )
+    };
+    back_with(&request, vec![notice], back)
+}
+
+/// `POST {panel}/related/{resource}/{key}/{relation}/detach`: unlinks the selected records from
+/// the record, in one transaction: only records the user sees.
+pub(crate) async fn detach<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key, relation)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let names = (slug.as_str(), key.as_str(), relation.as_str());
+    let (base, links, child) = linked_list(&state, &visit, &request, names).await?;
+    if !base.list.detach {
+        return Err(laravel::abort(404));
+    }
+    let sent: LinkSent = request.validate().await?;
+    let back = back_to_list(&state, names, sent.back.as_deref());
+    let keys = named_once(sent.records);
+    if keys.is_empty() {
+        return Ok(Redirect::to(back).into_response());
+    }
+    let picker = link_picker(&base, &links, true);
+    let text = |key: &str| state.0.i18n.get(&visit.lang, key, &[]);
+    let detached = laravel::db::transaction(async |_| {
+        if !child.offers_all(&request, &picker, &keys).await? {
+            return Ok(false);
+        }
+        (links.detach)(keys.clone()).await?;
+        Ok(true)
+    })
+    .await?;
+    let notice = if detached {
+        Notice::new(Tone::Success, text("Detached"))
+    } else {
+        Notice::new(
+            Tone::Warning,
+            text("Nothing was detached: choose among the list's records."),
+        )
+    };
+    back_with(&request, vec![notice], back)
+}
+
+/// `POST {panel}/related/{resource}/{key}/{relation}/link/{child}`: switches a column of the join
+/// row that links the record `child` to the record, as the form sends it (`featured=1`), for a
+/// column the list toggles and a record linked to it that the user sees.
+pub(crate) async fn link<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key, relation, related)): Params<(String, String, String, String)>,
+    mut request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let names = (slug.as_str(), key.as_str(), relation.as_str());
+    let (base, links, child) = linked_list(&state, &visit, &request, names).await?;
+    let input = sent_values(&mut request).await?;
+    let Some((toggle, on)) = base.list.toggles.iter().find_map(|toggle| {
+        let sent = input.get(toggle.column)?;
+        Some((toggle, matches!(sent.as_str(), Some("1" | "true" | "on"))))
+    }) else {
+        return Err(laravel::abort(422));
+    };
+    let back = back_to_list(&state, names, input.get("back").and_then(Value::as_str));
+    let picker = link_picker(&base, &links, true);
+    let keys = vec![related.clone()];
+    let changed = laravel::db::transaction(async |_| {
+        if !child.offers_all(&request, &picker, &keys).await? {
+            return Ok(false);
+        }
+        (links.update)(related.clone(), (toggle.write)(on)).await?;
+        Ok(true)
+    })
+    .await?;
+    if !changed {
+        return Err(laravel::abort(404));
+    }
+    back_with(&request, Vec::new(), back)
+}
+
+/// What the page that picks records to link asks: words to search, a page.
+#[laravel::query]
+pub(crate) struct AttachQuery {
+    search: Option<String>,
+    page: Option<u64>,
+}
+
+/// `GET {panel}/related/{resource}/{key}/{relation}/attach`: a page of the records a
+/// many-to-many's list may link, those the user sees and not linked yet, searched by the
+/// related resource's search. A script gets the `<option>`s; without it a page whose records
+/// lead back to the list's own page with the record picked, ready to link.
+pub(crate) async fn attach_pick<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key, relation)): Params<(String, String, String)>,
+    Query(query): Query<AttachQuery>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let names = (slug.as_str(), key.as_str(), relation.as_str());
+    let (base, links, child) = linked_list(&state, &visit, &request, names).await?;
+    if !base.list.attach {
+        return Err(laravel::abort(404));
+    }
+    let picker = link_picker(&base, &links, false);
+    let list = related_url(&state, &slug, &key, &relation);
+    let page = PickPage {
+        search: query.search.as_deref(),
+        page: query.page,
+        slug: &slug,
+        action: format!("{list}/attach"),
+        key: None,
+        back: Some(&list),
+        sent_as: "_attach".into(),
+        create: None,
+    };
+    pick_answer(&state, &visit, &request, child.as_ref(), &picker, page).await
+}
+
+/// The records a many-to-many's list may change the links of: those linked to its record, or
+/// those not linked yet.
+fn link_picker(base: &ListBase, links: &crate::resource::LinkOps, linked: bool) -> form::Picker {
+    form::Picker {
+        related: base.list.related,
+        narrowing: Some(if linked {
+            links.linked.clone()
+        } else {
+            links.unlinked.clone()
+        }),
+        owner: None,
+        title: None,
+        creatable: false,
+        editable: false,
+        many: true,
     }
 }
 
@@ -575,6 +1044,10 @@ pub(crate) async fn related<U: PanelUser>(
     let list_state = ListState::parse(&params, request.uri().query());
     let back = if embedded { form.clone() } else { list_state.url(&here) };
     let title = base.title.clone();
+    // Without the script, the record picked on the page that picks one to link.
+    let picked = form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes())
+        .find(|(name, _)| name == "_attach")
+        .map(|(_, key)| key.into_owned());
     let at = RelatedAt {
         parent: parent.as_ref(),
         key: &key,
@@ -582,6 +1055,7 @@ pub(crate) async fn related<U: PanelUser>(
         list_state: &list_state,
         embedded,
         back: &back,
+        picked: picked.as_deref(),
     };
     let Some(list) = related_view(&state, &visit, &request, at).await? else {
         return Err(laravel::abort(403));
@@ -1225,6 +1699,7 @@ pub(crate) async fn edit<U: PanelUser>(
                 list_state: &first,
                 embedded: true,
                 back: &here,
+                picked: None,
             };
             lists.extend(related_view(&state, &visit, &request, at).await?);
         }
@@ -1735,7 +2210,7 @@ pub(crate) async fn store<U: PanelUser>(
         Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?),
         None => None,
     };
-    if let Some((via, _)) = &via {
+    if let Some((via, _)) = via.as_ref().filter(|(via, _)| !via.foreign_key.is_empty()) {
         // Tied to the list's record, whatever the form sent.
         let (field, value) = (via.foreign_key, via.value.clone());
         request.transform_input(move |input| {
@@ -1758,6 +2233,7 @@ pub(crate) async fn store<U: PanelUser>(
     let via = within.zip(shown.as_ref()).map(|(query, shown)| crate::resource::Via {
         query,
         foreign_key: shown.foreign_key,
+        attach: shown.attach.clone(),
     });
     let saved = match refused_picks(&state, &visit, resource.as_ref(), &request, &picks, None).await? {
         Some(errors) => Saved::Invalid(errors),

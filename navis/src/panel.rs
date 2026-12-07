@@ -501,6 +501,10 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.get("/pick/{resource}/{field}", routes::pick::<U>);
                     route.get("/pick/{resource}/filters/{filter}", routes::pick_filter::<U>);
                     route.get("/related/{resource}/{key}/{relation}", routes::related::<U>);
+                    route.get("/related/{resource}/{key}/{relation}/attach", routes::attach_pick::<U>);
+                    route.post("/related/{resource}/{key}/{relation}/attach", routes::attach::<U>);
+                    route.post("/related/{resource}/{key}/{relation}/detach", routes::detach::<U>);
+                    route.post("/related/{resource}/{key}/{relation}/link/{child}", routes::link::<U>);
                     route.get("/", routes::dashboard::<U>);
                     if cfg!(debug_assertions) {
                         route.get("/components", routes::gallery::<U>);

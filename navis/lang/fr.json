@@ -242,5 +242,15 @@
     "Hidden": "Masqué",
     "Loading more…": "Chargement de la suite…",
     ":titles +:count": ":titles +:count",
-    "This list can't add records that way.": "Cette liste ne peut pas ajouter d'enregistrements de cette façon."
+    "This list can't add records that way.": "Cette liste ne peut pas ajouter d'enregistrements de cette façon.",
+    "Attach": "Associer",
+    "Detach": "Dissocier",
+    "Attached": "Associé",
+    "Detached": "Dissocié",
+    "Detach :title from this record?": "Dissocier « :title » de cet enregistrement ?",
+    "Detach the selected records from this record?": "Dissocier les enregistrements sélectionnés de celui-ci ?",
+    "Nothing was attached: choose among the records offered.": "Rien n’a été associé : choisissez parmi les enregistrements proposés.",
+    "Nothing was detached: choose among the list's records.": "Rien n’a été dissocié : choisissez parmi les enregistrements de la liste.",
+    "Find records to attach…": "Rechercher des enregistrements à associer…",
+    ":column here": ":column ici"
 }

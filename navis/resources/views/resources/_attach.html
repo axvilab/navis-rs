@@ -1,0 +1,13 @@
+{% import "navis::components" as nv %}
+{%- set attach = related.attach %}
+{#- Records to link to this one: those not linked yet, all of them when few, else asked for
+    as the user types, or picked on a page of their own without the script. -#}
+<form class="nv-related-attach" data-attach method="post" action="{{ attach.url }}" hx-post="{{ attach.url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false">
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="back" value="{{ related.back }}">
+  {{ nv.select(name="records[]", id=related.id ~ "-attach", options=attach.options, values=attach.picked, multiple=true, searchable=true, label=attach.label, placeholder=attach.placeholder, size="sm", attrs={"data-pick-url": attach.pick_url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if attach.remote else {}) }}
+  {%- if attach.remote %}
+  <noscript>{{ nv.button(label=__("Choose…"), href=attach.choose, variant="soft", color="gray", size="sm") }}</noscript>
+  {%- endif %}
+  {{ nv.button(label=attach.label, type="submit", icon="link", size="sm", variant="outlined", attrs={"data-attach-submit": ""}) }}
+</form>

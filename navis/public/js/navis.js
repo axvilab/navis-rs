@@ -545,12 +545,15 @@ document.addEventListener("DOMContentLoaded", function () {
         var key = item.dataset.managerItem;
         if (groups[key]) {
           groupRow.appendChild(groups[key]);
+          delete groups[key];
         } else {
           var blank = document.createElement("td");
           blank.dataset.members = key.slice(2);
           groupRow.appendChild(blank);
         }
       });
+      // Groups the manager doesn't move, such as a related list's own columns, stay last.
+      Object.keys(groups).forEach(function (key) { groupRow.appendChild(groups[key]); });
       groupRow.querySelectorAll(":scope > [data-trailing]").forEach(function (cell) { groupRow.appendChild(cell); });
     }
   }
@@ -1449,6 +1452,23 @@ document.addEventListener("DOMContentLoaded", function () {
     showFilterPane(dropdown, name);
     var field = dropdown.querySelector('[data-filter-pane="' + name + '"] input:not([type=hidden])');
     if (field) field.focus();
+  });
+
+  // A list's "Attach" waits for a record to link; without the script it is always there.
+  function settleAttach(form) {
+    var select = form.querySelector("select");
+    var button = form.querySelector("[data-attach-submit]");
+    if (select && button) button.disabled = select.selectedOptions.length === 0;
+  }
+  document.addEventListener("change", function (event) {
+    var form = event.target.closest && event.target.closest("form[data-attach]");
+    if (form) settleAttach(form);
+  });
+  document.addEventListener("htmx:load", function (event) {
+    var root = event.detail.elt;
+    if (!root || !root.querySelectorAll) return;
+    if (root.matches && root.matches("form[data-attach]")) settleAttach(root);
+    root.querySelectorAll("form[data-attach]").forEach(settleAttach);
   });
 
   // A long list of filters is searched by name.

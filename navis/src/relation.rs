@@ -10,14 +10,14 @@
 //! morph-to returns a query whose related type is a `#[morph]` enum.
 
 use std::any::{Any, TypeId};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::marker::PhantomData;
 use std::pin::Pin;
 use std::sync::Arc;
 
 use laravel::db::{Builder, Condition};
-use laravel::model::{Column, IntoHas, IntoKeys, JoinItem, JoinRow, ManyToMany, Model, Morph, MorphType};
+use laravel::model::{Column, IntoHas, IntoKeys, JoinItem, JoinRow, JoinValues, ManyToMany, Model, Morph, MorphType};
 
 use crate::resource::{self, AnyResource, Info};
 
@@ -39,6 +39,9 @@ pub struct RelationSpec {
     /// The related records of a parent, as the relation's own query: a [`RelatedQuery`] of the
     /// parent's model, for the relations a related list shows.
     pub(crate) query: Option<Arc<dyn Any + Send + Sync>>,
+    /// How a related list links and unlinks a many-to-many's records: a [`Linking`] of the
+    /// parent's model.
+    pub(crate) links: Option<Arc<dyn Any + Send + Sync>>,
 }
 
 /// The related records of a parent of the model `M`: the relation's own query of the related
@@ -60,6 +63,40 @@ pub(crate) struct Linker<M> {
     pub linked: Linked<M>,
     /// A text that can't be a key links nothing.
     pub sync: Syncs<M>,
+}
+
+/// The keys of a parent of the model `M`'s related records, as a form or an address sends them,
+/// and the work done with them.
+pub(crate) type WithKeys<M, T> = Arc<dyn Fn(&M, Vec<String>) -> Pending<T> + Send + Sync>;
+
+/// Changes the join row of a parent of the model `M` and one of its related records, by key, with
+/// the join row's values, boxed.
+pub(crate) type UpdateJoin<M> = Arc<dyn Fn(&M, String, Box<dyn Any + Send>) -> Pending<u64> + Send + Sync>;
+
+/// The related records of a parent of the model `M`, narrowed to those linked or the others.
+type Narrows<M> = Arc<dyn Fn(&M, bool) -> crate::form::Narrowing + Send + Sync>;
+
+/// A many-to-many relation of a parent of the model `M`, as the model's method gives it.
+type ManyOf<M, N, J> = Arc<dyn Fn(&M) -> ManyToMany<M, N, J> + Send + Sync>;
+
+/// How a related list links a parent of the model `M` to records of a many-to-many and unlinks
+/// them, with the related records' keys as an address sends them.
+pub(crate) struct Linking<M> {
+    /// Links the records, their join rows taking their defaults.
+    pub attach: WithKeys<M, ()>,
+    /// Unlinks the records; how many links it removed.
+    pub detach: WithKeys<M, u64>,
+    /// Changes the join row of the record of this key with values a [`JoinToggle`] wrote,
+    /// boxed; how many rows it changed.
+    pub update: UpdateJoin<M>,
+    /// The join rows of the records of these keys, by key, as JSON: when the attribute names the
+    /// join row.
+    pub joins: Option<WithKeys<M, HashMap<String, serde_json::Value>>>,
+    /// The related records, narrowed to those linked (`true`) or to the others: a
+    /// [`Narrowing`](crate::form::Narrowing) of the related model.
+    pub narrow: Narrows<M>,
+    /// The join row's type, when the attribute names it.
+    pub join: Option<TypeId>,
 }
 
 /// What a relation is, as the panel reads it.
@@ -149,7 +186,7 @@ impl<M, F> Probe<M, F> {
 }
 
 /// A relation whose method returns a `ManyToMany`.
-pub trait ToMany<M, N, J> {
+pub trait ToMany<M: Model, N: Model, J> {
     fn declare(&self, name: &'static str) -> ManyDeclaration<M, N, J>;
 }
 
@@ -181,6 +218,8 @@ where
                 linked: Arc::new(linked),
                 sync: Arc::new(sync),
             },
+            relation: Arc::new(method),
+            joins: None,
             types: PhantomData,
         }
     }
@@ -313,17 +352,22 @@ impl<M: Model, N: Model> ModelDeclaration<M, N> {
             },
             linker: None,
             query: Some(Arc::new(self.query) as Arc<dyn Any + Send + Sync>),
+            links: None,
         }
     }
 }
 
 /// A many-to-many relation to `N` through the join item `J`, as the attribute declares it.
-pub struct ManyDeclaration<M, N, J> {
+pub struct ManyDeclaration<M: Model, N: Model, J> {
     name: &'static str,
     method: TypeId,
     join: Option<&'static str>,
     synced: bool,
     linker: Linker<M>,
+    /// The model's own method.
+    relation: ManyOf<M, N, J>,
+    /// Reads the join rows, when the attribute names their type.
+    joins: Option<WithKeys<M, HashMap<String, serde_json::Value>>>,
     types: Of<(M, N, J)>,
 }
 
@@ -332,9 +376,26 @@ impl<M: Model, N: Model, J: JoinItem<N>> ManyDeclaration<M, N, J> {
     #[must_use]
     pub fn join(mut self, _row: PhantomData<J>) -> Self
     where
-        J: JoinRow,
+        J: JoinRow + serde::Serialize,
     {
         self.join = Some(J::TABLE);
+        let relation = Arc::clone(&self.relation);
+        let joins = move |parent: &M, keys: Vec<String>| -> Pending<HashMap<String, serde_json::Value>> {
+            let meta = N::META;
+            let key_column = format!("{}.{}", meta.table, meta.key.name());
+            let keys: Vec<N::Key> = keys.iter().filter_map(|key| from_text(key)).collect();
+            let query = relation(parent)
+                .joined()
+                .query(move |query| query.filter(laravel::db::col(key_column).is_in(keys)));
+            Box::pin(async move {
+                let mut rows = HashMap::new();
+                for item in query.get().await? {
+                    rows.insert(crate::table::list::key_of(&*item), serde_json::to_value(&item.join)?);
+                }
+                Ok(rows)
+            })
+        };
+        self.joins = Some(Arc::new(joins));
         self
     }
 
@@ -347,7 +408,64 @@ impl<M: Model, N: Model, J: JoinItem<N>> ManyDeclaration<M, N, J> {
 
     /// The relation as the panel keeps it.
     #[must_use]
-    pub fn spec(self) -> RelationSpec {
+    pub fn spec(self) -> RelationSpec
+    where
+        N::Key: IntoKeys<N, J::Values>,
+    {
+        let relation = self.relation;
+        let method = Arc::clone(&relation);
+        let query: RelatedQuery<M> =
+            Arc::new(move |parent: &M| Box::new(method(parent).query()) as Box<dyn Any + Send>);
+        let links = Linking::<M> {
+            attach: {
+                let relation = Arc::clone(&relation);
+                Arc::new(move |parent: &M, keys: Vec<String>| -> Pending<()> {
+                    let keys: Vec<N::Key> = keys.iter().filter_map(|key| from_text(key)).collect();
+                    let attached = relation(parent).attach(keys);
+                    Box::pin(attached)
+                })
+            },
+            detach: {
+                let relation = Arc::clone(&relation);
+                Arc::new(move |parent: &M, keys: Vec<String>| -> Pending<u64> {
+                    let keys: Vec<N::Key> = keys.iter().filter_map(|key| from_text(key)).collect();
+                    let detached = relation(parent).detach(keys);
+                    Box::pin(detached)
+                })
+            },
+            update: {
+                let relation = Arc::clone(&relation);
+                Arc::new(
+                    move |parent: &M, key: String, values: Box<dyn Any + Send>| -> Pending<u64> {
+                        let (Some(key), Ok(values)) = (from_text::<N::Key>(&key), values.downcast::<J::Values>())
+                        else {
+                            return Box::pin(async { Ok(0) });
+                        };
+                        let updated = relation(parent).update_join_row(key, *values);
+                        Box::pin(updated)
+                    },
+                )
+            },
+            joins: self.joins,
+            narrow: {
+                let relation = Arc::clone(&relation);
+                Arc::new(move |parent: &M, linked: bool| {
+                    let meta = N::META;
+                    let key_column = format!("{}.{}", meta.table, meta.key.name());
+                    let keys = relation(parent).query().select_column(key_column.clone());
+                    let narrow: crate::form::Narrow<N> = Arc::new(move |query: Builder<N>| {
+                        let column = laravel::db::col(key_column.clone());
+                        query.filter(if linked {
+                            column.is_in(keys.clone())
+                        } else {
+                            column.is_not_in(keys.clone())
+                        })
+                    });
+                    crate::form::Narrowing::new(narrow)
+                })
+            },
+            join: self.join.map(|_| TypeId::of::<J>()),
+        };
         RelationSpec {
             name: self.name,
             method: self.method,
@@ -360,7 +478,8 @@ impl<M: Model, N: Model, J: JoinItem<N>> ManyDeclaration<M, N, J> {
                 name: N::META.name,
             },
             linker: self.synced.then(|| Arc::new(self.linker) as Arc<dyn Any + Send + Sync>),
-            query: None,
+            query: Some(Arc::new(query) as Arc<dyn Any + Send + Sync>),
+            links: Some(Arc::new(links) as Arc<dyn Any + Send + Sync>),
         }
     }
 }
@@ -404,6 +523,7 @@ impl<M: Model> MorphDeclaration<M> {
             related: Related::Morph { parses: self.parses },
             linker: None,
             query: None,
+            links: None,
         }
     }
 }
@@ -437,6 +557,28 @@ pub(crate) struct ListSpec {
     pub delete: bool,
     /// The resource names the list, rather than having it generated.
     pub named: bool,
+    /// The records are linked through a join table: a many-to-many.
+    pub linked: bool,
+    /// The list links records the user picks, and unlinks its records.
+    pub attach: bool,
+    pub detach: bool,
+    /// The join row's columns the list switches on and off.
+    pub toggles: Vec<JoinToggle>,
+}
+
+/// A boolean column of a many-to-many's join row that its related list switches in each row.
+#[derive(Clone)]
+pub(crate) struct JoinToggle {
+    /// The column, by its name.
+    pub column: &'static str,
+    /// The join row's values that set it on or off, boxed as the relation's writes take them.
+    pub write: Arc<dyn Fn(bool) -> Box<dyn Any + Send> + Send + Sync>,
+}
+
+impl std::fmt::Debug for JoinToggle {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.column)
+    }
 }
 
 impl<M: Model> Relations<M> {
@@ -456,15 +598,15 @@ impl<M: Model> Relations<M> {
         }
         self.relations
             .iter()
-            .filter(|relation| matches!(relation.kind, RelationKind::Owned { .. }))
             .filter_map(|relation| list_of(relation, false))
             .collect()
     }
 
     /// Shows the records of the relation under the record's form: the related resource's
     /// table, with its columns, search, sorting, filters, pages and actions, of the records of
-    /// this one. A button creates one with the key that ties it to this record filled in.
-    /// The methods that follow change this list.
+    /// this one. A button creates one with the key that ties it to this record filled in. A
+    /// many-to-many's list also links records the user picks, and unlinks its own; a record
+    /// created from it is linked. The methods that follow change this list.
     ///
     /// # Panics
     ///
@@ -480,9 +622,16 @@ impl<M: Model> Relations<M> {
                 M::META.name
             );
         };
+        assert!(
+            !matches!(spec.kind, RelationKind::ManyToMany { synced: true, .. }),
+            "Navis: the related lists of `{}` name `{}`, whose links its form writes (`sync({})`); a relation's links are managed in one place: name it in `relations(..)` instead, and drop its field from the input",
+            M::META.name,
+            spec.name,
+            spec.name
+        );
         let Some(list) = list_of(spec, true) else {
             panic!(
-                "Navis: the related lists of `{}` name `{}`, whose records a list can't show; a list shows a has-many",
+                "Navis: the related lists of `{}` name `{}`, whose records a list can't show; a list shows a has-many or a many-to-many",
                 M::META.name,
                 spec.name
             );
@@ -518,8 +667,8 @@ impl<M: Model> Relations<M> {
         self.change("without_delete", |list| list.delete = false)
     }
 
-    /// The list only shows its records: it neither creates, changes nor deletes them. Its rows
-    /// still run the related resource's own actions.
+    /// The list only shows its records: it neither creates, changes, deletes, links nor unlinks
+    /// them. Its rows still run the related resource's own actions.
     #[must_use]
     #[track_caller]
     pub fn read_only(self) -> Self {
@@ -527,6 +676,77 @@ impl<M: Model> Relations<M> {
             list.create = false;
             list.edit = false;
             list.delete = false;
+            list.attach = false;
+            list.detach = false;
+            list.toggles.clear();
+        })
+    }
+
+    /// A many-to-many's list offers no way to link records the user picks.
+    #[must_use]
+    #[track_caller]
+    pub fn without_attach(self) -> Self {
+        self.linked_change("without_attach", |list| list.attach = false)
+    }
+
+    /// A many-to-many's list offers no way to unlink its records.
+    #[must_use]
+    #[track_caller]
+    pub fn without_detach(self) -> Self {
+        self.linked_change("without_detach", |list| list.detach = false)
+    }
+
+    /// A many-to-many's list shows the boolean `column` of the relation's join row in each row,
+    /// as a switch that turns it on and off; `write` gives the join row's values for either:
+    ///
+    /// ```ignore
+    /// relations
+    ///     .list(Collection::products)
+    ///     .join_toggle(Placement::featured, |featured| joined!(Placement { featured }))
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the last list named isn't a many-to-many's, or the column is of another join row
+    /// than the one its relation names in the attribute (`relations(products(join = Placement))`).
+    #[must_use]
+    #[track_caller]
+    pub fn join_toggle<J: JoinRow, W>(self, column: Column<J, bool>, write: W) -> Self
+    where
+        W: Fn(bool) -> JoinValues<J> + Send + Sync + 'static,
+    {
+        let model = M::META.name;
+        let name = column.name();
+        let join = self
+            .named
+            .last()
+            .and_then(|list| self.relations.iter().find(|relation| relation.name == list.relation))
+            .and_then(|relation| relation.links.as_ref()?.downcast_ref::<Linking<M>>()?.join);
+        self.linked_change("join_toggle", move |list| {
+            assert!(
+                join == Some(TypeId::of::<J>()),
+                "Navis: the related list `{}` of `{model}` switches `{name}` of a join row its relation doesn't name; name it in the attribute: `relations({}(join = ..))`",
+                list.relation,
+                list.relation
+            );
+            list.toggles.push(JoinToggle {
+                column: name,
+                write: Arc::new(move |on| Box::new(write(on)) as Box<dyn Any + Send>),
+            });
+        })
+    }
+
+    /// The last list named, a many-to-many's, changed by `change`.
+    #[track_caller]
+    fn linked_change(self, method: &str, change: impl FnOnce(&mut ListSpec)) -> Self {
+        let model = M::META.name;
+        self.change(method, |list| {
+            assert!(
+                list.linked,
+                "Navis: `.{method}(..)` in the related lists of `{model}` follows `{}`, which isn't a many-to-many",
+                list.relation
+            );
+            change(list);
         })
     }
 
@@ -544,18 +764,30 @@ impl<M: Model> Relations<M> {
     }
 }
 
-/// The list of `relation`, when a list shows its records.
+/// The list of `relation`, when a list shows its records: a has-many's, or a many-to-many's,
+/// which links and unlinks records rather than deleting them.
 fn list_of(relation: &RelationSpec, named: bool) -> Option<ListSpec> {
-    let (RelationKind::Owned { .. }, Related::Model { model, .. }) = (&relation.kind, relation.related) else {
+    let Related::Model { model, .. } = relation.related else {
         return None;
+    };
+    let linked = match relation.kind {
+        RelationKind::Owned { .. } => false,
+        // A form writes the links of one in `sync(..)`: its own list would be a second place.
+        RelationKind::ManyToMany { synced: true, .. } if !named => return None,
+        RelationKind::ManyToMany { .. } => true,
+        _ => return None,
     };
     Some(ListSpec {
         relation: relation.name,
         related: model,
         create: true,
         edit: true,
-        delete: true,
+        delete: !linked,
         named,
+        linked,
+        attach: linked,
+        detach: linked,
+        toggles: Vec::new(),
     })
 }
 
@@ -596,7 +828,11 @@ pub(crate) fn check(resources: &BTreeMap<String, Arc<dyn AnyResource>>) {
                 ));
             }
         }
-        for list in resource.lists().iter().filter(|list| list.named && list.create) {
+        for list in resource
+            .lists()
+            .iter()
+            .filter(|list| list.named && list.create && !list.linked)
+        {
             let Some(relation) = resource
                 .relations()
                 .iter()

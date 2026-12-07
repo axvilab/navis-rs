@@ -242,5 +242,15 @@
     "Hidden": "Ukryte",
     "Loading more…": "Wczytywanie kolejnych…",
     ":titles +:count": ":titles +:count",
-    "This list can't add records that way.": "Ta lista nie może dodawać rekordów w ten sposób."
+    "This list can't add records that way.": "Ta lista nie może dodawać rekordów w ten sposób.",
+    "Attach": "Powiąż",
+    "Detach": "Odłącz",
+    "Attached": "Powiązano",
+    "Detached": "Odłączono",
+    "Detach :title from this record?": "Odłączyć „:title” od tego rekordu?",
+    "Detach the selected records from this record?": "Odłączyć zaznaczone rekordy od tego rekordu?",
+    "Nothing was attached: choose among the records offered.": "Nic nie powiązano: wybierz spośród proponowanych rekordów.",
+    "Nothing was detached: choose among the list's records.": "Nic nie odłączono: wybierz spośród rekordów listy.",
+    "Find records to attach…": "Znajdź rekordy do powiązania…",
+    ":column here": ":column tutaj"
 }

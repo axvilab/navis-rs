@@ -242,5 +242,15 @@
     "Hidden": "Oculto",
     "Loading more…": "Carregando mais…",
     ":titles +:count": ":titles +:count",
-    "This list can't add records that way.": "Esta lista não pode adicionar registros dessa forma."
+    "This list can't add records that way.": "Esta lista não pode adicionar registros dessa forma.",
+    "Attach": "Vincular",
+    "Detach": "Desvincular",
+    "Attached": "Vinculado",
+    "Detached": "Desvinculado",
+    "Detach :title from this record?": "Desvincular “:title” deste registro?",
+    "Detach the selected records from this record?": "Desvincular os registros selecionados deste registro?",
+    "Nothing was attached: choose among the records offered.": "Nada foi vinculado: escolha entre os registros oferecidos.",
+    "Nothing was detached: choose among the list's records.": "Nada foi desvinculado: escolha entre os registros da lista.",
+    "Find records to attach…": "Busque registros para vincular…",
+    ":column here": ":column aqui"
 }

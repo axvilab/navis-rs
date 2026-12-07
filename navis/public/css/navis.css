@@ -2297,6 +2297,13 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-toggle-input:checked + .nv-toggle-track .nv-toggle-on { display: inline-grid; }
 .nv-toggle-input:checked + .nv-toggle-track .nv-toggle-off { display: none; }
 .nv-toggle-input:focus-visible + .nv-toggle-track { outline: 2px solid var(--nv-focus); outline-offset: 2px; }
+/* A switch that sends its form, as a related list's join row columns are: a button. */
+.nv-toggle-button { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.nv-toggle-button[aria-checked="true"] .nv-toggle-track { background: var(--nv-c-solid); }
+.nv-toggle-button[aria-checked="true"] .nv-toggle-knob { transform: translateX(1.1rem); }
+[dir="rtl"] .nv-toggle-button[aria-checked="true"] .nv-toggle-knob { transform: translateX(-1.1rem); }
+.nv-toggle-button:focus-visible .nv-toggle-track { outline: 2px solid var(--nv-focus); outline-offset: 2px; }
+.nv-toggle-form { display: inline-flex; vertical-align: middle; }
 
 /* One box per digit of a code. */
 .nv-otp { display: flex; gap: 0.5rem; min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -3217,6 +3224,22 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
   justify-content: space-between;
   gap: calc(var(--gap) * 0.75);
   margin-bottom: calc(var(--gap) * 0.75);
+}
+/* The list's buttons beside its heading, in one row that wraps on a narrow window: records to
+   link (a select of many with search, and its button), then "Create …". */
+.nv-related-actions {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(var(--gap) * 0.5);
+  min-width: 0;
+}
+.nv-related-attach { display: flex; flex: 0 1 28rem; align-items: center; gap: calc(var(--gap) * 0.5); min-width: 0; }
+.nv-related-attach > .nv-control { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 48rem) {
+  .nv-related-actions, .nv-related-attach { flex: 1 1 100%; }
 }
 .nv-related-heading { margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; letter-spacing: -0.01em; }
 

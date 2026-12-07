@@ -138,6 +138,11 @@ pub(crate) struct Narrowing(Arc<dyn Any + Send + Sync>);
 pub(crate) type Narrow<N> = Arc<dyn Fn(Builder<N>) -> Builder<N> + Send + Sync>;
 
 impl Narrowing {
+    /// The narrowing of a query of `N`.
+    pub(crate) fn new<N: Model>(narrow: Narrow<N>) -> Self {
+        Self(Arc::new(narrow))
+    }
+
     /// The narrowing as a query of `N` takes it: none when it was written for another model.
     pub(crate) fn of<N: Model>(&self) -> Option<&Narrow<N>> {
         self.0.downcast_ref::<Narrow<N>>()

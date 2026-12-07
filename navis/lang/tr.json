@@ -242,5 +242,15 @@
     "Hidden": "Gizli",
     "Loading more…": "Daha fazlası yükleniyor…",
     ":titles +:count": ":titles +:count",
-    "This list can't add records that way.": "Bu liste kayıtları bu şekilde ekleyemez."
+    "This list can't add records that way.": "Bu liste kayıtları bu şekilde ekleyemez.",
+    "Attach": "Bağla",
+    "Detach": "Bağı kaldır",
+    "Attached": "Bağlandı",
+    "Detached": "Bağ kaldırıldı",
+    "Detach :title from this record?": "“:title” bu kayıttan ayrılsın mı?",
+    "Detach the selected records from this record?": "Seçilen kayıtlar bu kayıttan ayrılsın mı?",
+    "Nothing was attached: choose among the records offered.": "Hiçbir şey bağlanmadı: sunulan kayıtlar arasından seçin.",
+    "Nothing was detached: choose among the list's records.": "Hiçbir şeyin bağı kaldırılmadı: listedeki kayıtlar arasından seçin.",
+    "Find records to attach…": "Bağlanacak kayıtları bulun…",
+    ":column here": "Burada :column"
 }

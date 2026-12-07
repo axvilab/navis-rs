@@ -5,8 +5,15 @@
 <section class="nv-related" aria-labelledby="{{ related.id }}-heading">
   <div class="nv-related-header">
     <h2 class="nv-related-heading" id="{{ related.id }}-heading">{{ related.heading }}</h2>
+    {%- if related.attach or related.create %}
+    <div class="nv-related-actions">
+    {%- if related.attach %}
+    {% include "navis::resources._attach" %}
+    {%- endif %}
     {%- if related.create %}
     {{ nv.button(label=related.create.label, href=related.create.url, icon="plus", size="sm", variant="outlined", attrs=related.create.attrs) }}
+    {%- endif %}
+    </div>
     {%- endif %}
   </div>
   {% include "navis::resources._list" %}

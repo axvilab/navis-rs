@@ -37,7 +37,8 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 ///   method the model has for it. Two settings, in brackets after a name, say what the model
 ///   can't: `comments(by = Comment::post)` names the related model's relation back when it has
 ///   two, and `author(owner = User::email)` the related column a belongs-to's key holds when it
-///   isn't the related model's key.
+///   isn't the related model's key. `products(join = Placement)` names a many-to-many's join
+///   row, whose columns its related list may then show and switch.
 /// - `sync(tags)` names a many-to-many relation whose links a form writes, from the input
 ///   struct's field of the same name, the related records' keys (`#[fill(skip)] pub tags:
 ///   Vec<i64>`); it needn't be in `relations(..)` too. The record and its links are saved
@@ -212,14 +213,14 @@ impl Relation {
                     relation.by = Some(setting.value()?.parse()?);
                 } else if setting.path.is_ident("owner") && !sync {
                     relation.owner = Some(setting.value()?.parse()?);
-                } else if setting.path.is_ident("join") && sync {
+                } else if setting.path.is_ident("join") {
                     relation.join = Some(setting.value()?.parse()?);
                 } else if sync {
                     return Err(setting.error("a relation in `sync(..)` takes `join = JoinRow`"));
                 } else {
-                    return Err(
-                        setting.error("a relation's settings are `by = Child::relation` and `owner = Related::column`")
-                    );
+                    return Err(setting.error(
+                        "a relation's settings are `by = Child::relation`, `owner = Related::column` and, for a many-to-many, `join = JoinRow`",
+                    ));
                 }
                 Ok(())
             })?;
