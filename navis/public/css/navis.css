@@ -3479,7 +3479,7 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 .nv-field:has(.ts-wrapper) .nv-pick-choose { display: none; }
 .nv-picker-text { margin: 0; padding-block: calc(var(--px) * 0.45); color: var(--nv-ink); overflow-wrap: anywhere; }
 /* A picker without the script: a search, the records as links back to the form, and pages. */
-.nv-pick-page { display: grid; gap: var(--gap); max-width: 40rem; padding: calc(var(--gap) * 1.5); border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.4); background: var(--nv-surface); }
+.nv-pick-page { display: grid; gap: var(--gap); max-width: 60rem; padding: calc(var(--gap) * 1.5); border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.4); background: var(--nv-surface); }
 .nv-pick-search { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .nv-pick-search .nv-search-field { flex: 1 1 14rem; min-width: 0; }
 .nv-pick-hint { margin: 0; color: var(--nv-muted); }

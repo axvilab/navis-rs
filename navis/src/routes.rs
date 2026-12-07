@@ -1083,6 +1083,8 @@ pub(crate) async fn attach_pick<U: PanelUser>(
     }
     let picker = link_picker(&base, &links, false);
     let list = related_url(&state, &slug, &key, &relation);
+    let i18n = &state.0.i18n;
+    let parent = resource_of(&state, &visit, &slug)?;
     let page = PickPage {
         search: query.search.as_deref(),
         page: query.page,
@@ -1092,6 +1094,18 @@ pub(crate) async fn attach_pick<U: PanelUser>(
         back: Some(&list),
         sent_as: "_attach".into(),
         create: None,
+        heading: None,
+        hint: i18n.get(&visit.lang, "Choose one to attach.", &[]),
+        crumbs: vec![
+            (
+                parent.info().plural(i18n, &visit.lang),
+                Some(state.0.url(&format!("/{slug}"))),
+            ),
+            (
+                i18n.get(&visit.lang, &crate::resource::words(&relation), &[]),
+                Some(list.clone()),
+            ),
+        ],
     };
     pick_answer(&state, &visit, &request, child.as_ref(), &picker, page).await
 }
@@ -1374,6 +1388,7 @@ pub(crate) async fn pick_filter<U: PanelUser>(
         let list = back.starts_with(&related_list) && lists_here(&state, resource.as_ref(), back);
         (own || list) && !back.contains("//")
     });
+    let i18n = &state.0.i18n;
     let page = PickPage {
         search: query.search.as_deref(),
         page: query.page,
@@ -1383,6 +1398,12 @@ pub(crate) async fn pick_filter<U: PanelUser>(
         back,
         sent_as: filter.clone(),
         create: None,
+        heading: None,
+        hint: i18n.get(&visit.lang, "Choose one to filter the list by.", &[]),
+        crumbs: vec![(
+            resource.info().plural(i18n, &visit.lang),
+            Some(back.map_or(table.clone(), str::to_owned)),
+        )],
     };
     pick_answer(&state, &visit, &request, related.as_ref(), &picker, page).await
 }
@@ -1450,6 +1471,26 @@ pub(crate) async fn pick<U: PanelUser>(
         }
         _ => None,
     };
+    // The page is named after the field it fills, under the form it came from.
+    let i18n = &state.0.i18n;
+    let names = crate::i18n::Names {
+        i18n,
+        lang: &visit.lang,
+    };
+    let label = resource
+        .field_labels(&names)
+        .into_iter()
+        .find(|(name, _)| *name == field)
+        .map(|(_, label)| label);
+    let info = resource.info();
+    let mut crumbs = vec![(info.plural(i18n, &visit.lang), Some(state.0.url(&format!("/{slug}"))))];
+    if let Some(back) = back {
+        let form = match key {
+            Some(_) => info.edit_label(i18n, &visit.lang),
+            None => info.create_label(i18n, &visit.lang),
+        };
+        crumbs.push((form, Some(back.to_owned())));
+    }
     let page = PickPage {
         search: query.search.as_deref(),
         page: query.page,
@@ -1459,6 +1500,9 @@ pub(crate) async fn pick<U: PanelUser>(
         back,
         sent_as: format!("_picked[{field}]"),
         create,
+        heading: label,
+        hint: i18n.get(&visit.lang, "Choose one to put in the form.", &[]),
+        crumbs,
     };
     pick_answer(&state, &visit, &request, related.as_ref(), &picker, page).await
 }
@@ -1493,6 +1537,12 @@ struct PickPage<'a> {
     sent_as: String,
     /// The "Create …" link, when the page offers one.
     create: Option<Value>,
+    /// The page's heading, else the related resource's plural.
+    heading: Option<String>,
+    /// The line over the records, saying what picking one does.
+    hint: String,
+    /// The way back, as breadcrumbs: each a label and, but for the last, an address.
+    crumbs: Vec<(String, Option<String>)>,
 }
 
 /// What a pick address answers, once it knows what `picker` may pick from `related`: the
@@ -1570,17 +1620,33 @@ async fn pick_answer<U: PanelUser>(
             format!("{}?{pairs}", shown.action)
         }
     };
-    let title = related.info().plural(&state.0.i18n, &visit.lang);
+    let title = shown
+        .heading
+        .unwrap_or_else(|| related.info().plural(&state.0.i18n, &visit.lang));
     let current = format!("/{}", shown.slug);
     let mut data = shell::context(
         &state.0,
         &visit.visitor(),
         &Page {
-            title,
+            title: title.clone(),
             current: &current,
         },
     );
+    if !shown.crumbs.is_empty() {
+        let mut crumbs: Vec<Value> = shown
+            .crumbs
+            .iter()
+            .map(|(label, url)| serde_json::json!({ "label": label, "url": url }))
+            .collect();
+        crumbs.push(serde_json::json!({ "label": title, "url": null }));
+        // On a small screen the breadcrumbs give way to the last of them with an address.
+        if let Some((label, Some(url))) = shown.crumbs.last() {
+            data["back"] = serde_json::json!({ "label": label, "url": url });
+        }
+        data["breadcrumbs"] = Value::Array(crumbs);
+    }
     data["pick"] = serde_json::json!({
+        "hint": shown.hint,
         "action": shown.action,
         "search": search,
         "key": shown.key,

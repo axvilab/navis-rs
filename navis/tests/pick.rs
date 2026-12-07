@@ -182,7 +182,15 @@ async fn without_the_script_the_records_lead_back_to_the_form(connection: Connec
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("<title>Users")
+        .assert_see("<title>Author")
+        .assert_see("<h1 class=\"nv-page-title\">Author</h1>")
+        .assert_see("<p class=\"nv-pick-hint\">Choose one to put in the form.</p>")
+        .assert_see_in_order(&[
+            "href=\"/admin/posts\"",
+            ">Posts<",
+            "href=\"/admin/posts/1/edit\"",
+            ">Post: edit<",
+        ])
         .assert_see("<input type=\"hidden\" name=\"key\" value=\"1\">")
         .assert_see("href=\"/admin/posts/1/edit?_picked%5Buser_id%5D=")
         .assert_see(">Writer 01</a>");

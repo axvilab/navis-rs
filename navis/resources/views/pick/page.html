@@ -15,7 +15,7 @@
     {%- endif %}
   </form>
   {% if pick.records %}
-  <p class="nv-pick-hint">{{ __("Choose a record") }}</p>
+  <p class="nv-pick-hint">{{ pick.hint }}</p>
   <ul class="nv-pick-list">
     {%- for record in pick.records %}
     <li>{% if record.url %}<a class="nv-pick-record" href="{{ record.url }}">{{ record.title }}</a>{% else %}<span class="nv-pick-record">{{ record.title }}</span>{% endif %}</li>
