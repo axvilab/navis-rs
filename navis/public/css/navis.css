@@ -929,8 +929,15 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-prose a { color: var(--nv-primary-fg); }
 
 .nv-cell-link { color: inherit; text-decoration: none; }
-.nv-cell-link .nv-cell-text { color: var(--nv-primary-fg); }
-.nv-cell-link:hover .nv-cell-text { text-decoration: underline; text-underline-offset: 0.2em; }
+/* A link to another record reads as text, not as an alert in the brand's red: a faint underline
+   that darkens on hover says it leads somewhere. */
+.nv-cell-link:not(.is-row-link) .nv-cell-text:not([data-color]) {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--nv-ink) 28%, transparent);
+  text-underline-offset: 0.2em;
+}
+.nv-cell-link:not(.is-row-link):hover .nv-cell-text { text-decoration-color: currentColor; }
 .nv-cell-link:focus-visible { outline: 2px solid var(--nv-primary); outline-offset: 2px; border-radius: 0.25rem; }
 .nv-cell-description {
   display: block;
