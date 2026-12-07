@@ -278,8 +278,8 @@ async fn many_records_are_asked_for(connection: ConnectionConfig) -> laravel::Re
         .assert_see("data-pick-url=\"/admin/pick/posts/user_id?key=1\"")
         .assert_see("<option value=\"1\" selected>Demo Admin</option>")
         .assert_dont_see(">Writer 01</option>")
-        .assert_see("formaction=\"/admin/posts/1/fields/user_id/pick\"")
-        .assert_see(">Choose…<")
+        // Without the script, "Choose…" sits in the field's row, beside the select.
+        .assert_see("<button type=\"submit\" class=\"nv-affix-button\" aria-label=\"Choose…\" data-tooltip=\"Choose…\" formaction=\"/admin/posts/1/fields/user_id/pick\" formnovalidate=\"\" data-pick-choose=\"\" title=\"Choose…\">")
         // The list asks for the next page as it scrolls, through Tom Select's plugin for that.
         .assert_see("data-pick-script=\"http://localhost/vendor/navis/vendor/tom-select-virtual-scroll-2.7.0.js?id=")
         .assert_see("data-loading-more=\"Loading more…\"");

@@ -3476,7 +3476,8 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
    gives way to the select with search with it; the picked record's title where the user may not
    choose. */
 .nv-pick-choose { justify-self: start; margin-top: 0.4rem; }
-.nv-field:has(.ts-wrapper) .nv-pick-choose { display: none; }
+.nv-field:has(.ts-wrapper) .nv-pick-choose,
+.nv-field:has(.ts-wrapper) [data-pick-choose] { display: none; }
 .nv-picker-text { margin: 0; padding-block: calc(var(--px) * 0.45); color: var(--nv-ink); overflow-wrap: anywhere; }
 /* A picker without the script: a search, the records as links back to the form, and pages. */
 .nv-pick-page { display: grid; gap: var(--gap); max-width: 60rem; padding: calc(var(--gap) * 1.5); border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.4); background: var(--nv-surface); }

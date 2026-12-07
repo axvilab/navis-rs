@@ -59,12 +59,11 @@
     {%- else %}
     {%- set edit = "" %}
     {%- endif %}
-    {%- set buttons %}{{ edit }}{{ create }}{% endset %}
-    {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, suffix_action=buttons if (field.picker.create or field.picker.edit) else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
-
-    {%- if field.picker.remote %}
-    {{ nv.button(label=__("Choose…"), type="submit", variant="soft", color="gray", class="nv-pick-choose", attrs={"formaction": field.picker.choose, "formnovalidate": ""}) }}
-    {%- endif %}
+    {#- Too many records to list: without the script they are chosen on a page of their own,
+        which the select with search makes needless. -#}
+    {%- set choose = nv.affix_button(label=__("Choose…"), icon="text-search", type="submit", attrs={"formaction": field.picker.choose, "formnovalidate": "", "data-pick-choose": "", "title": __("Choose…")}) if field.picker.remote else "" %}
+    {%- set buttons %}{{ choose }}{{ edit }}{{ create }}{% endset %}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, suffix_action=buttons if (field.picker.create or field.picker.edit or field.picker.remote) else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
   {%- elif field.control == "select" %}
     {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required) }}
   {%- elif field.control == "money" %}
