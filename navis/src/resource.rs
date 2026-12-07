@@ -55,9 +55,10 @@ use crate::{Color, Icon};
 /// }
 /// ```
 ///
-/// The table, its count, search, filters and download, the forms and saving, and every action
-/// read records through it; a record outside it is a 404. Without it a user sees every record
-/// the policy's `view_any` lets them see the table of.
+/// It always gets the model's whole table. The table, its count, search, filters and download,
+/// the forms and saving, and every action read records through it; a record outside it is a
+/// 404. Related lists and cards keep to the records it returns, by key, within the relation.
+/// Without it a user sees every record the policy's `view_any` lets them see the table of.
 pub trait Resource: Send + Sync + 'static {
     /// The model the resource shows.
     type Model: Model + Serialize + Send + Sync;
@@ -121,9 +122,9 @@ pub trait Resource: Send + Sync + 'static {
 pub trait Queries: Resource {
     /// The model's whole table.
     fn query() -> Builder<Self::Model>;
-    /// The records of `base` the user of `request` sees: the resource's own `fn query` applied
-    /// to it, or `base` as it is. `base` may be any query of the model, such as a record's
-    /// relation, which then keeps the resource's scope.
+    /// The records of `base` the user of `request` sees: those among the resource's own
+    /// `fn query` of the whole table, by key, or `base` as it is. `base` may be any query of the
+    /// model, such as a record's relation, which then keeps the resource's scope.
     fn scoped_from(
         request: &Request,
         base: Builder<Self::Model>,

@@ -4,6 +4,7 @@
 mod support;
 
 use laravel::config::database::ConnectionConfig;
+use laravel::db::Builder;
 use laravel::model::{BelongsTo, HasMany, HasOne, create, model};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -102,6 +103,11 @@ pub struct Posts;
 impl Resource for Posts {
     type Model = Post;
 
+    /// A scope that starts a query of its own rather than narrowing the one it gets.
+    fn query(_query: Builder<Post>, _user: &User) -> Builder<Post> {
+        Post::query().filter(Post::title.ne("Withdrawn"))
+    }
+
     fn relations(relations: Relations<Post>) -> Relations<Post> {
         relations.card(Post::author)
     }
@@ -120,6 +126,11 @@ pub struct Bios;
 #[navis::resource(input = StoreBio, relations(author))]
 impl Resource for Bios {
     type Model = Bio;
+
+    /// A scope that starts a query of its own rather than narrowing the one it gets.
+    fn query(_query: Builder<Bio>, _user: &User) -> Builder<Bio> {
+        Bio::query()
+    }
 
     fn table(table: Table<Bio>) -> Table<Bio> {
         table.column(Bio::text).column(Bio::author)
@@ -287,8 +298,33 @@ async fn a_card_reads_its_record_once(connection: ConnectionConfig) -> laravel::
     Ok(())
 }
 
+/// A related resource's scope that starts a query of its own still shows only the record's own
+/// related records: Bo has no bio and no posts, whatever Ann has.
+async fn a_scope_of_its_own_keeps_to_the_record(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app).await?;
+    let page = app.get("/admin/authors/2/edit").acting_as(&admin).await;
+    page.assert_ok();
+    let bio = card(&page, "bio");
+    assert!(bio.contains(">None<") && !bio.contains("Sails in winter"), "{bio}");
+    page.assert_dont_see("Ann one");
+    app.get("/admin/related/authors/2/posts")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("Ann one");
+    // Ann's are hers.
+    app.get("/admin/authors/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_see("Sails in winter")
+        .assert_see("Ann one");
+    Ok(())
+}
+
 on_each_database! {
     a_belongs_to_is_a_card_with_a_link => "navis_related_cards_1",
     a_has_one_is_a_card_without_its_way_back => "navis_related_cards_2",
     a_card_reads_its_record_once => "navis_related_cards_3",
+    a_scope_of_its_own_keeps_to_the_record => "navis_related_cards_4",
 }

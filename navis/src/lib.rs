@@ -61,6 +61,14 @@ pub mod __private {
         laravel::abort(404)
     }
 
+    /// The records of `base` among those of `scoped`, the resource's own scope: a relation's
+    /// query keeps to its parent's records however the resource's `fn query` starts.
+    pub fn within<M: Model>(base: Builder<M>, scoped: Builder<M>) -> Builder<M> {
+        let key = M::META.key.name();
+        // Named with its table: a relation's query may join another that has the column.
+        base.filter(laravel::db::col(format!("{}.{key}", M::META.table)).is_in(scoped.select_column(key)))
+    }
+
     /// The answer when no user of the resource's query's type is signed in.
     pub fn forbidden() -> laravel::Error {
         laravel::abort(403)

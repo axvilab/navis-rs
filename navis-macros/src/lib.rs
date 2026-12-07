@@ -86,13 +86,32 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
     };
 
     let access = access(resource, model, settings.policy.as_ref());
+    // `fn query` always gets the model's whole table; any other query, such as a relation's,
+    // keeps to what it returns by key, so a scope that starts a query of its own can't replace
+    // the relation.
     let (scoped, scope_impl) = match &scope {
         Some((function, user)) => (
             quote! {
-                let ::std::option::Option::Some(user) = request.user::<#user>().await? else {
-                    return ::std::result::Result::Err(::navis::__private::forbidden());
-                };
-                ::std::result::Result::Ok(#resource::query(base, &user))
+                fn scoped(
+                    request: &::navis::__private::Request,
+                ) -> impl ::std::future::Future<Output = ::navis::__private::Result<::navis::__private::Builder<#model>>> + Send {
+                    async move {
+                        let ::std::option::Option::Some(user) = request.user::<#user>().await? else {
+                            return ::std::result::Result::Err(::navis::__private::forbidden());
+                        };
+                        ::std::result::Result::Ok(#resource::query(<#model>::query(), &user))
+                    }
+                }
+
+                fn scoped_from(
+                    request: &::navis::__private::Request,
+                    base: ::navis::__private::Builder<#model>,
+                ) -> impl ::std::future::Future<Output = ::navis::__private::Result<::navis::__private::Builder<#model>>> + Send {
+                    async move {
+                        let scoped = <Self as ::navis::__private::Queries>::scoped(request).await?;
+                        ::std::result::Result::Ok(::navis::__private::within(base, scoped))
+                    }
+                }
             },
             quote! {
                 impl #resource {
@@ -100,7 +119,18 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
                 }
             },
         ),
-        None => (quote! { ::std::result::Result::Ok(base) }, quote! {}),
+        None => (
+            quote! {
+                #[allow(unused_variables)]
+                fn scoped_from(
+                    request: &::navis::__private::Request,
+                    base: ::navis::__private::Builder<#model>,
+                ) -> impl ::std::future::Future<Output = ::navis::__private::Result<::navis::__private::Builder<#model>>> + Send {
+                    async move { ::std::result::Result::Ok(base) }
+                }
+            },
+            quote! {},
+        ),
     };
     let writes = match writes(resource, model, &settings) {
         Ok(writes) => writes,
@@ -124,13 +154,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
                 <#model>::query()
             }
 
-            #[allow(unused_variables)]
-            fn scoped_from(
-                request: &::navis::__private::Request,
-                base: ::navis::__private::Builder<#model>,
-            ) -> impl ::std::future::Future<Output = ::navis::__private::Result<::navis::__private::Builder<#model>>> + Send {
-                async move { #scoped }
-            }
+            #scoped
 
             fn delete(model: #model) -> impl ::std::future::Future<Output = ::navis::__private::Result<()>> + Send {
                 model.delete()
