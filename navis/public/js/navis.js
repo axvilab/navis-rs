@@ -2662,8 +2662,8 @@ document.addEventListener("DOMContentLoaded", function () {
     var picked = event.detail || {};
     var dialog = document.getElementById("nv-pick-dialog");
     if (dialog) closeModal(dialog);
-    var forms = document.querySelectorAll("#nv-dialog-form, #nv-page-form");
-    var form = forms[0];
+    // The dialog's form, when one is open over the page's: the pick was made for it.
+    var form = document.getElementById("nv-dialog-form") || document.getElementById("nv-page-form");
     var select = form && form.querySelector('select[name="' + CSS.escape(picked.field || "") + '"]');
     if (!select) return;
     var data = { value: picked.value, text: picked.title, edit: picked.edit || "" };
