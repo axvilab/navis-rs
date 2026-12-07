@@ -62,7 +62,7 @@
     "Drop a new file here or": "Déposez un nouveau fichier ici ou",
     "Drop files here or": "Déposez des fichiers ici ou",
     "Edit": "Modifier",
-    "Edit :label": ":Label : modifier",
+    ":Label: edit": ":Label : modifier",
     "Edit :title": "Modifier :title",
     "Editing": "Modification",
     "Email": "E-mail",

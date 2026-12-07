@@ -92,5 +92,8 @@
     "Cancelled": "Storniert",
     "Create customer": "Kunden anlegen",
     "Create order": "Bestellung anlegen",
-    "Create product": "Produkt anlegen"
+    "Create product": "Produkt anlegen",
+    "Edit customer": "Kunden bearbeiten",
+    "Edit order": "Bestellung bearbeiten",
+    "Edit product": "Produkt bearbeiten"
 }

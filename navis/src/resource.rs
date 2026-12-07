@@ -211,6 +211,16 @@ impl Info {
             .unwrap_or_else(|| i18n.get(lang, ":Label: new record", &[("label", self.label(i18n, lang))]))
     }
 
+    /// What changes a picked record, on a picker's edit button: the phrase the panel's texts in
+    /// `lang` give for "Edit " and the label in lower case, such as "Edit customer": "Kunden
+    /// bearbeiten"; else the label and "edit", which reads right in every language:
+    /// "Customer: edit", "Клієнт: редагування".
+    pub(crate) fn edit_label(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
+        let phrase = format!("Edit {}", self.label.to_lowercase());
+        i18n.own(lang, &phrase)
+            .unwrap_or_else(|| i18n.get(lang, ":Label: edit", &[("label", self.label(i18n, lang))]))
+    }
+
     /// What a question's `:title` names in the form for a new record, which has no title yet:
     /// "the new product", translated.
     pub(crate) fn new_title(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
@@ -957,13 +967,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 let mut query = form_urlencoded::Serializer::new(String::new());
                 query.append_pair("pick_for", &reader.panel.url(&form));
                 query.append_pair("pick_field", field.name);
-                let label = info.label(reader.i18n, reader.lang).to_lowercase();
                 view.edit = Some(form::PickEdit {
                     url: reader
                         .panel
                         .url(&format!("/{}/{{key}}/edit?{}", info.slug, query.finish())),
                     choose: format!("{}?edit=1", view.choose),
-                    label: reader.i18n.get(reader.lang, "Edit :label", &[("label", label)]),
+                    label: info.edit_label(reader.i18n, reader.lang),
                     key: None,
                 });
             }

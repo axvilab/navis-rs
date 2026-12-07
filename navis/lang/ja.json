@@ -62,7 +62,7 @@
     "Drop a new file here or": "ここに新しいファイルをドロップするか、",
     "Drop files here or": "ここにファイルをドロップするか、",
     "Edit": "編集",
-    "Edit :label": ":labelを編集",
+    ":Label: edit": ":label: 編集",
     "Edit :title": ":titleを編集",
     "Editing": "編集",
     "Email": "メールアドレス",

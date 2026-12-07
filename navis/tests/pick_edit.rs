@@ -7,7 +7,7 @@ mod support;
 use laravel::config::database::ConnectionConfig;
 use laravel::model::{BelongsTo, create, model};
 use laravel::testing::prelude::*;
-use navis::{Form, Resource};
+use navis::{Form, Language, Resource};
 use support::{QueryLog, User, app, app_with, assert_queries, on_each_database};
 
 #[model]
@@ -211,7 +211,7 @@ async fn the_button_follows_the_record_picked(connection: ConnectionConfig) -> l
         .assert_see(EDIT_URL)
         .assert_see("formaction=\"/admin/tickets/1/fields/team_id/pick?edit=1\"")
         .assert_see("data-pick-key=\"1\"")
-        .assert_see("aria-label=\"Edit team\"")
+        .assert_see("aria-label=\"Team: edit\"")
         // Each record says whether it may be changed.
         .assert_see("<option value=\"1\" selected data-edit=\"1\">Team 01</option>")
         .assert_see("<option value=\"4\">Locked team</option>")
@@ -221,7 +221,7 @@ async fn the_button_follows_the_record_picked(connection: ConnectionConfig) -> l
         .acting_as(&admin)
         .header("accept-language", "uk")
         .await
-        .assert_see("aria-label=\"Team: редагувати\"");
+        .assert_see("aria-label=\"Team: редагування\"");
     // A record the user may not change: the button waits, hidden.
     app.get("/admin/tickets/2/edit")
         .acting_as(&admin)
@@ -436,7 +436,46 @@ async fn the_button_costs_nothing(connection: ConnectionConfig) -> laravel::Resu
     Ok(())
 }
 
+/// A language's own phrase for changing a record wins; else every language names the record
+/// and "edit", which reads right whatever the language does to nouns.
+async fn the_button_names_the_record(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app_with(connection, |panel| {
+        panel
+            .translations(Language::En, r#"{ "Edit team": "Rename the team" }"#)
+            .translations(Language::De, r#"{ "Edit team": "Team bearbeiten" }"#)
+    })
+    .await?;
+    desk(&app, 3).await?;
+    let label = async |lang: &str, label: &str| {
+        app.get("/admin/tickets/1/edit")
+            .acting_as(&admin)
+            .header("accept-language", lang)
+            .await
+            .assert_ok()
+            .assert_see(&format!("aria-label=\"{label}\""));
+    };
+    label("en", "Rename the team").await;
+    label("de", "Team bearbeiten").await;
+    // German's phrase isn't borrowed by another language.
+    for (lang, text) in [
+        ("uk", "Team: редагування"),
+        ("es", "Team: editar"),
+        ("fr", "Team : modifier"),
+        ("it", "Team: modifica"),
+        ("ja", "Team: 編集"),
+        ("nl", "Team: bewerken"),
+        ("pl", "Team: edycja"),
+        ("pt-BR", "Team: editar"),
+        ("tr", "Team: düzenleme"),
+        ("zh-CN", "Team: 编辑"),
+    ] {
+        label(lang, text).await;
+    }
+    Ok(())
+}
+
 on_each_database! {
+    the_button_names_the_record => "navis_pick_edit_8",
     the_button_follows_the_record_picked => "navis_pick_edit_1",
     with_the_script_the_changed_record_shows_in_place => "navis_pick_edit_2",
     without_the_script_the_form_comes_back_with_the_changed_record => "navis_pick_edit_3",
