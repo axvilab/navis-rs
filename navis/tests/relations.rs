@@ -257,7 +257,7 @@ fn each_kind_is_read_from_its_method() {
         "name: \"comments\"",
         "Owned { by: Some(",
         "name: \"images\"",
-        "Owned { by: None }",
+        "Owned { by: None, through: false }",
         "name: \"tags\"",
         "ManyToMany { join: Some(\"post_tag\"), synced: true }",
     ] {

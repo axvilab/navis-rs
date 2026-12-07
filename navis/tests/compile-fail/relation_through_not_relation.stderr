@@ -1,0 +1,28 @@
+error[E0277]: `laravel::model::Column<Shelf, std::string::String>` isn't a relation of `Shelf`
+  --> tests/compile-fail/relation_through_not_relation.rs:33:45
+   |
+33 | #[navis::resource(relations(books(through = Shelf::name)))]
+   |                                             -----^^^^^^
+   |                                             |
+   |                                             expected a relation of `Shelf`
+   |                                             required by a bound introduced by this call
+   |
+   = help: the trait `for<'a> Fn(&'a Shelf)` is not implemented for `laravel::model::Column<Shelf, std::string::String>`
+   = note: pass a relation method of `Shelf`, such as `Shelf::posts`
+help: the trait `IntoHas<<K as laravel::model::MorphField>::Parent>` is implemented for `MorphOf<K, N>`
+  --> $CARGO/laravel-rust-database-$VERSION/src/model/morph.rs
+   |
+   | / impl<K, N> IntoHas<K::Parent> for MorphOf<K, N>
+   | | where
+   | |     K: MorphField,
+   | |     N: Model,
+   | |     K::Enum: Variant<N>,
+   | |________________________^
+   = note: required for `laravel::model::Column<Shelf, std::string::String>` to implement `IntoHas<Shelf>`
+note: required by a bound in `navis::relation::ModelDeclaration::<M, N>::through`
+  --> src/relation.rs
+   |
+   | impl<M: Model, N: Model> ModelDeclaration<M, N> {
+...
+   |     pub fn through<G: IntoHas<M> + 'static>(mut self, _first: G) -> Self {
+   |                       ^^^^^^^^^^ required by this bound in `ModelDeclaration::<M, N>::through`

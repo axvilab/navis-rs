@@ -4,7 +4,7 @@ use laravel::Enum;
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::db::Json;
 use laravel::hash::PasswordHash;
-use laravel::model::{BelongsTo, BelongsToMany, HasMany, join_row, model};
+use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasManyThrough, HasOneThrough, join_row, model};
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -160,6 +160,12 @@ pub struct Customer {
     pub city: String,
     #[has_many]
     pub orders: HasMany<Order>,
+    /// Everything the customer bought, on any order.
+    #[has_many_through(Customer::orders, Order::lines)]
+    pub lines: HasManyThrough<OrderLine>,
+    /// The last thing the customer bought.
+    #[has_one_through(Customer::orders, Order::lines, latest_of_many)]
+    pub last_purchase: HasOneThrough<Option<OrderLine>>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
@@ -175,6 +181,24 @@ pub struct Order {
     pub placed_at: Timestamp,
     #[belongs_to]
     pub customer: BelongsTo<Customer>,
+    #[has_many]
+    pub lines: HasMany<OrderLine>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
+/// One product on an order: how many, at what price each.
+#[model]
+pub struct OrderLine {
+    pub id: i64,
+    pub order_id: i64,
+    pub product_id: i64,
+    pub quantity: i32,
+    pub price_cents: i64,
+    #[belongs_to]
+    pub order: BelongsTo<Order>,
+    #[belongs_to]
+    pub product: BelongsTo<Product>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }

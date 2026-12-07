@@ -8,6 +8,12 @@
 //! says which), and a relation owned by this record otherwise (has-one, has-many, morph-one,
 //! morph-many, or through); a `ManyToMany` is a many-to-many of any of its three kinds; a
 //! morph-to returns a query whose related type is a `#[morph]` enum.
+//!
+//! A has-one-through or has-many-through returns the same query of one model as a has-one or a
+//! has-many, so nothing the model shows tells them apart: the attribute says it, with the
+//! relation the model's own declaration goes through first, `lines(through = Customer::orders)`.
+//! Such a relation only reads: its records are made and changed through the relations it goes
+//! through.
 
 use std::any::{Any, TypeId};
 use std::collections::{BTreeMap, HashMap};
@@ -108,8 +114,9 @@ pub(crate) enum RelationKind {
         owner: Option<Owner>,
     },
     /// The related records are this record's: has-one, has-many, morph-one, morph-many, or a
-    /// relation through others. `by` names the related model's relation back, when it has two.
-    Owned { by: Option<TypeId> },
+    /// relation through others. `by` names the related model's relation back, when it has two;
+    /// `through` says the attribute names it as a relation through others, which only reads.
+    Owned { by: Option<TypeId>, through: bool },
     /// Records linked through a join table; `join` names the join row's table when the
     /// attribute names its type, and `synced` says a form writes the links.
     ManyToMany { join: Option<&'static str>, synced: bool },
@@ -244,6 +251,7 @@ where
             method: TypeId::of::<F>(),
             by: None,
             owner: None,
+            through: false,
             query,
             types: PhantomData,
         }
@@ -282,6 +290,7 @@ pub struct ModelDeclaration<M, N> {
     method: TypeId,
     by: Option<TypeId>,
     owner: Option<Owner>,
+    through: bool,
     query: RelatedQuery<M>,
     types: Of<(M, N)>,
 }
@@ -307,11 +316,22 @@ impl<M: Model, N: Model> ModelDeclaration<M, N> {
         self
     }
 
+    /// The relation goes through others, as the model declares it with
+    /// `#[has_many_through(Customer::orders, Order::lines)]` or `#[has_one_through(..)]`: for
+    /// `lines(through = Customer::orders)`, the model's relation it goes through first. The
+    /// panel only reads its records.
+    #[must_use]
+    pub fn through<G: IntoHas<M> + 'static>(mut self, _first: G) -> Self {
+        self.through = true;
+        self
+    }
+
     /// The relation as the panel keeps it: a belongs-to when it sets a column of `M`.
     ///
     /// # Panics
     ///
-    /// When `owner` is given for a relation that isn't a belongs-to, or `by` for one that is.
+    /// When `owner` is given for a relation that isn't a belongs-to, `by` for one that is or
+    /// goes through others, or `through` for a belongs-to.
     #[must_use]
     pub fn spec(self) -> RelationSpec {
         let foreign_key = M::META
@@ -327,6 +347,12 @@ impl<M: Model, N: Model> ModelDeclaration<M, N> {
                     M::META.name,
                     self.name
                 );
+                assert!(
+                    !self.through,
+                    "Navis: `{}::{}` is a belongs-to; `through` is for a has-one-through or has-many-through",
+                    M::META.name,
+                    self.name
+                );
                 RelationKind::BelongsTo {
                     foreign_key,
                     owner: self.owner,
@@ -339,7 +365,17 @@ impl<M: Model, N: Model> ModelDeclaration<M, N> {
                     M::META.name,
                     self.name
                 );
-                RelationKind::Owned { by: self.by }
+                assert!(
+                    !(self.through && self.by.is_some()),
+                    "Navis: `{}::{}` goes through others, so its records have no relation back to `{}`; drop `by`",
+                    M::META.name,
+                    self.name,
+                    M::META.name
+                );
+                RelationKind::Owned {
+                    by: self.by,
+                    through: self.through,
+                }
             }
         };
         RelationSpec {
@@ -818,12 +854,28 @@ impl<M: Model> Relations<M> {
 }
 
 /// The list of `relation`, when a list shows its records: a has-many's, or a many-to-many's,
-/// which links and unlinks records rather than deleting them.
+/// which links and unlinks records rather than deleting them. A relation through others only
+/// shows them, each leading to its own form.
 fn list_of(relation: &RelationSpec, named: bool) -> Option<ListSpec> {
     let Related::Model { model, .. } = relation.related else {
         return None;
     };
     let linked = match relation.kind {
+        RelationKind::Owned { through: true, .. } => {
+            return Some(ListSpec {
+                relation: relation.name,
+                related: model,
+                create: false,
+                edit: true,
+                delete: false,
+                named,
+                linked: false,
+                attach: false,
+                detach: false,
+                toggles: Vec::new(),
+                card: false,
+            });
+        }
         RelationKind::Owned { .. } => false,
         // A form writes the links of one in `sync(..)`: its own list would be a second place.
         RelationKind::ManyToMany { synced: true, .. } if !named => return None,
@@ -870,11 +922,15 @@ pub(crate) fn check(resources: &BTreeMap<String, Arc<dyn AnyResource>>) {
         }
         for name in resource.sorted_aggregates() {
             let info = resource.info();
-            let back = resource
-                .relations()
-                .iter()
-                .find(|relation| relation.name == name)
-                .and_then(|relation| inverse(resources, info, relation).ok().flatten());
+            let relation = resource.relations().iter().find(|relation| relation.name == name);
+            if relation.is_some_and(|relation| matches!(relation.kind, RelationKind::Owned { through: true, .. })) {
+                problems.push(format!(
+                    "the table of `{}` sorts by a value of `{name}`, which goes through others; sort it by its count or whether there are any",
+                    info.plural
+                ));
+                continue;
+            }
+            let back = relation.and_then(|relation| inverse(resources, info, relation).ok().flatten());
             if back.is_none() {
                 problems.push(format!(
                     "the table of `{}` sorts by a value of `{name}`, related records that don't list a belongs-to back to `{}`; list it in `relations(..)` of their resource",
@@ -991,13 +1047,14 @@ pub(crate) fn many_back(
 
 /// The name of the related model's relation back to `parent`'s, for a relation `parent`'s
 /// records own: its belongs-to to the parent's model, or its morph-to whose enum lists it.
-/// `None` when there is none, which makes the relation read-only, and for other kinds.
+/// `None` when there is none, which makes the relation read-only, for a relation through
+/// others, and for other kinds.
 pub(crate) fn inverse(
     resources: &BTreeMap<String, Arc<dyn AnyResource>>,
     parent: &Info,
     relation: &RelationSpec,
 ) -> Result<Option<&'static str>, String> {
-    let RelationKind::Owned { by } = relation.kind else {
+    let RelationKind::Owned { by, through: false } = relation.kind else {
         return Ok(None);
     };
     let Some(child) = related_resources(resources, parent, relation)?.into_iter().next() else {

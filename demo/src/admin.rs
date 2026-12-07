@@ -13,7 +13,8 @@ use navis::{
 use std::collections::BTreeMap;
 
 use crate::models::{
-    BoxItem, Category, Collection, Customer, Finish, Order, OrderStatus, Origin, Placement, Product, Status, User,
+    BoxItem, Category, Collection, Customer, Finish, Order, OrderLine, OrderStatus, Origin, Placement, Product, Status,
+    User,
 };
 
 /// What the product form may write.
@@ -315,10 +316,18 @@ pub struct StoreCustomer {
     pub city: String,
 }
 
-/// The shop's customers, which the orders pick from.
+/// The shop's customers, which the orders pick from. A customer's page shows what they bought
+/// last, their orders, and every line of them, which only the orders change.
 pub struct Customers;
 
-#[navis::resource(input = StoreCustomer, relations(orders))]
+#[navis::resource(
+    input = StoreCustomer,
+    relations(
+        orders,
+        lines(through = Customer::orders),
+        last_purchase(through = Customer::orders)
+    )
+)]
 impl Resource for Customers {
     type Model = Customer;
     const ICON: Icon = Icon::Contact;
@@ -348,9 +357,19 @@ impl Resource for Customers {
             .max(Order::placed_at)
             .label("Last order")
             .since()
+            .column(Customer::lines)
+            .sum(OrderLine::quantity)
+            .label("Items")
             .filter(Customer::orders)
             .at_least()
             .default_sort(Customer::name, Direction::Ascending)
+    }
+
+    fn relations(relations: Relations<Customer>) -> Relations<Customer> {
+        relations
+            .card(Customer::last_purchase)
+            .list(Customer::orders)
+            .list(Customer::lines)
     }
 }
 
@@ -416,7 +435,7 @@ pub struct StoreOrder {
 /// The shop's orders, each by a customer the form picks; the order's page shows the customer.
 pub struct Orders;
 
-#[navis::resource(input = StoreOrder, relations(customer))]
+#[navis::resource(input = StoreOrder, relations(customer, lines))]
 impl Resource for Orders {
     type Model = Order;
     const ICON: Icon = Icon::Receipt;
@@ -465,9 +484,61 @@ impl Resource for Orders {
             .label("Placed")
     }
 
-    /// The order's customer beside its form.
+    /// The order's customer beside its form, its lines under it.
     fn relations(relations: Relations<Order>) -> Relations<Order> {
-        relations.card(Order::customer)
+        relations.card(Order::customer).list(Order::lines)
+    }
+}
+
+/// What the order line form may write.
+#[laravel::input(fills = OrderLine)]
+#[validate(anyone)]
+pub struct StoreOrderLine {
+    pub order_id: i64,
+    pub product_id: i64,
+    #[validate(min_value(1))]
+    pub quantity: i32,
+    #[validate(min_value(0))]
+    pub price_cents: i64,
+}
+
+/// The products on the orders, reached through an order or a customer.
+pub struct OrderLines;
+
+#[navis::resource(input = StoreOrderLine, relations(order, product))]
+impl Resource for OrderLines {
+    type Model = OrderLine;
+    const ICON: Icon = Icon::Receipt;
+    const IN_MENU: bool = false;
+
+    fn table(table: Table<OrderLine>) -> Table<OrderLine> {
+        table
+            .column(OrderLine::product)
+            .show(Product::name)
+            .searchable()
+            .sortable()
+            .column(OrderLine::order)
+            .show(Order::number)
+            .searchable()
+            .sortable()
+            .column(OrderLine::quantity)
+            .label("Qty")
+            .sortable()
+            .column(OrderLine::price_cents)
+            .label("Price")
+            .money_minor(Currency::USD)
+            .sortable()
+    }
+
+    fn form(form: Form<OrderLine>) -> Form<OrderLine> {
+        form.create_in(Place::Modal)
+            .field(OrderLine::order)
+            .field(OrderLine::product)
+            .field(OrderLine::quantity)
+            .label("Qty")
+            .field(OrderLine::price_cents)
+            .label("Price")
+            .money_minor(Currency::USD)
     }
 }
 

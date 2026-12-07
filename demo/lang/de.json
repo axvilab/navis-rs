@@ -103,5 +103,13 @@
     "Count": "Anzahl",
     "Create collection": "Kollektion anlegen",
     "Edit collection": "Kollektion bearbeiten",
-    "Where the shop shows it besides its category.": "Wo der Shop es neben seiner Kategorie zeigt."
+    "Where the shop shows it besides its category.": "Wo der Shop es neben seiner Kategorie zeigt.",
+    "Lines": "Positionen",
+    "Last purchase": "Letzter Kauf",
+    "Items": "Artikel",
+    "Qty": "Menge",
+    "Order lines": "Bestellpositionen",
+    "Order line": "Bestellposition",
+    "Create order line": "Position anlegen",
+    "Edit order line": "Position bearbeiten"
 }

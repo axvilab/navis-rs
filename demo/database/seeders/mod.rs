@@ -1,8 +1,8 @@
 use laravel::db::seeder;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::time::civil::date;
 
-use crate::models::{Category, Collection, Customer, Order, OrderStatus, Origin, Product, Status, User};
+use crate::models::{Category, Collection, Customer, Order, OrderLine, OrderStatus, Origin, Product, Status, User};
 
 /// The demo's data: two accounts and a shop's worth of products.
 #[seeder(default)]
@@ -10,7 +10,8 @@ pub async fn demo() -> laravel::Result<()> {
     users().await?;
     products().await?;
     collections().await?;
-    customers().await
+    customers().await?;
+    order_lines().await
 }
 
 /// An admin who may enter the panel and a customer who may not.
@@ -175,6 +176,35 @@ async fn customers() -> laravel::Result<()> {
             })
             .await?;
         }
+    }
+    Ok(())
+}
+
+/// One to three products on every order, each order's total their sum.
+async fn order_lines() -> laravel::Result<()> {
+    if OrderLine::query().count().await? > 0 {
+        return Ok(());
+    }
+    let products = Product::query().get().await?;
+    if products.is_empty() {
+        return Ok(());
+    }
+    for mut order in Order::query().get().await? {
+        let mut total = 0;
+        for line in 0..1 + order.id % 3 {
+            let at = usize::try_from(order.id * 7 + line * 11).unwrap_or(0) % products.len();
+            let product = &products[at];
+            let quantity = i32::try_from(1 + (order.id + line) % 3).unwrap_or(1);
+            create!(OrderLine {
+                order_id: order.id,
+                product_id: product.id,
+                quantity,
+                price_cents: product.price_cents,
+            })
+            .await?;
+            total += product.price_cents * i64::from(quantity);
+        }
+        update!(order { total_cents: total }).await?;
     }
     Ok(())
 }

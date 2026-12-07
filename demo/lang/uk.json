@@ -103,5 +103,13 @@
     "Count": "Кількість",
     "Create collection": "Створити добірку",
     "Edit collection": "Редагувати добірку",
-    "Where the shop shows it besides its category.": "Де магазин показує його, крім категорії."
+    "Where the shop shows it besides its category.": "Де магазин показує його, крім категорії.",
+    "Lines": "Позиції",
+    "Last purchase": "Остання покупка",
+    "Items": "Товарів",
+    "Qty": "К-сть",
+    "Order lines": "Позиції замовлень",
+    "Order line": "Позиція замовлення",
+    "Create order line": "Створити позицію",
+    "Edit order line": "Редагувати позицію"
 }

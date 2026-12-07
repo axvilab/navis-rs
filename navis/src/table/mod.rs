@@ -476,10 +476,14 @@ impl ManyReader {
         let found = row.get(self.shows.key(name)).unwrap_or(&serde_json::Value::Null);
         match self.shows {
             Many::Titles(_) => {
-                let keys = found
-                    .as_array()
-                    .map(|records| records.iter().filter_map(|record| record.get(key)).cloned().collect())
-                    .unwrap_or_default();
+                // A relation of one record, such as a has-one-through, loads it alone or `null`.
+                let one = std::slice::from_ref(found);
+                let records = match found {
+                    serde_json::Value::Array(records) => records.as_slice(),
+                    serde_json::Value::Object(_) => one,
+                    _ => &[],
+                };
+                let keys = records.iter().filter_map(|record| record.get(key)).cloned().collect();
                 let total = row
                     .get(Many::Count.key(name))
                     .and_then(serde_json::Value::as_u64)
@@ -1547,9 +1551,10 @@ impl<M: Model> Table<M> {
     /// A relation the resource lists filters through the related resource, among the records
     /// the user sees there: a belongs-to by the records picked (`?customer=3,7`), a
     /// many-to-many by the records picked, keeping the rows linked to any of them
-    /// (`?tags=1,4`), and a has-many by whether a row has any (`?orders=yes`).
-    /// [`presence`](Self::presence) asks a many-to-many whether there are any too, and
-    /// [`at_least`](Self::at_least) asks either for a fewest number. Users who don't see the
+    /// (`?tags=1,4`), and a has-many or a relation through others by whether a row has any
+    /// (`?orders=yes`). [`presence`](Self::presence) asks a many-to-many whether there are any
+    /// too, [`records`](Self::records) has the others pick records, and
+    /// [`at_least`](Self::at_least) asks any of them for a fewest number. Users who don't see the
     /// related resource don't get the filter.
     ///
     /// ```ignore
@@ -1688,6 +1693,24 @@ impl<M: Model> Table<M> {
     #[track_caller]
     pub fn presence(mut self) -> Self {
         self.last_to_many_filter("asks whether there are any").kind = filter::FilterKind::Has;
+        self
+    }
+
+    /// Makes the filter just named of a has-many or a relation through others keep the rows
+    /// with any of the related records picked (`?lines=4,9`), among those the user sees, in
+    /// place of asking whether there are any. A many-to-many's filter picks records already.
+    ///
+    /// ```ignore
+    /// table.filter(Customer::lines).records()
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the filter just named isn't one of a has-many or many-to-many.
+    #[must_use]
+    #[track_caller]
+    pub fn records(mut self) -> Self {
+        self.last_to_many_filter("picks records").kind = filter::FilterKind::Records;
         self
     }
 

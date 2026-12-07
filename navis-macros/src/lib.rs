@@ -38,7 +38,9 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 ///   can't: `comments(by = Comment::post)` names the related model's relation back when it has
 ///   two, and `author(owner = User::email)` the related column a belongs-to's key holds when it
 ///   isn't the related model's key. `products(join = Placement)` names a many-to-many's join
-///   row, whose columns its related list may then show and switch.
+///   row, whose columns its related list may then show and switch. `lines(through =
+///   Customer::orders)` says a has-many-through or has-one-through is one, naming the relation
+///   it goes through first as the model's declaration does: the panel only reads its records.
 /// - `sync(tags)` names a many-to-many relation whose links a form writes, from the input
 ///   struct's field of the same name, the related records' keys (`#[fill(skip)] pub tags:
 ///   Vec<i64>`); it needn't be in `relations(..)` too. The record and its links are saved
@@ -188,6 +190,7 @@ struct Relation {
     name: syn::Ident,
     by: Option<Path>,
     owner: Option<Path>,
+    through: Option<Path>,
     join: Option<Type>,
     sync: bool,
 }
@@ -204,6 +207,7 @@ impl Relation {
             name,
             by: None,
             owner: None,
+            through: None,
             join: None,
             sync,
         };
@@ -213,13 +217,15 @@ impl Relation {
                     relation.by = Some(setting.value()?.parse()?);
                 } else if setting.path.is_ident("owner") && !sync {
                     relation.owner = Some(setting.value()?.parse()?);
+                } else if setting.path.is_ident("through") && !sync {
+                    relation.through = Some(setting.value()?.parse()?);
                 } else if setting.path.is_ident("join") {
                     relation.join = Some(setting.value()?.parse()?);
                 } else if sync {
                     return Err(setting.error("a relation in `sync(..)` takes `join = JoinRow`"));
                 } else {
                     return Err(setting.error(
-                        "a relation's settings are `by = Child::relation`, `owner = Related::column` and, for a many-to-many, `join = JoinRow`",
+                        "a relation's settings are `by = Child::relation`, `owner = Related::column`, `through = Model::relation` and, for a many-to-many, `join = JoinRow`",
                     ));
                 }
                 Ok(())
@@ -482,6 +488,10 @@ fn relations(resource: &Type, model: &Type, relations: &[Relation]) -> proc_macr
             .owner
             .as_ref()
             .map(|owner| quote_spanned! {owner.span()=> .owner(#owner) });
+        let through = relation
+            .through
+            .as_ref()
+            .map(|through| quote_spanned! {through.span()=> .through(#through) });
         let join = relation
             .join
             .as_ref()
@@ -489,7 +499,7 @@ fn relations(resource: &Type, model: &Type, relations: &[Relation]) -> proc_macr
         let sync = relation.sync.then(|| quote_spanned! {name.span()=> .sync() });
         quote! {
             (&&&::navis::__private::Probe::<#model, _>::new(<#model>::#name))
-                .declare(#text) #by #owner #join #sync .spec()
+                .declare(#text) #by #owner #through #join #sync .spec()
         }
     });
     quote! {
