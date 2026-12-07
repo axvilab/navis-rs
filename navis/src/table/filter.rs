@@ -10,6 +10,7 @@ use std::any::TypeId;
 use std::sync::Arc;
 
 use laravel::db::{Condition, col};
+use laravel::model::RelationCount;
 use laravel::time::civil::Date;
 use laravel::time::tz::TimeZone;
 use serde::de::DeserializeOwned;
@@ -35,10 +36,13 @@ pub(crate) enum FilterKind {
         whole: bool,
     },
     Text,
-    /// Rows whose belongs-to leads to any of the records picked, by their keys.
+    /// Rows whose belongs-to leads to any of the records picked, or whose to-many relation
+    /// holds any of them, by their keys.
     Records,
     /// Rows with related records, or without any: yes or no.
     Has,
+    /// Rows with at least a number of related records.
+    AtLeast,
 }
 
 /// The most records a filter by records keeps from the address.
@@ -52,7 +56,8 @@ pub(crate) struct FilterSpec {
     pub kind: FilterKind,
     /// How long typing in its boxes pauses before it applies; the panel's when not set.
     pub debounce: Option<std::time::Duration>,
-    /// The relation a filter of [`FilterKind::Records`] or [`FilterKind::Has`] goes through.
+    /// The relation a filter of [`FilterKind::Records`], [`FilterKind::Has`] or
+    /// [`FilterKind::AtLeast`] goes through.
     pub relation: Option<FilterRelation>,
 }
 
@@ -67,10 +72,11 @@ pub(crate) enum FilterRelation {
         foreign_key: &'static str,
         owner: Option<crate::relation::Owner>,
     },
-    /// A has-many or many-to-many: whether a related record meets a condition.
+    /// A has-many or many-to-many: whether a related record meets a condition, and how many do.
     Many {
         related: TypeId,
         exists_where: Arc<dyn Fn(Condition) -> Condition + Send + Sync>,
+        count_where: Arc<dyn Fn(Condition) -> RelationCount + Send + Sync>,
     },
 }
 
@@ -121,17 +127,12 @@ impl FilterSpec {
         }
     }
 
-    /// The filter of a relation named `name`: by records for a belongs-to, by whether there
-    /// are any for the rest.
-    pub(crate) fn of_relation(name: &'static str, relation: FilterRelation, model: &str) -> Self {
+    /// The filter of a relation named `name`, of the kind `kind`.
+    pub(crate) fn of_relation(name: &'static str, relation: FilterRelation, kind: FilterKind, model: &str) -> Self {
         assert!(
             !RESERVED.contains(&name),
             "Navis: the table of `{model}` filters by `{name}`, a name the table's address keeps for itself"
         );
-        let kind = match relation {
-            FilterRelation::BelongsTo { .. } => FilterKind::Records,
-            FilterRelation::Many { .. } => FilterKind::Has,
-        };
         Self {
             name,
             kind,
@@ -154,6 +155,8 @@ pub(crate) enum Chosen {
     Text(String),
     /// The related records' keys, as the address writes them.
     Records(Vec<String>),
+    /// The fewest related records a row has.
+    AtLeast(u64),
 }
 
 impl Chosen {
@@ -167,6 +170,7 @@ impl Chosen {
             }
             Self::Text(text) => text.clone(),
             Self::Records(keys) => keys.join(","),
+            Self::AtLeast(count) => count.to_string(),
         }
     }
 }
@@ -254,6 +258,8 @@ pub(crate) fn read(filter: &FilterSpec, text: &str) -> Option<Chosen> {
             (from.is_some() || to.is_some()).then_some(Chosen::Range { from, to })
         }
         FilterKind::Text => (!text.is_empty()).then(|| Chosen::Text(text.to_owned())),
+        // At least none is every row: no filter.
+        FilterKind::AtLeast => text.parse::<u64>().ok().filter(|count| *count > 0).map(Chosen::AtLeast),
     }
 }
 
@@ -291,7 +297,7 @@ pub(crate) fn condition(filter: &FilterSpec, chosen: &Chosen, units: Units, zone
         }
         Chosen::Flag(flag) => Some(column().eq(*flag)),
         Chosen::Text(text) => Some(column().contains(text.as_str())),
-        Chosen::Records(_) => None,
+        Chosen::Records(_) | Chosen::AtLeast(_) => None,
         Chosen::Range { from, to } => {
             let mut ends = Vec::new();
             match filter.kind {
@@ -445,6 +451,10 @@ mod tests {
         );
         assert_eq!(read(&spec(FilterKind::Records), ","), None);
         assert_eq!(read(&spec(FilterKind::Has), "no"), Some(Chosen::Flag(false)));
+        assert_eq!(read(&spec(FilterKind::AtLeast), " 3 "), Some(Chosen::AtLeast(3)));
+        assert_eq!(read(&spec(FilterKind::AtLeast), "0"), None);
+        assert_eq!(read(&spec(FilterKind::AtLeast), "-2"), None);
+        assert_eq!(read(&spec(FilterKind::AtLeast), "two"), None);
     }
 
     #[test]

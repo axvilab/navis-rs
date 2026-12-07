@@ -332,6 +332,7 @@ impl Resource for Customers {
             .label("Last order")
             .since()
             .filter(Customer::orders)
+            .at_least()
             .default_sort(Customer::name, Direction::Ascending)
     }
 }

@@ -915,6 +915,13 @@ fn filter_view<M: Model>(
                 .map(|flag| text(if flag { "Yes" } else { "No" }))
                 .unwrap_or_default();
         }
+        FilterKind::AtLeast => {
+            view.kind = "count";
+            if let Some(Chosen::AtLeast(count)) = chosen {
+                view.summary = cx.i18n.get(cx.lang, "At least :count", &[("count", count.to_string())]);
+                view.text = count.to_string();
+            }
+        }
         FilterKind::Text => {
             view.kind = "text";
             if let Some(Chosen::Text(words)) = chosen {

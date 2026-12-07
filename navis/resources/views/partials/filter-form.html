@@ -48,6 +48,11 @@
         {% call nv.input_wrapper(size="sm", prefix=filter.prefix, suffix=filter.suffix, suffix_action=calendar) %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-to" type="{{ filter.input }}" name="{{ filter.name }}:to" value="{{ filter.to }}"{% if filter.input == "number" %} step="any" inputmode="decimal"{% else %}{{ calendar_attrs }} data-calendar-end="to"{% endif %}>{% endcall %}
       </label>
     </div>
+  {%- elif filter.kind == "count" %}
+    <label class="nv-filter-end">
+      <span class="nv-filter-end-label">{{ __("At least") }}</span>
+      {% call nv.input_wrapper(size="sm") %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-count" type="number" name="{{ filter.name }}" value="{{ filter.text }}" min="1" step="1" inputmode="numeric">{% endcall %}
+    </label>
   {%- else %}
     {% call nv.input_wrapper(size="sm", prefix_icon_alias="table.search", inline_prefix=true) %}<input class="nv-control-input" id="{{ own }}{{ filter.name }}-text" type="search" name="{{ filter.name }}" value="{{ filter.text }}" maxlength="200" aria-label="{{ filter.label }}">{% endcall %}
   {%- endif %}

@@ -1,6 +1,7 @@
-//! A table filters by its relations: by the records of a belongs-to, picked by their titles, and
-//! by whether a has-many or many-to-many has any related records. Both go through the related
-//! resource, among the records the user sees there, and only for those who see it.
+//! A table filters by its relations: by the records of a belongs-to or many-to-many, picked by
+//! their titles, by whether a has-many or many-to-many has any related records, and by how many
+//! it has at least. Each goes through the related resource, among the records the user sees
+//! there, and only for those who see it.
 mod support;
 
 use laravel::config::database::ConnectionConfig;
@@ -18,6 +19,9 @@ pub struct Author {
     pub hidden: bool,
     #[has_many]
     pub posts: HasMany<Post>,
+    /// The same posts, filtered by how many there are.
+    #[has_many(foreign_key = "author_id")]
+    pub stories: HasMany<Post>,
 }
 
 #[model]
@@ -37,6 +41,8 @@ pub struct Tag {
     pub id: i64,
     pub name: String,
     pub secret: bool,
+    #[belongs_to_many]
+    pub posts: BelongsToMany<Post>,
 }
 
 /// Clerks don't see the authors.
@@ -58,10 +64,10 @@ impl AuthorPolicy {
     }
 }
 
-/// Authors by whether they have posts.
+/// Authors by whether they have posts, and by how many.
 pub struct Authors;
 
-#[navis::resource(policy = AuthorPolicy, relations(posts))]
+#[navis::resource(policy = AuthorPolicy, relations(posts, stories))]
 impl Resource for Authors {
     type Model = Author;
 
@@ -71,11 +77,16 @@ impl Resource for Authors {
     }
 
     fn table(table: Table<Author>) -> Table<Author> {
-        table.column(Author::name).searchable().filter(Author::posts)
+        table
+            .column(Author::name)
+            .searchable()
+            .filter(Author::posts)
+            .filter(Author::stories)
+            .at_least()
     }
 }
 
-/// Posts by their author and by whether they have tags.
+/// Posts by their author and by their tags.
 pub struct Posts;
 
 #[navis::resource(relations(author, tags))]
@@ -96,9 +107,10 @@ impl Resource for Posts {
     }
 }
 
+/// Tags by whether they have posts.
 pub struct Tags;
 
-#[navis::resource]
+#[navis::resource(relations(posts))]
 impl Resource for Tags {
     type Model = Tag;
 
@@ -106,10 +118,15 @@ impl Resource for Tags {
     fn query(query: Builder<Tag>, _user: &User) -> Builder<Tag> {
         query.filter(Tag::secret.eq(false))
     }
+
+    fn table(table: Table<Tag>) -> Table<Tag> {
+        table.column(Tag::name).searchable().filter(Tag::posts).presence()
+    }
 }
 
 /// The tables; Ann (1) with two posts, Bo (2) with one, Cy (3) with none, Dee (4) with only a
-/// draft, Eve (5) hidden with one; tags on Ann's first post, a secret one on Bo's.
+/// draft, Eve (5) hidden with one; Rust (1) on Ann's posts, the secret Plans (2) on Bo's, and
+/// Laravel (3) only on Dee's draft.
 async fn blog(app: &Application) -> laravel::Result<User> {
     app.scope(async || {
         laravel::db::transaction(async |tx| {
@@ -162,6 +179,11 @@ async fn blog(app: &Application) -> laravel::Result<User> {
             secret: true
         })
         .await?;
+        let laravel = create!(Tag {
+            name: "Laravel",
+            secret: false
+        })
+        .await?;
         let posts = [
             (1, "Ann one", false),
             (1, "Ann two", false),
@@ -176,11 +198,13 @@ async fn blog(app: &Application) -> laravel::Result<User> {
                 draft
             })
             .await?;
-            if title == "Ann one" {
-                post.tags().attach([rust.id]).await?;
-            }
-            if title == "Bo one" {
-                post.tags().attach([plans.id]).await?;
+            let tag = match title {
+                "Ann one" | "Ann two" => rust.id,
+                "Bo one" => plans.id,
+                _ => laravel.id,
+            };
+            if title != "Eve one" {
+                post.tags().attach([tag]).await?;
             }
         }
         create!(User {
@@ -196,6 +220,7 @@ async fn blog(app: &Application) -> laravel::Result<User> {
 
 const POSTS: [&str; 4] = ["Ann one", "Ann two", "Bo one", "Eve one"];
 const AUTHORS: [&str; 4] = ["Ann", "Bo", "Cy", "Dee"];
+const TAGS: [&str; 3] = ["Rust", "Plans", "Laravel"];
 
 /// The names of the rows in a page, as `of` lists them.
 fn names(page: &TestResponse, of: &[&str]) -> Vec<String> {
@@ -262,11 +287,71 @@ async fn a_has_filter_keeps_rows_with_or_without_related_records(connection: Con
     let page = app.get("/admin/authors?posts=no").acting_as(&admin).await;
     assert_eq!(names(&page, &AUTHORS), ["Cy", "Dee"]);
     assert_eq!(chip(&page, "posts"), "None");
-    // A many-to-many the same way; Bo's only tag is a secret one.
-    let page = app.get("/admin/posts?tags=yes").acting_as(&admin).await;
-    assert_eq!(names(&page, &POSTS), ["Ann one"]);
-    let page = app.get("/admin/posts?tags=no").acting_as(&admin).await;
-    assert_eq!(names(&page, &POSTS), ["Ann two", "Bo one", "Eve one"]);
+    // A many-to-many asked the same way; Laravel's only post is a draft.
+    let page = app.get("/admin/tags?posts=yes").acting_as(&admin).await;
+    page.assert_ok().assert_see("name=\"posts\" id=\"nv-filter-posts-yes\"");
+    assert_eq!(names(&page, &TAGS), ["Rust"]);
+    let page = app.get("/admin/tags?posts=no").acting_as(&admin).await;
+    assert_eq!(names(&page, &TAGS), ["Laravel"]);
+    Ok(())
+}
+
+async fn a_many_to_many_filter_keeps_the_rows_linked_to_any_record_picked(
+    connection: ConnectionConfig,
+) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app).await?;
+    // Each tag the user sees to tick, by name.
+    let page = app.get("/admin/posts").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("name=\"tags\" id=\"nv-filter-tags-1\" value=\"1\"")
+        .assert_see("name=\"tags\" id=\"nv-filter-tags-3\" value=\"3\"")
+        .assert_dont_see("id=\"nv-filter-tags-2\"");
+    let page = app.get("/admin/posts?tags=1").acting_as(&admin).await;
+    assert_eq!(names(&page, &POSTS), ["Ann one", "Ann two"]);
+    assert_eq!(chip(&page, "tags"), "Rust");
+    // Any of them; Laravel's only post is a draft.
+    let page = app.get("/admin/posts?tags=3&tags=1").acting_as(&admin).await;
+    assert_eq!(names(&page, &POSTS), ["Ann one", "Ann two"]);
+    assert_eq!(chip(&page, "tags"), "Laravel, Rust");
+    let page = app.get("/admin/posts?tags=3").acting_as(&admin).await;
+    assert!(names(&page, &POSTS).is_empty());
+    // A secret tag keeps no row, and the chip doesn't name it.
+    let page = app.get("/admin/posts?tags=2").acting_as(&admin).await;
+    assert!(names(&page, &POSTS).is_empty());
+    assert_eq!(chip(&page, "tags"), "");
+    // The pick address offers the tags the user sees.
+    app.get("/admin/pick/posts/filters/tags?search=a")
+        .header("HX-Request", "true")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("<option value=\"3\">Laravel</option>")
+        .assert_dont_see("Plans");
+    // The download keeps the filter.
+    let text = app.get("/admin/posts/export?tags=1").acting_as(&admin).await.text();
+    assert!(text.contains("Ann two") && !text.contains("Bo one"), "{text}");
+    Ok(())
+}
+
+async fn a_count_filter_keeps_rows_with_at_least_that_many(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app).await?;
+    let page = app.get("/admin/authors").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("type=\"number\" name=\"stories\" value=\"\" min=\"1\"");
+    // Dee's draft and Eve's hidden post aren't counted; Eve isn't listed at all.
+    let page = app.get("/admin/authors?stories=1").acting_as(&admin).await;
+    assert_eq!(names(&page, &AUTHORS), ["Ann", "Bo"]);
+    assert_eq!(chip(&page, "stories"), "At least 1");
+    let page = app.get("/admin/authors?stories=2").acting_as(&admin).await;
+    page.assert_see("type=\"number\" name=\"stories\" value=\"2\"");
+    assert_eq!(names(&page, &AUTHORS), ["Ann"]);
+    // Nothing a count understands sets nothing.
+    let page = app.get("/admin/authors?stories=0").acting_as(&admin).await;
+    assert_eq!(names(&page, &AUTHORS), AUTHORS);
+    let page = app.get("/admin/authors?stories=many").acting_as(&admin).await;
+    assert_eq!(names(&page, &AUTHORS), AUTHORS);
     Ok(())
 }
 
@@ -323,7 +408,7 @@ async fn many_records_are_picked_through_the_pick_address(connection: Connection
         .assert_see("<span class=\"nv-pick-record\">Ann</span>")
         .assert_dont_see("author=1");
     // Only a filter by records, and only for who sees the authors.
-    app.get("/admin/pick/posts/filters/tags")
+    app.get("/admin/pick/authors/filters/posts")
         .acting_as(&admin)
         .await
         .assert_status(404);
@@ -340,10 +425,13 @@ async fn a_filtered_page_reads_the_filters_once(connection: ConnectionConfig) ->
     let log = QueryLog::listen(&app).await;
     app.get("/admin/posts").acting_as(&admin).await.assert_ok();
     let few = log
-        .count(app.get("/admin/posts?author=1,2&tags=no").acting_as(&admin))
+        .count(app.get("/admin/posts?author=1,2&tags=1").acting_as(&admin))
         .await
         .1;
-    let few_authors = log.count(app.get("/admin/authors?posts=no").acting_as(&admin)).await.1;
+    let few_authors = log
+        .count(app.get("/admin/authors?posts=yes&stories=2").acting_as(&admin))
+        .await
+        .1;
     app.scope(async || {
         for number in 1..=47 {
             create!(Post {
@@ -364,17 +452,26 @@ async fn a_filtered_page_reads_the_filters_once(connection: ConnectionConfig) ->
     })
     .await?;
     let many = log
-        .count(app.get("/admin/posts?author=1,2&tags=no&per_page=50").acting_as(&admin))
+        .count(app.get("/admin/posts?author=1,2&tags=1&per_page=50").acting_as(&admin))
         .await
         .1;
     let many_authors = log
-        .count(app.get("/admin/authors?posts=no&per_page=50").acting_as(&admin))
+        .count(
+            app.get("/admin/authors?posts=yes&stories=2&per_page=50")
+                .acting_as(&admin),
+        )
         .await
         .1;
-    // The user, the count, the page, and the authors offered: how many, then all of them.
-    assert_queries("a table filtered by a belongs-to", &few, &many, 5);
+    // The user, the count, the page, and the authors and the tags offered: how many, then all
+    // of them.
+    assert_queries("a table filtered by a belongs-to and a many-to-many", &few, &many, 7);
     // The user, the count and the page.
-    assert_queries("a table filtered by a has-many", &few_authors, &many_authors, 3);
+    assert_queries(
+        "a table filtered by a has-many's presence and count",
+        &few_authors,
+        &many_authors,
+        3,
+    );
     Ok(())
 }
 
@@ -383,4 +480,6 @@ on_each_database! {
     a_has_filter_keeps_rows_with_or_without_related_records => "navis_relation_filters_2",
     many_records_are_picked_through_the_pick_address => "navis_relation_filters_3",
     a_filtered_page_reads_the_filters_once => "navis_relation_filters_4",
+    a_many_to_many_filter_keeps_the_rows_linked_to_any_record_picked => "navis_relation_filters_5",
+    a_count_filter_keeps_rows_with_at_least_that_many => "navis_relation_filters_6",
 }

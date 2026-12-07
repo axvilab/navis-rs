@@ -690,8 +690,8 @@ where
 }
 
 /// What [`Table::filter`] takes: a column of the model, or a relation the resource lists in
-/// `relations(..)`: a belongs-to filters by the related records picked, a has-many or
-/// many-to-many by whether there are any.
+/// `relations(..)`: a belongs-to or many-to-many filters by the related records picked, a
+/// has-many by whether there are any.
 pub trait FilterOf<M: Model, K> {
     /// The filter it names, or why it can't be one.
     #[doc(hidden)]
@@ -711,16 +711,23 @@ impl<M: Model, T: serde::de::DeserializeOwned> FilterOf<M, ByColumn<T>> for Colu
 impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static> FilterOf<M, ByQuery<N>> for F {
     fn filter(self, relations: &[RelationSpec]) -> Result<Filtered, String> {
         let relation = listed(relations, TypeId::of::<F>())?;
-        let by = match relation.kind {
-            RelationKind::BelongsTo { foreign_key, owner } => filter::FilterRelation::BelongsTo {
-                related: TypeId::of::<N>(),
-                foreign_key,
-                owner,
-            },
-            RelationKind::Owned { .. } => filter::FilterRelation::Many {
-                related: TypeId::of::<N>(),
-                exists_where: Arc::new(move |condition| self.exists_where(condition)),
-            },
+        let (by, kind) = match relation.kind {
+            RelationKind::BelongsTo { foreign_key, owner } => (
+                filter::FilterRelation::BelongsTo {
+                    related: TypeId::of::<N>(),
+                    foreign_key,
+                    owner,
+                },
+                filter::FilterKind::Records,
+            ),
+            RelationKind::Owned { .. } => (
+                filter::FilterRelation::Many {
+                    related: TypeId::of::<N>(),
+                    exists_where: Arc::new(move |condition| self.exists_where(condition)),
+                    count_where: Arc::new(move |condition| self.count_where(condition)),
+                },
+                filter::FilterKind::Has,
+            ),
             _ => {
                 return Err(format!(
                     "filters by `{}`, which a filter can't go through yet",
@@ -731,6 +738,7 @@ impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static>
         Ok(Filtered(filter::FilterSpec::of_relation(
             relation.name,
             by,
+            kind,
             M::META.name,
         )))
     }
@@ -748,10 +756,12 @@ where
         let by = filter::FilterRelation::Many {
             related: TypeId::of::<N>(),
             exists_where: Arc::new(move |condition| self.exists_where(condition)),
+            count_where: Arc::new(move |condition| self.count_where(condition)),
         };
         Ok(Filtered(filter::FilterSpec::of_relation(
             relation.name,
             by,
+            filter::FilterKind::Records,
             M::META.name,
         )))
     }
@@ -1518,13 +1528,17 @@ impl<M: Model> Table<M> {
     /// table shows one.
     ///
     /// A relation the resource lists filters through the related resource, among the records
-    /// the user sees there: a belongs-to by the records picked (`?customer=3,7`), a has-many
-    /// or many-to-many by whether a row has any (`?orders=yes`). Users who don't see the
+    /// the user sees there: a belongs-to by the records picked (`?customer=3,7`), a
+    /// many-to-many by the records picked, keeping the rows linked to any of them
+    /// (`?tags=1,4`), and a has-many by whether a row has any (`?orders=yes`).
+    /// [`presence`](Self::presence) asks a many-to-many whether there are any too, and
+    /// [`at_least`](Self::at_least) asks either for a fewest number. Users who don't see the
     /// related resource don't get the filter.
     ///
     /// ```ignore
     /// table.filter(Product::status).filter(Product::released_on).filter(Product::price_cents)
     /// table.filter(Order::customer)
+    /// table.filter(Post::tags)
     /// table.filter(Customer::orders)
     /// ```
     ///
@@ -1632,6 +1646,56 @@ impl<M: Model> Table<M> {
             .unwrap_or_else(|| panic!("Navis: the table of `{model}` sets a debounce before naming a filter"));
         filter.debounce = Some(pause);
         self
+    }
+
+    /// Makes the filter just named of a many-to-many ask whether a row has any related record
+    /// the user sees, or none (`?tags=yes`, `?tags=no`), in place of picking the records. A
+    /// has-many's filter asks this already.
+    ///
+    /// ```ignore
+    /// table.filter(Post::tags).presence()
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the filter just named isn't one of a has-many or many-to-many.
+    #[must_use]
+    #[track_caller]
+    pub fn presence(mut self) -> Self {
+        self.last_to_many_filter("asks whether there are any").kind = filter::FilterKind::Has;
+        self
+    }
+
+    /// Makes the filter just named of a has-many or many-to-many keep the rows with at least
+    /// the number of related records the user types, of those the user sees
+    /// (`?orders=3`): a box for a whole number.
+    ///
+    /// ```ignore
+    /// table.filter(Customer::orders).at_least()
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the filter just named isn't one of a has-many or many-to-many.
+    #[must_use]
+    #[track_caller]
+    pub fn at_least(mut self) -> Self {
+        self.last_to_many_filter("counts").kind = filter::FilterKind::AtLeast;
+        self
+    }
+
+    /// The filter just named, which `what` changes: one of a has-many or many-to-many.
+    #[track_caller]
+    fn last_to_many_filter(&mut self, what: &str) -> &mut filter::FilterSpec {
+        let model = M::META.name;
+        match self.filters.last_mut() {
+            Some(spec) if matches!(spec.relation, Some(filter::FilterRelation::Many { .. })) => spec,
+            Some(spec) => panic!(
+                "Navis: the table of `{model}` {what} in its filter `{}`, which isn't a has-many or many-to-many",
+                spec.name
+            ),
+            None => panic!("Navis: the table of `{model}` {what} in a filter before naming one"),
+        }
     }
 
     /// Doesn't count the rows: the table shows "previous" and "next" without page numbers or a

@@ -32,7 +32,7 @@ use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
 use crate::relation::{Owner, RelationKind, RelationSpec};
 use crate::table::columns::{Arranged, Choices, Sent};
-use crate::table::filter::{Chosen, FilterRelation};
+use crate::table::filter::{Chosen, FilterKind, FilterRelation};
 use crate::table::list::{
     self, ActionButton, Facts, ListState, RelationQuery, RowRights, Shape, TableView, ViewContext,
 };
@@ -336,6 +336,11 @@ pub(crate) trait AnyResource: Send + Sync {
         request: &'a Request,
         search: Option<(&'a str, &'a crate::i18n::Names<'a>)>,
     ) -> Boxed<'a, laravel::db::Condition>;
+
+    /// What a related query of this model keeps of the records the user of `request` sees
+    /// among those `keys` name, as an address writes them: what a to-many filter by records
+    /// asks of a row's related records.
+    fn keeps_picked<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, laravel::db::Condition>;
 
     /// The name the model's key goes by in its JSON.
     fn key_field(&self) -> &'static str;
@@ -1421,6 +1426,16 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
+    fn keeps_picked<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, laravel::db::Condition> {
+        Box::pin(async move {
+            let meta = <R::Model as Model>::META;
+            let key = meta.key.name();
+            let kept = self.among(R::scoped(request).await?, None, keys).select_column(key);
+            // Named with its table, as `keeps` is.
+            Ok(laravel::db::col(format!("{}.{key}", meta.table)).is_in(kept))
+        })
+    }
+
     fn key_field(&self) -> &'static str {
         let meta = <R::Model as Model>::META;
         meta.columns
@@ -1555,9 +1570,12 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn records_filter(&self, name: &str) -> Option<(TypeId, Option<Owner>)> {
         let filter = self.table.filters.iter().find(|filter| filter.name == name)?;
+        if filter.kind != FilterKind::Records {
+            return None;
+        }
         match filter.relation.as_ref()? {
             FilterRelation::BelongsTo { related, owner, .. } => Some((*related, *owner)),
-            FilterRelation::Many { .. } => None,
+            FilterRelation::Many { related, .. } => Some((*related, None)),
         }
     }
 
@@ -2128,9 +2146,19 @@ async fn relation_query<M: Model>(
                 let held = laravel::db::col(format!("{}.{foreign_key}", M::META.table));
                 query.filters.push(held.is_in(kept));
             }
+            (FilterRelation::Many { exists_where, .. }, Chosen::Records(keys)) => {
+                query
+                    .filters
+                    .push(exists_where(related.keeps_picked(request, &keys).await?));
+            }
             (FilterRelation::Many { exists_where, .. }, Chosen::Flag(some)) => {
                 let any = exists_where(related.keeps(request, None).await?);
                 query.filters.push(if some { any } else { !any });
+            }
+            (FilterRelation::Many { count_where, .. }, Chosen::AtLeast(count)) => {
+                query
+                    .filters
+                    .push(count_where(related.keeps(request, None).await?).ge(count));
             }
             _ => {}
         }
@@ -2222,11 +2250,15 @@ async fn relation_filters<M: Model>(
             continue;
         };
         let mut view = list::RelationFilter::default();
-        if let FilterRelation::BelongsTo { owner, .. } = by {
+        if filter.kind == FilterKind::Records {
+            let owner = match by {
+                FilterRelation::BelongsTo { owner, .. } => *owner,
+                FilterRelation::Many { .. } => None,
+            };
             let picker = form::Picker {
                 related: by.related(),
                 narrowing: None,
-                owner: *owner,
+                owner,
                 title: None,
                 creatable: false,
                 editable: false,
@@ -2246,7 +2278,7 @@ async fn relation_filters<M: Model>(
                         .filter(|record| keys.contains(&record.key))
                         .cloned()
                         .collect(),
-                    None => related.picked_records(request, *owner, keys).await?,
+                    None => related.picked_records(request, owner, keys).await?,
                 };
             }
             if view.all.is_none() {
