@@ -2683,10 +2683,10 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 
 .nv-table-empty { border-top: 1px solid var(--nv-line); }
 
-/* Error pages: the status in large type over the explanation. */
+/* Error pages: the status in large type above the explanation, clear of it. */
 .nv-error-page { display: grid; justify-items: center; padding-block: calc(var(--gap) * 3); text-align: center; }
 .nv-error-code {
-  margin: 0 0 calc(var(--gap) * -1.2);
+  margin: 0 0 calc(var(--gap) * 0.5);
   color: color-mix(in oklab, var(--nv-ink) 10%, transparent);
   font: 800 clamp(5rem, 14vw, 9rem)/1 var(--nv-font);
   letter-spacing: -0.04em;
