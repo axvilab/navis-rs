@@ -135,3 +135,29 @@ async fn the_panel_sets_the_columns_of_every_form() -> laravel::Result<()> {
     );
     Ok(())
 }
+
+/// A dialog is wide enough to keep three or four columns side by side; two fit the usual one.
+#[tokio::test]
+async fn a_dialog_widens_for_three_columns() -> laravel::Result<()> {
+    let dialog = async |columns: Columns| -> laravel::Result<String> {
+        let (app, admin, _) = app_with(sqlite(), move |panel| panel.form_columns(columns)).await?;
+        let page = app
+            .get("/admin/orders/create")
+            .acting_as(&admin)
+            .header("HX-Request", "true")
+            .header("HX-Target", "nv-overlay")
+            .await;
+        Ok(page.text())
+    };
+    assert!(
+        dialog(Columns::Two)
+            .await?
+            .contains("id=\"nv-form-dialog\" data-modal data-width=\"2xl\"")
+    );
+    assert!(
+        dialog(Columns::Three)
+            .await?
+            .contains("id=\"nv-form-dialog\" data-modal data-width=\"4xl\"")
+    );
+    Ok(())
+}

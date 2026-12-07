@@ -2901,6 +2901,8 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-form-grid[data-columns="2"] { --nv-form-columns: 2; }
 .nv-form-grid[data-columns="3"] { --nv-form-columns: 3; }
 .nv-form-grid[data-columns="4"] { --nv-form-columns: 4; }
+/* A field alone in its grid takes the whole row rather than leave a hole beside it. */
+.nv-form-grid > .nv-form-item:only-child { grid-column: 1 / -1; }
 /* A section whose every field waits for another field's value hides with them. */
 .nv-form .nv-section:has(.nv-form-grid):not(:has(.nv-form-item:not([hidden]))) { display: none; }
 .nv-form-item.is-appearing { animation: nv-field-appear 0.25s ease-out; }
