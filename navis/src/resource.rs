@@ -659,6 +659,8 @@ pub(crate) struct Fill {
 pub(crate) struct Limits {
     pub edit: bool,
     pub delete: bool,
+    /// Only the first record, as a card shows it: no count, actions or filters.
+    pub one: bool,
 }
 
 /// A record created from a related list of another record: the list's records, as the
@@ -1027,8 +1029,14 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let state = &seen_filters(&shape, shape.clean(state), cx);
         let parent = (&self.info, self.relations.as_slice());
         let related = relation_query::<R::Model>(request, &shape, state, parent, true, cx).await?;
-        let page = list::load(R::scoped_from(request, base).await?, &shape, state, related, cx).await?;
-        let allowed = |spec: &&Spec<R::Model>| limits.delete || !is_delete(spec);
+        let scoped = R::scoped_from(request, base).await?;
+        let page = if limits.one {
+            list::first(scoped, &shape, state, related).await?
+        } else {
+            list::load(scoped, &shape, state, related, cx).await?
+        };
+        // A card's record has no actions: only whether it may be changed is asked.
+        let allowed = |spec: &&Spec<R::Model>| !limits.one && (limits.delete || !is_delete(spec));
         let mut rights = Vec::with_capacity(page.rows.len());
         let mut bulk = vec![false; self.actions.bulk.len()];
         for row in &page.rows {
@@ -1063,7 +1071,11 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .collect();
         let many = many_values(&shape, &page.rows, cx);
         let titles = page_titles(request, &shape, &page.rows, &many, cx).await?;
-        let filters = relation_filters(request, &shape, state, &self.info.slug, cx).await?;
+        let filters = if limits.one {
+            HashMap::new()
+        } else {
+            relation_filters(request, &shape, state, &self.info.slug, cx).await?
+        };
         let related = list::PageRelated { titles, many, filters };
         Ok(list::view(&shape, &page, &rights, &bulk, &related, state, cx))
     }
@@ -1697,6 +1709,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let every = Limits {
                 edit: true,
                 delete: true,
+                one: false,
             };
             self.table_of(request, R::query(), None, every, state, cx).await
         })

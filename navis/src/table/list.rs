@@ -633,6 +633,25 @@ pub(crate) async fn load<M: Model>(
     })
 }
 
+/// The first row of `base` in the order `state` asks for, as a card shows it: one query, with
+/// the to-many columns' values, and no count.
+pub(crate) async fn first<M: Model>(
+    base: Builder<M>,
+    shape: &Shape<'_, M>,
+    state: &ListState,
+    related: RelationQuery<M>,
+) -> laravel::Result<Page<M>> {
+    let query = related.loaded(in_order(base, shape.order(state), related.sort.clone()));
+    let rows = query.limit(1).get().await?;
+    Ok(Page {
+        rows,
+        total: None,
+        has_more: false,
+        number: 1,
+        per_page: 1,
+    })
+}
+
 /// A column's heading.
 #[derive(Debug, Serialize)]
 pub(crate) struct Header {

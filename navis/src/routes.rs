@@ -399,6 +399,7 @@ async fn related_view<U: PanelUser>(
     let limits = Limits {
         edit: base.list.edit,
         delete: base.list.delete,
+        one: false,
     };
     let links = base.links.clone();
     let table = child
@@ -490,6 +491,7 @@ async fn card_view<U: PanelUser>(
     let limits = Limits {
         edit: base.list.edit,
         delete: false,
+        one: true,
     };
     let first = ListState::default();
     let table = child

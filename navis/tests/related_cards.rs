@@ -292,9 +292,9 @@ async fn a_card_reads_its_record_once(connection: ConnectionConfig) -> laravel::
     let few = page().await;
     more_posts(&app, 10, 59).await?;
     let many = page().await;
-    // The post; the form's picker of authors: their count and all; the card: the count, the
-    // author and the count of the author's posts.
-    assert_queries("the edit page with a card", &few, &many, 6);
+    // The post; the form's picker of authors: their count and all; the card: the author and
+    // the count of the author's posts. A card reads one record: no count of them.
+    assert_queries("the edit page with a card", &few, &many, 5);
     Ok(())
 }
 
