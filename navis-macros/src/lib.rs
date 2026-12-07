@@ -442,8 +442,8 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
             ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
                 #validate
                 #take
-                // The files the record points at now, and those it stops pointing at, to delete
-                // once it is saved.
+                // The files the record points at now, and those it stops pointing at, deleted
+                // once the whole save is done.
                 #(
                     let #olds = ::navis::__private::StoredPaths::stored_paths(&record.#files);
                     let #gones = #taken.gone(uploads, #names, &#olds);
@@ -466,7 +466,7 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
                 }
                 #(
                     for path in &#gones {
-                        uploads.forget(#names, path).await;
+                        uploads.forget_later(#names, path);
                     }
                 )*
                 ::std::result::Result::Ok(::std::result::Result::Ok(record))

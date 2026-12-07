@@ -43,6 +43,8 @@ pub struct Uploads {
     dropped: Vec<String>,
     /// The files stored during this request, as (field, path), to delete if the record isn't saved.
     stored: Mutex<Vec<(&'static str, String)>>,
+    /// The files the record stops pointing at, as (field, path), to delete once it is saved.
+    gone: Mutex<Vec<(String, String)>>,
 }
 
 impl Uploads {
@@ -52,6 +54,7 @@ impl Uploads {
             removed,
             dropped,
             stored: Mutex::default(),
+            gone: Mutex::default(),
         }
     }
 
@@ -88,6 +91,23 @@ impl Uploads {
         let stored = std::mem::take(&mut *self.stored.lock().unwrap_or_else(PoisonError::into_inner));
         for (field, path) in stored {
             self.forget(field, &path).await;
+        }
+    }
+
+    /// Notes a file the record stops pointing at, to delete with [`forget_gone`](Self::forget_gone)
+    /// once the save, links and all, is done: a save taken back still points at it.
+    pub fn forget_later(&self, field: &str, path: &str) {
+        self.gone
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((field.to_owned(), path.to_owned()));
+    }
+
+    /// Deletes the files noted by [`forget_later`](Self::forget_later): the record is saved.
+    pub async fn forget_gone(&self) {
+        let gone = std::mem::take(&mut *self.gone.lock().unwrap_or_else(PoisonError::into_inner));
+        for (field, path) in gone {
+            self.forget(&field, &path).await;
         }
     }
 

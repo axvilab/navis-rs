@@ -2295,7 +2295,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 })
                 .await;
             match saved {
-                Ok(Ok(record)) => self.saved_for(request, &record, picking).await,
+                Ok(Ok(record)) => {
+                    // Only now that nothing can take the record back: the files it replaced.
+                    uploads.forget_gone().await;
+                    self.saved_for(request, &record, picking).await
+                }
                 Ok(Err(errors)) => Ok(Saved::Invalid(errors)),
                 Err(error) => {
                     uploads.undo().await;

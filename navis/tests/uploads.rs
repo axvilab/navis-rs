@@ -4,7 +4,7 @@ use laravel::config::database::ConnectionConfig;
 use laravel::db::Json;
 use laravel::http::UploadedFile;
 use laravel::http::client::Attachment;
-use laravel::model::create;
+use laravel::model::{BelongsToMany, create, join_row, model};
 use laravel::storage;
 use laravel::stream::TryStreamExt;
 use laravel::testing::prelude::*;
@@ -78,6 +78,53 @@ pub struct Manuals;
 impl Resource for Manuals {
     type Model = Product;
     const SLUG: Option<&'static str> = Some("manuals");
+}
+
+/// A kit with a photo and labels, whose join rows need who stamped them, which the form doesn't
+/// say: linking a label fails, and the save with it.
+#[model]
+pub struct Kit {
+    pub id: i64,
+    pub name: String,
+    pub photo: Option<String>,
+    #[belongs_to_many]
+    pub labels: BelongsToMany<Label, Stamp>,
+}
+
+#[model]
+pub struct Label {
+    pub id: i64,
+    pub name: String,
+}
+
+#[join_row(table = "kit_label")]
+pub struct Stamp {
+    pub stamped_by: String,
+}
+
+#[laravel::input(fills = Kit)]
+#[validate(anyone)]
+pub struct StoreKit {
+    pub name: String,
+    #[fill(skip)]
+    #[validate(image, max_kilobytes(512))]
+    pub photo: Option<UploadedFile>,
+    #[fill(skip)]
+    pub labels: Vec<i64>,
+}
+
+pub struct Kits;
+
+#[navis::resource(input = StoreKit, files(photo), sync(labels(join = Stamp)))]
+impl Resource for Kits {
+    type Model = Kit;
+}
+
+pub struct Labels;
+
+#[navis::resource]
+impl Resource for Labels {
+    type Model = Label;
 }
 
 async fn photos_of(app: &Application, id: i64) -> laravel::Result<Vec<String>> {
@@ -447,6 +494,62 @@ async fn what_a_browser_would_run_is_kept_as_a_download(connection: ConnectionCo
     Ok(())
 }
 
+/// A save that fails after the record was written, at its links, takes the record back, so the
+/// file it pointed at stays and the new one goes.
+async fn a_save_that_fails_keeps_the_old_file(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let disk = app.scope(async || storage::fake("public")).await?;
+    app.scope(async || {
+        laravel::db::transaction(async |tx| {
+            tx.schema()
+                .create("kits", |table| {
+                    table.id();
+                    table.string("name");
+                    table.string("photo").nullable();
+                })
+                .await?;
+            tx.schema()
+                .create("labels", |table| {
+                    table.id();
+                    table.string("name");
+                })
+                .await?;
+            tx.schema()
+                .create("kit_label", |table| {
+                    table.big_integer("kit_id");
+                    table.big_integer("label_id");
+                    table.string("stamped_by");
+                })
+                .await
+        })
+        .await?;
+        create!(Label { name: "Urgent" }).await
+    })
+    .await?;
+    app.post("/admin/kits")
+        .acting_as(&admin)
+        .form([("name", "Tools")])
+        .attach("photo", Attachment::fake_image("one.png", 10, 10))
+        .await
+        .assert_redirect_to("/admin/kits");
+    let photo = async || -> laravel::Result<Option<String>> {
+        Ok(app.scope(async || Kit::find(1).await).await?.expect("the kit").photo)
+    };
+    let first = photo().await?.expect("a photo");
+    let sent = app
+        .post("/admin/kits/1")
+        .acting_as(&admin)
+        .form([("name", "Tools"), ("labels[]", "1")])
+        .attach("photo", Attachment::fake_image("two.png", 10, 10))
+        .await;
+    assert!(sent.status().is_server_error(), "{}", sent.status());
+    assert_eq!(photo().await?.as_deref(), Some(first.as_str()));
+    app.scope(async || disk.assert_exists(&first).await).await;
+    let kept: Vec<String> = app.scope(async || disk.files("kits").try_collect().await).await?;
+    assert_eq!(kept, [first]);
+    Ok(())
+}
+
 on_each_database! {
     what_a_browser_would_run_is_kept_as_a_download => "navis_uploads_8",
     a_field_of_several_files_adds_keeps_and_drops_them => "navis_uploads_7",
@@ -456,4 +559,5 @@ on_each_database! {
     a_record_without_a_file_shows_the_drop_place => "navis_uploads_4",
     a_file_for_a_record_that_isnt_saved_is_deleted => "navis_uploads_5",
     a_page_form_with_a_file_is_sent_by_the_script => "navis_uploads_6",
+    a_save_that_fails_keeps_the_old_file => "navis_uploads_9",
 }
