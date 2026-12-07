@@ -441,7 +441,8 @@ Every relation works without the script:
 
 - A picker with more records than a select holds, a filter of many records and the attach panel
   show "Choose…", which opens a page to search and pick on. A form keeps what it held while the
-  user picks, and comes back with the record picked.
+  user picks, for up to an hour, and comes back with the record picked. Passwords, fields whose
+  name says they hold a secret, and files aren't kept: they are typed or chosen again.
 - A picker's create and edit buttons open the related form as a page; saving or cancelling it
   leads back to the form, which keeps what it held.
 - A related list's search, sorting, filters and pages lead to the list's own page.

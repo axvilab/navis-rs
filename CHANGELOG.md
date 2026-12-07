@@ -23,7 +23,8 @@ All notable changes to Navis are written down here. The format follows
   own form over this one, and `Form::creatable_pickers` / `editable_pickers` and
   `Panel::creatable_pickers` / `editable_pickers` set them for a form or the whole panel. Every
   key sent is checked against the records offered before anything is saved. Without the script,
-  "Choose…" opens a page to pick on and comes back with the form as it was.
+  "Choose…" opens a page to pick on and comes back with the form as it was, passwords and files
+  aside.
 - **Many-to-many in forms.** A relation in `sync(..)` is a field that picks many records, saved
   with the record in one transaction; links to records the user doesn't see, or that the
   field's `.options(..)` leaves out, are kept.

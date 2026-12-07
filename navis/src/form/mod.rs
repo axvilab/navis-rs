@@ -1046,6 +1046,19 @@ impl<M: Model> Form<M> {
             .collect()
     }
 
+    /// The fields a draft of the form never keeps in the session: a password, whatever it is
+    /// drawn as, a field whose name says it holds a secret, and files.
+    pub(crate) fn unkept_fields(&self) -> Vec<&'static str> {
+        self.fields
+            .iter()
+            .filter(|spec| {
+                let field = &spec.field;
+                control(field) == Some("password") || crate::table::list::is_secret(field.name) || is_file(&field.kind)
+            })
+            .map(|spec| spec.field.name)
+            .collect()
+    }
+
     /// The input struct's file fields, of one file or several.
     pub(crate) fn files(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.fields

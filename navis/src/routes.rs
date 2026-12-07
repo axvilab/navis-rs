@@ -1845,6 +1845,10 @@ const ASKING_KEY: &str = "navis.asking";
 /// the form's address and what it held.
 const DRAFT_KEY: &str = "navis.draft";
 
+/// How long, in seconds, a form's draft waits in the session for its user to come back with a
+/// pick.
+const DRAFT_SECONDS: i64 = 60 * 60;
+
 /// Everything a form sent, as its input struct will read it.
 async fn sent_values(request: &mut Request) -> laravel::Result<serde_json::Map<String, Value>> {
     let kept = Arc::new(Mutex::new(serde_json::Map::new()));
@@ -1951,9 +1955,12 @@ fn restore_draft(request: &Request, form: &str) -> laravel::Result<()> {
         return Ok(());
     }
     let session = request.session()?;
+    // A draft left longer than that is forgotten: the form comes back as the record holds it.
+    let since = laravel::now().timestamp().as_second() - DRAFT_SECONDS;
     let mut input = session
         .pull::<Value>(DRAFT_KEY)
         .filter(|draft| draft["form"] == form)
+        .filter(|draft| draft["at"].as_i64().is_some_and(|at| at >= since))
         .and_then(|draft| draft["input"].as_object().cloned())
         .unwrap_or_default();
     for (field, value) in picked {
@@ -2019,10 +2026,15 @@ async fn choose_for<U: PanelUser>(
     };
     let mut input = sent_values(&mut request).await?;
     input.remove("_token");
+    // Never a password or another secret, nor a file, in the session.
+    for unkept in resource.unkept_fields() {
+        input.remove(unkept);
+    }
     let sent = input.get(&field).and_then(sent_text).filter(|value| !value.is_empty());
+    let at = laravel::now().timestamp().as_second();
     request
         .session()?
-        .put(DRAFT_KEY, serde_json::json!({ "form": form, "input": input }));
+        .put(DRAFT_KEY, serde_json::json!({ "form": form, "input": input, "at": at }));
     let (mut new, mut change) = (false, false);
     for (name, _) in form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes()) {
         new |= name == "new";

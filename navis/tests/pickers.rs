@@ -5,6 +5,7 @@ mod support;
 
 use laravel::config::database::ConnectionConfig;
 use laravel::db::Builder;
+use laravel::hash::Password;
 use laravel::model::{BelongsTo, create, model};
 use laravel::testing::prelude::*;
 use navis::{Form, Resource, Table};
@@ -100,6 +101,34 @@ impl Resource for Tasks {
     fn form(form: Form<Task>) -> Form<Task> {
         form.field(Task::body).field(Task::assignee)
     }
+}
+
+/// An invite names who sent it; its password and token are the form's secrets.
+#[model]
+pub struct Invite {
+    pub id: i64,
+    pub user_id: i64,
+    pub email: String,
+    #[belongs_to(foreign_key = "user_id")]
+    pub sender: BelongsTo<User>,
+}
+
+#[laravel::input(fills = Invite)]
+#[validate(anyone)]
+pub struct StoreInvite {
+    pub email: String,
+    pub user_id: i64,
+    #[fill(skip)]
+    pub password: Password,
+    #[fill(skip)]
+    pub api_token: String,
+}
+
+pub struct Invites;
+
+#[navis::resource(input = StoreInvite, relations(sender))]
+impl Resource for Invites {
+    type Model = Invite;
 }
 
 /// Admins see the users; clerks don't, and nobody sees the clerks there.
@@ -604,6 +633,60 @@ async fn without_the_related_records_no_other_title_shows(connection: Connection
     Ok(())
 }
 
+/// The draft a form keeps while its user chooses without the script holds no password or
+/// other secret, and one left too long isn't brought back.
+async fn the_draft_keeps_no_secrets_and_not_for_long(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = blog(connection, 1).await?;
+    app.scope(async || {
+        laravel::db::transaction(async |tx| {
+            tx.schema()
+                .create("invites", |table| {
+                    table.id();
+                    table.big_integer("user_id");
+                    table.string("email");
+                })
+                .await
+        })
+        .await
+    })
+    .await?;
+    let choose = async || {
+        app.post("/admin/invites/fields/user_id/pick")
+            .acting_as(&admin)
+            .form([
+                ("email", "guest@example.com"),
+                ("user_id", ""),
+                ("password", "hunter2-plain"),
+                ("api_token", "token-plain"),
+            ])
+            .await
+    };
+    let chose = choose().await;
+    chose.assert_redirect();
+    let draft = chose.session("navis.draft").expect("a draft").to_string();
+    assert!(draft.contains("guest@example.com"), "{draft}");
+    assert!(
+        !draft.contains("hunter2-plain") && !draft.contains("token-plain"),
+        "{draft}"
+    );
+    let back = format!("/admin/invites/create?_picked%5Buser_id%5D={}", admin.id);
+    app.get(&back)
+        .acting_as(&admin)
+        .with_cookies_from(&chose)
+        .await
+        .assert_see("value=\"guest@example.com\"");
+    // A draft left for hours is gone.
+    let chose = choose().await;
+    app.travel(std::time::Duration::from_secs(2 * 60 * 60));
+    app.get(&back)
+        .acting_as(&admin)
+        .with_cookies_from(&chose)
+        .await
+        .assert_ok()
+        .assert_dont_see("guest@example.com");
+    Ok(())
+}
+
 on_each_database! {
     few_records_are_all_offered => "navis_pickers_1",
     many_records_are_asked_for => "navis_pickers_2",
@@ -617,4 +700,5 @@ on_each_database! {
     a_field_titles_its_records_its_own_way => "navis_pickers_10",
     an_owner_column_of_numbers_compares_as_numbers => "navis_pickers_11",
     without_the_related_records_no_other_title_shows => "navis_pickers_12",
+    the_draft_keeps_no_secrets_and_not_for_long => "navis_pickers_13",
 }

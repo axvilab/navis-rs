@@ -542,6 +542,8 @@ pub(crate) trait AnyResource: Send + Sync {
     fn list_shapes(&self) -> Vec<(&'static str, ListShape)>;
     /// The fields of several files.
     fn file_lists(&self) -> Vec<&'static str>;
+    /// The fields a form's draft never keeps: passwords, secrets and files.
+    fn unkept_fields(&self) -> Vec<&'static str>;
 
     /// Creates a record from the request's input when the user may.
     ///
@@ -2198,6 +2200,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn file_lists(&self) -> Vec<&'static str> {
         self.form.as_ref().map(Form::file_lists).unwrap_or_default()
+    }
+
+    fn unkept_fields(&self) -> Vec<&'static str> {
+        self.form.as_ref().map(Form::unkept_fields).unwrap_or_default()
     }
 
     fn store<'a>(
