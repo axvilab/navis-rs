@@ -282,6 +282,8 @@ fn reader<'a, U>(state: &'a State, visit: &'a Visit<U>) -> Reader<'a> {
         i18n: &state.0.i18n,
         lang: &visit.lang,
         zone: &state.0.timezone,
+        panel: &state.0,
+        visible: &visit.resources,
     }
 }
 
@@ -441,6 +443,7 @@ pub(crate) async fn pick<U: PanelUser>(
         .pick(
             &request,
             crate::resource::Pick {
+                owner: picker.owner,
                 search: &search,
                 page,
                 narrowing: picker.narrowing.as_ref(),
@@ -555,6 +558,7 @@ pub(crate) async fn create<U: PanelUser>(
         resource.as_ref(),
         query.back.as_deref().or_else(|| came_from(&request)),
     );
+    restore_draft(&request, &state.0.url(&format!("/{slug}/create")))?;
     let sections = resource.new_form(&request, reader(&state, &visit)).await?;
     let (template, mut data) = form_data(
         &state,
@@ -581,6 +585,12 @@ pub(crate) async fn edit<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
+    restore_draft(
+        &request,
+        &state
+            .0
+            .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(&key))),
+    )?;
     let Some(form) = resource.edit_form(&request, &key, reader(&state, &visit)).await? else {
         return Err(laravel::abort(404));
     };
@@ -606,6 +616,162 @@ pub(crate) async fn edit<U: PanelUser>(
 /// The session key of a field action's question, asked on the form's page it sends the browser
 /// back to when the script didn't ask it.
 const ASKING_KEY: &str = "navis.asking";
+
+/// Where the session keeps a form's draft while its user chooses a record on a page of its own:
+/// the form's address and what it held.
+const DRAFT_KEY: &str = "navis.draft";
+
+/// Everything a form sent, as its input struct will read it.
+async fn sent_values(request: &mut Request) -> laravel::Result<serde_json::Map<String, Value>> {
+    let kept = Arc::new(Mutex::new(serde_json::Map::new()));
+    let into = Arc::clone(&kept);
+    request.transform_input(move |input| {
+        *into.lock().unwrap_or_else(PoisonError::into_inner) = input.clone();
+    });
+    let _: FieldActionSent = request.validate().await?;
+    Ok(std::mem::take(
+        &mut *kept.lock().unwrap_or_else(PoisonError::into_inner),
+    ))
+}
+
+/// A sent value as text: what a form sends for one field.
+fn sent_text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
+/// The picks the form sent that its pickers don't offer, as messages at their fields: a value
+/// outside the related resource's scope or the field's options, or, where the user doesn't see
+/// the related records, any other than the record's own.
+async fn refused_picks<U>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    request: &mut Request,
+    key: Option<&str>,
+) -> laravel::Result<Option<InvalidInput>> {
+    let fields = resource.picker_fields();
+    if fields.is_empty() {
+        return Ok(None);
+    }
+    let sent = sent_values(request).await?;
+    let mut refused = Vec::new();
+    for field in fields {
+        let Some(value) = sent.get(field).and_then(sent_text).filter(|value| !value.is_empty()) else {
+            continue;
+        };
+        let Some(picker) = resource.picker(field) else {
+            continue;
+        };
+        let Ok(Some(related)) = crate::resource::of_model(&state.0.resources, picker.related) else {
+            continue;
+        };
+        let offered = if visit.resources.iter().any(|visible| *visible == related.info().slug) {
+            related.offers(request, &picker, &value).await?
+        } else {
+            match key {
+                Some(key) => resource.stored(request, key, field).await?.as_deref() == Some(value.as_str()),
+                None => false,
+            }
+        };
+        if !offered {
+            refused.push(field);
+        }
+    }
+    if refused.is_empty() {
+        return Ok(None);
+    }
+    let message = state.0.i18n.get(&visit.lang, "Choose one of the offered records.", &[]);
+    Ok(Some(refused.into_iter().fold(InvalidInput::new(), |errors, field| {
+        errors.with(field, message.clone())
+    })))
+}
+
+/// A form opened again with `?_picked[field]=value`, from the page its user chose a record on:
+/// what it held before, kept once in the session, with the pick, as what was sent.
+fn restore_draft(request: &Request, form: &str) -> laravel::Result<()> {
+    let picked: Vec<(String, String)> = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .filter_map(|(name, value)| {
+            let field = name.strip_prefix("_picked[")?.strip_suffix(']')?;
+            Some((field.to_owned(), value.into_owned()))
+        })
+        .collect();
+    if picked.is_empty() {
+        return Ok(());
+    }
+    let session = request.session()?;
+    let mut input = session
+        .pull::<Value>(DRAFT_KEY)
+        .filter(|draft| draft["form"] == form)
+        .and_then(|draft| draft["input"].as_object().cloned())
+        .unwrap_or_default();
+    for (field, value) in picked {
+        input.insert(field, Value::String(value));
+    }
+    session.now("_old_input", input);
+    Ok(())
+}
+
+/// `POST {panel}/{resource}/fields/{field}/pick`: the form for a new record, sent by its
+/// "Choose…" button without the script. Its draft waits in the session while the user chooses on
+/// the picker's page, which leads back to the form.
+pub(crate) async fn choose<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, field)): Params<(String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    choose_for(auth, state, slug, None, field, request).await
+}
+
+/// `POST {panel}/{resource}/{key}/fields/{field}/pick`: as [`choose`], for a record's form.
+pub(crate) async fn choose_for_record<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key, field)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    choose_for(auth, state, slug, Some(key), field, request).await
+}
+
+async fn choose_for<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    slug: String,
+    key: Option<String>,
+    field: String,
+    mut request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    if resource.picker(&field).is_none() {
+        return Err(laravel::abort(404));
+    }
+    let form = match key.as_deref() {
+        Some(key) => state
+            .0
+            .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key))),
+        None => state.0.url(&format!("/{slug}/create")),
+    };
+    let mut input = sent_values(&mut request).await?;
+    input.remove("_token");
+    request
+        .session()?
+        .put(DRAFT_KEY, serde_json::json!({ "form": form, "input": input }));
+    let mut pairs = form_urlencoded::Serializer::new(String::new());
+    if let Some(key) = key.as_deref() {
+        pairs.append_pair("key", key);
+    }
+    pairs.append_pair("back", &form);
+    let pick = state.0.url(&format!("/pick/{slug}/{field}?{}", pairs.finish()));
+    Ok(Redirect::to(pick).into_response())
+}
 
 /// What a form sends to one of its fields' actions besides its fields: the table to come back
 /// to, and that the action's question was answered.
@@ -831,7 +997,10 @@ pub(crate) async fn store<U: PanelUser>(
     };
     let resource = resource_of(&state, &visit, &slug)?;
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
-    let saved = resource.store(&request).await?;
+    let saved = match refused_picks(&state, &visit, resource.as_ref(), &mut request, None).await? {
+        Some(errors) => Saved::Invalid(errors),
+        None => resource.store(&request).await?,
+    };
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
     }
@@ -856,7 +1025,10 @@ pub(crate) async fn update<U: PanelUser>(
         fields: sent.remove,
         files: sent.drop,
     };
-    let saved = resource.update(&request, &key, removed).await?;
+    let saved = match refused_picks(&state, &visit, resource.as_ref(), &mut request, Some(&key)).await? {
+        Some(errors) => Saved::Invalid(errors),
+        None => resource.update(&request, &key, removed).await?,
+    };
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
     }

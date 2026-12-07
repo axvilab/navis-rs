@@ -232,5 +232,8 @@
     "Before or after noon": "Avant ou après midi",
     "Today": "Aujourd’hui",
     "Now": "Maintenant",
-    "Choose a record": "Choisissez un enregistrement"
+    "Choose a record": "Choisissez un enregistrement",
+    "Choose…": "Choisir…",
+    "Choose one of the offered records.": "Choisissez l'un des enregistrements proposés.",
+    "Hidden": "Masqué"
 }

@@ -4,7 +4,7 @@ use laravel::Enum;
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::db::Json;
 use laravel::hash::PasswordHash;
-use laravel::model::model;
+use laravel::model::{BelongsTo, HasMany, model};
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -128,4 +128,41 @@ pub enum Status {
     Active,
     Draft,
     Archived,
+}
+
+/// Someone who buys from the shop.
+#[model]
+pub struct Customer {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+    pub city: String,
+    #[has_many]
+    pub orders: HasMany<Order>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
+/// What a customer bought, and where it is on its way.
+#[model]
+pub struct Order {
+    pub id: i64,
+    pub number: String,
+    pub customer_id: i64,
+    pub status: OrderStatus,
+    pub total_cents: i64,
+    pub placed_at: Timestamp,
+    #[belongs_to]
+    pub customer: BelongsTo<Customer>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum OrderStatus {
+    Placed,
+    Paid,
+    Shipped,
+    Cancelled,
 }

@@ -39,7 +39,18 @@
   </div>
 {%- else %}
   {% call nv.field(label=field.label, for=field.id, required=field.required, helper=field.helper, error=problem) %}
-  {%- if field.control == "select" %}
+  {%- if field.control == "picker" and field.picker.read_only is not none %}
+    {#- The user doesn't see the related records: the picked one's title, kept as it is. -#}
+    <input type="hidden" name="{{ field.name }}" value="{{ field.value }}">
+    <p class="nv-picker-text" id="{{ field.id }}">{{ field.picker.read_only }}</p>
+  {%- elif field.control == "picker" %}
+    {#- Every record when they are few; else the one picked, the rest asked for as the user
+        types, or chosen on a page of their own without the script. -#}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, attrs={"data-pick-url": field.picker.url} if field.picker.remote else {}) }}
+    {%- if field.picker.remote %}
+    {{ nv.button(label=__("Choose…"), type="submit", variant="soft", color="gray", class="nv-pick-choose", attrs={"formaction": field.picker.choose, "formnovalidate": ""}) }}
+    {%- endif %}
+  {%- elif field.control == "select" %}
     {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required) }}
   {%- elif field.control == "money" %}
     {#- Text, not a number box: people write amounts their own way, `1 234,50`. -#}

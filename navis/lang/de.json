@@ -232,5 +232,8 @@
     "Before or after noon": "Vor- oder Nachmittag",
     "Today": "Heute",
     "Now": "Jetzt",
-    "Choose a record": "Datensatz auswählen"
+    "Choose a record": "Datensatz auswählen",
+    "Choose…": "Auswählen…",
+    "Choose one of the offered records.": "Wählen Sie einen der angebotenen Datensätze.",
+    "Hidden": "Verborgen"
 }

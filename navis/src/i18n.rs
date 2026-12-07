@@ -242,6 +242,10 @@ pub(crate) struct Reader<'a> {
     pub i18n: &'a I18n,
     pub lang: &'a str,
     pub zone: &'a laravel::time::tz::TimeZone,
+    /// The panel, whose other resources a form's pickers pick from.
+    pub panel: &'a crate::panel::Settings,
+    /// The addresses of the resources the reader may see.
+    pub visible: &'a [String],
 }
 
 impl<'a> Reader<'a> {

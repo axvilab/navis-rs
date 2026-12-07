@@ -232,5 +232,8 @@
     "Before or after noon": "Öğleden önce mi sonra mı",
     "Today": "Bugün",
     "Now": "Şimdi",
-    "Choose a record": "Bir kayıt seçin"
+    "Choose a record": "Bir kayıt seçin",
+    "Choose…": "Seç…",
+    "Choose one of the offered records.": "Sunulan kayıtlardan birini seçin.",
+    "Hidden": "Gizli"
 }

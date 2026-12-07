@@ -170,11 +170,13 @@ async fn a_belongs_to_is_the_field_of_its_key(connection: ConnectionConfig) -> l
     Ok(())
 }
 
-/// Naming relations adds no query to the pages: as many with fifty posts as with three.
+/// Naming relations adds no query to the list, and the author's picker two to the form: as
+/// many with fifty posts as with three.
 async fn relations_add_no_queries(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin) = blog(connection, 3).await?;
     let log = QueryLog::listen(&app).await;
     app.get("/admin/posts").acting_as(&admin).await.assert_ok();
+    app.get("/admin/users").acting_as(&admin).await.assert_ok();
     let count = async || {
         let (list, list_queries) = log.count(app.get("/admin/posts").acting_as(&admin)).await;
         list.assert_ok();
@@ -186,7 +188,8 @@ async fn relations_add_no_queries(connection: ConnectionConfig) -> laravel::Resu
     app.scope(async || more_posts(admin.id, 4, 50).await).await?;
     let (many_list, many_edit) = count().await;
     assert_queries("the list", &few_list, &many_list, 2);
-    assert_queries("the edit page", &few_edit, &many_edit, 1);
+    // The record, then the author's picker: how many users, and the users.
+    assert_queries("the edit page", &few_edit, &many_edit, 3);
     Ok(())
 }
 

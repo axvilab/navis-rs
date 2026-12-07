@@ -287,9 +287,27 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The picker of the form's field `field`, the key of a belongs-to the resource lists.
     fn picker(&self, field: &str) -> Option<form::Picker>;
 
+    /// The form's fields that pick a related record.
+    fn picker_fields(&self) -> Vec<&'static str>;
+
     /// A page of the records a picker of this resource's model offers: those the user of
     /// `request` sees, narrowed as the field asks, found by the resource's search.
     fn pick<'a>(&'a self, request: &'a Request, asked: Pick<'a>) -> Boxed<'a, Picked>;
+
+    /// What a picker of this resource's model shows in a form: every record it offers when they
+    /// are few, else only the one picked now, `current`, by its value.
+    fn offer<'a>(
+        &'a self,
+        request: &'a Request,
+        picker: &'a form::Picker,
+        current: Option<&'a str>,
+    ) -> Boxed<'a, Offering>;
+
+    /// Whether a picker of this resource's model offers the record whose value is `value`.
+    fn offers<'a>(&'a self, request: &'a Request, picker: &'a form::Picker, value: &'a str) -> Boxed<'a, bool>;
+
+    /// The value the record with this key holds in the column `column`, as a form sends it.
+    fn stored<'a>(&'a self, request: &'a Request, key: &'a str, column: &'a str) -> Boxed<'a, Option<String>>;
 
     /// The form for a new record.
     fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>>;
@@ -354,6 +372,8 @@ pub(crate) trait AnyResource: Send + Sync {
 
 /// What a picker asks a resource for.
 pub(crate) struct Pick<'a> {
+    /// The related column the picked value is, the key by default.
+    pub owner: Option<&'static str>,
     pub search: &'a str,
     /// Counted from 1.
     pub page: u64,
@@ -378,6 +398,18 @@ pub(crate) struct Picked {
 
 /// How many records a picker shows at a time.
 pub(crate) const PICK_PAGE: u64 = 20;
+
+/// A picker lists every record it offers up to this many; above, it asks for them as the user
+/// types.
+pub(crate) const PRELOAD: u64 = 50;
+
+/// What a picker shows in a form.
+pub(crate) struct Offering {
+    /// Every record it offers, when they are few.
+    pub all: Option<Vec<Offered>>,
+    /// The record picked now, when it is offered.
+    pub current: Option<Offered>,
+}
 
 /// Where an action runs: on one record, or on the selected ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -792,6 +824,114 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .await
     }
 
+    /// The records a picker offers: those the user of `request` sees, narrowed as the field
+    /// asks.
+    async fn offered(&self, request: &Request, picker: &form::Picker) -> laravel::Result<Builder<R::Model>> {
+        let query = R::scoped(request).await?;
+        Ok(
+            match picker.narrowing.as_ref().and_then(form::Narrowing::of::<R::Model>) {
+                Some(narrow) => narrow(query),
+                None => query,
+            },
+        )
+    }
+
+    /// `query` narrowed to the record whose value in `owner` (the key by default) is `value`;
+    /// to none when `value` can't be a key.
+    fn with_value(&self, query: Builder<R::Model>, owner: Option<&str>, value: &str) -> Builder<R::Model> {
+        match owner {
+            Some(column) => query.filter(laravel::db::col(column).eq(value.to_owned())),
+            None => {
+                let name = <R::Model as Model>::META.key.name();
+                match R::parse_key(value) {
+                    Some(key) => query.filter(laravel::db::col(name).eq(key)),
+                    // `db::any` of nothing matches no row.
+                    None => query.filter(laravel::db::any(Vec::<laravel::db::Condition>::new())),
+                }
+            }
+        }
+    }
+
+    /// The pickers of the form's fields: every record offered when they are few, or the one
+    /// picked now; the picked one's title alone when the user doesn't see the related records.
+    async fn fill_pickers(
+        &self,
+        request: &Request,
+        form: &Form<R::Model>,
+        key: Option<&str>,
+        sections: &mut [SectionView],
+        reader: Reader<'_>,
+    ) -> laravel::Result<()> {
+        for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
+            let Some(picker) = form.picker(field.name) else {
+                continue;
+            };
+            let Ok(Some(related)) = of_model(&reader.panel.resources, picker.related) else {
+                continue;
+            };
+            // What was sent, such as a pick made on the picker's own page, else the record's.
+            let sent: Option<String> = request
+                .session()
+                .ok()
+                .and_then(|session| session.old::<serde_json::Value>(field.name))
+                .and_then(|value| match value {
+                    serde_json::Value::String(text) => Some(text),
+                    serde_json::Value::Number(number) => Some(number.to_string()),
+                    _ => None,
+                });
+            let current = sent
+                .as_deref()
+                .or(Some(field.value.as_str()))
+                .filter(|value| !value.is_empty());
+            let slug = &self.info.slug;
+            let pick = reader.panel.url(&format!("/pick/{slug}/{}", field.name));
+            let address = match key {
+                Some(key) => format!("/{slug}/{}/fields/{}/pick", list::encode_segment(key), field.name),
+                None => format!("/{slug}/fields/{}/pick", field.name),
+            };
+            let mut view = form::PickerView {
+                url: match key {
+                    Some(key) => format!("{pick}?key={}", list::encode_segment(key)),
+                    None => pick,
+                },
+                choose: reader.panel.url(&address),
+                remote: false,
+                read_only: None,
+            };
+            if reader.visible.contains(&related.info().slug) {
+                let offering = related.offer(request, &picker, current).await?;
+                match offering.all {
+                    Some(all) => field.options = all.into_iter().map(choice).collect(),
+                    None => {
+                        view.remote = true;
+                        field.options = offering.current.into_iter().map(choice).collect();
+                    }
+                }
+            } else {
+                // Shown, not chosen: what the user may not see is "Hidden".
+                let title = match current {
+                    Some(value) => related
+                        .offer(request, &picker, Some(value))
+                        .await?
+                        .current
+                        .map(|record| record.title),
+                    None => None,
+                };
+                view.read_only = Some(title.unwrap_or_else(|| {
+                    if current.is_some() {
+                        reader.i18n.get(reader.lang, "Hidden", &[])
+                    } else {
+                        "—".to_owned()
+                    }
+                }));
+            }
+            field.control = "picker";
+            field.searchable = field.searchable || view.remote || field.options.len() > form::SEARCH_ABOVE;
+            field.picker = Some(view);
+        }
+        Ok(())
+    }
+
     /// The form's file fields for one request.
     fn uploads(&self, removed: Removed) -> Uploads {
         let shelves = self
@@ -940,6 +1080,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref()?.picker(field)
     }
 
+    fn picker_fields(&self) -> Vec<&'static str> {
+        self.form.as_ref().map(Form::picker_fields).unwrap_or_default()
+    }
+
     fn pick<'a>(&'a self, request: &'a Request, asked: Pick<'a>) -> Boxed<'a, Picked> {
         Box::pin(async move {
             let shape = Shape::new(&self.table, self.facts().await?);
@@ -956,14 +1100,58 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let mut rows = query.offset(offset).limit(PICK_PAGE + 1).get().await?;
             let more = rows.len() as u64 > PICK_PAGE;
             rows.truncate(PICK_PAGE as usize);
-            let records = rows
-                .iter()
-                .map(|record| Offered {
-                    key: list::key_of(record),
-                    title: R::title(record),
-                })
-                .collect();
+            let records = rows.iter().map(|record| offered::<R>(record, asked.owner)).collect();
             Ok(Picked { records, more })
+        })
+    }
+
+    fn offer<'a>(
+        &'a self,
+        request: &'a Request,
+        picker: &'a form::Picker,
+        current: Option<&'a str>,
+    ) -> Boxed<'a, Offering> {
+        Box::pin(async move {
+            let query = self.offered(request, picker).await?;
+            if query.clone().count().await? <= PRELOAD {
+                let shape = Shape::new(&self.table, self.facts().await?);
+                let rows = list::ordered(&shape, &ListState::default(), query).get().await?;
+                let all: Vec<Offered> = rows.iter().map(|record| offered::<R>(record, picker.owner)).collect();
+                return Ok(Offering {
+                    current: current
+                        .and_then(|value| all.iter().find(|record| record.key == value))
+                        .map(|record| Offered {
+                            key: record.key.clone(),
+                            title: record.title.clone(),
+                        }),
+                    all: Some(all),
+                });
+            }
+            let current = match current {
+                Some(value) => self
+                    .with_value(query, picker.owner, value)
+                    .first()
+                    .await?
+                    .map(|record| offered::<R>(&record, picker.owner)),
+                None => None,
+            };
+            Ok(Offering { all: None, current })
+        })
+    }
+
+    fn offers<'a>(&'a self, request: &'a Request, picker: &'a form::Picker, value: &'a str) -> Boxed<'a, bool> {
+        Box::pin(async move {
+            let offered = self.offered(request, picker).await?;
+            Ok(self.with_value(offered, picker.owner, value).count().await? > 0)
+        })
+    }
+
+    fn stored<'a>(&'a self, request: &'a Request, key: &'a str, column: &'a str) -> Boxed<'a, Option<String>> {
+        Box::pin(async move {
+            Ok(self
+                .find(request, key)
+                .await?
+                .map(|record| value_of(&record, Some(column))))
         })
     }
 
@@ -975,6 +1163,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let names = reader.names();
             let mut sections = form::view(form, None, &names, reader.zone);
             self.affix_buttons(request, form, None, &mut sections, reader).await?;
+            self.fill_pickers(request, form, None, &mut sections, reader).await?;
             Ok(sections)
         })
     }
@@ -987,6 +1176,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let names = reader.names();
             let mut sections = form::view(form, Some(&record), &names, reader.zone);
             self.affix_buttons(request, form, Some(&record), &mut sections, reader)
+                .await?;
+            self.fill_pickers(request, form, Some(key), &mut sections, reader)
                 .await?;
             // The files stored now, with where they can be opened.
             let shelves = form.shelves(&self.info.slug);
@@ -1322,7 +1513,7 @@ fn saved<M>(checked: Checked<M>) -> Saved {
 /// The resource's form, checked. A column the model requires and the form doesn't fill can't be
 /// told from one the application fills itself, so it is only reported, once, at start.
 fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>, relations: &[RelationSpec]) -> Form<R::Model> {
-    let form = R::form(Form::generated(fields, relations.to_vec())).checked();
+    let form = R::form(Form::generated(fields, Some(relations.to_vec()))).checked();
     let resource = short_name(std::any::type_name::<R>());
     // A file field the attribute doesn't name would be dropped without a word, and a name that
     // isn't a file field can't be stored.
@@ -1352,6 +1543,15 @@ fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>, relations: &[R
             "Navis: `files({file})` on `{resource}` names no `UploadedFile` field of its input"
         );
     }
+    // `fields/{field}/pick` is where a picker's form goes without the script.
+    for affix in form.affixes() {
+        assert!(
+            affix.spec.slug() != "pick",
+            "Navis: the action `{}` on `{}` of `{resource}`'s form has the address `pick`, which a picker keeps; give it another label",
+            affix.spec.label,
+            affix.field
+        );
+    }
     let meta = &<R::Model as Model>::META;
     let missing: Vec<&str> = meta
         .columns
@@ -1368,6 +1568,38 @@ fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>, relations: &[R
         );
     }
     form
+}
+
+/// A record as a picker offers it: its value (the key, or the column `owner`) and its title.
+fn offered<R: Resource>(record: &R::Model, owner: Option<&str>) -> Offered {
+    Offered {
+        key: value_of(record, owner),
+        title: R::title(record),
+    }
+}
+
+/// The value of `record`'s column `column` (its key without one), as a form sends it.
+fn value_of<M: Model>(record: &M, column: Option<&str>) -> String {
+    let Some(column) = column else {
+        return list::key_of(record);
+    };
+    M::META
+        .columns
+        .iter()
+        .find(|field| field.name == column)
+        .and_then(|field| cell::read((field.value)(record)).1)
+        .map(|value| value.plain())
+        .unwrap_or_default()
+}
+
+/// A record offered, as a select's option.
+fn choice(record: Offered) -> list::Choice {
+    list::Choice {
+        value: record.key,
+        label: record.title,
+        icon: None,
+        color: None,
+    }
 }
 
 /// A record's title when the resource gives none: a column that usually names a record, else the

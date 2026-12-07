@@ -11,7 +11,7 @@ use navis::{
 
 use std::collections::BTreeMap;
 
-use crate::models::{BoxItem, Category, Finish, Origin, Product, Status, User};
+use crate::models::{BoxItem, Category, Customer, Finish, Order, OrderStatus, Origin, Product, Status, User};
 
 /// What the product form may write.
 #[laravel::input(fills = Product)]
@@ -284,6 +284,101 @@ impl UserPolicy {
 impl Resource for Users {
     type Model = User;
     const ICON: Icon = Icon::Users;
+}
+
+/// What the customer form may write.
+#[laravel::input(fills = Customer)]
+#[validate(anyone)]
+pub struct StoreCustomer {
+    #[validate(required, max_length(80))]
+    pub name: String,
+    #[validate(required, email)]
+    pub email: String,
+    #[validate(required, max_length(60))]
+    pub city: String,
+}
+
+/// The shop's customers, which the orders pick from.
+pub struct Customers;
+
+#[navis::resource(input = StoreCustomer)]
+impl Resource for Customers {
+    type Model = Customer;
+    const ICON: Icon = Icon::Contact;
+    const GROUP: Option<&'static str> = Some("Sales");
+
+    fn table(table: Table<Customer>) -> Table<Customer> {
+        table
+            .column(Customer::name)
+            .searchable()
+            .sortable()
+            .column(Customer::email)
+            .searchable()
+            .copyable()
+            .column(Customer::city)
+            .searchable()
+            .sortable()
+            .default_sort(Customer::name, Direction::Ascending)
+    }
+}
+
+/// What the order form may write.
+#[laravel::input(fills = Order)]
+#[validate(anyone)]
+pub struct StoreOrder {
+    #[validate(required, max_length(20))]
+    pub number: String,
+    pub customer_id: i64,
+    pub status: OrderStatus,
+    #[validate(min_value(0))]
+    pub total_cents: i64,
+    pub placed_at: Timestamp,
+}
+
+/// The shop's orders, each by a customer the form picks.
+pub struct Orders;
+
+#[navis::resource(input = StoreOrder, relations(customer))]
+impl Resource for Orders {
+    type Model = Order;
+    const ICON: Icon = Icon::Receipt;
+    const GROUP: Option<&'static str> = Some("Sales");
+
+    fn table(table: Table<Order>) -> Table<Order> {
+        table
+            .column(Order::number)
+            .searchable()
+            .sortable()
+            .copyable()
+            .column(Order::status)
+            .badge()
+            .color(OrderStatus::Placed, Color::Info)
+            .color(OrderStatus::Paid, Color::Primary)
+            .color(OrderStatus::Shipped, Color::Success)
+            .color(OrderStatus::Cancelled, Color::Gray)
+            .column(Order::total_cents)
+            .label("Total")
+            .money_minor(Currency::USD)
+            .sortable()
+            .column(Order::placed_at)
+            .label("Placed")
+            .sortable()
+            .filter(Order::status)
+            .default_sort(Order::placed_at, Direction::Descending)
+    }
+
+    fn form(form: Form<Order>) -> Form<Order> {
+        form.create_in(Place::Modal)
+            .edit_in(Place::Drawer)
+            .field(Order::number)
+            .field(Order::customer)
+            .field(Order::status)
+            .field(Order::total_cents)
+            .label("Total")
+            .money_minor(Currency::USD)
+            .field(Order::placed_at)
+            .label("Placed")
+    }
 }
 
 /// The first line of a text, for a tooltip; nothing when there is no text.

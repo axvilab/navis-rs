@@ -2,13 +2,14 @@ use laravel::db::seeder;
 use laravel::model::create;
 use laravel::time::civil::date;
 
-use crate::models::{Category, Origin, Product, Status, User};
+use crate::models::{Category, Customer, Order, OrderStatus, Origin, Product, Status, User};
 
 /// The demo's data: two accounts and a shop's worth of products.
 #[seeder(default)]
 pub async fn demo() -> laravel::Result<()> {
     users().await?;
-    products().await
+    products().await?;
+    customers().await
 }
 
 /// An admin who may enter the panel and a customer who may not.
@@ -93,6 +94,49 @@ async fn products() -> laravel::Result<()> {
             released_on: (number % 7 != 0).then(|| date(2026, i8::try_from(number % 12 + 1).unwrap_or(1), 5)),
         })
         .await?;
+    }
+    Ok(())
+}
+
+const FIRST_NAMES: [&str; 12] = [
+    "Olena", "Marta", "Ivan", "Taras", "Sofia", "Andrii", "Iryna", "Mykola", "Daria", "Petro", "Nadia", "Bohdan",
+];
+const LAST_NAMES: [&str; 6] = ["Koval", "Bondar", "Melnyk", "Shevchuk", "Tkach", "Hrytsenko"];
+const CITIES: [&str; 6] = ["Odesa", "Kyiv", "Mykolaiv", "Izmail", "Kherson", "Lviv"];
+
+/// Seventy-two customers, more than a form lists at once, and two orders each.
+async fn customers() -> laravel::Result<()> {
+    if Customer::query().count().await? > 0 {
+        return Ok(());
+    }
+    for number in 0..72_i64 {
+        let at = usize::try_from(number).unwrap_or(0);
+        let first = FIRST_NAMES[at % FIRST_NAMES.len()];
+        let last = LAST_NAMES[(at / FIRST_NAMES.len()) % LAST_NAMES.len()];
+        let customer = create!(Customer {
+            name: format!("{first} {last}"),
+            email: format!("{}.{}@example.com", first.to_lowercase(), last.to_lowercase()),
+            city: CITIES[(at * 5) % CITIES.len()],
+        })
+        .await?;
+        for order in 0..2_i64 {
+            let day = i8::try_from((number + order * 11) % 27 + 1).unwrap_or(1);
+            let placed = date(2026, i8::try_from((number + order) % 11 + 1).unwrap_or(1), day).at(10, 30, 0, 0);
+            create!(Order {
+                number: format!("HS-{:05}", 20_000 + number * 2 + order),
+                customer_id: customer.id,
+                status: [
+                    OrderStatus::Placed,
+                    OrderStatus::Paid,
+                    OrderStatus::Shipped,
+                    OrderStatus::Shipped,
+                    OrderStatus::Cancelled
+                ][usize::try_from((number + order) % 5).unwrap_or(0)],
+                total_cents: 2_499 + number * 1_310 + order * 4_200,
+                placed_at: laravel::time::tz::TimeZone::UTC.to_timestamp(placed)?,
+            })
+            .await?;
+        }
     }
     Ok(())
 }

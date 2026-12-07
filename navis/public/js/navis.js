@@ -1913,7 +1913,32 @@ document.addEventListener("DOMContentLoaded", function () {
     // The wrapper would take the select's classes; the box around it is the panel's.
     var classes = select.className;
     select.className = "";
-    var ts = new window.TomSelect(select, {
+    // A picker of more records than its page lists asks the server for those matching what is
+    // typed: a page of `<option>`s, which replace the ones offered before.
+    var pickUrl = select.dataset.pickUrl;
+    var remote = pickUrl ? {
+      searchField: [],
+      // The records found, not the one picked already, which may not match what is typed.
+      hideSelected: true,
+      preload: "focus",
+      loadThrottle: 300,
+      load: function (query, callback) {
+        var self = this;
+        var url = pickUrl + (pickUrl.indexOf("?") === -1 ? "?" : "&") + "search=" + encodeURIComponent(query);
+        fetch(url, { credentials: "same-origin", headers: { "HX-Request": "true" } })
+          .then(function (response) { return response.ok ? response.text() : ""; })
+          .then(function (html) {
+            var found = document.createElement("template");
+            found.innerHTML = html;
+            self.clearOptions();
+            callback(Array.prototype.map.call(found.content.querySelectorAll("option"), function (option) {
+              return { value: option.value, text: option.textContent };
+            }));
+          })
+          .catch(function () { callback(); });
+      },
+    } : {};
+    var ts = new window.TomSelect(select, Object.assign({
       maxOptions: null,
       maxItems: multiple ? null : 1,
       // The first line of an optional select clears it, as in the native one.
@@ -1964,7 +1989,7 @@ document.addEventListener("DOMContentLoaded", function () {
           return '<div class="no-results">' + escape(select.dataset.noResults || "") + "</div>";
         },
       },
-    });
+    }, remote));
     classes.split(" ").filter(Boolean).forEach(function (name) { select.classList.add(name); });
     ["dropdown_open", "dropdown_close", "blur", "type", "item_add", "item_remove"].forEach(function (event) {
       ts.on(event, function () {

@@ -295,7 +295,7 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
         let fields = crate::form::probe::fields::<T>();
         Action {
             spec: Spec {
-                form: Some(Form::generated(fields, Vec::new())),
+                form: Some(Form::generated(fields, None)),
                 read: Arc::new(|request: &Request| {
                     Box::pin(async move {
                         match request.validate::<T>().await {

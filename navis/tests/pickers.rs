@@ -1,0 +1,372 @@
+//! A belongs-to's key field in a form is a picker of the related records: all of them when they
+//! are few, the one picked and a search when they are many, a page of its own without the
+//! script, and a value the picker doesn't offer is refused at the field.
+mod support;
+
+use laravel::config::database::ConnectionConfig;
+use laravel::db::Builder;
+use laravel::model::{BelongsTo, create, model};
+use laravel::testing::prelude::*;
+use navis::{Form, Resource, Table};
+use support::{QueryLog, User, app, assert_queries, on_each_database};
+
+#[model]
+pub struct Post {
+    pub id: i64,
+    pub user_id: i64,
+    pub title: String,
+    #[belongs_to(foreign_key = "user_id")]
+    pub author: BelongsTo<User>,
+}
+
+#[laravel::input(fills = Post)]
+#[validate(anyone)]
+pub struct StorePost {
+    #[validate(required)]
+    pub title: String,
+    pub user_id: i64,
+}
+
+pub struct Posts;
+
+#[navis::resource(input = StorePost, relations(author))]
+impl Resource for Posts {
+    type Model = Post;
+
+    fn form(form: Form<Post>) -> Form<Post> {
+        form.field(Post::title)
+            .field(Post::author)
+            .options(|users: Builder<User>| users.filter(User::name.ne("Retired")))
+    }
+}
+
+/// A note names its writer by email, the column the belongs-to holds.
+#[model]
+pub struct Note {
+    pub id: i64,
+    pub writer_email: String,
+    pub body: String,
+    #[belongs_to(foreign_key = "writer_email", owner_key = "email")]
+    pub writer: BelongsTo<User>,
+}
+
+#[laravel::input(fills = Note)]
+#[validate(anyone)]
+pub struct StoreNote {
+    pub body: String,
+    pub writer_email: String,
+}
+
+pub struct Notes;
+
+#[navis::resource(input = StoreNote, relations(writer(owner = User::email)))]
+impl Resource for Notes {
+    type Model = Note;
+}
+
+/// Admins see the users; clerks don't, and nobody sees the clerks there.
+pub struct UserPolicy;
+
+#[laravel::auth::policy]
+impl UserPolicy {
+    pub fn view_any(user: &User) -> bool {
+        user.is_admin
+    }
+    pub fn create(_user: &User) -> bool {
+        false
+    }
+    pub fn update(_user: &User, _record: &User) -> bool {
+        false
+    }
+    pub fn delete(_user: &User, _record: &User) -> bool {
+        false
+    }
+}
+
+pub struct Users;
+
+#[navis::resource(policy = UserPolicy)]
+impl Resource for Users {
+    type Model = User;
+
+    fn query(query: Builder<User>, _user: &User) -> Builder<User> {
+        query.filter(User::is_clerk.eq(false))
+    }
+
+    fn table(table: Table<User>) -> Table<User> {
+        table.column(User::name).searchable().sortable()
+    }
+}
+
+/// The tables, a post and a note by the admin, a clerk, someone retired and `count` writers.
+async fn blog(connection: ConnectionConfig, count: i64) -> laravel::Result<(Application, User, User)> {
+    let (app, admin, _) = app(connection).await?;
+    let clerk = app
+        .scope(async || {
+            laravel::db::transaction(async |tx| {
+                tx.schema()
+                    .create("posts", |table| {
+                        table.id();
+                        table.big_integer("user_id");
+                        table.string("title");
+                    })
+                    .await?;
+                tx.schema()
+                    .create("notes", |table| {
+                        table.id();
+                        table.string("writer_email");
+                        table.string("body");
+                    })
+                    .await
+            })
+            .await?;
+            create!(Post {
+                user_id: admin.id,
+                title: "Hello"
+            })
+            .await?;
+            create!(Note {
+                writer_email: "demo@example.com",
+                body: "Hi"
+            })
+            .await?;
+            let clerk = create!(User {
+                name: "Clerk",
+                email: "clerk@example.com",
+                is_clerk: true,
+                password: "demo-password"
+            })
+            .await?;
+            create!(User {
+                name: "Retired",
+                email: "retired@example.com",
+                password: "demo-password"
+            })
+            .await?;
+            writers(1, count).await?;
+            Ok::<_, laravel::Error>(clerk)
+        })
+        .await?;
+    Ok((app, admin, clerk))
+}
+
+/// Writers numbered `from` to `to`.
+async fn writers(from: i64, to: i64) -> laravel::Result<()> {
+    for number in from..=to {
+        create!(User {
+            name: format!("Writer {number:02}"),
+            email: format!("writer{number}@example.com"),
+            password: "demo-password"
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+/// Sending `form` to `path` is refused, with the message at the picker's field on the form it
+/// goes back to.
+async fn refuses(app: &Application, user: &User, path: &str, form: [(&str, &str); 2]) {
+    let form_page = format!("{path}/edit");
+    let sent = app.post(path).acting_as(user).from(&form_page).form(form).await;
+    sent.assert_redirect_to(&form_page);
+    app.get(&form_page)
+        .acting_as(user)
+        .with_cookies_from(&sent)
+        .await
+        .assert_see("Choose one of the offered records.");
+}
+
+async fn few_records_are_all_offered(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = blog(connection, 2).await?;
+    let page = app.get("/admin/posts/1/edit").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("name=\"user_id\" id=\"nv-field-user_id\"")
+        .assert_see("<option value=\"1\" selected>Demo Admin</option>")
+        .assert_see(">Writer 01</option>")
+        // Narrowed by the field, and outside the users' scope.
+        .assert_dont_see(">Retired</option>")
+        .assert_dont_see(">Clerk</option>")
+        .assert_dont_see("data-pick-url")
+        .assert_dont_see("Choose…");
+    Ok(())
+}
+
+async fn many_records_are_asked_for(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = blog(connection, 55).await?;
+    let page = app.get("/admin/posts/1/edit").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("data-pick-url=\"/admin/pick/posts/user_id?key=1\"")
+        .assert_see("<option value=\"1\" selected>Demo Admin</option>")
+        .assert_dont_see(">Writer 01</option>")
+        .assert_see("formaction=\"/admin/posts/1/fields/user_id/pick\"")
+        .assert_see(">Choose…<");
+    // A new post's form asks for them too, without a record's key.
+    app.get("/admin/posts/create")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("data-pick-url=\"/admin/pick/posts/user_id\"")
+        .assert_see("formaction=\"/admin/posts/fields/user_id/pick\"");
+    Ok(())
+}
+
+async fn a_value_the_picker_doesnt_offer_is_refused(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, clerk) = blog(connection, 2).await?;
+    let retired = app
+        .scope(async || User::query().filter(User::name.eq("Retired")).first().await)
+        .await?
+        .expect("the retired user");
+    for refused in [clerk.id, retired.id, 9_999] {
+        refuses(
+            &app,
+            &admin,
+            "/admin/posts/1",
+            [("title", "Renamed"), ("user_id", &refused.to_string())],
+        )
+        .await;
+    }
+    app.assert_database_has("posts", serde_json::json!({ "id": 1, "title": "Hello" }))
+        .await;
+    let writer = app
+        .scope(async || User::query().filter(User::name.eq("Writer 02")).first().await)
+        .await?
+        .expect("a writer");
+    app.post("/admin/posts/1")
+        .acting_as(&admin)
+        .form([("title", "Renamed"), ("user_id", &writer.id.to_string())])
+        .await
+        .assert_redirect();
+    app.assert_database_has("posts", serde_json::json!({ "id": 1, "user_id": writer.id }))
+        .await;
+    Ok(())
+}
+
+async fn without_the_related_records_the_pick_is_kept(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, clerk) = blog(connection, 2).await?;
+    // The clerk doesn't see the users: the author's name, kept as it is.
+    app.get("/admin/posts/1/edit")
+        .acting_as(&clerk)
+        .await
+        .assert_ok()
+        .assert_see("<input type=\"hidden\" name=\"user_id\" value=\"1\">")
+        .assert_see("<p class=\"nv-picker-text\" id=\"nv-field-user_id\">Demo Admin</p>");
+    app.post("/admin/posts/1")
+        .acting_as(&clerk)
+        .form([("title", "Renamed"), ("user_id", "1")])
+        .await
+        .assert_redirect();
+    refuses(
+        &app,
+        &clerk,
+        "/admin/posts/1",
+        [("title", "Again"), ("user_id", &clerk.id.to_string())],
+    )
+    .await;
+    app.assert_database_has(
+        "posts",
+        serde_json::json!({ "id": 1, "title": "Renamed", "user_id": admin.id }),
+    )
+    .await;
+    Ok(())
+}
+
+async fn without_the_script_the_form_waits_while_the_user_chooses(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = blog(connection, 55).await?;
+    let chose = app
+        .post("/admin/posts/1/fields/user_id/pick")
+        .acting_as(&admin)
+        .form([("title", "Still typing"), ("user_id", "1")])
+        .await;
+    chose.assert_redirect_to("/admin/pick/posts/user_id?key=1&back=%2Fadmin%2Fposts%2F1%2Fedit");
+    let writer = app
+        .scope(async || User::query().filter(User::name.eq("Writer 40")).first().await)
+        .await?
+        .expect("a writer");
+    let back = app
+        .get(format!("/admin/posts/1/edit?_picked%5Buser_id%5D={}", writer.id))
+        .acting_as(&admin)
+        .with_cookies_from(&chose)
+        .await;
+    back.assert_ok()
+        .assert_see("value=\"Still typing\"")
+        .assert_see(&format!("<option value=\"{}\" selected>Writer 40</option>", writer.id));
+    // Once: the next time the form is the record's.
+    app.get("/admin/posts/1/edit")
+        .acting_as(&admin)
+        .with_cookies_from(&chose)
+        .await
+        .assert_see("value=\"Hello\"");
+    Ok(())
+}
+
+async fn a_belongs_to_on_another_column_offers_its_values(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = blog(connection, 1).await?;
+    app.get("/admin/notes/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("<option value=\"demo@example.com\" selected>Demo Admin</option>")
+        .assert_see("<option value=\"writer1@example.com\">Writer 01</option>");
+    app.get("/admin/pick/notes/writer_email?search=writer")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .await
+        .assert_see("<option value=\"writer1@example.com\">Writer 01</option>");
+    app.post("/admin/notes/1")
+        .acting_as(&admin)
+        .form([("body", "Hi"), ("writer_email", "writer1@example.com")])
+        .await
+        .assert_redirect();
+    refuses(
+        &app,
+        &admin,
+        "/admin/notes/1",
+        [("body", "Hi"), ("writer_email", "clerk@example.com")],
+    )
+    .await;
+    Ok(())
+}
+
+/// A picker costs a count and one more query, however many records there are, and saving one
+/// a check of the picked value.
+async fn a_picker_costs_the_same_however_many_records(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = blog(connection, 3).await?;
+    let log = QueryLog::listen(&app).await;
+    app.get("/admin/users").acting_as(&admin).await.assert_ok();
+    app.get("/admin/posts").acting_as(&admin).await.assert_ok();
+    let count = async || {
+        let (edit, edit_queries) = log.count(app.get("/admin/posts/1/edit").acting_as(&admin)).await;
+        edit.assert_ok();
+        let (saved, save_queries) = log
+            .count(
+                app.post("/admin/posts/1")
+                    .acting_as(&admin)
+                    .form([("title", "Hello"), ("user_id", &admin.id.to_string())]),
+            )
+            .await;
+        saved.assert_redirect();
+        (edit_queries, save_queries)
+    };
+    let (few_edit, few_save) = count().await;
+    // Still few enough to list: every record, in one query.
+    app.scope(async || writers(4, 40).await).await?;
+    let (many_edit, many_save) = count().await;
+    assert_queries("the edit page with a picker", &few_edit, &many_edit, 3);
+    assert_queries("saving a pick", &few_save, &many_save, 4);
+    // Too many to list: the picked one alone.
+    app.scope(async || writers(41, 80).await).await?;
+    let (remote_edit, remote_save) = count().await;
+    assert_queries("the edit page with a picker that asks", &few_edit, &remote_edit, 3);
+    assert_queries("saving a pick that was asked for", &few_save, &remote_save, 4);
+    Ok(())
+}
+
+on_each_database! {
+    few_records_are_all_offered => "navis_pickers_1",
+    many_records_are_asked_for => "navis_pickers_2",
+    a_value_the_picker_doesnt_offer_is_refused => "navis_pickers_3",
+    without_the_related_records_the_pick_is_kept => "navis_pickers_4",
+    without_the_script_the_form_waits_while_the_user_chooses => "navis_pickers_5",
+    a_belongs_to_on_another_column_offers_its_values => "navis_pickers_6",
+    a_picker_costs_the_same_however_many_records => "navis_pickers_7",
+}

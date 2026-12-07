@@ -138,12 +138,27 @@ impl Narrowing {
     }
 }
 
-/// A field that picks one of a related model's records: the model, by type, and which of its
-/// records the field offers.
+/// A field that picks one of a related model's records: the model, by type, which of its
+/// records the field offers, and the related column its value is, the key by default.
 #[derive(Clone)]
 pub(crate) struct Picker {
     pub related: std::any::TypeId,
     pub narrowing: Option<Narrowing>,
+    pub owner: Option<&'static str>,
+}
+
+/// A field that picks a related record, as the form template draws it.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct PickerView {
+    /// Where the script asks for the records that match what is typed.
+    pub url: String,
+    /// Where the form goes, without the script, to choose on a page of its own.
+    pub choose: String,
+    /// The records are too many to list: the select holds the one picked, and the rest are
+    /// asked for.
+    pub remote: bool,
+    /// The user doesn't see the related records: the field shows the picked one's title.
+    pub read_only: Option<String>,
 }
 
 /// A select of more values than this has a search box.
@@ -249,8 +264,9 @@ pub struct Form<M: Model> {
     edit_in: Place,
     /// Buttons in fields' boxes that run actions.
     affixes: Vec<Affix<M>>,
-    /// The relations the resource names, which [`field`](Self::field) may name a field by.
-    relations: Vec<RelationSpec>,
+    /// The relations the resource names, which [`field`](Self::field) may name a field by;
+    /// `None` for an action's form, which edits no record's relations.
+    relations: Option<Vec<RelationSpec>>,
     model: PhantomData<fn() -> M>,
 }
 
@@ -260,7 +276,7 @@ pub struct Form<M: Model> {
 pub trait FieldOf<M: Model, K> {
     /// The input struct's field it names, and the label the field gets unless it has one.
     #[doc(hidden)]
-    fn field(self, relations: &[RelationSpec]) -> Result<(&'static str, Option<String>), String>;
+    fn field(self, relations: Option<&[RelationSpec]>) -> Result<(&'static str, Option<String>), String>;
 }
 
 /// Tells [`FieldOf`] a column of the model.
@@ -270,13 +286,16 @@ pub struct ByColumn<T>(PhantomData<fn() -> T>);
 pub struct ByRelation;
 
 impl<M: Model, T> FieldOf<M, ByColumn<T>> for Column<M, T> {
-    fn field(self, _relations: &[RelationSpec]) -> Result<(&'static str, Option<String>), String> {
+    fn field(self, _relations: Option<&[RelationSpec]>) -> Result<(&'static str, Option<String>), String> {
         Ok((self.name(), None))
     }
 }
 
 impl<M: Model, F: IntoHas<M> + 'static> FieldOf<M, ByRelation> for F {
-    fn field(self, relations: &[RelationSpec]) -> Result<(&'static str, Option<String>), String> {
+    fn field(self, relations: Option<&[RelationSpec]>) -> Result<(&'static str, Option<String>), String> {
+        let Some(relations) = relations else {
+            return Err("names a relation, which only a resource's own form picks from; name the input's field with `field_named(..)`".into());
+        };
         let Some(relation) = RelationSpec::find(relations, std::any::TypeId::of::<F>()) else {
             return Err("names a relation its resource doesn't list; name it in the attribute: `relations(..)`".into());
         };
@@ -312,7 +331,7 @@ pub(crate) struct AffixView {
 
 impl<M: Model> Form<M> {
     /// The form generated from the input struct's fields.
-    pub(crate) fn generated(fields: Vec<Field>, relations: Vec<RelationSpec>) -> Self {
+    pub(crate) fn generated(fields: Vec<Field>, relations: Option<Vec<RelationSpec>>) -> Self {
         let fields = fields
             .into_iter()
             .map(|field| FieldSpec {
@@ -384,8 +403,11 @@ impl<M: Model> Form<M> {
     #[must_use]
     #[track_caller]
     pub fn field<C: FieldOf<M, K>, K>(self, column: C) -> Self {
-        let (name, label) = match column.field(&self.relations) {
+        let (name, label) = match column.field(self.relations.as_deref()) {
             Ok(found) => found,
+            Err(problem) if self.relations.is_none() => {
+                panic!("Navis: an action's form on `{}` {problem}", M::META.name)
+            }
             Err(problem) => panic!("Navis: the form of `{}` {problem}", M::META.name),
         };
         let form = self.field_named(name);
@@ -413,6 +435,7 @@ impl<M: Model> Form<M> {
         let related = self
             .relations
             .iter()
+            .flatten()
             .find_map(|relation| match (&relation.kind, relation.related) {
                 (RelationKind::BelongsTo { foreign_key, .. }, Related::Model { model, name })
                     if *foreign_key == field =>
@@ -438,16 +461,29 @@ impl<M: Model> Form<M> {
         self
     }
 
+    /// The fields that pick a related record.
+    pub(crate) fn picker_fields(&self) -> Vec<&'static str> {
+        self.fields
+            .iter()
+            .map(|spec| spec.field.name)
+            .filter(|name| self.picker(name).is_some())
+            .collect()
+    }
+
     /// The picker of the field `name`: the key of a belongs-to the resource lists.
     pub(crate) fn picker(&self, name: &str) -> Option<Picker> {
         let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
         self.relations
             .iter()
+            .flatten()
             .find_map(|relation| match (&relation.kind, relation.related) {
-                (RelationKind::BelongsTo { foreign_key, .. }, Related::Model { model, .. }) if *foreign_key == name => {
+                (RelationKind::BelongsTo { foreign_key, owner }, Related::Model { model, .. })
+                    if *foreign_key == name =>
+                {
                     Some(Picker {
                         related: model,
                         narrowing: spec.options.clone(),
+                        owner: *owner,
                     })
                 }
                 _ => None,
@@ -1047,6 +1083,8 @@ pub(crate) struct FieldView {
     pub when: Option<WhenView>,
     /// For a list of rows: the fields of a row.
     pub columns: Vec<ColumnView>,
+    /// For the key of a belongs-to: how it picks the related record.
+    pub picker: Option<PickerView>,
 }
 
 /// A run of fields under one heading; the fields before the first section have none.
@@ -1195,6 +1233,7 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         items,
         when: None,
         columns: columns(field, names),
+        picker: None,
         helper: spec.helper.as_deref().map(|text| names.text(text)),
         placeholder: spec.placeholder.as_deref().map(|text| names.text(text)),
         rows: spec.rows,
