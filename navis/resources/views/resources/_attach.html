@@ -9,7 +9,15 @@
     <form class="nv-related-attach" data-attach method="post" action="{{ attach.url }}" hx-post="{{ attach.url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false">
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="{{ related.back }}">
-      {{ nv.select(name="records[]", id=related.id ~ "-attach", options=attach.options, values=attach.picked, multiple=true, searchable=true, label=attach.label, placeholder=attach.placeholder, size="sm", attrs={"data-pick-url": attach.pick_url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if attach.remote else {}) }}
+      {#- A few of those picked show, the others counted ("+3"); the list ticks them all, first. -#}
+      {%- set more = __("Show :count more", count="{count}") %}
+      {%- set checks = vendor_asset("navis", "vendor/tom-select-checkbox-options-2.7.0.js") %}
+      {%- if attach.remote %}
+      {%- set compact = {"data-chip-values": attach.chip_values, "data-more-label": more, "data-checks-script": checks, "data-pick-url": attach.pick_url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} %}
+      {%- else %}
+      {%- set compact = {"data-chip-values": attach.chip_values, "data-more-label": more, "data-checks-script": checks} %}
+      {%- endif %}
+      {{ nv.select(name="records[]", id=related.id ~ "-attach", options=attach.options, values=attach.picked, multiple=true, searchable=true, label=attach.label, placeholder=attach.placeholder, size="sm", attrs=compact) }}
       <div class="nv-related-attach-buttons">
         {%- if attach.remote %}
         <noscript>{{ nv.button(label=__("Choose…"), href=attach.choose, variant="soft", color="gray", size="sm") }}</noscript>

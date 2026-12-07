@@ -27,8 +27,16 @@
     {%- endfor %}
   {%- elif filter.kind == "select" %}
     {#- Records too many to list: the select holds those picked and asks for the rest as the
-        user types; without the script a page of its own picks one. -#}
-    {{ nv.select(name=filter.name, id=own ~ filter.name ~ "-select", options=filter.options, values=filter.options | selectattr("checked") | map(attribute="value") | list, multiple=true, searchable=true, label=filter.label, placeholder=__("Select an option"), size="sm", attrs={"data-pick-url": filter.pick.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if filter.pick else {}) }}
+        user types; without the script a page of its own picks one. A few of those picked show,
+        the others counted ("+3"); the list ticks them all, first. -#}
+    {%- set more = __("Show :count more", count="{count}") %}
+    {%- set checks = vendor_asset("navis", "vendor/tom-select-checkbox-options-2.7.0.js") %}
+    {%- if filter.pick %}
+    {%- set compact = {"data-chip-values": filter.chip_values, "data-more-label": more, "data-checks-script": checks, "data-pick-url": filter.pick.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} %}
+    {%- else %}
+    {%- set compact = {"data-chip-values": filter.chip_values, "data-more-label": more, "data-checks-script": checks} %}
+    {%- endif %}
+    {{ nv.select(name=filter.name, id=own ~ filter.name ~ "-select", options=filter.options, values=filter.options | selectattr("checked") | map(attribute="value") | list, multiple=true, searchable=true, label=filter.label, placeholder=__("Select an option"), size="sm", attrs=compact) }}
     {%- if filter.pick %}
     <noscript>{{ nv.button(label=__("Choose…"), href=filter.pick.choose, variant="soft", color="gray", size="sm", class="nv-pick-choose") }}</noscript>
     {%- endif %}

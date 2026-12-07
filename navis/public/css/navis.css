@@ -2022,6 +2022,8 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
   padding: 0;
   border: 0;
   outline: none;
+  /* A hint beside the chips ends in an ellipsis rather than mid-letter. */
+  text-overflow: ellipsis;
   background: transparent;
   color: inherit;
   font: inherit;

@@ -270,6 +270,10 @@ async fn the_edit_page_lists_the_linked_records(connection: ConnectionConfig) ->
         books.contains("<details class=\"nv-dd nv-related-attach-menu\" data-dropdown data-placement=\"bottom-end\">"),
         "{books}"
     );
+    // Its select keeps to the panel's two chips, the others counted, and ticks those picked.
+    assert!(books.contains("data-chip-values=\"2\""), "{books}");
+    assert!(books.contains("data-more-label=\"Show {count} more\""), "{books}");
+    assert!(books.contains("tom-select-checkbox-options-2.7.0.js"), "{books}");
     // Each row unlinks, and so do the selected ones; none is deleted from here.
     assert!(
         books.contains("formaction=\"/admin/related/shelves/1/books/detach\""),

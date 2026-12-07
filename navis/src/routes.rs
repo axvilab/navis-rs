@@ -718,6 +718,7 @@ async fn link_view<U>(
         "remote": remote,
         "pick_url": pick,
         "choose": format!("{pick}?{}", choose.finish()),
+        "chip_values": state.0.chip_values,
     }))
 }
 

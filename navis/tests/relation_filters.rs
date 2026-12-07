@@ -387,6 +387,9 @@ async fn many_records_are_picked_through_the_pick_address(connection: Connection
     let page = app.get("/admin/posts?author=2").acting_as(&admin).await;
     page.assert_ok()
         .assert_see("data-pick-url=\"/admin/pick/posts/filters/author\"")
+        // Its chips stop at the panel's two, as the filter's chip does; the list ticks them.
+        .assert_see("data-chip-values=\"2\"")
+        .assert_see("tom-select-checkbox-options-2.7.0.js")
         .assert_see("<option value=\"2\" selected>Bo</option>")
         .assert_dont_see("Writer 01");
     assert_eq!(chip(&page, "author"), "Bo");

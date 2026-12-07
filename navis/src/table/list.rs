@@ -753,6 +753,9 @@ pub(crate) struct FilterView {
     /// A filter by records too many to list: where the select asks for those matching what is
     /// typed, and, without the script, the page to choose one on.
     pub pick: Option<FilterPick>,
+    /// How many of the values picked its select of several shows as chips before it counts
+    /// the rest, as the chip does.
+    pub chip_values: usize,
 }
 
 /// Where a filter by records finds the records to pick.
@@ -848,6 +851,7 @@ fn filter_view<M: Model>(
         prefix: None,
         suffix: None,
         pick: None,
+        chip_values: shape.table.chip_values.unwrap_or(cx.panel.chip_values),
     };
     match &filter.kind {
         FilterKind::Records => {
@@ -890,8 +894,7 @@ fn filter_view<M: Model>(
                 .filter_map(|key| found.iter().find(|record| &record.key == key))
                 .map(|record| record.title.as_str())
                 .collect();
-            (view.summary, view.title) =
-                chip_summary(&labels, shape.table.chip_values.unwrap_or(cx.panel.chip_values), cx);
+            (view.summary, view.title) = chip_summary(&labels, view.chip_values, cx);
         }
         FilterKind::Has => {
             view.kind = "boolean";
@@ -939,8 +942,7 @@ fn filter_view<M: Model>(
                 })
                 .collect();
             let labels: Vec<String> = ticked.iter().map(|value| words(value)).collect();
-            (view.summary, view.title) =
-                chip_summary(&labels, shape.table.chip_values.unwrap_or(cx.panel.chip_values), cx);
+            (view.summary, view.title) = chip_summary(&labels, view.chip_values, cx);
         }
         FilterKind::Boolean => {
             view.kind = "boolean";
