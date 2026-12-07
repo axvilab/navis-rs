@@ -136,15 +136,24 @@
 /* ---- Shell ------------------------------------------------------------------- */
 
 .nv-shell {
+  /* The sidebar is as tall as the window and sticks; the shell paints its column the rest of
+     the way down, so a page longer than the window keeps the sidebar's colour to its end. */
+  --nv-shell-side: var(--nv-sidebar);
   display: grid;
   grid-template-columns: var(--nv-sidebar) minmax(0, 1fr);
   min-height: 100vh;
   transition: grid-template-columns 0.18s ease;
+  background: linear-gradient(to right, var(--nv-surface) calc(var(--nv-shell-side) - 1px),
+    var(--nv-line) 0 var(--nv-shell-side), transparent 0) no-repeat;
+}
+[dir="rtl"] .nv-shell {
+  background-image: linear-gradient(to left, var(--nv-surface) calc(var(--nv-shell-side) - 1px),
+    var(--nv-line) 0 var(--nv-shell-side), transparent 0);
 }
 .nv-shell.is-bare,
-[data-sidebar="collapsed"] .nv-shell.is-bare { grid-template-columns: minmax(0, 1fr); }
+[data-sidebar="collapsed"] .nv-shell.is-bare { grid-template-columns: minmax(0, 1fr); --nv-shell-side: 0px; }
 .nv-topbar-brand { display: inline-flex; align-items: center; color: inherit; text-decoration: none; white-space: nowrap; }
-[data-sidebar="collapsed"] .nv-shell { grid-template-columns: var(--nv-sidebar-rail) minmax(0, 1fr); }
+[data-sidebar="collapsed"] .nv-shell { grid-template-columns: var(--nv-sidebar-rail) minmax(0, 1fr); --nv-shell-side: var(--nv-sidebar-rail); }
 
 .nv-sidebar {
   position: sticky;
@@ -1117,11 +1126,11 @@ a.nv-page:hover { background: var(--nv-surface-2); }
   /* Folding the sidebar needs the script; without it the buttons aren't drawn. */
   :root:not([data-script]) .nv-sidebar-toggle,
   :root:not([data-script]) .nv-sidebar-reopen { display: none; }
-  [data-sidebar="hidden"] .nv-shell { grid-template-columns: minmax(0, 1fr); }
+  [data-sidebar="hidden"] .nv-shell { grid-template-columns: minmax(0, 1fr); --nv-shell-side: 0px; }
   [data-sidebar="hidden"] .nv-sidebar { display: none; }
 
   /* The menu in the top bar instead of a sidebar. */
-  [data-top-navigation] .nv-shell { grid-template-columns: minmax(0, 1fr); }
+  [data-top-navigation] .nv-shell { grid-template-columns: minmax(0, 1fr); --nv-shell-side: 0px; }
   [data-top-navigation] .nv-sidebar,
   [data-top-navigation] .nv-sidebar-toggle { display: none; }
   .nv-top-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
@@ -2651,7 +2660,7 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 @media (max-width: 52rem) {
   :root { --nv-edge: max(var(--gap), 0.75rem); }
   .nv-shell,
-  [data-sidebar="collapsed"] .nv-shell { grid-template-columns: minmax(0, 1fr); }
+  [data-sidebar="collapsed"] .nv-shell { grid-template-columns: minmax(0, 1fr); --nv-shell-side: 0px; }
   .nv-sidebar {
     position: fixed;
     inset-block: 0;
