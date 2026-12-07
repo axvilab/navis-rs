@@ -52,6 +52,9 @@ runtime dependencies. The file is unchanged.
 File: public/vendor/tom-select-virtual-scroll-2.7.0.js (npm: tom-select@2.7.0,
 dist/js/plugins/virtual_scroll.js, the same package's plugin that loads a search's next page
 as its list scrolls; unchanged)
+File: public/vendor/tom-select-checkbox-options-2.7.0.js (npm: tom-select@2.7.0,
+dist/js/plugins/checkbox_options.js, the same package's plugin that ticks the options picked
+in a select of several; unchanged)
 ================================================================================
 
 

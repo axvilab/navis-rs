@@ -7,7 +7,15 @@
 {%- if field.picker and field.picker.read_only is not none %}
 <p class="nv-picker-text" id="{{ field.id }}">{{ field.picker.read_only }}</p>
 {%- elif field.searchable %}
-{{ nv.select(name=field.name ~ "[]", id=field.id, options=field.options, values=items, multiple=true, searchable=true, label=field.label, placeholder=field.placeholder if field.placeholder else __("Select an option"), invalid=true if problem else false, described_by=field.id ~ "-helper" if field.helper else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker and field.picker.remote else {}) }}
+{#- A few of those picked show, the others counted ("+3"); the list ticks them all, first. -#}
+{%- set more = __("Show :count more", count="{count}") %}
+{%- set checks = vendor_asset("navis", "vendor/tom-select-checkbox-options-2.7.0.js") %}
+{%- if field.picker and field.picker.remote %}
+{%- set compact = {"data-chip-values": chip_values | default(2), "data-more-label": more, "data-checks-script": checks, "data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} %}
+{%- else %}
+{%- set compact = {"data-chip-values": chip_values | default(2), "data-more-label": more, "data-checks-script": checks} %}
+{%- endif %}
+{{ nv.select(name=field.name ~ "[]", id=field.id, options=field.options, values=items, multiple=true, searchable=true, label=field.label, placeholder=field.placeholder if field.placeholder else __("Select an option"), invalid=true if problem else false, described_by=field.id ~ "-helper" if field.helper else none, attrs=compact) }}
 {%- if field.picker and field.picker.remote %}
 {{ nv.button(label=__("Choose…"), type="submit", variant="soft", color="gray", class="nv-pick-choose", attrs={"formaction": field.picker.choose, "formnovalidate": ""}) }}
 {%- endif %}

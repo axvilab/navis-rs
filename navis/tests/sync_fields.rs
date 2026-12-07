@@ -325,6 +325,12 @@ async fn many_records_are_asked_for(connection: ConnectionConfig) -> laravel::Re
     let page = app.get("/admin/posts/1/edit").acting_as(&admin).await;
     page.assert_ok()
         .assert_see("data-pick-url=\"/admin/pick/posts/tags?key=1\"")
+        // Its chips stop at the panel's two, the others counted; its list ticks those picked.
+        .assert_see("data-chip-values=\"2\"")
+        .assert_see("data-more-label=\"Show {count} more\"")
+        .assert_see(
+            "data-checks-script=\"http://localhost/vendor/navis/vendor/tom-select-checkbox-options-2.7.0.js?id=",
+        )
         .assert_see("<option value=\"1\" selected>Rust</option>")
         .assert_dont_see("Topic 01")
         .assert_see("formaction=\"/admin/posts/1/fields/tags/pick\"");

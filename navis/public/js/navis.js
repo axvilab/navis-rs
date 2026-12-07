@@ -1975,6 +1975,15 @@ document.addEventListener("DOMContentLoaded", function () {
           .catch(function () { callback(); });
       },
     } : {};
+    // A select of several keeps to a line or two: the first few picked show as chips, the
+    // others are counted in a "+N" that shows them all, and its list ticks every option picked,
+    // those picked first when it opens (Tom Select's checkbox_options plugin).
+    var chipValues = multiple ? parseInt(select.dataset.chipValues || "0", 10) : 0;
+    var compact = chipValues > 0 && window.TomSelect.plugins && window.TomSelect.plugins.checkbox_options ? {
+      plugins: (remote.plugins || []).concat([{ name: "checkbox_options", options: { className: "nv-checkbox" } }]),
+      hideSelected: false,
+      sortField: [{ field: "nv_unpicked" }, { field: "$score", direction: "desc" }, { field: "$order" }],
+    } : {};
     var ts = new window.TomSelect(select, Object.assign({
       maxOptions: null,
       maxItems: multiple ? null : 1,
@@ -2031,7 +2040,8 @@ document.addEventListener("DOMContentLoaded", function () {
         // The list simply ends.
         no_more_results: function () { return null; },
       },
-    }, remote));
+    }, remote, compact));
+    if (compact.plugins) foldChips(ts, chipValues, select.dataset.moreLabel || "");
     classes.split(" ").filter(Boolean).forEach(function (name) { select.classList.add(name); });
     ["dropdown_open", "dropdown_close", "blur", "type", "item_add", "item_remove"].forEach(function (event) {
       ts.on(event, function () {
@@ -2040,6 +2050,48 @@ document.addEventListener("DOMContentLoaded", function () {
         placeSelectList(ts);
       });
     });
+  }
+
+  // Shows the first `count` chips of `ts` and a "+N" for the others, which shows them all; a
+  // list that opens puts the options picked first, and keeps them there until it closes.
+  function foldChips(ts, count, moreLabel) {
+    var more = document.createElement("button");
+    more.type = "button";
+    more.className = "nv-tag nv-select-more-chips";
+    more.tabIndex = -1;
+    more.addEventListener("mousedown", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    more.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      ts.wrapper.classList.add("is-unfolded");
+      fold();
+    });
+    function fold() {
+      var chips = ts.control.querySelectorAll(".nv-select-item");
+      var unfolded = ts.wrapper.classList.contains("is-unfolded");
+      chips.forEach(function (chip, index) {
+        chip.classList.toggle("is-folded", !unfolded && index >= count);
+      });
+      var hidden = unfolded ? 0 : Math.max(0, chips.length - count);
+      more.hidden = hidden === 0;
+      more.textContent = "+" + hidden;
+      more.setAttribute("aria-label", moreLabel.replace("{count}", hidden));
+      if (chips.length) chips[chips.length - 1].after(more);
+    }
+    ts.on("item_add", fold);
+    ts.on("item_remove", fold);
+    ts.on("dropdown_open", function () {
+      Object.keys(ts.options).forEach(function (value) {
+        ts.options[value].nv_unpicked = ts.items.indexOf(value) === -1 ? 1 : 0;
+      });
+      // Tom Select keeps the last results while the words typed are the same.
+      ts.lastQuery = null;
+      ts.refreshOptions(false);
+    });
+    fold();
   }
 
   // The elements matching `selector` in `root`, `root` itself included.
@@ -2058,12 +2110,21 @@ document.addEventListener("DOMContentLoaded", function () {
     });
     if (!selects.length) return;
     var paging = selects.filter(function (select) { return select.dataset.pickScript; })[0];
+    var checking = selects.filter(function (select) { return select.dataset.checksScript; })[0];
     loadLibrary(selects[0].dataset.script, "TomSelect").then(function () {
       // A picker that pages its records needs Tom Select's plugin for that, loaded after it.
       if (!paging) return;
       return loadLibrary(paging.dataset.pickScript, "virtual_scroll").then(function () {
         if (!window.TomSelect.plugins || !window.TomSelect.plugins.virtual_scroll) {
           window.TomSelect.define("virtual_scroll", window.virtual_scroll);
+        }
+      });
+    }).then(function () {
+      // A select of several in a form ticks its options with Tom Select's plugin for that.
+      if (!checking) return;
+      return loadLibrary(checking.dataset.checksScript, "checkbox_options").then(function () {
+        if (!window.TomSelect.plugins || !window.TomSelect.plugins.checkbox_options) {
+          window.TomSelect.define("checkbox_options", window.checkbox_options);
         }
       });
     }).then(function () {

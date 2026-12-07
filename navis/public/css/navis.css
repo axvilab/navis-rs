@@ -2052,6 +2052,22 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 .nv-select-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nv-select-item.nv-tag { gap: 0.3rem; }
 .nv-select-item.nv-tag.active { background: color-mix(in oklab, var(--nv-brand) 30%, transparent); }
+/* A select of several in a form shows its first few chips and counts the others in "+N", which
+   shows them all; its list ticks the options picked. */
+.nv-select-item.is-folded { display: none; }
+.nv-tag.nv-select-more-chips {
+  padding-inline: 0.55rem;
+  border: 0;
+  background: var(--nv-surface-2);
+  color: var(--nv-muted);
+  font: inherit;
+  font-size: calc(var(--fs) * 0.92);
+  font-weight: 600;
+  cursor: pointer;
+}
+.nv-tag.nv-select-more-chips:hover { color: var(--nv-ink); }
+.nv-tag.nv-select-more-chips[hidden] { display: none; }
+.nv-select-list .option > .nv-checkbox { flex: none; margin: 0; pointer-events: none; }
 .nv-select-dot { flex: none; width: 0.55em; height: 0.55em; border-radius: 999px; background: var(--nv-c-fg); }
 .nv-select.disabled .ts-control { cursor: not-allowed; }
 .nv-select-list {

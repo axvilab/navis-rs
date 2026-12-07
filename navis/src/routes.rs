@@ -1178,6 +1178,7 @@ fn form_data<U: PanelUser>(
             "first_day": shell::first_day(&state.0, &visit.lang),
             "time_zone": shell::time_zone(&state.0),
             "form_columns": state.0.form_columns.count(),
+            "chip_values": state.0.chip_values,
         })
     } else {
         let current = format!("/{}", info.slug);
@@ -2863,6 +2864,7 @@ fn action_view<U: PanelUser>(
             "first_day": shell::first_day(&state.0, &visit.lang),
             "time_zone": shell::time_zone(&state.0),
             "form_columns": state.0.form_columns.count(),
+            "chip_values": state.0.chip_values,
         })
     } else {
         let current = format!("/{}", info.slug);

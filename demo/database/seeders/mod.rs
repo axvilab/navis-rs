@@ -99,7 +99,7 @@ async fn products() -> laravel::Result<()> {
     Ok(())
 }
 
-const COLLECTIONS: [&str; 8] = [
+const COLLECTIONS: [&str; 12] = [
     "Bestsellers",
     "New arrivals",
     "Racing",
@@ -108,10 +108,14 @@ const COLLECTIONS: [&str; 8] = [
     "Gifts",
     "Winter storage",
     "Sale",
+    "Liveaboard",
+    "Day sailing",
+    "Club picks",
+    "Refit",
 ];
 
-/// Eight collections of about fifteen products each: every product is in two of them, but for a
-/// few that are in none.
+/// Twelve collections of about fifteen products each, more than a form ticks in boxes: every
+/// product is in two to four of them, but for a few that are in none.
 async fn collections() -> laravel::Result<()> {
     if Collection::query().count().await? > 0 {
         return Ok(());

@@ -198,7 +198,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         .filter(|initials| !initials.is_empty())
         .unwrap_or_else(|| initials_of(&email));
 
-    json!({
+    let mut context = json!({
         "lang": lang,
         // As `lang=""` reads it: `pt-BR` for `pt_BR`.
         "lang_tag": Language::custom(lang).tag(),
@@ -267,7 +267,10 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "heading": page.title,
         "subheading": null,
         "header_action": null,
-    })
+    });
+    // How many of a field's picked records show before "+N".
+    context["chip_values"] = Value::from(settings.chip_values);
+    context
 }
 
 /// The menu: the dashboard and the resources the user may see, those without a group first, then each group under its
