@@ -419,112 +419,36 @@ pub(crate) async fn pick_filter<U: PanelUser>(
     let Some((model, owner)) = resource.records_filter(&filter) else {
         return Err(laravel::abort(404));
     };
-    let related = match crate::resource::of_model(&state.0.resources, model) {
-        Ok(Some(related)) => related,
-        _ => return Err(laravel::abort(404)),
+    let picker = form::Picker {
+        related: model,
+        narrowing: None,
+        owner,
+        title: None,
+        creatable: false,
+        editable: false,
     };
-    if !visit.resources.iter().any(|visible| *visible == related.info().slug) {
-        return Err(laravel::abort(403));
-    }
-    let search = query
-        .search
-        .as_deref()
-        .unwrap_or("")
-        .trim()
-        .chars()
-        .take(100)
-        .collect::<String>();
-    let page = query.page.unwrap_or(1).max(1);
-    let picked = related
-        .pick(
-            &request,
-            crate::resource::Pick {
-                owner,
-                search: &search,
-                page,
-                narrowing: None,
-                title: None,
-                editable: false,
-                names: crate::i18n::Names {
-                    i18n: &state.0.i18n,
-                    lang: &visit.lang,
-                },
-            },
-        )
-        .await?;
-    if request.header("hx-request") == Some("true") {
-        let response = view("navis::pick.options", serde_json::json!({ "records": picked.records })).into_response();
-        return Ok(if picked.more {
-            response.with_header("Navis-Pick-Next", (page + 1).to_string())
-        } else {
-            response
-        });
-    }
+    let related = picked_resource(&state, &visit, &picker)?;
 
-    // Without the script: a page whose records lead back to the table, which it came from.
+    // Without the script the records lead back to the table, which the page came from.
     let table = state.0.url(&format!("/{slug}"));
     let back = query
         .back
         .as_deref()
         .map(local_part)
         .filter(|back| (*back == table || back.starts_with(&format!("{table}?"))) && !back.contains("//"));
-    let pick_url = |record_key: &str| {
-        back.map(|back| {
-            let joiner = if back.contains('?') { '&' } else { '?' };
-            let pair: String = form_urlencoded::Serializer::new(String::new())
-                .append_pair(&filter, record_key)
-                .finish();
-            format!("{back}{joiner}{pair}")
-        })
+    let page = PickPage {
+        search: query.search.as_deref(),
+        page: query.page,
+        slug: &slug,
+        action: state.0.url(&format!("/pick/{slug}/filters/{filter}")),
+        key: None,
+        back,
+        sent_as: filter.clone(),
+        create: None,
     };
-    let records: Vec<Value> = picked
-        .records
-        .iter()
-        .map(|record| serde_json::json!({ "key": record.key, "title": record.title, "url": pick_url(&record.key) }))
-        .collect();
-    let action = state.0.url(&format!("/pick/{slug}/filters/{filter}"));
-    let here = |page: u64| {
-        let mut pairs = form_urlencoded::Serializer::new(String::new());
-        if !search.is_empty() {
-            pairs.append_pair("search", &search);
-        }
-        if let Some(back) = back {
-            pairs.append_pair("back", back);
-        }
-        if page > 1 {
-            pairs.append_pair("page", &page.to_string());
-        }
-        let pairs = pairs.finish();
-        if pairs.is_empty() {
-            action.clone()
-        } else {
-            format!("{action}?{pairs}")
-        }
-    };
-    let title = related.info().plural(&state.0.i18n, &visit.lang);
-    let current = format!("/{slug}");
-    let mut data = shell::context(
-        &state.0,
-        &visit.visitor(),
-        &Page {
-            title,
-            current: &current,
-        },
-    );
-    data["pick"] = serde_json::json!({
-        "action": action,
-        "search": search,
-        "key": null,
-        "back": back,
-        "records": records,
-        "previous": (page > 1).then(|| here(page - 1)),
-        "next": picked.more.then(|| here(page + 1)),
-        "create": null,
-    });
-    Ok(view("navis::pick.page", data).into_response())
+    pick_answer(&state, &visit, &request, related.as_ref(), &picker, page).await
 }
 
-/// The address to come back to that the request names: the form's `back` field when it was sent,
 /// What a picker's address asks: words to search, a page, the record whose form it fills (none
 /// for a new one), and the form to go back to with the pick.
 #[laravel::query]
@@ -557,13 +481,7 @@ pub(crate) async fn pick<U: PanelUser>(
     let Some(picker) = resource.picker(&field, state.0.pickers) else {
         return Err(laravel::abort(404));
     };
-    let related = match crate::resource::of_model(&state.0.resources, picker.related) {
-        Ok(Some(related)) => related,
-        _ => return Err(laravel::abort(404)),
-    };
-    if !visit.resources.iter().any(|visible| *visible == related.info().slug) {
-        return Err(laravel::abort(403));
-    }
+    let related = picked_resource(&state, &visit, &picker)?;
     let key = query.key.as_deref().filter(|key| !key.is_empty());
     let allowed = match key {
         Some(key) => resource.may_update(&request, key).await?,
@@ -572,18 +490,90 @@ pub(crate) async fn pick<U: PanelUser>(
     if !allowed {
         return Err(laravel::abort(403));
     }
-    let search = query
-        .search
+
+    // Without the script the records lead back to the form, which the page came from.
+    let form = state.0.url(&format!("/{slug}/"));
+    let back = query
+        .back
         .as_deref()
-        .unwrap_or("")
-        .trim()
-        .chars()
-        .take(100)
-        .collect::<String>();
-    let page = query.page.unwrap_or(1).max(1);
+        .map(local_part)
+        .filter(|back| back.starts_with(&form) && !back.contains("//"));
+    // "Create …": the related resource's form, which comes back to the form with the new record.
+    let scripted = request.header("hx-request") == Some("true");
+    let create = match back {
+        Some(back) if !scripted && picker.creatable && related.has_form() && related.may_create(&request).await? => {
+            let mut pairs = form_urlencoded::Serializer::new(String::new());
+            pairs.append_pair("pick_for", back);
+            pairs.append_pair("pick_field", &field);
+            Some(serde_json::json!({
+                "url": state.0.url(&format!("/{}/create?{}", related.info().slug, pairs.finish())),
+                "label": related.info().create_label(&state.0.i18n, &visit.lang),
+            }))
+        }
+        _ => None,
+    };
+    let page = PickPage {
+        search: query.search.as_deref(),
+        page: query.page,
+        slug: &slug,
+        action: state.0.url(&format!("/pick/{slug}/{field}")),
+        key,
+        back,
+        sent_as: format!("_picked[{field}]"),
+        create,
+    };
+    pick_answer(&state, &visit, &request, related.as_ref(), &picker, page).await
+}
+
+/// The resource of the records `picker` offers, when the user sees it.
+fn picked_resource<U>(state: &State, visit: &Visit<U>, picker: &form::Picker) -> laravel::Result<Arc<dyn AnyResource>> {
+    let related = match crate::resource::of_model(&state.0.resources, picker.related) {
+        Ok(Some(related)) => related,
+        _ => return Err(laravel::abort(404)),
+    };
+    if !visit.resources.iter().any(|visible| *visible == related.info().slug) {
+        return Err(laravel::abort(403));
+    }
+    Ok(Arc::clone(related))
+}
+
+/// What a pick address is asked for, and what its page links to besides its records.
+struct PickPage<'a> {
+    /// The words to search, as sent.
+    search: Option<&'a str>,
+    /// Counted from 1.
+    page: Option<u64>,
+    /// The resource whose table or form the page picks for, lit in the menu.
+    slug: &'a str,
+    /// The pick address itself, which the search and the pages go to.
+    action: String,
+    /// The record whose form the pick is for, kept in the page's links.
+    key: Option<&'a str>,
+    /// The table or form to go back to, already checked to be the one the page picks for.
+    back: Option<&'a str>,
+    /// The name the picked record's key is added to `back` under.
+    sent_as: String,
+    /// The "Create …" link, when the page offers one.
+    create: Option<Value>,
+}
+
+/// What a pick address answers, once it knows what `picker` may pick from `related`: the
+/// records matching the words searched, 20 a page. A script gets the `<option>`s, and
+/// `Navis-Pick-Next` when another page follows; without it the answer is a page with a search,
+/// the pages, and each record a link back to `back` with its key added.
+async fn pick_answer<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    related: &dyn AnyResource,
+    picker: &form::Picker,
+    shown: PickPage<'_>,
+) -> laravel::Result<Response> {
+    let search = shown.search.unwrap_or("").trim().chars().take(100).collect::<String>();
+    let page = shown.page.unwrap_or(1).max(1);
     let picked = related
         .pick(
-            &request,
+            request,
             crate::resource::Pick {
                 owner: picker.owner,
                 search: &search,
@@ -607,18 +597,11 @@ pub(crate) async fn pick<U: PanelUser>(
         });
     }
 
-    // Without the script: a page whose records lead back to the form, which it came from.
-    let form = state.0.url(&format!("/{slug}/"));
-    let back = query
-        .back
-        .as_deref()
-        .map(local_part)
-        .filter(|back| back.starts_with(&form) && !back.contains("//"));
     let pick_url = |record_key: &str| {
-        back.map(|back| {
+        shown.back.map(|back| {
             let joiner = if back.contains('?') { '&' } else { '?' };
             let pair: String = form_urlencoded::Serializer::new(String::new())
-                .append_pair(&format!("_picked[{field}]"), record_key)
+                .append_pair(&shown.sent_as, record_key)
                 .finish();
             format!("{back}{joiner}{pair}")
         })
@@ -633,38 +616,24 @@ pub(crate) async fn pick<U: PanelUser>(
         if !search.is_empty() {
             pairs.append_pair("search", &search);
         }
-        if let Some(key) = key {
+        if let Some(key) = shown.key {
             pairs.append_pair("key", key);
         }
-        if let Some(back) = back {
+        if let Some(back) = shown.back {
             pairs.append_pair("back", back);
         }
         if page > 1 {
             pairs.append_pair("page", &page.to_string());
         }
         let pairs = pairs.finish();
-        let url = state.0.url(&format!("/pick/{slug}/{field}"));
         if pairs.is_empty() {
-            url
+            shown.action.clone()
         } else {
-            format!("{url}?{pairs}")
+            format!("{}?{pairs}", shown.action)
         }
-    };
-    // "Create …": the related resource's form, which comes back to the form with the new record.
-    let create = match back {
-        Some(back) if picker.creatable && related.has_form() && related.may_create(&request).await? => {
-            let mut pairs = form_urlencoded::Serializer::new(String::new());
-            pairs.append_pair("pick_for", back);
-            pairs.append_pair("pick_field", &field);
-            Some(serde_json::json!({
-                "url": state.0.url(&format!("/{}/create?{}", related.info().slug, pairs.finish())),
-                "label": related.info().create_label(&state.0.i18n, &visit.lang),
-            }))
-        }
-        _ => None,
     };
     let title = related.info().plural(&state.0.i18n, &visit.lang);
-    let current = format!("/{slug}");
+    let current = format!("/{}", shown.slug);
     let mut data = shell::context(
         &state.0,
         &visit.visitor(),
@@ -674,18 +643,19 @@ pub(crate) async fn pick<U: PanelUser>(
         },
     );
     data["pick"] = serde_json::json!({
-        "action": state.0.url(&format!("/pick/{slug}/{field}")),
+        "action": shown.action,
         "search": search,
-        "key": key,
-        "back": back,
+        "key": shown.key,
+        "back": shown.back,
         "records": records,
         "previous": (page > 1).then(|| here(page - 1)),
         "next": picked.more.then(|| here(page + 1)),
-        "create": create,
+        "create": shown.create,
     });
     Ok(view("navis::pick.page", data).into_response())
 }
 
+/// The address to come back to that the request names: the form's `back` field when it was sent,
 /// else `?back=` for a form opened again after "create and create another".
 #[laravel::query]
 pub(crate) struct BackQuery {
