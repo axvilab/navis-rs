@@ -41,8 +41,15 @@ jobs:
         run: cargo test -p navis --features sqlite
         env:
           NAVIS_TEST_STRICT_TEMPLATES: "1"
-      - name: Compile errors
-        run: cargo test -p navis --features sqlite --test compile_fail -- --ignored
+
+  # The expected compiler messages follow the current stable compiler's wording.
+  compile-errors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p navis --features sqlite --test compile_fail -- --ignored
 
   postgres:
     runs-on: ubuntu-latest
