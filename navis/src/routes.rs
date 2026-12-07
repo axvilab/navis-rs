@@ -334,22 +334,37 @@ fn opener(url: &str, place: Place) -> Value {
     }
 }
 
-/// A related list of the record with this key of `parent`, at `list_state`, as its section
-/// draws it; `None` when the user doesn't see the related resource. `embedded` says it is drawn
-/// on the record's form, which its rows' actions and forms come back to (`back`), rather than
-/// on its own page.
-#[allow(clippy::too_many_arguments)]
+/// Which related list to draw, of which record, and where.
+struct RelatedAt<'a> {
+    /// The resource of the record whose list it is.
+    parent: &'a dyn AnyResource,
+    /// The record's key.
+    key: &'a str,
+    base: ListBase,
+    /// What the address asks of the list: search, sort, filters, page.
+    list_state: &'a ListState,
+    /// Drawn on the record's form rather than on the list's own page.
+    embedded: bool,
+    /// Where its rows' actions and forms come back to.
+    back: &'a str,
+}
+
+/// A related list of a record, as its section draws it; `None` when the user doesn't see the
+/// related resource.
 async fn related_view<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
     request: &Request,
-    parent: &dyn AnyResource,
-    key: &str,
-    base: ListBase,
-    list_state: &ListState,
-    embedded: bool,
-    back: &str,
+    at: RelatedAt<'_>,
 ) -> laravel::Result<Option<Value>> {
+    let RelatedAt {
+        parent,
+        key,
+        base,
+        list_state,
+        embedded,
+        back,
+    } = at;
     let Ok(Some(child)) = crate::resource::of_model(&state.0.resources, base.list.related) else {
         return Ok(None);
     };
@@ -560,19 +575,15 @@ pub(crate) async fn related<U: PanelUser>(
     let list_state = ListState::parse(&params, request.uri().query());
     let back = if embedded { form.clone() } else { list_state.url(&here) };
     let title = base.title.clone();
-    let Some(list) = related_view(
-        &state,
-        &visit,
-        &request,
-        parent.as_ref(),
-        &key,
+    let at = RelatedAt {
+        parent: parent.as_ref(),
+        key: &key,
         base,
-        &list_state,
+        list_state: &list_state,
         embedded,
-        &back,
-    )
-    .await?
-    else {
+        back: &back,
+    };
+    let Some(list) = related_view(&state, &visit, &request, at).await? else {
         return Err(laravel::abort(403));
     };
     let info = parent.info();
@@ -1204,21 +1215,18 @@ pub(crate) async fn edit<U: PanelUser>(
     let mut related = String::new();
     if !dialog {
         let here = edit_url(&state, &slug, &key);
+        let first = ListState::default();
         let mut lists = Vec::new();
         for base in form.lists {
-            let shown = related_view(
-                &state,
-                &visit,
-                &request,
-                resource.as_ref(),
-                &key,
+            let at = RelatedAt {
+                parent: resource.as_ref(),
+                key: &key,
                 base,
-                &ListState::default(),
-                true,
-                &here,
-            )
-            .await?;
-            lists.extend(shown);
+                list_state: &first,
+                embedded: true,
+                back: &here,
+            };
+            lists.extend(related_view(&state, &visit, &request, at).await?);
         }
         related = lists
             .iter()
