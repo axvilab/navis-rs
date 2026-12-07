@@ -1397,8 +1397,10 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     }
                 }
             } else {
-                // Shown, not chosen: what the user may not see is "Hidden".
-                let title = match current {
+                // Shown, not chosen: only the record's own pick, never one the request names,
+                // which would tell the title of any record; what the user may not see is "Hidden".
+                let stored = Some(field.value.as_str()).filter(|value| !value.is_empty());
+                let title = match stored {
                     Some(value) => related
                         .offer(request, &picker, Some(value))
                         .await?
@@ -1407,7 +1409,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     None => None,
                 };
                 view.read_only = Some(title.unwrap_or_else(|| {
-                    if current.is_some() {
+                    if stored.is_some() {
                         reader.i18n.get(reader.lang, "Hidden", &[])
                     } else {
                         "—".to_owned()

@@ -567,6 +567,43 @@ async fn a_picker_costs_the_same_however_many_records(connection: ConnectionConf
     Ok(())
 }
 
+/// A user who doesn't see the related records reads only the title of the record's own pick:
+/// a key named in the address or sent with a form that comes back doesn't show its record.
+async fn without_the_related_records_no_other_title_shows(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, _, clerk) = blog(connection, 2).await?;
+    let writer = app
+        .scope(async || User::query().filter(User::name.eq("Writer 02")).first().await)
+        .await?
+        .expect("a writer");
+    let picked = format!("_picked%5Buser_id%5D={}", writer.id);
+    for path in [
+        format!("/admin/posts/create?{picked}"),
+        format!("/admin/posts/1/edit?{picked}"),
+    ] {
+        app.get(&path)
+            .acting_as(&clerk)
+            .await
+            .assert_ok()
+            .assert_dont_see("Writer 02");
+    }
+    for (path, target) in [("/admin/posts/1", "nv-dialog-form"), ("/admin/posts", "nv-overlay")] {
+        app.post(path)
+            .acting_as(&clerk)
+            .header("HX-Request", "true")
+            .header("HX-Target", target)
+            .form([("title", ""), ("user_id", &writer.id.to_string())])
+            .await
+            .assert_status(422)
+            .assert_dont_see("Writer 02");
+    }
+    // The record's own pick still shows.
+    app.get(format!("/admin/posts/1/edit?{picked}"))
+        .acting_as(&clerk)
+        .await
+        .assert_see("<p class=\"nv-picker-text\" id=\"nv-field-user_id\">Demo Admin</p>");
+    Ok(())
+}
+
 on_each_database! {
     few_records_are_all_offered => "navis_pickers_1",
     many_records_are_asked_for => "navis_pickers_2",
@@ -579,4 +616,5 @@ on_each_database! {
     a_form_sent_back_shows_the_record_picked => "navis_pickers_9",
     a_field_titles_its_records_its_own_way => "navis_pickers_10",
     an_owner_column_of_numbers_compares_as_numbers => "navis_pickers_11",
+    without_the_related_records_no_other_title_shows => "navis_pickers_12",
 }
