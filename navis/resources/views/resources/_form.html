@@ -21,7 +21,7 @@
   <input type="hidden" name="_via" value="{{ via }}">
   {%- endif %}
   {%- if errors %}
-  {{ nv.callout(color="danger", heading=trans_choice("One field needs your attention.|:count fields need your attention.", count=errors | length)) }}
+  {% include "navis::partials.error-summary" %}
   {%- endif %}
   {%- if asking is defined and asking %}
   {#- A field's action asks first, without the script: its button answers, keeping the form. -#}

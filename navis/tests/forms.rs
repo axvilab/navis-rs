@@ -486,6 +486,8 @@ async fn a_dialog_shows_its_errors_in_place(connection: ConnectionConfig) -> lar
         .assert_see("id=\"nv-dialog-form\"")
         .assert_see("nv-field-error")
         .assert_see("One field needs your attention.")
+        // The summary names the field and leads to it.
+        .assert_see("<li><a href=\"#nv-field-reference\">Reference</a></li>")
         .assert_see("value=\"/admin/orders?sort=reference\"");
     app.assert_database_count("orders", 1).await;
 

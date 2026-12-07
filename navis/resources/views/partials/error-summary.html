@@ -1,0 +1,10 @@
+{% import "navis::components" as nv %}
+{#- What is wrong in a form sent back: how many fields, and each of them by its label, a link to
+    the field. -#}
+{% call nv.callout(color="danger", heading=trans_choice("One field needs your attention.|:count fields need your attention.", count=errors | length)) %}
+<ul class="nv-error-summary">
+  {%- for section in sections %}{% for field in section.fields %}{% if error(field.name) %}
+  <li><a href="#{{ field.id }}">{{ field.label }}</a></li>
+  {%- endif %}{% endfor %}{% endfor %}
+</ul>
+{% endcall %}

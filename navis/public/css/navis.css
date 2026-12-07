@@ -1561,6 +1561,13 @@ details.nv-section:not([open]) > .nv-section-header { border-bottom-color: trans
   background: var(--nv-c-solid);
 }
 .nv-callout-text { flex: 1; min-width: 0; display: grid; gap: 0.25rem; }
+/* The first line sits level with the middle of the icon beside it. */
+.nv-callout-text > :first-child { display: flex; align-items: center; min-height: calc(var(--h) * 0.95); }
+.nv-callout-text > .nv-callout-body:first-child { display: block; }
+/* The fields a form sent back has wrong, each a link to its field. */
+.nv-error-summary { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; padding: 0; list-style: none; }
+.nv-error-summary a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in oklab, currentColor 35%, transparent); text-underline-offset: 0.2em; }
+.nv-error-summary a:hover { text-decoration-color: currentColor; }
 .nv-callout-heading { margin: 0; font-weight: 650; }
 .nv-callout-description { margin: 0; color: color-mix(in oklab, var(--nv-ink) 80%, var(--nv-c-fg)); }
 .nv-callout-actions { display: flex; flex-wrap: wrap; gap: calc(var(--gap) * 0.5); margin-top: 0.35rem; }

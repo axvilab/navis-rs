@@ -13,7 +13,7 @@
   {%- if question %}<p class="nv-action-question">{{ question }}</p>{% endif %}
   {%- if subject %}<p class="nv-action-subject">{{ svg_icon(name="file-text") }}<span>{{ subject }}</span></p>{% endif %}
   {%- if errors %}
-  {{ nv.callout(color="danger", heading=trans_choice("One field needs your attention.|:count fields need your attention.", count=errors | length)) }}
+  {% include "navis::partials.error-summary" %}
   {%- endif %}
   {%- for section in sections %}
   {%- if section.heading %}
