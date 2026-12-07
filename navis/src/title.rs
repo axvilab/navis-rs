@@ -11,17 +11,25 @@ use laravel::model::Model;
 
 use crate::panel::Settings;
 
+/// A table on a connection: the connection's name, or `None` for the default one, and the table's.
+type TableOn = (Option<&'static str>, &'static str);
+
 /// By table: the first of the model's columns, in its order, that a unique index covers by
-/// itself, or `None` when no column is.
-fn unique_columns() -> &'static RwLock<HashMap<&'static str, Option<&'static str>>> {
-    static UNIQUE: OnceLock<RwLock<HashMap<&'static str, Option<&'static str>>>> = OnceLock::new();
+/// itself, or `None` when no column is. Two connections may each have a table of the same name.
+fn unique_columns() -> &'static RwLock<HashMap<TableOn, Option<&'static str>>> {
+    static UNIQUE: OnceLock<RwLock<HashMap<TableOn, Option<&'static str>>>> = OnceLock::new();
     UNIQUE.get_or_init(RwLock::default)
+}
+
+/// The model's table on its connection.
+fn table_on<M: Model>() -> TableOn {
+    (M::META.connection, M::META.table)
 }
 
 /// The model's first unique column, once [`learn`] has asked the database.
 pub(crate) fn unique_column<M: Model>() -> Option<&'static str> {
     let known = unique_columns().read().unwrap_or_else(PoisonError::into_inner);
-    known.get(M::META.table).copied().flatten()
+    known.get(&table_on::<M>()).copied().flatten()
 }
 
 /// Asks the database for the model's table's indexes. Never the key, and never a column whose
@@ -46,7 +54,7 @@ pub(crate) async fn learn<M: Model>() -> laravel::Result<()> {
     unique_columns()
         .write()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(table, unique);
+        .insert(table_on::<M>(), unique);
     Ok(())
 }
 

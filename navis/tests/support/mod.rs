@@ -319,6 +319,16 @@ pub async fn app_routed(
     change: impl FnOnce(Panel<User>) -> Panel<User> + Send + 'static,
     routes: impl FnOnce(&mut Router) + 'static,
 ) -> laravel::Result<(Application, User, User)> {
+    app_configured(connection, change, routes, |_| {}).await
+}
+
+/// [`app_routed`], with the application's configuration changed by `configure` as well.
+pub async fn app_configured(
+    connection: ConnectionConfig,
+    change: impl FnOnce(Panel<User>) -> Panel<User> + Send + 'static,
+    routes: impl FnOnce(&mut Router) + 'static,
+    configure: impl FnOnce(&mut laravel::config::Config) + 'static,
+) -> laravel::Result<(Application, User, User)> {
     let app = Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_views(views)
@@ -328,6 +338,7 @@ pub async fn app_routed(
         .with_config(move |config, _| {
             config.database.default = "app".into();
             config.database.add_connection("app", connection);
+            configure(config);
         })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
