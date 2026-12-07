@@ -2270,11 +2270,13 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-calendar :is([data-vc-months-month], [data-vc-years-year])[data-vc-months-month-selected],
 .nv-calendar [data-vc-years-year][data-vc-years-year-selected] { background: var(--nv-primary-bg); color: var(--nv-primary-fg); font-weight: 600; }
 .nv-calendar :is([data-vc-months-month], [data-vc-years-year]):disabled { opacity: 0.45; pointer-events: none; }
-/* The time: hours and minutes to type, with a slider each. */
-.nv-calendar [data-vc="time"] { display: grid; grid-template-columns: auto 1fr; gap: 0.75rem; align-items: center; }
+/* The time: hours and minutes to type, in boxes. The library's sliders, which set the same
+   hours and minutes without saying which, are left out. */
+.nv-calendar [data-vc="time"] { display: grid; grid-template-columns: auto; gap: 0.75rem; align-items: center; }
+.nv-calendar [data-vc-time="ranges"] { display: none; }
 .nv-calendar [data-vc="dates"] ~ [data-vc="time"],
 .nv-calendar [data-vc="wrapper"] ~ [data-vc="time"] { margin-top: 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--nv-line); }
-.nv-calendar [data-vc-time="content"] { display: grid; grid-auto-flow: column; align-items: center; gap: 0.15rem; }
+.nv-calendar [data-vc-time="content"] { display: grid; grid-auto-flow: column; justify-content: start; align-items: center; gap: 0.15rem; }
 .nv-calendar [data-vc-time-input] input {
   width: 2.2rem;
   padding: 0.2rem;
@@ -2298,9 +2300,7 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
   font-size: calc(var(--fs) * 0.85);
   cursor: pointer;
 }
-.nv-calendar [data-vc="ranges"],
-.nv-calendar [data-vc-time="ranges"] { display: grid; gap: 0.2rem; min-width: 8rem; }
-.nv-calendar [data-vc-time-range] input { width: 100%; margin: 0; accent-color: var(--nv-brand); cursor: pointer; }
+.nv-calendar [data-vc="ranges"] { display: grid; gap: 0.2rem; min-width: 8rem; }
 .nv-calendar-foot { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--nv-line); }
 .nv-calendar-button {
   min-height: calc(var(--h) * 0.8);
