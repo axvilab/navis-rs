@@ -1911,8 +1911,13 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
   transform: translateY(-50%);
 }
 .nv-select-chevron svg { width: 1.05em; height: 1.05em; }
-/* A button in the select's box, such as a picker's "New …": the chevron sits before it. */
-.nv-control:has(> .nv-affix-button) .nv-select-chevron { inset-inline-end: calc(var(--h) + var(--px) * 0.8); }
+/* Buttons in the select's box, such as a picker's "Create …" and "Edit …": the chevron sits
+   before them. A picker's edit button is hidden while the record picked is one the user may
+   not change. */
+.nv-control:has(> .nv-affix-button:not([hidden])) .nv-select-chevron { inset-inline-end: calc(var(--h) + var(--px) * 0.8); }
+.nv-control:has(> .nv-affix-button:not([hidden]) ~ .nv-affix-button:not([hidden])) .nv-select-chevron { inset-inline-end: calc(var(--h) * 2 + var(--px) * 0.8); }
+.nv-affix-button[data-pick-edit][hidden] { display: none; }
+.nv-affix-button:has(~ .nv-affix-button:not([hidden])) { border-start-end-radius: 0; border-end-end-radius: 0; }
 
 /* The list a select opens. Where the browser lets it be styled, it looks like the panel's menus;
    elsewhere the browser's own list at least takes the theme's colours. */

@@ -96,6 +96,8 @@ pub(crate) struct Settings {
     pub first_day: Option<Weekday>,
     /// How many columns a form lays its fields out in, unless it says.
     pub form_columns: Columns,
+    /// Whether pickers create and change related records, unless a form or a field says.
+    pub pickers: crate::form::PickerDefaults,
     /// The application's resources, by the part of the address that names them.
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
 }
@@ -133,6 +135,7 @@ pub struct Panel<U> {
     debounce: Duration,
     first_day: Option<Weekday>,
     form_columns: Columns,
+    pickers: crate::form::PickerDefaults,
     require_policies: bool,
     csp: Csp,
     user: PhantomData<fn() -> U>,
@@ -163,6 +166,7 @@ impl<U: PanelUser> Panel<U> {
             debounce: Duration::from_millis(500),
             first_day: None,
             form_columns: Columns::Two,
+            pickers: crate::form::PickerDefaults::default(),
             require_policies: false,
             csp: Csp::new(),
             user: PhantomData,
@@ -311,6 +315,28 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// Whether the pickers of belongs-to fields offer a button that creates a related record and
+    /// picks it, unless a form or a field says (see [`Form::creatable`](crate::Form::creatable)).
+    /// Off by default.
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().creatable_pickers(true)
+    /// ```
+    #[must_use]
+    pub fn creatable_pickers(mut self, on: bool) -> Self {
+        self.pickers.creatable = on;
+        self
+    }
+
+    /// Whether the pickers of belongs-to fields offer a button that changes the picked record,
+    /// unless a form or a field says (see [`Form::editable`](crate::Form::editable)). Off by
+    /// default.
+    #[must_use]
+    pub fn editable_pickers(mut self, on: bool) -> Self {
+        self.pickers.editable = on;
+        self
+    }
+
     /// Refuses to start while a resource names no policy. Without this, everyone who may enter
     /// the panel may do everything with such a resource; turn it on when the panel has users
     /// with different rights, so a forgotten policy can't open a resource to all of them.
@@ -415,6 +441,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             debounce: self.debounce,
             first_day: self.first_day,
             form_columns: self.form_columns,
+            pickers: self.pickers,
             resources,
         });
 

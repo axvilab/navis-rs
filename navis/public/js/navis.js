@@ -1942,7 +1942,7 @@ document.addEventListener("DOMContentLoaded", function () {
             var found = document.createElement("template");
             found.innerHTML = html;
             callback(Array.prototype.map.call(found.content.querySelectorAll("option"), function (option) {
-              return { value: option.value, text: option.textContent };
+              return { value: option.value, text: option.textContent, edit: option.dataset.edit };
             }));
           })
           .catch(function () { callback(); });
@@ -2520,7 +2520,40 @@ document.addEventListener("DOMContentLoaded", function () {
     event.stopPropagation();
     window.htmx.ajax("GET", button.dataset.pickCreate, { target: "#nv-overlay-pick", swap: "innerHTML" });
   }, true);
-  // The record created there is picked in the form under it, and its dialog closes.
+  // Its "Edit …" button opens the picked record's form the same way; it shows while the record
+  // picked is one the user may change, which each of the picker's options says (`data-edit`).
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-pick-edit]");
+    if (!button || !window.htmx || !button.dataset.pickKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    var url = button.dataset.pickEdit.replace("{key}", encodeURIComponent(button.dataset.pickKey));
+    window.htmx.ajax("GET", url, { target: "#nv-overlay-pick", swap: "innerHTML" });
+  }, true);
+  function pickedKey(select) {
+    var value = select.value;
+    if (!value) return "";
+    if (select.tomselect) {
+      var data = select.tomselect.options[value];
+      return (data && data.edit) || "";
+    }
+    var option = select.selectedOptions[0];
+    return (option && option.dataset.edit) || "";
+  }
+  function showPickEdit(select) {
+    var control = select.closest(".nv-control");
+    var button = control && control.querySelector("[data-pick-edit]");
+    if (!button) return;
+    var key = pickedKey(select);
+    button.hidden = !key;
+    if (key) button.dataset.pickKey = key;
+    else delete button.dataset.pickKey;
+  }
+  document.addEventListener("change", function (event) {
+    if (event.target.tagName === "SELECT") showPickEdit(event.target);
+  });
+  // The record created or changed there is picked in the form under it, under its title now,
+  // and its dialog closes.
   document.addEventListener("navis:picked", function (event) {
     var picked = event.detail || {};
     var dialog = document.getElementById("nv-pick-dialog");
@@ -2529,8 +2562,10 @@ document.addEventListener("DOMContentLoaded", function () {
     var form = forms[0];
     var select = form && form.querySelector('select[name="' + CSS.escape(picked.field || "") + '"]');
     if (!select) return;
+    var data = { value: picked.value, text: picked.title, edit: picked.edit || "" };
     if (select.tomselect) {
-      select.tomselect.addOption({ value: picked.value, text: picked.title });
+      if (select.tomselect.options[picked.value]) select.tomselect.updateOption(picked.value, data);
+      else select.tomselect.addOption(data);
       select.tomselect.setValue(picked.value);
     } else {
       var option = Array.prototype.find.call(select.options, function (option) { return option.value === picked.value; });
@@ -2538,9 +2573,13 @@ document.addEventListener("DOMContentLoaded", function () {
         option = new Option(picked.title, picked.value);
         select.add(option);
       }
+      option.textContent = picked.title;
+      if (data.edit) option.dataset.edit = data.edit;
+      else delete option.dataset.edit;
       select.value = picked.value;
       select.dispatchEvent(new Event("change", { bubbles: true }));
     }
+    showPickEdit(select);
   });
 
   document.addEventListener("navis:open-modal", function (event) {

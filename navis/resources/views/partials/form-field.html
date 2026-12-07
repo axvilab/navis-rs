@@ -48,8 +48,19 @@
         types, or chosen on a page of their own without the script. -#}
     {#- A new related record: its own form in a dialog over this one, or, without the script,
         its page, this form's draft kept until it comes back with the record. -#}
-    {%- set create = nv.affix_button(label=field.picker.create.label, icon="plus", type="submit", attrs={"formaction": field.picker.create.choose, "formnovalidate": "", "data-pick-create": field.picker.create.url}) if field.picker.create else none %}
-    {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, suffix_action=create, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
+    {%- set create = nv.affix_button(label=field.picker.create.label, icon="plus", type="submit", attrs={"formaction": field.picker.create.choose, "formnovalidate": "", "data-pick-create": field.picker.create.url}) if field.picker.create else "" %}
+    {#- The picked record changed in its own form the same way, shown while the record picked is
+        one the user may change. -#}
+    {%- set edit = field.picker.edit %}
+    {%- if edit and edit.key %}
+    {%- set edit = nv.affix_button(label=edit.label, icon="pencil", type="submit", attrs={"formaction": edit.choose, "formnovalidate": "", "data-pick-edit": edit.url, "data-pick-key": edit.key}) %}
+    {%- elif edit %}
+    {%- set edit = nv.affix_button(label=edit.label, icon="pencil", type="submit", attrs={"formaction": edit.choose, "formnovalidate": "", "data-pick-edit": edit.url, "hidden": ""}) %}
+    {%- else %}
+    {%- set edit = "" %}
+    {%- endif %}
+    {%- set buttons %}{{ edit }}{{ create }}{% endset %}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, suffix_action=buttons if (field.picker.create or field.picker.edit) else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
 
     {%- if field.picker.remote %}
     {{ nv.button(label=__("Choose…"), type="submit", variant="soft", color="gray", class="nv-pick-choose", attrs={"formaction": field.picker.choose, "formnovalidate": ""}) }}

@@ -284,8 +284,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// and the policy agrees.
     fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
 
-    /// The picker of the form's field `field`, the key of a belongs-to the resource lists.
-    fn picker(&self, field: &str) -> Option<form::Picker>;
+    /// The picker of the form's field `field`, the key of a belongs-to the resource lists;
+    /// `defaults` are the panel's.
+    fn picker(&self, field: &str, defaults: form::PickerDefaults) -> Option<form::Picker>;
 
     /// The form's fields that pick a related record.
     fn picker_fields(&self) -> Vec<&'static str>;
@@ -333,8 +334,15 @@ pub(crate) trait AnyResource: Send + Sync {
     fn store<'a>(&'a self, request: &'a Request, picking: Option<&'a form::Picker>) -> Boxed<'a, Saved>;
 
     /// Updates the record with this key from the request's input; `removed` names the file
-    /// fields whose file the user asked to remove.
-    fn update<'a>(&'a self, request: &'a Request, key: &'a str, removed: Removed) -> Boxed<'a, Saved>;
+    /// fields whose file the user asked to remove. `picking` is the picker of another form the
+    /// record was changed from: the record saved comes back as that picker offers it.
+    fn update<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        removed: Removed,
+        picking: Option<&'a form::Picker>,
+    ) -> Boxed<'a, Saved>;
 
     /// The action of this kind at `slug`, as the routes need to know it.
     fn action(&self, kind: Kind, slug: &str) -> Option<ActionInfo>;
@@ -383,6 +391,8 @@ pub(crate) struct Pick<'a> {
     pub narrowing: Option<&'a form::Narrowing>,
     /// What the field calls each record, when not the resource's title.
     pub title: Option<&'a form::Titling>,
+    /// Whether the field changes the picked record: each record says whether the user may.
+    pub editable: bool,
     pub names: crate::i18n::Names<'a>,
 }
 
@@ -391,6 +401,8 @@ pub(crate) struct Pick<'a> {
 pub(crate) struct Offered {
     pub key: String,
     pub title: String,
+    /// The record's own key, when the picker changes records and the user may change this one.
+    pub edit: Option<String>,
 }
 
 /// A page of the records a picker offers.
@@ -869,7 +881,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         reader: Reader<'_>,
     ) -> laravel::Result<()> {
         for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
-            let Some(picker) = form.picker(field.name) else {
+            let Some(picker) = form.picker(field.name, reader.panel.pickers) else {
                 continue;
             };
             let Ok(Some(related)) = of_model(&reader.panel.resources, picker.related) else {
@@ -908,6 +920,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 remote: false,
                 read_only: None,
                 create: None,
+                edit: None,
             };
             let sees = reader.visible.contains(&related.info().slug);
             if sees && picker.creatable && related.has_form() && related.may_create(request).await? {
@@ -926,8 +939,30 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     label: reader.i18n.get(reader.lang, "Create :label", &[("label", label)]),
                 });
             }
+            if sees && picker.editable && related.has_form() {
+                let info = related.info();
+                let form = match key {
+                    Some(key) => format!("/{slug}/{}/edit", list::encode_segment(key)),
+                    None => format!("/{slug}/create"),
+                };
+                let mut query = form_urlencoded::Serializer::new(String::new());
+                query.append_pair("pick_for", &reader.panel.url(&form));
+                query.append_pair("pick_field", field.name);
+                let label = info.label(reader.i18n, reader.lang).to_lowercase();
+                view.edit = Some(form::PickEdit {
+                    url: reader
+                        .panel
+                        .url(&format!("/{}/{{key}}/edit?{}", info.slug, query.finish())),
+                    choose: format!("{}?edit=1", view.choose),
+                    label: reader.i18n.get(reader.lang, "Edit :label", &[("label", label)]),
+                    key: None,
+                });
+            }
             if sees {
                 let offering = related.offer(request, &picker, current).await?;
+                if let Some(edit) = &mut view.edit {
+                    edit.key = offering.current.as_ref().and_then(|record| record.edit.clone());
+                }
                 match offering.all {
                     Some(all) => field.options = all.into_iter().map(choice).collect(),
                     None => {
@@ -958,6 +993,47 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             field.picker = Some(view);
         }
         Ok(())
+    }
+
+    /// A record as a picker offers it: the user may change it when the picker changes records,
+    /// the resource has a form, and its policy agrees.
+    async fn offered_record(
+        &self,
+        request: &Request,
+        record: &R::Model,
+        owner: Option<&str>,
+        title: Option<&form::Titling>,
+        editable: bool,
+    ) -> laravel::Result<Offered> {
+        let mut offered = offered::<R>(record, owner, title);
+        if editable && self.form.is_some() && R::allows(request, Operation::Update(record)).await? {
+            offered.edit = Some(list::key_of(record));
+        }
+        Ok(offered)
+    }
+
+    /// A record as `picker` offers it.
+    async fn offered_as(
+        &self,
+        request: &Request,
+        record: &R::Model,
+        picker: &form::Picker,
+    ) -> laravel::Result<Offered> {
+        self.offered_record(request, record, picker.owner, picker.title.as_ref(), picker.editable)
+            .await
+    }
+
+    /// What saving `record` did: for another form's picker, the record as it offers it.
+    async fn saved_for(
+        &self,
+        request: &Request,
+        record: &R::Model,
+        picking: Option<&form::Picker>,
+    ) -> laravel::Result<Saved> {
+        Ok(Saved::Done(match picking {
+            Some(picker) => Some(self.offered_as(request, record, picker).await?),
+            None => None,
+        }))
     }
 
     /// The form's file fields for one request.
@@ -1104,8 +1180,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
-    fn picker(&self, field: &str) -> Option<form::Picker> {
-        self.form.as_ref()?.picker(field)
+    fn picker(&self, field: &str, defaults: form::PickerDefaults) -> Option<form::Picker> {
+        self.form.as_ref()?.picker(field, defaults)
     }
 
     fn picker_fields(&self) -> Vec<&'static str> {
@@ -1128,10 +1204,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let mut rows = query.offset(offset).limit(PICK_PAGE + 1).get().await?;
             let more = rows.len() as u64 > PICK_PAGE;
             rows.truncate(PICK_PAGE as usize);
-            let records = rows
-                .iter()
-                .map(|record| offered::<R>(record, asked.owner, asked.title))
-                .collect();
+            let mut records = Vec::with_capacity(rows.len());
+            for record in &rows {
+                records.push(
+                    self.offered_record(request, record, asked.owner, asked.title, asked.editable)
+                        .await?,
+                );
+            }
             Ok(Picked { records, more })
         })
     }
@@ -1147,26 +1226,26 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if query.clone().count().await? <= PRELOAD {
                 let shape = Shape::new(&self.table, self.facts().await?);
                 let rows = list::ordered(&shape, &ListState::default(), query).get().await?;
-                let all: Vec<Offered> = rows
-                    .iter()
-                    .map(|record| offered::<R>(record, picker.owner, picker.title.as_ref()))
-                    .collect();
+                let mut all = Vec::with_capacity(rows.len());
+                for record in &rows {
+                    all.push(self.offered_as(request, record, picker).await?);
+                }
                 return Ok(Offering {
                     current: current
                         .and_then(|value| all.iter().find(|record| record.key == value))
                         .map(|record| Offered {
                             key: record.key.clone(),
                             title: record.title.clone(),
+                            edit: record.edit.clone(),
                         }),
                     all: Some(all),
                 });
             }
             let current = match current {
-                Some(value) => self
-                    .with_value(query, picker.owner, value)
-                    .first()
-                    .await?
-                    .map(|record| offered::<R>(&record, picker.owner, picker.title.as_ref())),
+                Some(value) => match self.with_value(query, picker.owner, value).first().await? {
+                    Some(record) => Some(self.offered_as(request, &record, picker).await?),
+                    None => None,
+                },
                 None => None,
             };
             Ok(Offering { all: None, current })
@@ -1259,21 +1338,28 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if !self.may_create(request).await? {
                 return Err(laravel::abort(403));
             }
-            Ok(match R::create(request, &self.uploads(Removed::default())).await? {
-                Ok(record) => {
-                    Saved::Done(picking.map(|picker| offered::<R>(&record, picker.owner, picker.title.as_ref())))
-                }
-                Err(errors) => Saved::Invalid(errors),
-            })
+            match R::create(request, &self.uploads(Removed::default())).await? {
+                Ok(record) => self.saved_for(request, &record, picking).await,
+                Err(errors) => Ok(Saved::Invalid(errors)),
+            }
         })
     }
 
-    fn update<'a>(&'a self, request: &'a Request, key: &'a str, removed: Removed) -> Boxed<'a, Saved> {
+    fn update<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        removed: Removed,
+        picking: Option<&'a form::Picker>,
+    ) -> Boxed<'a, Saved> {
         Box::pin(async move {
             let Some(record) = self.editable(request, key).await? else {
                 return Ok(Saved::Missing);
             };
-            Ok(saved(R::update(request, record, &self.uploads(removed)).await?))
+            match R::update(request, record, &self.uploads(removed)).await? {
+                Ok(record) => self.saved_for(request, &record, picking).await,
+                Err(errors) => Ok(Saved::Invalid(errors)),
+            }
         })
     }
 
@@ -1542,13 +1628,6 @@ fn stored_paths(value: Option<cell::Scalar>) -> Vec<String> {
     }
 }
 
-fn saved<M>(checked: Checked<M>) -> Saved {
-    match checked {
-        Ok(_) => Saved::Done(None),
-        Err(errors) => Saved::Invalid(errors),
-    }
-}
-
 /// The resource's form, checked. A column the model requires and the form doesn't fill can't be
 /// told from one the application fills itself, so it is only reported, once, at start.
 fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>, relations: &[RelationSpec]) -> Form<R::Model> {
@@ -1617,6 +1696,7 @@ fn offered<R: Resource>(record: &R::Model, owner: Option<&str>, title: Option<&f
         title: title
             .and_then(|title| title.of(record))
             .unwrap_or_else(|| R::title(record)),
+        edit: None,
     }
 }
 
@@ -1641,6 +1721,7 @@ fn choice(record: Offered) -> list::Choice {
         label: record.title,
         icon: None,
         color: None,
+        edit: record.edit,
     }
 }
 

@@ -123,8 +123,10 @@ struct FieldSpec {
     options: Option<Narrowing>,
     /// For a belongs-to's key: what each related record it offers is called.
     record_title: Option<Titling>,
-    /// For a belongs-to's key: whether a new related record may be created from it.
-    creatable: bool,
+    /// For a belongs-to's key: whether a new related record may be created from it, and whether
+    /// the picked one may be changed, when the field says; the form's or the panel's otherwise.
+    creatable: Option<bool>,
+    editable: Option<bool>,
 }
 
 /// Which of a related model's records a field offers, as [`Form::options`] narrows them: a
@@ -168,6 +170,17 @@ pub(crate) struct Picker {
     pub title: Option<Titling>,
     /// Whether a new related record may be created from the field.
     pub creatable: bool,
+    /// Whether the picked record may be changed from the field.
+    pub editable: bool,
+}
+
+/// Whether pickers create related records and change the picked one, unless a form or a field
+/// says: the panel's [`creatable_pickers`](crate::Panel::creatable_pickers) and
+/// [`editable_pickers`](crate::Panel::editable_pickers). Neither by default.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct PickerDefaults {
+    pub creatable: bool,
+    pub editable: bool,
 }
 
 /// A field that picks a related record, as the form template draws it.
@@ -184,6 +197,8 @@ pub(crate) struct PickerView {
     pub read_only: Option<String>,
     /// How a new related record is created from the field, when it may be.
     pub create: Option<PickCreate>,
+    /// How the picked record is changed from the field, when it may be.
+    pub edit: Option<PickEdit>,
 }
 
 /// The button beside a picker that creates a related record and picks it.
@@ -193,8 +208,24 @@ pub(crate) struct PickCreate {
     pub url: String,
     /// Where the form goes without the script: its draft is kept, and the related form opens.
     pub choose: String,
-    /// "New customer".
+    /// "Create customer".
     pub label: String,
+}
+
+/// The button beside a picker that changes the picked record. It shows while the record picked
+/// is one the user may change.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct PickEdit {
+    /// The related resource's form of the record `{key}`, which the script opens in a dialog
+    /// over this one.
+    pub url: String,
+    /// Where the form goes without the script: its draft is kept, and the picked record's form
+    /// opens.
+    pub choose: String,
+    /// "Edit customer".
+    pub label: String,
+    /// The key of the record picked now, when the user may change it.
+    pub key: Option<String>,
 }
 
 /// A select of more values than this has a search box.
@@ -296,6 +327,10 @@ pub struct Form<M: Model> {
     pending_section: Option<(String, Option<String>, Option<Columns>)>,
     /// The form's columns, when it sets them; the panel's otherwise.
     columns: Option<Columns>,
+    /// Whether its pickers create related records and change the picked one, when the form
+    /// says; the panel's otherwise.
+    creatable: Option<bool>,
+    editable: Option<bool>,
     create_in: Place,
     edit_in: Place,
     /// Buttons in fields' boxes that run actions.
@@ -389,7 +424,8 @@ impl<M: Model> Form<M> {
                 marks: Marks::default(),
                 options: None,
                 record_title: None,
-                creatable: false,
+                creatable: None,
+                editable: None,
             })
             .collect();
         Self {
@@ -397,6 +433,8 @@ impl<M: Model> Form<M> {
             current: None,
             pending_section: None,
             columns: None,
+            creatable: None,
+            editable: None,
             create_in: Place::Page,
             edit_in: Place::Page,
             affixes: Vec::new(),
@@ -496,13 +534,14 @@ impl<M: Model> Form<M> {
         self
     }
 
-    /// Offers a button beside the field that creates a related record, in the related
-    /// resource's own form (a dialog over this one, a page of its own without the script), and
-    /// picks it, keeping what this form holds. It shows only to users who may create such a
-    /// record.
+    /// Whether the belongs-to's field offers a button that creates a related record, in the
+    /// related resource's own form (a dialog over this one, a page of its own without the
+    /// script), and picks it, keeping what this form holds. It shows only to users who may
+    /// create such a record. The field's word wins over the form's
+    /// ([`creatable_pickers`](Self::creatable_pickers)), which wins over the panel's.
     ///
     /// ```ignore
-    /// form.field(Order::customer).creatable()
+    /// form.field(Order::customer).creatable(true)
     /// ```
     ///
     /// # Panics
@@ -510,18 +549,65 @@ impl<M: Model> Form<M> {
     /// When the field isn't the key of a belongs-to the resource lists.
     #[must_use]
     #[track_caller]
-    pub fn creatable(mut self) -> Self {
+    pub fn creatable(mut self, on: bool) -> Self {
+        self.check_picker("creatable");
+        self.last().creatable = Some(on);
+        self
+    }
+
+    /// Whether the belongs-to's field offers a button that changes the picked record in the
+    /// related resource's own form (a dialog over this one, a page of its own without the
+    /// script); once saved, the picker shows the record's new title, and this form keeps what
+    /// it holds. It shows while the record picked is one the user may change. The field's word
+    /// wins over the form's ([`editable_pickers`](Self::editable_pickers)), which wins over the
+    /// panel's.
+    ///
+    /// ```ignore
+    /// form.field(Order::customer).editable(true)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't the key of a belongs-to the resource lists.
+    #[must_use]
+    #[track_caller]
+    pub fn editable(mut self, on: bool) -> Self {
+        self.check_picker("editable");
+        self.last().editable = Some(on);
+        self
+    }
+
+    /// Whether the form's pickers create related records ([`creatable`](Self::creatable)),
+    /// unless a field says; the panel's
+    /// [`creatable_pickers`](crate::Panel::creatable_pickers) otherwise.
+    #[must_use]
+    pub fn creatable_pickers(mut self, on: bool) -> Self {
+        self.creatable = Some(on);
+        self
+    }
+
+    /// Whether the form's pickers change the picked record ([`editable`](Self::editable)),
+    /// unless a field says; the panel's [`editable_pickers`](crate::Panel::editable_pickers)
+    /// otherwise.
+    #[must_use]
+    pub fn editable_pickers(mut self, on: bool) -> Self {
+        self.editable = Some(on);
+        self
+    }
+
+    /// Stops at start unless the field being described is the key of a listed belongs-to, which
+    /// `what` the form makes it.
+    #[track_caller]
+    fn check_picker(&mut self, what: &str) {
         let field = self.last().field.name;
         let picks = self.relations.iter().flatten().any(
             |relation| matches!(&relation.kind, RelationKind::BelongsTo { foreign_key, .. } if *foreign_key == field),
         );
         assert!(
             picks,
-            "Navis: the form of `{}` makes `{field}` creatable, which only the key of a belongs-to in `relations(..)` is",
+            "Navis: the form of `{}` makes `{field}` {what}, which only the key of a belongs-to in `relations(..)` is",
             M::META.name
         );
-        self.last().creatable = true;
-        self
     }
 
     /// Stops at start unless the field being described is the key of a listed belongs-to to `N`,
@@ -559,12 +645,13 @@ impl<M: Model> Form<M> {
         self.fields
             .iter()
             .map(|spec| spec.field.name)
-            .filter(|name| self.picker(name).is_some())
+            .filter(|name| self.picker(name, PickerDefaults::default()).is_some())
             .collect()
     }
 
-    /// The picker of the field `name`: the key of a belongs-to the resource lists.
-    pub(crate) fn picker(&self, name: &str) -> Option<Picker> {
+    /// The picker of the field `name`: the key of a belongs-to the resource lists. `defaults` are
+    /// the panel's, for what neither the field nor the form says.
+    pub(crate) fn picker(&self, name: &str, defaults: PickerDefaults) -> Option<Picker> {
         let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
         self.relations
             .iter()
@@ -578,7 +665,8 @@ impl<M: Model> Form<M> {
                         narrowing: spec.options.clone(),
                         owner: *owner,
                         title: spec.record_title.clone(),
-                        creatable: spec.creatable,
+                        creatable: spec.creatable.or(self.creatable).unwrap_or(defaults.creatable),
+                        editable: spec.editable.or(self.editable).unwrap_or(defaults.editable),
                     })
                 }
                 _ => None,
@@ -1367,6 +1455,7 @@ fn choices(names: &Names<'_>, values: &[&'static str], marks: &Marks) -> Vec<Cho
             label: names.value(|| words(value)),
             icon: marks.icon(value),
             color: marks.color(value),
+            edit: None,
         })
         .collect()
 }

@@ -824,6 +824,8 @@ pub(crate) struct Choice {
     /// name, for a select with search to draw.
     pub icon: Option<String>,
     pub color: Option<&'static str>,
+    /// For a picker's record: its key, when the user may change it from the picker.
+    pub edit: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1106,6 +1108,7 @@ fn pagination<M>(page: &Page<M>, state: &ListState, cx: &ViewContext<'_>, format
                 label: size.to_string(),
                 icon: None,
                 color: None,
+                edit: None,
             })
             .collect(),
         per_page_value: page.per_page.to_string(),

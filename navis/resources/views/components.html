@@ -331,7 +331,8 @@
     `searchable` puts a list with a search box over it (Tom Select, loaded by the script the
     first time a page has one); the select stays in the form, holds the value and works
     without the script. An option may give an `icon` (SVG) and a `color`, which the list
-    draws beside its label. `label` names a select no `<label>` names. -#}
+    draws beside its label, and an `edit`, the key of a picker's record the user may change.
+    `label` names a select no `<label>` names. -#}
 {% macro select(name=none, id=none, options=[], value=none, values=[], multiple=false, searchable=false, label=none, placeholder=none, prefix_icon=none, invalid=false, disabled=false, required=false, described_by=none, size=none, suffix_action=none, attrs={}) -%}
 {%- set extra = caller() if caller is defined else "" -%}
 {%- set id = id if id else name -%}
@@ -348,7 +349,8 @@
   {%- for option in options %}<option value="{{ option.value }}"
     {%- if (multiple and option.value in values) or (not multiple and value and option.value == value) %} selected{% endif %}
     {%- if option.disabled | default(false) %} disabled{% endif %}
-    {%- if searchable and option.color | default(none) %} data-color="{{ option.color }}"{% endif %}>{{ option.label }}</option>{% endfor %}
+    {%- if searchable and option.color | default(none) %} data-color="{{ option.color }}"{% endif %}
+    {%- if option.edit | default(none) %} data-edit="{{ option.edit }}"{% endif %}>{{ option.label }}</option>{% endfor %}
   {{- extra | safe -}}
 </select>
 {%- if not multiple %}

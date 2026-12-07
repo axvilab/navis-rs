@@ -417,7 +417,7 @@ pub(crate) async fn pick<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let Some(picker) = resource.picker(&field) else {
+    let Some(picker) = resource.picker(&field, state.0.pickers) else {
         return Err(laravel::abort(404));
     };
     let related = match crate::resource::of_model(&state.0.resources, picker.related) {
@@ -453,6 +453,7 @@ pub(crate) async fn pick<U: PanelUser>(
                 page,
                 narrowing: picker.narrowing.as_ref(),
                 title: picker.title.as_ref(),
+                editable: picker.editable,
                 names: crate::i18n::Names {
                     i18n: &state.0.i18n,
                     lang: &visit.lang,
@@ -558,13 +559,14 @@ pub(crate) struct BackQuery {
     pick_field: Option<String>,
 }
 
-/// A form whose picker a new related record is created for.
+/// A form whose picker a related record is created or changed for.
 pub(crate) struct PickTarget {
     /// The form's address, such as `/admin/orders/5/edit`.
     form: String,
     field: String,
     picker: form::Picker,
-    /// The picker's own page, which the form without the script came from.
+    /// Where the related form goes back to without the script: the picker's own page, which a
+    /// form creating a record came from.
     pick_page: String,
 }
 
@@ -583,14 +585,16 @@ impl PickTarget {
     }
 }
 
-/// The form at `form` (its address) with a creatable picker `field` of `related`'s records,
-/// among the resources the user sees; `None` when anything about it is off.
+/// The form at `form` (its address) with a picker `field` of `related`'s records that creates
+/// them, or changes them when `editing`, among the resources the user sees; `None` when
+/// anything about it is off.
 fn pick_target<U>(
     state: &State,
     visit: &Visit<U>,
     related: &dyn AnyResource,
     form: Option<&str>,
     field: Option<&str>,
+    editing: bool,
 ) -> Option<PickTarget> {
     let (form, field) = (form?, field?);
     let rest = local_part(form).strip_prefix(&state.0.url("/"))?;
@@ -608,8 +612,9 @@ fn pick_target<U>(
     if !visit.resources.contains(&slug) {
         return None;
     }
-    let picker = state.0.resources.get(&slug)?.picker(field)?;
-    if picker.related != related.info().model || !picker.creatable {
+    let picker = state.0.resources.get(&slug)?.picker(field, state.0.pickers)?;
+    let allowed = if editing { picker.editable } else { picker.creatable };
+    if picker.related != related.info().model || !allowed {
         return None;
     }
     let form = match &key {
@@ -663,6 +668,7 @@ pub(crate) async fn create<U: PanelUser>(
         resource.as_ref(),
         query.pick_for.as_deref(),
         query.pick_field.as_deref(),
+        false,
     );
     let sections = resource.new_form(&request, reader(&state, &visit)).await?;
     let (template, mut data) = form_data(
@@ -690,6 +696,7 @@ pub(crate) async fn edit<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, key)): Params<(String, String)>,
+    Query(query): Query<BackQuery>,
     request: Request,
 ) -> laravel::Result<Response> {
     let visit = match enter(&auth, &state, &request).await? {
@@ -722,6 +729,30 @@ pub(crate) async fn edit<U: PanelUser>(
         from_dialog(&request),
     )?;
     data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
+    let picking = pick_target(
+        &state,
+        &visit,
+        resource.as_ref(),
+        query.pick_for.as_deref(),
+        query.pick_field.as_deref(),
+        true,
+    );
+    if let Some(mut picking) = picking {
+        // Without the script, back to the form, its draft and this record picked.
+        let value = match picking.picker.owner {
+            Some(owner) => resource.stored(&request, &key, owner).await?.unwrap_or_default(),
+            None => key.clone(),
+        };
+        picking.pick_page = picking.picked(&value);
+        data["picking"] = picking.view();
+        if data["back"].is_object() {
+            data["back"]["url"] = Value::from(picking.pick_page);
+        }
+        // The record is changed here, not deleted.
+        if let Some(data) = data.as_object_mut() {
+            data.remove("delete");
+        }
+    }
     Ok(view(template, data).into_response())
 }
 
@@ -785,7 +816,7 @@ async fn refused_picks<U>(
         let Some(value) = sent.get(field).and_then(sent_text).filter(|value| !value.is_empty()) else {
             continue;
         };
-        let Some(picker) = resource.picker(field) else {
+        let Some(picker) = resource.picker(field, state.0.pickers) else {
             continue;
         };
         let Ok(Some(related)) = crate::resource::of_model(&state.0.resources, picker.related) else {
@@ -872,9 +903,9 @@ async fn choose_for<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    if resource.picker(&field).is_none() {
+    let Some(picker) = resource.picker(&field, state.0.pickers) else {
         return Err(laravel::abort(404));
-    }
+    };
     let form = match key.as_deref() {
         Some(key) => state
             .0
@@ -883,27 +914,44 @@ async fn choose_for<U: PanelUser>(
     };
     let mut input = sent_values(&mut request).await?;
     input.remove("_token");
+    let sent = input.get(&field).and_then(sent_text).filter(|value| !value.is_empty());
     request
         .session()?
         .put(DRAFT_KEY, serde_json::json!({ "form": form, "input": input }));
+    let (mut new, mut change) = (false, false);
+    for (name, _) in form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes()) {
+        new |= name == "new";
+        change |= name == "edit";
+    }
+    let related = crate::resource::of_model(&state.0.resources, picker.related)
+        .ok()
+        .flatten()
+        .filter(|related| visit.resources.contains(&related.info().slug));
+    let pairs: String = form_urlencoded::Serializer::new(String::new())
+        .append_pair("pick_for", &form)
+        .append_pair("pick_field", &field)
+        .finish();
     // "Create …": the related resource's form, which comes back with the record it creates.
-    let new = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes()).any(|(name, _)| name == "new");
-    if new {
-        let picker = resource.picker(&field);
-        let related = picker.as_ref().filter(|picker| picker.creatable).and_then(|picker| {
-            crate::resource::of_model(&state.0.resources, picker.related)
-                .ok()
-                .flatten()
-        });
-        if let Some(related) = related {
-            let mut pairs = form_urlencoded::Serializer::new(String::new());
-            pairs.append_pair("pick_for", &form);
-            pairs.append_pair("pick_field", &field);
-            let create = state
-                .0
-                .url(&format!("/{}/create?{}", related.info().slug, pairs.finish()));
-            return Ok(Redirect::to(create).into_response());
-        }
+    if let Some(related) = related.as_ref().filter(|_| new && picker.creatable) {
+        let create = state.0.url(&format!("/{}/create?{pairs}", related.info().slug));
+        return Ok(Redirect::to(create).into_response());
+    }
+    // "Edit …": the picked record's form, which comes back with it picked; the form again
+    // when the record picked isn't one the user may change.
+    if let (Some(related), true, Some(value)) = (related.as_ref(), change && picker.editable, sent.as_deref()) {
+        let offered = related.offer(&request, &picker, Some(value)).await?;
+        let picked = form_urlencoded::Serializer::new(String::new())
+            .append_pair(&format!("_picked[{field}]"), value)
+            .finish();
+        let to = match offered.current.and_then(|record| record.edit) {
+            Some(key) => state.0.url(&format!(
+                "/{}/{}/edit?{pairs}",
+                related.info().slug,
+                crate::table::list::encode_segment(&key)
+            )),
+            None => format!("{form}?{picked}"),
+        };
+        return Ok(Redirect::to(to).into_response());
     }
     let mut pairs = form_urlencoded::Serializer::new(String::new());
     if let Some(key) = key.as_deref() {
@@ -1156,6 +1204,7 @@ pub(crate) async fn store<U: PanelUser>(
         resource.as_ref(),
         sent.pick_for.as_deref(),
         sent.pick_field.as_deref(),
+        false,
     );
     let saved = match refused_picks(&state, &visit, resource.as_ref(), &request, &picks, None).await? {
         Some(errors) => Saved::Invalid(errors),
@@ -1189,6 +1238,14 @@ pub(crate) async fn update<U: PanelUser>(
     let resource = resource_of(&state, &visit, &slug)?;
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
     let sent: Sent = request.validate().await?;
+    let picking = pick_target(
+        &state,
+        &visit,
+        resource.as_ref(),
+        sent.pick_for.as_deref(),
+        sent.pick_field.as_deref(),
+        true,
+    );
     let removed = crate::resource::Removed {
         fields: sent.remove,
         files: sent.drop,
@@ -1196,14 +1253,17 @@ pub(crate) async fn update<U: PanelUser>(
     let picks = sent_picks(resource.as_ref(), &mut request).await?;
     let saved = match refused_picks(&state, &visit, resource.as_ref(), &request, &picks, Some(&key)).await? {
         Some(errors) => Saved::Invalid(errors),
-        None => resource.update(&request, &key, removed).await?,
+        None => {
+            let picker = picking.as_ref().map(|picking| &picking.picker);
+            resource.update(&request, &key, removed, picker).await?
+        }
     };
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
     }
     let sending = Sending {
         picks: &picks,
-        picking: None,
+        picking: picking.as_ref(),
     };
     answer(&state, &visit, resource.as_ref(), &request, sending, saved, Some(&key)).await
 }
@@ -1385,7 +1445,7 @@ struct Sending<'a> {
 ///   gets its empty form.
 /// - Invalid: a page form goes back to itself with the errors, the framework's way; a dialog gets
 ///   its form again with the errors, which the script puts in place of the one sent.
-/// - Created for another form's picker: the dialog asks the script to pick it there
+/// - Created or changed for another form's picker: the dialog asks the script to pick it there
 ///   (`navis:picked`); a page goes back to that form with the pick.
 async fn answer<U: PanelUser>(
     state: &State,
@@ -1436,11 +1496,12 @@ async fn answer<U: PanelUser>(
             let Some(picking) = picking else {
                 unreachable!("matched with a target");
             };
-            let notice = Notice::new(Tone::Success, state.0.i18n.get(&visit.lang, "Created", &[]));
+            let message = if key.is_some() { "Saved" } else { "Created" };
+            let notice = Notice::new(Tone::Success, state.0.i18n.get(&visit.lang, message, &[]));
             if script {
-                // The form under the dialog picks the new record; the dialog closes.
+                // The form under the dialog picks the record, as it is now; the dialog closes.
                 let trigger = serde_json::json!({
-                    "navis:picked": { "field": picking.field, "value": picked.key, "title": picked.title },
+                    "navis:picked": { "field": picking.field, "value": picked.key, "title": picked.title, "edit": picked.edit },
                     "navis:notify": { "notifications": [notice.view()] },
                 });
                 return Ok(

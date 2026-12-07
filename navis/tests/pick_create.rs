@@ -72,7 +72,7 @@ impl Resource for Tickets {
     type Model = Ticket;
 
     fn form(form: Form<Ticket>) -> Form<Ticket> {
-        form.field(Ticket::title).field(Ticket::team).creatable()
+        form.field(Ticket::title).field(Ticket::team).creatable(true)
     }
 }
 
@@ -189,7 +189,7 @@ async fn with_the_script_the_new_record_is_picked_in_place(connection: Connectio
         .assert_header("hx-reswap", "none")
         .assert_header_contains(
             "hx-trigger",
-            "\"navis:picked\":{\"field\":\"team_id\",\"value\":\"4\",\"title\":\"Support\"}",
+            "\"navis:picked\":{\"field\":\"team_id\",\"value\":\"4\",\"title\":\"Support\",\"edit\":null}",
         );
     app.assert_database_has("teams", serde_json::json!({ "id": 4, "name": "Support" }))
         .await;
