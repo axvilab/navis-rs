@@ -347,12 +347,13 @@ fn automatic(value: &Scalar, seconds: bool, cx: &CellContext<'_>) -> String {
     }
 }
 
-/// A boolean as an icon: a check or a cross, read out as "Yes" or "No".
+/// A boolean as an icon: a check or a cross, read out as "Yes" or "No". "No" is a usual state,
+/// not a problem: its cross is grey.
 fn boolean(cell: &mut Cell, flag: bool, cx: &CellContext<'_>) {
     let (icon, color, label) = if flag {
         (alias::TABLE_BOOLEAN_TRUE, Color::Success, "Yes")
     } else {
-        (alias::TABLE_BOOLEAN_FALSE, Color::Danger, "No")
+        (alias::TABLE_BOOLEAN_FALSE, Color::Gray, "No")
     };
     cell.kind = "icon";
     cell.icon = cx.icons.get(icon).map(|icon| icon.svg("nv-icon"));

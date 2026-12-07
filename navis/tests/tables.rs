@@ -104,7 +104,9 @@ async fn cells_show_values_as_their_columns_ask(connection: ConnectionConfig) ->
         .assert_see("<span class=\"nv-badge\" data-color=\"success\">Active</span>")
         .assert_see("<span class=\"nv-badge\" data-color=\"gray\">Draft</span>")
         .assert_see("aria-label=\"Yes\"")
-        .assert_see("aria-label=\"No\"")
+        // "No" is a usual state, grey, not an alarm.
+        .assert_see("<span class=\"nv-cell-icon\" data-color=\"gray\" role=\"img\" aria-label=\"No\">")
+        .assert_dont_see("data-color=\"danger\" role=\"img\"")
         .assert_see("Jan 5, 2026")
         .assert_see("is-placeholder\">Not released")
         .assert_see("data-copy=\"SKU-001\"")

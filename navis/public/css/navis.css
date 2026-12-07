@@ -954,6 +954,8 @@ summary.nv-filter-item::marker { content: ""; }
 
 /* Icons in cells: alone (icon and boolean columns) or next to text and badges. */
 .nv-cell-icon { display: inline-grid; vertical-align: middle; }
+/* A grey icon, such as a "No", stays in the background of the row. */
+.nv-cell-icon[data-color="gray"] { color: var(--nv-muted); }
 .nv-cell-icon .nv-icon { width: calc(var(--fs) * 1.35); height: calc(var(--fs) * 1.35); }
 .nv-cell-text-icon { display: inline-grid; margin-inline: 0 0.35em; vertical-align: -0.2em; color: var(--nv-muted); }
 .nv-cell-text-icon:last-child { margin-inline: 0.35em 0; }
