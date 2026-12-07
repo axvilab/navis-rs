@@ -727,8 +727,10 @@ pub(crate) struct FilterView {
     /// The type of a range's boxes: `date` or `number`.
     pub input: &'static str,
     pub active: bool,
-    /// What it is set to, in words.
+    /// What it is set to, in words: its first values, and how many more.
     pub summary: String,
+    /// Every value it is set to, when the summary leaves some out.
+    pub title: Option<String>,
     /// The values to tick: an enum's, or yes and no.
     pub options: Vec<FilterOption>,
     pub from: String,
@@ -777,6 +779,25 @@ pub(crate) struct FilterOption {
     pub color: Option<&'static str>,
 }
 
+/// A chip's words for the values a filter is set to: the first `at_most`, then how many more,
+/// and every one of them when some are left out.
+fn chip_summary<T: AsRef<str>>(labels: &[T], at_most: usize, cx: &ViewContext<'_>) -> (String, Option<String>) {
+    let all = labels.iter().map(AsRef::as_ref).collect::<Vec<_>>().join(", ");
+    if labels.len() <= at_most {
+        return (all, None);
+    }
+    let shown = labels[..at_most]
+        .iter()
+        .map(AsRef::as_ref)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let more = (labels.len() - at_most).to_string();
+    let summary = cx
+        .i18n
+        .get(cx.lang, ":titles +:count", &[("titles", shown), ("count", more)]);
+    (summary, Some(all))
+}
+
 fn filter_view<M: Model>(
     shape: &Shape<'_, M>,
     filter: &FilterSpec,
@@ -801,6 +822,7 @@ fn filter_view<M: Model>(
         input: "number",
         active: chosen.is_some(),
         summary: String::new(),
+        title: None,
         options: Vec::new(),
         from: String::new(),
         to: String::new(),
@@ -863,10 +885,8 @@ fn filter_view<M: Model>(
                 .filter_map(|key| found.iter().find(|record| &record.key == key))
                 .map(|record| record.title.as_str())
                 .collect();
-            view.summary = match labels.len() {
-                0..=2 => labels.join(", "),
-                more => format!("{}, +{}", labels[0], more - 1),
-            };
+            (view.summary, view.title) =
+                chip_summary(&labels, shape.table.chip_values.unwrap_or(cx.panel.chip_values), cx);
         }
         FilterKind::Has => {
             view.kind = "boolean";
@@ -914,10 +934,8 @@ fn filter_view<M: Model>(
                 })
                 .collect();
             let labels: Vec<String> = ticked.iter().map(|value| words(value)).collect();
-            view.summary = match labels.len() {
-                0..=2 => labels.join(", "),
-                more => format!("{}, +{}", labels[0], more - 1),
-            };
+            (view.summary, view.title) =
+                chip_summary(&labels, shape.table.chip_values.unwrap_or(cx.panel.chip_values), cx);
         }
         FilterKind::Boolean => {
             view.kind = "boolean";

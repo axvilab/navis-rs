@@ -846,6 +846,8 @@ pub struct Table<M: Model> {
     pub(crate) filters: Vec<filter::FilterSpec>,
     /// How long typing pauses before a search; the panel's when not set.
     pub(crate) search_debounce: Option<Duration>,
+    /// How many of a filter's values its chip names; the panel's when not set.
+    pub(crate) chip_values: Option<usize>,
     pub(crate) search_on: Trigger,
     /// Whether users may download the table as CSV.
     pub(crate) export: bool,
@@ -882,6 +884,7 @@ impl<M: Model> Table<M> {
             row_url: None,
             filters: Vec::new(),
             search_debounce: None,
+            chip_values: None,
             search_on: Trigger::Typing,
             export: false,
             relations,
@@ -1624,6 +1627,14 @@ impl<M: Model> Table<M> {
     #[must_use]
     pub fn search_debounce(mut self, pause: Duration) -> Self {
         self.search_debounce = Some(pause);
+        self
+    }
+
+    /// How many of the values a filter is set to its chip names before it counts the rest;
+    /// the panel's [`chip_values`](crate::Panel::chip_values) otherwise, two by default.
+    #[must_use]
+    pub fn chip_values(mut self, count: usize) -> Self {
+        self.chip_values = Some(count.max(1));
         self
     }
 

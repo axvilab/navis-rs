@@ -92,6 +92,8 @@ pub(crate) struct Settings {
     pub timezone: TimeZone,
     /// How long typing pauses before an input that searches as the user types sends it.
     pub debounce: Duration,
+    /// How many of a filter's values its chip names before "+N".
+    pub chip_values: usize,
     /// The day the calendar's weeks start on, whatever the language says.
     pub first_day: Option<Weekday>,
     /// How many columns a form lays its fields out in, unless it says.
@@ -133,6 +135,7 @@ pub struct Panel<U> {
     login_attempts: u32,
     timezone: TimeZone,
     debounce: Duration,
+    chip_values: usize,
     first_day: Option<Weekday>,
     form_columns: Columns,
     pickers: crate::form::PickerDefaults,
@@ -164,6 +167,7 @@ impl<U: PanelUser> Panel<U> {
             login_attempts: 5,
             timezone: TimeZone::UTC,
             debounce: Duration::from_millis(500),
+            chip_values: 2,
             first_day: None,
             form_columns: Columns::Two,
             pickers: crate::form::PickerDefaults::default(),
@@ -285,6 +289,15 @@ impl<U: PanelUser> Panel<U> {
     #[must_use]
     pub fn debounce(mut self, pause: Duration) -> Self {
         self.debounce = pause;
+        self
+    }
+
+    /// How many of the values a filter is set to its chip names, two by default; the others are
+    /// counted ("Olena Koval, Marta Koval +3") and named in the chip's tooltip and form. A table
+    /// may say otherwise: [`Table::chip_values`](crate::Table::chip_values).
+    #[must_use]
+    pub fn chip_values(mut self, count: usize) -> Self {
+        self.chip_values = count.max(1);
         self
     }
 
@@ -439,6 +452,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             login_attempts: self.login_attempts,
             timezone: self.timezone.clone(),
             debounce: self.debounce,
+            chip_values: self.chip_values,
             first_day: self.first_day,
             form_columns: self.form_columns,
             pickers: self.pickers,

@@ -239,8 +239,22 @@ fn chip(page: &TestResponse, name: &str) -> String {
         .find(&format!("id=\"nv-filter-{name}\""))
         .unwrap_or_else(|| panic!("no chip for {name} in {text}"));
     let value = &text[start..];
-    let value = &value[value.find("nv-filter-value\">").map(|at| at + 17).unwrap_or(0)..];
+    let value = &value[value.find("nv-filter-value").unwrap_or(0)..];
+    let value = &value[value.find('>').map_or(0, |at| at + 1)..];
     value[..value.find('<').unwrap_or(0)].to_owned()
+}
+
+/// A chip names as many of its values as the panel says, counts the rest, and names them all
+/// in its tooltip.
+async fn a_chip_names_its_first_values_and_counts_the_rest(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = support::app_with(connection, |panel| panel.chip_values(1)).await?;
+    blog(&app).await?;
+    let page = app.get("/admin/posts?tags=1").acting_as(&admin).await;
+    assert_eq!(chip(&page, "tags"), "Rust");
+    let page = app.get("/admin/posts?tags=3&tags=1").acting_as(&admin).await;
+    assert_eq!(chip(&page, "tags"), "Laravel +1");
+    page.assert_see("data-tooltip=\"Laravel, Rust\"");
+    Ok(())
 }
 
 async fn a_belongs_to_filter_keeps_the_rows_of_the_records_picked(connection: ConnectionConfig) -> laravel::Result<()> {
@@ -476,6 +490,7 @@ async fn a_filtered_page_reads_the_filters_once(connection: ConnectionConfig) ->
 }
 
 on_each_database! {
+    a_chip_names_its_first_values_and_counts_the_rest => "navis_relation_filters_chips",
     a_belongs_to_filter_keeps_the_rows_of_the_records_picked => "navis_relation_filters_1",
     a_has_filter_keeps_rows_with_or_without_related_records => "navis_relation_filters_2",
     many_records_are_picked_through_the_pick_address => "navis_relation_filters_3",

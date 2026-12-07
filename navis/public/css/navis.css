@@ -581,7 +581,9 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
 /* Filters: a chip each, dashed until set; a set one says its value and has a button that
    clears it. Its form opens under it. */
 .nv-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
-.nv-filter { display: inline-flex; align-items: stretch; border-radius: 999px; }
+.nv-filter { display: inline-flex; align-items: stretch; max-width: 100%; min-width: 0; border-radius: 999px; }
+.nv-filter > .nv-dd { min-width: 0; }
+.nv-filter-chip { min-width: 0; }
 .nv-filter-panel { --nv-dd-width: 17rem; }
 .nv-filter-chip {
   display: inline-flex;
@@ -612,7 +614,7 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
 }
 .nv-filter.is-active .nv-filter-label { color: var(--nv-muted); }
 .nv-filter.is-active .nv-filter-label::after { content: ":"; }
-.nv-filter-value { max-width: 16rem; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.nv-filter-value { max-width: min(16rem, 55vw); overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .nv-filter-clear {
   display: inline-grid;
   place-items: center;
