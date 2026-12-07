@@ -3409,17 +3409,18 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 }
 .nv-related-attach { display: flex; flex-direction: column; gap: calc(var(--gap) * 0.75); padding: calc(var(--gap) * 0.75); }
 .nv-related-attach-buttons { display: flex; justify-content: flex-end; gap: calc(var(--gap) * 0.5); }
-/* The cards of a record's one related records under its form, side by side where they fit:
-   the related record's values as labelled pairs, wrapping into columns. */
+/* The cards of a record's one related records under its form, side by side where they fit, a
+   lone card across the whole width: the related record's values as labelled pairs, wrapping into
+   columns. */
 .nv-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: var(--gap);
   margin-top: calc(var(--gap) * 2);
 }
 .nv-card-values {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
   gap: calc(var(--gap) * 0.75) var(--gap);
   margin: 0;
 }
