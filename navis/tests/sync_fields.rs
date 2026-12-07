@@ -277,7 +277,8 @@ async fn saving_links_exactly_those_picked_and_keeps_the_hidden(connection: Conn
 async fn a_record_the_field_doesnt_offer_is_refused(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
     blog(&app, 0).await?;
-    for refused in ["2", "999", "rust"] {
+    // A key written another way ("03", "+3") is no key of the panel's.
+    for refused in ["2", "999", "rust", "03", "+3"] {
         let sent = app
             .post("/admin/posts/1")
             .acting_as(&admin)

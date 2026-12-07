@@ -161,7 +161,11 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
             }
 
             fn parse_key(text: &str) -> ::std::option::Option<<#model as ::navis::__private::Model>::Key> {
-                text.parse().ok()
+                // Only a key as the panel writes it: `05` or `+5` would name record 5 here and
+                // none where the key is read back from its text.
+                text.parse()
+                    .ok()
+                    .filter(|key: &<#model as ::navis::__private::Model>::Key| ::std::string::ToString::to_string(key) == text)
             }
         }
 
