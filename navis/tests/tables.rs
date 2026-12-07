@@ -363,7 +363,8 @@ async fn moments_are_shown_in_the_panels_time_zone() -> laravel::Result<()> {
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("Dec 4, 2026, 12:41:00");
+        .assert_see("Dec 4, 2026, 12:41")
+        .assert_dont_see("12:41:00");
     Ok(())
 }
 

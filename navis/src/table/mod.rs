@@ -98,6 +98,8 @@ pub(crate) struct Look<'a> {
     pub icon: Option<Icon>,
     /// The column holds one of an enum's values, shown in words.
     pub choices: bool,
+    /// A time shows its seconds.
+    pub seconds: bool,
 }
 
 impl<'a> Look<'a> {
@@ -117,6 +119,7 @@ impl<'a> Look<'a> {
             icons: if self.icons.is_empty() { under.icons } else { self.icons },
             icon: self.icon.or(under.icon),
             choices: self.choices || under.choices,
+            seconds: self.seconds || under.seconds,
         }
     }
 }
@@ -270,6 +273,8 @@ pub(crate) struct ColumnSpec<M> {
     /// The enum's values, as stored, when the column holds one of them: it shows them in words,
     /// as forms and filters do, and a search finds them by those words.
     pub choices: Option<Vec<&'static str>>,
+    /// A time or a moment shows its seconds.
+    pub seconds: bool,
     /// The belongs-to the column shows, whose key `read` reads from the row.
     pub relation: Option<RelationColumn>,
     /// The to-many relation the column shows; `read` reads the row's key.
@@ -556,6 +561,7 @@ impl<M> ColumnSpec<M> {
             icons: &self.icons,
             icon: self.icon,
             choices: self.choices.is_some(),
+            seconds: self.seconds,
         }
     }
 
@@ -589,6 +595,7 @@ impl<M> ColumnSpec<M> {
             icon: None,
             icons: Vec::new(),
             choices: None,
+            seconds: false,
             relation: None,
             many: None,
         }
@@ -1394,6 +1401,13 @@ impl<M: Model> Table<M> {
     #[must_use]
     pub fn time(self) -> Self {
         self.shown_as(Show::Time)
+    }
+
+    /// Shows a time, or a date and time, to the second; to the minute by default.
+    #[must_use]
+    pub fn with_seconds(mut self) -> Self {
+        self.last().seconds = true;
+        self
     }
 
     /// Shows how long ago the moment was: "3 hours ago".

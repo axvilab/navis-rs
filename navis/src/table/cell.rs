@@ -275,7 +275,7 @@ fn shown<M>(
                     .map(|(_, color)| color.as_str());
                 cell.text = cx.i18n.get(cx.lang, &crate::resource::words(text), &[]);
             }
-            other => cell.text = limited(automatic(other, cx), column.limit),
+            other => cell.text = limited(automatic(other, look.seconds, cx), column.limit),
         },
         Show::Badge => {
             let color = look
@@ -315,14 +315,14 @@ fn shown<M>(
         Show::DateTime => {
             cell.text = value
                 .as_date_time(cx.zone)
-                .map_or_else(|| value.plain(), |moment| cx.formats.date_time(moment));
+                .map_or_else(|| value.plain(), |moment| cx.formats.date_time(moment, look.seconds));
         }
         Show::Time => {
             cell.text = match &value {
-                Scalar::Time(time) => cx.formats.time(*time),
+                Scalar::Time(time) => cx.formats.time(*time, look.seconds),
                 other => other
                     .as_date_time(cx.zone)
-                    .map_or_else(|| other.plain(), |moment| cx.formats.time(moment.time())),
+                    .map_or_else(|| other.plain(), |moment| cx.formats.time(moment.time(), look.seconds)),
             };
         }
         Show::Since => {
@@ -334,14 +334,14 @@ fn shown<M>(
     cell
 }
 
-/// A value shown by its type alone.
-fn automatic(value: &Scalar, cx: &CellContext<'_>) -> String {
+/// A value shown by its type alone; a time with its seconds when `seconds`.
+fn automatic(value: &Scalar, seconds: bool, cx: &CellContext<'_>) -> String {
     match value {
         Scalar::Number(number) => cx.formats.number_between(*number, 0, 2),
         Scalar::Date(date) => cx.formats.date(*date),
-        Scalar::Time(time) => cx.formats.time(*time),
-        Scalar::DateTime(moment) => cx.formats.date_time(*moment),
-        Scalar::Moment(moment) => cx.formats.date_time(cx.zone.to_datetime(*moment)),
+        Scalar::Time(time) => cx.formats.time(*time, seconds),
+        Scalar::DateTime(moment) => cx.formats.date_time(*moment, seconds),
+        Scalar::Moment(moment) => cx.formats.date_time(cx.zone.to_datetime(*moment), seconds),
         // Whole numbers stay as they are: an id of 1234 is not "1,234".
         other => other.plain(),
     }

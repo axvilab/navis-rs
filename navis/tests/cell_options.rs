@@ -30,6 +30,9 @@ impl Resource for Products {
             .money_minor(Currency::USD)
             .computed("note", |product: &Product| product.notes.clone())
             .placeholder("No note")
+            .column(Product::created_at)
+            .with_seconds()
+            .column(Product::updated_at)
             .row_url(|product: &Product| format!("/shop/{}", product.sku))
     }
 }
@@ -71,6 +74,26 @@ async fn computed_columns_show_what_the_row_works_out(connection: ConnectionConf
     Ok(())
 }
 
+async fn moments_show_seconds_only_when_asked(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.travel_to("2026-12-03T22:41:07Z".parse::<laravel::time::Timestamp>()?);
+    products(&app, 1).await?;
+    let page = app.get("/admin/products").acting_as(&admin).await;
+    page.assert_ok();
+    let text = page.text();
+    let cell = |name: &str| {
+        let start = text.find(&format!("<td data-col=\"{name}\"")).expect("the cell");
+        text[start..start + text[start..].find("</td>").expect("its end")].to_owned()
+    };
+    assert!(cell("created_at").contains("12:41:07"), "{}", cell("created_at"));
+    let updated = cell("updated_at");
+    assert!(
+        updated.contains("Dec 4, 2026, 12:41") && !updated.contains(":07"),
+        "{updated}"
+    );
+    Ok(())
+}
+
 async fn a_row_leads_where_the_table_sends_it(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
     products(&app, 1).await?;
@@ -87,4 +110,5 @@ on_each_database! {
     cells_carry_descriptions_links_tooltips_and_icons => "navis_cells_1",
     computed_columns_show_what_the_row_works_out => "navis_cells_2",
     a_row_leads_where_the_table_sends_it => "navis_cells_3",
+    moments_show_seconds_only_when_asked => "navis_cells_4",
 }

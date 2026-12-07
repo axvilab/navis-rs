@@ -33,8 +33,9 @@ pub struct Formats {
     locale: Locale,
     decimal: OnceCell<Option<DecimalFormatter>>,
     date: OnceCell<Option<DateTimeFormatter<YMD>>>,
-    date_time: OnceCell<Option<DateTimeFormatter<YMDT>>>,
-    time: OnceCell<Option<DateTimeFormatter<T>>>,
+    /// Without seconds, then with them.
+    date_time: [OnceCell<Option<DateTimeFormatter<YMDT>>>; 2],
+    time: [OnceCell<Option<DateTimeFormatter<T>>>; 2],
     currencies: std::cell::RefCell<HashMap<String, Option<std::rc::Rc<CurrencyFormatter<DecimalFormatter>>>>>,
 }
 
@@ -56,8 +57,8 @@ impl Formats {
             locale: Language::custom(lang).tag().parse().unwrap_or(Locale::UNKNOWN),
             decimal: OnceCell::new(),
             date: OnceCell::new(),
-            date_time: OnceCell::new(),
-            time: OnceCell::new(),
+            date_time: [OnceCell::new(), OnceCell::new()],
+            time: [OnceCell::new(), OnceCell::new()],
             currencies: std::cell::RefCell::new(HashMap::new()),
         }
     }
@@ -209,11 +210,17 @@ impl Formats {
         }
     }
 
-    /// A date and time to the second, in the language's medium style.
-    pub fn date_time(&self, value: civil::DateTime) -> String {
-        let formatter = self
-            .date_time
-            .get_or_init(|| DateTimeFormatter::try_new((&self.locale).into(), YMD::medium().with_time_hms()).ok());
+    /// A date and time to the minute, or to the second when `seconds`, in the language's medium
+    /// style ("Jul 10, 2026, 1:30 PM").
+    pub fn date_time(&self, value: civil::DateTime, seconds: bool) -> String {
+        let formatter = self.date_time[usize::from(seconds)].get_or_init(|| {
+            let fields = if seconds {
+                YMD::medium().with_time_hms()
+            } else {
+                YMD::medium().with_time_hm()
+            };
+            DateTimeFormatter::try_new((&self.locale).into(), fields).ok()
+        });
         match (formatter, icu_date(value.date()), icu_time(value.time())) {
             (Some(formatter), Some(date), Some(time)) => formatter
                 .format(&IcuDateTime { date, time })
@@ -223,11 +230,12 @@ impl Formats {
         }
     }
 
-    /// A time of day to the second.
-    pub fn time(&self, value: civil::Time) -> String {
-        let formatter = self
-            .time
-            .get_or_init(|| DateTimeFormatter::try_new((&self.locale).into(), T::hms()).ok());
+    /// A time of day to the minute, or to the second when `seconds`.
+    pub fn time(&self, value: civil::Time, seconds: bool) -> String {
+        let formatter = self.time[usize::from(seconds)].get_or_init(|| {
+            let fields = if seconds { T::hms() } else { T::hm() };
+            DateTimeFormatter::try_new((&self.locale).into(), fields).ok()
+        });
         match (formatter, icu_time(value)) {
             (Some(formatter), Some(time)) => formatter.format(&time).write_to_string().into_owned(),
             _ => value.to_string(),
@@ -453,9 +461,17 @@ mod tests {
         let uk = Formats::new("uk").date(day);
         assert!(uk.contains("2026") && uk.contains('5') && !uk.contains("Jan"), "{uk}");
         let moment = day.at(16, 9, 35, 0);
-        let en = Formats::new("en").date_time(moment);
-        assert!(en.starts_with("Jan 5, 2026") && en.contains("4:09:35"), "{en}");
-        assert!(Formats::new("en").time(moment.time()).contains("4:09:35"));
+        let en = Formats::new("en");
+        let minutes = en.date_time(moment, false);
+        assert!(
+            minutes.starts_with("Jan 5, 2026") && minutes.contains("4:09") && !minutes.contains("4:09:35"),
+            "{minutes}"
+        );
+        assert!(en.date_time(moment, true).contains("4:09:35"));
+        assert!(!en.time(moment.time(), false).contains(":35"));
+        assert!(en.time(moment.time(), true).contains("4:09:35"));
+        let uk = Formats::new("uk").date_time(moment, false);
+        assert!(uk.contains("16:09") && !uk.contains("16:09:35"), "{uk}");
     }
 
     #[test]

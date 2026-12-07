@@ -207,7 +207,10 @@ async fn shown_values_look_as_their_columns_do(connection: ConnectionConfig) -> 
     // Money, the moment on the panel's clock, a boolean as an icon.
     assert!(ahab.contains("$1,234.56"), "{ahab}");
     assert!(ahab.contains("data-col=\"mate\" data-align=\"end\""), "{ahab}");
-    assert!(ahab.contains("Jan 16, 2026, 12:30:00"), "{ahab}");
+    assert!(
+        ahab.contains("Jan 16, 2026, 12:30") && !ahab.contains("12:30:00"),
+        "{ahab}"
+    );
     assert!(ahab.contains("aria-label=\"Yes\""), "{ahab}");
     // Ahab is on duty, so the admin may change him: his cells lead to his form.
     assert!(ahab.contains("href=\"/admin/sailors/1/edit\""), "{ahab}");
