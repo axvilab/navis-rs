@@ -923,7 +923,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 view.create = Some(form::PickCreate {
                     url: reader.panel.url(&format!("/{}/create?{}", info.slug, query.finish())),
                     choose: format!("{}?new=1", view.choose),
-                    label: reader.i18n.get(reader.lang, "New :label", &[("label", label)]),
+                    label: reader.i18n.get(reader.lang, "Create :label", &[("label", label)]),
                 });
             }
             if sees {

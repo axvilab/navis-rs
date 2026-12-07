@@ -512,7 +512,7 @@ pub(crate) async fn pick<U: PanelUser>(
             format!("{url}?{pairs}")
         }
     };
-    // "New …": the related resource's form, which comes back to the form with the new record.
+    // "Create …": the related resource's form, which comes back to the form with the new record.
     let create = match back {
         Some(back) if picker.creatable && related.has_form() && related.may_create(&request).await? => {
             let mut pairs = form_urlencoded::Serializer::new(String::new());
@@ -521,7 +521,7 @@ pub(crate) async fn pick<U: PanelUser>(
             let label = related.info().label(&state.0.i18n, &visit.lang).to_lowercase();
             Some(serde_json::json!({
                 "url": state.0.url(&format!("/{}/create?{}", related.info().slug, pairs.finish())),
-                "label": state.0.i18n.get(&visit.lang, "New :label", &[("label", label)]),
+                "label": state.0.i18n.get(&visit.lang, "Create :label", &[("label", label)]),
             }))
         }
         _ => None,
@@ -886,7 +886,7 @@ async fn choose_for<U: PanelUser>(
     request
         .session()?
         .put(DRAFT_KEY, serde_json::json!({ "form": form, "input": input }));
-    // "New …": the related resource's form, which comes back with the record it creates.
+    // "Create …": the related resource's form, which comes back with the record it creates.
     let new = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes()).any(|(name, _)| name == "new");
     if new {
         let picker = resource.picker(&field);
