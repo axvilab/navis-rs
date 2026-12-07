@@ -215,7 +215,8 @@ async fn pages_keep_the_search_and_the_sort(connection: ConnectionConfig) -> lar
         .assert_see("Product 10")
         .assert_dont_see("Product 11")
         .assert_see("href=\"/admin/products?sort=name&amp;page=2\"")
-        .assert_see("href=\"/admin/products?sort=name&amp;page=3\"");
+        .assert_see("href=\"/admin/products?sort=name&amp;page=3\"")
+        .assert_see("class=\"nv-pages\"");
 
     app.get("/admin/products?sort=name&page=3")
         .acting_as(&admin)
@@ -236,7 +237,9 @@ async fn pages_keep_the_search_and_the_sort(connection: ConnectionConfig) -> lar
         .await
         .assert_ok()
         .assert_see("Showing 1 to 25 of 25 results")
-        .assert_dont_see("rel=\"next\"");
+        .assert_dont_see("rel=\"next\"")
+        // One page has nothing to go to: no pager at all.
+        .assert_dont_see("class=\"nv-pages\"");
     Ok(())
 }
 

@@ -473,6 +473,8 @@
     <noscript>{{ button(label=__("Apply", lang=lang), size="sm", variant="outlined", color="gray", type="submit") }}</noscript>
   </form>
   {%- endif %}
+  {#- One page has nothing to go to: no pager. -#}
+  {%- if pagination.pages | length > 1 or pagination.previous_url or pagination.next_url %}
   <div class="nv-pages">
     {%- if pagination.first_url %}<a class="nv-page" href="{{ pagination.first_url }}" hx-get="{{ pagination.first_url }}" rel="first" aria-label="{{ __("First page", lang=lang) }}">{{ svg_icon(alias="table.first", class="nv-icon nv-flip-rtl") }}</a>{% endif %}
     {%- if pagination.previous_url %}<a class="nv-page" href="{{ pagination.previous_url }}" hx-get="{{ pagination.previous_url }}" rel="prev" aria-label="{{ __("Previous page", lang=lang) }}">{{ svg_icon(alias="table.previous", class="nv-icon nv-flip-rtl") }}</a>{% endif %}
@@ -484,6 +486,7 @@
     {%- if pagination.next_url %}<a class="nv-page" href="{{ pagination.next_url }}" hx-get="{{ pagination.next_url }}" rel="next" aria-label="{{ __("Next page", lang=lang) }}">{{ svg_icon(alias="table.next", class="nv-icon nv-flip-rtl") }}</a>{% endif %}
     {%- if pagination.last_url %}<a class="nv-page" href="{{ pagination.last_url }}" hx-get="{{ pagination.last_url }}" rel="last" aria-label="{{ __("Last page", lang=lang) }}">{{ svg_icon(alias="table.last", class="nv-icon nv-flip-rtl") }}</a>{% endif %}
   </div>
+  {%- endif %}
 </nav>
 {%- endmacro %}
 

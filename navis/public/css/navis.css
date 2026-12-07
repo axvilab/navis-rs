@@ -1006,6 +1006,12 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-pagination-overview { margin: 0; color: var(--nv-muted); }
 .nv-per-page label { display: inline-flex; align-items: center; gap: calc(var(--gap) * 0.5); color: var(--nv-muted); }
 .nv-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+/* On a phone the pager keeps to one line: the arrows and the page the user is on. */
+@media (max-width: 39.99rem) {
+  .nv-pages { flex-wrap: nowrap; }
+  .nv-pages a.nv-page:not([rel]),
+  .nv-pages .nv-page.is-gap { display: none; }
+}
 .nv-page {
   display: inline-grid;
   place-items: center;
