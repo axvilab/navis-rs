@@ -1048,7 +1048,9 @@ a.nv-page:hover { background: var(--nv-surface-2); }
   padding: 1rem;
   pointer-events: none;
 }
-.nv-notifications[data-position^="top"] { top: 0; }
+/* Under the top bar, so a notification never covers the user's menu. */
+.nv-notifications[data-position^="top"] { top: calc(var(--h) + var(--gap) * 1.5); }
+[data-no-topbar] .nv-notifications[data-position^="top"] { top: 0; }
 .nv-notifications[data-position^="bottom"] { bottom: 0; align-content: end; }
 .nv-notifications[data-position$="-start"] { inset-inline-start: 0; }
 .nv-notifications[data-position$="-end"] { inset-inline-end: 0; }
