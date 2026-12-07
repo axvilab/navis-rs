@@ -1927,12 +1927,32 @@ document.addEventListener("DOMContentLoaded", function () {
     list.style.top = (above ? box.top - height - 4 : box.bottom + 4) - origin.top + "px";
   }
 
+  // The selects a list was built over. One a swap took out of the page has its list taken
+  // down too, with the listeners it keeps on the page, which would otherwise stay for good.
+  var built = [];
+  function dropDetached() {
+    built = built.filter(function (select) {
+      if (select.isConnected) return true;
+      if (select.tomselect) select.tomselect.destroy();
+      return false;
+    });
+  }
+
   function searchSelect(select) {
     var old = select.tomselect;
     if (old && old.wrapper.isConnected && select.classList.contains("tomselected")) return;
     if (old) {
-      old.wrapper.remove();
-      delete select.tomselect;
+      // A morph put the server's select back: the old list goes with its listeners on the
+      // page, and the select keeps the server's options and what is picked, which the
+      // library's own undoing would set back to what it first found.
+      var options = select.innerHTML;
+      var picked = Array.prototype.filter.call(select.options, function (option) { return option.selected; })
+        .map(function (option) { return option.value; });
+      old.destroy();
+      select.innerHTML = options;
+      Array.prototype.forEach.call(select.options, function (option) {
+        option.selected = picked.indexOf(option.value) !== -1;
+      });
     }
     var icons = selectIcons(select);
     var multiple = select.multiple;
@@ -1998,6 +2018,7 @@ document.addEventListener("DOMContentLoaded", function () {
         };
       };
     }
+    if (built.indexOf(select) === -1) built.push(select);
     var ts = new window.TomSelect(select, Object.assign({
       maxOptions: null,
       maxItems: multiple ? null : 1,
@@ -2121,6 +2142,7 @@ document.addEventListener("DOMContentLoaded", function () {
   // as a filter's, waits until the menu opens: building its list measures the page, which a
   // swap elsewhere shouldn't pay for.
   function setUpSelects(root) {
+    dropDetached();
     var selects = within(root || document, "select[data-select-search]").filter(function (select) {
       return !select.closest("details:not([open])");
     });
@@ -2612,7 +2634,11 @@ document.addEventListener("DOMContentLoaded", function () {
   });
   document.addEventListener("close", function (event) {
     var dialog = event.target;
-    if (dialog.tagName === "DIALOG" && dialog.parentNode && overlays.indexOf(dialog.parentNode.id) !== -1) dialog.remove();
+    if (dialog.tagName === "DIALOG" && dialog.parentNode && overlays.indexOf(dialog.parentNode.id) !== -1) {
+      dialog.remove();
+      // Its selects' lists go with it.
+      dropDetached();
+    }
   }, true);
 
   // A picker's "New …" button opens the related resource's form in a dialog over this form,
