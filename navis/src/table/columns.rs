@@ -39,7 +39,7 @@ impl Choices {
     }
 
     fn shows<M>(&self, column: &ColumnSpec<M>) -> bool {
-        let chosen = self.visible.get(column.name).copied();
+        let chosen = self.visible.get(column.name.as_ref()).copied();
         match column.toggle {
             Toggle::Fixed => true,
             Toggle::Shown => chosen != Some(false),
@@ -124,7 +124,7 @@ impl<'a, M: Model> Arranged<'a, M> {
 
     fn key(&self, entry: &Entry) -> String {
         match entry {
-            Entry::Column(at) => column_key(self.columns[*at].name),
+            Entry::Column(at) => column_key(&self.columns[*at].name),
             Entry::Group(group, _) => group_key(&self.table.groups[*group]),
         }
     }
@@ -143,7 +143,7 @@ impl<'a, M: Model> Arranged<'a, M> {
                 let mut ranked: Vec<(usize, usize)> = members
                     .iter()
                     .enumerate()
-                    .map(|(at, member)| (rank(keys, &column_key(self.columns[*member].name), at), *member))
+                    .map(|(at, member)| (rank(keys, &column_key(&self.columns[*member].name), at), *member))
                     .collect();
                 ranked.sort_unstable();
                 *members = ranked.into_iter().map(|(_, member)| member).collect();
@@ -164,9 +164,9 @@ impl<'a, M: Model> Arranged<'a, M> {
     pub(crate) fn apply(&self, sent: &Sent) -> Choices {
         let mut choices = self.choices.clone();
         for column in &self.columns {
-            if column.toggle != Toggle::Fixed && sent.offered.iter().any(|name| name == column.name) {
-                let shown = sent.shown.iter().any(|name| name == column.name);
-                choices.visible.insert(column.name.to_owned(), shown);
+            if column.toggle != Toggle::Fixed && sent.offered.iter().any(|name| name.as_str() == column.name) {
+                let shown = sent.shown.iter().any(|name| name.as_str() == column.name);
+                choices.visible.insert(column.name.to_string(), shown);
             }
         }
         for entry in &self.entries {
@@ -185,7 +185,7 @@ impl<'a, M: Model> Arranged<'a, M> {
             for at in members {
                 let column = self.columns[*at];
                 if column.toggle != Toggle::Fixed {
-                    choices.visible.insert(column.name.to_owned(), shown);
+                    choices.visible.insert(column.name.to_string(), shown);
                 }
             }
         }
@@ -210,7 +210,7 @@ impl<'a, M: Model> Arranged<'a, M> {
             .filter_map(|entry| match entry {
                 Entry::Group(_, members) => Some((
                     self.key(entry),
-                    members.iter().map(|at| column_key(self.columns[*at].name)).collect(),
+                    members.iter().map(|at| column_key(&self.columns[*at].name)).collect(),
                 )),
                 Entry::Column(_) => None,
             })
@@ -261,7 +261,11 @@ impl<'a, M: Model> Arranged<'a, M> {
                         Entry::Group(group, _) => Some(names.text(&self.table.groups[*group])),
                         Entry::Column(_) => None,
                     },
-                    members: members.iter().map(|column| column.name).collect::<Vec<_>>().join(" "),
+                    members: members
+                        .iter()
+                        .map(|column| column.name.as_ref())
+                        .collect::<Vec<_>>()
+                        .join(" "),
                     span: shown.max(1),
                     empty: shown == 0,
                 }
@@ -279,9 +283,9 @@ impl<'a, M: Model> Arranged<'a, M> {
         let item = |at: usize| {
             let column = self.columns[at];
             ManagerItem {
-                key: column_key(column.name),
-                name: column.name.to_owned(),
-                label: names.field(column.name, column.label.as_deref()),
+                key: column_key(&column.name),
+                name: column.name.to_string(),
+                label: names.field(&column.name, column.label.as_deref()),
                 index: at,
                 toggleable: column.toggle != Toggle::Fixed,
                 hidden_by_default: column.toggle == Toggle::Hidden,

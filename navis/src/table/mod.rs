@@ -38,6 +38,7 @@ pub(crate) mod filter;
 pub(crate) mod list;
 
 use std::any::{Any, TypeId};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::future::Future;
 use std::marker::PhantomData;
@@ -237,7 +238,7 @@ pub(crate) enum Show {
 /// One column of a table.
 pub(crate) struct ColumnSpec<M> {
     /// The column's name in the database, which is also its name in the address bar.
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     pub label: Option<String>,
     pub read: Read<M>,
     pub show: Show,
@@ -568,7 +569,7 @@ impl<M> ColumnSpec<M> {
 
     fn new(name: &'static str, read: Read<M>) -> Self {
         Self {
-            name,
+            name: Cow::Borrowed(name),
             label: None,
             read,
             show: Show::Auto,
@@ -594,10 +595,10 @@ impl<M> ColumnSpec<M> {
     }
 
     /// The column of the model the cells read: the belongs-to's key for a relation's column.
-    pub(crate) fn field(&self) -> &'static str {
+    pub(crate) fn field(&self) -> &str {
         self.relation
             .as_ref()
-            .map_or(self.name, |relation| relation.foreign_key)
+            .map_or(&self.name, |relation| relation.foreign_key)
     }
 
     /// The column showing the belongs-to `relation`, whose key the model reads with `read`.
@@ -953,7 +954,7 @@ impl<M: Model> Table<M> {
     fn many(&mut self, what: &str) -> &mut ManyColumn<M> {
         let model = M::META.name;
         let last = self.last();
-        let name = last.name;
+        let name = last.name.clone();
         match last.many.as_mut() {
             Some(many) => many,
             None => panic!(
@@ -966,7 +967,7 @@ impl<M: Model> Table<M> {
     #[track_caller]
     fn eager_of<N: Model>(&mut self, what: &str) -> EagerOf<M, N> {
         let model = M::META.name;
-        let name = self.last().name;
+        let name = self.last().name.clone();
         let many = self.many(what);
         match many.eager.downcast_ref::<EagerOf<M, N>>() {
             Some(eager) => Arc::clone(eager),
@@ -1089,9 +1090,7 @@ impl<M: Model> Table<M> {
         let Some(many) = &column.many else {
             return self;
         };
-        // Once for each such column, at start: the name lives as long as the table.
-        let name: &'static str = Box::leak(many.shows.key(many.relation).into_boxed_str());
-        column.name = name;
+        column.name = Cow::Owned(many.shows.key(many.relation));
         self
     }
 

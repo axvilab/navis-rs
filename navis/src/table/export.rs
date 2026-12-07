@@ -46,7 +46,7 @@ pub(crate) struct Related {
 /// column writes, by its name.
 pub(crate) fn columns<M: Model>(
     shape: &Shape<'_, M>,
-    mut related: HashMap<&'static str, Related>,
+    mut related: HashMap<String, Related>,
     cx: &ViewContext<'_>,
 ) -> (Vec<String>, Vec<CsvColumn<M>>) {
     let names = Names {
@@ -62,7 +62,7 @@ pub(crate) fn columns<M: Model>(
         if arranged.hides(column) {
             continue;
         }
-        let mut heading = names.field(column.name, column.label.as_deref());
+        let mut heading = names.field(&column.name, column.label.as_deref());
         let mut minor_digits = None;
         if let Show::Money { currency, minor } = &column.show {
             heading = format!("{heading} ({})", currency.code());
@@ -74,7 +74,7 @@ pub(crate) fn columns<M: Model>(
         columns.push(CsvColumn {
             read: column.read.clone(),
             minor_digits,
-            related: related.remove(column.name),
+            related: related.remove(column.name.as_ref()),
         });
     }
     (headings, columns)

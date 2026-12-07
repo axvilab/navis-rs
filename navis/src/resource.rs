@@ -1269,7 +1269,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 };
                 let (group, hidden) = (None, hidden.clone());
                 related.insert(
-                    column.name,
+                    column.name.to_string(),
                     export::Related {
                         group,
                         show,
@@ -1283,7 +1283,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 let shows = shows_of(&group.columns);
                 lookups.push(group.resource.titles(request, group.owner, shows).await?);
                 for column in group.columns {
-                    if let Some(found) = related.get_mut(column.name) {
+                    if let Some(found) = related.get_mut(column.name.as_ref()) {
                         found.group = Some(at);
                     }
                 }
@@ -1292,7 +1292,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let parent = (&self.info, self.relations.as_slice());
             let related = relation_query::<R::Model>(request, &shape, &state, parent, false, cx).await?;
             let query = related.loaded(list::query(R::scoped(request).await?, &shape, &state, &related, cx));
-            let rows = list::in_chunks(query, shape.order(&state), related.sort, export::CHUNK);
+            let (name, direction) = shape.order(&state);
+            let rows = list::in_chunks(query, (name.to_owned(), direction), related.sort, export::CHUNK);
             let date = cx.zone.to_datetime(cx.now).date();
             let name = format!("{}-{date}.csv", self.info.slug);
             Ok(Some(export::download(name, &headings, columns, lookups, rows)))
@@ -2034,7 +2035,7 @@ async fn relation_query<M: Model>(
 ) -> laravel::Result<RelationQuery<M>> {
     let mut query = RelationQuery::default();
     let names = cx.names();
-    let sorted = shape.sorted_relation(state).map(|column| column.name);
+    let sorted = shape.sorted_relation(state).map(|column| column.name.as_ref());
     for column in shape.columns() {
         if let Some(many) = &column.many {
             let Some(related) = seen_model(cx, many.related) else {
@@ -2048,7 +2049,7 @@ async fn relation_query<M: Model>(
                 let found = related.keeps(request, Some((&state.search, &names))).await?;
                 query.search.push((many.exists_where)(found));
             }
-            if sorted == Some(column.name) {
+            if sorted == Some(column.name.as_ref()) {
                 query.sort = Some(match many.shows {
                     Many::Titles(_) | Many::Count => (many.count_expr)(kept),
                     Many::Exists => laravel::db::expr((many.exists_where)(kept)),
@@ -2076,7 +2077,7 @@ async fn relation_query<M: Model>(
                 .await?;
             query.search.push(laravel::db::col(&key).is_in(found));
         }
-        if sorted == Some(column.name) {
+        if sorted == Some(column.name.as_ref()) {
             query.sort = Some(match (related, relation.show) {
                 (Some(related), Some(show)) => related.sort_value(request, relation.owner, show, key).await?,
                 _ => laravel::db::col(&key),
@@ -2132,10 +2133,10 @@ struct RelatedGroup<'a, 'c, M> {
 impl<M> RelatedGroup<'_, '_, M> {
     /// The values of the rows that lead to the group's records: what the belongs-to columns'
     /// rows hold, and the keys the to-many columns loaded (`many`, by column, by row).
-    fn values(&self, rows: &[M], many: &HashMap<&'static str, Vec<ManyCell>>) -> Vec<laravel::db::Value<'static>> {
+    fn values(&self, rows: &[M], many: &HashMap<String, Vec<ManyCell>>) -> Vec<laravel::db::Value<'static>> {
         let mut values = Vec::new();
         for column in &self.columns {
-            match many.get(column.name) {
+            match many.get(column.name.as_ref()) {
                 Some(cells) => {
                     for cell in cells {
                         if let ManyCell::Titles { keys, .. } = cell {
@@ -2198,11 +2199,11 @@ pub(crate) fn many_values<M: Model + serde::Serialize>(
     shape: &Shape<'_, M>,
     rows: &[M],
     cx: &ViewContext<'_>,
-) -> HashMap<&'static str, Vec<ManyCell>> {
+) -> HashMap<String, Vec<ManyCell>> {
     let columns: Vec<_> = shape
         .columns()
         .into_iter()
-        .filter_map(|column| column.many.as_ref().map(|many| (column.name, many)))
+        .filter_map(|column| column.many.as_ref().map(|many| (column.name.to_string(), many)))
         .filter_map(|(name, many)| seen_model(cx, many.related).map(|related| (name, many, related.key_field())))
         .collect();
     if columns.is_empty() {
@@ -2227,13 +2228,13 @@ async fn page_titles<'a, M: Model>(
     request: &Request,
     shape: &Shape<'_, M>,
     rows: &[M],
-    many: &HashMap<&'static str, Vec<ManyCell>>,
+    many: &HashMap<String, Vec<ManyCell>>,
     cx: &ViewContext<'a>,
-) -> laravel::Result<HashMap<&'static str, ColumnTitles<'a>>> {
+) -> laravel::Result<HashMap<String, ColumnTitles<'a>>> {
     let mut titles = HashMap::new();
     for column in shape.columns() {
         if column.relation.is_some() || column.many.is_some() {
-            titles.insert(column.name, ColumnTitles::Hidden);
+            titles.insert(column.name.to_string(), ColumnTitles::Hidden);
         }
     }
     for group in related_groups(shape, cx) {
@@ -2245,7 +2246,7 @@ async fn page_titles<'a, M: Model>(
         for column in group.columns {
             let show = column.relation.as_ref().and_then(|relation| relation.show);
             titles.insert(
-                column.name,
+                column.name.to_string(),
                 ColumnTitles::Shown {
                     records: Arc::clone(&records),
                     link: link.clone(),

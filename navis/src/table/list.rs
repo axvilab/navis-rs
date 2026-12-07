@@ -195,7 +195,8 @@ impl<'a, M: Model> Shape<'a, M> {
     }
 
     pub(crate) fn kind(&self, column: &ColumnSpec<M>) -> Option<Kind> {
-        self.facts.and_then(|facts| facts.kinds.get(column.name).copied())
+        self.facts
+            .and_then(|facts| facts.kinds.get(column.name.as_ref()).copied())
     }
 
     /// The columns shown: the named ones, or of the generated ones those the model exposes and
@@ -246,16 +247,16 @@ impl<'a, M: Model> Shape<'a, M> {
             if let Some(values) = &column.choices {
                 let found = values_shown_with(values, term, names);
                 if !found.is_empty() {
-                    conditions.push(col(column.name).is_in(found));
+                    conditions.push(col(&column.name).is_in(found));
                 }
                 continue;
             }
             match self.kind(column) {
-                Some(Kind::Text) => conditions.push(col(column.name).contains(term)),
+                Some(Kind::Text) => conditions.push(col(&column.name).contains(term)),
                 // A whole number is found by the number itself, such as an id.
                 Some(Kind::Integer) => {
                     if let Ok(number) = term.parse::<i64>() {
-                        conditions.push(col(column.name).eq(number));
+                        conditions.push(col(&column.name).eq(number));
                     }
                 }
                 _ => {}
@@ -338,10 +339,10 @@ impl<'a, M: Model> Shape<'a, M> {
 
     /// The order asked for when the column may be sorted by, else the table's own, else newest
     /// first.
-    pub(crate) fn order(&self, state: &ListState) -> (&'static str, Direction) {
+    pub(crate) fn order(&self, state: &ListState) -> (&'a str, Direction) {
         let asked = state.sort.as_ref().and_then(|(name, direction)| {
-            let column = self.columns().into_iter().find(|column| column.name == name)?;
-            self.is_sorted(column).then_some((column.name, *direction))
+            let column = self.columns().into_iter().find(|column| column.name == name.as_str())?;
+            self.is_sorted(column).then_some((column.name.as_ref(), *direction))
         });
         asked
             .or(self.table.default_sort)
@@ -451,11 +452,7 @@ pub(crate) fn ordered<M: Model>(shape: &Shape<'_, M>, state: &ListState, query: 
 
 /// `query` in `order`; `sort` is what a relation's column sorts by, in place of a column of the
 /// model.
-fn in_order<M: Model>(
-    query: Builder<M>,
-    (name, direction): (&'static str, Direction),
-    sort: Option<Expr>,
-) -> Builder<M> {
+fn in_order<M: Model>(query: Builder<M>, (name, direction): (&str, Direction), sort: Option<Expr>) -> Builder<M> {
     let key = M::META.key.name();
     if name == key && sort.is_none() {
         return query.order_by(by(col(key), direction));
@@ -481,7 +478,7 @@ fn by(target: Expr, direction: Direction) -> db::Order {
 /// Sorted by a relation's value (`sort`), which the rows don't hold, the chunks go by offset.
 pub(crate) fn in_chunks<M: Model>(
     query: Builder<M>,
-    order: (&'static str, Direction),
+    order: (String, Direction),
     sort: Option<Expr>,
     size: u64,
 ) -> BoxStream<'static, laravel::Result<Vec<M>>> {
@@ -489,7 +486,7 @@ pub(crate) fn in_chunks<M: Model>(
         return Box::pin(try_stream! {
             let mut offset = 0;
             loop {
-                let rows = in_order(query.clone(), order, Some(sort.clone())).offset(offset).limit(size).get().await?;
+                let rows = in_order(query.clone(), (&order.0, order.1), Some(sort.clone())).offset(offset).limit(size).get().await?;
                 let full = rows.len() as u64 == size;
                 if rows.is_empty() {
                     break;
@@ -513,13 +510,13 @@ pub(crate) fn in_chunks<M: Model>(
         loop {
             let mut page = query.clone();
             if let Some((value, last_key)) = after.clone() {
-                page = page.filter(past(name, direction, key, value, last_key));
+                page = page.filter(past(&name, direction, key, value, last_key));
             }
-            let rows = in_order(page, order, None).limit(size).get().await?;
+            let rows = in_order(page, (&name, direction), None).limit(size).get().await?;
             let full = rows.len() as u64 == size;
             let Some(last) = rows.last() else { break };
             let Some(last_key) = read(last, key) else { break };
-            let value = if name == key { None } else { read(last, name) };
+            let value = if name == key { None } else { read(last, &name) };
             after = Some((value.filter(|value| cell::read(value.clone()).1.is_some()), last_key));
             yield rows;
             if !full {
@@ -532,7 +529,7 @@ pub(crate) fn in_chunks<M: Model>(
 /// The rows after the one whose column `name` holds `value` (`None` when empty) and whose key is
 /// `last_key`, in the order [`in_order`] reads them.
 fn past(
-    name: &'static str,
+    name: &str,
     direction: Direction,
     key: &'static str,
     value: Option<db::Value<'static>>,
@@ -607,7 +604,7 @@ pub(crate) async fn load<M: Model>(
 /// A column's heading.
 #[derive(Debug, Serialize)]
 pub(crate) struct Header {
-    pub name: &'static str,
+    pub name: String,
     pub label: String,
     pub align: &'static str,
     /// The address that sorts by this column, or changes its direction, or stops sorting.
@@ -1004,8 +1001,8 @@ impl ViewContext<'_> {
 /// What the columns of relations show on a page: the related records of each, and the
 /// to-many columns' values, by row, each by the column's name.
 pub(crate) struct PageRelated<'a> {
-    pub titles: HashMap<&'static str, ColumnTitles<'a>>,
-    pub many: HashMap<&'static str, Vec<ManyCell>>,
+    pub titles: HashMap<String, ColumnTitles<'a>>,
+    pub many: HashMap<String, Vec<ManyCell>>,
 }
 
 /// The view of `page`; `rights` says for each of its rows what the user may do with it,
@@ -1047,13 +1044,13 @@ pub(crate) fn view<M: Model>(
             let sorted = (sorted_by_request && column.name == sorted_by).then_some(direction);
             // Sorting goes up, then down, then back to the table's own order.
             let next = match sorted {
-                None => Some((column.name.to_owned(), Direction::Ascending)),
-                Some(Direction::Ascending) => Some((column.name.to_owned(), Direction::Descending)),
+                None => Some((column.name.to_string(), Direction::Ascending)),
+                Some(Direction::Ascending) => Some((column.name.to_string(), Direction::Descending)),
                 Some(Direction::Descending) => None,
             };
             Header {
-                name: column.name,
-                label: names.field(column.name, column.label.as_deref()),
+                name: column.name.to_string(),
+                label: names.field(&column.name, column.label.as_deref()),
                 align: cell::align_of(column, shape.kind(column)).as_str(),
                 sort_url: shape.is_sorted(column).then(|| {
                     ListState {
@@ -1086,13 +1083,16 @@ pub(crate) fn view<M: Model>(
             key: key_of(model),
             cells: columns
                 .iter()
-                .map(
-                    |column| match (related.titles.get(column.name), related.many.get(column.name)) {
+                .map(|column| {
+                    match (
+                        related.titles.get(column.name.as_ref()),
+                        related.many.get(column.name.as_ref()),
+                    ) {
                         (titles, Some(values)) => to_many(column, model, values.get(at), titles, &cells, cx),
                         (Some(titles), None) => titled(column, model, titles, &cells, cx),
                         (None, None) => cell::cell(column, model, &cells),
-                    },
-                )
+                    }
+                })
                 .collect(),
             editable: rights.edit,
             actions: rights.actions.clone(),

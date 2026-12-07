@@ -136,7 +136,7 @@ pub(crate) fn read(value: Value<'_>) -> (Kind, Option<Scalar>) {
 #[derive(Debug, Serialize)]
 pub(crate) struct Cell {
     /// The column's name.
-    pub name: &'static str,
+    pub name: String,
     pub align: &'static str,
     /// `text`, `badge` or `icon`.
     pub kind: &'static str,
@@ -218,7 +218,7 @@ fn shown<M>(
     cx: &CellContext<'_>,
 ) -> Cell {
     let mut cell = Cell {
-        name: column.name,
+        name: column.name.to_string(),
         align: align_of(column, Some(kind)).as_str(),
         kind: "text",
         text: String::new(),
