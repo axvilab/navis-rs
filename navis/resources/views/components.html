@@ -332,10 +332,10 @@
     first time a page has one); the select stays in the form, holds the value and works
     without the script. An option may give an `icon` (SVG) and a `color`, which the list
     draws beside its label. `label` names a select no `<label>` names. -#}
-{% macro select(name=none, id=none, options=[], value=none, values=[], multiple=false, searchable=false, label=none, placeholder=none, prefix_icon=none, invalid=false, disabled=false, required=false, described_by=none, size=none, attrs={}) -%}
+{% macro select(name=none, id=none, options=[], value=none, values=[], multiple=false, searchable=false, label=none, placeholder=none, prefix_icon=none, invalid=false, disabled=false, required=false, described_by=none, size=none, suffix_action=none, attrs={}) -%}
 {%- set extra = caller() if caller is defined else "" -%}
 {%- set id = id if id else name -%}
-{% call input_wrapper(prefix_icon=prefix_icon, invalid=invalid, disabled=disabled, size=size) %}
+{% call input_wrapper(prefix_icon=prefix_icon, invalid=invalid, disabled=disabled, size=size, suffix_action=suffix_action) %}
 <select class="nv-control-input nv-control-select" name="{{ name }}" id="{{ id }}"
   {%- if multiple %} multiple{% endif %}
   {%- if label %} aria-label="{{ label }}"{% endif %}

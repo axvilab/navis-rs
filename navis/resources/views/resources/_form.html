@@ -4,13 +4,18 @@
     `back` is that table, with its search, sort and page. -#}
 <form method="post" action="{{ action }}" class="nv-form" novalidate
   {%- if multipart %} enctype="multipart/form-data" hx-encoding="multipart/form-data"{% endif %}
-  {%- if in_dialog %} id="nv-dialog-form" hx-post="{{ action }}" hx-target="this" hx-select="#nv-dialog-form" hx-swap="outerHTML"
+  {%- if in_dialog %}{% set form_id = "nv-pick-form" if picking else "nv-dialog-form" %} id="{{ form_id }}" hx-post="{{ action }}" hx-target="this" hx-select="#{{ form_id }}" hx-swap="outerHTML"
   {%- else %} id="nv-page-form" data-unsaved-alert="{{ __("You have unsaved changes. Leave this page?") }}"
   {#- A browser can't bring a chosen file back into a page it loads again, so a form with a file
       field is sent by the script, and a form with what is wrong comes back in place. -#}
   {%- if multipart %} hx-post="{{ action }}" hx-target="this" hx-select="#nv-page-form" hx-swap="outerHTML"{% endif %}{% endif %}>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
   <input type="hidden" name="back" value="{{ old('back', back_url) }}">
+  {%- if picking %}
+  {#- The form whose picker the new record is for. -#}
+  <input type="hidden" name="_pick_for" value="{{ picking.for }}">
+  <input type="hidden" name="_pick_field" value="{{ picking.field }}">
+  {%- endif %}
   {%- if errors %}
   {{ nv.callout(color="danger", heading=trans_choice("One field needs your attention.|:count fields need your attention.", count=errors | length)) }}
   {%- endif %}
@@ -34,13 +39,13 @@
   {%- endfor %}
   <div class="nv-form-actions">
     {{ nv.button(label=__("Save changes" if editing else "Create"), type="submit", keys="mod+s") }}
-    {%- if not editing %}
+    {%- if not editing and not picking %}
     {{ nv.button(label=__("Create & create another"), type="submit", variant="outlined", color="gray", attrs={"name": "_another", "value": "1"}) }}
     {%- endif %}
     {%- if in_dialog %}
     {{ nv.button(label=__("Cancel"), variant="outlined", color="gray", loading=false, attrs={"data-modal-close": ""}) }}
     {%- else %}
-    {{ nv.button(label=__("Cancel"), href=back_url, variant="outlined", color="gray", attrs={"data-unsaved-skip": ""}) }}
+    {{ nv.button(label=__("Cancel"), href=picking.page if picking else back_url, variant="outlined", color="gray", attrs={"data-unsaved-skip": ""}) }}
     {%- endif %}
     {%- if delete is defined %}
     {#- The record's own delete form follows this one: forms can't hold forms. -#}

@@ -327,7 +327,10 @@ pub(crate) trait AnyResource: Send + Sync {
     fn file_lists(&self) -> Vec<&'static str>;
 
     /// Creates a record from the request's input when the user may.
-    fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved>;
+    ///
+    /// `picking` is the picker of another form the record is created for: the record saved comes
+    /// back as that picker offers it.
+    fn store<'a>(&'a self, request: &'a Request, picking: Option<&'a form::Picker>) -> Boxed<'a, Saved>;
 
     /// Updates the record with this key from the request's input; `removed` names the file
     /// fields whose file the user asked to remove.
@@ -506,7 +509,8 @@ pub(crate) struct EditForm {
 
 /// What saving a form did.
 pub(crate) enum Saved {
-    Done,
+    /// Written; a record created for a picker, as that picker offers it.
+    Done(Option<Offered>),
     /// The input broke the input struct's rules; nothing was written.
     Invalid(InvalidInput),
     /// There is no record with that key.
@@ -903,8 +907,26 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 choose: reader.panel.url(&address),
                 remote: false,
                 read_only: None,
+                create: None,
             };
-            if reader.visible.contains(&related.info().slug) {
+            let sees = reader.visible.contains(&related.info().slug);
+            if sees && picker.creatable && related.has_form() && related.may_create(request).await? {
+                let info = related.info();
+                let form = match key {
+                    Some(key) => format!("/{slug}/{}/edit", list::encode_segment(key)),
+                    None => format!("/{slug}/create"),
+                };
+                let mut query = form_urlencoded::Serializer::new(String::new());
+                query.append_pair("pick_for", &reader.panel.url(&form));
+                query.append_pair("pick_field", field.name);
+                let label = info.label(reader.i18n, reader.lang).to_lowercase();
+                view.create = Some(form::PickCreate {
+                    url: reader.panel.url(&format!("/{}/create?{}", info.slug, query.finish())),
+                    choose: format!("{}?new=1", view.choose),
+                    label: reader.i18n.get(reader.lang, "New :label", &[("label", label)]),
+                });
+            }
+            if sees {
                 let offering = related.offer(request, &picker, current).await?;
                 match offering.all {
                     Some(all) => field.options = all.into_iter().map(choice).collect(),
@@ -1229,7 +1251,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(Form::file_lists).unwrap_or_default()
     }
 
-    fn store<'a>(&'a self, request: &'a Request) -> Boxed<'a, Saved> {
+    fn store<'a>(&'a self, request: &'a Request, picking: Option<&'a form::Picker>) -> Boxed<'a, Saved> {
         Box::pin(async move {
             if !self.has_form() {
                 return Err(laravel::abort(404));
@@ -1237,7 +1259,12 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if !self.may_create(request).await? {
                 return Err(laravel::abort(403));
             }
-            Ok(saved(R::create(request, &self.uploads(Removed::default())).await?))
+            Ok(match R::create(request, &self.uploads(Removed::default())).await? {
+                Ok(record) => {
+                    Saved::Done(picking.map(|picker| offered::<R>(&record, picker.owner, picker.title.as_ref())))
+                }
+                Err(errors) => Saved::Invalid(errors),
+            })
         })
     }
 
@@ -1517,7 +1544,7 @@ fn stored_paths(value: Option<cell::Scalar>) -> Vec<String> {
 
 fn saved<M>(checked: Checked<M>) -> Saved {
     match checked {
-        Ok(_) => Saved::Done,
+        Ok(_) => Saved::Done(None),
         Err(errors) => Saved::Invalid(errors),
     }
 }

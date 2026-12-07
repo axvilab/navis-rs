@@ -145,8 +145,10 @@
   {{ slots.layout_end | default("") | safe }}
 </div>
 {% endblock body %}
-{#- Where a form fetched into a dialog goes. -#}
+{#- Where a form fetched into a dialog goes, and the form of a record created for a picker in
+    it, over that one. -#}
 <div id="nv-overlay"></div>
+<div id="nv-overlay-pick"></div>
 <div class="nv-notifications" popover="manual" data-position="{{ notification_position }}" role="status" aria-live="polite" aria-atomic="false"
      data-close-label="{{ __("Close", lang=lang) }}"></div>
 {#- The icon of each kind of notification, for those the script makes itself. -#}

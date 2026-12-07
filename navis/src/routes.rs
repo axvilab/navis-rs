@@ -242,7 +242,10 @@ pub(crate) async fn export<U: PanelUser>(
 /// the page's overlay and sends it from there.
 fn from_dialog(request: &Request) -> bool {
     request.header("hx-request") == Some("true")
-        && matches!(request.header("hx-target"), Some("nv-overlay" | "nv-dialog-form"))
+        && matches!(
+            request.header("hx-target"),
+            Some("nv-overlay" | "nv-dialog-form" | "nv-overlay-pick" | "nv-pick-form")
+        )
 }
 
 /// Whether the script sent a form on its own page: one with a file field, so that a form sent
@@ -368,6 +371,7 @@ fn form_data<U: PanelUser>(
     data["editing"] = Value::from(editing.is_some());
     data["in_dialog"] = Value::from(dialog);
     data["drawer"] = Value::from(place == Place::Drawer);
+    data["picking"] = Value::Null;
     if let Some(editing) = editing.filter(|editing| editing.deletable) {
         data["delete"] = serde_json::json!({
             "url": format!("{table}/actions/delete"),
@@ -508,6 +512,20 @@ pub(crate) async fn pick<U: PanelUser>(
             format!("{url}?{pairs}")
         }
     };
+    // "New …": the related resource's form, which comes back to the form with the new record.
+    let create = match back {
+        Some(back) if picker.creatable && related.has_form() && related.may_create(&request).await? => {
+            let mut pairs = form_urlencoded::Serializer::new(String::new());
+            pairs.append_pair("pick_for", back);
+            pairs.append_pair("pick_field", &field);
+            let label = related.info().label(&state.0.i18n, &visit.lang).to_lowercase();
+            Some(serde_json::json!({
+                "url": state.0.url(&format!("/{}/create?{}", related.info().slug, pairs.finish())),
+                "label": state.0.i18n.get(&visit.lang, "New :label", &[("label", label)]),
+            }))
+        }
+        _ => None,
+    };
     let title = related.info().plural(&state.0.i18n, &visit.lang);
     let current = format!("/{slug}");
     let mut data = shell::context(
@@ -526,6 +544,7 @@ pub(crate) async fn pick<U: PanelUser>(
         "records": records,
         "previous": (page > 1).then(|| here(page - 1)),
         "next": picked.more.then(|| here(page + 1)),
+        "create": create,
     });
     Ok(view("navis::pick.page", data).into_response())
 }
@@ -534,6 +553,83 @@ pub(crate) async fn pick<U: PanelUser>(
 #[laravel::query]
 pub(crate) struct BackQuery {
     back: Option<String>,
+    /// The form whose picker the new record is for, and the picker's field.
+    pick_for: Option<String>,
+    pick_field: Option<String>,
+}
+
+/// A form whose picker a new related record is created for.
+pub(crate) struct PickTarget {
+    /// The form's address, such as `/admin/orders/5/edit`.
+    form: String,
+    field: String,
+    picker: form::Picker,
+    /// The picker's own page, which the form without the script came from.
+    pick_page: String,
+}
+
+impl PickTarget {
+    /// What the related form keeps about its target.
+    fn view(&self) -> Value {
+        serde_json::json!({ "for": self.form, "field": self.field, "page": self.pick_page })
+    }
+
+    /// The form again, with the record picked.
+    fn picked(&self, value: &str) -> String {
+        let pair: String = form_urlencoded::Serializer::new(String::new())
+            .append_pair(&format!("_picked[{}]", self.field), value)
+            .finish();
+        format!("{}?{pair}", self.form)
+    }
+}
+
+/// The form at `form` (its address) with a creatable picker `field` of `related`'s records,
+/// among the resources the user sees; `None` when anything about it is off.
+fn pick_target<U>(
+    state: &State,
+    visit: &Visit<U>,
+    related: &dyn AnyResource,
+    form: Option<&str>,
+    field: Option<&str>,
+) -> Option<PickTarget> {
+    let (form, field) = (form?, field?);
+    let rest = local_part(form).strip_prefix(&state.0.url("/"))?;
+    let rest = rest.split(['?', '#']).next().unwrap_or(rest);
+    let (slug, key) = match rest.split('/').collect::<Vec<_>>().as_slice() {
+        [slug, "create"] => ((*slug).to_owned(), None),
+        [slug, key, "edit"] => {
+            let key = form_urlencoded::parse(format!("k={key}").as_bytes())
+                .next()
+                .map(|(_, key)| key.into_owned())?;
+            ((*slug).to_owned(), Some(key))
+        }
+        _ => return None,
+    };
+    if !visit.resources.contains(&slug) {
+        return None;
+    }
+    let picker = state.0.resources.get(&slug)?.picker(field)?;
+    if picker.related != related.info().model || !picker.creatable {
+        return None;
+    }
+    let form = match &key {
+        Some(key) => state
+            .0
+            .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key))),
+        None => state.0.url(&format!("/{slug}/create")),
+    };
+    let mut pairs = form_urlencoded::Serializer::new(String::new());
+    if let Some(key) = &key {
+        pairs.append_pair("key", key);
+    }
+    pairs.append_pair("back", &form);
+    let pick_page = state.0.url(&format!("/pick/{slug}/{field}?{}", pairs.finish()));
+    Some(PickTarget {
+        form,
+        field: field.to_owned(),
+        picker,
+        pick_page,
+    })
 }
 
 /// `GET {panel}/{resource}/create`: the form for a new record.
@@ -561,6 +657,13 @@ pub(crate) async fn create<U: PanelUser>(
         query.back.as_deref().or_else(|| came_from(&request)),
     );
     restore_draft(&request, &state.0.url(&format!("/{slug}/create")))?;
+    let picking = pick_target(
+        &state,
+        &visit,
+        resource.as_ref(),
+        query.pick_for.as_deref(),
+        query.pick_field.as_deref(),
+    );
     let sections = resource.new_form(&request, reader(&state, &visit)).await?;
     let (template, mut data) = form_data(
         &state,
@@ -572,6 +675,13 @@ pub(crate) async fn create<U: PanelUser>(
         from_dialog(&request),
     )?;
     data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
+    if let Some(picking) = &picking {
+        data["picking"] = picking.view();
+        // Back to choosing, where the form's draft waits.
+        if data["back"].is_object() {
+            data["back"]["url"] = Value::from(picking.pick_page.clone());
+        }
+    }
     Ok(view(template, data).into_response())
 }
 
@@ -776,6 +886,25 @@ async fn choose_for<U: PanelUser>(
     request
         .session()?
         .put(DRAFT_KEY, serde_json::json!({ "form": form, "input": input }));
+    // "New …": the related resource's form, which comes back with the record it creates.
+    let new = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes()).any(|(name, _)| name == "new");
+    if new {
+        let picker = resource.picker(&field);
+        let related = picker.as_ref().filter(|picker| picker.creatable).and_then(|picker| {
+            crate::resource::of_model(&state.0.resources, picker.related)
+                .ok()
+                .flatten()
+        });
+        if let Some(related) = related {
+            let mut pairs = form_urlencoded::Serializer::new(String::new());
+            pairs.append_pair("pick_for", &form);
+            pairs.append_pair("pick_field", &field);
+            let create = state
+                .0
+                .url(&format!("/{}/create?{}", related.info().slug, pairs.finish()));
+            return Ok(Redirect::to(create).into_response());
+        }
+    }
     let mut pairs = form_urlencoded::Serializer::new(String::new());
     if let Some(key) = key.as_deref() {
         pairs.append_pair("key", key);
@@ -999,6 +1128,11 @@ pub(crate) struct Sent {
     /// The stored files the user asked to remove from fields of several files.
     #[serde(default, rename = "_drop")]
     drop: Vec<String>,
+    /// The form whose picker the new record is for, and the picker's field.
+    #[serde(default, rename = "_pick_for")]
+    pick_for: Option<String>,
+    #[serde(default, rename = "_pick_field")]
+    pick_field: Option<String>,
 }
 
 /// `POST {panel}/{resource}`: creates a record from the form.
@@ -1015,14 +1149,30 @@ pub(crate) async fn store<U: PanelUser>(
     let resource = resource_of(&state, &visit, &slug)?;
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
     let picks = sent_picks(resource.as_ref(), &mut request).await?;
+    let sent: Sent = request.validate().await?;
+    let picking = pick_target(
+        &state,
+        &visit,
+        resource.as_ref(),
+        sent.pick_for.as_deref(),
+        sent.pick_field.as_deref(),
+    );
     let saved = match refused_picks(&state, &visit, resource.as_ref(), &request, &picks, None).await? {
         Some(errors) => Saved::Invalid(errors),
-        None => resource.store(&request).await?,
+        None => {
+            resource
+                .store(&request, picking.as_ref().map(|picking| &picking.picker))
+                .await?
+        }
     };
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
     }
-    answer(&state, &visit, resource.as_ref(), &request, &picks, saved, None).await
+    let sending = Sending {
+        picks: &picks,
+        picking: picking.as_ref(),
+    };
+    answer(&state, &visit, resource.as_ref(), &request, sending, saved, None).await
 }
 
 /// `POST {panel}/{resource}/{key}`: saves a record from the form.
@@ -1051,7 +1201,11 @@ pub(crate) async fn update<U: PanelUser>(
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
     }
-    answer(&state, &visit, resource.as_ref(), &request, &picks, saved, Some(&key)).await
+    let sending = Sending {
+        picks: &picks,
+        picking: None,
+    };
+    answer(&state, &visit, resource.as_ref(), &request, sending, saved, Some(&key)).await
 }
 
 /// Turns the moments a form sends, written on the panel's clock without a zone as the browser's
@@ -1216,6 +1370,14 @@ fn header_json(value: &Value) -> String {
     out
 }
 
+/// What a form sent that its answer needs: the records its pickers picked, and the form whose
+/// picker the new record is for.
+#[derive(Clone, Copy)]
+struct Sending<'a> {
+    picks: &'a serde_json::Map<String, Value>,
+    picking: Option<&'a PickTarget>,
+}
+
 /// The answer to a sent form.
 ///
 /// - Saved: back to the table, saying so; or, after "create and create another", the empty form
@@ -1223,15 +1385,18 @@ fn header_json(value: &Value) -> String {
 ///   gets its empty form.
 /// - Invalid: a page form goes back to itself with the errors, the framework's way; a dialog gets
 ///   its form again with the errors, which the script puts in place of the one sent.
+/// - Created for another form's picker: the dialog asks the script to pick it there
+///   (`navis:picked`); a page goes back to that form with the pick.
 async fn answer<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
     resource: &dyn AnyResource,
     request: &Request,
-    picks: &serde_json::Map<String, Value>,
+    sending: Sending<'_>,
     saved: Saved,
     key: Option<&str>,
 ) -> laravel::Result<Response> {
+    let Sending { picks, picking } = sending;
     let sent: Sent = request.validate().await?;
     let back = back_to(state, resource, sent.back.as_deref());
     let dialog = from_dialog(request);
@@ -1256,15 +1421,38 @@ async fn answer<U: PanelUser>(
                 title,
                 deletable: *deletable,
             });
-            let form = form_view(state, visit, resource, sections, editing, &back, dialog)?;
-            Ok(form
+            let (template, mut data) = form_data(state, visit, resource, sections, editing, &back, dialog)?;
+            if let Some(picking) = picking {
+                data["picking"] = picking.view();
+            }
+            Ok(view(template, data)
                 .with_errors(errors)
                 .with_input(request)
                 .with_status(StatusCode::UNPROCESSABLE_ENTITY)
                 .into_response())
         }
         Saved::Invalid(errors) => Err(ValidationError::Invalid(errors).into()),
-        Saved::Done => {
+        Saved::Done(Some(picked)) if picking.is_some() => {
+            let Some(picking) = picking else {
+                unreachable!("matched with a target");
+            };
+            let notice = Notice::new(Tone::Success, state.0.i18n.get(&visit.lang, "Created", &[]));
+            if script {
+                // The form under the dialog picks the new record; the dialog closes.
+                let trigger = serde_json::json!({
+                    "navis:picked": { "field": picking.field, "value": picked.key, "title": picked.title },
+                    "navis:notify": { "notifications": [notice.view()] },
+                });
+                return Ok(
+                    ().into_response()
+                        .with_header("hx-trigger", header_json(&trigger))
+                        .with_header("hx-reswap", "none"),
+                );
+            }
+            request.session()?.flash(NOTICES_KEY, vec![notice]);
+            Ok(Redirect::to(picking.picked(&picked.key)).into_response())
+        }
+        Saved::Done(_) => {
             let message = if key.is_some() { "Saved" } else { "Created" };
             let notice = Notice::new(Tone::Success, state.0.i18n.get(&visit.lang, message, &[]));
             let another = key.is_none() && sent.another.is_some();

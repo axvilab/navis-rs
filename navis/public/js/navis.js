@@ -2496,17 +2496,52 @@ document.addEventListener("DOMContentLoaded", function () {
   // A form fetched into the page's overlay opens as a dialog as soon as it arrives (on the
   // swap, not after the page's other settling work, so it shows at once), and goes away once
   // closed, so the next one starts from what the server sends.
+  var overlays = ["nv-overlay", "nv-overlay-pick"];
   document.addEventListener("htmx:afterSwap", function () {
-    var overlay = document.getElementById("nv-overlay");
-    if (!overlay) return;
-    overlay.querySelectorAll("dialog[data-open-on-load]").forEach(function (dialog) {
-      openModal(dialog.id);
+    overlays.forEach(function (id) {
+      var overlay = document.getElementById(id);
+      if (!overlay) return;
+      overlay.querySelectorAll("dialog[data-open-on-load]").forEach(function (dialog) {
+        if (!dialog.open) openModal(dialog.id);
+      });
     });
   });
   document.addEventListener("close", function (event) {
     var dialog = event.target;
-    if (dialog.tagName === "DIALOG" && dialog.parentNode && dialog.parentNode.id === "nv-overlay") dialog.remove();
+    if (dialog.tagName === "DIALOG" && dialog.parentNode && overlays.indexOf(dialog.parentNode.id) !== -1) dialog.remove();
   }, true);
+
+  // A picker's "New …" button opens the related resource's form in a dialog over this form,
+  // which stays as it is; without the script the button sends the form, which keeps its draft.
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-pick-create]");
+    if (!button || !window.htmx) return;
+    event.preventDefault();
+    event.stopPropagation();
+    window.htmx.ajax("GET", button.dataset.pickCreate, { target: "#nv-overlay-pick", swap: "innerHTML" });
+  }, true);
+  // The record created there is picked in the form under it, and its dialog closes.
+  document.addEventListener("navis:picked", function (event) {
+    var picked = event.detail || {};
+    var dialog = document.getElementById("nv-pick-dialog");
+    if (dialog) closeModal(dialog);
+    var forms = document.querySelectorAll("#nv-dialog-form, #nv-page-form");
+    var form = forms[0];
+    var select = form && form.querySelector('select[name="' + CSS.escape(picked.field || "") + '"]');
+    if (!select) return;
+    if (select.tomselect) {
+      select.tomselect.addOption({ value: picked.value, text: picked.title });
+      select.tomselect.setValue(picked.value);
+    } else {
+      var option = Array.prototype.find.call(select.options, function (option) { return option.value === picked.value; });
+      if (!option) {
+        option = new Option(picked.title, picked.value);
+        select.add(option);
+      }
+      select.value = picked.value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  });
 
   document.addEventListener("navis:open-modal", function (event) {
     if (event.detail && event.detail.id) openModal(event.detail.id);

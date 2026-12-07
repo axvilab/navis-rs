@@ -1911,6 +1911,8 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
   transform: translateY(-50%);
 }
 .nv-select-chevron svg { width: 1.05em; height: 1.05em; }
+/* A button in the select's box, such as a picker's "New …": the chevron sits before it. */
+.nv-control:has(> .nv-affix-button) .nv-select-chevron { inset-inline-end: calc(var(--h) + var(--px) * 0.8); }
 
 /* The list a select opens. Where the browser lets it be styled, it looks like the panel's menus;
    elsewhere the browser's own list at least takes the theme's colours. */

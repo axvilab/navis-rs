@@ -123,6 +123,8 @@ struct FieldSpec {
     options: Option<Narrowing>,
     /// For a belongs-to's key: what each related record it offers is called.
     record_title: Option<Titling>,
+    /// For a belongs-to's key: whether a new related record may be created from it.
+    creatable: bool,
 }
 
 /// Which of a related model's records a field offers, as [`Form::options`] narrows them: a
@@ -164,6 +166,8 @@ pub(crate) struct Picker {
     pub owner: Option<&'static str>,
     /// What the field calls each record, when not the related resource's title.
     pub title: Option<Titling>,
+    /// Whether a new related record may be created from the field.
+    pub creatable: bool,
 }
 
 /// A field that picks a related record, as the form template draws it.
@@ -178,6 +182,19 @@ pub(crate) struct PickerView {
     pub remote: bool,
     /// The user doesn't see the related records: the field shows the picked one's title.
     pub read_only: Option<String>,
+    /// How a new related record is created from the field, when it may be.
+    pub create: Option<PickCreate>,
+}
+
+/// The button beside a picker that creates a related record and picks it.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct PickCreate {
+    /// The related resource's form, which the script opens in a dialog over this one.
+    pub url: String,
+    /// Where the form goes without the script: its draft is kept, and the related form opens.
+    pub choose: String,
+    /// "New customer".
+    pub label: String,
 }
 
 /// A select of more values than this has a search box.
@@ -372,6 +389,7 @@ impl<M: Model> Form<M> {
                 marks: Marks::default(),
                 options: None,
                 record_title: None,
+                creatable: false,
             })
             .collect();
         Self {
@@ -478,6 +496,34 @@ impl<M: Model> Form<M> {
         self
     }
 
+    /// Offers a button beside the field that creates a related record, in the related
+    /// resource's own form (a dialog over this one, a page of its own without the script), and
+    /// picks it, keeping what this form holds. It shows only to users who may create such a
+    /// record.
+    ///
+    /// ```ignore
+    /// form.field(Order::customer).creatable()
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't the key of a belongs-to the resource lists.
+    #[must_use]
+    #[track_caller]
+    pub fn creatable(mut self) -> Self {
+        let field = self.last().field.name;
+        let picks = self.relations.iter().flatten().any(
+            |relation| matches!(&relation.kind, RelationKind::BelongsTo { foreign_key, .. } if *foreign_key == field),
+        );
+        assert!(
+            picks,
+            "Navis: the form of `{}` makes `{field}` creatable, which only the key of a belongs-to in `relations(..)` is",
+            M::META.name
+        );
+        self.last().creatable = true;
+        self
+    }
+
     /// Stops at start unless the field being described is the key of a listed belongs-to to `N`,
     /// which `what` is given for.
     #[track_caller]
@@ -532,6 +578,7 @@ impl<M: Model> Form<M> {
                         narrowing: spec.options.clone(),
                         owner: *owner,
                         title: spec.record_title.clone(),
+                        creatable: spec.creatable,
                     })
                 }
                 _ => None,

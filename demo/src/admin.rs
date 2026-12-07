@@ -373,6 +373,7 @@ impl Resource for Orders {
             .field(Order::number)
             .field(Order::customer)
             .record_title(|customer: &Customer| format!("{} — {}", customer.name, customer.city))
+            .creatable()
             .field(Order::status)
             .field(Order::total_cents)
             .label("Total")

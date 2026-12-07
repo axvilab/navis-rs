@@ -10,6 +10,9 @@
     {%- if pick.back %}<input type="hidden" name="back" value="{{ pick.back }}">{% endif %}
     {{ nv.search_field(label=__("Search"), id="nv-pick-search", value=pick.search) }}
     {{ nv.button(label=__("Search"), type="submit", variant="soft", color="gray") }}
+    {%- if pick.create %}
+    {{ nv.button(label=pick.create.label, href=pick.create.url, variant="soft", icon="plus", class="nv-pick-new") }}
+    {%- endif %}
   </form>
   {% if pick.records %}
   <p class="nv-pick-hint">{{ __("Choose a record") }}</p>

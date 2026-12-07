@@ -2,6 +2,7 @@
 {#- A resource's form in a dialog: a window over the table, or a drawer from the side. The script
     puts it in the page's overlay and opens it. A click beside it doesn't close it, so what was
     typed isn't lost by accident. -#}
-{% call nv.modal(id="nv-form-dialog", heading=title, width="xl" if drawer else "2xl", slide_over=drawer, open=true, close_by_clicking_away=false) %}
+{#- A form that creates a record for another form's picker opens over that one. -#}
+{% call nv.modal(id="nv-pick-dialog" if picking else "nv-form-dialog", heading=title, width="xl" if drawer else "2xl", slide_over=drawer, open=true, close_by_clicking_away=false) %}
 {% include "navis::resources._form" %}
 {% endcall %}
