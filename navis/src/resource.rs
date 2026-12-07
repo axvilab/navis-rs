@@ -420,6 +420,12 @@ pub(crate) trait AnyResource: Send + Sync {
     /// asks of a row's related records.
     fn keeps_picked<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, laravel::db::Condition>;
 
+    /// The condition that keeps the records of this resource's model a picker offers the user
+    /// of `request`: those they see, narrowed as the field asks. The links a field of many may
+    /// change; the others stay as they are.
+    fn keeps_offered<'a>(&'a self, request: &'a Request, picker: &'a form::Picker)
+    -> Boxed<'a, laravel::db::Condition>;
+
     /// The name the model's key goes by in its JSON.
     fn key_field(&self) -> &'static str;
 
@@ -1442,8 +1448,18 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .find(|relation| relation.name == field.name)
             .and_then(|relation| relation.linker.as_ref())
             .and_then(|linker| linker.downcast_ref::<Linker<R::Model>>());
+        // The links the field shows: those to the records it offers, or, to a user who doesn't
+        // see the related records, every one they may know of. The others stay on save.
+        let sees = reader.visible.contains(&related.info().slug);
         let linked = match (record, linker) {
-            (Some(record), Some(linker)) => (linker.linked)(record, related.keeps(request, None).await?).await?,
+            (Some(record), Some(linker)) => {
+                let shown = if sees {
+                    related.keeps_offered(request, picker).await?
+                } else {
+                    related.keeps(request, None).await?
+                };
+                (linker.linked)(record, shown).await?
+            }
             _ => Vec::new(),
         };
         let slug = &self.info.slug;
@@ -1465,7 +1481,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             edit: None,
         };
         field.control = "choices";
-        if !reader.visible.contains(&related.info().slug) {
+        if !sees {
             let titles: Vec<String> = related
                 .picked_records(request, None, &linked)
                 .await?
@@ -1573,8 +1589,17 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 continue;
             }
             if !fresh {
-                let hidden = !related.keeps(request, None).await?;
-                keys.extend((linker.linked)(record, hidden).await?);
+                // The links the field doesn't offer stay: to records outside the user's scope or
+                // the field's `.options(..)`.
+                let kept = match self
+                    .form
+                    .as_ref()
+                    .and_then(|form| form.picker(name, Default::default()))
+                {
+                    Some(picker) => !related.keeps_offered(request, &picker).await?,
+                    None => !related.keeps(request, None).await?,
+                };
+                keys.extend((linker.linked)(record, kept).await?);
             }
             (linker.sync)(record, keys).await?;
         }
@@ -1859,6 +1884,20 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let kept = self.among(R::scoped(request).await?, None, keys).select_column(key);
             // Named with its table, as `keeps` is.
             Ok(laravel::db::col(format!("{}.{key}", meta.table)).is_in(kept))
+        })
+    }
+
+    fn keeps_offered<'a>(
+        &'a self,
+        request: &'a Request,
+        picker: &'a form::Picker,
+    ) -> Boxed<'a, laravel::db::Condition> {
+        Box::pin(async move {
+            let meta = <R::Model as Model>::META;
+            let key = meta.key.name();
+            let offered = self.offered(request, picker).await?.select_column(key);
+            // Named with its table, as `keeps` is.
+            Ok(laravel::db::col(format!("{}.{key}", meta.table)).is_in(offered))
         })
     }
 

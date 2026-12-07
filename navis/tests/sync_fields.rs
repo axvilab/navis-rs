@@ -50,6 +50,21 @@ impl Resource for Posts {
     type Model = Post;
 }
 
+/// The same posts, whose field offers every tag but Rust, as if it were archived.
+pub struct CuratedPosts;
+
+#[navis::resource(input = StorePost, sync(tags(join = PostTag)))]
+impl Resource for CuratedPosts {
+    type Model = Post;
+    const SLUG: Option<&'static str> = Some("curated-posts");
+
+    fn form(form: Form<Post>) -> Form<Post> {
+        form.field(Post::title)
+            .field(Post::tags)
+            .options(|tags: Builder<Tag>| tags.filter(Tag::name.ne("Rust")))
+    }
+}
+
 /// Admins see the tags; clerks don't.
 pub struct TagPolicy;
 
@@ -413,6 +428,51 @@ async fn a_field_of_links_costs_the_same_however_many_records(connection: Connec
     Ok(())
 }
 
+/// A link to a record the field's options leave out isn't the field's to change: it isn't
+/// shown as picked, and saving keeps it, whether the field offers every record or asks.
+async fn a_link_the_field_doesnt_offer_stays(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app, 0).await?;
+    app.get("/admin/curated-posts/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("Rust")
+        .assert_see("id=\"nv-field-tags-3\" value=\"3\">");
+    app.post("/admin/curated-posts/1")
+        .acting_as(&admin)
+        .form([("title", "Renamed"), ("tags[]", "3")])
+        .await
+        .assert_redirect();
+    assert_eq!(tags_of(&app, 1).await?, [1, 2, 3]);
+    // Many: the select holds only the offered links, and they save.
+    app.scope(async || {
+        for number in 1..=55 {
+            create!(Tag {
+                name: format!("Topic {number:02}"),
+                secret: false
+            })
+            .await?;
+        }
+        Ok::<_, laravel::Error>(())
+    })
+    .await?;
+    app.get("/admin/curated-posts/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("data-pick-url")
+        .assert_see("<option value=\"3\" selected>Laravel</option>")
+        .assert_dont_see("Rust");
+    app.post("/admin/curated-posts/1")
+        .acting_as(&admin)
+        .form([("title", "Renamed"), ("tags[]", "3"), ("tags[]", "40")])
+        .await
+        .assert_redirect();
+    assert_eq!(tags_of(&app, 1).await?, [1, 2, 3, 40]);
+    Ok(())
+}
+
 on_each_database! {
     a_new_record_is_saved_with_its_links => "navis_sync_fields_1",
     saving_links_exactly_those_picked_and_keeps_the_hidden => "navis_sync_fields_2",
@@ -421,4 +481,5 @@ on_each_database! {
     many_records_are_asked_for => "navis_sync_fields_5",
     who_doesnt_see_the_related_records_changes_no_links => "navis_sync_fields_6",
     a_field_of_links_costs_the_same_however_many_records => "navis_sync_fields_7",
+    a_link_the_field_doesnt_offer_stays => "navis_sync_fields_8",
 }

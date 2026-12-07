@@ -238,8 +238,9 @@ server above 50. Picked records show as chips; a field with more of them than th
 `chip_values` (two by default) shows that many and a "+N" button that shows the rest.
 
 The record and its links are saved in one transaction: a link that fails takes the record's
-changes back. New links get the join row's defaults. Links to records the user doesn't see are
-kept as they are, and a key the field didn't offer is refused, as with a picker.
+changes back. New links get the join row's defaults. Links to records the user doesn't see, or
+that the field's `.options(..)` leaves out, are kept as they are and aren't shown as picked, and
+a key the field didn't offer is refused, as with a picker.
 
 ## Columns
 

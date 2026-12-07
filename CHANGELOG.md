@@ -25,7 +25,8 @@ All notable changes to Navis are written down here. The format follows
   key sent is checked against the records offered before anything is saved. Without the script,
   "Choose…" opens a page to pick on and comes back with the form as it was.
 - **Many-to-many in forms.** A relation in `sync(..)` is a field that picks many records, saved
-  with the record in one transaction; links to records the user doesn't see are kept.
+  with the record in one transaction; links to records the user doesn't see, or that the
+  field's `.options(..)` leaves out, are kept.
 - **Relation columns.** A belongs-to shows the related record's title or a column of it
   (`.show(Customer::name)`), links to its form, searches and sorts by it, and says "Hidden" where
   the user doesn't see it. A has-many or many-to-many shows its records' titles (`.at_most(n)`),
