@@ -2715,11 +2715,11 @@ async fn answer<U: PanelUser>(
     let back = back_to(state, resource, sent.back.as_deref());
     let dialog = from_dialog(request);
     let script = dialog || from_page_script(request);
-    match saved {
-        Saved::Missing => Err(laravel::abort(404)),
+    match (saved, picking) {
+        (Saved::Missing, _) => Err(laravel::abort(404)),
         // Turned into what is wrong at its field by the route that created it.
-        Saved::Outside(_) => Err(laravel::abort(422)),
-        Saved::Invalid(errors) if script => {
+        (Saved::Outside(_), _) => Err(laravel::abort(422)),
+        (Saved::Invalid(errors), picking) if script => {
             // The records picked, which the form shows as sent.
             let reader = Reader {
                 sent: Some(picks),
@@ -2756,11 +2756,8 @@ async fn answer<U: PanelUser>(
                 .with_status(StatusCode::UNPROCESSABLE_ENTITY)
                 .into_response())
         }
-        Saved::Invalid(errors) => Err(ValidationError::Invalid(errors).into()),
-        Saved::Done(Some(picked)) if picking.is_some() => {
-            let Some(picking) = picking else {
-                unreachable!("matched with a target");
-            };
+        (Saved::Invalid(errors), _) => Err(ValidationError::Invalid(errors).into()),
+        (Saved::Done(Some(picked)), Some(picking)) => {
             let message = if key.is_some() { "Saved" } else { "Created" };
             let notice = Notice::new(Tone::Success, state.0.i18n.get(&visit.lang, message, &[]));
             if script {
@@ -2778,7 +2775,7 @@ async fn answer<U: PanelUser>(
             request.session()?.flash(NOTICES_KEY, vec![notice]);
             Ok(Redirect::to(picking.picked(&picked.key)).into_response())
         }
-        Saved::Done(_) => {
+        (Saved::Done(_), _) => {
             let message = if key.is_some() { "Saved" } else { "Created" };
             let notice = Notice::new(Tone::Success, state.0.i18n.get(&visit.lang, message, &[]));
             let another = key.is_none() && sent.another.is_some();
