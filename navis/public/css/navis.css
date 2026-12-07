@@ -2280,18 +2280,42 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-calendar-button[data-calendar-do="clear"] { color: var(--nv-muted); }
 :root[data-theme="dark"] .nv-calendar-button:not([data-calendar-do="clear"]) { color: var(--nv-primary-fg); }
 
-/* Checkboxes and radios: the browser's own, larger and in the brand colour. */
+/* Checkboxes and radios: the native inputs, drawn on the panel's surface with a visible edge in
+   both themes (the browser's own box is a grey block in a dark theme, which reads as disabled),
+   filled with the brand colour when ticked. */
 .nv-choice { display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer; }
 .nv-choice.is-disabled { cursor: not-allowed; opacity: 0.55; }
 .nv-checkbox,
 .nv-radio {
   flex: none;
+  display: inline-grid;
+  place-content: center;
   width: 1.1rem;
   height: 1.1rem;
   margin: 0.15rem 0 0;
-  accent-color: var(--nv-brand-ink);
+  border: 1.5px solid color-mix(in oklab, var(--nv-ink) 35%, var(--nv-line-strong));
+  border-radius: 0.25rem;
+  background: var(--nv-surface);
+  appearance: none;
   cursor: inherit;
 }
+.nv-radio { border-radius: 50%; }
+.nv-checkbox:checked,
+.nv-checkbox:indeterminate,
+.nv-radio:checked { border-color: var(--nv-brand-ink); background: var(--nv-brand-ink); }
+.nv-checkbox:checked::before {
+  content: "";
+  width: 0.55rem;
+  height: 0.3rem;
+  margin-top: -0.1rem;
+  border: solid var(--nv-on-brand);
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+}
+.nv-checkbox:indeterminate::before { content: ""; width: 0.55rem; height: 2px; background: var(--nv-on-brand); }
+.nv-radio:checked { box-shadow: inset 0 0 0 0.2rem var(--nv-surface); }
+.nv-checkbox:disabled,
+.nv-radio:disabled { opacity: 0.55; }
 .nv-choice.is-invalid .nv-checkbox,
 .nv-choice.is-invalid .nv-radio { outline: 2px solid var(--nv-danger); outline-offset: 1px; border-radius: 0.2rem; }
 .nv-choice-text { display: grid; gap: 0.1rem; }
