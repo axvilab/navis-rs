@@ -65,7 +65,7 @@ pub(crate) enum FilterRelation {
     BelongsTo {
         related: TypeId,
         foreign_key: &'static str,
-        owner: Option<&'static str>,
+        owner: Option<crate::relation::Owner>,
     },
     /// A has-many or many-to-many: whether a related record meets a condition.
     Many {

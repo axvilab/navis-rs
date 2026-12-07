@@ -165,7 +165,7 @@ impl Titling {
 pub(crate) struct Picker {
     pub related: std::any::TypeId,
     pub narrowing: Option<Narrowing>,
-    pub owner: Option<&'static str>,
+    pub owner: Option<crate::relation::Owner>,
     /// What the field calls each record, when not the related resource's title.
     pub title: Option<Titling>,
     /// Whether a new related record may be created from the field.

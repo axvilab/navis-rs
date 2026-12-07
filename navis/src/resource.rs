@@ -30,7 +30,7 @@ use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
-use crate::relation::{RelationKind, RelationSpec};
+use crate::relation::{Owner, RelationKind, RelationSpec};
 use crate::table::columns::{Arranged, Choices, Sent};
 use crate::table::filter::{Chosen, FilterRelation};
 use crate::table::list::{
@@ -366,19 +366,14 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// The values in `owner` (the key by default) of the records the user of `request` sees
     /// among those `keys` name, as an address writes them: what a filter by records keeps.
-    fn picked<'a>(
-        &'a self,
-        request: &'a Request,
-        owner: Option<&'static str>,
-        keys: &'a [String],
-    ) -> Boxed<'a, Builder>;
+    fn picked<'a>(&'a self, request: &'a Request, owner: Option<Owner>, keys: &'a [String]) -> Boxed<'a, Builder>;
 
     /// The records the user of `request` sees among those `keys` name, titled by the resource:
     /// what a filter by records says it is set to. One query.
     fn picked_records<'a>(
         &'a self,
         request: &'a Request,
-        owner: Option<&'static str>,
+        owner: Option<Owner>,
         keys: &'a [String],
     ) -> Boxed<'a, Vec<Offered>>;
 
@@ -412,7 +407,7 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// The related model and column of the table's filter `name`, when it filters by the
     /// records of a belongs-to.
-    fn records_filter(&self, name: &str) -> Option<(TypeId, Option<&'static str>)>;
+    fn records_filter(&self, name: &str) -> Option<(TypeId, Option<Owner>)>;
 
     /// A page of the records a picker of this resource's model offers: those the user of
     /// `request` sees, narrowed as the field asks, found by the resource's search.
@@ -979,13 +974,18 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         )
     }
 
-    /// `query` narrowed to the record whose value in `owner` (the key by default) is `value`;
-    /// to none when `value` can't be a key.
     /// The records of `query` whose value in `owner` (the key by default) is one of `values`, as
-    /// an address writes them.
-    fn among(&self, query: Builder<R::Model>, owner: Option<&str>, values: &[String]) -> Builder<R::Model> {
+    /// an address writes them; a value that can't be one of the column's matches none.
+    fn among(&self, query: Builder<R::Model>, owner: Option<Owner>, values: &[String]) -> Builder<R::Model> {
         let conditions: Vec<laravel::db::Condition> = match owner {
-            Some(column) => vec![laravel::db::col(column).is_in(values.to_vec())],
+            Some(owner) => {
+                let typed: Vec<_> = values.iter().filter_map(|value| (owner.value)(value)).collect();
+                if typed.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![laravel::db::col(owner.name).is_in(typed)]
+                }
+            }
             None => {
                 let name = <R::Model as Model>::META.key.name();
                 let keys: Vec<_> = values.iter().filter_map(|value| R::parse_key(value)).collect();
@@ -1000,9 +1000,15 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         query.filter(laravel::db::any(conditions))
     }
 
-    fn with_value(&self, query: Builder<R::Model>, owner: Option<&str>, value: &str) -> Builder<R::Model> {
+    /// `query` narrowed to the record whose value in `owner` (the key by default) is `value`;
+    /// to none when `value` can't be one of the column's.
+    fn with_value(&self, query: Builder<R::Model>, owner: Option<Owner>, value: &str) -> Builder<R::Model> {
         match owner {
-            Some(column) => query.filter(laravel::db::col(column).eq(value.to_owned())),
+            Some(owner) => match (owner.value)(value) {
+                Some(typed) => query.filter(laravel::db::col(owner.name).eq(typed)),
+                // `db::any` of nothing matches no row.
+                None => query.filter(laravel::db::any(Vec::<laravel::db::Condition>::new())),
+            },
             None => {
                 let name = <R::Model as Model>::META.key.name();
                 match R::parse_key(value) {
@@ -1161,7 +1167,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         record: &R::Model,
         picker: &form::Picker,
     ) -> laravel::Result<Offered> {
-        self.offered_record(request, record, picker.owner, picker.title.as_ref(), picker.editable)
+        let owner = picker.owner.map(|owner| owner.name);
+        self.offered_record(request, record, owner, picker.title.as_ref(), picker.editable)
             .await
     }
 
@@ -1478,14 +1485,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
-    fn picked<'a>(
-        &'a self,
-        request: &'a Request,
-        owner: Option<&'static str>,
-        keys: &'a [String],
-    ) -> Boxed<'a, Builder> {
+    fn picked<'a>(&'a self, request: &'a Request, owner: Option<Owner>, keys: &'a [String]) -> Boxed<'a, Builder> {
         Box::pin(async move {
-            let by = owner.unwrap_or(<R::Model as Model>::META.key.name());
+            let by = owner.map_or(<R::Model as Model>::META.key.name(), |owner| owner.name);
             Ok(self.among(R::scoped(request).await?, owner, keys).select_column(by))
         })
     }
@@ -1493,12 +1495,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn picked_records<'a>(
         &'a self,
         request: &'a Request,
-        owner: Option<&'static str>,
+        owner: Option<Owner>,
         keys: &'a [String],
     ) -> Boxed<'a, Vec<Offered>> {
         Box::pin(async move {
             let rows = self.among(R::scoped(request).await?, owner, keys).get().await?;
-            Ok(rows.iter().map(|row| offered::<R>(row, owner, None)).collect())
+            let by = owner.map(|owner| owner.name);
+            Ok(rows.iter().map(|row| offered::<R>(row, by, None)).collect())
         })
     }
 
@@ -1550,7 +1553,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(Form::picker_fields).unwrap_or_default()
     }
 
-    fn records_filter(&self, name: &str) -> Option<(TypeId, Option<&'static str>)> {
+    fn records_filter(&self, name: &str) -> Option<(TypeId, Option<Owner>)> {
         let filter = self.table.filters.iter().find(|filter| filter.name == name)?;
         match filter.relation.as_ref()? {
             FilterRelation::BelongsTo { related, owner, .. } => Some((*related, *owner)),
@@ -2279,7 +2282,7 @@ fn pointing_back<M: Model>(
         .and_then(|back| related.relations().iter().find(|relation| relation.name == back));
     match back.map(|relation| &relation.kind) {
         Some(RelationKind::BelongsTo { foreign_key, owner }) => {
-            let held = owner.unwrap_or(M::META.key.name());
+            let held = owner.map_or(M::META.key.name(), |owner| owner.name);
             Ok((foreign_key, format!("{}.{held}", M::META.table)))
         }
         _ => Err(laravel::Error::msg(format!(

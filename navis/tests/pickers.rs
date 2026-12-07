@@ -70,6 +70,38 @@ impl Resource for Notes {
     }
 }
 
+/// A task names who it is for by a number, the column the belongs-to holds, named as its owner.
+#[model]
+pub struct Task {
+    pub id: i64,
+    pub assignee_id: i64,
+    pub body: String,
+    #[belongs_to(foreign_key = "assignee_id")]
+    pub assignee: BelongsTo<User>,
+}
+
+#[laravel::input(fills = Task)]
+#[validate(anyone)]
+pub struct StoreTask {
+    pub body: String,
+    pub assignee_id: i64,
+}
+
+pub struct Tasks;
+
+#[navis::resource(input = StoreTask, relations(assignee(owner = User::id)))]
+impl Resource for Tasks {
+    type Model = Task;
+
+    fn table(table: Table<Task>) -> Table<Task> {
+        table.column(Task::body).filter(Task::assignee)
+    }
+
+    fn form(form: Form<Task>) -> Form<Task> {
+        form.field(Task::body).field(Task::assignee)
+    }
+}
+
 /// Admins see the users; clerks don't, and nobody sees the clerks there.
 pub struct UserPolicy;
 
@@ -123,6 +155,13 @@ async fn blog(connection: ConnectionConfig, count: i64) -> laravel::Result<(Appl
                         table.string("writer_email");
                         table.string("body");
                     })
+                    .await?;
+                tx.schema()
+                    .create("tasks", |table| {
+                        table.id();
+                        table.big_integer("assignee_id");
+                        table.string("body");
+                    })
                     .await
             })
             .await?;
@@ -134,6 +173,11 @@ async fn blog(connection: ConnectionConfig, count: i64) -> laravel::Result<(Appl
             create!(Note {
                 writer_email: "demo@example.com",
                 body: "Hi"
+            })
+            .await?;
+            create!(Task {
+                assignee_id: admin.id,
+                body: "Write"
             })
             .await?;
             let clerk = create!(User {
@@ -337,6 +381,46 @@ async fn a_belongs_to_on_another_column_offers_its_values(connection: Connection
     Ok(())
 }
 
+/// A belongs-to whose owner column holds numbers compares them as numbers, which a database
+/// with strict types needs: in the picker, the check of a save and the filter by records.
+async fn an_owner_column_of_numbers_compares_as_numbers(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, clerk) = blog(connection, 2).await?;
+    let writer = app
+        .scope(async || User::query().filter(User::name.eq("Writer 02")).first().await)
+        .await?
+        .expect("a writer");
+    app.get("/admin/tasks/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(&format!("<option value=\"{}\" selected>Demo Admin</option>", admin.id));
+    app.post("/admin/tasks/1")
+        .acting_as(&admin)
+        .form([("body", "Write"), ("assignee_id", &writer.id.to_string())])
+        .await
+        .assert_redirect();
+    app.assert_database_has("tasks", serde_json::json!({ "id": 1, "assignee_id": writer.id }))
+        .await;
+    refuses(
+        &app,
+        &admin,
+        "/admin/tasks/1",
+        [("body", "Write"), ("assignee_id", &clerk.id.to_string())],
+    )
+    .await;
+    app.get(format!("/admin/tasks?assignee={}", writer.id))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(">Write<");
+    app.get(format!("/admin/tasks?assignee={},words", admin.id))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see(">Write<");
+    Ok(())
+}
+
 /// A field that names its records its own way does so wherever it shows them: its list, the
 /// one picked, its search results, its page without the script, and where it is only shown.
 async fn a_field_titles_its_records_its_own_way(connection: ConnectionConfig) -> laravel::Result<()> {
@@ -494,4 +578,5 @@ on_each_database! {
     the_list_pages_through_a_search => "navis_pickers_8",
     a_form_sent_back_shows_the_record_picked => "navis_pickers_9",
     a_field_titles_its_records_its_own_way => "navis_pickers_10",
+    an_owner_column_of_numbers_compares_as_numbers => "navis_pickers_11",
 }

@@ -575,7 +575,7 @@ async fn pick_answer<U: PanelUser>(
         .pick(
             request,
             crate::resource::Pick {
-                owner: picker.owner,
+                owner: picker.owner.map(|owner| owner.name),
                 search: &search,
                 page,
                 narrowing: picker.narrowing.as_ref(),
@@ -846,7 +846,7 @@ pub(crate) async fn edit<U: PanelUser>(
     if let Some(mut picking) = picking {
         // Without the script, back to the form, its draft and this record picked.
         let value = match picking.picker.owner {
-            Some(owner) => resource.stored(&request, &key, owner).await?.unwrap_or_default(),
+            Some(owner) => resource.stored(&request, &key, owner.name).await?.unwrap_or_default(),
             None => key.clone(),
         };
         picking.pick_page = picking.picked(&value);

@@ -611,7 +611,7 @@ impl<M> ColumnSpec<M> {
         let mut column = Self::new(relation.name, read);
         column.relation = Some(RelationColumn {
             foreign_key,
-            owner: *owner,
+            owner: owner.map(|owner| owner.name),
             related: model,
             related_name: name,
             show: None,

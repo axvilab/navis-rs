@@ -39,7 +39,7 @@ pub(crate) enum RelationKind {
     /// The model's own column holds the related record's key, or the column `owner` names.
     BelongsTo {
         foreign_key: &'static str,
-        owner: Option<&'static str>,
+        owner: Option<Owner>,
     },
     /// The related records are this record's: has-one, has-many, morph-one, morph-many, or a
     /// relation through others. `by` names the related model's relation back, when it has two.
@@ -52,6 +52,39 @@ pub(crate) enum RelationKind {
         type_column: &'static str,
         id_column: &'static str,
     },
+}
+
+/// The related column a belongs-to's key holds when it isn't the related key: its name, and
+/// the value of its own type that a text sent by a form or an address stands for, so that
+/// comparing them works on every database.
+#[derive(Clone, Copy)]
+pub(crate) struct Owner {
+    pub name: &'static str,
+    pub value: fn(&str) -> Option<laravel::db::Value<'static>>,
+}
+
+impl PartialEq for Owner {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for Owner {}
+
+impl std::fmt::Debug for Owner {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.name)
+    }
+}
+
+/// The value of type `T` that `text` stands for: a text as it is, a number or a flag as written.
+fn owner_value<T: serde::de::DeserializeOwned + Into<laravel::db::Value<'static>>>(
+    text: &str,
+) -> Option<laravel::db::Value<'static>> {
+    serde_json::from_value::<T>(serde_json::Value::String(text.to_owned()))
+        .or_else(|_| serde_json::from_str::<T>(text))
+        .ok()
+        .map(Into::into)
 }
 
 /// Where a relation leads.
@@ -154,7 +187,7 @@ pub struct ModelDeclaration<M, N> {
     name: &'static str,
     method: TypeId,
     by: Option<TypeId>,
-    owner: Option<&'static str>,
+    owner: Option<Owner>,
     types: Of<(M, N)>,
 }
 
@@ -168,8 +201,14 @@ impl<M: Model, N: Model> ModelDeclaration<M, N> {
 
     /// The related model's column the foreign key holds, for `author(owner = User::email)`.
     #[must_use]
-    pub fn owner<T>(mut self, column: Column<N, T>) -> Self {
-        self.owner = Some(column.name());
+    pub fn owner<T: serde::de::DeserializeOwned + Into<laravel::db::Value<'static>>>(
+        mut self,
+        column: Column<N, T>,
+    ) -> Self {
+        self.owner = Some(Owner {
+            name: column.name(),
+            value: owner_value::<T>,
+        });
         self
     }
 
