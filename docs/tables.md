@@ -27,6 +27,20 @@ fn table(table: Table<Product>) -> Table<Product> {
 }
 ```
 
+## Narrow windows
+
+A table wider than its card scrolls sideways inside it, and on a phone each row becomes a card.
+`.visible_from(..)` keeps a column for a window at least that wide, so the ones that matter most
+fit a tablet:
+
+```rust
+.column(Customer::city)
+.visible_from(Screen::Large)
+```
+
+`Screen::Small` (640 px), `Medium` (768 px), `Large` (1024 px), `ExtraLarge` (1280 px) and
+`Wide` (1536 px).
+
 ## Dates and times
 
 Dates and moments show in the language's own format, and moments on the panel's clock. A moment

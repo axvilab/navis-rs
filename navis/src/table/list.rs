@@ -12,7 +12,7 @@ use serde::Serialize;
 use super::cell::{self, Cell, CellContext, Kind};
 use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::filter::{self, Chosen, FilterKind, FilterSpec, Units};
-use super::{ColumnSpec, ColumnTitles, Direction, Load, ManyCell, Show, Table};
+use super::{ColumnSpec, ColumnTitles, Direction, Load, ManyCell, Screen, Show, Table};
 use crate::format::Formats;
 use crate::i18n::{I18n, Names};
 use crate::icon::IconSet;
@@ -664,6 +664,8 @@ pub(crate) struct Header {
     pub sorted: Option<&'static str>,
     /// The user hid the column; its cells are sent all the same, to show it again at once.
     pub hidden: bool,
+    /// The narrowest window the column is shown in: `sm`, `md`, `lg`, `xl` or `2xl`.
+    pub visible_from: Option<&'static str>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1244,6 +1246,7 @@ pub(crate) fn view<M: Model>(
                 name: column.name.to_string(),
                 label: names.field(&column.name, column.label.as_deref()),
                 align: cell::align_of(column, shape.kind(column)).as_str(),
+                visible_from: column.visible_from.map(Screen::as_str),
                 sort_url: shape.is_sorted(column).then(|| {
                     ListState {
                         sort: next,

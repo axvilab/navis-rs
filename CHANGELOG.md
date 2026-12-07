@@ -56,6 +56,7 @@ All notable changes to Navis are written down here. The format follows
   `.span(..)` lay fields out in one to four columns.
 - `Done::invalid(column, message)`: a field's action that can't run says why at a field.
 - `.with_seconds()` on a column of times.
+- `.visible_from(Screen::..)` shows a column only in a window at least that wide.
 - `Table::chip_values(..)` and `Panel::chip_values(..)`: how many values a filter's chip names
   before "+N".
 - `const IN_MENU: bool = false` keeps a resource out of the menu.

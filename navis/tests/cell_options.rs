@@ -2,7 +2,7 @@ mod support;
 
 use laravel::config::database::ConnectionConfig;
 use laravel::testing::prelude::*;
-use navis::{Currency, Icon, Resource, Table};
+use navis::{Currency, Icon, Resource, Screen, Table};
 use support::{Product, app, on_each_database, products};
 
 /// A table whose cells say more than their values.
@@ -25,6 +25,7 @@ impl Resource for Products {
             .icon_for("draft", Icon::Pencil)
             .column(Product::sku)
             .icon(Icon::Barcode)
+            .visible_from(Screen::Large)
             .computed("doubled", |product: &Product| product.price_cents * 2)
             .label("Twice the price")
             .money_minor(Currency::USD)
@@ -106,7 +107,22 @@ async fn a_row_leads_where_the_table_sends_it(connection: ConnectionConfig) -> l
     Ok(())
 }
 
+async fn a_column_can_wait_for_a_wider_window(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 1).await?;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        // Its heading and its cells alike, so the stylesheet hides both on a narrower window.
+        .assert_see("<th scope=\"col\" data-col=\"sku\" data-align=\"start\" data-visible-from=\"lg\">")
+        .assert_see("<td data-col=\"sku\" data-align=\"start\" data-label=\"Sku\" data-visible-from=\"lg\">")
+        .assert_dont_see("data-col=\"name\" data-align=\"start\" data-visible-from");
+    Ok(())
+}
+
 on_each_database! {
+    a_column_can_wait_for_a_wider_window => "navis_cells_5",
     cells_carry_descriptions_links_tooltips_and_icons => "navis_cells_1",
     computed_columns_show_what_the_row_works_out => "navis_cells_2",
     a_row_leads_where_the_table_sends_it => "navis_cells_3",

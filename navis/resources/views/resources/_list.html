@@ -95,7 +95,7 @@
           <tr>
             {% if table.selectable %}<th scope="col" class="nv-select-cell"><input type="checkbox" class="nv-checkbox" data-select-all autocomplete="off" aria-label="{{ __("Select all on this page") }}"></th>{% endif %}
             {% for column in table.columns %}
-            <th scope="col" data-col="{{ column.name }}" data-align="{{ column.align }}"{% if column.hidden %} data-user-hidden{% endif %}{% if column.sorted %} aria-sort="{{ 'ascending' if column.sorted == 'asc' else 'descending' }}"{% endif %}>
+            <th scope="col" data-col="{{ column.name }}" data-align="{{ column.align }}"{% if column.visible_from %} data-visible-from="{{ column.visible_from }}"{% endif %}{% if column.hidden %} data-user-hidden{% endif %}{% if column.sorted %} aria-sort="{{ 'ascending' if column.sorted == 'asc' else 'descending' }}"{% endif %}>
               {% if column.sort_url %}
               <a class="nv-sort" href="{{ column.sort_url }}" hx-get="{{ column.sort_url }}">
                 {{ column.label }}
@@ -112,7 +112,7 @@
           <tr data-key="{{ row.key }}"{% if row.url or row.editable %} data-row-click{% endif %}>
             {% if table.selectable %}<td class="nv-select-cell">{% if row.selectable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="{{ own_id }}bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% endif %}</td>{% endif %}
             {% for cell in row.cells %}
-            <td data-col="{{ cell.name }}" data-align="{{ cell.align }}" data-label="{{ table.columns[loop.index0].label }}"{% if loop.first %} data-first{% endif %}{% if table.columns[loop.index0].hidden %} data-user-hidden{% endif %}>
+            <td data-col="{{ cell.name }}" data-align="{{ cell.align }}" data-label="{{ table.columns[loop.index0].label }}"{% if loop.first %} data-first{% endif %}{% if table.columns[loop.index0].visible_from %} data-visible-from="{{ table.columns[loop.index0].visible_from }}"{% endif %}{% if table.columns[loop.index0].hidden %} data-user-hidden{% endif %}>
               {%- set lead %}{% if cell.lead %}<span class="nv-cell-text-icon"{% if cell.color %} data-color="{{ cell.color }}"{% endif %}>{{ cell.lead | safe }}</span>{% endif %}{% endset %}
               {%- set value %}
               {%- if cell.placeholder %}<span class="nv-cell-text is-placeholder">{{ cell.text }}</span>

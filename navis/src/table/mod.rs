@@ -207,6 +207,35 @@ impl Align {
     }
 }
 
+/// A window width from which a column is shown, for
+/// [`visible_from`](Table::visible_from).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Screen {
+    /// 40rem (640 px) and wider: past a phone.
+    Small,
+    /// 48rem (768 px) and wider: a tablet held upright.
+    Medium,
+    /// 64rem (1024 px) and wider: a tablet on its side, a small laptop.
+    Large,
+    /// 80rem (1280 px) and wider.
+    ExtraLarge,
+    /// 96rem (1536 px) and wider.
+    Wide,
+}
+
+impl Screen {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Small => "sm",
+            Self::Medium => "md",
+            Self::Large => "lg",
+            Self::ExtraLarge => "xl",
+            Self::Wide => "2xl",
+        }
+    }
+}
+
 /// Which way a column is sorted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -252,6 +281,8 @@ pub(crate) struct ColumnSpec<M> {
     pub sortable: Option<bool>,
     pub copyable: bool,
     pub align: Option<Align>,
+    /// The narrowest window the column is shown in.
+    pub visible_from: Option<Screen>,
     /// The most characters shown; the rest becomes "…".
     pub limit: Option<usize>,
     /// What an empty value shows as.
@@ -588,6 +619,7 @@ impl<M> ColumnSpec<M> {
             sortable: None,
             copyable: false,
             align: None,
+            visible_from: None,
             limit: None,
             placeholder: None,
             toggle: Toggle::Fixed,
@@ -1427,6 +1459,14 @@ impl<M: Model> Table<M> {
     #[must_use]
     pub fn align(mut self, align: Align) -> Self {
         self.last().align = Some(align);
+        self
+    }
+
+    /// Shows the column only in a window at least as wide as `screen`, leaving room for the
+    /// others on a narrower one: `.visible_from(Screen::Large)`.
+    #[must_use]
+    pub fn visible_from(mut self, screen: Screen) -> Self {
+        self.last().visible_from = Some(screen);
         self
     }
 

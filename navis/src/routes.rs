@@ -668,6 +668,7 @@ async fn link_view<U>(
                     "sort_url": null,
                     "sorted": null,
                     "hidden": false,
+                    "visible_from": null,
                 }));
             }
             for row in table["rows"].as_array_mut().into_iter().flatten() {

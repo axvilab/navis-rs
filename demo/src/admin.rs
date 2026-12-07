@@ -7,7 +7,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
 use navis::{
     Action, Actions, Color, Columns, Currency, Direction, Done, FileKind, Form, Icon, Notice, Place, Relations,
-    Resource, Table, Tone, Values,
+    Resource, Screen, Table, Tone, Values,
 };
 
 use std::collections::BTreeMap;
@@ -347,6 +347,7 @@ impl Resource for Customers {
             .column(Customer::city)
             .searchable()
             .sortable()
+            .visible_from(Screen::ExtraLarge)
             .column(Customer::orders)
             .count()
             .label("Orders")
@@ -360,9 +361,11 @@ impl Resource for Customers {
             .max(Order::placed_at)
             .label("Last order")
             .since()
+            .visible_from(Screen::ExtraLarge)
             .column(Customer::lines)
             .sum(OrderLine::quantity)
             .label("Items")
+            .visible_from(Screen::ExtraLarge)
             .filter(Customer::orders)
             .at_least()
             .default_sort(Customer::name, Direction::Ascending)
