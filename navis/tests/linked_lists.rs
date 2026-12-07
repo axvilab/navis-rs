@@ -9,7 +9,7 @@ use laravel::db::Builder;
 use laravel::model::{BelongsToMany, create, join_row, joined, model};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use navis::{Relations, Resource};
+use navis::{Action, Actions, Done, Icon, Relations, Resource, Table};
 use support::{QueryLog, User, app, assert_queries, on_each_database};
 
 #[model]
@@ -26,6 +26,8 @@ pub struct Book {
     pub title: String,
     #[default]
     pub secret: bool,
+    #[belongs_to_many]
+    pub shelves: BelongsToMany<Shelf, Placing>,
 }
 
 #[join_row]
@@ -83,9 +85,26 @@ pub struct StoreBook {
 
 pub struct Books;
 
-#[navis::resource(input = StoreBook)]
+#[navis::resource(input = StoreBook, relations(shelves(join = Placing)))]
 impl Resource for Books {
     type Model = Book;
+
+    fn table(table: Table<Book>) -> Table<Book> {
+        table
+            .column(Book::title)
+            .searchable()
+            .column(Book::shelves)
+            .filter(Book::shelves)
+    }
+
+    fn actions(actions: Actions<Book>) -> Actions<Book> {
+        actions.row(
+            Action::new("Reread")
+                .icon(Icon::BookOpen)
+                .visible(|book: &Book| book.title == "Linked one")
+                .run(async |_book: Book| Ok(Done::notice("Reread"))),
+        )
+    }
 
     /// A secret book is nobody's to see.
     fn query(query: Builder<Book>, _user: &User) -> Builder<Book> {
@@ -227,6 +246,28 @@ async fn the_edit_page_lists_the_linked_records(connection: ConnectionConfig) ->
     assert!(books.contains("<option value=\"5\">Free two</option>"), "{books}");
     assert!(
         !books.contains("Free secret") && !books.contains("<option value=\"1\">"),
+        "{books}"
+    );
+    // The books' column and filter of their shelves would say this shelf on every row.
+    assert!(!books.contains(">Shelves<"), "{books}");
+    assert!(!books.contains("data-filter-entry=\"shelves\""), "{books}");
+    // "Linked one" may be reread and unlinked, so every row has its actions in a menu.
+    assert!(
+        books.contains(
+            "formaction=\"/admin/related/shelves/1/books/detach\" name=\"records[]\" value=\"2\" class=\"nv-dd-item\""
+        ),
+        "{books}"
+    );
+    assert!(!books.contains("value=\"2\" class=\"nv-row-action\""), "{books}");
+    // The books' own table shows their shelves.
+    app.get("/admin/books")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(">Shelves<");
+    // Linking is a button that opens a panel; the list's search is the only box shown.
+    assert!(
+        books.contains("<details class=\"nv-dd nv-related-attach-menu\" data-dropdown data-placement=\"bottom-end\">"),
         "{books}"
     );
     // Each row unlinks, and so do the selected ones; none is deleted from here.
@@ -428,6 +469,7 @@ async fn many_records_to_link_are_asked_for(connection: ConnectionConfig) -> lar
         .acting_as(&admin)
         .await;
     page.assert_ok()
+        .assert_see("<details class=\"nv-dd nv-related-attach-menu\" data-dropdown data-placement=\"bottom-end\" open>")
         .assert_see("<option value=\"4\" selected>Free one</option>")
         .assert_see("name=\"back\" value=\"/admin/related/shelves/1/books?_attach=4\"");
     Ok(())

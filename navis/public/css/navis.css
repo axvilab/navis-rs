@@ -3227,8 +3227,9 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
   gap: calc(var(--gap) * 0.75);
   margin-bottom: calc(var(--gap) * 0.75);
 }
-/* The list's buttons beside its heading, in one row that wraps on a narrow window: records to
-   link (a select of many with search, and its button), then "Create …". */
+/* The list's buttons beside its heading, in one row that wraps on a narrow window: "Attach",
+   which opens a panel with the records to link (a select of many with search, and its button),
+   then "Create …". */
 .nv-related-actions {
   display: flex;
   flex: 1 1 auto;
@@ -3238,11 +3239,8 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
   gap: calc(var(--gap) * 0.5);
   min-width: 0;
 }
-.nv-related-attach { display: flex; flex: 0 1 28rem; align-items: center; gap: calc(var(--gap) * 0.5); min-width: 0; }
-.nv-related-attach > .nv-control { flex: 1 1 auto; min-width: 0; }
-@media (max-width: 48rem) {
-  .nv-related-actions, .nv-related-attach { flex: 1 1 100%; }
-}
+.nv-related-attach { display: flex; flex-direction: column; gap: calc(var(--gap) * 0.75); padding: calc(var(--gap) * 0.75); }
+.nv-related-attach-buttons { display: flex; justify-content: flex-end; gap: calc(var(--gap) * 0.5); }
 .nv-related-heading { margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; letter-spacing: -0.01em; }
 
 /* The component gallery, a page for checking the look. */

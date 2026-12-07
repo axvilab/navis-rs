@@ -601,8 +601,9 @@ pub(crate) struct ListBase {
     pub title: String,
     /// The relation's own query of the related model, boxed: the list's records.
     pub query: Box<dyn Any + Send>,
-    /// The related model's column that holds the record's value, when it has a belongs-to back.
-    pub foreign_key: Option<&'static str>,
+    /// What the list leaves out as leading back to the record: the related model's column that
+    /// holds the record's value (its belongs-to back), or its many-to-many back.
+    pub left_out: Option<&'static str>,
     /// What ties a new record to the record, when the list creates them.
     pub fill: Option<Fill>,
     /// How a many-to-many's list links records to the record and unlinks them.
@@ -986,7 +987,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     list: list.clone(),
                     title: title.clone(),
                     query: query(record),
-                    foreign_key: tie.map(|(_, foreign_key, _)| foreign_key),
+                    left_out: tie
+                        .map(|(_, foreign_key, _)| foreign_key)
+                        .or_else(|| crate::relation::many_back(resources, &self.info, relation)),
                     fill,
                     links,
                 })

@@ -911,6 +911,30 @@ pub(crate) fn tie<'a>(
     }
 }
 
+/// The name of the related model's many-to-many back to `parent`'s model, for a many-to-many
+/// of `parent`'s: `None` for other kinds, and when the related resource lists none or several.
+pub(crate) fn many_back(
+    resources: &BTreeMap<String, Arc<dyn AnyResource>>,
+    parent: &Info,
+    relation: &RelationSpec,
+) -> Option<&'static str> {
+    let RelationKind::ManyToMany { .. } = relation.kind else {
+        return None;
+    };
+    let child = related_resources(resources, parent, relation)
+        .ok()?
+        .into_iter()
+        .next()?;
+    let mut back = child.relations().iter().filter(|candidate| {
+        matches!(candidate.kind, RelationKind::ManyToMany { .. })
+            && matches!(candidate.related, Related::Model { model, .. } if model == parent.model)
+    });
+    match (back.next(), back.next()) {
+        (Some(one), None) => Some(one.name),
+        _ => None,
+    }
+}
+
 /// The name of the related model's relation back to `parent`'s, for a relation `parent`'s
 /// records own: its belongs-to to the parent's model, or its morph-to whose enum lists it.
 /// `None` when there is none, which makes the relation read-only, and for other kinds.

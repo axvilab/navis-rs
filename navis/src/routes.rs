@@ -402,7 +402,7 @@ async fn related_view<U: PanelUser>(
     };
     let links = base.links.clone();
     let table = child
-        .related_list(request, base.query, base.foreign_key, limits, list_state, &cx)
+        .related_list(request, base.query, base.left_out, limits, list_state, &cx)
         .await?;
     let mut table = serde_json::to_value(table)?;
     // The related resource's own table downloads its records.
@@ -518,6 +518,14 @@ async fn link_view<U>(
         }
         table["selectable"] = Value::Bool(true);
         table["has_actions"] = Value::Bool(true);
+        // With "Detach" on every row, a row with an action of its own has two: then every row
+        // puts them in its menu.
+        let crowded = table["rows"].as_array().into_iter().flatten().any(|row| {
+            row["actions"]
+                .as_array()
+                .is_some_and(|actions| actions.len() > 1 || actions.iter().any(|action| action["icon"].is_null()))
+        });
+        table["row_menu"] = Value::Bool(crowded);
     }
     if let (false, Some(joins)) = (list.toggles.is_empty(), &links.joins) {
         let keys: Vec<String> = rows

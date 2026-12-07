@@ -182,7 +182,8 @@ fn is_secret(name: &str) -> bool {
 pub(crate) struct Shape<'a, M: Model> {
     table: &'a Table<M>,
     facts: Option<&'a Facts>,
-    /// The model's column a related list fills: the list shows neither it nor its filter.
+    /// What a related list leaves out as leading back to its record: the column its belongs-to
+    /// back fills, or its to-many back; the list shows neither its columns nor its filter.
     left_out: Option<&'a str>,
 }
 
@@ -195,8 +196,8 @@ impl<'a, M: Model> Shape<'a, M> {
         }
     }
 
-    /// The table without the column `column` (a belongs-to whose key it is included) and its
-    /// filter, as a related list that fills it shows it.
+    /// The table without the column `column` (a belongs-to whose key it is included), or the
+    /// columns of the to-many relation of that name, and its filter, as a related list shows it.
     pub(crate) const fn without(mut self, column: Option<&'a str>) -> Self {
         self.left_out = column;
         self
@@ -228,7 +229,11 @@ impl<'a, M: Model> Shape<'a, M> {
     /// that don't hold a secret. Until a row has told what the model exposes, a generated table
     /// shows none: nothing is shown that might be hidden.
     pub(crate) fn columns(&self) -> Vec<&'a ColumnSpec<M>> {
-        let left_out = |column: &&ColumnSpec<M>| self.left_out == Some(column.field());
+        let left_out = |column: &&ColumnSpec<M>| {
+            self.left_out.is_some_and(|left_out| {
+                left_out == column.field() || column.many.as_ref().is_some_and(|many| many.relation == left_out)
+            })
+        };
         if self.table.is_named() {
             return self.table.columns().iter().filter(|column| !left_out(column)).collect();
         }
@@ -1108,6 +1113,9 @@ pub(crate) struct TableView {
     /// Whether the user may change or run an action on any of the rows shown, so the rows have
     /// buttons.
     pub has_actions: bool,
+    /// Whether the rows' actions besides editing go in a menu: when any row has more than one,
+    /// or one without an icon, every row has the menu, so its place is the same on every row.
+    pub row_menu: bool,
     pub empty: Option<Empty>,
     pub pagination: Option<Pagination>,
 }
@@ -1358,6 +1366,9 @@ pub(crate) fn view<M: Model>(
         selectable: rights.iter().any(|rights| rights.selectable),
         bulk_actions: bulk_actions.to_vec(),
         has_actions: rights.iter().any(|rights| rights.edit || !rights.actions.is_empty()),
+        row_menu: rights
+            .iter()
+            .any(|rights| rights.actions.len() > 1 || rights.actions.iter().any(|action| action.icon.is_none())),
         empty,
         pagination: (!rows.is_empty() || page.number > 1).then(|| pagination(page, state, cx, &formats)),
         rows,

@@ -137,8 +137,9 @@
                 {%- if row.editable %}
                 <a class="nv-row-action" data-style="icon-button" data-color="gray"{% if not row.url %} data-row-link{% endif %} href="{{ row.edit_url }}" {% if edit_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ row.edit_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %} aria-label="{{ __("Edit") }}" data-tooltip="{{ __("Edit") }}">{{ svg_icon(name="pencil") }}</a>
                 {%- endif %}
-                {#- One more action with an icon is a button of its own; more go in a menu. -#}
-                {%- if row.actions | length == 1 and row.actions[0].icon %}
+                {#- One more action with an icon is a button of its own, unless another row's
+                    actions need the menu: then every row has it. -#}
+                {%- if not table.row_menu and row.actions | length == 1 %}
                 {%- set action = row.actions[0] %}
                 <button type="submit" form="{{ own_id }}row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-row-action" data-style="icon-button" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}" data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %} aria-label="{{ action.label }}" data-tooltip="{{ action.label }}">{{ svg_icon(name=action.icon) }}</button>
                 {%- elif row.actions %}
