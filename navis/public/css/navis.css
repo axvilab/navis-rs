@@ -770,6 +770,18 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-table [data-align="justify"] { text-align: justify; }
 .nv-table th[data-align="justify"] .nv-sort { display: flex; justify-content: space-between; }
 .nv-table td[data-wrap] { white-space: normal; min-width: 14rem; }
+/* A long value ends in an ellipsis within its column, rather than running on under the row
+   actions; the whole of it is in the cell's text for a screen reader and a copy. */
+.nv-table td:not([data-wrap]) .nv-cell-text:not([data-line-clamp]) {
+  display: inline-block;
+  max-width: 22rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+@media (max-width: 48rem) {
+  .nv-table td:not([data-wrap]) .nv-cell-text:not([data-line-clamp]) { max-width: 11rem; }
+}
 .nv-table [data-hidden-default]:not([data-shown]),
 .nv-table [data-user-hidden] { display: none; }
 .nv-table th[data-wrap] { white-space: normal; }
@@ -2887,15 +2899,23 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 100%;
-  width: 1.25rem;
-  background: linear-gradient(to left, var(--nv-trailing-shade), transparent);
+  width: 2rem;
+  /* The text under it fades into the row's own colour, then a shade marks the edge. */
+  background:
+    linear-gradient(to left, var(--nv-trailing-shade), transparent 0.75rem),
+    linear-gradient(to left, var(--nv-trailing-fade), transparent);
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.15s;
 }
-.nv-table-scroll { --nv-trailing-shade: rgb(16 24 40 / 0.07); }
-[data-theme="dark"] .nv-table-scroll { --nv-trailing-shade: rgb(0 0 0 / 0.3); }
-[dir="rtl"] .nv-table [data-trailing]::before { background: linear-gradient(to right, var(--nv-trailing-shade), transparent); }
+.nv-table-scroll { --nv-trailing-shade: rgb(16 24 40 / 0.12); --nv-trailing-fade: var(--nv-surface); }
+.nv-table th[data-trailing] { --nv-trailing-fade: var(--nv-surface-2); }
+[data-theme="dark"] .nv-table-scroll { --nv-trailing-shade: rgb(0 0 0 / 0.45); }
+[dir="rtl"] .nv-table [data-trailing]::before {
+  background:
+    linear-gradient(to right, var(--nv-trailing-shade), transparent 0.75rem),
+    linear-gradient(to right, var(--nv-trailing-fade), transparent);
+}
 .nv-table-scroll { container-type: scroll-state; }
 @container scroll-state(scrollable: inline-end) {
   .nv-table [data-trailing]::before { opacity: 1; }
