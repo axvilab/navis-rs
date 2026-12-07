@@ -42,17 +42,20 @@ use crate::form::{ByColumn, ByRelation};
 use crate::icon::Icon;
 use crate::relation::{Related, RelationKind, RelationSpec};
 
-/// A related record as a relation's column shows it: its title, or the value of the column
-/// [`Table::show`] names, and its key, which its page's address holds.
+/// A related record as a relation's column shows it: its title, the values of the columns
+/// [`Table::show`] names, its key, which its page's address holds, and whether the user may
+/// change it, so its cell leads to its form.
 #[derive(Clone, Debug)]
 pub(crate) struct Titled {
     pub title: String,
     pub key: String,
+    pub values: HashMap<&'static str, Value<'static>>,
+    pub edit: bool,
 }
 
-/// Reads the related records a relation's column shows for some rows, given the values the rows
-/// hold, in one query; the records come back by those values, as text. It owns its query, so a
-/// download asks it again for every chunk.
+/// Reads the related records some relation's columns show for some rows, given the values the
+/// rows hold, in one query; the records come back by those values, as text. It owns its query,
+/// so a download asks it again for every chunk.
 pub(crate) type TitleLookup = Arc<
     dyn Fn(Vec<Value<'static>>) -> Pin<Box<dyn Future<Output = laravel::Result<HashMap<String, Titled>>> + Send>>
         + Send
@@ -60,14 +63,50 @@ pub(crate) type TitleLookup = Arc<
 >;
 
 /// What a relation's column shows on one page.
-pub(crate) enum ColumnTitles {
+pub(crate) enum ColumnTitles<'a> {
     /// The user doesn't see the related resource: every record is "Hidden".
     Hidden,
-    /// The related records, and the related resource's address, when its records have pages.
+    /// The related records, shared by the page's columns of relations to the same resource; the
+    /// related resource's address; and how the related resource shows the column `.show(..)`
+    /// names, when it names one.
     Shown {
-        records: HashMap<String, Titled>,
-        link: Option<String>,
+        records: Arc<HashMap<String, Titled>>,
+        link: String,
+        look: Option<Look<'a>>,
     },
+}
+
+/// How a column shows its values: what a relation's column showing a column of the related
+/// model borrows from the related resource's own column, where it sets nothing itself.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Look<'a> {
+    pub show: &'a Show,
+    pub colors: &'a [(String, Color)],
+    pub icons: &'a [(String, Icon)],
+    pub icon: Option<Icon>,
+    /// The column holds one of an enum's values, shown in words.
+    pub choices: bool,
+}
+
+impl<'a> Look<'a> {
+    /// This look, with what it leaves unset taken from `under`.
+    pub(crate) fn over(self, under: Self) -> Self {
+        Self {
+            show: if *self.show == Show::Auto {
+                under.show
+            } else {
+                self.show
+            },
+            colors: if self.colors.is_empty() {
+                under.colors
+            } else {
+                self.colors
+            },
+            icons: if self.icons.is_empty() { under.icons } else { self.icons },
+            icon: self.icon.or(under.icon),
+            choices: self.choices || under.choices,
+        }
+    }
 }
 
 /// Text worked out from a row, such as a description or an address.
@@ -280,6 +319,17 @@ impl<M> ColumnSpec<M> {
         matches!(self.read, Read::Computed(_))
     }
 
+    /// How the column shows its values.
+    pub(crate) fn look(&self) -> Look<'_> {
+        Look {
+            show: &self.show,
+            colors: &self.colors,
+            icons: &self.icons,
+            icon: self.icon,
+            choices: self.choices.is_some(),
+        }
+    }
+
     /// The icons and colours of the column's values, which a select of the same name borrows.
     pub(crate) fn marks(&self) -> Marks {
         Marks {
@@ -489,6 +539,14 @@ impl<M: Model> Table<M> {
         }
     }
 
+    /// The column `name` of the model as the table shows it: named, else generated.
+    pub(crate) fn spec(&self, name: &str) -> Option<&ColumnSpec<M>> {
+        self.named
+            .iter()
+            .chain(&self.generated)
+            .find(|column| column.name == name && column.relation.is_none())
+    }
+
     /// Marks the columns that hold one of an enum's values, with the values: those the table
     /// filters by such values and those in `choices`, the form's fields of an enum.
     pub(crate) fn mark_choices(mut self, choices: &[(&str, Vec<&'static str>)]) -> Self {
@@ -558,10 +616,14 @@ impl<M: Model> Table<M> {
     }
 
     /// What a belongs-to's column shows of the related record: the related model's `column`
-    /// instead of its title. Searching and sorting the column look at it.
+    /// instead of its title. Searching and sorting the column look at it. Its value shows as the
+    /// options that follow say (money, a date, a badge), and else as the related resource's
+    /// table shows that column: an enum in words with its icons and colours, a moment on the
+    /// panel's clock.
     ///
     /// ```ignore
     /// table.column(Order::customer).show(Customer::email).searchable().sortable()
+    /// table.column(Order::customer).show(Customer::balance_cents).money_minor(Currency::USD)
     /// ```
     ///
     /// # Panics

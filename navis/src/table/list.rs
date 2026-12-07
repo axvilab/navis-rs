@@ -265,8 +265,17 @@ impl<'a, M: Model> Shape<'a, M> {
     }
 
     /// The conditions that find `term` in the model's column `name`, by what a row showed it to
-    /// hold: text holding the term, or a whole number equal to it.
-    pub(crate) fn search_column(&self, name: &str, term: &str) -> Vec<Condition> {
+    /// hold: text holding the term, or a whole number equal to it; an enum's values by the words
+    /// they show in, as [`search`](Self::search) finds them.
+    pub(crate) fn search_column(&self, name: &str, term: &str, names: &Names<'_>) -> Vec<Condition> {
+        if let Some(values) = self.table.spec(name).and_then(|column| column.choices.as_ref()) {
+            let found = values_shown_with(values, term, names);
+            return if found.is_empty() {
+                Vec::new()
+            } else {
+                vec![col(name).is_in(found)]
+            };
+        }
         match self.facts.and_then(|facts| facts.kinds.get(name)) {
             Some(Kind::Text) => vec![col(name).contains(term)],
             Some(Kind::Integer) => term
@@ -978,7 +987,7 @@ pub(crate) fn view<M: Model>(
     page: &Page<M>,
     rights: &[RowRights],
     bulk_actions: &[ActionButton],
-    titles: &HashMap<&'static str, ColumnTitles>,
+    titles: &HashMap<&'static str, ColumnTitles<'_>>,
     state: &ListState,
     cx: &ViewContext<'_>,
 ) -> TableView {
@@ -1047,12 +1056,9 @@ pub(crate) fn view<M: Model>(
             key: key_of(model),
             cells: columns
                 .iter()
-                .map(|column| {
-                    let cell = cell::cell(column, model, &cells);
-                    match titles.get(column.name) {
-                        Some(titles) => titled(cell, column, model, titles, cx),
-                        None => cell,
-                    }
+                .map(|column| match titles.get(column.name) {
+                    Some(titles) => titled(column, model, titles, &cells, cx),
+                    None => cell::cell(column, model, &cells),
                 })
                 .collect(),
             editable: rights.edit,
@@ -1062,10 +1068,12 @@ pub(crate) fn view<M: Model>(
         })
         .collect();
 
-    // A computed column's kind shows only in its values: its heading sits where they do.
-    if let Some(row) = rows.first() {
-        for ((header, column), cell) in headers.iter_mut().zip(&columns).zip(&row.cells) {
-            if column.is_computed() {
+    // A computed column's kind shows only in its values, and so does the kind of what a
+    // relation's column shows: its heading sits where they do.
+    for (at, (header, column)) in headers.iter_mut().zip(&columns).enumerate() {
+        if column.is_computed() || column.relation.is_some() {
+            let value = rows.iter().map(|row| &row.cells[at]).find(|cell| !cell.placeholder);
+            if let Some(cell) = value {
                 header.align = cell.align;
             }
         }
@@ -1167,30 +1175,45 @@ pub(crate) fn view<M: Model>(
     }
 }
 
-/// The cell of a relation's column: the related record's title, linked to its page, or "Hidden"
-/// when the user doesn't see it.
-fn titled<M>(mut cell: Cell, column: &ColumnSpec<M>, model: &M, titles: &ColumnTitles, cx: &ViewContext<'_>) -> Cell {
+/// The cell of a relation's column: the related record's title or shown value, leading to its
+/// form when the user may change it, or "Hidden" when the user doesn't see it.
+fn titled<M>(
+    column: &ColumnSpec<M>,
+    model: &M,
+    titles: &ColumnTitles<'_>,
+    cells: &CellContext<'_>,
+    cx: &ViewContext<'_>,
+) -> Cell {
+    let mut cell = cell::cell(column, model, cells);
     let Some(value) = cell::read(column.read.value(model)).1 else {
         return cell;
     };
     let found = match titles {
         ColumnTitles::Hidden => None,
-        ColumnTitles::Shown { records, link } => records.get(&value.plain()).map(|record| (record, link)),
+        ColumnTitles::Shown { records, link, look } => records.get(&value.plain()).map(|record| (record, link, look)),
     };
-    let Some((record, link)) = found else {
+    let Some((record, link, look)) = found else {
         cell.text = cx.i18n.get(cx.lang, "Hidden", &[]);
         cell.placeholder = true;
         cell.copy = None;
         return cell;
     };
-    cell.text = cell::limited(record.title.clone(), column.limit);
-    if cell.copy.is_some() {
-        cell.copy = Some(record.title.clone());
+    let shown = column.relation.as_ref().and_then(|relation| relation.show);
+    match (shown.and_then(|show| record.values.get(show)), look) {
+        (Some(value), Some(look)) => {
+            let url = cell.url.take();
+            cell = cell::related(column, column.look().over(*look), value.clone(), model, cells);
+            cell.url = url;
+        }
+        _ => {
+            cell.text = cell::limited(record.title.clone(), column.limit);
+            if cell.copy.is_some() {
+                cell.copy = Some(record.title.clone());
+            }
+        }
     }
-    if cell.url.is_none() {
-        cell.url = link
-            .as_ref()
-            .map(|link| format!("{link}/{}/edit", encode_segment(&record.key)));
+    if cell.url.is_none() && record.edit && !cell.placeholder {
+        cell.url = Some(format!("{link}/{}/edit", encode_segment(&record.key)));
     }
     cell
 }

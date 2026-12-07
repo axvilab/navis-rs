@@ -24,16 +24,17 @@ const BOM: &str = "\u{feff}";
 /// A column of the file: where its value comes from, and the decimals of the currency when it
 /// holds money in the currency's smallest unit.
 pub(crate) struct CsvColumn<M> {
-    name: &'static str,
     read: Read<M>,
     minor_digits: Option<u32>,
     related: Option<Related>,
 }
 
-/// What a relation's column writes: the related records' titles, read for each chunk when the
-/// user sees the related resource, else `hidden`, as for a record the user doesn't see.
+/// What a relation's column writes: the related records' titles, or the values of their column
+/// `show`, read for each chunk by the lookup `group` when the user sees the related resource,
+/// else `hidden`, as for a record the user doesn't see.
 pub(crate) struct Related {
-    pub titles: Option<TitleLookup>,
+    pub group: Option<usize>,
+    pub show: Option<&'static str>,
     pub hidden: String,
 }
 
@@ -68,7 +69,6 @@ pub(crate) fn columns<M: Model>(
         }
         headings.push(heading);
         columns.push(CsvColumn {
-            name: column.name,
             read: column.read.clone(),
             minor_digits,
             related: related.remove(column.name),
@@ -77,32 +77,43 @@ pub(crate) fn columns<M: Model>(
     (headings, columns)
 }
 
-/// The download of `rows`, read a chunk at a time, under these headings.
+/// The download of `rows`, read a chunk at a time, under these headings; `lookups` read the
+/// related records of the relations' columns, one for each related resource.
 pub(crate) fn download<M: Send + Sync + 'static>(
     name: String,
     headings: &[String],
     columns: Vec<CsvColumn<M>>,
+    lookups: Vec<TitleLookup>,
     rows: BoxStream<'static, laravel::Result<Vec<M>>>,
 ) -> Download {
     let head = format!("{BOM}{}", line(headings.iter().map(|heading| field(heading))));
     let columns = Arc::new(columns);
+    let lookups = Arc::new(lookups);
     let body = rows.then(move |chunk| {
         let columns = Arc::clone(&columns);
-        async move { chunk_text(&columns, &chunk?).await }
+        let lookups = Arc::clone(&lookups);
+        async move { chunk_text(&columns, &lookups, &chunk?).await }
     });
     let file = stream::iter([Ok(head)]).chain(body);
     Download::try_stream(name, file).content_type("text/csv; charset=utf-8")
 }
 
-/// The lines of one chunk of rows; a relation's column reads the chunk's related records with
-/// one query.
-async fn chunk_text<M: Sync>(columns: &[CsvColumn<M>], rows: &[M]) -> laravel::Result<String> {
-    let mut titles: HashMap<&'static str, HashMap<String, super::Titled>> = HashMap::new();
-    for column in columns {
-        if let Some(lookup) = column.related.as_ref().and_then(|related| related.titles.as_ref()) {
-            let values = rows.iter().map(|row| column.read.value(row).into_owned()).collect();
-            titles.insert(column.name, lookup(values).await?);
-        }
+/// The lines of one chunk of rows; the relations' columns to one related resource read the
+/// chunk's related records with one query.
+async fn chunk_text<M: Sync>(columns: &[CsvColumn<M>], lookups: &[TitleLookup], rows: &[M]) -> laravel::Result<String> {
+    let mut titles: Vec<HashMap<String, super::Titled>> = Vec::with_capacity(lookups.len());
+    for (group, lookup) in lookups.iter().enumerate() {
+        let values = columns
+            .iter()
+            .filter(|column| {
+                column
+                    .related
+                    .as_ref()
+                    .is_some_and(|related| related.group == Some(group))
+            })
+            .flat_map(|column| rows.iter().map(|row| column.read.value(row).into_owned()))
+            .collect();
+        titles.push(lookup(values).await?);
     }
     Ok(rows
         .iter()
@@ -115,9 +126,16 @@ async fn chunk_text<M: Sync>(columns: &[CsvColumn<M>], rows: &[M]) -> laravel::R
                         let Some(value) = value else {
                             return String::new();
                         };
-                        match titles.get(column.name).and_then(|found| found.get(&value.plain())) {
-                            Some(record) => value_text(Some(Scalar::Text(record.title.clone())), None),
-                            None => field(&related.hidden),
+                        let found = related
+                            .group
+                            .and_then(|group| titles.get(group))
+                            .and_then(|found| found.get(&value.plain()));
+                        let Some(record) = found else {
+                            return field(&related.hidden);
+                        };
+                        match related.show.and_then(|show| record.values.get(show)) {
+                            Some(shown) => value_text(cell::read(shown.clone()).1, column.minor_digits),
+                            None => value_text(Some(Scalar::Text(record.title.clone())), None),
                         }
                     }
                 }

@@ -5,7 +5,7 @@ use laravel::time::civil::{Date, DateTime, Time};
 use laravel::time::{Timestamp, tz::TimeZone};
 use serde::Serialize;
 
-use super::{Align, Color, ColumnSpec, Show};
+use super::{Align, Color, ColumnSpec, Look, Show};
 use crate::format::Formats;
 use crate::i18n::I18n;
 use crate::icon::{IconSet, alias};
@@ -186,6 +186,37 @@ pub(crate) fn align_of<M>(column: &ColumnSpec<M>, kind: Option<Kind>) -> Align {
 /// The cell of `column` for one model.
 pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -> Cell {
     let (kind, value) = read(column.read.value(model));
+    shown(column, column.look(), kind, value, model, cx)
+}
+
+/// The cell of a relation's `column` for one model showing `value`, a column of the related
+/// record, as `look` says, which the column's own settings make over the related resource's.
+pub(crate) fn related<M>(
+    column: &ColumnSpec<M>,
+    look: Look<'_>,
+    value: Value<'_>,
+    model: &M,
+    cx: &CellContext<'_>,
+) -> Cell {
+    let (kind, value) = read(value);
+    let mut cell = shown(column, look, kind, value, model, cx);
+    if column.align.is_none() {
+        let numeric = matches!(look.show, Show::Money { .. } | Show::Number { .. })
+            || (*look.show == Show::Auto && !look.choices && matches!(kind, Kind::Integer | Kind::Number));
+        cell.align = if numeric { Align::End } else { Align::Start }.as_str();
+    }
+    cell
+}
+
+/// The cell of `column` for one model, showing `value` of this kind as `look` says.
+fn shown<M>(
+    column: &ColumnSpec<M>,
+    look: Look<'_>,
+    kind: Kind,
+    value: Option<Scalar>,
+    model: &M,
+    cx: &CellContext<'_>,
+) -> Cell {
     let mut cell = Cell {
         name: column.name,
         align: align_of(column, Some(kind)).as_str(),
@@ -225,19 +256,19 @@ pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -
         cell.copy = Some(value.plain());
     }
     let plain = value.plain();
-    let lead = column
+    let lead = look
         .icons
         .iter()
         .find(|(text, _)| *text == plain)
         .map(|(_, icon)| *icon)
-        .or(column.icon);
+        .or(look.icon);
     cell.lead = lead.map(|icon| icon.svg("nv-icon"));
-    match &column.show {
+    match look.show {
         Show::Auto => match &value {
             Scalar::Boolean(flag) => boolean(&mut cell, *flag, cx),
             // An enum's value in words, translated, as its badge, form and filter read it.
-            Scalar::Text(text) if column.choices.is_some() => {
-                cell.color = column
+            Scalar::Text(text) if look.choices => {
+                cell.color = look
                     .colors
                     .iter()
                     .find(|(value, _)| value == text)
@@ -247,7 +278,7 @@ pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -
             other => cell.text = limited(automatic(other, cx), column.limit),
         },
         Show::Badge => {
-            let color = column
+            let color = look
                 .colors
                 .iter()
                 .find(|(text, _)| *text == plain)
