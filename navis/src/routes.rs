@@ -154,6 +154,8 @@ pub(crate) async fn list<U: PanelUser>(
         plural: &plural,
         columns: &choices,
         debounce: state.0.debounce,
+        panel: &state.0,
+        visible: &visit.resources,
     };
     let table = resource
         .list(&request, &ListState::parse(&params, request.uri().query()), &cx)
@@ -230,6 +232,8 @@ pub(crate) async fn export<U: PanelUser>(
         plural: &plural,
         columns: &choices,
         debounce: state.0.debounce,
+        panel: &state.0,
+        visible: &visit.resources,
     };
     let list = ListState::parse(&params, request.uri().query());
     match resource.export(&request, &list, &cx).await? {

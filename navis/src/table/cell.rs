@@ -174,6 +174,10 @@ pub(crate) fn align_of<M>(column: &ColumnSpec<M>, kind: Option<Kind>) -> Align {
     if let Some(align) = column.align {
         return align;
     }
+    // A relation's column shows the related record's words, not the key the row holds.
+    if column.relation.is_some() {
+        return Align::Start;
+    }
     let numeric = matches!(column.show, Show::Money { .. } | Show::Number { .. })
         || (column.show == Show::Auto && matches!(kind, Some(Kind::Integer | Kind::Number)));
     if numeric { Align::End } else { Align::Start }
@@ -326,7 +330,7 @@ fn boolean(cell: &mut Cell, flag: bool, cx: &CellContext<'_>) {
 }
 
 /// `text` cut to `limit` characters, with "…" when something was cut.
-fn limited(text: String, limit: Option<usize>) -> String {
+pub(crate) fn limited(text: String, limit: Option<usize>) -> String {
     match limit {
         Some(limit) if text.chars().count() > limit => {
             let mut cut: String = text.chars().take(limit).collect();

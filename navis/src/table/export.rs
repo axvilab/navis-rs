@@ -1,6 +1,9 @@
 //! A table as CSV, which [`Table::export_csv`](super::Table::export_csv) offers to download: the
 //! rows as the table shows them, every page, written as they are sent.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use laravel::http::Download;
 use laravel::model::Model;
 use laravel::stream::{self, BoxStream, StreamExt};
@@ -8,7 +11,7 @@ use laravel::stream::{self, BoxStream, StreamExt};
 use super::cell::{self, Scalar};
 use super::columns::Arranged;
 use super::list::{Shape, ViewContext};
-use super::{Read, Show};
+use super::{Read, Show, TitleLookup};
 use crate::format::Formats;
 use crate::i18n::Names;
 
@@ -21,13 +24,27 @@ const BOM: &str = "\u{feff}";
 /// A column of the file: where its value comes from, and the decimals of the currency when it
 /// holds money in the currency's smallest unit.
 pub(crate) struct CsvColumn<M> {
+    name: &'static str,
     read: Read<M>,
     minor_digits: Option<u32>,
+    related: Option<Related>,
+}
+
+/// What a relation's column writes: the related records' titles, read for each chunk when the
+/// user sees the related resource, else `hidden`, as for a record the user doesn't see.
+pub(crate) struct Related {
+    pub titles: Option<TitleLookup>,
+    pub hidden: String,
 }
 
 /// The file's headings and columns: the columns the user shows, in their order, each headed as
-/// the table heads it, a money column with its currency.
-pub(crate) fn columns<M: Model>(shape: &Shape<'_, M>, cx: &ViewContext<'_>) -> (Vec<String>, Vec<CsvColumn<M>>) {
+/// the table heads it, a money column with its currency; `related` says what each relation's
+/// column writes, by its name.
+pub(crate) fn columns<M: Model>(
+    shape: &Shape<'_, M>,
+    mut related: HashMap<&'static str, Related>,
+    cx: &ViewContext<'_>,
+) -> (Vec<String>, Vec<CsvColumn<M>>) {
     let names = Names {
         i18n: cx.i18n,
         lang: cx.lang,
@@ -51,35 +68,62 @@ pub(crate) fn columns<M: Model>(shape: &Shape<'_, M>, cx: &ViewContext<'_>) -> (
         }
         headings.push(heading);
         columns.push(CsvColumn {
+            name: column.name,
             read: column.read.clone(),
             minor_digits,
+            related: related.remove(column.name),
         });
     }
     (headings, columns)
 }
 
 /// The download of `rows`, read a chunk at a time, under these headings.
-pub(crate) fn download<M: Send + 'static>(
+pub(crate) fn download<M: Send + Sync + 'static>(
     name: String,
     headings: &[String],
     columns: Vec<CsvColumn<M>>,
     rows: BoxStream<'static, laravel::Result<Vec<M>>>,
 ) -> Download {
     let head = format!("{BOM}{}", line(headings.iter().map(|heading| field(heading))));
-    let body = rows.map(move |chunk| {
-        chunk.map(|rows| {
-            rows.iter()
-                .map(|row| {
-                    line(columns.iter().map(|column| {
-                        let (_, value) = cell::read(column.read.value(row));
-                        value_text(value, column.minor_digits)
-                    }))
-                })
-                .collect::<String>()
-        })
+    let columns = Arc::new(columns);
+    let body = rows.then(move |chunk| {
+        let columns = Arc::clone(&columns);
+        async move { chunk_text(&columns, &chunk?).await }
     });
     let file = stream::iter([Ok(head)]).chain(body);
     Download::try_stream(name, file).content_type("text/csv; charset=utf-8")
+}
+
+/// The lines of one chunk of rows; a relation's column reads the chunk's related records with
+/// one query.
+async fn chunk_text<M: Sync>(columns: &[CsvColumn<M>], rows: &[M]) -> laravel::Result<String> {
+    let mut titles: HashMap<&'static str, HashMap<String, super::Titled>> = HashMap::new();
+    for column in columns {
+        if let Some(lookup) = column.related.as_ref().and_then(|related| related.titles.as_ref()) {
+            let values = rows.iter().map(|row| column.read.value(row).into_owned()).collect();
+            titles.insert(column.name, lookup(values).await?);
+        }
+    }
+    Ok(rows
+        .iter()
+        .map(|row| {
+            line(columns.iter().map(|column| {
+                let (_, value) = cell::read(column.read.value(row));
+                match &column.related {
+                    None => value_text(value, column.minor_digits),
+                    Some(related) => {
+                        let Some(value) = value else {
+                            return String::new();
+                        };
+                        match titles.get(column.name).and_then(|found| found.get(&value.plain())) {
+                            Some(record) => value_text(Some(Scalar::Text(record.title.clone())), None),
+                            None => field(&related.hidden),
+                        }
+                    }
+                }
+            }))
+        })
+        .collect())
 }
 
 /// One record of the file, ended as RFC 4180 ends them.

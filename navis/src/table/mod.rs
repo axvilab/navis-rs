@@ -12,6 +12,14 @@
 //!         .column(Product::status).badge().color("active", Color::Success)
 //! }
 //! ```
+//!
+//! A belongs-to the resource lists in `relations(..)` is a column too: it shows the related
+//! record's title through the related resource, or the column [`Table::show`] names, linked to
+//! that record:
+//!
+//! ```ignore
+//! table.column(Order::customer).show(Customer::name).searchable().sortable()
+//! ```
 
 pub(crate) mod cell;
 pub(crate) mod columns;
@@ -19,14 +27,48 @@ pub(crate) mod export;
 pub(crate) mod filter;
 pub(crate) mod list;
 
+use std::any::TypeId;
+use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
 use laravel::db::Value;
-use laravel::model::{Column, Model};
+use laravel::model::{Column, IntoHas, Model};
 
 use crate::Currency;
+use crate::form::{ByColumn, ByRelation};
 use crate::icon::Icon;
+use crate::relation::{Related, RelationKind, RelationSpec};
+
+/// A related record as a relation's column shows it: its title, or the value of the column
+/// [`Table::show`] names, and its key, which its page's address holds.
+#[derive(Clone, Debug)]
+pub(crate) struct Titled {
+    pub title: String,
+    pub key: String,
+}
+
+/// Reads the related records a relation's column shows for some rows, given the values the rows
+/// hold, in one query; the records come back by those values, as text. It owns its query, so a
+/// download asks it again for every chunk.
+pub(crate) type TitleLookup = Arc<
+    dyn Fn(Vec<Value<'static>>) -> Pin<Box<dyn Future<Output = laravel::Result<HashMap<String, Titled>>> + Send>>
+        + Send
+        + Sync,
+>;
+
+/// What a relation's column shows on one page.
+pub(crate) enum ColumnTitles {
+    /// The user doesn't see the related resource: every record is "Hidden".
+    Hidden,
+    /// The related records, and the related resource's address, when its records have pages.
+    Shown {
+        records: HashMap<String, Titled>,
+        link: Option<String>,
+    },
+}
 
 /// Text worked out from a row, such as a description or an address.
 pub(crate) type RowText<M> = Arc<dyn Fn(&M) -> String + Send + Sync>;
@@ -177,6 +219,21 @@ pub(crate) struct ColumnSpec<M> {
     /// The enum's values, as stored, when the column holds one of them: it shows them in words,
     /// as forms and filters do, and a search finds them by those words.
     pub choices: Option<Vec<&'static str>>,
+    /// The belongs-to the column shows, whose key `read` reads from the row.
+    pub relation: Option<RelationColumn>,
+}
+
+/// A column that shows a belongs-to's record: the row holds its key, or the value of the
+/// related column `owner`, in `foreign_key`; the related resource gives its title, or the
+/// value of its column `show`.
+#[derive(Clone, Debug)]
+pub(crate) struct RelationColumn {
+    pub foreign_key: &'static str,
+    pub owner: Option<&'static str>,
+    /// The related model, by type and by name.
+    pub related: TypeId,
+    pub related_name: &'static str,
+    pub show: Option<&'static str>,
 }
 
 /// The icons and badge colours a column gives some of its values, as the values' text. A
@@ -253,6 +310,61 @@ impl<M> ColumnSpec<M> {
             icon: None,
             icons: Vec::new(),
             choices: None,
+            relation: None,
+        }
+    }
+
+    /// The column of the model the cells read: the belongs-to's key for a relation's column.
+    pub(crate) fn field(&self) -> &'static str {
+        self.relation
+            .as_ref()
+            .map_or(self.name, |relation| relation.foreign_key)
+    }
+
+    /// The column showing the belongs-to `relation`, whose key the model reads with `read`.
+    fn of_relation(relation: &RelationSpec, read: Read<M>) -> Option<Self> {
+        let (RelationKind::BelongsTo { foreign_key, owner }, Related::Model { model, name }) =
+            (&relation.kind, relation.related)
+        else {
+            return None;
+        };
+        let mut column = Self::new(relation.name, read);
+        column.relation = Some(RelationColumn {
+            foreign_key,
+            owner: *owner,
+            related: model,
+            related_name: name,
+            show: None,
+        });
+        Some(column)
+    }
+}
+
+/// What [`Table::column`] takes: a column of the model, or a belongs-to the resource lists in
+/// `relations(..)`, which shows the related record.
+pub trait ColumnOf<M: Model, K> {
+    /// The column of the table it names: the model's column `name`, or the relation `name`.
+    #[doc(hidden)]
+    fn named(self, relations: &[RelationSpec]) -> Result<&'static str, String>;
+}
+
+impl<M: Model, T> ColumnOf<M, ByColumn<T>> for Column<M, T> {
+    fn named(self, _relations: &[RelationSpec]) -> Result<&'static str, String> {
+        Ok(self.name())
+    }
+}
+
+impl<M: Model, F: IntoHas<M> + 'static> ColumnOf<M, ByRelation> for F {
+    fn named(self, relations: &[RelationSpec]) -> Result<&'static str, String> {
+        let Some(relation) = RelationSpec::find(relations, TypeId::of::<F>()) else {
+            return Err("names a relation its resource doesn't list; name it in the attribute: `relations(..)`".into());
+        };
+        match relation.kind {
+            RelationKind::BelongsTo { .. } => Ok(relation.name),
+            _ => Err(format!(
+                "names `{}`, which isn't a belongs-to; a column shows the one record a belongs-to leads to",
+                relation.name
+            )),
         }
     }
 }
@@ -323,16 +435,29 @@ pub struct Table<M: Model> {
     pub(crate) search_on: Trigger,
     /// Whether users may download the table as CSV.
     pub(crate) export: bool,
+    /// The relations the resource lists, which [`column`](Self::column) may name.
+    relations: Vec<RelationSpec>,
 }
 
 impl<M: Model> Table<M> {
-    /// The table generated from the model.
-    pub(crate) fn generated() -> Self {
+    /// The table generated from the model: a column for each of its columns, the key of a
+    /// listed belongs-to showing the related record instead.
+    pub(crate) fn generated(relations: Vec<RelationSpec>) -> Self {
         Self {
             generated: M::META
                 .columns
                 .iter()
-                .map(|field| ColumnSpec::new(field.name, Read::Field(field.value)))
+                .map(|field| {
+                    relations
+                        .iter()
+                        .find_map(|relation| match relation.kind {
+                            RelationKind::BelongsTo { foreign_key, .. } if foreign_key == field.name => {
+                                ColumnSpec::of_relation(relation, Read::Field(field.value))
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| ColumnSpec::new(field.name, Read::Field(field.value)))
+                })
                 .collect(),
             named: Vec::new(),
             per_page: 25,
@@ -345,6 +470,7 @@ impl<M: Model> Table<M> {
             search_debounce: None,
             search_on: Trigger::Typing,
             export: false,
+            relations,
         }
     }
 
@@ -376,7 +502,7 @@ impl<M: Model> Table<M> {
             .chain(choices.iter().cloned())
             .collect();
         for column in self.generated.iter_mut().chain(self.named.iter_mut()) {
-            if column.is_computed() {
+            if column.is_computed() || column.relation.is_some() {
                 continue;
             }
             column.choices = enums
@@ -387,25 +513,97 @@ impl<M: Model> Table<M> {
         self
     }
 
-    /// Shows a column of the model. The methods that follow change this column.
+    /// Shows a column of the model, or the record a belongs-to leads to: its title, as its
+    /// resource gives it, or the column [`show`](Self::show) names, linked to the record. The
+    /// methods that follow change this column.
+    ///
+    /// ```ignore
+    /// table.column(Order::number).column(Order::customer)
+    /// ```
     ///
     /// # Panics
     ///
-    /// When the column is named twice.
+    /// When the column is named twice, or the relation isn't a belongs-to the resource lists.
     #[must_use]
-    pub fn column<T>(mut self, column: Column<M, T>) -> Self {
-        let name = column.name();
+    #[track_caller]
+    pub fn column<C: ColumnOf<M, K>, K>(mut self, column: C) -> Self {
+        let name = match column.named(&self.relations) {
+            Ok(name) => name,
+            Err(problem) => panic!("Navis: the table of `{}` {problem}", M::META.name),
+        };
         assert!(
             self.named.iter().all(|named| named.name != name),
             "Navis: the table of `{}` names the column `{name}` twice",
             M::META.name
         );
+        if let Some(relation) = self.relations.iter().find(|relation| relation.name == name) {
+            let RelationKind::BelongsTo { foreign_key, .. } = relation.kind else {
+                unreachable!("`named` takes only a belongs-to");
+            };
+            let field = M::META.columns.iter().find(|field| field.name == foreign_key);
+            let Some(column) = field.and_then(|field| ColumnSpec::of_relation(relation, Read::Field(field.value)))
+            else {
+                panic!("Navis: `{}` has no column `{foreign_key}`", M::META.name);
+            };
+            self.named.push(column);
+            return self;
+        }
         let at = self.generated.iter().position(|generated| generated.name == name);
         let Some(at) = at else {
             panic!("Navis: `{}` has no column `{name}`", M::META.name);
         };
         let field = &M::META.columns[at];
         self.named.push(ColumnSpec::new(field.name, Read::Field(field.value)));
+        self
+    }
+
+    /// What a belongs-to's column shows of the related record: the related model's `column`
+    /// instead of its title. Searching and sorting the column look at it.
+    ///
+    /// ```ignore
+    /// table.column(Order::customer).show(Customer::email).searchable().sortable()
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the column being described doesn't show a belongs-to of `N`.
+    #[must_use]
+    #[track_caller]
+    pub fn show<N: Model, T>(mut self, column: Column<N, T>) -> Self {
+        let model = M::META.name;
+        let last = self.last();
+        let Some(relation) = last.relation.as_mut() else {
+            panic!(
+                "Navis: the table of `{model}` shows a column of `{}` in `{}`, which isn't a relation",
+                N::META.name,
+                last.name
+            );
+        };
+        assert!(
+            relation.related == TypeId::of::<N>(),
+            "Navis: the table of `{model}` shows a column of `{}` in `{}`, which leads to `{}`",
+            N::META.name,
+            last.name,
+            relation.related_name
+        );
+        relation.show = Some(column.name());
+        self
+    }
+
+    /// Stops at start when a relation's column is sorted by without a column of the related
+    /// model to sort by.
+    pub(crate) fn checked(self) -> Self {
+        for column in &self.named {
+            if let Some(relation) = &column.relation {
+                assert!(
+                    column.sortable != Some(true) || relation.show.is_some(),
+                    "Navis: the table of `{}` sorts by `{}`, which shows a title; name the column of `{}` to sort by: `.show(..)`",
+                    M::META.name,
+                    column.name,
+                    relation.related_name
+                );
+            }
+        }
         self
     }
 
@@ -458,7 +656,7 @@ impl<M: Model> Table<M> {
         );
     }
 
-    fn show(mut self, show: Show) -> Self {
+    fn shown_as(mut self, show: Show) -> Self {
         self.last().show = show;
         self
     }
@@ -504,7 +702,7 @@ impl<M: Model> Table<M> {
     /// Shows the value as a badge. Give its colours with [`color`](Self::color).
     #[must_use]
     pub fn badge(self) -> Self {
-        self.show(Show::Badge)
+        self.shown_as(Show::Badge)
     }
 
     /// The badge's colour for a value: `.color("active", Color::Success)`, or with the model's
@@ -524,43 +722,43 @@ impl<M: Model> Table<M> {
     /// Shows the value as money in `currency`, such as [`Currency::USD`].
     #[must_use]
     pub fn money(self, currency: Currency) -> Self {
-        self.show(Show::Money { currency, minor: false })
+        self.shown_as(Show::Money { currency, minor: false })
     }
 
     /// Money kept in the currency's smallest unit, such as cents: `1999` shows as `$19.99`.
     #[must_use]
     pub fn money_minor(self, currency: Currency) -> Self {
-        self.show(Show::Money { currency, minor: true })
+        self.shown_as(Show::Money { currency, minor: true })
     }
 
     /// Shows a number with thousands separators and `decimals` digits after the decimal point.
     #[must_use]
     pub fn numeric(self, decimals: u8) -> Self {
-        self.show(Show::Number { decimals })
+        self.shown_as(Show::Number { decimals })
     }
 
     /// Shows only the date of a date or a moment.
     #[must_use]
     pub fn date(self) -> Self {
-        self.show(Show::Date)
+        self.shown_as(Show::Date)
     }
 
     /// Shows the date and the time.
     #[must_use]
     pub fn date_time(self) -> Self {
-        self.show(Show::DateTime)
+        self.shown_as(Show::DateTime)
     }
 
     /// Shows only the time of day.
     #[must_use]
     pub fn time(self) -> Self {
-        self.show(Show::Time)
+        self.shown_as(Show::Time)
     }
 
     /// Shows how long ago the moment was: "3 hours ago".
     #[must_use]
     pub fn since(self) -> Self {
-        self.show(Show::Since)
+        self.shown_as(Show::Since)
     }
 
     /// Where the text sits in the cell.

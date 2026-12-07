@@ -13,7 +13,7 @@
 //! `impl`.
 
 use std::any::TypeId;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
@@ -32,8 +32,10 @@ use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
 use crate::relation::RelationSpec;
 use crate::table::columns::{Arranged, Choices, Sent};
-use crate::table::list::{self, ActionButton, Facts, ListState, RowRights, Shape, TableView, ViewContext};
-use crate::table::{Table, cell, export};
+use crate::table::list::{
+    self, ActionButton, Facts, ListState, RelationQuery, RowRights, Shape, TableView, ViewContext,
+};
+use crate::table::{ColumnTitles, RelationColumn, Table, TitleLookup, Titled, cell, export};
 use crate::{Color, Icon};
 
 /// A model's screens in the panel. Implement it on a unit struct, with `#[navis::resource]` on
@@ -292,6 +294,38 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// Whether the resource has a form to create and edit records with.
     fn has_form(&self) -> bool;
+
+    /// What another table's column of a relation to this resource's model shows: the records
+    /// the user of `request` sees, by their value in `owner` (the key by default), titled by
+    /// the resource's title or by their column `show`.
+    fn titles<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        show: Option<&'static str>,
+    ) -> Boxed<'a, TitleLookup>;
+
+    /// The values in `owner` (the key by default) of the records the user of `request` sees
+    /// that a search for `term` finds, by their column `show` or by the resource's own search:
+    /// a query another table's key column is compared with.
+    fn found<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        show: Option<&'static str>,
+        term: &'a str,
+        names: &'a crate::i18n::Names<'a>,
+    ) -> Boxed<'a, Builder>;
+
+    /// The column `show` of the record the user of `request` sees whose value in `owner` (the
+    /// key by default) is in the column `outer` of another table's row, to sort its rows by.
+    fn sort_value<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        show: &'static str,
+        outer: String,
+    ) -> Boxed<'a, laravel::db::Expr>;
 
     /// Where the form opens: for an existing record when `editing`.
     fn place(&self, editing: bool) -> Place;
@@ -665,7 +699,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 _ => None,
             })
             .collect();
-        let table = R::table(Table::generated()).mark_choices(&choices);
+        let table = R::table(Table::generated(relations.clone()))
+            .checked()
+            .mark_choices(&choices);
         let form = fields.map(|fields| checked_form::<R>(fields, &relations).borrow_marks(table.columns()));
         let shelves = form.as_ref().map(|form| form.shelves(&slug)).unwrap_or_default();
         Self {
@@ -1109,7 +1145,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         Box::pin(async move {
             let shape = Shape::new(&self.table, self.facts().await?);
             let state = &shape.clean(state);
-            let page = list::load(R::scoped(request).await?, &shape, state, cx).await?;
+            let related = relation_query::<R::Model>(request, &shape, state, cx).await?;
+            let page = list::load(R::scoped(request).await?, &shape, state, related, cx).await?;
             let mut rights = Vec::with_capacity(page.rows.len());
             let mut bulk = vec![false; self.actions.bulk.len()];
             for row in &page.rows {
@@ -1142,7 +1179,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 .filter(|(_, offered)| *offered)
                 .map(|(spec, _)| self.button(Kind::Bulk, spec, None, cx))
                 .collect();
-            Ok(list::view(&shape, &page, &rights, &bulk, state, cx))
+            let titles = page_titles(request, &shape, &page.rows, cx).await?;
+            Ok(list::view(&shape, &page, &rights, &bulk, &titles, state, cx))
         })
     }
 
@@ -1165,9 +1203,22 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             }
             let shape = Shape::new(&self.table, self.facts().await?);
             let state = shape.clean(state);
-            let (headings, columns) = export::columns(&shape, cx);
-            let query = list::query(R::scoped(request).await?, &shape, &state, cx);
-            let rows = list::in_chunks(query, shape.order(&state), export::CHUNK);
+            let mut lookups = HashMap::new();
+            for column in shape.columns() {
+                let Some(relation) = &column.relation else {
+                    continue;
+                };
+                let titles = match seen_related(cx, relation) {
+                    Some(related) => Some(related.titles(request, relation.owner, relation.show).await?),
+                    None => None,
+                };
+                let hidden = cx.i18n.get(cx.lang, "Hidden", &[]);
+                lookups.insert(column.name, export::Related { titles, hidden });
+            }
+            let (headings, columns) = export::columns(&shape, lookups, cx);
+            let related = relation_query::<R::Model>(request, &shape, &state, cx).await?;
+            let query = list::query(R::scoped(request).await?, &shape, &state, &related, cx);
+            let rows = list::in_chunks(query, shape.order(&state), related.sort, export::CHUNK);
             let date = cx.zone.to_datetime(cx.now).date();
             let name = format!("{}-{date}.csv", self.info.slug);
             Ok(Some(export::download(name, &headings, columns, rows)))
@@ -1176,6 +1227,92 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn has_form(&self) -> bool {
         self.form.is_some()
+    }
+
+    fn titles<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        show: Option<&'static str>,
+    ) -> Boxed<'a, TitleLookup> {
+        Box::pin(async move {
+            let query = R::scoped(request).await?;
+            let by = owner.unwrap_or(<R::Model as Model>::META.key.name());
+            let lookup: TitleLookup = Arc::new(move |values| {
+                let query = query.clone();
+                Box::pin(async move {
+                    // Each value once, and no query for a page without any.
+                    let mut seen = HashSet::new();
+                    let values: Vec<_> = values
+                        .into_iter()
+                        .filter(|value| {
+                            cell::read(value.clone())
+                                .1
+                                .is_some_and(|value| seen.insert(value.plain()))
+                        })
+                        .collect();
+                    if values.is_empty() {
+                        return Ok(HashMap::new());
+                    }
+                    let rows = query.filter(laravel::db::col(by).is_in(values)).get().await?;
+                    Ok(rows
+                        .iter()
+                        .map(|row| {
+                            let title = match show {
+                                Some(column) => value_of(row, Some(column)),
+                                None => R::title(row),
+                            };
+                            let key = list::key_of(row);
+                            (value_of(row, Some(by)), Titled { title, key })
+                        })
+                        .collect())
+                })
+            });
+            Ok(lookup)
+        })
+    }
+
+    fn found<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        show: Option<&'static str>,
+        term: &'a str,
+        names: &'a crate::i18n::Names<'a>,
+    ) -> Boxed<'a, Builder> {
+        Box::pin(async move {
+            let shape = Shape::new(&self.table, self.facts().await?);
+            let conditions = match show {
+                Some(column) => shape.search_column(column, term),
+                None => shape.search(term, names),
+            };
+            let by = owner.unwrap_or(<R::Model as Model>::META.key.name());
+            // `db::any` of nothing matches no row: nothing is found.
+            Ok(R::scoped(request)
+                .await?
+                .filter(laravel::db::any(conditions))
+                .select_column(by))
+        })
+    }
+
+    fn sort_value<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        show: &'static str,
+        outer: String,
+    ) -> Boxed<'a, laravel::db::Expr> {
+        Box::pin(async move {
+            use laravel::db::{self, col};
+            let by = owner.unwrap_or(<R::Model as Model>::META.key.name());
+            // Under a name of its own, so a relation to the same table compares the right rows.
+            let rows = db::table(db::sub(R::scoped(request).await?, RELATED));
+            Ok(db::expr(
+                rows.filter(col(format!("{RELATED}.{by}")).eq(col(outer)))
+                    .select([col(format!("{RELATED}.{show}"))])
+                    .limit(1),
+            ))
+        })
     }
 
     fn place(&self, editing: bool) -> Place {
@@ -1730,6 +1867,82 @@ fn value_of<M: Model>(record: &M, column: Option<&str>) -> String {
         .and_then(|field| cell::read((field.value)(record)).1)
         .map(|value| value.plain())
         .unwrap_or_default()
+}
+
+/// The name a related table goes by in a query that sorts another table by its values.
+const RELATED: &str = "navis_related";
+
+/// The resource a relation's column shows, when the user sees it.
+fn seen_related<'a>(cx: &ViewContext<'a>, relation: &RelationColumn) -> Option<&'a Arc<dyn AnyResource>> {
+    let related = of_model(&cx.panel.resources, relation.related).ok().flatten()?;
+    cx.visible.contains(&related.info().slug).then_some(related)
+}
+
+/// What the table's columns of relations add to its query for `state`: rows whose related
+/// record the search finds, and the related value the rows are sorted by. A related resource
+/// the user doesn't see isn't searched, and sorts by the key the rows hold.
+async fn relation_query<M: Model>(
+    request: &Request,
+    shape: &Shape<'_, M>,
+    state: &ListState,
+    cx: &ViewContext<'_>,
+) -> laravel::Result<RelationQuery> {
+    let mut query = RelationQuery::default();
+    let names = cx.names();
+    let sorted = shape.sorted_relation(state).map(|column| column.name);
+    for column in shape.columns() {
+        let Some(relation) = &column.relation else {
+            continue;
+        };
+        let key = format!("{}.{}", M::META.table, relation.foreign_key);
+        let related = seen_related(cx, relation);
+        if let Some(related) = related
+            && !state.search.is_empty()
+            && shape.is_searched(column)
+        {
+            let found = related
+                .found(request, relation.owner, relation.show, &state.search, &names)
+                .await?;
+            query.search.push(laravel::db::col(&key).is_in(found));
+        }
+        if sorted == Some(column.name) {
+            query.sort = Some(match (related, relation.show) {
+                (Some(related), Some(show)) => related.sort_value(request, relation.owner, show, key).await?,
+                _ => laravel::db::col(&key),
+            });
+        }
+    }
+    Ok(query)
+}
+
+/// What the columns of relations show for `rows`: one query for each such column.
+async fn page_titles<M: Model>(
+    request: &Request,
+    shape: &Shape<'_, M>,
+    rows: &[M],
+    cx: &ViewContext<'_>,
+) -> laravel::Result<HashMap<&'static str, ColumnTitles>> {
+    let mut titles = HashMap::new();
+    for column in shape.columns() {
+        let Some(relation) = &column.relation else {
+            continue;
+        };
+        let shown = match seen_related(cx, relation) {
+            None => ColumnTitles::Hidden,
+            Some(related) => {
+                let lookup = related.titles(request, relation.owner, relation.show).await?;
+                let values = rows.iter().map(|row| column.read.value(row).into_owned()).collect();
+                ColumnTitles::Shown {
+                    records: lookup(values).await?,
+                    link: related
+                        .has_form()
+                        .then(|| cx.panel.url(&format!("/{}", related.info().slug))),
+                }
+            }
+        };
+        titles.insert(column.name, shown);
+    }
+    Ok(titles)
 }
 
 /// A record offered, as a select's option.
