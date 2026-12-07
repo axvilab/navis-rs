@@ -869,16 +869,20 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             let Ok(Some(related)) = of_model(&reader.panel.resources, picker.related) else {
                 continue;
             };
-            // What was sent, such as a pick made on the picker's own page, else the record's.
-            let sent: Option<String> = request
-                .session()
-                .ok()
-                .and_then(|session| session.old::<serde_json::Value>(field.name))
-                .and_then(|value| match value {
-                    serde_json::Value::String(text) => Some(text),
-                    serde_json::Value::Number(number) => Some(number.to_string()),
-                    _ => None,
-                });
+            // What was sent: by the form drawn again with what is wrong in it, else as the
+            // session keeps it, such as a pick made on the picker's own page; else the record's.
+            let sent: Option<String> = match reader.sent {
+                Some(sent) => sent.get(field.name).cloned(),
+                None => request
+                    .session()
+                    .ok()
+                    .and_then(|session| session.old::<serde_json::Value>(field.name)),
+            }
+            .and_then(|value| match value {
+                serde_json::Value::String(text) => Some(text),
+                serde_json::Value::Number(number) => Some(number.to_string()),
+                _ => None,
+            });
             let current = sent
                 .as_deref()
                 .or(Some(field.value.as_str()))

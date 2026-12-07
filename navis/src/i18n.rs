@@ -246,6 +246,9 @@ pub(crate) struct Reader<'a> {
     pub panel: &'a crate::panel::Settings,
     /// The addresses of the resources the reader may see.
     pub visible: &'a [String],
+    /// What the form sent, when it is drawn again with what is wrong in it: its pickers show
+    /// the records it picked, which the record doesn't hold yet.
+    pub sent: Option<&'a serde_json::Map<String, serde_json::Value>>,
 }
 
 impl<'a> Reader<'a> {

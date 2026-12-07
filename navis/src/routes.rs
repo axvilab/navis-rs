@@ -284,6 +284,7 @@ fn reader<'a, U>(state: &'a State, visit: &'a Visit<U>) -> Reader<'a> {
         zone: &state.0.timezone,
         panel: &state.0,
         visible: &visit.resources,
+        sent: None,
     }
 }
 
@@ -643,6 +644,20 @@ fn sent_text(value: &Value) -> Option<String> {
     }
 }
 
+/// What the form sent to its pickers: nothing is read when it has none.
+async fn sent_picks(
+    resource: &dyn AnyResource,
+    request: &mut Request,
+) -> laravel::Result<serde_json::Map<String, Value>> {
+    let fields = resource.picker_fields();
+    if fields.is_empty() {
+        return Ok(serde_json::Map::new());
+    }
+    let mut sent = sent_values(request).await?;
+    sent.retain(|name, _| fields.contains(&name.as_str()));
+    Ok(sent)
+}
+
 /// The picks the form sent that its pickers don't offer, as messages at their fields: a value
 /// outside the related resource's scope or the field's options, or, where the user doesn't see
 /// the related records, any other than the record's own.
@@ -650,16 +665,12 @@ async fn refused_picks<U>(
     state: &State,
     visit: &Visit<U>,
     resource: &dyn AnyResource,
-    request: &mut Request,
+    request: &Request,
+    sent: &serde_json::Map<String, Value>,
     key: Option<&str>,
 ) -> laravel::Result<Option<InvalidInput>> {
-    let fields = resource.picker_fields();
-    if fields.is_empty() {
-        return Ok(None);
-    }
-    let sent = sent_values(request).await?;
     let mut refused = Vec::new();
-    for field in fields {
+    for field in resource.picker_fields() {
         let Some(value) = sent.get(field).and_then(sent_text).filter(|value| !value.is_empty()) else {
             continue;
         };
@@ -903,13 +914,18 @@ async fn field_action<U: PanelUser>(
         };
         return Ok(Redirect::to(page).with_input(&request).into_response());
     }
-    // The form again, with what it holds now.
+    // The form again, with what it holds now, its pickers' records included.
+    let picks = sent_picks(resource.as_ref(), &mut request).await?;
+    let reader = Reader {
+        sent: Some(&picks),
+        ..reader(state, &visit)
+    };
     let (sections, editing) = match key {
-        Some(key) => match resource.edit_form(&request, key, reader(state, &visit)).await? {
+        Some(key) => match resource.edit_form(&request, key, reader).await? {
             Some(form) => (form.sections, Some((key, form.title, form.deletable))),
             None => return Err(laravel::abort(404)),
         },
-        None => (resource.new_form(&request, reader(state, &visit)).await?, None),
+        None => (resource.new_form(&request, reader).await?, None),
     };
     let editing = editing.as_ref().map(|(key, title, deletable)| Editing {
         key,
@@ -997,14 +1013,15 @@ pub(crate) async fn store<U: PanelUser>(
     };
     let resource = resource_of(&state, &visit, &slug)?;
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
-    let saved = match refused_picks(&state, &visit, resource.as_ref(), &mut request, None).await? {
+    let picks = sent_picks(resource.as_ref(), &mut request).await?;
+    let saved = match refused_picks(&state, &visit, resource.as_ref(), &request, &picks, None).await? {
         Some(errors) => Saved::Invalid(errors),
         None => resource.store(&request).await?,
     };
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
     }
-    answer(&state, &visit, resource.as_ref(), &request, saved, None).await
+    answer(&state, &visit, resource.as_ref(), &request, &picks, saved, None).await
 }
 
 /// `POST {panel}/{resource}/{key}`: saves a record from the form.
@@ -1025,14 +1042,15 @@ pub(crate) async fn update<U: PanelUser>(
         fields: sent.remove,
         files: sent.drop,
     };
-    let saved = match refused_picks(&state, &visit, resource.as_ref(), &mut request, Some(&key)).await? {
+    let picks = sent_picks(resource.as_ref(), &mut request).await?;
+    let saved = match refused_picks(&state, &visit, resource.as_ref(), &request, &picks, Some(&key)).await? {
         Some(errors) => Saved::Invalid(errors),
         None => resource.update(&request, &key, removed).await?,
     };
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
     }
-    answer(&state, &visit, resource.as_ref(), &request, saved, Some(&key)).await
+    answer(&state, &visit, resource.as_ref(), &request, &picks, saved, Some(&key)).await
 }
 
 /// Turns the moments a form sends, written on the panel's clock without a zone as the browser's
@@ -1209,6 +1227,7 @@ async fn answer<U: PanelUser>(
     visit: &Visit<U>,
     resource: &dyn AnyResource,
     request: &Request,
+    picks: &serde_json::Map<String, Value>,
     saved: Saved,
     key: Option<&str>,
 ) -> laravel::Result<Response> {
@@ -1219,12 +1238,17 @@ async fn answer<U: PanelUser>(
     match saved {
         Saved::Missing => Err(laravel::abort(404)),
         Saved::Invalid(errors) if script => {
+            // The records picked, which the form shows as sent.
+            let reader = Reader {
+                sent: Some(picks),
+                ..reader(state, visit)
+            };
             let (editing, sections) = match key {
-                Some(key) => match resource.edit_form(request, key, reader(state, visit)).await? {
+                Some(key) => match resource.edit_form(request, key, reader).await? {
                     Some(form) => (Some((key, form.title, form.deletable)), form.sections),
                     None => return Err(laravel::abort(404)),
                 },
-                None => (None, resource.new_form(request, reader(state, visit)).await?),
+                None => (None, resource.new_form(request, reader).await?),
             };
             let editing = editing.as_ref().map(|(key, title, deletable)| Editing {
                 key,

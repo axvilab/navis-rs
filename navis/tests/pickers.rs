@@ -331,6 +331,46 @@ async fn a_belongs_to_on_another_column_offers_its_values(connection: Connection
     Ok(())
 }
 
+/// A form the script sends with what is wrong in it comes back with the record picked in it,
+/// though the record doesn't hold it and the session doesn't keep it.
+async fn a_form_sent_back_shows_the_record_picked(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = blog(connection, 55).await?;
+    let writer = app
+        .scope(async || User::query().filter(User::name.eq("Writer 40")).first().await)
+        .await?
+        .expect("a writer");
+    let picked = format!("<option value=\"{}\" selected>Writer 40</option>", writer.id);
+    for (path, target) in [("/admin/posts/1", "nv-dialog-form"), ("/admin/posts", "nv-overlay")] {
+        app.post(path)
+            .acting_as(&admin)
+            .header("HX-Request", "true")
+            .header("HX-Target", target)
+            .form([("title", ""), ("user_id", &writer.id.to_string())])
+            .await
+            .assert_status(422)
+            .assert_see("data-pick-url")
+            .assert_see(&picked)
+            .assert_dont_see(">Demo Admin</option>");
+    }
+    // One the picker doesn't offer is refused, and isn't shown as picked.
+    let clerk = app
+        .scope(async || User::query().filter(User::name.eq("Clerk")).first().await)
+        .await?
+        .expect("the clerk");
+    app.post("/admin/posts/1")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Target", "nv-dialog-form")
+        .form([("title", "Hello"), ("user_id", &clerk.id.to_string())])
+        .await
+        .assert_status(422)
+        .assert_see("Choose one of the offered records.")
+        .assert_dont_see(">Clerk</option>");
+    app.assert_database_has("posts", serde_json::json!({ "id": 1, "user_id": admin.id }))
+        .await;
+    Ok(())
+}
+
 /// The list of a picker that asks pages through what is typed: each page the next twenty, the
 /// address of the one after in a header until the last, and no record twice.
 async fn the_list_pages_through_a_search(connection: ConnectionConfig) -> laravel::Result<()> {
@@ -414,4 +454,5 @@ on_each_database! {
     a_belongs_to_on_another_column_offers_its_values => "navis_pickers_6",
     a_picker_costs_the_same_however_many_records => "navis_pickers_7",
     the_list_pages_through_a_search => "navis_pickers_8",
+    a_form_sent_back_shows_the_record_picked => "navis_pickers_9",
 }
