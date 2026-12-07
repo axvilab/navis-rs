@@ -785,7 +785,9 @@ summary.nv-filter-item::marker { content: ""; }
    actions; the whole of it is in the cell's text for a screen reader and a copy. */
 .nv-table td:not([data-wrap]) .nv-cell-text:not([data-line-clamp]) {
   display: inline-block;
-  max-width: 22rem;
+  /* By the window's width, so one long name doesn't push a desktop's other columns out of
+     sight. */
+  max-width: clamp(10rem, 14vw, 22rem);
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: bottom;
@@ -2959,22 +2961,24 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 100%;
-  width: 2rem;
-  /* The text under it fades into the row's own colour, then a shade marks the edge. */
+  width: 3rem;
+  /* The text under it fades into the row's own colour, then a line and a shade mark the edge. */
   background:
-    linear-gradient(to left, var(--nv-trailing-shade), transparent 0.75rem),
-    linear-gradient(to left, var(--nv-trailing-fade), transparent);
+    linear-gradient(to left, var(--nv-line) 1px, transparent 1px),
+    linear-gradient(to left, var(--nv-trailing-shade), transparent 1rem),
+    linear-gradient(to left, var(--nv-trailing-fade) 15%, transparent);
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.15s;
 }
-.nv-table-scroll { --nv-trailing-shade: rgb(16 24 40 / 0.12); --nv-trailing-fade: var(--nv-surface); }
+.nv-table-scroll { --nv-trailing-shade: rgb(16 24 40 / 0.16); --nv-trailing-fade: var(--nv-surface); }
 .nv-table th[data-trailing] { --nv-trailing-fade: var(--nv-surface-2); }
 [data-theme="dark"] .nv-table-scroll { --nv-trailing-shade: rgb(0 0 0 / 0.45); }
 [dir="rtl"] .nv-table [data-trailing]::before {
   background:
-    linear-gradient(to right, var(--nv-trailing-shade), transparent 0.75rem),
-    linear-gradient(to right, var(--nv-trailing-fade), transparent);
+    linear-gradient(to right, var(--nv-line) 1px, transparent 1px),
+    linear-gradient(to right, var(--nv-trailing-shade), transparent 1rem),
+    linear-gradient(to right, var(--nv-trailing-fade) 15%, transparent);
 }
 .nv-table-scroll { container-type: scroll-state; }
 @container scroll-state(scrollable: inline-end) {
