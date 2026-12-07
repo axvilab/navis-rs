@@ -775,6 +775,9 @@ pub(crate) struct FilterView {
     /// How many of the values picked its select of several shows as chips before it counts
     /// the rest, as the chip does.
     pub chip_values: usize,
+    /// Where its form is fetched from when it opens, when the list came without the records it
+    /// offers.
+    pub load_url: Option<String>,
 }
 
 /// Where a filter by records finds the records to pick.
@@ -794,6 +797,8 @@ pub(crate) struct RelationFilter {
     /// The records picked now, with their titles.
     pub picked: Vec<crate::resource::Offered>,
     pub pick: Option<FilterPick>,
+    /// Whether the records it offers are left out, to be fetched when its form opens.
+    pub later: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -871,6 +876,7 @@ fn filter_view<M: Model>(
         suffix: None,
         pick: None,
         chip_values: shape.table.chip_values.unwrap_or(cx.panel.chip_values),
+        load_url: relation.filter(|relation| relation.later).map(|_| state.url(cx.here)),
     };
     match &filter.kind {
         FilterKind::Records => {

@@ -2848,6 +2848,14 @@ fn seen_filters<M: Model>(shape: &Shape<'_, M>, mut state: ListState, cx: &ViewC
 /// related resource the user sees: every record a filter by records offers when they are few
 /// (a count and a query), else where its select asks for them; and the records picked now,
 /// with their titles (one query when they weren't all read).
+/// The header a filter's form sends with the name of its filter, so the list that comes back
+/// has that filter's records to pick from.
+pub(crate) const FILTER_HEADER: &str = "navis-filter";
+
+/// The header the script sends, with a filter's name, when it fetches the records that filter
+/// offers as its form opens: the list stays at its address.
+pub(crate) const OPTIONS_HEADER: &str = "navis-filter-options";
+
 async fn relation_filters<M: Model>(
     request: &Request,
     shape: &Shape<'_, M>,
@@ -2857,6 +2865,10 @@ async fn relation_filters<M: Model>(
 ) -> laravel::Result<HashMap<&'static str, list::RelationFilter>> {
     let mut filters = HashMap::new();
     let chosen = shape.chosen(state);
+    // A list the script swaps in leaves a filter's records out until its form opens, which asks
+    // for them by name; a whole page has them all, so the filters work without the script.
+    let swapped = request.header("hx-request") == Some("true");
+    let wanted = request.header(FILTER_HEADER).or_else(|| request.header(OPTIONS_HEADER));
     for filter in shape.filters() {
         let Some(by) = &filter.relation else {
             continue;
@@ -2879,7 +2891,6 @@ async fn relation_filters<M: Model>(
                 editable: false,
                 many: false,
             };
-            view.all = related.offer(request, &picker, None).await?.all;
             let keys = chosen
                 .iter()
                 .find(|(spec, _)| spec.name == filter.name)
@@ -2887,6 +2898,15 @@ async fn relation_filters<M: Model>(
                     Chosen::Records(keys) => Some(keys.as_slice()),
                     _ => None,
                 });
+            if swapped && wanted != Some(filter.name) {
+                view.later = true;
+                if let Some(keys) = keys {
+                    view.picked = related.picked_records(request, owner, keys).await?;
+                }
+                filters.insert(filter.name, view);
+                continue;
+            }
+            view.all = related.offer(request, &picker, None).await?.all;
             if let Some(keys) = keys {
                 view.picked = match &view.all {
                     Some(all) => all

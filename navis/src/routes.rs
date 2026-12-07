@@ -209,10 +209,16 @@ pub(crate) async fn list<U: PanelUser>(
     // as two fields, which the address bar shouldn't keep.
     let here = data["table"]["here_url"].as_str().unwrap_or_default().to_owned();
     let response = view("navis::resources.list", data).into_response();
-    if request.header("hx-request") == Some("true") && !here.is_empty() {
+    if request.header("hx-request") == Some("true") && !here.is_empty() && !fetches_options(&request) {
         return Ok(response.with_header("HX-Push-Url", here));
     }
     Ok(response)
+}
+
+/// Whether the script fetches a list only for the records one of its filters offers, as the
+/// filter's form opens: the address bar stays as it is.
+fn fetches_options(request: &Request) -> bool {
+    request.header(crate::resource::OPTIONS_HEADER).is_some()
 }
 
 /// `GET {panel}/{resource}/export`: the table at the state the address asks for, as CSV, for
@@ -1178,7 +1184,7 @@ pub(crate) async fn related<U: PanelUser>(
         data.extend(own);
     }
     let response = view("navis::resources.related", data).into_response();
-    if request.header("hx-request") == Some("true") && !embedded && !pushed.is_empty() {
+    if request.header("hx-request") == Some("true") && !embedded && !pushed.is_empty() && !fetches_options(&request) {
         return Ok(response.with_header("HX-Push-Url", pushed));
     }
     Ok(response)

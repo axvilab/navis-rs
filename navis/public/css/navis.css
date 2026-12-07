@@ -2635,6 +2635,19 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 
 .nv-dd-form { display: contents; }
 
+/* A filter's form while the records it offers arrive. */
+.nv-filter-loading .nv-filter-body { display: flex; align-items: center; gap: 0.5rem; color: var(--nv-muted); }
+.nv-filter-spinner {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  border: 2px solid color-mix(in oklab, var(--nv-muted) 35%, transparent);
+  border-top-color: var(--nv-brand);
+  border-radius: 50%;
+  animation: nv-spin 0.7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .nv-filter-spinner { animation-duration: 2s; } }
+
 /* While its search runs, a search field's magnifier turns into a spinner. */
 .nv-search-field .nv-control { position: relative; }
 .nv-search-spinner {

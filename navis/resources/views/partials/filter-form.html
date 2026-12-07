@@ -9,8 +9,23 @@
 {#- A dropdown's body doesn't see the list's `own_id`: the list's ids from its root `list_id`. -#}
 {%- set own_id = own_id | default("nv-" if (list_id | default("nv-list")) == "nv-list" else list_id ~ "-") %}
 {%- set own = own_id ~ ("filter-menu-" if back and filter.active else "filter-") %}
+{%- if filter.load_url %}
+{#- A list swapped in by the script comes without the records a filter by records offers: its
+    form is fetched when it shows. -#}
+<div class="nv-filter-form nv-filter-loading" id="{{ own }}form-{{ filter.name }}" hx-get="{{ filter.load_url }}" hx-trigger="intersect once" hx-target="this"
+     hx-select="#{{ own }}form-{{ filter.name }}" hx-swap="outerHTML" hx-push-url="false" hx-headers='{"Navis-Filter-Options": "{{ filter.name }}"}'>
+  <div class="nv-dd-header nv-filter-header">
+    {%- if back %}
+    <button type="button" class="nv-filter-back" data-filter-back aria-label="{{ __("All filters") }}">{{ svg_icon(name="arrow-left") }}<span>{{ filter.label }}</span></button>
+    {%- else %}
+    <span>{{ filter.label }}</span>
+    {%- endif %}
+  </div>
+  <div class="nv-filter-body" role="status"><span class="nv-filter-spinner" aria-hidden="true"></span>{{ __("Loading") }}</div>
+</div>
+{%- else %}
 <form class="nv-filter-form" id="{{ own }}form-{{ filter.name }}" method="get" action="{{ list_url }}" hx-get="{{ list_url }}"
-      hx-trigger="{{ filter.trigger }}"{% if filter.kind in ["range", "select"] %} data-filter-apply-on-leave{% endif %}>
+      hx-headers='{"Navis-Filter": "{{ filter.name }}"}' hx-trigger="{{ filter.trigger }}"{% if filter.kind in ["range", "select"] %} data-filter-apply-on-leave{% endif %}>
   {%- for field in filter.keep %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
   <div class="nv-dd-header nv-filter-header">
     {%- if back %}
@@ -76,3 +91,4 @@
   <noscript><div class="nv-filter-foot">{{ nv.button(label=__("Apply"), type="submit", size="sm") }}</div></noscript>
   {%- endif %}
 </form>
+{%- endif %}

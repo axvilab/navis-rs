@@ -492,7 +492,83 @@ async fn a_filtered_page_reads_the_filters_once(connection: ConnectionConfig) ->
     Ok(())
 }
 
+/// Whether a query reads the authors or the tags a filter offers.
+fn reads_offers(queries: &[String]) -> bool {
+    queries.iter().any(|sql| {
+        let sql = sql.to_lowercase();
+        ["authors", "tags"]
+            .iter()
+            .any(|table| sql.contains(&format!("from \"{table}\"")) || sql.contains(&format!("from `{table}`")))
+    })
+}
+
+/// A search the script swaps in reads the rows, not the records the filters offer; the whole
+/// page has them.
+async fn a_swapped_list_leaves_the_filters_records_out(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app).await?;
+    let log = QueryLog::listen(&app).await;
+    app.get("/admin/posts").acting_as(&admin).await.assert_ok();
+    let (_, page) = log.count(app.get("/admin/posts?search=Ann").acting_as(&admin)).await;
+    assert!(reads_offers(&page), "{page:#?}");
+    let (_, swap) = log
+        .count(
+            app.get("/admin/posts?search=Ann")
+                .header("HX-Request", "true")
+                .acting_as(&admin),
+        )
+        .await;
+    assert!(!reads_offers(&swap), "{swap:#?}");
+    // The count and the page: four fewer than the whole page, which asks how many authors and
+    // tags there are and reads them.
+    assert_eq!(swap.len(), 2, "{swap:#?}");
+    assert_eq!(page.len(), swap.len() + 4, "{page:#?}");
+    Ok(())
+}
+
+/// A swapped-in list's filter by records fetches its form when it opens, and its own form keeps
+/// its records while it is being used; the address bar moves only for the latter.
+async fn a_filters_records_arrive_when_its_form_opens(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app).await?;
+    let swap = app
+        .get("/admin/posts?author=2")
+        .header("HX-Request", "true")
+        .acting_as(&admin)
+        .await;
+    swap.assert_ok()
+        .assert_see("hx-get=\"/admin/posts?author=2\" hx-trigger=\"intersect once\" hx-target=\"this\"")
+        .assert_see("Navis-Filter-Options")
+        .assert_dont_see("id=\"nv-filter-author-1\"");
+    // The chip still names the author picked.
+    assert_eq!(chip(&swap, "author"), "Bo");
+    let opened = app
+        .get("/admin/posts?author=2")
+        .header("HX-Request", "true")
+        .header("Navis-Filter-Options", "author")
+        .acting_as(&admin)
+        .await;
+    opened
+        .assert_ok()
+        .assert_see("id=\"nv-filter-author-1\" value=\"1\"")
+        .assert_header_missing("HX-Push-Url");
+    // The tags' form, not asked for, still waits.
+    opened.assert_dont_see("id=\"nv-filter-tags-1\"");
+    let used = app
+        .get("/admin/posts?author=2&author=1")
+        .header("HX-Request", "true")
+        .header("Navis-Filter", "author")
+        .acting_as(&admin)
+        .await;
+    used.assert_ok()
+        .assert_see("id=\"nv-filter-menu-author-1\" value=\"1\"")
+        .assert_header_present("HX-Push-Url");
+    Ok(())
+}
+
 on_each_database! {
+    a_swapped_list_leaves_the_filters_records_out => "navis_relation_filters_swap",
+    a_filters_records_arrive_when_its_form_opens => "navis_relation_filters_open",
     a_chip_names_its_first_values_and_counts_the_rest => "navis_relation_filters_chips",
     a_belongs_to_filter_keeps_the_rows_of_the_records_picked => "navis_relation_filters_1",
     a_has_filter_keeps_rows_with_or_without_related_records => "navis_relation_filters_2",
