@@ -110,8 +110,10 @@ pub trait Resource: Send + Sync + 'static {
         actions
     }
 
-    /// The related lists under a record's form. They arrive generated, one for each has-many
-    /// relation the resource names in `relations(..)`; return them changed. See [`Relations`].
+    /// The related lists under a record's form. They arrive generated, one for each has-many,
+    /// has-one, through or many-to-many relation the resource names in `relations(..)`, except a
+    /// many-to-many in `sync(..)`, whose links the form edits; return them changed. See
+    /// [`Relations`].
     fn relations(relations: Relations<Self::Model>) -> Relations<Self::Model> {
         relations
     }

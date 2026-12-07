@@ -111,7 +111,7 @@ fields.
 others. Pickers choose a related record with search, load more as the list scrolls, and can
 create or change the record in its own form without leaving yours. A record's has-many and
 many-to-many records are listed under its form, where many-to-many records are linked and
-unlinked; a related record of one shows as a card beside it. Tables show related records'
+unlinked; a related record of one shows as a card under it. Tables show related records'
 titles and columns, counts, totals and other aggregates, and filter by them. Related records
 always go through their own resource, so its scope and policy hold everywhere.
 
@@ -123,7 +123,8 @@ a queued job, and is allowed only where the model's policy allows it. Delete is 
 in chunks so large tables don't fill memory.
 
 **Scoping.** A resource can say which records a user sees; lists, exports, actions, edits and
-every relation that leads to it follow it.
+every relation named in `relations(..)` that leads to it follow it. A foreign key whose relation
+isn't named is a plain field: the input struct's rules decide what it may hold.
 
 **Shell.** Light and dark themes, three densities, sidebar or top navigation, notifications,
 error pages in the panel's look.

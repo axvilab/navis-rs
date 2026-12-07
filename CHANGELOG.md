@@ -40,10 +40,12 @@ All notable changes to Navis are written down here. The format follows
   form: the related resource's own table, with its search, sort, filters, pages and actions, a
   create button that fills in the record, and a page of its own. `.without_create()`,
   `.without_edit()`, `.without_delete()` and `.read_only()` take parts away. Without
-  `fn relations`, a list is shown for each has-many and many-to-many named.
+  `fn relations`, a list is shown for each has-many, has-one, through and many-to-many relation
+  named, except a many-to-many in `sync(..)`, which the form edits.
 - **Many-to-many lists** attach and detach records, create and link one, and show a join row's
   boolean as a switch with `.join_toggle(..)`; `.without_attach()` and `.without_detach()`.
-- **Cards.** `.card(..)` shows a belongs-to's or a has-one's record beside the form.
+- **Cards.** `.card(..)` shows a belongs-to's or a has-one's record under the form, above the
+  related lists.
 - **Selects with search** over selects of more than ten values and lists of more than seven,
   in forms and filters, showing an enum's values in words with their icons and colours;
   `.searchable()` asks for one anyway. Picked values beyond the panel's `chip_values` fold into
@@ -89,6 +91,8 @@ All notable changes to Navis are written down here. The format follows
   `"Create customer"` and `"Edit customer"` (the label in lower case).
 - Times show to the minute: add `.with_seconds()` to columns that need the seconds.
 - A column of an enum without a badge now shows words instead of the stored values.
+- `pick` and `related` are now the panel's own pages: a resource with one of them as its slug
+  stops the application at start; give it another `const SLUG`.
 
 ## [0.1.2]
 

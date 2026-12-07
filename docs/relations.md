@@ -7,7 +7,7 @@ order: 3
 
 A resource shows the relations its model declares: a belongs-to as a picker in the form, a
 column and a filter; a has-many or many-to-many as a list under the record's form, a column of
-titles or of a count or total, and a filter; a record of one as a card beside the form. Every
+titles or of a count or total, and a filter; a record of one as a card under the form. Every
 related record is read through its own resource, so its scope, policy and title apply wherever
 it shows.
 
@@ -199,8 +199,8 @@ Panel::<User>::new()
     .editable_pickers(true)
 ```
 
-Before a record is saved, every key a picker sent is checked against the records it offers, in
-one query. A key the user couldn't pick (crafted, or outside the scope) is an error at its field
+Before a record is saved, every key a picker sent is checked against the records it offers, with
+one query per picker. A key the user couldn't pick (crafted, or outside the scope) is an error at its field
 ("Choose one of the offered records."), and nothing is written. A user who doesn't see the
 related resource gets the picked record's title as text and can't change it.
 
@@ -330,7 +330,8 @@ fn relations(relations: Relations<Order>) -> Relations<Order> {
 }
 ```
 
-Without `fn relations`, the panel lists every has-many and many-to-many named in the attribute.
+Without `fn relations`, the panel lists every has-many, has-one, through and many-to-many relation
+named in the attribute, except a many-to-many in `sync(..)`, whose links the form edits.
 
 A list is the related resource's own table, of this record's related records: its columns,
 search, sorting, filters, pages, row and bulk actions and policy, without the column and filter
@@ -375,8 +376,9 @@ managed in one place: a relation in `sync(..)` is a field of the form, and namin
 
 ## Cards
 
-`.card(..)` shows the one record of a belongs-to or a has-one beside the form: the values of the
-related resource's table that the user shows, and "Edit" when the user may change that record.
+`.card(..)` shows the one record of a belongs-to or a has-one under the form, above the related
+lists: the values of the related resource's table that the user shows, and "Edit" when the
+user may change that record.
 Without a record, the card says "None".
 
 ```rust
@@ -458,5 +460,5 @@ The panel reads related records in a fixed number of queries, however many rows 
 - A picker or a filter that offers records asks a count, then the records (up to 50) or only
   those picked; the address it asks as the user types reads one page in one query.
 - Before a save, each picker's keys are checked with one query.
-- The edit page reads, besides the record, a count and a page for each list and card, with the
-  queries of their own columns.
+- The edit page reads, besides the record, a count and a page for each list and one record for
+  each card, with the queries of their own columns.

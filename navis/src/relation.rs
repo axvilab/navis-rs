@@ -684,10 +684,11 @@ impl<M: Model> Relations<M> {
         self
     }
 
-    /// Shows the one record of the relation beside the record's form as a card: the values of
-    /// the related resource's table that the user shows, and a link to the record's form when
-    /// the related resource's policy lets the user change it. For a belongs-to, such as an
-    /// order's customer, or a relation of one record, such as a customer's address.
+    /// Shows the one record of the relation under the record's form as a card, above the lists:
+    /// the values of the related resource's table that the user shows, and a link to the
+    /// record's form when the related resource's policy lets the user change it. For a
+    /// belongs-to, such as an order's customer, or a relation of one record, such as a
+    /// customer's address.
     /// `.without_edit()` takes the link away.
     ///
     /// # Panics
