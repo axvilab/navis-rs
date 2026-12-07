@@ -1038,6 +1038,30 @@ document.addEventListener("DOMContentLoaded", function () {
       unsavedForm = form;
     }
   });
+  // A form sent back with what is wrong shows where: its first field with a problem comes into
+  // view and takes the focus (a select with search through its list's box), else its summary
+  // comes into view. A long form in a dialog would otherwise stay scrolled at its buttons.
+  document.addEventListener("htmx:afterSettle", function (event) {
+    var xhr = event.detail.xhr;
+    var root = event.detail.elt;
+    if (!xhr || xhr.status !== 422 || !root || !root.querySelector) return;
+    var form = root.matches("form") ? root : root.querySelector("form");
+    if (!form) return;
+    var box = form.querySelector(".nv-field.is-invalid");
+    if (!box) {
+      var summary = form.querySelector('.nv-callout[data-color="danger"]');
+      if (summary) summary.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    box.scrollIntoView({ block: "center" });
+    // After the selects are set up, which this same settling starts.
+    setTimeout(function () {
+      var field = box.querySelector('[aria-invalid="true"], input:not([type="hidden"]), select, textarea');
+      if (!field) return;
+      if (field.tomselect) field.tomselect.focus();
+      else field.focus({ preventScroll: true });
+    }, 0);
+  });
   function leavingUnsaved() {
     return unsavedForm && document.contains(unsavedForm);
   }
