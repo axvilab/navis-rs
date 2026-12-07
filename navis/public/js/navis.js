@@ -2764,6 +2764,7 @@ document.addEventListener("DOMContentLoaded", function () {
       confirmDefaults = {
         description: dialog.querySelector(".nv-modal-description").textContent,
         confirm: dialog.querySelector("[data-confirm-yes] .nv-btn-label").textContent,
+        icon: dialog.querySelector(".nv-icon-tile").innerHTML,
       };
     }
     var defaults = confirmDefaults;
@@ -2779,7 +2780,12 @@ document.addEventListener("DOMContentLoaded", function () {
     var yes = dialog.querySelector("[data-confirm-yes]");
     yes.querySelector(".nv-btn-label").textContent = element.dataset.confirmLabel || defaults.confirm;
     yes.dataset.color = color;
-    dialog.querySelector(".nv-icon-tile").dataset.color = color;
+    // Only what can't be undone gets the warning sign in the danger colour; anything else shows
+    // the icon of what asked, in grey, so a routine question doesn't look like a delete.
+    var tile = dialog.querySelector(".nv-icon-tile");
+    var own = color !== "danger" && element.querySelector("svg");
+    tile.dataset.color = color === "danger" ? "danger" : "gray";
+    tile.innerHTML = own ? own.outerHTML : defaults.icon;
     dialog.confirmFor = element;
     dialog.confirmThen = asking && asking.then;
     openModal("nv-confirm", element);
