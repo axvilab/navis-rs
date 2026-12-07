@@ -201,6 +201,16 @@ impl Info {
         i18n.get(lang, &self.label, &[])
     }
 
+    /// What creates a record, on buttons and as the new record's form's title: the phrase the
+    /// panel's texts in `lang` give for "Create " and the label in lower case, such as
+    /// "Create customer": "Створити клієнта"; else the label and "new record", which reads
+    /// right in every language: "Customer: new record", "Клієнт: новий запис".
+    pub(crate) fn create_label(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
+        let phrase = format!("Create {}", self.label.to_lowercase());
+        i18n.own(lang, &phrase)
+            .unwrap_or_else(|| i18n.get(lang, ":Label: new record", &[("label", self.label(i18n, lang))]))
+    }
+
     /// What a question's `:title` names in the form for a new record, which has no title yet:
     /// "the new product", translated.
     pub(crate) fn new_title(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
@@ -932,11 +942,10 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 let mut query = form_urlencoded::Serializer::new(String::new());
                 query.append_pair("pick_for", &reader.panel.url(&form));
                 query.append_pair("pick_field", field.name);
-                let label = info.label(reader.i18n, reader.lang).to_lowercase();
                 view.create = Some(form::PickCreate {
                     url: reader.panel.url(&format!("/{}/create?{}", info.slug, query.finish())),
                     choose: format!("{}?new=1", view.choose),
-                    label: reader.i18n.get(reader.lang, "Create :label", &[("label", label)]),
+                    label: info.create_label(reader.i18n, reader.lang),
                 });
             }
             if sees && picker.editable && related.has_form() {

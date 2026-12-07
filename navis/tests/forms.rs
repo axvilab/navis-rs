@@ -6,9 +6,10 @@ use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
+use navis::Language;
 use navis::{Form, Place, Resource};
 use serde_json::json;
-use support::{Order, OrderPolicy, Product, User, app, on_each_database, products};
+use support::{Order, OrderPolicy, Product, User, app, app_with, on_each_database, products};
 
 /// What the product form may write. `sku` isn't here, so a form can never change it.
 #[laravel::input(fills = Product)]
@@ -150,13 +151,13 @@ async fn the_form_has_a_field_for_each_field_of_the_input(connection: Connection
         .await
         .assert_ok()
         .assert_see("href=\"/admin/orders/create\"")
-        .assert_see("New order");
+        .assert_see("Order: new record");
 
     app.get("/admin/orders/create")
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("<title>Create order · Harbor Supplies</title>")
+        .assert_see("<title>Order: new record · Harbor Supplies</title>")
         .assert_see("action=\"/admin/orders\"")
         .assert_see_in_order(&[
             "name=\"reference\"",
@@ -419,7 +420,7 @@ async fn forms_open_where_the_resource_says(connection: ConnectionConfig) -> lar
         .assert_ok()
         .assert_see("<dialog class=\"nv-modal\" id=\"nv-form-dialog\"")
         .assert_see("data-open-on-load")
-        .assert_see("Create order")
+        .assert_see("Order: new record")
         .assert_see("id=\"nv-dialog-form\" hx-post=\"/admin/orders\"")
         .assert_see("name=\"back\" value=\"/admin/orders?sort=reference\"")
         .assert_see("data-modal-close")
@@ -516,7 +517,7 @@ async fn forms_speak_the_language_of_the_request(connection: ConnectionConfig) -
         .header("accept-language", "uk")
         .await
         .assert_ok()
-        .assert_see("<span class=\"nv-btn-label\">Створити</span>")
+        .assert_see("<span class=\"nv-btn-label\">Товар: новий запис</span>")
         .assert_dont_see("product:")
         .assert_dont_see(">product");
     app.get("/admin/products/create")
@@ -727,7 +728,46 @@ async fn a_page_form_goes_back_to_the_table_it_came_from(connection: ConnectionC
     Ok(())
 }
 
+/// A language's own phrase for creating a record wins; else every language names the record
+/// and "new record", which reads right whatever the language does to nouns.
+async fn create_buttons_name_the_record(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app_with(connection, |panel| {
+        panel
+            .translations(Language::En, r#"{ "Create order": "Place an order" }"#)
+            .translations(Language::De, r#"{ "Create order": "Bestellung anlegen" }"#)
+    })
+    .await?;
+    let page = async |lang: &str, path: &str| app.get(path).acting_as(&admin).header("accept-language", lang).await;
+    page("en", "/admin/orders").await.assert_see("Place an order");
+    page("en", "/admin/orders/create")
+        .await
+        .assert_see("<title>Place an order · Harbor Supplies</title>");
+    page("de", "/admin/orders").await.assert_see("Bestellung anlegen");
+    // German's phrase isn't borrowed by another language.
+    page("uk", "/admin/orders").await.assert_see("Order: новий запис");
+    page("en", "/admin/products").await.assert_see("Product: new record");
+    for (lang, label) in [
+        ("uk", "Товар: новий запис"),
+        ("de", "Product: neuer Datensatz"),
+        ("es", "Product: nuevo registro"),
+        ("fr", "Product : nouvel enregistrement"),
+        ("it", "Product: nuovo record"),
+        ("ja", "Product: 新規レコード"),
+        ("nl", "Product: nieuw record"),
+        ("pl", "Product: nowy rekord"),
+        ("pt-BR", "Product: novo registro"),
+        ("tr", "Product: yeni kayıt"),
+        ("zh-CN", "Product: 新记录"),
+    ] {
+        page(lang, "/admin/products/create")
+            .await
+            .assert_see(&format!("<title>{label} · Harbor Supplies</title>"));
+    }
+    Ok(())
+}
+
 on_each_database! {
+    create_buttons_name_the_record => "navis_forms_16",
     a_password_is_never_filled_in => "navis_forms_password",
     the_form_has_a_field_for_each_field_of_the_input => "navis_forms_1",
     a_valid_form_creates_a_record => "navis_forms_2",

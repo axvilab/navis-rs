@@ -162,6 +162,15 @@ impl I18n {
         fill(form, &all)
     }
 
+    /// `text` as `lang` itself or its language without a region translates it, when one does:
+    /// a phrase an application words for one language, which another language doesn't borrow.
+    pub fn own(&self, lang: &str, text: &str) -> Option<String> {
+        [lang, base(lang)]
+            .iter()
+            .find_map(|code| self.texts.get(*code)?.get(text))
+            .cloned()
+    }
+
     /// `text` as `lang`, its language without a region and then the default translate it.
     fn translated<'a>(&'a self, lang: &str, text: &'a str) -> &'a str {
         [lang, base(lang), self.default.as_str()]

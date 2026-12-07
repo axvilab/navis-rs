@@ -89,5 +89,8 @@
     "Placed": "Aufgegeben",
     "Paid": "Bezahlt",
     "Shipped": "Versandt",
-    "Cancelled": "Storniert"
+    "Cancelled": "Storniert",
+    "Create customer": "Kunden anlegen",
+    "Create order": "Bestellung anlegen",
+    "Create product": "Produkt anlegen"
 }

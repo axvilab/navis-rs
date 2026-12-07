@@ -186,7 +186,7 @@ pub(crate) async fn list<U: PanelUser>(
             }),
         };
         data["header_action"] = serde_json::json!({
-            "label": state.0.i18n.get(&visit.lang, "New :label", &[("label", label.to_lowercase())]),
+            "label": info.create_label(&state.0.i18n, &visit.lang),
             "url": url,
             "icon": "plus",
             "attrs": attrs,
@@ -318,19 +318,17 @@ fn form_data<U: PanelUser>(
 ) -> laravel::Result<(&'static str, Value)> {
     let info = resource.info();
     let table = state.0.url(&format!("/{}", info.slug));
-    let name = info.label(&state.0.i18n, &visit.lang);
     let plural = info.plural(&state.0.i18n, &visit.lang);
-    let label = name.to_lowercase();
-    let (message, action, record) = match editing {
+    let (title, action) = match editing {
         Some(editing) => (
-            "Edit :title",
+            state
+                .0
+                .i18n
+                .get(&visit.lang, "Edit :title", &[("title", editing.title.to_owned())]),
             format!("{table}/{}", crate::table::list::encode_segment(editing.key)),
-            editing.title,
         ),
-        None => ("Create :label", table.clone(), label.as_str()),
+        None => (info.create_label(&state.0.i18n, &visit.lang), table.clone()),
     };
-    let args = [("label", label.clone()), ("title", record.to_owned())];
-    let title = state.0.i18n.get(&visit.lang, message, &args);
     let place = resource.place(editing.is_some());
 
     let mut data = if dialog {
@@ -519,10 +517,9 @@ pub(crate) async fn pick<U: PanelUser>(
             let mut pairs = form_urlencoded::Serializer::new(String::new());
             pairs.append_pair("pick_for", back);
             pairs.append_pair("pick_field", &field);
-            let label = related.info().label(&state.0.i18n, &visit.lang).to_lowercase();
             Some(serde_json::json!({
                 "url": state.0.url(&format!("/{}/create?{}", related.info().slug, pairs.finish())),
-                "label": state.0.i18n.get(&visit.lang, "Create :label", &[("label", label)]),
+                "label": related.info().create_label(&state.0.i18n, &visit.lang),
             }))
         }
         _ => None,

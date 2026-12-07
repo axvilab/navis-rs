@@ -196,7 +196,7 @@ async fn a_fields_action_fills_the_form_without_saving(connection: ConnectionCon
     back_at(&app, &admin, &sent, "/admin/products/create")
         .await
         .assert_ok()
-        .assert_see("<title>Create product · Harbor Supplies</title>")
+        .assert_see("<title>Product: new record · Harbor Supplies</title>")
         .assert_see("value=\"BRA-000\"")
         .assert_see("value=\"Brass hook\"")
         .assert_see("value=\"1234\"")

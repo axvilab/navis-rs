@@ -137,7 +137,7 @@ async fn the_button_shows_to_those_who_may_create(connection: ConnectionConfig) 
             "data-pick-create=\"/admin/teams/create?pick_for=%2Fadmin%2Ftickets%2F1%2Fedit&amp;pick_field=team_id\"",
         )
         .assert_see("formaction=\"/admin/tickets/1/fields/team_id/pick?new=1\"")
-        .assert_see("aria-label=\"Create team\"");
+        .assert_see("aria-label=\"Team: new record\"");
     // The button names what it creates, in every language.
     app.get("/admin/tickets/1/edit")
         .acting_as(&admin)
@@ -245,7 +245,7 @@ async fn without_the_script_the_form_comes_back_with_the_new_record(
         .await
         .assert_ok()
         .assert_see("href=\"/admin/teams/create?pick_for=%2Fadmin%2Ftickets%2F1%2Fedit&amp;pick_field=team_id\"")
-        .assert_see("Create team");
+        .assert_see("Team: new record");
     Ok(())
 }
 
@@ -271,7 +271,7 @@ async fn a_target_that_doesnt_pick_is_ignored(connection: ConnectionConfig) -> l
     app.get("/admin/pick/tickets/team_id?back=%2Fadmin%2Ftickets%2F1%2Fedit&key=1")
         .acting_as(&clerk)
         .await
-        .assert_dont_see("Create team");
+        .assert_dont_see("Team: new record");
     Ok(())
 }
 

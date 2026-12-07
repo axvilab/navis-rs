@@ -21,6 +21,7 @@ pub fn configure() -> laravel::Result<ApplicationBuilder> {
                 Panel::<User>::new()
                     .brand("Harbor Supplies")
                     .languages(Language::built_in())
+                    .translations(Language::En, include_str!("../lang/en.json"))
                     .translations(Language::Uk, include_str!("../lang/uk.json"))
                     .translations(Language::De, include_str!("../lang/de.json"))
                     .translations(Language::Es, include_str!("../lang/es.json"))

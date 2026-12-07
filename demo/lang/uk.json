@@ -89,5 +89,8 @@
     "Placed": "Оформлено",
     "Paid": "Оплачено",
     "Shipped": "Відправлено",
-    "Cancelled": "Скасовано"
+    "Cancelled": "Скасовано",
+    "Create customer": "Створити клієнта",
+    "Create order": "Створити замовлення",
+    "Create product": "Створити товар"
 }
