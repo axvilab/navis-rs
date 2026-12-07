@@ -1,8 +1,10 @@
 use laravel::db::seeder;
-use laravel::model::{create, update};
+use laravel::model::{create, joined, update};
 use laravel::time::civil::date;
 
-use crate::models::{Category, Collection, Customer, Order, OrderLine, OrderStatus, Origin, Product, Status, User};
+use crate::models::{
+    Category, Collection, Customer, Order, OrderLine, OrderStatus, Origin, Placement, Product, Status, User,
+};
 
 /// The demo's data: two accounts and a shop's worth of products.
 #[seeder(default)]
@@ -117,7 +119,8 @@ const COLLECTIONS: [&str; 12] = [
 ];
 
 /// Twelve collections of about fifteen products each, more than a form ticks in boxes: every
-/// product is in two to four of them, but for a few that are in none.
+/// product is in two to four of them, but for a few that are in none. Every fifth product of a
+/// collection is featured there.
 async fn collections() -> laravel::Result<()> {
     if Collection::query().count().await? > 0 {
         return Ok(());
@@ -125,11 +128,15 @@ async fn collections() -> laravel::Result<()> {
     let products: Vec<i64> = Product::query().get().await?.iter().map(|product| product.id).collect();
     for (at, name) in COLLECTIONS.iter().enumerate() {
         let collection = create!(Collection { name: *name }).await?;
-        let held: Vec<i64> = products
+        let held: Vec<_> = products
             .iter()
             .enumerate()
             .filter(|(number, _)| (number * 5 + at * 3) % 8 < 2 && number % 13 != 5)
-            .map(|(_, id)| *id)
+            .enumerate()
+            .map(|(place, (_, id))| {
+                let featured = place % 5 == 0;
+                (*id, joined!(Placement { featured }))
+            })
             .collect();
         collection.products().attach(held).await?;
     }
@@ -155,7 +162,7 @@ async fn customers() -> laravel::Result<()> {
         let customer = create!(Customer {
             name: format!("{first} {last}"),
             email: format!("{}.{}@example.com", first.to_lowercase(), last.to_lowercase()),
-            city: CITIES[(at * 5) % CITIES.len()],
+            city: CITIES[(at * 5 + at / FIRST_NAMES.len()) % CITIES.len()],
         })
         .await?;
         let orders = if number % 7 == 6 { 0 } else { 1 + number % 4 };
