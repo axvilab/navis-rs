@@ -241,7 +241,33 @@ async fn an_invalid_form_comes_back_with_what_was_typed(connection: ConnectionCo
         .assert_ok()
         .assert_see("fields need your attention")
         .assert_see("value=\"-5\"")
-        .assert_see("nv-field-error");
+        .assert_see("nv-field-error")
+        // Each message names the field by its label, not by its name in the input.
+        .assert_see("The Name field is required.")
+        .assert_see("The Price field must be at least 0.")
+        .assert_see("The selected Status is invalid.")
+        .assert_dont_see("price cents");
+    Ok(())
+}
+
+/// A form sent back in a dialog says what is wrong in the reader's language, of each field by
+/// its label there.
+async fn what_is_wrong_is_said_in_the_readers_language(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.scope(async || Product::with_sku("Rope").await).await?;
+    from_dialog(app.post("/admin/products/1").acting_as(&admin), "nv-dialog-form")
+        .header("accept-language", "uk")
+        .form([
+            ("name", ""),
+            ("price_cents", "-5"),
+            ("status", "active"),
+            ("in_stock", "0"),
+        ])
+        .await
+        .assert_unprocessable()
+        .assert_see("Поле «Назва» обов’язкове.")
+        .assert_see("Поле «Price» має бути не менше 0.")
+        .assert_dont_see("The name field");
     Ok(())
 }
 
@@ -767,6 +793,7 @@ async fn create_buttons_name_the_record(connection: ConnectionConfig) -> laravel
 }
 
 on_each_database! {
+    what_is_wrong_is_said_in_the_readers_language => "navis_forms_messages",
     create_buttons_name_the_record => "navis_forms_16",
     a_password_is_never_filled_in => "navis_forms_password",
     the_form_has_a_field_for_each_field_of_the_input => "navis_forms_1",

@@ -541,6 +541,8 @@ pub(crate) trait AnyResource: Send + Sync {
     fn moment_fields(&self) -> Vec<&'static str>;
     /// The fields that hold money.
     fn money_fields(&self) -> Vec<Money>;
+    /// Each field of the form and its label, as `names` words it.
+    fn field_labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(&'static str, String)>;
     /// The lists and maps the form edits, and how.
     fn list_shapes(&self) -> Vec<(&'static str, ListShape)>;
     /// The fields of several files.
@@ -2208,6 +2210,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn money_fields(&self) -> Vec<Money> {
         self.form.as_ref().map(Form::money_fields).unwrap_or_default()
+    }
+
+    fn field_labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(&'static str, String)> {
+        self.form.as_ref().map(|form| form.labels(names)).unwrap_or_default()
     }
 
     fn list_shapes(&self) -> Vec<(&'static str, ListShape)> {

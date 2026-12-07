@@ -228,6 +228,7 @@ async fn an_action_with_a_form_asks_first(connection: ConnectionConfig) -> larav
     invalid
         .assert_status(422)
         .assert_see("One field needs your attention.")
+        .assert_see("The Price cents field must be at least 1.")
         .assert_see("value=\"0\"");
     app.assert_database_has("products", serde_json::json!({ "id": 1, "price_cents": 1099 }))
         .await;

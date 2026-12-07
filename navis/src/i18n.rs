@@ -361,10 +361,193 @@ pub fn is_rtl(lang: &str) -> bool {
     )
 }
 
+/// The framework's messages for a form's fields, in English, the way the translations key them.
+/// Its messages name a field by its name in words (`customer_id` reads "customer id"); the panel
+/// names it by its label instead, in the reader's language.
+const MESSAGES: [&str; 28] = [
+    "The :attribute field is required.",
+    "The :attribute field must be at least :min.",
+    "The :attribute field must not be greater than :max.",
+    "The :attribute field must be at least :min characters.",
+    "The :attribute field must not be greater than :max characters.",
+    "The :attribute field must be between :min and :max.",
+    "The :attribute field must be a valid email address.",
+    "The :attribute field must be a valid URL.",
+    "The :attribute field must be an integer.",
+    "The :attribute field must be a number.",
+    "The :attribute field must be a valid date.",
+    "The :attribute field must be a date after :date.",
+    "The :attribute field must be a date before :date.",
+    "The :attribute field must be a date after or equal to :date.",
+    "The :attribute field must be a date before or equal to :date.",
+    "The selected :attribute is invalid.",
+    "The :attribute has already been taken.",
+    "The :attribute field format is invalid.",
+    "The :attribute field confirmation does not match.",
+    "The :attribute field must be true or false.",
+    "The :attribute field must have at least :min items.",
+    "The :attribute field must not have more than :max items.",
+    "The :attribute field must be an image.",
+    "The :attribute field must be a file of type: :values.",
+    "The :attribute field must not be greater than :max kilobytes.",
+    "The :attribute field is invalid.",
+    "The :attribute field must have :decimal decimal places.",
+    "The :attribute field must have a value.",
+];
+
+/// `errors` with each field named by its label in `labels` (the field's name and its label in
+/// `lang`), and the framework's messages translated. A message the panel doesn't know, such as
+/// one the application wrote, keeps its words, with the field's name in words put as its label.
+pub(crate) fn relabel(
+    errors: laravel::validation::InvalidInput,
+    labels: &[(&str, String)],
+    i18n: &I18n,
+    lang: &str,
+) -> laravel::validation::InvalidInput {
+    let mut out = laravel::validation::InvalidInput::new();
+    for (field, messages) in errors.errors() {
+        let label = labels.iter().find(|(name, _)| name == field).map(|(_, label)| label);
+        for message in messages {
+            let message = match label {
+                Some(label) => relabelled(message, &field.replace('_', " "), label, i18n, lang),
+                None => message.clone(),
+            };
+            out.add(field.clone(), message);
+        }
+    }
+    if errors.form() == "default" {
+        out
+    } else {
+        out.for_form(errors.form())
+    }
+}
+
+/// One message about the field named `words` in a message, as `label` in `lang`.
+fn relabelled(message: &str, words: &str, label: &str, i18n: &I18n, lang: &str) -> String {
+    let mut known: Vec<&str> = MESSAGES.to_vec();
+    // The longest first: "at least :min characters" before "at least :min".
+    known.sort_by_key(|template| std::cmp::Reverse(template.len()));
+    for template in known {
+        if let Some(mut values) = values_in(template, message, words) {
+            values.push(("attribute", label.to_owned()));
+            return i18n.get(lang, template, &values);
+        }
+    }
+    replace_word(message, words, label)
+}
+
+/// The values of a template's placeholders in `message`, when the message is the template with
+/// `:attribute` read as `words`.
+fn values_in(template: &str, message: &str, words: &str) -> Option<Vec<(&'static str, String)>> {
+    let pieces = pieces(template);
+    let mut values = Vec::new();
+    let mut rest = message;
+    for (at, piece) in pieces.iter().enumerate() {
+        match piece {
+            Piece::Text(text) => rest = rest.strip_prefix(text)?,
+            Piece::Value("attribute") => rest = rest.strip_prefix(words)?,
+            Piece::Value(name) => {
+                // A value runs to the text after it, or to the end.
+                let end = match pieces.get(at + 1) {
+                    Some(Piece::Text(text)) => rest.find(text)?,
+                    Some(Piece::Value(_)) => return None,
+                    None => rest.len(),
+                };
+                if end == 0 {
+                    return None;
+                }
+                values.push((*name, rest[..end].to_owned()));
+                rest = &rest[end..];
+            }
+        }
+    }
+    rest.is_empty().then_some(values)
+}
+
+/// A part of a message template: text, or a placeholder such as `:min`.
+enum Piece<'a> {
+    Text(&'a str),
+    Value(&'static str),
+}
+
+/// A template in its parts.
+fn pieces(template: &str) -> Vec<Piece<'_>> {
+    const NAMES: [&str; 6] = ["attribute", "decimal", "values", "date", "min", "max"];
+    let mut pieces = Vec::new();
+    let mut text_from = 0;
+    let mut at = 0;
+    while let Some(colon) = template[at..].find(':').map(|found| at + found) {
+        at = colon + 1;
+        let Some(name) = NAMES.iter().find(|name| template[at..].starts_with(**name)) else {
+            continue;
+        };
+        if text_from < colon {
+            pieces.push(Piece::Text(&template[text_from..colon]));
+        }
+        pieces.push(Piece::Value(name));
+        at += name.len();
+        text_from = at;
+    }
+    if text_from < template.len() {
+        pieces.push(Piece::Text(&template[text_from..]));
+    }
+    pieces
+}
+
+/// `message` with `words`, where they stand as words of their own, put as `label`.
+fn replace_word(message: &str, words: &str, label: &str) -> String {
+    let Some(at) = message.match_indices(words).map(|(at, _)| at).find(|at| {
+        let before = message[..*at].chars().next_back();
+        let after = message[at + words.len()..].chars().next();
+        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+    }) else {
+        return message.to_owned();
+    };
+    format!("{}{label}{}", &message[..at], &message[at + words.len()..])
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{BUILT_IN, I18n, fill, plural_index};
+    use super::{BUILT_IN, I18n, fill, plural_index, relabel, values_in};
     use crate::Language;
+
+    /// A framework message is found by its template and said again with the field's label, in
+    /// the language asked; a message the panel doesn't know only gets the label.
+    #[test]
+    fn messages_name_a_field_by_its_label() {
+        let i18n = I18n::new(&[Language::En, Language::Uk], &[]).unwrap();
+        let labels = [("customer_id", "Customer".to_owned()), ("name", "Name".to_owned())];
+        let errors = laravel::validation::InvalidInput::new()
+            .with("customer_id", "The customer id field is required.")
+            .with("name", "The name field must be at least 3 characters.")
+            .with("name", "The name field must be at least 3.")
+            .with("name", "The name has a word the shop doesn't sell.")
+            .with("other", "The other field is required.");
+        let en = relabel(errors.clone(), &labels, &i18n, "en");
+        assert_eq!(en.errors()["customer_id"], ["The Customer field is required."]);
+        assert_eq!(
+            en.errors()["name"],
+            [
+                "The Name field must be at least 3 characters.",
+                "The Name field must be at least 3.",
+                "The Name has a word the shop doesn't sell.",
+            ]
+        );
+        assert_eq!(en.errors()["other"], ["The other field is required."]);
+        let uk = relabel(errors, &labels, &i18n, "uk");
+        assert_eq!(uk.errors()["customer_id"], ["Поле «Customer» обов’язкове."]);
+        assert_eq!(uk.errors()["name"][0], "Поле «Name» має містити щонайменше 3 символів.");
+    }
+
+    #[test]
+    fn a_template_with_a_value_after_a_colon_is_read() {
+        let values = values_in(
+            "The :attribute field must be a file of type: :values.",
+            "The photo field must be a file of type: jpg, png.",
+            "photo",
+        );
+        assert_eq!(values, Some(vec![("values", "jpg, png".to_owned())]));
+    }
 
     fn ukrainian() -> I18n {
         I18n::new(&[Language::En, Language::Uk], &[]).unwrap()

@@ -2626,6 +2626,14 @@ async fn answer<U: PanelUser>(
     key: Option<&str>,
 ) -> laravel::Result<Response> {
     let Sending { picks, picking, via } = sending;
+    // What is wrong, said of each field by its label, in the reader's language.
+    let saved = match saved {
+        Saved::Invalid(errors) => {
+            let labels = resource.field_labels(&reader(state, visit).names());
+            Saved::Invalid(crate::i18n::relabel(errors, &labels, &state.0.i18n, &visit.lang))
+        }
+        saved => saved,
+    };
     let sent: Sent = request.validate().await?;
     let back = back_to(state, resource, sent.back.as_deref());
     let dialog = from_dialog(request);
@@ -2844,6 +2852,13 @@ async fn run_action<U: PanelUser>(
                 .await?
                 .filter(|page| !page.keys.is_empty())
                 .ok_or_else(|| laravel::abort(404))?;
+            let labels: Vec<(&str, String)> = page
+                .sections
+                .iter()
+                .flat_map(|section| &section.fields)
+                .map(|field| (field.name, field.label.clone()))
+                .collect();
+            let errors = crate::i18n::relabel(errors, &labels, &state.0.i18n, &visit.lang);
             let view = action_view(state, &visit, resource.as_ref(), &shown, page, &request)?;
             Ok(view
                 .with_errors(errors)

@@ -891,6 +891,14 @@ impl<M: Model> Form<M> {
     }
 
     /// The money fields.
+    /// Each field's name and its label in the reader's language, as the form shows it.
+    pub(crate) fn labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(&'static str, String)> {
+        self.fields
+            .iter()
+            .map(|spec| (spec.field.name, names.field(spec.field.name, spec.label.as_deref())))
+            .collect()
+    }
+
     pub(crate) fn money_fields(&self) -> Vec<Money> {
         self.fields.iter().filter_map(|spec| spec.money.clone()).collect()
     }
