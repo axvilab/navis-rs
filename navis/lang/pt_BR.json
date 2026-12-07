@@ -281,5 +281,6 @@
     "The :attribute field is invalid.": "O campo “:attribute” é inválido.",
     "The :attribute field must have :decimal decimal places.": "O campo “:attribute” deve ter :decimal casas decimais.",
     "The :attribute field must have a value.": "O campo “:attribute” deve ter um valor.",
-    "Start here": "Comece por aqui"
+    "Start here": "Comece por aqui",
+    "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Tentativas demais. Tente novamente em :count segundo.|Tentativas demais. Tente novamente em :count segundos."
 }

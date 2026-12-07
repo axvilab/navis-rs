@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use laravel::http::{IntoResponse, Request, Response, StatusCode};
-use laravel::view::view;
+use laravel::view::{Html, view};
 use serde_json::json;
 
 use crate::csp::Policy;
@@ -47,6 +47,12 @@ pub(crate) fn respond<U: PanelUser>(
 
     let lang = shell::language(settings, request);
     let text = |key: &str| settings.i18n.get(&lang, key, &[]);
+    if status == StatusCode::TOO_MANY_REQUESTS
+        && request.path() == settings.url("/login")
+        && let Some(page) = signing_in_later::<U>(settings, &response, request, &lang)
+    {
+        return finish(page, &response, nonce, policy);
+    }
     let (icon, heading, description) = match status.as_u16() {
         403 => (
             "shield-x",
@@ -97,6 +103,55 @@ pub(crate) fn respond<U: PanelUser>(
             return response;
         }
     };
+    finish(page, &response, nonce, policy)
+}
+
+/// The sign-in page again for an address that tried too often, saying how long to wait, from
+/// the answer's `Retry-After`; `None` when it can't be drawn.
+fn signing_in_later<U: PanelUser>(
+    settings: &Settings,
+    response: &Response,
+    request: &Request,
+    lang: &str,
+) -> Option<Html> {
+    let seconds = response
+        .headers()
+        .get("retry-after")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<i64>().ok())
+        .unwrap_or(60)
+        .max(1);
+    let visitor = Visitor::<U> {
+        lang,
+        look: shell::look(settings, request),
+        user: None,
+        resources: &[],
+        notices: &[],
+    };
+    let page = Page {
+        title: settings.i18n.get(lang, "Please sign in", &[]),
+        current: "/login",
+    };
+    let mut data = shell::context(settings, &visitor, &page);
+    data["throttled"] = json!(settings.i18n.choice(
+        lang,
+        "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.",
+        seconds,
+        &[]
+    ));
+    match view("navis::auth.login", data).render() {
+        Ok(page) => Some(page),
+        Err(error) => {
+            tracing::error!(%error, "Navis: the sign-in page couldn't be rendered");
+            None
+        }
+    }
+}
+
+/// `page` as the answer, with the error's status and headers, and the policy when the nonce is
+/// new.
+fn finish(page: Html, response: &Response, nonce: Option<String>, policy: &Policy) -> Response {
+    let status = response.status();
     let mut drawn = (status, page).into_response();
     // What the error added to its answer, such as `Retry-After`, stays.
     for name in response.headers().keys() {

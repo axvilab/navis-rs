@@ -44,6 +44,28 @@ async fn wrong_passwords_and_non_admins_get_the_same_answer() -> laravel::Result
     Ok(())
 }
 
+/// Too many tries from one address bring back the sign-in form, saying how long to wait, not an
+/// error page that leads a guest to the dashboard.
+#[tokio::test]
+async fn too_many_tries_say_how_long_to_wait() -> laravel::Result<()> {
+    let (app, _, _) = app(sqlite()).await?;
+    let attempt = || {
+        app.post("/admin/login")
+            .from("/admin/login")
+            .form([("email", "demo@example.com"), ("password", "wrong")])
+    };
+    for _ in 0..5 {
+        attempt().await.assert_redirect_back_with_errors(&["email"]);
+    }
+    let page = attempt().await;
+    page.assert_status(429)
+        .assert_header_present("retry-after")
+        .assert_see("Too many attempts. Try again in")
+        .assert_see("name=\"password\"")
+        .assert_dont_see("Back to the dashboard");
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_signed_in_customer_may_not_enter() -> laravel::Result<()> {
     let (app, _, customer) = app(sqlite()).await?;

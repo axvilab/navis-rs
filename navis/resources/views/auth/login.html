@@ -9,6 +9,10 @@
     {{ slots.simple_page_start | default("") | safe }}
     <div class="nv-login-brand">{% include "navis::partials.brand" %}</div>
     <h1 class="nv-login-title">{{ __("Please sign in", lang=lang) }}</h1>
+    {%- if throttled is defined and throttled %}
+    {#- Too many tries from this address: how long to wait, on the form itself. #}
+    {{ nv.callout(color="warning", heading=throttled) }}
+    {%- endif %}
     {#- A failed sign-in is said under the email field, read out with it. #}
     {% call nv.field(label=__("Email", lang=lang), for="nv-email", error=error("email")) %}
       {{ nv.input(name="email", id="nv-email", type="email", value=old("email"), autocomplete="username", required=true, autofocus=true, invalid=true if error("email") else false, described_by="nv-email-error" if error("email") else none) }}
