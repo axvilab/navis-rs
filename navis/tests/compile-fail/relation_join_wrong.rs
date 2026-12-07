@@ -24,9 +24,16 @@ pub struct Note {
     pub tags: BelongsToMany<Tag, NoteTag>,
 }
 
+#[laravel::input(fills = Note)]
+#[validate(anyone)]
+pub struct StoreNote {
+    #[fill(skip)]
+    pub tags: Vec<i64>,
+}
+
 pub struct Notes;
 
-#[navis::resource(sync(tags(join = Other)))]
+#[navis::resource(input = StoreNote, sync(tags(join = Other)))]
 impl Resource for Notes {
     type Model = Note;
 }

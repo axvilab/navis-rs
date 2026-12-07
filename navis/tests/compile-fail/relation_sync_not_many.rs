@@ -15,9 +15,17 @@ pub struct Note {
     pub author: BelongsTo<Author>,
 }
 
+#[laravel::input(fills = Note)]
+#[validate(anyone)]
+pub struct StoreNote {
+    pub author_id: i64,
+    #[fill(skip)]
+    pub author: Vec<i64>,
+}
+
 pub struct Notes;
 
-#[navis::resource(sync(author))]
+#[navis::resource(input = StoreNote, sync(author))]
 impl Resource for Notes {
     type Model = Note;
 }

@@ -172,6 +172,8 @@ pub(crate) struct Picker {
     pub creatable: bool,
     /// Whether the picked record may be changed from the field.
     pub editable: bool,
+    /// It picks any number of records: the links of a many-to-many in `sync(..)`.
+    pub many: bool,
 }
 
 /// Whether pickers create related records and change the picked one, unless a form or a field
@@ -372,8 +374,9 @@ impl<M: Model, F: IntoHas<M> + 'static> FieldOf<M, ByRelation> for F {
         };
         match relation.kind {
             RelationKind::BelongsTo { foreign_key, .. } => Ok((foreign_key, Some(words(relation.name)))),
+            RelationKind::ManyToMany { synced: true, .. } => Ok((relation.name, None)),
             _ => Err(format!(
-                "names `{}`, which isn't a belongs-to: a field holds the key a belongs-to sets",
+                "names `{}`, which is neither a belongs-to nor a many-to-many in `sync(..)`: a field holds the key a belongs-to sets, or the keys a many-to-many links to",
                 relation.name
             )),
         }
@@ -626,11 +629,16 @@ impl<M: Model> Form<M> {
                 {
                     Some((model, name))
                 }
+                (RelationKind::ManyToMany { synced: true, .. }, Related::Model { model, name })
+                    if relation.name == field =>
+                {
+                    Some((model, name))
+                }
                 _ => None,
             });
         let Some((model, name)) = related else {
             panic!(
-                "Navis: the form of `{model_name}` gives `{field}` {what}, which only the key of a belongs-to in `relations(..)` takes"
+                "Navis: the form of `{model_name}` gives `{field}` {what}, which only the key of a belongs-to in `relations(..)` or a many-to-many in `sync(..)` takes"
             );
         };
         assert!(
@@ -649,8 +657,9 @@ impl<M: Model> Form<M> {
             .collect()
     }
 
-    /// The picker of the field `name`: the key of a belongs-to the resource lists. `defaults` are
-    /// the panel's, for what neither the field nor the form says.
+    /// The picker of the field `name`: the key of a belongs-to the resource lists, or the keys of
+    /// a many-to-many in `sync(..)`. `defaults` are the panel's, for what neither the field nor
+    /// the form says.
     pub(crate) fn picker(&self, name: &str, defaults: PickerDefaults) -> Option<Picker> {
         let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
         self.relations
@@ -667,10 +676,35 @@ impl<M: Model> Form<M> {
                         title: spec.record_title.clone(),
                         creatable: spec.creatable.or(self.creatable).unwrap_or(defaults.creatable),
                         editable: spec.editable.or(self.editable).unwrap_or(defaults.editable),
+                        many: false,
+                    })
+                }
+                (RelationKind::ManyToMany { synced: true, .. }, Related::Model { model, .. })
+                    if relation.name == name =>
+                {
+                    Some(Picker {
+                        related: model,
+                        narrowing: spec.options.clone(),
+                        owner: None,
+                        title: spec.record_title.clone(),
+                        creatable: false,
+                        editable: false,
+                        many: true,
                     })
                 }
                 _ => None,
             })
+    }
+
+    /// The fields that hold the links of a many-to-many in `sync(..)`, written once the record is
+    /// saved, not as its own lists.
+    pub(crate) fn link_fields(&self) -> Vec<&'static str> {
+        self.relations
+            .iter()
+            .flatten()
+            .filter(|relation| matches!(relation.kind, RelationKind::ManyToMany { synced: true, .. }))
+            .map(|relation| relation.name)
+            .collect()
     }
 
     /// The label of the field being described, unless it has one.

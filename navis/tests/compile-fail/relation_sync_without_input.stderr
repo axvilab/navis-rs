@@ -1,0 +1,13 @@
+error: a form writes the links of a relation in `sync(..)`: name its `input = ..` too
+  --> tests/compile-fail/relation_sync_without_input.rs:19:24
+   |
+19 | #[navis::resource(sync(tags))]
+   |                        ^^^^
+
+warning: unused import: `navis::Resource`
+ --> tests/compile-fail/relation_sync_without_input.rs:3:5
+  |
+3 | use navis::Resource;
+  |     ^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

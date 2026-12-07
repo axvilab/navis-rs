@@ -9,13 +9,15 @@
 //! morph-many, or through); a `ManyToMany` is a many-to-many of any of its three kinds; a
 //! morph-to returns a query whose related type is a `#[morph]` enum.
 
-use std::any::TypeId;
+use std::any::{Any, TypeId};
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::marker::PhantomData;
+use std::pin::Pin;
 use std::sync::Arc;
 
-use laravel::db::Builder;
-use laravel::model::{Column, IntoHas, JoinItem, JoinRow, ManyToMany, Model, Morph, MorphType};
+use laravel::db::{Builder, Condition};
+use laravel::model::{Column, IntoHas, IntoKeys, JoinItem, JoinRow, ManyToMany, Model, Morph, MorphType};
 
 use crate::resource::{self, AnyResource, Info};
 
@@ -31,6 +33,26 @@ pub struct RelationSpec {
     pub(crate) method: TypeId,
     pub(crate) kind: RelationKind,
     pub(crate) related: Related,
+    /// How a form reads and writes the links of a many-to-many named in `sync(..)`: a
+    /// [`Linker`] of the parent's model.
+    pub(crate) linker: Option<Arc<dyn Any + Send + Sync>>,
+}
+
+/// Work on the database that ends with a `T`.
+pub(crate) type Pending<T> = Pin<Box<dyn Future<Output = laravel::Result<T>> + Send>>;
+
+/// The keys of the records linked to a parent of the model `M` that meet a condition.
+type Linked<M> = Arc<dyn Fn(&M, Condition) -> Pending<Vec<String>> + Send + Sync>;
+
+/// Links a parent of the model `M` to exactly the records of these keys.
+type Syncs<M> = Arc<dyn Fn(&M, Vec<String>) -> Pending<()> + Send + Sync>;
+
+/// How the panel reads and writes the links of a many-to-many of the model `M` that a form
+/// writes, with the related records' keys as a form sends them.
+pub(crate) struct Linker<M> {
+    pub linked: Linked<M>,
+    /// A text that can't be a key links nothing.
+    pub sync: Syncs<M>,
 }
 
 /// What a relation is, as the panel reads it.
@@ -78,13 +100,17 @@ impl std::fmt::Debug for Owner {
 }
 
 /// The value of type `T` that `text` stands for: a text as it is, a number or a flag as written.
-fn owner_value<T: serde::de::DeserializeOwned + Into<laravel::db::Value<'static>>>(
-    text: &str,
-) -> Option<laravel::db::Value<'static>> {
+fn from_text<T: serde::de::DeserializeOwned>(text: &str) -> Option<T> {
     serde_json::from_value::<T>(serde_json::Value::String(text.to_owned()))
         .or_else(|_| serde_json::from_str::<T>(text))
         .ok()
-        .map(Into::into)
+}
+
+/// The value of an owner column of type `T` that `text` stands for.
+fn owner_value<T: serde::de::DeserializeOwned + Into<laravel::db::Value<'static>>>(
+    text: &str,
+) -> Option<laravel::db::Value<'static>> {
+    from_text::<T>(text).map(Into::into)
 }
 
 /// Where a relation leads.
@@ -101,13 +127,17 @@ pub(crate) enum Related {
 /// `(&&&Probe::<Post, _>::new(<Post>::author)).declare("author")`: which of [`ToMany`],
 /// [`ToModel`] and [`ToMorph`] answers depends on what the method returns.
 pub struct Probe<M, F> {
-    types: Of<(M, F)>,
+    method: F,
+    model: Of<M>,
 }
 
 impl<M, F> Probe<M, F> {
-    /// The probe of `method`, known by its type alone.
-    pub fn new(_method: F) -> Self {
-        Self { types: PhantomData }
+    /// The probe of `method`.
+    pub const fn new(method: F) -> Self {
+        Self {
+            method,
+            model: PhantomData,
+        }
     }
 }
 
@@ -121,14 +151,29 @@ where
     M: Model,
     N: Model,
     J: JoinItem<N>,
-    F: Fn(&M) -> ManyToMany<M, N, J> + 'static,
+    N::Key: IntoKeys<N, J::Values>,
+    F: Fn(&M) -> ManyToMany<M, N, J> + Copy + Send + Sync + 'static,
 {
     fn declare(&self, name: &'static str) -> ManyDeclaration<M, N, J> {
+        let method = self.method;
+        let linked = move |parent: &M, condition: Condition| -> Pending<Vec<String>> {
+            let query = method(parent).query().filter(condition);
+            Box::pin(async move { Ok(query.get().await?.iter().map(crate::table::list::key_of).collect()) })
+        };
+        let sync = move |parent: &M, keys: Vec<String>| -> Pending<()> {
+            let relation = method(parent);
+            let keys: Vec<N::Key> = keys.iter().filter_map(|key| from_text(key)).collect();
+            Box::pin(async move { relation.sync(keys).await.map(|_| ()) })
+        };
         ManyDeclaration {
             name,
             method: TypeId::of::<F>(),
             join: None,
             synced: false,
+            linker: Linker {
+                linked: Arc::new(linked),
+                sync: Arc::new(sync),
+            },
             types: PhantomData,
         }
     }
@@ -255,6 +300,7 @@ impl<M: Model, N: Model> ModelDeclaration<M, N> {
                 model: TypeId::of::<N>(),
                 name: N::META.name,
             },
+            linker: None,
         }
     }
 }
@@ -265,6 +311,7 @@ pub struct ManyDeclaration<M, N, J> {
     method: TypeId,
     join: Option<&'static str>,
     synced: bool,
+    linker: Linker<M>,
     types: Of<(M, N, J)>,
 }
 
@@ -300,6 +347,7 @@ impl<M: Model, N: Model, J: JoinItem<N>> ManyDeclaration<M, N, J> {
                 model: TypeId::of::<N>(),
                 name: N::META.name,
             },
+            linker: self.synced.then(|| Arc::new(self.linker) as Arc<dyn Any + Send + Sync>),
         }
     }
 }
@@ -341,6 +389,7 @@ impl<M: Model> MorphDeclaration<M> {
             method: self.method,
             kind: RelationKind::MorphTo { type_column, id_column },
             related: Related::Morph { parses: self.parses },
+            linker: None,
         }
     }
 }

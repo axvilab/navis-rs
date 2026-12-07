@@ -1,5 +1,5 @@
 error[E0599]: no method named `sync` found for struct `navis::relation::ModelDeclaration<M, N>` in the current scope
-  --> tests/compile-fail/relation_sync_not_many.rs:20:24
+  --> tests/compile-fail/relation_sync_not_many.rs:28:43
    |
-20 | #[navis::resource(sync(author))]
-   |                        ^^^^^^ method not found in `navis::relation::ModelDeclaration<Note, Author>`
+28 | #[navis::resource(input = StoreNote, sync(author))]
+   |                                           ^^^^^^ method not found in `navis::relation::ModelDeclaration<Note, Author>`

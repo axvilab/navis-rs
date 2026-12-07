@@ -46,7 +46,7 @@ pub mod __private {
     pub use crate::form::probe::{Field, fields};
     pub use crate::form::upload::{StoredPaths, Taken, UploadField, Uploads};
     pub use crate::relation::{Probe, RelationSpec, ToMany, ToModel, ToMorph};
-    pub use crate::resource::{Access, Checked, Operation, Queries, Registration, Relating, Writes};
+    pub use crate::resource::{Access, Checked, Links, Operation, Queries, Registration, Relating, SyncKeys, Writes};
     pub use inventory;
     pub use laravel::Result;
     pub use laravel::db::Builder;

@@ -4,7 +4,7 @@ use laravel::Enum;
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::db::Json;
 use laravel::hash::PasswordHash;
-use laravel::model::{BelongsTo, HasMany, model};
+use laravel::model::{BelongsTo, BelongsToMany, HasMany, join_row, model};
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -70,8 +70,29 @@ pub struct Product {
     pub contents: Option<Json<Vec<BoxItem>>>,
     /// Named details: length, colour, load.
     pub specs: Option<Json<BTreeMap<String, String>>>,
+    /// The collections the shop shows it in.
+    #[belongs_to_many]
+    pub collections: BelongsToMany<Collection, Placement>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
+}
+
+/// Products the shop shows together, such as "New arrivals".
+#[model]
+pub struct Collection {
+    pub id: i64,
+    pub name: String,
+    #[belongs_to_many]
+    pub products: BelongsToMany<Product, Placement>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
+/// How a product sits in a collection: first in line when featured.
+#[join_row(table = "collection_product")]
+pub struct Placement {
+    #[default]
+    pub featured: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

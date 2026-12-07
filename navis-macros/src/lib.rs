@@ -38,9 +38,11 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 ///   can't: `comments(by = Comment::post)` names the related model's relation back when it has
 ///   two, and `author(owner = User::email)` the related column a belongs-to's key holds when it
 ///   isn't the related model's key.
-/// - `sync(tags)` names a many-to-many relation whose links a form writes; it needn't be in
-///   `relations(..)` too. `sync(tags(join = PostTag))` names its join row, whose fields the form
-///   writes as well.
+/// - `sync(tags)` names a many-to-many relation whose links a form writes, from the input
+///   struct's field of the same name, the related records' keys (`#[fill(skip)] pub tags:
+///   Vec<i64>`); it needn't be in `relations(..)` too. The record and its links are saved
+///   together or not at all. `sync(tags(join = PostTag))` names its join row, whose columns
+///   take their defaults on a new link.
 /// - `policy = ProductPolicy` asks the model's policy who may do what. Without it, everyone who
 ///   may enter the panel may do everything with the resource. The policy needs `view_any(user)`,
 ///   `create(user)`, `update(user, record)` and `delete(user, record)`.
@@ -280,11 +282,23 @@ impl Settings {
 fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<proc_macro2::TokenStream> {
     let files = &settings.files;
     let json = &settings.json;
+    let synced: Vec<&syn::Ident> = settings
+        .relations
+        .iter()
+        .filter(|relation| relation.sync)
+        .map(|relation| &relation.name)
+        .collect();
     let Some(input) = settings.input.as_ref() else {
         if let Some(field) = files.first().or(json.first()) {
             return Err(syn::Error::new_spanned(
                 field,
                 "these fields belong to a form: name its `input = ..` too",
+            ));
+        }
+        if let Some(relation) = synced.first() {
+            return Err(syn::Error::new_spanned(
+                relation,
+                "a form writes the links of a relation in `sync(..)`: name its `input = ..` too",
             ));
         }
         return Ok(quote! {
@@ -304,6 +318,7 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
                 async fn create(
                     _request: &::navis::__private::Request,
                     _uploads: &::navis::__private::Uploads,
+                    _links: &::navis::__private::Links,
                 ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
                     ::std::result::Result::Err(::navis::__private::not_found())
                 }
@@ -312,6 +327,7 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
                     _request: &::navis::__private::Request,
                     _record: #model,
                     _uploads: &::navis::__private::Uploads,
+                    _links: &::navis::__private::Links,
                 ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
                     ::std::result::Result::Err(::navis::__private::not_found())
                 }
@@ -340,9 +356,18 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
         .iter()
         .map(|field| quote::format_ident!("__navis_{}", field))
         .collect();
+    // The keys a relation in `sync(..)` links to, from the input's field of the relation's name;
+    // a missing field is reported at the relation.
+    let put_links = synced.iter().map(|relation| {
+        let name = relation.to_string();
+        quote_spanned! {relation.span()=>
+            links.put(#name, ::navis::__private::SyncKeys::keys(&input.#relation));
+        }
+    });
     let take = quote! {
         #( let #taken = ::navis::__private::Taken::of(&mut input.#files); )*
         #( let #json_taken = ::std::mem::take(&mut input.#json); )*
+        #( #put_links )*
     };
     let write_json = quote! {
         #( write = write.#json(::navis::__private::AsJson::into_json(#json_taken)); )*
@@ -376,10 +401,11 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
                 &[#(#json_names),*]
             }
 
-            #[allow(unused_mut)]
+            #[allow(unused_mut, unused_variables)]
             async fn create(
                 request: &::navis::__private::Request,
                 uploads: &::navis::__private::Uploads,
+                links: &::navis::__private::Links,
             ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
                 #validate
                 #take
@@ -400,11 +426,12 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
                 }
             }
 
-            #[allow(unused_mut)]
+            #[allow(unused_mut, unused_variables)]
             async fn update(
                 request: &::navis::__private::Request,
                 mut record: #model,
                 uploads: &::navis::__private::Uploads,
+                links: &::navis::__private::Links,
             ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
                 #validate
                 #take

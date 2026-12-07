@@ -2,13 +2,14 @@ use laravel::db::seeder;
 use laravel::model::create;
 use laravel::time::civil::date;
 
-use crate::models::{Category, Customer, Order, OrderStatus, Origin, Product, Status, User};
+use crate::models::{Category, Collection, Customer, Order, OrderStatus, Origin, Product, Status, User};
 
 /// The demo's data: two accounts and a shop's worth of products.
 #[seeder(default)]
 pub async fn demo() -> laravel::Result<()> {
     users().await?;
     products().await?;
+    collections().await?;
     customers().await
 }
 
@@ -94,6 +95,37 @@ async fn products() -> laravel::Result<()> {
             released_on: (number % 7 != 0).then(|| date(2026, i8::try_from(number % 12 + 1).unwrap_or(1), 5)),
         })
         .await?;
+    }
+    Ok(())
+}
+
+const COLLECTIONS: [&str; 8] = [
+    "Bestsellers",
+    "New arrivals",
+    "Racing",
+    "Cruising",
+    "Safety first",
+    "Gifts",
+    "Winter storage",
+    "Sale",
+];
+
+/// Eight collections of about fifteen products each: every product is in two of them, but for a
+/// few that are in none.
+async fn collections() -> laravel::Result<()> {
+    if Collection::query().count().await? > 0 {
+        return Ok(());
+    }
+    let products: Vec<i64> = Product::query().get().await?.iter().map(|product| product.id).collect();
+    for (at, name) in COLLECTIONS.iter().enumerate() {
+        let collection = create!(Collection { name: *name }).await?;
+        let held: Vec<i64> = products
+            .iter()
+            .enumerate()
+            .filter(|(number, _)| (number * 5 + at * 3) % 8 < 2 && number % 13 != 5)
+            .map(|(_, id)| *id)
+            .collect();
+        collection.products().attach(held).await?;
     }
     Ok(())
 }

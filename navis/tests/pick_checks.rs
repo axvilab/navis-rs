@@ -27,7 +27,7 @@ impl Resource for Products {
 
 #[tokio::test]
 #[should_panic(
-    expected = "Navis: the form of `Product` gives `name` options, which only the key of a belongs-to in `relations(..)` takes"
+    expected = "Navis: the form of `Product` gives `name` options, which only the key of a belongs-to in `relations(..)` or a many-to-many in `sync(..)` takes"
 )]
 async fn options_on_a_field_that_picks_nothing_stop_the_application() {
     let _ = support::app(sqlite()).await;

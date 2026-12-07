@@ -77,6 +77,8 @@ pub struct StorePost {
     #[validate(required)]
     pub title: String,
     pub user_id: i64,
+    #[fill(skip)]
+    pub tags: Vec<i64>,
 }
 
 pub struct Posts;
@@ -132,9 +134,23 @@ async fn blog(connection: ConnectionConfig, count: i64) -> laravel::Result<(Appl
                     table.string("title");
                     table.timestamps();
                 })
+                .await?;
+            tx.schema()
+                .create("tags", |table| {
+                    table.id();
+                    table.string("name");
+                })
+                .await?;
+            tx.schema()
+                .create("post_tag", |table| {
+                    table.big_integer("post_id");
+                    table.big_integer("tag_id");
+                    table.boolean("pinned").default(false);
+                })
                 .await
         })
         .await?;
+        create!(Tag { name: "Rust" }).await?;
         more_posts(admin.id, 1, count).await
     })
     .await?;
@@ -171,12 +187,14 @@ async fn a_belongs_to_is_the_field_of_its_key(connection: ConnectionConfig) -> l
 }
 
 /// Naming relations adds one query to the list, the authors' titles in its generated column,
-/// and the author's picker two to the form: as many with fifty posts as with three.
+/// the author's picker two to the form, and the tags' field three: as many with fifty posts as
+/// with three.
 async fn relations_add_no_queries(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin) = blog(connection, 3).await?;
     let log = QueryLog::listen(&app).await;
     app.get("/admin/posts").acting_as(&admin).await.assert_ok();
     app.get("/admin/users").acting_as(&admin).await.assert_ok();
+    app.get("/admin/posts/1/edit").acting_as(&admin).await.assert_ok();
     let count = async || {
         let (list, list_queries) = log.count(app.get("/admin/posts").acting_as(&admin)).await;
         list.assert_ok();
@@ -189,8 +207,9 @@ async fn relations_add_no_queries(connection: ConnectionConfig) -> laravel::Resu
     let (many_list, many_edit) = count().await;
     // The count, the page and the authors.
     assert_queries("the list", &few_list, &many_list, 3);
-    // The record, then the author's picker: how many users, and the users.
-    assert_queries("the edit page", &few_edit, &many_edit, 3);
+    // The record, then the author's picker: how many users, and the users; then the tags' field:
+    // the post's tags, how many tags, and the tags.
+    assert_queries("the edit page", &few_edit, &many_edit, 6);
     Ok(())
 }
 

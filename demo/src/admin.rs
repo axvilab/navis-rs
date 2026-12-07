@@ -11,7 +11,9 @@ use navis::{
 
 use std::collections::BTreeMap;
 
-use crate::models::{BoxItem, Category, Customer, Finish, Order, OrderStatus, Origin, Product, Status, User};
+use crate::models::{
+    BoxItem, Category, Collection, Customer, Finish, Order, OrderStatus, Origin, Placement, Product, Status, User,
+};
 
 /// What the product form may write.
 #[laravel::input(fills = Product)]
@@ -50,6 +52,9 @@ pub struct StoreProduct {
     #[fill(skip)]
     #[validate(each(max_length(60)))]
     pub specs: BTreeMap<String, String>,
+    #[fill(skip)]
+    #[validate(max_items(10))]
+    pub collections: Vec<i64>,
 }
 
 /// What restocking a product asks: how many came in.
@@ -66,7 +71,12 @@ pub struct Restock {
 
 pub struct Products;
 
-#[navis::resource(input = StoreProduct, files(photo, gallery), json(tags, finishes, contents, specs))]
+#[navis::resource(
+    input = StoreProduct,
+    files(photo, gallery),
+    json(tags, finishes, contents, specs),
+    sync(collections(join = Placement))
+)]
 impl Resource for Products {
     type Model = Product;
     const ICON: Icon = Icon::Package;
@@ -125,6 +135,9 @@ impl Resource for Products {
             .label("Made in")
             .searchable()
             .toggleable()
+            .column(Product::collections)
+            .at_most(2)
+            .toggleable()
             .column(Product::updated_at)
             .label("Updated")
             .since()
@@ -132,6 +145,7 @@ impl Resource for Products {
             .reorderable_columns()
             .filter(Product::status)
             .filter(Product::category)
+            .filter(Product::collections)
             .filter(Product::origin)
             .filter(Product::is_featured)
             .filter(Product::price_cents)
@@ -241,6 +255,8 @@ impl Resource for Products {
             .section_description("What the shop page shows under the photo.")
             .field(Product::description)
             .markdown()
+            .field(Product::collections)
+            .helper("Where the shop shows it besides its category.")
             .field(Product::tags)
             .helper("Words people search the shop by.")
             .field(Product::finishes)
@@ -334,6 +350,49 @@ impl Resource for Customers {
             .filter(Customer::orders)
             .at_least()
             .default_sort(Customer::name, Direction::Ascending)
+    }
+}
+
+/// What the collection form may write.
+#[laravel::input(fills = Collection)]
+#[validate(anyone)]
+pub struct StoreCollection {
+    #[validate(required, max_length(60))]
+    pub name: String,
+    #[fill(skip)]
+    #[validate(max_items(100))]
+    pub products: Vec<i64>,
+}
+
+/// The collections the shop shows products in, each with the products it holds.
+pub struct Collections;
+
+#[navis::resource(input = StoreCollection, sync(products(join = Placement)))]
+impl Resource for Collections {
+    type Model = Collection;
+    const ICON: Icon = Icon::LayoutGrid;
+    const GROUP: Option<&'static str> = Some("Shop");
+
+    fn table(table: Table<Collection>) -> Table<Collection> {
+        table
+            .column(Collection::name)
+            .searchable()
+            .sortable()
+            .column(Collection::products)
+            .column(Collection::products)
+            .count()
+            .label("Count")
+            .sortable()
+            .filter(Collection::products)
+            .presence()
+            .default_sort(Collection::name, Direction::Ascending)
+    }
+
+    fn form(form: Form<Collection>) -> Form<Collection> {
+        form.create_in(Place::Modal)
+            .edit_in(Place::Drawer)
+            .field(Collection::name)
+            .field(Collection::products)
     }
 }
 

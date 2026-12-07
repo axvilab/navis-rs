@@ -30,7 +30,7 @@ use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
-use crate::relation::{Owner, RelationKind, RelationSpec};
+use crate::relation::{Linker, Owner, Related, RelationKind, RelationSpec};
 use crate::table::columns::{Arranged, Choices, Sent};
 use crate::table::filter::{Chosen, FilterKind, FilterRelation};
 use crate::table::list::{
@@ -163,17 +163,53 @@ pub trait Writes: Resource {
     fn files() -> &'static [&'static str];
     /// The lists and maps the attribute names in `json(..)`.
     fn json() -> &'static [&'static str];
-    /// Validates the request's input and creates a record from it.
+    /// Validates the request's input and creates a record from it; `links` gets the keys the
+    /// input links each relation in `sync(..)` to.
     fn create(
         request: &Request,
         uploads: &Uploads,
+        links: &Links,
     ) -> impl Future<Output = laravel::Result<Checked<Self::Model>>> + Send;
-    /// Validates the request's input and updates `record` from it.
+    /// Validates the request's input and updates `record` from it; `links` as for `create`.
     fn update(
         request: &Request,
         record: Self::Model,
         uploads: &Uploads,
+        links: &Links,
     ) -> impl Future<Output = laravel::Result<Checked<Self::Model>>> + Send;
+}
+
+/// The keys of the related records a form's input links each relation in `sync(..)` to, as
+/// text, which the panel writes once the record is saved.
+#[doc(hidden)]
+#[derive(Default)]
+pub struct Links(std::sync::Mutex<Vec<(&'static str, Vec<String>)>>);
+
+impl Links {
+    /// The relation `name` links to the records of `keys`.
+    pub fn put(&self, name: &'static str, keys: Vec<String>) {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((name, keys));
+    }
+
+    fn take(&self) -> Vec<(&'static str, Vec<String>)> {
+        std::mem::take(&mut *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+}
+
+/// An input struct's field a relation in `sync(..)` takes its links from: the related records'
+/// keys.
+#[doc(hidden)]
+pub trait SyncKeys {
+    fn keys(&self) -> Vec<String>;
+}
+
+impl<K: std::fmt::Display> SyncKeys for Vec<K> {
+    fn keys(&self) -> Vec<String> {
+        self.iter().map(ToString::to_string).collect()
+    }
 }
 
 /// The relations the attribute names in `relations(..)` and `sync(..)`, which
@@ -430,6 +466,15 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Whether a picker of this resource's model offers the record whose value is `value`.
     fn offers<'a>(&'a self, request: &'a Request, picker: &'a form::Picker, value: &'a str) -> Boxed<'a, bool>;
 
+    /// Whether a picker of this resource's model offers every record whose key is among
+    /// `values`. One query.
+    fn offers_all<'a>(
+        &'a self,
+        request: &'a Request,
+        picker: &'a form::Picker,
+        values: &'a [String],
+    ) -> Boxed<'a, bool>;
+
     /// The value the record with this key holds in the column `column`, as a form sends it.
     fn stored<'a>(&'a self, request: &'a Request, key: &'a str, column: &'a str) -> Boxed<'a, Option<String>>;
 
@@ -454,7 +499,8 @@ pub(crate) trait AnyResource: Send + Sync {
     ///
     /// `picking` is the picker of another form the record is created for: the record saved comes
     /// back as that picker offers it.
-    fn store<'a>(&'a self, request: &'a Request, picking: Option<&'a form::Picker>) -> Boxed<'a, Saved>;
+    fn store<'a>(&'a self, request: &'a Request, picking: Option<&'a form::Picker>, seen: Seen<'a>)
+    -> Boxed<'a, Saved>;
 
     /// Updates the record with this key from the request's input; `removed` names the file
     /// fields whose file the user asked to remove. `picking` is the picker of another form the
@@ -465,6 +511,7 @@ pub(crate) trait AnyResource: Send + Sync {
         key: &'a str,
         removed: Removed,
         picking: Option<&'a form::Picker>,
+        seen: Seen<'a>,
     ) -> Boxed<'a, Saved>;
 
     /// The action of this kind at `slug`, as the routes need to know it.
@@ -502,6 +549,13 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Runs the action on the records with these keys that exist and that the user may run it
     /// on, with what its form sent.
     fn run_action<'a>(&'a self, request: &'a Request, kind: Kind, slug: &'a str, keys: &'a [String]) -> Boxed<'a, Ran>;
+}
+
+/// The panel's resources and those the user sees, which saving a form's links needs.
+#[derive(Clone, Copy)]
+pub(crate) struct Seen<'a> {
+    pub resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
+    pub visible: &'a [String],
 }
 
 /// What a picker asks a resource for.
@@ -1031,10 +1085,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         &self,
         request: &Request,
         form: &Form<R::Model>,
-        key: Option<&str>,
+        record: Option<&R::Model>,
         sections: &mut [SectionView],
         reader: Reader<'_>,
     ) -> laravel::Result<()> {
+        let key = record.map(list::key_of);
+        let key = key.as_deref();
         for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
             let Some(picker) = form.picker(field.name, reader.panel.pickers) else {
                 continue;
@@ -1042,6 +1098,11 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             let Ok(Some(related)) = of_model(&reader.panel.resources, picker.related) else {
                 continue;
             };
+            if picker.many {
+                self.fill_links(request, &picker, related.as_ref(), record, field, reader)
+                    .await?;
+                continue;
+            }
             // What was sent: by the form drawn again with what is wrong in it, else as the
             // session keeps it, such as a pick made on the picker's own page; else the record's.
             let sent: Option<String> = match reader.sent {
@@ -1148,6 +1209,95 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         Ok(())
     }
 
+    /// The field of a many-to-many in `sync(..)`: the records picked, which are those sent, else
+    /// those `record` links to now, among all the records offered when they are few (a count
+    /// and a query), else among those picked alone, the rest asked for as the user types. Who
+    /// doesn't see the related records gets their titles as text.
+    async fn fill_links(
+        &self,
+        request: &Request,
+        picker: &form::Picker,
+        related: &dyn AnyResource,
+        record: Option<&R::Model>,
+        field: &mut form::FieldView,
+        reader: Reader<'_>,
+    ) -> laravel::Result<()> {
+        let linker = self
+            .relations
+            .iter()
+            .find(|relation| relation.name == field.name)
+            .and_then(|relation| relation.linker.as_ref())
+            .and_then(|linker| linker.downcast_ref::<Linker<R::Model>>());
+        let linked = match (record, linker) {
+            (Some(record), Some(linker)) => (linker.linked)(record, related.keeps(request, None).await?).await?,
+            _ => Vec::new(),
+        };
+        let slug = &self.info.slug;
+        let key = record.map(list::key_of);
+        let pick = reader.panel.url(&format!("/pick/{slug}/{}", field.name));
+        let address = match &key {
+            Some(key) => format!("/{slug}/{}/fields/{}/pick", list::encode_segment(key), field.name),
+            None => format!("/{slug}/fields/{}/pick", field.name),
+        };
+        let mut view = form::PickerView {
+            url: match &key {
+                Some(key) => format!("{pick}?key={}", list::encode_segment(key)),
+                None => pick,
+            },
+            choose: reader.panel.url(&address),
+            remote: false,
+            read_only: None,
+            create: None,
+            edit: None,
+        };
+        field.control = "choices";
+        if !reader.visible.contains(&related.info().slug) {
+            let titles: Vec<String> = related
+                .picked_records(request, None, &linked)
+                .await?
+                .into_iter()
+                .map(|record| record.title)
+                .collect();
+            view.read_only = Some(if titles.is_empty() {
+                "—".to_owned()
+            } else {
+                titles.join(", ")
+            });
+            field.picker = Some(view);
+            return Ok(());
+        }
+        // What was sent: by the form drawn again with what is wrong in it, else as the session
+        // keeps it, such as a pick made on the picker's own page; else the record's links.
+        let sent = match reader.sent {
+            Some(sent) => sent.get(field.name).cloned(),
+            None => request
+                .session()
+                .ok()
+                .and_then(|session| session.old::<serde_json::Value>(field.name)),
+        };
+        let picked: Vec<String> = match sent {
+            Some(serde_json::Value::Array(values)) => values.iter().filter_map(text_of).collect(),
+            Some(value) => text_of(&value).into_iter().collect(),
+            None => linked,
+        };
+        match related.offer(request, picker, None).await?.all {
+            Some(all) => field.options = all.into_iter().map(choice).collect(),
+            None => {
+                view.remote = true;
+                field.options = related
+                    .picked_records(request, None, &picked)
+                    .await?
+                    .into_iter()
+                    .map(choice)
+                    .collect();
+            }
+        }
+        field.items = serde_json::Value::from(picked);
+        field.searchable = field.searchable || view.remote || field.options.len() > form::SEARCH_ABOVE;
+        field.picker = Some(view);
+        Ok(())
+    }
+
     /// A record as a picker offers it: the user may change it when the picker changes records,
     /// the resource has a form, and its policy agrees.
     async fn offered_record(
@@ -1175,6 +1325,46 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let owner = picker.owner.map(|owner| owner.name);
         self.offered_record(request, record, owner, picker.title.as_ref(), picker.editable)
             .await
+    }
+
+    /// Links `record` to the records the form's input picked for each relation in `sync(..)`,
+    /// `sent` by the input struct. Links to records the user doesn't see stay; a `fresh` record
+    /// has none. Who doesn't see the related resource changes none of its links.
+    async fn write_links(
+        &self,
+        request: &Request,
+        record: &R::Model,
+        sent: Vec<(&'static str, Vec<String>)>,
+        seen: Seen<'_>,
+        fresh: bool,
+    ) -> laravel::Result<()> {
+        for (name, mut keys) in sent {
+            let Some(relation) = self.relations.iter().find(|relation| relation.name == name) else {
+                continue;
+            };
+            let Some(linker) = relation
+                .linker
+                .as_ref()
+                .and_then(|linker| linker.downcast_ref::<Linker<R::Model>>())
+            else {
+                continue;
+            };
+            let Related::Model { model, .. } = relation.related else {
+                continue;
+            };
+            let Ok(Some(related)) = of_model(seen.resources, model) else {
+                continue;
+            };
+            if !seen.visible.contains(&related.info().slug) {
+                continue;
+            }
+            if !fresh {
+                let hidden = !related.keeps(request, None).await?;
+                keys.extend((linker.linked)(record, hidden).await?);
+            }
+            (linker.sync)(record, keys).await?;
+        }
+        Ok(())
     }
 
     /// What saving `record` did: for another form's picker, the record as it offers it.
@@ -1650,6 +1840,19 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
+    fn offers_all<'a>(
+        &'a self,
+        request: &'a Request,
+        picker: &'a form::Picker,
+        values: &'a [String],
+    ) -> Boxed<'a, bool> {
+        Box::pin(async move {
+            let distinct: HashSet<&String> = values.iter().collect();
+            let offered = self.offered(request, picker).await?;
+            Ok(self.among(offered, None, values).count().await? == distinct.len() as u64)
+        })
+    }
+
     fn stored<'a>(&'a self, request: &'a Request, key: &'a str, column: &'a str) -> Boxed<'a, Option<String>> {
         Box::pin(async move {
             Ok(self
@@ -1681,7 +1884,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let mut sections = form::view(form, Some(&record), &names, reader.zone);
             self.affix_buttons(request, form, Some(&record), &mut sections, reader)
                 .await?;
-            self.fill_pickers(request, form, Some(key), &mut sections, reader)
+            self.fill_pickers(request, form, Some(&record), &mut sections, reader)
                 .await?;
             // The files stored now, with where they can be opened.
             let shelves = form.shelves(&self.info.slug);
@@ -1721,7 +1924,12 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(Form::file_lists).unwrap_or_default()
     }
 
-    fn store<'a>(&'a self, request: &'a Request, picking: Option<&'a form::Picker>) -> Boxed<'a, Saved> {
+    fn store<'a>(
+        &'a self,
+        request: &'a Request,
+        picking: Option<&'a form::Picker>,
+        seen: Seen<'a>,
+    ) -> Boxed<'a, Saved> {
         Box::pin(async move {
             if !self.has_form() {
                 return Err(laravel::abort(404));
@@ -1729,9 +1937,24 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if !self.may_create(request).await? {
                 return Err(laravel::abort(403));
             }
-            match R::create(request, &self.uploads(Removed::default())).await? {
-                Ok(record) => self.saved_for(request, &record, picking).await,
-                Err(errors) => Ok(Saved::Invalid(errors)),
+            let uploads = self.uploads(Removed::default());
+            let links = Links::default();
+            // The record and its links together, or neither.
+            let saved = laravel::db::transaction(async |_| match R::create(request, &uploads, &links).await? {
+                Ok(record) => {
+                    self.write_links(request, &record, links.take(), seen, true).await?;
+                    Ok(Ok(record))
+                }
+                Err(errors) => Ok(Err(errors)),
+            })
+            .await;
+            match saved {
+                Ok(Ok(record)) => self.saved_for(request, &record, picking).await,
+                Ok(Err(errors)) => Ok(Saved::Invalid(errors)),
+                Err(error) => {
+                    uploads.undo().await;
+                    Err(error)
+                }
             }
         })
     }
@@ -1742,14 +1965,31 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         key: &'a str,
         removed: Removed,
         picking: Option<&'a form::Picker>,
+        seen: Seen<'a>,
     ) -> Boxed<'a, Saved> {
         Box::pin(async move {
             let Some(record) = self.editable(request, key).await? else {
                 return Ok(Saved::Missing);
             };
-            match R::update(request, record, &self.uploads(removed)).await? {
-                Ok(record) => self.saved_for(request, &record, picking).await,
-                Err(errors) => Ok(Saved::Invalid(errors)),
+            let uploads = self.uploads(removed);
+            let links = Links::default();
+            // The record and its links together, or neither.
+            let saved =
+                laravel::db::transaction(async |_| match R::update(request, record, &uploads, &links).await? {
+                    Ok(record) => {
+                        self.write_links(request, &record, links.take(), seen, false).await?;
+                        Ok(Ok(record))
+                    }
+                    Err(errors) => Ok(Err(errors)),
+                })
+                .await;
+            match saved {
+                Ok(Ok(record)) => self.saved_for(request, &record, picking).await,
+                Ok(Err(errors)) => Ok(Saved::Invalid(errors)),
+                Err(error) => {
+                    uploads.undo().await;
+                    Err(error)
+                }
             }
         })
     }
@@ -2034,7 +2274,8 @@ fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>, relations: &[R
     }
     // A list or map the attribute doesn't name would never be written, and a name that isn't one
     // can't be.
-    for field in form.lists() {
+    let links = form.link_fields();
+    for field in form.lists().filter(|field| !links.contains(field)) {
         assert!(
             R::json().contains(&field),
             "Navis: `{field}` of `{resource}`'s input is a list or map; give it `#[fill(skip)]` and name it in the attribute: `json({field})`"
@@ -2262,6 +2503,7 @@ async fn relation_filters<M: Model>(
                 title: None,
                 creatable: false,
                 editable: false,
+                many: false,
             };
             view.all = related.offer(request, &picker, None).await?.all;
             let keys = chosen
@@ -2510,6 +2752,15 @@ fn titled<R: Resource>(row: &R::Model, shows: &[&'static str], edit: bool) -> Ti
 }
 
 /// A record offered, as a select's option.
+/// A value a form sent for one field, as text.
+fn text_of(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::String(text) if !text.is_empty() => Some(text.clone()),
+        serde_json::Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
 fn choice(record: Offered) -> list::Choice {
     list::Choice {
         value: record.key,

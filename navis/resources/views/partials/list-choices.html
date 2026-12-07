@@ -1,8 +1,16 @@
-{#- Some of an enum's values: ticked in boxes, or, when there are many or the field searches
-    them, picked in a select of several with a search box. -#}
+{#- Some of an enum's values, or the records of a many-to-many: ticked in boxes, or, when there
+    are many or the field searches them, picked in a select of several with a search box. Records
+    too many to list leave the select holding those picked, the rest asked for as the user types,
+    or chosen on a page of their own without the script. Who doesn't see the records gets their
+    titles. -#}
 {% import "navis::components" as nv %}
-{%- if field.searchable %}
-{{ nv.select(name=field.name ~ "[]", id=field.id, options=field.options, values=items, multiple=true, searchable=true, label=field.label, placeholder=field.placeholder if field.placeholder else __("Select an option"), invalid=true if problem else false, described_by=field.id ~ "-helper" if field.helper else none) }}
+{%- if field.picker and field.picker.read_only is not none %}
+<p class="nv-picker-text" id="{{ field.id }}">{{ field.picker.read_only }}</p>
+{%- elif field.searchable %}
+{{ nv.select(name=field.name ~ "[]", id=field.id, options=field.options, values=items, multiple=true, searchable=true, label=field.label, placeholder=field.placeholder if field.placeholder else __("Select an option"), invalid=true if problem else false, described_by=field.id ~ "-helper" if field.helper else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker and field.picker.remote else {}) }}
+{%- if field.picker and field.picker.remote %}
+{{ nv.button(label=__("Choose…"), type="submit", variant="soft", color="gray", class="nv-pick-choose", attrs={"formaction": field.picker.choose, "formnovalidate": ""}) }}
+{%- endif %}
 {%- else %}
 <div class="nv-choices">
   {%- for option in field.options %}

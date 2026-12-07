@@ -91,5 +91,11 @@
     "Shipped": "Enviado",
     "Cancelled": "Cancelado",
     "Spent": "Gastado",
-    "Last order": "Último pedido"
+    "Last order": "Último pedido",
+    "Collections": "Colecciones",
+    "Collection": "Colección",
+    "Count": "Cantidad",
+    "Create collection": "Crear colección",
+    "Edit collection": "Editar colección",
+    "Where the shop shows it besides its category.": "Dónde lo muestra la tienda además de su categoría."
 }

@@ -97,5 +97,11 @@
     "Edit order": "Редагувати замовлення",
     "Edit product": "Редагувати товар",
     "Spent": "Витрачено",
-    "Last order": "Останнє замовлення"
+    "Last order": "Останнє замовлення",
+    "Collections": "Добірки",
+    "Collection": "Добірка",
+    "Count": "Кількість",
+    "Create collection": "Створити добірку",
+    "Edit collection": "Редагувати добірку",
+    "Where the shop shows it besides its category.": "Де магазин показує його, крім категорії."
 }

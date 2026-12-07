@@ -35,6 +35,16 @@ struct Visit<U> {
     notices: Vec<Notice>,
 }
 
+impl<U> Visit<U> {
+    /// The panel's resources and those this user sees.
+    fn seen<'a>(&'a self, state: &'a State) -> crate::resource::Seen<'a> {
+        crate::resource::Seen {
+            resources: &state.0.resources,
+            visible: &self.resources,
+        }
+    }
+}
+
 impl<U: PanelUser> Visit<U> {
     fn visitor(&self) -> Visitor<'_, U> {
         Visitor {
@@ -426,6 +436,7 @@ pub(crate) async fn pick_filter<U: PanelUser>(
         title: None,
         creatable: false,
         editable: false,
+        many: false,
     };
     let related = picked_resource(&state, &visit, &picker)?;
 
@@ -919,16 +930,30 @@ async fn refused_picks<U>(
 ) -> laravel::Result<Option<InvalidInput>> {
     let mut refused = Vec::new();
     for field in resource.picker_fields() {
-        let Some(value) = sent.get(field).and_then(sent_text).filter(|value| !value.is_empty()) else {
-            continue;
-        };
         let Some(picker) = resource.picker(field, state.0.pickers) else {
             continue;
         };
         let Ok(Some(related)) = crate::resource::of_model(&state.0.resources, picker.related) else {
             continue;
         };
-        let offered = if visit.resources.iter().any(|visible| *visible == related.info().slug) {
+        let sees = visit.resources.iter().any(|visible| *visible == related.info().slug);
+        if picker.many {
+            // Every record picked, in one query; who doesn't see them changes none of the links.
+            let values: Vec<String> = match sent.get(field) {
+                Some(Value::Array(values)) => values.iter().filter_map(sent_text).collect(),
+                Some(value) => sent_text(value).into_iter().collect(),
+                None => Vec::new(),
+            };
+            let values: Vec<String> = values.into_iter().filter(|value| !value.is_empty()).collect();
+            if sees && !values.is_empty() && !related.offers_all(request, &picker, &values).await? {
+                refused.push(field);
+            }
+            continue;
+        }
+        let Some(value) = sent.get(field).and_then(sent_text).filter(|value| !value.is_empty()) else {
+            continue;
+        };
+        let offered = if sees {
             related.offers(request, &picker, &value).await?
         } else {
             match key {
@@ -968,7 +993,17 @@ fn restore_draft(request: &Request, form: &str) -> laravel::Result<()> {
         .and_then(|draft| draft["input"].as_object().cloned())
         .unwrap_or_default();
     for (field, value) in picked {
-        input.insert(field, Value::String(value));
+        // A field of several records gets one more.
+        match input.get_mut(&field) {
+            Some(Value::Array(values)) => {
+                if !values.iter().any(|kept| kept.as_str() == Some(value.as_str())) {
+                    values.push(Value::String(value));
+                }
+            }
+            _ => {
+                input.insert(field, Value::String(value));
+            }
+        }
     }
     session.now("_old_input", input);
     Ok(())
@@ -1316,7 +1351,11 @@ pub(crate) async fn store<U: PanelUser>(
         Some(errors) => Saved::Invalid(errors),
         None => {
             resource
-                .store(&request, picking.as_ref().map(|picking| &picking.picker))
+                .store(
+                    &request,
+                    picking.as_ref().map(|picking| &picking.picker),
+                    visit.seen(&state),
+                )
                 .await?
         }
     };
@@ -1361,7 +1400,9 @@ pub(crate) async fn update<U: PanelUser>(
         Some(errors) => Saved::Invalid(errors),
         None => {
             let picker = picking.as_ref().map(|picking| &picking.picker);
-            resource.update(&request, &key, removed, picker).await?
+            resource
+                .update(&request, &key, removed, picker, visit.seen(&state))
+                .await?
         }
     };
     if matches!(saved, Saved::Invalid(_)) {
