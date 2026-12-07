@@ -605,6 +605,7 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
 .nv-filter > .nv-dd { min-width: 0; }
 .nv-filter-chip { min-width: 0; }
 .nv-filter-panel { --nv-dd-width: 17rem; }
+.nv-related-attach-menu .nv-dd-panel { --nv-dd-width: 22rem; }
 .nv-filter-chip {
   display: inline-flex;
   align-items: center;

@@ -474,6 +474,10 @@ async fn many_records_to_link_are_asked_for(connection: ConnectionConfig) -> lar
         .await;
     page.assert_ok()
         .assert_see("<details class=\"nv-dd nv-related-attach-menu\" data-dropdown data-placement=\"bottom-end\" open>")
+        // Its panel's width comes from the stylesheet, not a style attribute.
+        .assert_see(
+            "<div class=\"nv-dd-panel\" data-dropdown-panel role=\"dialog\" aria-label=\"Attach\" tabindex=\"-1\">",
+        )
         .assert_see("<option value=\"4\" selected>Free one</option>")
         .assert_see("name=\"back\" value=\"/admin/related/shelves/1/books?_attach=4\"");
     Ok(())
