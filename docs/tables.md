@@ -1,0 +1,77 @@
+---
+title: Tables and filters
+order: 1
+---
+
+# Tables and filters
+
+A resource's table is generated from the model: a column for each column the model shows. `fn
+table` chooses the columns, how they look, and the filters.
+
+```rust
+fn table(table: Table<Product>) -> Table<Product> {
+    table
+        .column(Product::name)
+        .searchable()
+        .sortable()
+        .column(Product::category)
+        .badge()
+        .column(Product::collections)
+        .at_most(2)
+        .column(Product::sale_ends_at)
+        .label("Sale ends")
+        .date()
+        .filter(Product::category)
+        .filter(Product::collections)
+        .chip_values(3)
+}
+```
+
+## Dates and times
+
+Dates and moments show in the language's own format, and moments on the panel's clock. A moment
+or a time of day shows to the minute ("Jul 10, 2026, 1:30 PM"); `.with_seconds()` shows the
+seconds:
+
+```rust
+.column(Order::placed_at)
+.label("Placed")
+.with_seconds()
+```
+
+`.date()` shows only the date of a moment, `.time()` only its time, and `.since()` how long ago
+it was ("3 days ago").
+
+## Enums
+
+An enum column shows its values in words, translated, with the icons (`.icon_for(..)`) and
+colours (`.color(..)`) the column gives them, as a badge with `.badge()`. The search finds rows
+by those words too. Forms and filters of the same column show the same words, icons and colours.
+
+## Filters
+
+`.filter(..)` adds a filter of a column or a relation, drawn by its type: values to tick for an
+enum, yes or no, a range of numbers, amounts or dates. Filters are kept in the address, so a
+filtered table can be bookmarked and shared.
+
+- An enum filter of more than ten values picks them in a select with search.
+- A date range has a calendar that picks both ends.
+- A range or a select of several values applies when the user is done with it: on Enter, its
+  Apply button, or when the focus leaves its form.
+
+Each set filter is a chip in the toolbar that says its value, opens its form and clears it. A
+filter set to several values names two of them and counts the rest ("+3"). `.chip_values(..)`
+on a table, or on the panel for every table, names more or fewer:
+
+```rust
+.chip_values(3)
+```
+
+Relations filter too: by their records, by whether a row has any, or by how many it has. See
+[Relations](relations.md#filters).
+
+## Relations
+
+A belongs-to shows the related record's title or one of its columns; a has-many or many-to-many
+its records' titles, or a count, total, largest, smallest or average of them. See
+[Relations](relations.md#columns).

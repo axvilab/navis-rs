@@ -1,0 +1,508 @@
+//! The code of the guides in `docs/`. It compiles here, the panel starts with it, and a test
+//! finds every Rust block of the guides in this file, so a guide can't show code that doesn't
+//! build or doesn't start.
+#![allow(dead_code)]
+
+mod support;
+
+use support::sqlite;
+
+/// The shop the guides describe: customers, their orders and the orders' lines, products and the
+/// collections they are shown in, reviews that name their customer by email.
+mod shop {
+    use laravel::Enum;
+    use laravel::db::Builder;
+    use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasManyThrough, HasOneThrough, join_row, joined, model};
+    use laravel::time::Timestamp;
+    use laravel::time::civil::Date;
+    use navis::{Action, Columns, Currency, Done, Form, Icon, Place, Relations, Resource, Table, Values};
+    use serde::{Deserialize, Serialize};
+
+    use crate::support::User;
+
+    #[model]
+    pub struct Customer {
+        pub id: i64,
+        pub name: String,
+        pub email: String,
+        pub city: String,
+        #[has_many]
+        pub orders: HasMany<Order>,
+        #[has_many_through(Customer::orders, Order::lines)]
+        pub lines: HasManyThrough<OrderLine>,
+        #[has_one_through(Customer::orders, Order::lines, latest_of_many)]
+        pub last_purchase: HasOneThrough<Option<OrderLine>>,
+        #[belongs_to_many(table = "wishlists")]
+        pub wishlist: BelongsToMany<Product>,
+    }
+
+    #[model]
+    pub struct Order {
+        pub id: i64,
+        pub number: String,
+        pub customer_id: i64,
+        pub status: OrderStatus,
+        pub total_cents: i64,
+        pub placed_at: Timestamp,
+        #[belongs_to]
+        pub customer: BelongsTo<Customer>,
+        #[has_many]
+        pub lines: HasMany<OrderLine>,
+    }
+
+    #[model]
+    pub struct OrderLine {
+        pub id: i64,
+        pub order_id: i64,
+        pub product_id: i64,
+        pub quantity: i32,
+        pub price_cents: i64,
+        #[belongs_to]
+        pub order: BelongsTo<Order>,
+        #[belongs_to]
+        pub product: BelongsTo<Product>,
+    }
+
+    #[model]
+    pub struct Product {
+        pub id: i64,
+        pub name: String,
+        pub sku: String,
+        pub category: Category,
+        pub status: Status,
+        pub price_cents: i64,
+        pub released_on: Option<Date>,
+        pub sale_ends_at: Option<Timestamp>,
+        #[belongs_to_many]
+        pub collections: BelongsToMany<Collection, Placement>,
+    }
+
+    #[model]
+    pub struct Collection {
+        pub id: i64,
+        pub name: String,
+        #[belongs_to_many]
+        pub products: BelongsToMany<Product, Placement>,
+    }
+
+    /// How a product sits in a collection.
+    #[join_row(table = "collection_product")]
+    pub struct Placement {
+        #[default]
+        pub featured: bool,
+    }
+
+    #[model]
+    pub struct Review {
+        pub id: i64,
+        pub customer_email: String,
+        pub body: String,
+        #[belongs_to(foreign_key = "customer_email", owner_key = "email")]
+        pub customer: BelongsTo<Customer>,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+    #[serde(rename_all = "snake_case")]
+    pub enum OrderStatus {
+        Placed,
+        Paid,
+        Shipped,
+        Cancelled,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Category {
+        Rope,
+        Anchors,
+        Navigation,
+        Safety,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Status {
+        Active,
+        Draft,
+        Archived,
+    }
+
+    #[laravel::input(fills = Customer)]
+    #[validate(anyone)]
+    pub struct StoreCustomer {
+        #[validate(required, max_length(80))]
+        pub name: String,
+        #[validate(required, email)]
+        pub email: String,
+        #[validate(required, max_length(60))]
+        pub city: String,
+        #[fill(skip)]
+        pub wishlist: Vec<i64>,
+    }
+
+    pub struct Customers;
+
+    #[navis::resource(
+        input = StoreCustomer,
+        relations(
+            orders,
+            lines(through = Customer::orders),
+            last_purchase(through = Customer::orders)
+        ),
+        sync(wishlist)
+    )]
+    impl Resource for Customers {
+        type Model = Customer;
+
+        fn table(table: Table<Customer>) -> Table<Customer> {
+            table
+                .column(Customer::name)
+                .searchable()
+                .sortable()
+                .column(Customer::city)
+                .column(Customer::orders)
+                .count()
+                .label("Orders")
+                .sortable()
+                .column(Customer::orders)
+                .sum(Order::total_cents)
+                .label("Spent")
+                .money_minor(Currency::USD)
+                .sortable()
+                .column(Customer::orders)
+                .max(Order::placed_at)
+                .label("Last order")
+                .since()
+                .column(Customer::lines)
+                .sum(OrderLine::quantity)
+                .label("Items")
+                .filter(Customer::orders)
+                .at_least()
+                .filter(Customer::lines)
+                .records()
+        }
+
+        fn relations(relations: Relations<Customer>) -> Relations<Customer> {
+            relations
+                .card(Customer::last_purchase)
+                .list(Customer::orders)
+                .list(Customer::lines)
+        }
+    }
+
+    #[laravel::input(fills = Order)]
+    #[validate(anyone)]
+    pub struct StoreOrder {
+        #[validate(required, max_length(20))]
+        pub number: String,
+        pub customer_id: i64,
+        pub status: OrderStatus,
+        #[validate(min_value(0))]
+        pub total_cents: i64,
+        pub placed_at: Timestamp,
+    }
+
+    pub struct Orders;
+
+    #[navis::resource(input = StoreOrder, relations(customer, lines))]
+    impl Resource for Orders {
+        type Model = Order;
+
+        fn table(table: Table<Order>) -> Table<Order> {
+            table
+                .column(Order::number)
+                .searchable()
+                .column(Order::customer)
+                .show(Customer::name)
+                .searchable()
+                .sortable()
+                .column(Order::status)
+                .badge()
+                .column(Order::placed_at)
+                .label("Placed")
+                .with_seconds()
+                .column(Order::lines)
+                .count()
+                .label("Lines")
+                .filter(Order::customer)
+                .filter(Order::lines)
+        }
+
+        fn form(form: Form<Order>) -> Form<Order> {
+            form.field(Order::number)
+                .field(Order::customer)
+                .options(|customers: Builder<Customer>| customers.filter(Customer::city.ne("")))
+                .record_title(|customer: &Customer| format!("{} — {}", customer.name, customer.city))
+                .creatable(true)
+                .editable(true)
+                .field(Order::status)
+                .field(Order::total_cents)
+                .label("Total")
+                .money_minor(Currency::USD)
+                .field(Order::placed_at)
+                .label("Placed")
+        }
+
+        fn relations(relations: Relations<Order>) -> Relations<Order> {
+            relations.card(Order::customer).list(Order::lines).without_delete()
+        }
+    }
+
+    #[laravel::input(fills = OrderLine)]
+    #[validate(anyone)]
+    pub struct StoreOrderLine {
+        pub order_id: i64,
+        pub product_id: i64,
+        #[validate(min_value(1))]
+        pub quantity: i32,
+        #[validate(min_value(0))]
+        pub price_cents: i64,
+    }
+
+    pub struct OrderLines;
+
+    #[navis::resource(input = StoreOrderLine, relations(order, product))]
+    impl Resource for OrderLines {
+        type Model = OrderLine;
+        const IN_MENU: bool = false;
+    }
+
+    #[laravel::input(fills = Product)]
+    #[validate(anyone)]
+    pub struct StoreProduct {
+        #[validate(required, max_length(80))]
+        pub name: String,
+        #[validate(required, max_length(20))]
+        pub sku: String,
+        pub category: Category,
+        pub status: Status,
+        #[validate(min_value(0))]
+        pub price_cents: i64,
+        pub released_on: Option<Date>,
+        pub sale_ends_at: Option<Timestamp>,
+        #[fill(skip)]
+        #[validate(max_items(10))]
+        pub collections: Vec<i64>,
+    }
+
+    pub struct Products;
+
+    #[navis::resource(input = StoreProduct, sync(collections(join = Placement)))]
+    impl Resource for Products {
+        type Model = Product;
+
+        /// Clerks don't see archived products, in this table or anywhere else.
+        fn query(query: Builder<Product>, user: &User) -> Builder<Product> {
+            if user.is_admin {
+                query
+            } else {
+                query.filter(Product::status.ne(Status::Archived))
+            }
+        }
+
+        fn table(table: Table<Product>) -> Table<Product> {
+            table
+                .column(Product::name)
+                .searchable()
+                .sortable()
+                .column(Product::category)
+                .badge()
+                .column(Product::collections)
+                .at_most(2)
+                .column(Product::sale_ends_at)
+                .label("Sale ends")
+                .date()
+                .filter(Product::category)
+                .filter(Product::collections)
+                .chip_values(3)
+        }
+
+        fn form(form: Form<Product>) -> Form<Product> {
+            form.columns(Columns::Two)
+                .field(Product::name)
+                .field(Product::sku)
+                .suffix_action(Action::new("Generate a SKU").icon(Icon::WandSparkles).run_form(
+                    async |_product: Option<Product>, form: Values<Product>| {
+                        let Some(category) = form.text(Product::category) else {
+                            return Ok(Done::invalid(Product::category, "Choose a category first."));
+                        };
+                        let letters: String = category.chars().take(3).collect();
+                        Ok(Done::set(Product::sku, format!("{}-001", letters.to_uppercase())))
+                    },
+                ))
+                .field(Product::category)
+                .searchable()
+                .field(Product::status)
+                .section("Price and dates")
+                .columns(Columns::Three)
+                .field(Product::price_cents)
+                .label("Price")
+                .money_minor(Currency::USD)
+                .field(Product::released_on)
+                .label("Released")
+                .field(Product::sale_ends_at)
+                .label("Sale ends")
+                .section("Where it shows")
+                .field(Product::collections)
+                .wide()
+        }
+    }
+
+    #[laravel::input(fills = Collection)]
+    #[validate(anyone)]
+    pub struct StoreCollection {
+        #[validate(required, max_length(60))]
+        pub name: String,
+    }
+
+    pub struct Collections;
+
+    #[navis::resource(input = StoreCollection, relations(products(join = Placement)))]
+    impl Resource for Collections {
+        type Model = Collection;
+
+        fn table(table: Table<Collection>) -> Table<Collection> {
+            table
+                .column(Collection::name)
+                .column(Collection::products)
+                .count()
+                .label("Products")
+                .filter(Collection::products)
+                .presence()
+        }
+
+        fn form(form: Form<Collection>) -> Form<Collection> {
+            form.create_in(Place::Modal).field(Collection::name)
+        }
+
+        fn relations(relations: Relations<Collection>) -> Relations<Collection> {
+            relations
+                .list(Collection::products)
+                .join_toggle(Placement::featured, |featured| joined!(Placement { featured }))
+        }
+    }
+
+    #[laravel::input(fills = Review)]
+    #[validate(anyone)]
+    pub struct StoreReview {
+        pub customer_email: String,
+        #[validate(required, max_length(2000))]
+        pub body: String,
+    }
+
+    pub struct Reviews;
+
+    #[navis::resource(input = StoreReview, relations(customer(owner = Customer::email)))]
+    impl Resource for Reviews {
+        type Model = Review;
+    }
+}
+
+/// A relation whose related model has two relations back.
+mod forum {
+    use laravel::model::{BelongsTo, HasMany, model};
+    use navis::Resource;
+
+    #[model]
+    pub struct Topic {
+        pub id: i64,
+        pub title: String,
+        #[has_many]
+        pub replies: HasMany<Reply>,
+    }
+
+    /// A reply belongs to its topic and may quote another one.
+    #[model]
+    pub struct Reply {
+        pub id: i64,
+        pub topic_id: i64,
+        pub quoted_topic_id: Option<i64>,
+        pub body: String,
+        #[belongs_to]
+        pub topic: BelongsTo<Topic>,
+        #[belongs_to(foreign_key = "quoted_topic_id")]
+        pub quoted: BelongsTo<Option<Topic>>,
+    }
+
+    pub struct Topics;
+
+    #[navis::resource(relations(replies(by = Reply::topic)))]
+    impl Resource for Topics {
+        type Model = Topic;
+    }
+
+    pub struct Replies;
+
+    #[navis::resource(relations(topic, quoted))]
+    impl Resource for Replies {
+        type Model = Reply;
+    }
+}
+
+/// The panel's settings the guides show.
+mod settings {
+    use laravel::time::Weekday;
+    use navis::{Columns, Panel};
+
+    use crate::support::User;
+
+    fn panel() -> Panel<User> {
+        Panel::<User>::new()
+            .form_columns(Columns::Three)
+            .first_day(Weekday::Monday)
+            .chip_values(3)
+            .creatable_pickers(true)
+            .editable_pickers(true)
+    }
+}
+
+/// The application starts with every resource of the guides: their relations, lists, cards,
+/// columns and filters pass the checks the panel makes at start.
+#[tokio::test]
+async fn the_guides_resources_start_the_panel() -> laravel::Result<()> {
+    let (_app, _admin, _customer) = support::app(sqlite()).await?;
+    Ok(())
+}
+
+/// Every Rust block of the guides is code of this file, compared without white space.
+#[test]
+fn every_rust_block_of_the_guides_is_in_this_file() {
+    let squeeze = |text: &str| text.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let here = squeeze(include_str!("docs.rs"));
+    let docs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs");
+    let mut checked = 0;
+    let mut missing = Vec::new();
+    let mut pages: Vec<_> = std::fs::read_dir(&docs)
+        .expect("the docs directory")
+        .map(|entry| entry.expect("a docs entry").path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "md"))
+        .collect();
+    pages.sort();
+    for page in pages {
+        let text = std::fs::read_to_string(&page).expect("a guide");
+        let mut block: Option<String> = None;
+        for line in text.lines() {
+            match (&mut block, line.trim_start()) {
+                (None, "```rust") => block = Some(String::new()),
+                (Some(code), "```") => {
+                    checked += 1;
+                    if !here.contains(&squeeze(code)) {
+                        missing.push(format!("{}:\n{code}", page.display()));
+                    }
+                    block = None;
+                }
+                (Some(code), _) => {
+                    code.push_str(line);
+                    code.push('\n');
+                }
+                (None, _) => {}
+            }
+        }
+    }
+    assert!(checked > 0, "no Rust blocks found in {}", docs.display());
+    assert!(
+        missing.is_empty(),
+        "blocks not in tests/docs.rs:\n\n{}",
+        missing.join("\n\n")
+    );
+}

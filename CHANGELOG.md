@@ -4,6 +4,90 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [Unreleased]
+
+### Added
+
+- **Relations.** A resource names the relations it shows in its attribute,
+  `#[navis::resource(relations(customer, lines), sync(collections))]`, by the model's own
+  methods, so a typo doesn't compile. Belongs-to, has-one, has-many, many-to-many, and
+  has-many-through and has-one-through (`lines(through = Customer::orders)`, read only).
+  `by = ..` names the relation back when there are two, `owner = ..` the related column a key
+  holds, `join = ..` a many-to-many's join row. Every related model has a resource of its own,
+  and its scope, policy and title apply wherever its records show. The panel checks the
+  relations at start and names what to change.
+- **Pickers.** A belongs-to's field picks the related record: a select, with search above ten
+  records, that asks the server as the user types above 50 and loads the next ones as the list
+  scrolls. `.options(..)` narrows the records offered, `.record_title(..)` names them the field's
+  own way, `.creatable(true)` and `.editable(true)` create or change the related record in its
+  own form over this one, and `Form::creatable_pickers` / `editable_pickers` and
+  `Panel::creatable_pickers` / `editable_pickers` set them for a form or the whole panel. Every
+  key sent is checked against the records offered before anything is saved. Without the script,
+  "Choose…" opens a page to pick on and comes back with the form as it was.
+- **Many-to-many in forms.** A relation in `sync(..)` is a field that picks many records, saved
+  with the record in one transaction; links to records the user doesn't see are kept.
+- **Relation columns.** A belongs-to shows the related record's title or a column of it
+  (`.show(Customer::name)`), links to its form, searches and sorts by it, and says "Hidden" where
+  the user doesn't see it. A has-many or many-to-many shows its records' titles (`.at_most(n)`),
+  or `.count()`, `.exists()`, `.sum(..)`, `.max(..)`, `.min(..)` and `.avg(..)` of them, sortable.
+  Related records of a page are read in a fixed number of queries.
+- **Relation filters.** By a belongs-to's or many-to-many's records, with chips that name them;
+  by whether a row has related records; `.presence()`, `.records()` and `.at_least()` choose
+  among these.
+- **Related lists.** `fn relations` lists a record's has-many and many-to-many records under its
+  form: the related resource's own table, with its search, sort, filters, pages and actions, a
+  create button that fills in the record, and a page of its own. `.without_create()`,
+  `.without_edit()`, `.without_delete()` and `.read_only()` take parts away. Without
+  `fn relations`, a list is shown for each has-many and many-to-many named.
+- **Many-to-many lists** attach and detach records, create and link one, and show a join row's
+  boolean as a switch with `.join_toggle(..)`; `.without_attach()` and `.without_detach()`.
+- **Cards.** `.card(..)` shows a belongs-to's or a has-one's record beside the form.
+- **Selects with search** over selects of more than ten values and lists of more than seven,
+  in forms and filters, showing an enum's values in words with their icons and colours;
+  `.searchable()` asks for one anyway. Picked values beyond the panel's `chip_values` fold into
+  "+N".
+- **A calendar** beside date, time and date-time boxes and in date range filters, in the panel's
+  language, with the week starting on the language's first day or `Panel::first_day(..)`.
+- **Form columns.** `Panel::form_columns(..)`, a form's or section's `.columns(..)` and a field's
+  `.span(..)` lay fields out in one to four columns.
+- `Done::invalid(column, message)`: a field's action that can't run says why at a field.
+- `.with_seconds()` on a column of times.
+- `Table::chip_values(..)` and `Panel::chip_values(..)`: how many values a filter's chip names
+  before "+N".
+- `const IN_MENU: bool = false` keeps a resource out of the menu.
+- Guides in `docs/`: tables and filters, forms, relations.
+
+### Changed
+
+- Times in tables show to the minute; `.with_seconds()` shows the seconds.
+- An enum column without a badge shows its values in words, translated, with its icons and
+  colours, and the table's search finds them by those words.
+- Money fields and a money filter's boxes show the currency's code (`USD`) instead of a symbol.
+- Create buttons, a new record's form title and a picker's create button read
+  "Order: new record" in every language, and a picker's edit button "Customer: edit".
+- A generated form labels a belongs-to's key by its relation ("Author", not "Author id").
+- A record with none of the usual naming columns is titled by its table's first unique column
+  (an order's number) before falling back to its key.
+- A filter set to many values names two of them and counts the rest in its chip.
+- "Select an option" in a select reads as a hint, in the muted colour of a placeholder.
+- On a narrow window a table's search fills its row, and a long value ends in an ellipsis that
+  fades out under the sticky row actions.
+- A form opened in a dialog shows as soon as it arrives.
+
+### Fixed
+
+- A text area in a dialog or drawer gets its full height.
+- The sidebar keeps its colour to the bottom of a page longer than the window.
+
+### Upgrading from 0.1
+
+- The texts of the create buttons changed: an application that translated `"Create :label"` or
+  `"New :label"` translates `":Label: new record"` instead, and `":Label: edit"` for a picker's
+  edit button. A language may word its own phrase for a resource with the keys
+  `"Create customer"` and `"Edit customer"` (the label in lower case).
+- Times show to the minute: add `.with_seconds()` to columns that need the seconds.
+- A column of an enum without a badge now shows words instead of the stored values.
+
 ## [0.1.2]
 
 ### Changed

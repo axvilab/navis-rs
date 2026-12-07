@@ -1,11 +1,12 @@
 name: CI
 
+# The guides in docs/ are checked by a test (navis/tests/docs.rs), so a change to them runs too.
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**", "LICENSE-*"]
+    paths-ignore: ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "docs/screenshots/**", "LICENSE-*"]
   pull_request:
-    paths-ignore: ["**.md", "docs/**", "LICENSE-*"]
+    paths-ignore: ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "docs/screenshots/**", "LICENSE-*"]
 
 # A newer push to the same branch cancels the run still going for the older one.
 concurrency:

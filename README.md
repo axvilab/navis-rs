@@ -89,20 +89,31 @@ impl Resource for Posts {
 
 The panel is at `/admin`. Navis needs Rust 1.99 and Laravel Rust 0.2.
 
-## What's in 0.1
+## What it does
 
 **Tables.** Columns from the model or chosen by you: text, badges with colours and icons, money,
 numbers, dates and "3 days ago", booleans, computed columns, descriptions, tooltips, copy buttons.
-Search with a configurable debounce, sorting, pagination, column groups, and a column manager where
-users hide, show and drag columns. A sticky actions column keeps row actions in reach on wide
-tables and phones.
+Enums read in words, dates and times in the language's own format. Search with a configurable
+debounce, sorting, pagination, column groups, and a column manager where users hide, show and
+drag columns. A sticky actions column keeps row actions in reach on wide tables and phones.
 
-**Filters.** By column type, kept in the address, one menu and a chip for each active filter.
+**Filters.** By column type and by relation, kept in the address, one menu and a chip for each
+active filter.
 
 **Forms.** Generated from the model and your input struct: text, numbers, money, selects, toggles,
 dates and times, Markdown with preview, files and images, tags, repeating rows, key-value pairs,
-sections, fields shown only when another field holds a value. Open as a page, a modal or a
-slide-over. Validation errors appear under their fields.
+sections, fields shown only when another field holds a value, laid out in one to four columns.
+Selects of many values come with a search box, and dates and times with a calendar in the
+panel's language. Open as a page, a modal or a slide-over. Validation errors appear under their
+fields.
+
+**Relations.** Belongs-to, has-one, has-many, many-to-many, and has-many and has-one through
+others. Pickers choose a related record with search, load more as the list scrolls, and can
+create or change the record in its own form without leaving yours. A record's has-many and
+many-to-many records are listed under its form, where many-to-many records are linked and
+unlinked; a related record of one shows as a card beside it. Tables show related records'
+titles and columns, counts, totals and other aggregates, and filter by them. Related records
+always go through their own resource, so its scope and policy hold everywhere.
 
 **Actions.** On one record, on the selected rows, and as a button inside a form field (for example
 "Generate a SKU"). An action can ask for confirmation, ask questions through its own form, dispatch
@@ -111,11 +122,14 @@ a queued job, and is allowed only where the model's policy allows it. Delete is 
 **Export.** CSV of the current table, with its search, filters, sort and visible columns, streamed
 in chunks so large tables don't fill memory.
 
-**Scoping.** A resource can say which records a user sees; lists, exports, actions and edits all
-follow it.
+**Scoping.** A resource can say which records a user sees; lists, exports, actions, edits and
+every relation that leads to it follow it.
 
 **Shell.** Light and dark themes, three densities, sidebar or top navigation, notifications,
 error pages in the panel's look.
+
+The guides in [`docs/`](docs) describe [tables and filters](docs/tables.md), [forms](docs/forms.md)
+and [relations](docs/relations.md).
 
 <p>
   <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/form.png" alt="A product's edit page at spacious density: fields, sections and helper texts" width="49%">
@@ -183,5 +197,6 @@ If Navis saves you time, you can support its development by getting one of my bo
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT)
-at your option. The third-party files the crate ships (htmx, its morph extension, the Lucide icons)
-are listed with their licenses in [`navis/THIRD-PARTY-LICENSES`](navis/THIRD-PARTY-LICENSES).
+at your option. The third-party files the crate ships (htmx, its morph extension, Tom Select,
+Vanilla Calendar Pro, the Lucide icons) are listed with their licenses in
+[`navis/THIRD-PARTY-LICENSES`](navis/THIRD-PARTY-LICENSES).

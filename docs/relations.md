@@ -1,0 +1,459 @@
+---
+title: Relations
+order: 3
+---
+
+# Relations
+
+A resource shows the relations its model declares: a belongs-to as a picker in the form, a
+column and a filter; a has-many or many-to-many as a list under the record's form, a column of
+titles or of a count or total, and a filter; a record of one as a card beside the form. Every
+related record is read through its own resource, so its scope, policy and title apply wherever
+it shows.
+
+The panel works with belongs-to, has-one, has-many and many-to-many relations, and with
+has-one-through and has-many-through, which it only reads. Polymorphic relations aren't shown.
+
+## The example
+
+The code on this page is a shop: customers place orders, an order has lines, a line names a
+product, and products are shown in collections.
+
+```rust
+#[model]
+pub struct Customer {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+    pub city: String,
+    #[has_many]
+    pub orders: HasMany<Order>,
+    #[has_many_through(Customer::orders, Order::lines)]
+    pub lines: HasManyThrough<OrderLine>,
+    #[has_one_through(Customer::orders, Order::lines, latest_of_many)]
+    pub last_purchase: HasOneThrough<Option<OrderLine>>,
+    #[belongs_to_many(table = "wishlists")]
+    pub wishlist: BelongsToMany<Product>,
+}
+
+#[model]
+pub struct Order {
+    pub id: i64,
+    pub number: String,
+    pub customer_id: i64,
+    pub status: OrderStatus,
+    pub total_cents: i64,
+    pub placed_at: Timestamp,
+    #[belongs_to]
+    pub customer: BelongsTo<Customer>,
+    #[has_many]
+    pub lines: HasMany<OrderLine>,
+}
+
+#[model]
+pub struct OrderLine {
+    pub id: i64,
+    pub order_id: i64,
+    pub product_id: i64,
+    pub quantity: i32,
+    pub price_cents: i64,
+    #[belongs_to]
+    pub order: BelongsTo<Order>,
+    #[belongs_to]
+    pub product: BelongsTo<Product>,
+}
+```
+
+Products and collections are a many-to-many with a join row of its own:
+
+```rust
+#[model]
+pub struct Collection {
+    pub id: i64,
+    pub name: String,
+    #[belongs_to_many]
+    pub products: BelongsToMany<Product, Placement>,
+}
+
+/// How a product sits in a collection.
+#[join_row(table = "collection_product")]
+pub struct Placement {
+    #[default]
+    pub featured: bool,
+}
+```
+
+## Naming the relations
+
+A resource names the relations it shows in its attribute. Each name is the model's own method,
+so a typo doesn't compile, and the panel works out the kind from the method's type:
+
+```rust
+#[navis::resource(input = StoreOrder, relations(customer, lines))]
+```
+
+`customer` is a belongs-to here, because the model's `customer_id` column holds its key; `lines`
+is a has-many. A relation the attribute doesn't name isn't shown anywhere.
+
+Every related model needs a resource of its own: the panel reads related records through it.
+A resource whose records are only reached through others stays out of the menu:
+
+```rust
+pub struct OrderLines;
+
+#[navis::resource(input = StoreOrderLine, relations(order, product))]
+impl Resource for OrderLines {
+    type Model = OrderLine;
+    const IN_MENU: bool = false;
+}
+```
+
+A name may take settings in brackets:
+
+- `join = Placement` names a many-to-many's join row, as the model declares it:
+
+  ```rust
+  #[navis::resource(input = StoreCollection, relations(products(join = Placement)))]
+  ```
+
+- `by = Reply::topic` says which relation of the related model leads back, when it has two. A
+  reply here belongs to its topic and may quote another one, so the topic's replies say which
+  one makes a reply theirs:
+
+  ```rust
+  #[navis::resource(relations(replies(by = Reply::topic)))]
+  ```
+
+  Without `by`, the application stops at start and names the fix.
+
+- `owner = Customer::email` names the related model's column a belongs-to's key holds, when it
+  isn't the key. A review names its customer by email:
+
+  ```rust
+  #[navis::resource(input = StoreReview, relations(customer(owner = Customer::email)))]
+  ```
+
+- `through = Customer::orders` marks a has-many-through or has-one-through, naming the model's
+  relation it goes through first. See [Relations through others](#relations-through-others).
+
+A many-to-many whose links the form writes is named in `sync(..)` instead; see
+[Many-to-many in forms](#many-to-many-in-forms).
+
+The panel checks the relations at start: each leads to a model with exactly one resource, and a
+has-many's way back is the related resource's one belongs-to to this model, or the one `by`
+names. Anything else stops the application with a message that says what to change.
+
+## Pickers
+
+The field of a named belongs-to's key is a picker: the related records to choose from, titled
+by their resource. A generated form labels it by the relation ("Customer", not "Customer id").
+In a form of your own, name the relation:
+
+```rust
+fn form(form: Form<Order>) -> Form<Order> {
+    form.field(Order::number)
+        .field(Order::customer)
+        .options(|customers: Builder<Customer>| customers.filter(Customer::city.ne("")))
+        .record_title(|customer: &Customer| format!("{} — {}", customer.name, customer.city))
+        .creatable(true)
+        .editable(true)
+        .field(Order::status)
+        .field(Order::total_cents)
+        .label("Total")
+        .money_minor(Currency::USD)
+        .field(Order::placed_at)
+        .label("Placed")
+}
+```
+
+How it offers the records depends on how many the user may pick from:
+
+- up to ten: the browser's own select;
+- up to 50: a select with search;
+- more than 50: a select with search that asks the server for records as the user types, 20 at
+  a time, and loads the next 20 as the list scrolls.
+
+The records offered are the related resource's own: its scope narrows them, and they are
+searched by its search and ordered as its table is. The picker above takes more settings:
+
+- `.options(..)` narrows the records offered further, as a query of the related model.
+- `.record_title(..)` names the records in this field (its list, its search, the read-only
+  text), in place of the related resource's title.
+- `.creatable(true)` puts a button in the field's box that opens the related resource's own
+  create form over this one; once saved, the new record is picked, and the form keeps what it
+  held. It shows to users whose policy lets them create such a record.
+- `.editable(true)` puts a button beside it that changes the picked record in the related
+  resource's own edit form; once saved, the picker shows its new title. It shows while the
+  picked record is one the user may change.
+
+Both buttons are off by default. A form's `.creatable_pickers(true)` and
+`.editable_pickers(true)` switch them on for its pickers, and the panel's for every picker; the
+nearest wins, so a field may also switch one off:
+
+```rust
+Panel::<User>::new()
+    .form_columns(Columns::Three)
+    .first_day(Weekday::Monday)
+    .chip_values(3)
+    .creatable_pickers(true)
+    .editable_pickers(true)
+```
+
+Before a record is saved, every key a picker sent is checked against the records it offers, in
+one query. A key the user couldn't pick (crafted, or outside the scope) is an error at its field
+("Choose one of the offered records."), and nothing is written. A user who doesn't see the
+related resource gets the picked record's title as text and can't change it.
+
+## Many-to-many in forms
+
+A many-to-many named in `sync(..)` is a field of the form that picks many records. The input
+struct holds the related keys in a field of the relation's name:
+
+```rust
+#[laravel::input(fills = Product)]
+#[validate(anyone)]
+pub struct StoreProduct {
+    #[validate(required, max_length(80))]
+    pub name: String,
+    #[validate(required, max_length(20))]
+    pub sku: String,
+    pub category: Category,
+    pub status: Status,
+    #[validate(min_value(0))]
+    pub price_cents: i64,
+    pub released_on: Option<Date>,
+    pub sale_ends_at: Option<Timestamp>,
+    #[fill(skip)]
+    #[validate(max_items(10))]
+    pub collections: Vec<i64>,
+}
+
+pub struct Products;
+
+#[navis::resource(input = StoreProduct, sync(collections(join = Placement)))]
+```
+
+The field offers records as a picker does: boxes or a select with search, one that asks the
+server above 50. Picked records show as chips; a field with more of them than the panel's
+`chip_values` (two by default) shows that many and a "+N" button that shows the rest.
+
+The record and its links are saved in one transaction: a link that fails takes the record's
+changes back. New links get the join row's defaults. Links to records the user doesn't see are
+kept as they are, and a key the field didn't offer is refused, as with a picker.
+
+## Columns
+
+A named belongs-to is a column. It shows the related record's title, or the related column
+`.show(..)` names, shown as that column shows its values in its own table (an enum in words
+with its colours, a moment on the panel's clock):
+
+```rust
+.column(Order::customer)
+.show(Customer::name)
+.searchable()
+.sortable()
+```
+
+A cell leads to the related record's form when the user may change that record.
+`.searchable()` finds rows by the related resource's search, and `.sortable()`, which needs
+`.show(..)`, sorts by the shown column. When the user doesn't see the related resource, or the
+record is outside its scope, the cell says "Hidden".
+
+A has-many or many-to-many column shows the related records' titles, three by default and then
+"+N", with the next ones named when the pointer rests on the cell:
+
+```rust
+.column(Product::collections)
+.at_most(2)
+```
+
+Or a number about them, each a column of its own:
+
+```rust
+.column(Customer::orders)
+.count()
+.label("Orders")
+.sortable()
+.column(Customer::orders)
+.sum(Order::total_cents)
+.label("Spent")
+.money_minor(Currency::USD)
+.sortable()
+.column(Customer::orders)
+.max(Order::placed_at)
+.label("Last order")
+.since()
+```
+
+`.count()`, `.exists()`, `.sum(..)`, `.max(..)`, `.min(..)` and `.avg(..)` count only the related
+records the user sees, and are formatted like any column (`.money_minor(..)`, `.since()`).
+Counts and existence sort for every relation; a sum, largest, smallest or average sorts for a
+has-many. A CSV download writes the values raw, and titles as a JSON list.
+
+## Filters
+
+A named relation is a filter:
+
+```rust
+.filter(Order::customer)
+.filter(Order::lines)
+```
+
+- A belongs-to or many-to-many filter picks records (`?customer=3,7`) and keeps the rows that
+  have any of them. It offers them as a picker does: boxes to tick, a select with search, one
+  that asks the server above 50. Its chip names the records it is set to.
+- A has-many filter asks whether a row has any related record: "Some" or "None".
+
+After a filter of a has-many or many-to-many:
+
+- `.presence()` makes a many-to-many's filter ask "Some" or "None" too;
+- `.records()` makes a has-many's filter pick records, as a many-to-many's does;
+- `.at_least()` asks for a number and keeps the rows with at least that many related records.
+
+```rust
+.filter(Customer::orders)
+.at_least()
+.filter(Customer::lines)
+.records()
+```
+
+Every filter counts only the related records the user sees.
+
+## Related lists
+
+`fn relations` names what shows under a record's form on its edit page:
+
+```rust
+fn relations(relations: Relations<Order>) -> Relations<Order> {
+    relations.card(Order::customer).list(Order::lines).without_delete()
+}
+```
+
+Without `fn relations`, the panel lists every has-many and many-to-many named in the attribute.
+
+A list is the related resource's own table, of this record's related records: its columns,
+search, sorting, filters, pages, row and bulk actions and policy, without the column and filter
+that lead back to this record. Its "Create …" button opens the related resource's form with this
+record already filled in and locked. After `.list(..)`:
+
+- `.without_create()` takes away the create button;
+- `.without_edit()` stops the rows leading to their forms;
+- `.without_delete()` takes away deleting;
+- `.read_only()` does all of these, and for a many-to-many also attaching and detaching; the
+  rows still run the related resource's own actions.
+
+A list shows to users who may change the record and see the related resource. Each list also
+has a page of its own, `/admin/related/orders/7/lines`, with breadcrumbs back to the record:
+without the script, the list's search, sorting and pages lead there.
+
+## Many-to-many lists
+
+A many-to-many named in `relations(..)` is a list that links and unlinks records:
+
+```rust
+fn relations(relations: Relations<Collection>) -> Relations<Collection> {
+    relations
+        .list(Collection::products)
+        .join_toggle(Placement::featured, |featured| joined!(Placement { featured }))
+}
+```
+
+- "Attach" opens a panel with a select of the records not linked yet; picking some and pressing
+  its "Attach" links them.
+- "Detach", on a row or on the selected rows, unlinks them; the records stay.
+- "Create …" creates a record and links it.
+- `.join_toggle(..)` shows a boolean column of the join row as a switch in each row, under a
+  column group headed by the record's label. `write` gives the join row's values for either
+  state.
+- `.without_attach()` and `.without_detach()` take the first two away.
+
+Attaching, detaching and switching run in one transaction each, for users who may change the
+record, and only with records the related resource lets them see. A relation's links are
+managed in one place: a relation in `sync(..)` is a field of the form, and naming it in
+`.list(..)` stops the application at start.
+
+## Cards
+
+`.card(..)` shows the one record of a belongs-to or a has-one beside the form: the values of the
+related resource's table that the user shows, and "Edit" when the user may change that record.
+Without a record, the card says "None".
+
+```rust
+relations
+    .card(Customer::last_purchase)
+    .list(Customer::orders)
+    .list(Customer::lines)
+```
+
+Cards come before the lists, and only for relations `fn relations` names.
+
+## Relations through others
+
+A has-many-through or has-one-through looks like a has-many or has-one to the panel, so the
+attribute says which relation it goes through first:
+
+```rust
+#[navis::resource(
+    input = StoreCustomer,
+    relations(
+        orders,
+        lines(through = Customer::orders),
+        last_purchase(through = Customer::orders)
+    ),
+    sync(wishlist)
+)]
+```
+
+The panel only reads such a relation: its list neither creates nor deletes records (its rows
+still lead to their forms where the related policy allows), and it works as a card, a column of
+titles or numbers, and a filter. A sum, largest, smallest or average of records through others
+doesn't sort.
+
+## Policies and scopes
+
+Related records always go through their own resource:
+
+- The related resource's `fn query` applies to every relation that leads to it: pickers, columns,
+  numbers, filters, lists and cards see only the records it keeps. Here clerks don't see archived
+  products, so no picker offers them and no column counts them:
+
+  ```rust
+  fn query(query: Builder<Product>, user: &User) -> Builder<Product> {
+      if user.is_admin {
+          query
+      } else {
+          query.filter(Product::status.ne(Status::Archived))
+      }
+  }
+  ```
+
+- A user who doesn't see the related resource (its policy's `view_any`) gets "Hidden" in its
+  columns, no filter for it, no list or card, and a picker's title as text.
+- Links to the related records' forms, and the edit buttons of pickers, lists and cards, show
+  only where the related policy's `update` allows that record. Create buttons follow `create`.
+- Lists, attaching and detaching follow the record's own `update`.
+
+## Without JavaScript
+
+Every relation works without the script:
+
+- A picker with more records than a select holds, a filter of many records and the attach panel
+  show "Choose…", which opens a page to search and pick on. A form keeps what it held while the
+  user picks, and comes back with the record picked.
+- A picker's create and edit buttons open the related form as a page; saving or cancelling it
+  leads back to the form, which keeps what it held.
+- A related list's search, sorting, filters and pages lead to the list's own page.
+- Detaching without the script unlinks at once, without asking.
+
+## Query counts
+
+The panel reads related records in a fixed number of queries, however many rows a page has:
+
+- A page's belongs-to columns read their records with one query per related resource.
+- A to-many column of titles reads them with one query and a count; each number (`.count()`,
+  `.sum(..)` and the rest) is one query.
+- A picker or a filter that offers records asks a count, then the records (up to 50) or only
+  those picked; the address it asks as the user types reads one page in one query.
+- Before a save, each picker's keys are checked with one query.
+- The edit page reads, besides the record, a count and a page for each list and card, with the
+  queries of their own columns.
