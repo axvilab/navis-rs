@@ -241,7 +241,7 @@
     "Choose one of the offered records.": "Kies een van de aangeboden records.",
     "Hidden": "Verborgen",
     "Loading more…": "Meer laden…",
-    ":titles +:count": ":titles +:count",
+    "+:count": "+:count",
     "This list can't add records that way.": "Deze lijst kan op deze manier geen records toevoegen.",
     "Attach": "Koppelen",
     "Detach": "Ontkoppelen",

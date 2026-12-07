@@ -17,7 +17,7 @@
           {%- if cell.placeholder %}<span class="nv-cell-text is-placeholder">{{ cell.text }}</span>
           {%- elif cell.kind == "icon" %}<span class="nv-cell-icon" data-color="{{ cell.color }}" role="img" aria-label="{{ cell.text }}">{{ cell.icon | safe }}</span>
           {%- elif cell.kind == "badge" %}<span class="nv-badge" data-color="{{ cell.color }}">{% if cell.lead %}{{ cell.lead | safe }}{% endif %}{{ cell.text }}</span>
-          {%- else %}{{ lead }}<span class="nv-cell-text">{{ cell.text }}</span>
+          {%- else %}{{ lead }}<span class="nv-cell-text">{{ cell.text }}</span>{% if cell.more %}<span class="nv-cell-more">{{ cell.more }}</span>{% endif %}
           {%- endif %}
           {%- endset %}
           <span class="nv-cell-main"{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>

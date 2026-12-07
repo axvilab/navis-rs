@@ -241,7 +241,7 @@
     "Choose one of the offered records.": "Оберіть один із запропонованих записів.",
     "Hidden": "Приховано",
     "Loading more…": "Завантаження ще…",
-    ":titles +:count": ":titles +:count",
+    "+:count": "+:count",
     "This list can't add records that way.": "Цей список не може додавати записи так.",
     "Attach": "Приєднати",
     "Detach": "Від’єднати",

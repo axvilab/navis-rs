@@ -241,7 +241,7 @@
     "Choose one of the offered records.": "Escolha um dos registros oferecidos.",
     "Hidden": "Oculto",
     "Loading more…": "Carregando mais…",
-    ":titles +:count": ":titles +:count",
+    "+:count": "+:count",
     "This list can't add records that way.": "Esta lista não pode adicionar registros dessa forma.",
     "Attach": "Vincular",
     "Detach": "Desvincular",

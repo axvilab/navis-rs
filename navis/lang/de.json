@@ -241,7 +241,7 @@
     "Choose one of the offered records.": "Wählen Sie einen der angebotenen Datensätze.",
     "Hidden": "Verborgen",
     "Loading more…": "Weitere werden geladen…",
-    ":titles +:count": ":titles +:count",
+    "+:count": "+:count",
     "This list can't add records that way.": "Diese Liste kann so keine Einträge hinzufügen.",
     "Attach": "Verknüpfen",
     "Detach": "Lösen",

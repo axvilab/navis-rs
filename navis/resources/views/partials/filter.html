@@ -9,6 +9,7 @@
     <summary class="nv-filter-chip nv-dd-trigger" data-dropdown-trigger>
       <span class="nv-filter-label">{{ filter.label }}</span>
       <span class="nv-filter-value"{% if filter.title %} data-tooltip="{{ filter.title }}"{% endif %}>{{ filter.summary }}</span>
+      {%- if filter.more %}<span class="nv-filter-more">{{ filter.more }}</span>{% endif %}
       {{ svg_icon(name="chevron-down", class="nv-filter-chip-icon") }}
     </summary>
     <div class="nv-dd-panel nv-filter-panel" data-dropdown-panel role="dialog" aria-label="{{ filter.label }}" tabindex="-1">

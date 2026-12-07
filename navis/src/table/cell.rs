@@ -156,6 +156,9 @@ pub(crate) struct Cell {
     pub tooltip: Option<String>,
     /// The icon before the value, as SVG.
     pub lead: Option<String>,
+    /// How many more values there are than the text names, as "+3": kept apart, so a long
+    /// text that ends in an ellipsis still shows it.
+    pub more: Option<String>,
 }
 
 /// What a cell needs to show a value in the reader's language.
@@ -218,6 +221,7 @@ fn shown<M>(
     cx: &CellContext<'_>,
 ) -> Cell {
     let mut cell = Cell {
+        more: None,
         name: column.name.to_string(),
         align: align_of(column, Some(kind)).as_str(),
         kind: "text",

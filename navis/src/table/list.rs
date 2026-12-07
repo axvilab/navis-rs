@@ -753,6 +753,8 @@ pub(crate) struct FilterView {
     pub active: bool,
     /// What it is set to, in words: its first values, and how many more.
     pub summary: String,
+    /// How many values the summary leaves out, as "+2".
+    pub more: Option<String>,
     /// Every value it is set to, when the summary leaves some out.
     pub title: Option<String>,
     /// The values to tick: an enum's, or yes and no.
@@ -811,12 +813,17 @@ pub(crate) struct FilterOption {
     pub color: Option<&'static str>,
 }
 
-/// A chip's words for the values a filter is set to: the first `at_most`, then how many more,
-/// and every one of them when some are left out.
-fn chip_summary<T: AsRef<str>>(labels: &[T], at_most: usize, cx: &ViewContext<'_>) -> (String, Option<String>) {
+/// A chip's words for the values a filter is set to: the first `at_most`; how many more, as
+/// "+2", apart, so it shows however long the first ones are; and every one of them when some are
+/// left out.
+fn chip_summary<T: AsRef<str>>(
+    labels: &[T],
+    at_most: usize,
+    cx: &ViewContext<'_>,
+) -> (String, Option<String>, Option<String>) {
     let all = labels.iter().map(AsRef::as_ref).collect::<Vec<_>>().join(", ");
     if labels.len() <= at_most {
-        return (all, None);
+        return (all, None, None);
     }
     let shown = labels[..at_most]
         .iter()
@@ -824,10 +831,8 @@ fn chip_summary<T: AsRef<str>>(labels: &[T], at_most: usize, cx: &ViewContext<'_
         .collect::<Vec<_>>()
         .join(", ");
     let more = (labels.len() - at_most).to_string();
-    let summary = cx
-        .i18n
-        .get(cx.lang, ":titles +:count", &[("titles", shown), ("count", more)]);
-    (summary, Some(all))
+    let more = cx.i18n.get(cx.lang, "+:count", &[("count", more)]);
+    (shown, Some(more), Some(all))
 }
 
 fn filter_view<M: Model>(
@@ -854,6 +859,7 @@ fn filter_view<M: Model>(
         input: "number",
         active: chosen.is_some(),
         summary: String::new(),
+        more: None,
         title: None,
         options: Vec::new(),
         from: String::new(),
@@ -919,7 +925,7 @@ fn filter_view<M: Model>(
                 .filter_map(|key| found.iter().find(|record| &record.key == key))
                 .map(|record| record.title.as_str())
                 .collect();
-            (view.summary, view.title) = chip_summary(&labels, view.chip_values, cx);
+            (view.summary, view.more, view.title) = chip_summary(&labels, view.chip_values, cx);
         }
         FilterKind::Has => {
             view.kind = "boolean";
@@ -967,7 +973,7 @@ fn filter_view<M: Model>(
                 })
                 .collect();
             let labels: Vec<String> = ticked.iter().map(|value| words(value)).collect();
-            (view.summary, view.title) = chip_summary(&labels, view.chip_values, cx);
+            (view.summary, view.more, view.title) = chip_summary(&labels, view.chip_values, cx);
         }
         FilterKind::Boolean => {
             view.kind = "boolean";
@@ -1482,14 +1488,10 @@ fn to_many<M>(
                 return cell;
             }
             let shown = names.len().min(most);
-            let mut text = names[..shown].join(", ");
+            let text = names[..shown].join(", ");
             let more = usize::try_from(*total).unwrap_or(usize::MAX).saturating_sub(shown);
             if more > 0 {
-                text = cx.i18n.get(
-                    cx.lang,
-                    ":titles +:count",
-                    &[("titles", text), ("count", more.to_string())],
-                );
+                cell.more = Some(cx.i18n.get(cx.lang, "+:count", &[("count", more.to_string())]));
                 let mut rest = names[shown..].join(", ");
                 if usize::try_from(*total).unwrap_or(usize::MAX) > names.len() {
                     rest.push_str(", …");

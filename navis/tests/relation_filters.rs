@@ -252,7 +252,9 @@ async fn a_chip_names_its_first_values_and_counts_the_rest(connection: Connectio
     let page = app.get("/admin/posts?tags=1").acting_as(&admin).await;
     assert_eq!(chip(&page, "tags"), "Rust");
     let page = app.get("/admin/posts?tags=3&tags=1").acting_as(&admin).await;
-    assert_eq!(chip(&page, "tags"), "Laravel +1");
+    assert_eq!(chip(&page, "tags"), "Laravel");
+    // How many more stands apart, so a long title never hides it.
+    page.assert_see("<span class=\"nv-filter-more\">+1</span>");
     page.assert_see("data-tooltip=\"Laravel, Rust\"");
     Ok(())
 }

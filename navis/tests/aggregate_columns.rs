@@ -263,7 +263,10 @@ async fn titles_show_a_few_and_how_many_more(connection: ConnectionConfig) -> la
     // Four tags the user sees: two shown, two more named where the pointer rests; the secret
     // one is neither shown nor counted.
     let first = row(&page, 1);
-    assert!(first.contains(">Rust, Laravel +2<"), "{first}");
+    assert!(
+        first.contains(">Rust, Laravel</span><span class=\"nv-cell-more\">+2</span>"),
+        "{first}"
+    );
     assert!(first.contains("data-tooltip=\"Go, Zig\""), "{first}");
     assert!(!first.contains("Plans"), "{first}");
     let bo = row(&page, 4);

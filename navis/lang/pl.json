@@ -241,7 +241,7 @@
     "Choose one of the offered records.": "Wybierz jeden z proponowanych rekordów.",
     "Hidden": "Ukryte",
     "Loading more…": "Wczytywanie kolejnych…",
-    ":titles +:count": ":titles +:count",
+    "+:count": "+:count",
     "This list can't add records that way.": "Ta lista nie może dodawać rekordów w ten sposób.",
     "Attach": "Powiąż",
     "Detach": "Odłącz",

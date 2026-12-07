@@ -624,7 +624,10 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
 }
 .nv-filter.is-active .nv-filter-label { color: var(--nv-muted); }
 .nv-filter.is-active .nv-filter-label::after { content: ":"; }
-.nv-filter-value { max-width: min(16rem, 55vw); overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+/* How many more values: never cut with the ones named before it. */
+.nv-filter-more { flex: none; margin-inline-start: 0.3em; font-weight: 600; }
+.nv-cell-more { flex: none; margin-inline-start: 0.35em; color: var(--nv-muted); white-space: nowrap; }
+.nv-filter-value { max-width: min(12rem, 45vw); overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .nv-filter-clear {
   display: inline-grid;
   place-items: center;
@@ -3109,7 +3112,9 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .nv-table tbody td[data-col]:not([data-first]) .nv-cell-main:has(.nv-cell-more) { display: inline-flex; }
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-text:not([data-line-clamp]) { display: inline; max-width: none; }
+  .nv-table tbody td[data-col]:not([data-first]) .nv-cell-main:has(.nv-cell-more) .nv-cell-text:not([data-line-clamp]) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-description { grid-column: 2 / -1; }
   /* Copying is for a pointer that hovers; on a phone the record's page has the value. */
   .nv-table tbody td[data-col] .nv-copy { display: none; }
