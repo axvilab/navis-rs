@@ -4,7 +4,7 @@
     "Actions": "Azioni",
     "Add a row": "Aggiungi riga",
     "Add a value": "Aggiungi valore",
-    "Add resources to the panel, and they appear in the menu on the left.": "Aggiungi risorse al pannello e compariranno nel menu a sinistra.",
+    "Add resources to the panel, and they appear in the menu.": "Aggiungi risorse al pannello e compariranno nel menu.",
     "All": "Tutti",
     "All filters": "Tutti i filtri",
     "and :count more": "e altri :count",
@@ -280,5 +280,6 @@
     "The :attribute field must not be greater than :max kilobytes.": "Il file del campo “:attribute” non deve superare :max KB.",
     "The :attribute field is invalid.": "Il campo “:attribute” non è valido.",
     "The :attribute field must have :decimal decimal places.": "Il campo “:attribute” deve avere :decimal cifre decimali.",
-    "The :attribute field must have a value.": "Il campo “:attribute” deve avere un valore."
+    "The :attribute field must have a value.": "Il campo “:attribute” deve avere un valore.",
+    "Start here": "Inizia da qui"
 }

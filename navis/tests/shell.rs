@@ -68,7 +68,9 @@ async fn the_dashboard_shows_the_shell() -> laravel::Result<()> {
         .assert_see("data-theme-choice=\"dark\"")
         .assert_see("/vendor/navis/css/navis.css")
         .assert_see("Sign out")
-        .assert_see("Nothing on the dashboard yet");
+        // Without widgets or resources: how resources get there, not a word about a menu's side.
+        .assert_see("Add resources to the panel, and they appear in the menu.")
+        .assert_dont_see("on the left");
     Ok(())
 }
 

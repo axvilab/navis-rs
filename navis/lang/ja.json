@@ -4,7 +4,7 @@
     "Actions": "操作",
     "Add a row": "行を追加",
     "Add a value": "値を追加",
-    "Add resources to the panel, and they appear in the menu on the left.": "パネルにリソースを追加すると、左側のメニューに表示されます。",
+    "Add resources to the panel, and they appear in the menu.": "パネルにリソースを追加すると、メニューに表示されます。",
     "All": "すべて",
     "All filters": "すべてのフィルター",
     "and :count more": "ほか:count件",
@@ -280,5 +280,6 @@
     "The :attribute field must not be greater than :max kilobytes.": "「:attribute」のファイルは:max KB以下にしてください。",
     "The :attribute field is invalid.": "「:attribute」が正しくありません。",
     "The :attribute field must have :decimal decimal places.": "「:attribute」は小数点以下:decimal桁にしてください。",
-    "The :attribute field must have a value.": "「:attribute」に値を入力してください。"
+    "The :attribute field must have a value.": "「:attribute」に値を入力してください。",
+    "Start here": "ここから始めましょう"
 }

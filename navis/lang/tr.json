@@ -4,7 +4,7 @@
     "Actions": "İşlemler",
     "Add a row": "Satır ekle",
     "Add a value": "Değer ekle",
-    "Add resources to the panel, and they appear in the menu on the left.": "Panele kaynak ekleyin, soldaki menüde görünsünler.",
+    "Add resources to the panel, and they appear in the menu.": "Panele kaynak ekleyin, menüde görünsünler.",
     "All": "Tümü",
     "All filters": "Tüm filtreler",
     "and :count more": "ve :count tane daha",
@@ -280,5 +280,6 @@
     "The :attribute field must not be greater than :max kilobytes.": "“:attribute” alanındaki dosya en fazla :max KB olmalıdır.",
     "The :attribute field is invalid.": "“:attribute” alanı geçersiz.",
     "The :attribute field must have :decimal decimal places.": "“:attribute” alanı :decimal ondalık basamaklı olmalıdır.",
-    "The :attribute field must have a value.": "“:attribute” alanında bir değer olmalıdır."
+    "The :attribute field must have a value.": "“:attribute” alanında bir değer olmalıdır.",
+    "Start here": "Buradan başlayın"
 }

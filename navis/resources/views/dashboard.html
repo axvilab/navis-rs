@@ -7,6 +7,13 @@
   {%- for widget in widgets %}{% include "navis::partials.widget" %}{% endfor %}
 </div>
 {%- else %}
-{{ nv.empty_state(heading=__("Nothing on the dashboard yet", lang=lang), description=__("Add resources to the panel, and they appear in the menu on the left.", lang=lang), icon="layout-dashboard") }}
+{#- No widgets yet: the resources the user may open, as the menu has them; with none, how
+    they get there. -#}
+{%- if places %}
+{%- set shortcuts %}{% for item in places %}<a class="nv-btn" data-variant="outlined" data-color="gray" href="{{ item.url }}"><span class="nv-btn-icon">{{ item.icon | safe }}</span><span class="nv-btn-label">{{ item.label }}</span></a>{% endfor %}{% endset %}
+{{ nv.empty_state(heading=__("Start here", lang=lang), icon="layout-dashboard", actions=shortcuts) }}
+{%- else %}
+{{ nv.empty_state(heading=__("Nothing on the dashboard yet", lang=lang), description=__("Add resources to the panel, and they appear in the menu.", lang=lang), icon="layout-dashboard") }}
+{%- endif %}
 {%- endif %}
 {% endblock content %}

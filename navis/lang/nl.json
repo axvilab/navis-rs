@@ -4,7 +4,7 @@
     "Actions": "Acties",
     "Add a row": "Rij toevoegen",
     "Add a value": "Waarde toevoegen",
-    "Add resources to the panel, and they appear in the menu on the left.": "Voeg resources toe aan het paneel, dan verschijnen ze links in het menu.",
+    "Add resources to the panel, and they appear in the menu.": "Voeg resources toe aan het paneel, dan verschijnen ze in het menu.",
     "All": "Alle",
     "All filters": "Alle filters",
     "and :count more": "en nog :count",
@@ -280,5 +280,6 @@
     "The :attribute field must not be greater than :max kilobytes.": "Het bestand in het veld ‘:attribute’ mag niet groter zijn dan :max kB.",
     "The :attribute field is invalid.": "Het veld ‘:attribute’ is ongeldig.",
     "The :attribute field must have :decimal decimal places.": "Het veld ‘:attribute’ moet :decimal decimalen hebben.",
-    "The :attribute field must have a value.": "Het veld ‘:attribute’ moet een waarde hebben."
+    "The :attribute field must have a value.": "Het veld ‘:attribute’ moet een waarde hebben.",
+    "Start here": "Begin hier"
 }

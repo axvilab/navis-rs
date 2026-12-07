@@ -65,7 +65,15 @@ async fn the_menu_lists_the_resources_in_their_groups(connection: ConnectionConf
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see_in_order(&["Dashboard", "href=\"/admin/users\"", "Shop", "href=\"/admin/products\""]);
+        .assert_see_in_order(&["Dashboard", "href=\"/admin/users\"", "Shop", "href=\"/admin/products\""])
+        // A dashboard without widgets offers the same places.
+        .assert_see("Start here")
+        .assert_see_in_order(&[
+            "nv-empty-state-actions",
+            "href=\"/admin/users\"",
+            "href=\"/admin/products\"",
+        ])
+        .assert_dont_see("Nothing on the dashboard yet");
     Ok(())
 }
 

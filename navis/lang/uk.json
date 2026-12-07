@@ -4,7 +4,7 @@
     "Actions": "Дії",
     "Add a row": "Додати рядок",
     "Add a value": "Додати значення",
-    "Add resources to the panel, and they appear in the menu on the left.": "Додайте ресурси до панелі, і вони з’являться в меню ліворуч.",
+    "Add resources to the panel, and they appear in the menu.": "Додайте ресурси до панелі, і вони з’являться в меню.",
     "All": "Усі",
     "All filters": "Усі фільтри",
     "and :count more": "і ще :count",
@@ -280,5 +280,6 @@
     "The :attribute field must not be greater than :max kilobytes.": "Файл у полі «:attribute» має бути не більшим за :max КБ.",
     "The :attribute field is invalid.": "Поле «:attribute» має неправильне значення.",
     "The :attribute field must have :decimal decimal places.": "Поле «:attribute» має містити :decimal знаків після коми.",
-    "The :attribute field must have a value.": "Поле «:attribute» має бути заповнене."
+    "The :attribute field must have a value.": "Поле «:attribute» має бути заповнене.",
+    "Start here": "Почніть звідси"
 }

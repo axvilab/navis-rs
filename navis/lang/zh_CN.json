@@ -4,7 +4,7 @@
     "Actions": "操作",
     "Add a row": "添加行",
     "Add a value": "添加值",
-    "Add resources to the panel, and they appear in the menu on the left.": "向面板添加资源后，它们会显示在左侧菜单中。",
+    "Add resources to the panel, and they appear in the menu.": "向面板添加资源后，它们会显示在菜单中。",
     "All": "全部",
     "All filters": "全部筛选条件",
     "and :count more": "等 :count 项",
@@ -280,5 +280,6 @@
     "The :attribute field must not be greater than :max kilobytes.": "“:attribute”的文件不能大于 :max KB。",
     "The :attribute field is invalid.": "“:attribute”无效。",
     "The :attribute field must have :decimal decimal places.": "“:attribute”必须有 :decimal 位小数。",
-    "The :attribute field must have a value.": "“:attribute”必须有值。"
+    "The :attribute field must have a value.": "“:attribute”必须有值。",
+    "Start here": "从这里开始"
 }

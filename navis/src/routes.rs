@@ -101,6 +101,16 @@ pub(crate) async fn dashboard<U: PanelUser>(
     let title = state.0.i18n.get(&visit.lang, "Dashboard", &[]);
     let mut data = shell::context(&state.0, &visit.visitor(), &Page { title, current: "/" });
     data["widgets"] = Value::Array(Vec::new());
+    // Without widgets, the dashboard offers the places of the menu.
+    data["places"] = data["navigation"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|group| group["items"].as_array())
+        .flatten()
+        .filter(|item| item["active"] != true)
+        .cloned()
+        .collect();
     data["dashboard_columns"] = Value::from(2);
     Ok(view("navis::dashboard", data).into_response())
 }
