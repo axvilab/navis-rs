@@ -2751,6 +2751,10 @@ async fn relation_query<M: Model>(
     for column in shape.columns() {
         if let Some(many) = &column.many {
             let Some(related) = seen_model(cx, many.related) else {
+                // Not loaded, so the rows don't hold the value: sorted by the key instead.
+                if sorted == Some(column.name.as_ref()) {
+                    query.sort = Some(laravel::db::col(format!("{}.{}", M::META.table, M::META.key.name())));
+                }
                 continue;
             };
             let kept = related.keeps(request, None).await?;

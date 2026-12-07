@@ -429,7 +429,8 @@ Related records always go through their own resource:
   ```
 
 - A user who doesn't see the related resource (its policy's `view_any`) gets "Hidden" in its
-  columns, no filter for it, no list or card, and a picker's title as text.
+  columns (sorting by one orders the table by its key instead), no filter for it, no list or
+  card, and a picker's title as text.
 - Links to the related records' forms, and the edit buttons of pickers, lists and cards, show
   only where the related policy's `update` allows that record. Create buttons follow `create`.
 - Lists, attaching and detaching follow the record's own `update`.

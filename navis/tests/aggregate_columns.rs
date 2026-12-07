@@ -384,10 +384,33 @@ async fn a_page_reads_each_aggregate_once(connection: ConnectionConfig) -> larav
     Ok(())
 }
 
+/// Who doesn't see the related records can't sort by them: the address's sort by their count
+/// orders the table, and its download, by the key, either way.
+async fn a_hidden_aggregate_sorts_by_the_key(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, _, _) = app(connection).await?;
+    let clerk = blog(&app).await?;
+    let all = ["Ann one", "Ann two", "Bo one"];
+    for (sort, order) in [("tags_count", all), ("-tags_count", ["Bo one", "Ann two", "Ann one"])] {
+        let page = app.get(format!("/admin/posts?sort={sort}")).acting_as(&clerk).await;
+        page.assert_ok();
+        assert_eq!(names(&page, &all), order);
+        let file = app
+            .get(format!("/admin/posts/export?sort={sort}"))
+            .acting_as(&clerk)
+            .await;
+        file.assert_ok();
+        let text = file.text();
+        let at = |name: &str| text.find(name).unwrap_or_else(|| panic!("{name} in {text}"));
+        assert!(at(order[0]) < at(order[1]) && at(order[1]) < at(order[2]), "{text}");
+    }
+    Ok(())
+}
+
 on_each_database! {
     aggregates_count_what_the_user_sees => "navis_aggregate_columns_1",
     titles_show_a_few_and_how_many_more => "navis_aggregate_columns_2",
     tables_sort_by_aggregates => "navis_aggregate_columns_3",
     the_download_holds_the_values => "navis_aggregate_columns_4",
     a_page_reads_each_aggregate_once => "navis_aggregate_columns_5",
+    a_hidden_aggregate_sorts_by_the_key => "navis_aggregate_columns_6",
 }
