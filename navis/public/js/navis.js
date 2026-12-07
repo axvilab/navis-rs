@@ -1948,6 +1948,8 @@ document.addEventListener("DOMContentLoaded", function () {
       return pickUrl + (pickUrl.indexOf("?") === -1 ? "?" : "&") + "search=" + encodeURIComponent(query) +
         (page ? "&page=" + encodeURIComponent(page) : "");
     };
+    // The records the server found for each of the words typed, by value.
+    var found = {};
     var remote = pickUrl ? {
       plugins: ["virtual_scroll"],
       searchField: [],
@@ -1966,11 +1968,14 @@ document.addEventListener("DOMContentLoaded", function () {
             return response.text();
           })
           .then(function (html) {
-            var found = document.createElement("template");
-            found.innerHTML = html;
-            callback(Array.prototype.map.call(found.content.querySelectorAll("option"), function (option) {
+            var page = document.createElement("template");
+            page.innerHTML = html;
+            var options = Array.prototype.map.call(page.content.querySelectorAll("option"), function (option) {
               return { value: option.value, text: option.textContent, edit: option.dataset.edit };
-            }));
+            });
+            found[query] = found[query] || {};
+            options.forEach(function (option) { found[query][option.value] = true; });
+            callback(options);
           })
           .catch(function () { callback(); });
       },
@@ -1984,6 +1989,15 @@ document.addEventListener("DOMContentLoaded", function () {
       hideSelected: false,
       sortField: [{ field: "nv_unpicked" }, { field: "$score", direction: "desc" }, { field: "$order" }],
     } : {};
+    // Its list, which keeps the records picked, shows those of them the server found for the
+    // words typed, as it does the others.
+    if (pickUrl && compact.plugins) {
+      compact.score = function (query) {
+        return function (item) {
+          return !query || (found[query] && found[query][item.value]) ? 1 : 0;
+        };
+      };
+    }
     var ts = new window.TomSelect(select, Object.assign({
       maxOptions: null,
       maxItems: multiple ? null : 1,
@@ -2083,6 +2097,8 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     ts.on("item_add", fold);
     ts.on("item_remove", fold);
+    // A page of records asked for redraws the chips of those among them already picked.
+    ts.hook("after", "updateOption", fold);
     ts.on("dropdown_open", function () {
       Object.keys(ts.options).forEach(function (value) {
         ts.options[value].nv_unpicked = ts.items.indexOf(value) === -1 ? 1 : 0;
