@@ -102,6 +102,8 @@ pub(crate) struct Settings {
     pub pickers: crate::form::PickerDefaults,
     /// The application's resources, by the part of the address that names them.
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
+    /// Whether the unique columns that title records have been read from the database.
+    pub titles_learned: std::sync::atomic::AtomicBool,
 }
 
 impl Settings {
@@ -457,6 +459,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             form_columns: self.form_columns,
             pickers: self.pickers,
             resources,
+            titles_learned: std::sync::atomic::AtomicBool::new(false),
         });
 
         app.views().namespace("navis", laravel::embed!("resources/views"));
@@ -499,6 +502,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             route
                 .prefix(&path)
                 .middleware(csp::content_security_policy(policy))
+                .middleware(crate::title::learn_titles(settings.clone()))
                 .group(|route| {
                     route.get("/login", routes::show_login::<U>);
                     route

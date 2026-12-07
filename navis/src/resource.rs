@@ -86,7 +86,8 @@ pub trait Resource: Send + Sync + 'static {
 
     /// What a record is called in the panel: in the question before deleting it, in its form's
     /// title. By default the first of its `name`, `title`, `label`, `subject`, `reference`, `sku`
-    /// or `email` columns that has text, else its key.
+    /// or `email` columns that has text, else the first column with a unique index of its own
+    /// that has text (an order's `number`), else its key.
     fn title(record: &Self::Model) -> String {
         default_title(record)
     }
@@ -348,6 +349,10 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// Whether the resource names a policy.
     fn has_policy(&self) -> bool;
+
+    /// Asks the database which of the model's columns is unique, for its records' default
+    /// titles; once per table.
+    fn learn_title(&self) -> Boxed<'_, ()>;
 
     /// Stops at start when a field of its form or an action's form spans more columns than
     /// its section has, `panel` being the panel's columns.
@@ -1635,6 +1640,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn has_policy(&self) -> bool {
         R::HAS_POLICY
+    }
+
+    fn learn_title(&self) -> Boxed<'_, ()> {
+        Box::pin(crate::title::learn::<R::Model>())
     }
 
     fn check_columns(&self, panel: crate::form::Columns) {
@@ -3066,7 +3075,7 @@ fn choice(record: Offered) -> list::Choice {
 }
 
 /// A record's title when the resource gives none: a column that usually names a record, else the
-/// key, as `#12`.
+/// table's first unique column, else the key, as `#12`.
 fn default_title<M: Model>(record: &M) -> String {
     const NAMING: [&str; 7] = ["name", "title", "label", "subject", "reference", "sku", "email"];
     let text = |name: &str| {
@@ -3076,11 +3085,16 @@ fn default_title<M: Model>(record: &M) -> String {
             _ => None,
         }
     };
-    NAMING.iter().find_map(|name| text(name)).unwrap_or_else(|| {
-        let key = M::META.columns.iter().find(|column| column.name == M::META.key.name());
-        let key = key.and_then(|column| crate::table::cell::read((column.value)(record)).1);
-        format!("#{}", key.map(|key| key.plain()).unwrap_or_default())
-    })
+    let unique = || crate::title::unique_column::<M>().and_then(text);
+    NAMING
+        .iter()
+        .find_map(|name| text(name))
+        .or_else(unique)
+        .unwrap_or_else(|| {
+            let key = M::META.columns.iter().find(|column| column.name == M::META.key.name());
+            let key = key.and_then(|column| crate::table::cell::read((column.value)(record)).1);
+            format!("#{}", key.map(|key| key.plain()).unwrap_or_default())
+        })
 }
 
 /// The last part of a type's path: `app::admin::OrderItems` is `OrderItems`.

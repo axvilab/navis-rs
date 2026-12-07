@@ -28,6 +28,7 @@ mod resource;
 mod routes;
 mod shell;
 pub mod table;
+mod title;
 mod user;
 
 pub use crate::action::{Action, Actions, Done, Notice, Permission, Tone, Values};

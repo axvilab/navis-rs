@@ -171,7 +171,7 @@ impl Facts {
 
 /// Whether a column's name says it holds a secret, which a generated table never shows even
 /// when the model shows it in JSON: a password or its hash, a token, a secret, a key to an API.
-fn is_secret(name: &str) -> bool {
+pub(crate) fn is_secret(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     ["password", "secret", "token", "api_key", "apikey", "private_key"]
         .iter()
