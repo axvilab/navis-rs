@@ -11,7 +11,8 @@ pub async fn demo() -> laravel::Result<()> {
     products().await?;
     collections().await?;
     customers().await?;
-    order_lines().await
+    order_lines().await?;
+    wishlists().await
 }
 
 /// An admin who may enter the panel and a customer who may not.
@@ -205,6 +206,25 @@ async fn order_lines() -> laravel::Result<()> {
             total += product.price_cents * i64::from(quantity);
         }
         update!(order { total_cents: total }).await?;
+    }
+    Ok(())
+}
+
+/// Up to five products on most customers' wishlists, more than a form lists at once to pick
+/// from.
+async fn wishlists() -> laravel::Result<()> {
+    let products: Vec<i64> = Product::query().get().await?.iter().map(|product| product.id).collect();
+    if products.is_empty() {
+        return Ok(());
+    }
+    for customer in Customer::query().get().await? {
+        if !customer.wishlist().query().get().await?.is_empty() {
+            return Ok(());
+        }
+        let wanted: Vec<i64> = (0..customer.id % 6)
+            .map(|at| products[usize::try_from(customer.id * 13 + at * 7).unwrap_or(0) % products.len()])
+            .collect();
+        customer.wishlist().attach(wanted).await?;
     }
     Ok(())
 }

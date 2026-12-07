@@ -314,6 +314,8 @@ pub struct StoreCustomer {
     pub email: String,
     #[validate(required, max_length(60))]
     pub city: String,
+    #[fill(skip)]
+    pub wishlist: Vec<i64>,
 }
 
 /// The shop's customers, which the orders pick from. A customer's page shows what they bought
@@ -326,7 +328,8 @@ pub struct Customers;
         orders,
         lines(through = Customer::orders),
         last_purchase(through = Customer::orders)
-    )
+    ),
+    sync(wishlist)
 )]
 impl Resource for Customers {
     type Model = Customer;

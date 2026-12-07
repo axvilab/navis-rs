@@ -166,6 +166,9 @@ pub struct Customer {
     /// The last thing the customer bought.
     #[has_one_through(Customer::orders, Order::lines, latest_of_many)]
     pub last_purchase: HasOneThrough<Option<OrderLine>>,
+    /// What the customer would like to buy.
+    #[belongs_to_many(table = "wishlists")]
+    pub wishlist: BelongsToMany<Product>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
