@@ -2003,8 +2003,17 @@ async fn refused_picks<U>(
             }
             continue;
         }
-        let Some(value) = sent.get(field).and_then(sent_text).filter(|value| !value.is_empty()) else {
-            continue;
+        // One record: a list or anything else that isn't a key is refused, not passed over.
+        let value = match sent.get(field) {
+            None | Some(Value::Null) => continue,
+            Some(sent_value) => match sent_text(sent_value) {
+                Some(value) if value.is_empty() => continue,
+                Some(value) => value,
+                None => {
+                    refused.push(field);
+                    continue;
+                }
+            },
         };
         let offered = if sees {
             related.offers(request, &picker, &value).await?

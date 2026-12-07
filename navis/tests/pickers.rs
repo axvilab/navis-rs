@@ -308,6 +308,14 @@ async fn a_value_the_picker_doesnt_offer_is_refused(connection: ConnectionConfig
         )
         .await;
     }
+    // A list where one record is picked isn't a pick.
+    refuses(
+        &app,
+        &admin,
+        "/admin/posts/1",
+        [("title", "Renamed"), ("user_id[]", "9999")],
+    )
+    .await;
     app.assert_database_has("posts", serde_json::json!({ "id": 1, "title": "Hello" }))
         .await;
     let writer = app
