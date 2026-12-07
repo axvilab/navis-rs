@@ -372,6 +372,7 @@ impl Resource for Orders {
             .edit_in(Place::Drawer)
             .field(Order::number)
             .field(Order::customer)
+            .record_title(|customer: &Customer| format!("{} — {}", customer.name, customer.city))
             .field(Order::status)
             .field(Order::total_cents)
             .label("Total")

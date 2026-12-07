@@ -378,6 +378,8 @@ pub(crate) struct Pick<'a> {
     /// Counted from 1.
     pub page: u64,
     pub narrowing: Option<&'a form::Narrowing>,
+    /// What the field calls each record, when not the resource's title.
+    pub title: Option<&'a form::Titling>,
     pub names: crate::i18n::Names<'a>,
 }
 
@@ -1104,7 +1106,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let mut rows = query.offset(offset).limit(PICK_PAGE + 1).get().await?;
             let more = rows.len() as u64 > PICK_PAGE;
             rows.truncate(PICK_PAGE as usize);
-            let records = rows.iter().map(|record| offered::<R>(record, asked.owner)).collect();
+            let records = rows
+                .iter()
+                .map(|record| offered::<R>(record, asked.owner, asked.title))
+                .collect();
             Ok(Picked { records, more })
         })
     }
@@ -1120,7 +1125,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if query.clone().count().await? <= PRELOAD {
                 let shape = Shape::new(&self.table, self.facts().await?);
                 let rows = list::ordered(&shape, &ListState::default(), query).get().await?;
-                let all: Vec<Offered> = rows.iter().map(|record| offered::<R>(record, picker.owner)).collect();
+                let all: Vec<Offered> = rows
+                    .iter()
+                    .map(|record| offered::<R>(record, picker.owner, picker.title.as_ref()))
+                    .collect();
                 return Ok(Offering {
                     current: current
                         .and_then(|value| all.iter().find(|record| record.key == value))
@@ -1136,7 +1144,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                     .with_value(query, picker.owner, value)
                     .first()
                     .await?
-                    .map(|record| offered::<R>(&record, picker.owner)),
+                    .map(|record| offered::<R>(&record, picker.owner, picker.title.as_ref())),
                 None => None,
             };
             Ok(Offering { all: None, current })
@@ -1574,11 +1582,14 @@ fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>, relations: &[R
     form
 }
 
-/// A record as a picker offers it: its value (the key, or the column `owner`) and its title.
-fn offered<R: Resource>(record: &R::Model, owner: Option<&str>) -> Offered {
+/// A record as a picker offers it: its value (the key, or the column `owner`) and its title, as
+/// the field calls it or else the resource's.
+fn offered<R: Resource>(record: &R::Model, owner: Option<&str>, title: Option<&form::Titling>) -> Offered {
     Offered {
         key: value_of(record, owner),
-        title: R::title(record),
+        title: title
+            .and_then(|title| title.of(record))
+            .unwrap_or_else(|| R::title(record)),
     }
 }
 

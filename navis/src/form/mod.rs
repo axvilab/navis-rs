@@ -121,6 +121,8 @@ struct FieldSpec {
     marks: Marks,
     /// For a belongs-to's key: which of the related records it offers.
     options: Option<Narrowing>,
+    /// For a belongs-to's key: what each related record it offers is called.
+    record_title: Option<Titling>,
 }
 
 /// Which of a related model's records a field offers, as [`Form::options`] narrows them: a
@@ -138,6 +140,21 @@ impl Narrowing {
     }
 }
 
+/// What a field that picks a related record calls each record, as [`Form::record_title`] gives
+/// it: a `TitleOf<N>` for the related model `N`.
+#[derive(Clone)]
+pub(crate) struct Titling(Arc<dyn Any + Send + Sync>);
+
+/// A related record's title.
+pub(crate) type TitleOf<N> = Arc<dyn Fn(&N) -> String + Send + Sync>;
+
+impl Titling {
+    /// The title of `record`: none when it was written for another model.
+    pub(crate) fn of<N: Model>(&self, record: &N) -> Option<String> {
+        self.0.downcast_ref::<TitleOf<N>>().map(|title| title(record))
+    }
+}
+
 /// A field that picks one of a related model's records: the model, by type, which of its
 /// records the field offers, and the related column its value is, the key by default.
 #[derive(Clone)]
@@ -145,6 +162,8 @@ pub(crate) struct Picker {
     pub related: std::any::TypeId,
     pub narrowing: Option<Narrowing>,
     pub owner: Option<&'static str>,
+    /// What the field calls each record, when not the related resource's title.
+    pub title: Option<Titling>,
 }
 
 /// A field that picks a related record, as the form template draws it.
@@ -352,6 +371,7 @@ impl<M: Model> Form<M> {
                 searchable: false,
                 marks: Marks::default(),
                 options: None,
+                record_title: None,
             })
             .collect();
         Self {
@@ -431,6 +451,38 @@ impl<M: Model> Form<M> {
     #[must_use]
     #[track_caller]
     pub fn options<N: Model>(mut self, narrow: impl Fn(Builder<N>) -> Builder<N> + Send + Sync + 'static) -> Self {
+        self.check_related::<N>("options");
+        let narrow: Narrow<N> = Arc::new(narrow);
+        self.last().options = Some(Narrowing(Arc::new(narrow)));
+        self
+    }
+
+    /// What the field calls each related record it offers, in its list, its search results, the
+    /// page it is chosen on without the script, and where it is only shown; the related
+    /// resource's title otherwise:
+    ///
+    /// ```ignore
+    /// form.field(Order::customer).record_title(|customer: &Customer| format!("{} — {}", customer.name, customer.city))
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't the key of a belongs-to the resource lists, or `N` isn't the model the
+    /// relation leads to.
+    #[must_use]
+    #[track_caller]
+    pub fn record_title<N: Model>(mut self, title: impl Fn(&N) -> String + Send + Sync + 'static) -> Self {
+        self.check_related::<N>("record titles");
+        let title: TitleOf<N> = Arc::new(title);
+        self.last().record_title = Some(Titling(Arc::new(title)));
+        self
+    }
+
+    /// Stops at start unless the field being described is the key of a listed belongs-to to `N`,
+    /// which `what` is given for.
+    #[track_caller]
+    fn check_related<N: Model>(&mut self, what: &str) {
+        let model_name = M::META.name;
         let field = self.last().field.name;
         let related = self
             .relations
@@ -446,19 +498,14 @@ impl<M: Model> Form<M> {
             });
         let Some((model, name)) = related else {
             panic!(
-                "Navis: the form of `{}` gives `{field}` options, which only the key of a belongs-to in `relations(..)` takes",
-                M::META.name
+                "Navis: the form of `{model_name}` gives `{field}` {what}, which only the key of a belongs-to in `relations(..)` takes"
             );
         };
         assert!(
             model == std::any::TypeId::of::<N>(),
-            "Navis: the form of `{}` gives `{field}` options of `{}`; its relation leads to `{name}`",
-            M::META.name,
+            "Navis: the form of `{model_name}` gives `{field}` {what} of `{}`; its relation leads to `{name}`",
             N::META.name
         );
-        let narrow: Narrow<N> = Arc::new(narrow);
-        self.last().options = Some(Narrowing(Arc::new(narrow)));
-        self
     }
 
     /// The fields that pick a related record.
@@ -484,6 +531,7 @@ impl<M: Model> Form<M> {
                         related: model,
                         narrowing: spec.options.clone(),
                         owner: *owner,
+                        title: spec.record_title.clone(),
                     })
                 }
                 _ => None,

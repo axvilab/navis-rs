@@ -448,6 +448,7 @@ pub(crate) async fn pick<U: PanelUser>(
                 search: &search,
                 page,
                 narrowing: picker.narrowing.as_ref(),
+                title: picker.title.as_ref(),
                 names: crate::i18n::Names {
                     i18n: &state.0.i18n,
                     lang: &visit.lang,

@@ -62,6 +62,12 @@ pub struct Notes;
 #[navis::resource(input = StoreNote, relations(writer(owner = User::email)))]
 impl Resource for Notes {
     type Model = Note;
+
+    fn form(form: Form<Note>) -> Form<Note> {
+        form.field(Note::body)
+            .field(Note::writer)
+            .record_title(|user: &User| format!("{} ({})", user.name, user.email))
+    }
 }
 
 /// Admins see the users; clerks don't, and nobody sees the clerks there.
@@ -309,13 +315,13 @@ async fn a_belongs_to_on_another_column_offers_its_values(connection: Connection
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("<option value=\"demo@example.com\" selected>Demo Admin</option>")
-        .assert_see("<option value=\"writer1@example.com\">Writer 01</option>");
+        .assert_see("<option value=\"demo@example.com\" selected>Demo Admin (demo@example.com)</option>")
+        .assert_see("<option value=\"writer1@example.com\">Writer 01 (writer1@example.com)</option>");
     app.get("/admin/pick/notes/writer_email?search=writer")
         .acting_as(&admin)
         .header("HX-Request", "true")
         .await
-        .assert_see("<option value=\"writer1@example.com\">Writer 01</option>");
+        .assert_see("<option value=\"writer1@example.com\">Writer 01 (writer1@example.com)</option>");
     app.post("/admin/notes/1")
         .acting_as(&admin)
         .form([("body", "Hi"), ("writer_email", "writer1@example.com")])
@@ -328,6 +334,38 @@ async fn a_belongs_to_on_another_column_offers_its_values(connection: Connection
         [("body", "Hi"), ("writer_email", "clerk@example.com")],
     )
     .await;
+    Ok(())
+}
+
+/// A field that names its records its own way does so wherever it shows them: its list, the
+/// one picked, its search results, its page without the script, and where it is only shown.
+async fn a_field_titles_its_records_its_own_way(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, clerk) = blog(connection, 55).await?;
+    app.get("/admin/notes/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("data-pick-url")
+        .assert_see("<option value=\"demo@example.com\" selected>Demo Admin (demo@example.com)</option>");
+    app.get("/admin/pick/notes/writer_email?key=1&search=writer%2040")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .await
+        .assert_see(">Writer 40 (writer40@example.com)</option>");
+    app.get("/admin/pick/notes/writer_email?key=1&search=writer%2040&back=%2Fadmin%2Fnotes%2F1%2Fedit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Writer 40 (writer40@example.com)");
+    app.get("/admin/notes/1/edit")
+        .acting_as(&clerk)
+        .await
+        .assert_see(">Demo Admin (demo@example.com)</p>");
+    // The posts' field keeps the users' own titles.
+    app.get("/admin/posts/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_see("<option value=\"1\" selected>Demo Admin</option>");
     Ok(())
 }
 
@@ -455,4 +493,5 @@ on_each_database! {
     a_picker_costs_the_same_however_many_records => "navis_pickers_7",
     the_list_pages_through_a_search => "navis_pickers_8",
     a_form_sent_back_shows_the_record_picked => "navis_pickers_9",
+    a_field_titles_its_records_its_own_way => "navis_pickers_10",
 }
