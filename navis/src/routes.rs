@@ -2893,14 +2893,40 @@ fn left_out(state: &State, lang: &str, refused: u64, gone: u64) -> Vec<Notice> {
 }
 
 /// Goes on to `next`, usually the table the action was run from, showing `notices` there: with
-/// the script the page comes back in place, the table refreshed and any dialog gone.
+/// the script the page comes back in place, the table refreshed and any dialog gone. An action
+/// of a related list under a record's form, which names its list (`Navis-List`), brings back
+/// that list alone, so the form above it keeps what is typed, and its notices come with the
+/// answer.
 fn back_with(request: &Request, notices: Vec<Notice>, next: String) -> laravel::Result<Response> {
-    request.session()?.flash(NOTICES_KEY, notices);
-    if request.header("hx-request") == Some("true") {
-        let location = serde_json::json!({ "path": next, "target": "body", "swap": "morph:innerHTML" });
-        return Ok(().into_response().with_header("hx-location", header_json(&location)));
+    if request.header("hx-request") != Some("true") {
+        request.session()?.flash(NOTICES_KEY, notices);
+        return Ok(Redirect::to(next).into_response());
     }
-    Ok(Redirect::to(next).into_response())
+    if let Some(list) = request.header("navis-list").filter(|list| is_related_list(list)) {
+        let id = format!("#{list}");
+        let location = serde_json::json!({ "path": next, "target": id, "select": id, "swap": "morph:outerHTML" });
+        let response = ().into_response().with_header("hx-location", header_json(&location));
+        if notices.is_empty() {
+            return Ok(response);
+        }
+        let views: Vec<Value> = notices.iter().map(Notice::view).collect();
+        let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
+        return Ok(response.with_header("hx-trigger", header_json(&trigger)));
+    }
+    request.session()?.flash(NOTICES_KEY, notices);
+    let location = serde_json::json!({ "path": next, "target": "body", "swap": "morph:innerHTML" });
+    Ok(().into_response().with_header("hx-location", header_json(&location)))
+}
+
+/// Whether `id` is the id of a related list under a record's form: `nv-related-` and the
+/// relation's name.
+fn is_related_list(id: &str) -> bool {
+    id.strip_prefix("nv-related-").is_some_and(|name| {
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+    })
 }
 
 /// An action as its page or dialog shows it.

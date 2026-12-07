@@ -8,8 +8,11 @@
 {%- set list_id = list_id | default("nv-list") %}
 {%- set own_id = "nv-" if list_id == "nv-list" else list_id ~ "-" %}
 {%- set back_here = back_here | default(table.here_url) %}
+{#- A related list's actions name it, so the answer brings back the list alone, not the form
+    above it with what is typed there. -#}
 <div id="{{ list_id }}" class="nv-list" data-table="{{ slug }}" data-ids="{{ own_id }}"
-     hx-target="#{{ list_id }}" hx-select="#{{ list_id }}" hx-swap="morph:outerHTML" hx-push-url="{{ push_url | default("true") }}">
+     hx-target="#{{ list_id }}" hx-select="#{{ list_id }}" hx-swap="morph:outerHTML" hx-push-url="{{ push_url | default("true") }}"
+     {%- if list_id != "nv-list" %} hx-headers='{"Navis-List": "{{ list_id }}"}'{% endif %}>
   <div class="nv-table-card">
     {% if table.searchable or table.manager or table.filters or table.export_url %}
     <div class="nv-table-header">

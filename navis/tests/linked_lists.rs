@@ -507,6 +507,43 @@ async fn a_linked_list_reads_its_records_once(connection: ConnectionConfig) -> l
     Ok(())
 }
 
+/// With the script, an action of a list under a record's form brings back that list alone, so
+/// what is typed in the form above it stays; its notice comes with the answer.
+async fn a_list_action_brings_back_the_list_alone(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    library(&app).await?;
+    app.get("/admin/shelves/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("hx-headers='{\"Navis-List\": \"nv-related-books\"}'");
+    let list = "{\"path\":\"/admin/shelves/1/edit\",\"target\":\"#nv-related-books\",\"select\":\"#nv-related-books\",\"swap\":\"morph:outerHTML\"}";
+    app.post("/admin/related/shelves/1/books/link/2")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("Navis-List", "nv-related-books")
+        .form([("pinned", "1"), ("back", "/admin/shelves/1/edit")])
+        .await
+        .assert_header("hx-location", list);
+    app.post("/admin/related/shelves/1/books/detach")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("Navis-List", "nv-related-books")
+        .form([("back", "/admin/shelves/1/edit"), ("records[]", "1")])
+        .await
+        .assert_header("hx-location", list)
+        .assert_header_contains("hx-trigger", "navis:notify");
+    // Anything else names no list: the whole page comes back, as from the list's own page.
+    app.post("/admin/related/shelves/1/books/link/2")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("Navis-List", "body")
+        .form([("pinned", "0"), ("back", "/admin/shelves/1/edit")])
+        .await
+        .assert_header_contains("hx-location", "\"target\":\"body\"");
+    Ok(())
+}
+
 on_each_database! {
     the_edit_page_lists_the_linked_records => "navis_linked_lists_1",
     picked_records_are_linked_all_or_none => "navis_linked_lists_2",
@@ -515,4 +552,5 @@ on_each_database! {
     a_record_created_from_the_list_is_linked => "navis_linked_lists_5",
     many_records_to_link_are_asked_for => "navis_linked_lists_6",
     a_linked_list_reads_its_records_once => "navis_linked_lists_7",
+    a_list_action_brings_back_the_list_alone => "navis_linked_lists_8",
 }
