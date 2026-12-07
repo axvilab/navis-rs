@@ -236,5 +236,6 @@
     "Choose…": "Elegir…",
     "Choose one of the offered records.": "Elija uno de los registros ofrecidos.",
     "Hidden": "Oculto",
-    "Loading more…": "Cargando más…"
+    "Loading more…": "Cargando más…",
+    ":titles +:count": ":titles +:count"
 }

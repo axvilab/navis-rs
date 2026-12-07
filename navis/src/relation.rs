@@ -329,6 +329,20 @@ pub(crate) fn check(resources: &BTreeMap<String, Arc<dyn AnyResource>>) {
                 problems.push(problem);
             }
         }
+        for name in resource.sorted_aggregates() {
+            let info = resource.info();
+            let back = resource
+                .relations()
+                .iter()
+                .find(|relation| relation.name == name)
+                .and_then(|relation| inverse(resources, info, relation).ok().flatten());
+            if back.is_none() {
+                problems.push(format!(
+                    "the table of `{}` sorts by a value of `{name}`, related records that don't list a belongs-to back to `{}`; list it in `relations(..)` of their resource",
+                    info.plural, info.model_name
+                ));
+            }
+        }
     }
     assert!(problems.is_empty(), "Navis: {}", problems.join("\nNavis: "));
 }

@@ -89,5 +89,7 @@
     "Placed": "Złożone",
     "Paid": "Opłacone",
     "Shipped": "Wysłane",
-    "Cancelled": "Anulowane"
+    "Cancelled": "Anulowane",
+    "Spent": "Wydano",
+    "Last order": "Ostatnie zamówienie"
 }

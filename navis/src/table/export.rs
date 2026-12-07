@@ -11,7 +11,7 @@ use laravel::stream::{self, BoxStream, StreamExt};
 use super::cell::{self, Scalar};
 use super::columns::Arranged;
 use super::list::{Shape, ViewContext};
-use super::{Read, Show, TitleLookup};
+use super::{ManyCell, ManyReader, Read, Show, TitleLookup};
 use crate::format::Formats;
 use crate::i18n::Names;
 
@@ -36,6 +36,9 @@ pub(crate) struct Related {
     pub group: Option<usize>,
     pub show: Option<&'static str>,
     pub hidden: String,
+    /// A to-many column: what reads its values from a row's JSON, and the name of the related
+    /// model's key there; `None` while the user doesn't see the related resource.
+    pub many: Option<Option<(ManyReader, &'static str)>>,
 }
 
 /// The file's headings and columns: the columns the user shows, in their order, each headed as
@@ -79,7 +82,7 @@ pub(crate) fn columns<M: Model>(
 
 /// The download of `rows`, read a chunk at a time, under these headings; `lookups` read the
 /// related records of the relations' columns, one for each related resource.
-pub(crate) fn download<M: Send + Sync + 'static>(
+pub(crate) fn download<M: serde::Serialize + Send + Sync + 'static>(
     name: String,
     headings: &[String],
     columns: Vec<CsvColumn<M>>,
@@ -100,44 +103,98 @@ pub(crate) fn download<M: Send + Sync + 'static>(
 
 /// The lines of one chunk of rows; the relations' columns to one related resource read the
 /// chunk's related records with one query.
-async fn chunk_text<M: Sync>(columns: &[CsvColumn<M>], lookups: &[TitleLookup], rows: &[M]) -> laravel::Result<String> {
+async fn chunk_text<M: serde::Serialize + Sync>(
+    columns: &[CsvColumn<M>],
+    lookups: &[TitleLookup],
+    rows: &[M],
+) -> laravel::Result<String> {
+    // The to-many columns' values, read from the rows' JSON.
+    let readers: Vec<_> = columns
+        .iter()
+        .map(|column| {
+            column
+                .related
+                .as_ref()
+                .and_then(|related| related.many.clone().flatten())
+        })
+        .collect();
+    let json: Vec<serde_json::Value> = if readers.iter().any(Option::is_some) {
+        rows.iter()
+            .map(|row| serde_json::to_value(row).unwrap_or_default())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let many: Vec<Option<Vec<ManyCell>>> = readers
+        .iter()
+        .map(|reader| {
+            reader
+                .as_ref()
+                .map(|(reader, key)| json.iter().map(|row| reader.read(row, key)).collect())
+        })
+        .collect();
     let mut titles: Vec<HashMap<String, super::Titled>> = Vec::with_capacity(lookups.len());
     for (group, lookup) in lookups.iter().enumerate() {
-        let values = columns
-            .iter()
-            .filter(|column| {
-                column
-                    .related
-                    .as_ref()
-                    .is_some_and(|related| related.group == Some(group))
-            })
-            .flat_map(|column| rows.iter().map(|row| column.read.value(row).into_owned()))
-            .collect();
+        let mut values = Vec::new();
+        for (column, cells) in columns.iter().zip(&many) {
+            if !column
+                .related
+                .as_ref()
+                .is_some_and(|related| related.group == Some(group))
+            {
+                continue;
+            }
+            match cells {
+                Some(cells) => {
+                    for cell in cells {
+                        if let ManyCell::Titles { keys, .. } = cell {
+                            values.extend(keys.iter().map(ManyCell::value));
+                        }
+                    }
+                }
+                None => values.extend(rows.iter().map(|row| column.read.value(row).into_owned())),
+            }
+        }
         titles.push(lookup(values).await?);
     }
     Ok(rows
         .iter()
-        .map(|row| {
-            line(columns.iter().map(|column| {
+        .enumerate()
+        .map(|(at, row)| {
+            line(columns.iter().zip(&many).map(|(column, cells)| {
                 let (_, value) = cell::read(column.read.value(row));
-                match &column.related {
-                    None => value_text(value, column.minor_digits),
-                    Some(related) => {
-                        let Some(value) = value else {
-                            return String::new();
-                        };
-                        let found = related
-                            .group
-                            .and_then(|group| titles.get(group))
-                            .and_then(|found| found.get(&value.plain()));
-                        let Some(record) = found else {
-                            return field(&related.hidden);
-                        };
-                        match related.show.and_then(|show| record.values.get(show)) {
-                            Some(shown) => value_text(cell::read(shown.clone()).1, column.minor_digits),
-                            None => value_text(Some(Scalar::Text(record.title.clone())), None),
+                let Some(related) = &column.related else {
+                    return value_text(value, column.minor_digits);
+                };
+                if related.many.is_some() {
+                    let found = related.group.and_then(|group| titles.get(group));
+                    return match cells.as_ref().and_then(|cells| cells.get(at)) {
+                        None => field(&related.hidden),
+                        Some(ManyCell::Value(value)) => value_text(cell::read(value.clone()).1, column.minor_digits),
+                        // Titles as a JSON list, which a spreadsheet keeps in one cell.
+                        Some(ManyCell::Titles { keys, .. }) => {
+                            let names: Vec<&str> = keys
+                                .iter()
+                                .filter_map(|key| found.and_then(|found| found.get(&ManyCell::plain(key))))
+                                .map(|record| record.title.as_str())
+                                .collect();
+                            field(&serde_json::to_string(&names).unwrap_or_default())
                         }
-                    }
+                    };
+                }
+                let Some(value) = value else {
+                    return String::new();
+                };
+                let found = related
+                    .group
+                    .and_then(|group| titles.get(group))
+                    .and_then(|found| found.get(&value.plain()));
+                let Some(record) = found else {
+                    return field(&related.hidden);
+                };
+                match related.show.and_then(|show| record.values.get(show)) {
+                    Some(shown) => value_text(cell::read(shown.clone()).1, column.minor_digits),
+                    None => value_text(Some(Scalar::Text(record.title.clone())), None),
                 }
             }))
         })

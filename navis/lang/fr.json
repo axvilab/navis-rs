@@ -236,5 +236,6 @@
     "Choose…": "Choisir…",
     "Choose one of the offered records.": "Choisissez l'un des enregistrements proposés.",
     "Hidden": "Masqué",
-    "Loading more…": "Chargement de la suite…"
+    "Loading more…": "Chargement de la suite…",
+    ":titles +:count": ":titles +:count"
 }

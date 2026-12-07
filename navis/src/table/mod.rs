@@ -20,6 +20,16 @@
 //! ```ignore
 //! table.column(Order::customer).show(Customer::name).searchable().sortable()
 //! ```
+//!
+//! A has-many or many-to-many relation shows the related records' titles, or a count or another
+//! aggregate of them, of the records the user sees:
+//!
+//! ```ignore
+//! table
+//!     .column(Post::tags).at_most(2)
+//!     .column(Customer::orders).count().sortable()
+//!     .column(Customer::orders).sum(Order::total_cents).money_minor(Currency::USD)
+//! ```
 
 pub(crate) mod cell;
 pub(crate) mod columns;
@@ -27,18 +37,19 @@ pub(crate) mod export;
 pub(crate) mod filter;
 pub(crate) mod list;
 
-use std::any::TypeId;
+use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::future::Future;
+use std::marker::PhantomData;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use laravel::db::Value;
-use laravel::model::{Column, IntoHas, Model};
+use laravel::db::{Builder, Condition, Expr, IntoExpr, Value};
+use laravel::model::{Column, Eager, JoinItem, ManyToMany, Model, Numeric, Ordered, Relation};
 
 use crate::Currency;
-use crate::form::{ByColumn, ByRelation};
+use crate::form::ByColumn;
 use crate::icon::Icon;
 use crate::relation::{Related, RelationKind, RelationSpec};
 
@@ -260,6 +271,223 @@ pub(crate) struct ColumnSpec<M> {
     pub choices: Option<Vec<&'static str>>,
     /// The belongs-to the column shows, whose key `read` reads from the row.
     pub relation: Option<RelationColumn>,
+    /// The to-many relation the column shows; `read` reads the row's key.
+    pub many: Option<ManyColumn<M>>,
+}
+
+/// Adds what a to-many column shows to the query of a page of rows, given the condition that
+/// keeps the related records the user sees.
+pub(crate) type Load<M> = Arc<dyn Fn(Builder<M>, Condition) -> Builder<M> + Send + Sync>;
+
+/// Adds a to-many column's titles to the query of a page of rows: at most this many related
+/// records the condition keeps, all without, and how many there are.
+pub(crate) type TitlesLoad<M> = Arc<dyn Fn(Builder<M>, Condition, Option<u64>) -> Builder<M> + Send + Sync>;
+
+/// Reads an aggregate from a row as JSON: the framework writes it beside the row's columns.
+pub(crate) type FromJson = Arc<dyn Fn(&serde_json::Value) -> Value<'static> + Send + Sync>;
+
+/// A relation's query of `N` keeping the rows that meet a condition: the typed start of a
+/// to-many column's sums, kept as `dyn Any` until [`Table::sum`] and its kin know `N`.
+type EagerOf<M, N> = Arc<dyn Fn(Condition) -> Eager<M, N> + Send + Sync>;
+
+/// A column that shows the records a to-many relation (has-many, many-to-many, through) leads
+/// to: their titles, or a count or another aggregate of them. Every value is read for the whole
+/// page with the page's query, and each counts only the related records the user sees.
+pub(crate) struct ManyColumn<M> {
+    /// The relation's name; the column is named by it and by what it shows: `orders_count`.
+    pub relation: &'static str,
+    pub related: TypeId,
+    pub related_name: &'static str,
+    /// The related records are the row's own (has-many), so a column of theirs points back.
+    pub owned: bool,
+    pub shows: Many,
+    /// Loads at most `n` related records the condition keeps, and their count.
+    pub titles: TitlesLoad<M>,
+    pub count: Load<M>,
+    pub exists: Load<M>,
+    /// The aggregate of [`Many::Of`], once [`Table::sum`] or its kin typed it.
+    pub of: Option<(Load<M>, FromJson)>,
+    /// The number of related records the condition keeps, as a subquery to sort by.
+    pub count_expr: Arc<dyn Fn(Condition) -> Expr + Send + Sync>,
+    /// Whether a related record meets the condition, to search and sort by.
+    pub exists_where: Arc<dyn Fn(Condition) -> Condition + Send + Sync>,
+    eager: Arc<dyn Any + Send + Sync>,
+}
+
+/// A to-many column's value in one row.
+#[derive(Clone, Debug)]
+pub(crate) enum ManyCell {
+    /// A count, a sum and the like.
+    Value(Value<'static>),
+    /// The keys of the related records loaded, as JSON, and how many the row has.
+    Titles { keys: Vec<serde_json::Value>, total: u64 },
+}
+
+impl ManyCell {
+    /// A related record's key as text, as the records read for a page are found by.
+    pub(crate) fn plain(key: &serde_json::Value) -> String {
+        match key {
+            serde_json::Value::String(text) => text.clone(),
+            other => other.to_string(),
+        }
+    }
+
+    /// A related record's key as a value of a query.
+    pub(crate) fn value(key: &serde_json::Value) -> Value<'static> {
+        match key {
+            serde_json::Value::Number(number) if let Some(whole) = number.as_i64() => Value::BigInteger(Some(whole)),
+            other => Value::Text(Some(Self::plain(other).into())),
+        }
+    }
+}
+
+/// What a to-many column shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Many {
+    /// The related records' titles, this many at most, then how many more: "Rust, Laravel +2".
+    Titles(u8),
+    Count,
+    Exists,
+    /// An aggregate of the related records' column.
+    Of(Function, &'static str),
+}
+
+/// What an aggregate computes over a column of the related records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Function {
+    Sum,
+    Max,
+    Min,
+    Avg,
+}
+
+impl Function {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Sum => "sum",
+            Self::Max => "max",
+            Self::Min => "min",
+            Self::Avg => "avg",
+        }
+    }
+}
+
+impl Many {
+    /// The key the framework writes the value under in a row's JSON, for the relation `name`.
+    pub(crate) fn key(self, name: &str) -> String {
+        match self {
+            Self::Titles(_) => name.to_owned(),
+            Self::Count => format!("{name}_count"),
+            Self::Exists => format!("{name}_exists"),
+            Self::Of(function, column) => format!("{name}_{}_{column}", function.as_str()),
+        }
+    }
+}
+
+/// The titles a to-many column shows by default.
+const TITLES: u8 = 3;
+
+impl<M: Model> ManyColumn<M> {
+    /// The column of the relation `F` to `N`.
+    fn of<N: Model, F: Relation<M, Related = N>>(
+        name: &'static str,
+        relation: F,
+        related_name: &'static str,
+        owned: bool,
+    ) -> Self {
+        let eager: EagerOf<M, N> = Arc::new(move |condition| relation.query(move |query| query.filter(condition)));
+        let titles = Arc::clone(&eager);
+        let count = Arc::clone(&eager);
+        let exists = Arc::clone(&eager);
+        Self {
+            relation: name,
+            related: TypeId::of::<N>(),
+            related_name,
+            owned,
+            shows: Many::Titles(TITLES),
+            titles: Arc::new(move |query, condition, most| {
+                let limited = relation.query({
+                    let condition = condition.clone();
+                    move |query| {
+                        let query = query.filter(condition);
+                        match most {
+                            Some(most) => query.limit(most),
+                            None => query,
+                        }
+                    }
+                });
+                query.with(limited).with_count(titles(condition))
+            }),
+            count: Arc::new(move |query, condition| query.with_count(count(condition))),
+            exists: Arc::new(move |query, condition| query.with_exists(exists(condition))),
+            of: None,
+            count_expr: Arc::new(move |condition| relation.count_where(condition).into_expr()),
+            exists_where: Arc::new(move |condition| relation.exists_where(condition)),
+            eager: Arc::new(eager),
+        }
+    }
+
+    /// What loads the column's values with the rows, given the condition on the related
+    /// records. On a `page` a titles column loads the titles it shows and twenty more, which
+    /// it names where the pointer rests; a download loads them all.
+    pub(crate) fn loader(&self, page: bool) -> Option<Load<M>> {
+        match self.shows {
+            Many::Titles(most) => {
+                let titles = Arc::clone(&self.titles);
+                let most = page.then_some(u64::from(most) + 20);
+                Some(Arc::new(move |query, condition| titles(query, condition, most)))
+            }
+            Many::Count => Some(Arc::clone(&self.count)),
+            Many::Exists => Some(Arc::clone(&self.exists)),
+            Many::Of(..) => self.of.as_ref().map(|(load, _)| Arc::clone(load)),
+        }
+    }
+
+    /// What reads the column's values from rows written as JSON.
+    pub(crate) fn reader(&self) -> ManyReader {
+        ManyReader {
+            relation: self.relation,
+            shows: self.shows,
+            of: self.of.as_ref().map(|(_, read)| Arc::clone(read)),
+        }
+    }
+}
+
+/// Reads a to-many column's values from rows written as JSON.
+#[derive(Clone)]
+pub(crate) struct ManyReader {
+    relation: &'static str,
+    pub shows: Many,
+    of: Option<FromJson>,
+}
+
+impl ManyReader {
+    /// The column's value in a row written as JSON, `key` being the name of the related
+    /// model's key in its JSON: the keys of the related records loaded and how many there are,
+    /// for titles.
+    pub(crate) fn read(&self, row: &serde_json::Value, key: &str) -> ManyCell {
+        let name = self.relation;
+        let found = row.get(self.shows.key(name)).unwrap_or(&serde_json::Value::Null);
+        match self.shows {
+            Many::Titles(_) => {
+                let keys = found
+                    .as_array()
+                    .map(|records| records.iter().filter_map(|record| record.get(key)).cloned().collect())
+                    .unwrap_or_default();
+                let total = row
+                    .get(Many::Count.key(name))
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(0);
+                ManyCell::Titles { keys, total }
+            }
+            Many::Count => ManyCell::Value(Value::BigInteger(found.as_i64())),
+            Many::Exists => ManyCell::Value(Value::Boolean(found.as_bool())),
+            Many::Of(..) => match &self.of {
+                Some(read) => ManyCell::Value(read(found)),
+                None => ManyCell::Value(Value::Text(None)),
+            },
+        }
+    }
 }
 
 /// A column that shows a belongs-to's record: the row holds its key, or the value of the
@@ -361,6 +589,7 @@ impl<M> ColumnSpec<M> {
             icons: Vec::new(),
             choices: None,
             relation: None,
+            many: None,
         }
     }
 
@@ -390,33 +619,82 @@ impl<M> ColumnSpec<M> {
     }
 }
 
-/// What [`Table::column`] takes: a column of the model, or a belongs-to the resource lists in
-/// `relations(..)`, which shows the related record.
+/// What [`Table::column`] takes: a column of the model, or a relation the resource lists in
+/// `relations(..)`: a belongs-to shows the related record, a to-many relation the related
+/// records' titles or an aggregate of them.
 pub trait ColumnOf<M: Model, K> {
     /// The column of the table it names: the model's column `name`, or the relation `name`.
     #[doc(hidden)]
-    fn named(self, relations: &[RelationSpec]) -> Result<&'static str, String>;
+    fn named(self, relations: &[RelationSpec]) -> Result<Named<M>, String>;
 }
+
+/// A column [`ColumnOf`] names.
+#[doc(hidden)]
+pub struct Named<M>(NamedKind<M>);
+
+enum NamedKind<M> {
+    /// A column of the model, or a belongs-to.
+    Plain(&'static str),
+    /// A to-many relation.
+    Many(&'static str, Box<ManyColumn<M>>),
+}
+
+/// Tells [`ColumnOf`] a relation whose method returns a query of `N`: a belongs-to, a has-one,
+/// a has-many or a relation through others.
+pub struct ByQuery<N>(PhantomData<fn() -> N>);
+
+/// Tells [`ColumnOf`] a many-to-many relation to `N` through `J`.
+pub struct ByJoin<N, J>(PhantomData<fn() -> (N, J)>);
 
 impl<M: Model, T> ColumnOf<M, ByColumn<T>> for Column<M, T> {
-    fn named(self, _relations: &[RelationSpec]) -> Result<&'static str, String> {
-        Ok(self.name())
+    fn named(self, _relations: &[RelationSpec]) -> Result<Named<M>, String> {
+        Ok(Named(NamedKind::Plain(self.name())))
     }
 }
 
-impl<M: Model, F: IntoHas<M> + 'static> ColumnOf<M, ByRelation> for F {
-    fn named(self, relations: &[RelationSpec]) -> Result<&'static str, String> {
-        let Some(relation) = RelationSpec::find(relations, TypeId::of::<F>()) else {
-            return Err("names a relation its resource doesn't list; name it in the attribute: `relations(..)`".into());
-        };
+/// The relation `F` of `relations`, or why a column can't name it.
+fn listed(relations: &[RelationSpec], method: TypeId) -> Result<&RelationSpec, String> {
+    RelationSpec::find(relations, method)
+        .ok_or_else(|| "names a relation its resource doesn't list; name it in the attribute: `relations(..)`".into())
+}
+
+impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static> ColumnOf<M, ByQuery<N>> for F {
+    fn named(self, relations: &[RelationSpec]) -> Result<Named<M>, String> {
+        let relation = listed(relations, TypeId::of::<F>())?;
         match relation.kind {
-            RelationKind::BelongsTo { .. } => Ok(relation.name),
-            _ => Err(format!(
-                "names `{}`, which isn't a belongs-to; a column shows the one record a belongs-to leads to",
-                relation.name
-            )),
+            RelationKind::BelongsTo { .. } => Ok(Named(NamedKind::Plain(relation.name))),
+            RelationKind::Owned { .. } => Ok(Named(NamedKind::Many(
+                relation.name,
+                Box::new(ManyColumn::of(relation.name, self, N::META.name, true)),
+            ))),
+            _ => Err(format!("names `{}`, which a column can't show yet", relation.name)),
         }
     }
+}
+
+impl<M, N, J, F> ColumnOf<M, ByJoin<N, J>> for F
+where
+    M: Model,
+    N: Model,
+    J: JoinItem<N>,
+    F: Fn(&M) -> ManyToMany<M, N, J> + Copy + Send + Sync + 'static,
+{
+    fn named(self, relations: &[RelationSpec]) -> Result<Named<M>, String> {
+        let relation = listed(relations, TypeId::of::<F>())?;
+        Ok(Named(NamedKind::Many(
+            relation.name,
+            Box::new(ManyColumn::of(relation.name, self, N::META.name, false)),
+        )))
+    }
+}
+
+/// Reads a value of type `T` the framework wrote into a row's JSON; empty when it is `null` or
+/// can't be read.
+fn from_json<T: serde::de::DeserializeOwned + Into<Value<'static>>>() -> FromJson {
+    Arc::new(|json| match serde_json::from_value::<Option<T>>(json.clone()) {
+        Ok(Some(value)) => value.into(),
+        _ => Value::Text(None),
+    })
 }
 
 /// When an input that searches as the user types sends what they typed. Enter sends it in every
@@ -572,8 +850,10 @@ impl<M: Model> Table<M> {
     }
 
     /// Shows a column of the model, or the record a belongs-to leads to: its title, as its
-    /// resource gives it, or the column [`show`](Self::show) names, linked to the record. The
-    /// methods that follow change this column.
+    /// resource gives it, or the column [`show`](Self::show) names, linked to the record; or the
+    /// records a has-many or many-to-many relation leads to: their titles, or
+    /// [`count`](Self::count), [`sum`](Self::sum) and their kin. The methods that follow change
+    /// this column.
     ///
     /// ```ignore
     /// table.column(Order::number).column(Order::customer)
@@ -581,13 +861,29 @@ impl<M: Model> Table<M> {
     ///
     /// # Panics
     ///
-    /// When the column is named twice, or the relation isn't a belongs-to the resource lists.
+    /// When the relation isn't one the resource lists, or isn't one a column shows. A column
+    /// named twice stops the application at start.
     #[must_use]
     #[track_caller]
     pub fn column<C: ColumnOf<M, K>, K>(mut self, column: C) -> Self {
-        let name = match column.named(&self.relations) {
-            Ok(name) => name,
+        let named = match column.named(&self.relations) {
+            Ok(Named(named)) => named,
             Err(problem) => panic!("Navis: the table of `{}` {problem}", M::META.name),
+        };
+        let name = match named {
+            NamedKind::Plain(name) => name,
+            NamedKind::Many(name, many) => {
+                // `.count()` and its kin rename the column after this, so a name used twice is
+                // found once the table is built: `checked`.
+                let key = M::META.key.name();
+                let Some(field) = M::META.columns.iter().find(|field| field.name == key) else {
+                    panic!("Navis: `{}` has no column `{key}`", M::META.name);
+                };
+                let mut column = ColumnSpec::new(name, Read::Field(field.value));
+                column.many = Some(*many);
+                self.named.push(column);
+                return self;
+            }
         };
         assert!(
             self.named.iter().all(|named| named.name != name),
@@ -652,10 +948,186 @@ impl<M: Model> Table<M> {
         self
     }
 
+    /// The to-many column being described, for the option `what`.
+    #[track_caller]
+    fn many(&mut self, what: &str) -> &mut ManyColumn<M> {
+        let model = M::META.name;
+        let last = self.last();
+        let name = last.name;
+        match last.many.as_mut() {
+            Some(many) => many,
+            None => panic!(
+                "Navis: the table of `{model}` {what} in `{name}`, which isn't a has-many or many-to-many relation"
+            ),
+        }
+    }
+
+    /// The typed start of the to-many column being described, whose related model must be `N`.
+    #[track_caller]
+    fn eager_of<N: Model>(&mut self, what: &str) -> EagerOf<M, N> {
+        let model = M::META.name;
+        let name = self.last().name;
+        let many = self.many(what);
+        match many.eager.downcast_ref::<EagerOf<M, N>>() {
+            Some(eager) => Arc::clone(eager),
+            None => panic!(
+                "Navis: the table of `{model}` {what} of `{}` in `{name}`, which leads to `{}`",
+                N::META.name,
+                many.related_name
+            ),
+        }
+    }
+
+    /// How many related records a to-many column's row has, of those the user sees.
+    ///
+    /// ```ignore
+    /// table.column(Customer::orders).count().sortable()
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a has-many or many-to-many relation.
+    #[must_use]
+    #[track_caller]
+    pub fn count(mut self) -> Self {
+        self.many("counts").shows = Many::Count;
+        self.renamed()
+    }
+
+    /// Whether a to-many column's row has any related record the user sees, as a boolean.
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a has-many or many-to-many relation.
+    #[must_use]
+    #[track_caller]
+    pub fn exists(mut self) -> Self {
+        self.many("asks whether records exist").shows = Many::Exists;
+        self.renamed()
+    }
+
+    /// The total of the related records' `column` that the user sees: 0 without any.
+    ///
+    /// ```ignore
+    /// table.column(Customer::orders).sum(Order::total_cents).money_minor(Currency::USD)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a to-many relation to `N`.
+    #[must_use]
+    #[track_caller]
+    pub fn sum<N: Model, T: Numeric + 'static>(mut self, column: Column<N, T>) -> Self
+    where
+        T::Sum: Into<Value<'static>>,
+    {
+        let eager = self.eager_of::<N>("adds up a column");
+        let load: Load<M> = Arc::new(move |query, condition| query.with_sum(eager(condition), column));
+        self.aggregate(Function::Sum, column.name(), load, from_json::<T::Sum>())
+    }
+
+    /// The largest of the related records' `column` that the user sees: a number, text, a date
+    /// or a moment; empty without any.
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a to-many relation to `N`.
+    #[must_use]
+    #[track_caller]
+    pub fn max<N: Model, T: Ordered + 'static>(mut self, column: Column<N, T>) -> Self
+    where
+        T::Value: Into<Value<'static>>,
+    {
+        let eager = self.eager_of::<N>("picks the largest value of a column");
+        let load: Load<M> = Arc::new(move |query, condition| query.with_max(eager(condition), column));
+        self.aggregate(Function::Max, column.name(), load, from_json::<T::Value>())
+    }
+
+    /// The smallest of the related records' `column` that the user sees, as [`max`](Self::max)
+    /// picks the largest.
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a to-many relation to `N`.
+    #[must_use]
+    #[track_caller]
+    pub fn min<N: Model, T: Ordered + 'static>(mut self, column: Column<N, T>) -> Self
+    where
+        T::Value: Into<Value<'static>>,
+    {
+        let eager = self.eager_of::<N>("picks the smallest value of a column");
+        let load: Load<M> = Arc::new(move |query, condition| query.with_min(eager(condition), column));
+        self.aggregate(Function::Min, column.name(), load, from_json::<T::Value>())
+    }
+
+    /// The average of the related records' `column` that the user sees; empty without any.
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a to-many relation to `N`.
+    #[must_use]
+    #[track_caller]
+    pub fn avg<N: Model, T: Numeric + 'static>(mut self, column: Column<N, T>) -> Self {
+        let eager = self.eager_of::<N>("averages a column");
+        let load: Load<M> = Arc::new(move |query, condition| query.with_avg(eager(condition), column));
+        self.aggregate(Function::Avg, column.name(), load, from_json::<f64>())
+    }
+
+    #[track_caller]
+    fn aggregate(mut self, function: Function, column: &'static str, load: Load<M>, read: FromJson) -> Self {
+        let many = self.many("computes over a column");
+        many.shows = Many::Of(function, column);
+        many.of = Some((load, read));
+        self.renamed()
+    }
+
+    /// Names the to-many column being described by its relation and what it shows, as the
+    /// framework names the value: `orders_count`, `orders_sum_total_cents`.
+    #[track_caller]
+    fn renamed(mut self) -> Self {
+        let column = self.last();
+        let Some(many) = &column.many else {
+            return self;
+        };
+        // Once for each such column, at start: the name lives as long as the table.
+        let name: &'static str = Box::leak(many.shows.key(many.relation).into_boxed_str());
+        column.name = name;
+        self
+    }
+
+    /// How many of the related records' titles a to-many column shows before "+2": three by
+    /// default. The rest are named when the pointer rests on the cell.
+    ///
+    /// ```ignore
+    /// table.column(Post::tags).at_most(2)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When `titles` is 0, or the column being described isn't a to-many column showing titles.
+    #[must_use]
+    #[track_caller]
+    pub fn at_most(mut self, titles: u8) -> Self {
+        let model = M::META.name;
+        let many = self.many("shows at most some titles");
+        assert!(
+            matches!(many.shows, Many::Titles(_)) && titles > 0,
+            "Navis: the table of `{model}` shows at most {titles} titles where it shows no titles or none"
+        );
+        many.shows = Many::Titles(titles);
+        self
+    }
+
     /// Stops at start when a relation's column is sorted by without a column of the related
     /// model to sort by.
     pub(crate) fn checked(self) -> Self {
-        for column in &self.named {
+        for (at, column) in self.named.iter().enumerate() {
+            assert!(
+                self.named[..at].iter().all(|named| named.name != column.name),
+                "Navis: the table of `{}` names the column `{}` twice",
+                M::META.name,
+                column.name
+            );
             if let Some(relation) = &column.relation {
                 assert!(
                     column.sortable != Some(true) || relation.show.is_some(),
@@ -665,8 +1137,38 @@ impl<M: Model> Table<M> {
                     relation.related_name
                 );
             }
+            if let Some(many) = &column.many
+                && column.sortable == Some(true)
+            {
+                let problem = match many.shows {
+                    Many::Titles(_) => Some("which shows titles; sort by how many there are: `.count()`"),
+                    Many::Of(..) if !many.owned => {
+                        Some("a sum or another value of a many-to-many relation; sort it by `.count()`")
+                    }
+                    _ => None,
+                };
+                if let Some(problem) = problem {
+                    panic!(
+                        "Navis: the table of `{}` sorts by `{}`, {problem}",
+                        M::META.name,
+                        column.name
+                    );
+                }
+            }
         }
         self
+    }
+
+    /// The to-many columns sorted by an aggregate of a column of the related records, which
+    /// needs the related records' key column pointing back: the relations' names.
+    pub(crate) fn sorted_aggregates(&self) -> Vec<&'static str> {
+        self.named
+            .iter()
+            .filter(|column| column.sortable == Some(true))
+            .filter_map(|column| column.many.as_ref())
+            .filter(|many| matches!(many.shows, Many::Of(..)))
+            .map(|many| many.relation)
+            .collect()
     }
 
     /// Shows a value worked out from the row rather than read from a column, such as a total

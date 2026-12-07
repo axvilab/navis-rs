@@ -236,5 +236,6 @@
     "Choose…": "Seç…",
     "Choose one of the offered records.": "Sunulan kayıtlardan birini seçin.",
     "Hidden": "Gizli",
-    "Loading more…": "Daha fazlası yükleniyor…"
+    "Loading more…": "Daha fazlası yükleniyor…",
+    ":titles +:count": ":titles +:count"
 }

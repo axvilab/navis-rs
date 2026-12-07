@@ -30,12 +30,14 @@ use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
-use crate::relation::RelationSpec;
+use crate::relation::{RelationKind, RelationSpec};
 use crate::table::columns::{Arranged, Choices, Sent};
 use crate::table::list::{
     self, ActionButton, Facts, ListState, RelationQuery, RowRights, Shape, TableView, ViewContext,
 };
-use crate::table::{ColumnSpec, ColumnTitles, Look, RelationColumn, Table, TitleLookup, Titled, cell, export};
+use crate::table::{
+    ColumnSpec, ColumnTitles, Function, Look, Many, ManyCell, RelationColumn, Table, TitleLookup, Titled, cell, export,
+};
 use crate::{Color, Icon};
 
 /// A model's screens in the panel. Implement it on a unit struct, with `#[navis::resource]` on
@@ -266,6 +268,10 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The relations the resource names.
     fn relations(&self) -> &[RelationSpec];
 
+    /// The to-many columns of its table sorted by a sum or another value of a column of the
+    /// related records, by the relation's name: such a sort follows the relation back.
+    fn sorted_aggregates(&self) -> Vec<&'static str>;
+
     /// Whether the resource names a policy.
     fn has_policy(&self) -> bool;
 
@@ -320,6 +326,30 @@ pub(crate) trait AnyResource: Send + Sync {
     /// How the resource's table shows its model's column `column`, which another table's column
     /// of a relation showing that column borrows.
     fn look(&self, column: &str) -> Option<Look<'_>>;
+
+    /// The condition that keeps the records of this resource's model the user of `request` sees,
+    /// and that a search for the term finds, when one is given, by the resource's own search:
+    /// for a query that reaches them through another table's relation.
+    fn keeps<'a>(
+        &'a self,
+        request: &'a Request,
+        search: Option<(&'a str, &'a crate::i18n::Names<'a>)>,
+    ) -> Boxed<'a, laravel::db::Condition>;
+
+    /// The name the model's key goes by in its JSON.
+    fn key_field(&self) -> &'static str;
+
+    /// The aggregate `function` of the column `column` over the records the user of `request`
+    /// sees whose `foreign_key` holds the value in the column `outer` of another table's row,
+    /// to sort its rows by.
+    fn aggregate_value<'a>(
+        &'a self,
+        request: &'a Request,
+        foreign_key: &'static str,
+        function: Function,
+        column: &'static str,
+        outer: String,
+    ) -> Boxed<'a, laravel::db::Expr>;
 
     /// The values in `owner` (the key by default) of the records the user of `request` sees
     /// that a search for `term` finds, by their column `show` or by the resource's own search:
@@ -1137,6 +1167,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         &self.relations
     }
 
+    fn sorted_aggregates(&self) -> Vec<&'static str> {
+        self.table.sorted_aggregates()
+    }
+
     fn has_policy(&self) -> bool {
         R::HAS_POLICY
     }
@@ -1161,7 +1195,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         Box::pin(async move {
             let shape = Shape::new(&self.table, self.facts().await?);
             let state = &shape.clean(state);
-            let related = relation_query::<R::Model>(request, &shape, state, cx).await?;
+            let parent = (&self.info, self.relations.as_slice());
+            let related = relation_query::<R::Model>(request, &shape, state, parent, true, cx).await?;
             let page = list::load(R::scoped(request).await?, &shape, state, related, cx).await?;
             let mut rights = Vec::with_capacity(page.rows.len());
             let mut bulk = vec![false; self.actions.bulk.len()];
@@ -1195,8 +1230,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 .filter(|(_, offered)| *offered)
                 .map(|(spec, _)| self.button(Kind::Bulk, spec, None, cx))
                 .collect();
-            let titles = page_titles(request, &shape, &page.rows, cx).await?;
-            Ok(list::view(&shape, &page, &rights, &bulk, &titles, state, cx))
+            let many = many_values(&shape, &page.rows, cx);
+            let titles = page_titles(request, &shape, &page.rows, &many, cx).await?;
+            let related = list::PageRelated { titles, many };
+            Ok(list::view(&shape, &page, &rights, &bulk, &related, state, cx))
         })
     }
 
@@ -1222,11 +1259,24 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let hidden = cx.i18n.get(cx.lang, "Hidden", &[]);
             let mut related = HashMap::new();
             for column in shape.columns() {
-                if let Some(relation) = &column.relation {
-                    let show = relation.show;
-                    let (group, hidden) = (None, hidden.clone());
-                    related.insert(column.name, export::Related { group, show, hidden });
-                }
+                let (show, many) = match (&column.relation, &column.many) {
+                    (Some(relation), _) => (relation.show, None),
+                    (None, Some(many)) => {
+                        let seen = seen_model(cx, many.related);
+                        (None, Some(seen.map(|related| (many.reader(), related.key_field()))))
+                    }
+                    (None, None) => continue,
+                };
+                let (group, hidden) = (None, hidden.clone());
+                related.insert(
+                    column.name,
+                    export::Related {
+                        group,
+                        show,
+                        hidden,
+                        many,
+                    },
+                );
             }
             let mut lookups = Vec::new();
             for (at, group) in related_groups(&shape, cx).into_iter().enumerate() {
@@ -1239,8 +1289,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 }
             }
             let (headings, columns) = export::columns(&shape, related, cx);
-            let related = relation_query::<R::Model>(request, &shape, &state, cx).await?;
-            let query = list::query(R::scoped(request).await?, &shape, &state, &related, cx);
+            let parent = (&self.info, self.relations.as_slice());
+            let related = relation_query::<R::Model>(request, &shape, &state, parent, false, cx).await?;
+            let query = related.loaded(list::query(R::scoped(request).await?, &shape, &state, &related, cx));
             let rows = list::in_chunks(query, shape.order(&state), related.sort, export::CHUNK);
             let date = cx.zone.to_datetime(cx.now).date();
             let name = format!("{}-{date}.csv", self.info.slug);
@@ -1298,6 +1349,58 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn look(&self, column: &str) -> Option<Look<'_>> {
         self.table.spec(column).map(ColumnSpec::look)
+    }
+
+    fn keeps<'a>(
+        &'a self,
+        request: &'a Request,
+        search: Option<(&'a str, &'a crate::i18n::Names<'a>)>,
+    ) -> Boxed<'a, laravel::db::Condition> {
+        Box::pin(async move {
+            let meta = <R::Model as Model>::META;
+            let key = meta.key.name();
+            let mut kept = R::scoped(request).await?;
+            if let Some((term, names)) = search {
+                let shape = Shape::new(&self.table, self.facts().await?);
+                // `db::any` of nothing matches no row: nothing is found.
+                kept = kept.filter(laravel::db::any(shape.search(term, names)));
+            }
+            // Named with its table: a many-to-many's query joins another that may have the column.
+            Ok(laravel::db::col(format!("{}.{key}", meta.table)).is_in(kept.select_column(key)))
+        })
+    }
+
+    fn key_field(&self) -> &'static str {
+        let meta = <R::Model as Model>::META;
+        meta.columns
+            .iter()
+            .find(|field| field.name == meta.key.name())
+            .map_or(meta.key.name(), |field| field.field)
+    }
+
+    fn aggregate_value<'a>(
+        &'a self,
+        request: &'a Request,
+        foreign_key: &'static str,
+        function: Function,
+        column: &'static str,
+        outer: String,
+    ) -> Boxed<'a, laravel::db::Expr> {
+        Box::pin(async move {
+            use laravel::db::{self, col};
+            let rows = db::table(db::sub(R::scoped(request).await?, RELATED));
+            let value = col(format!("{RELATED}.{column}"));
+            let value = match function {
+                Function::Sum => value.sum(),
+                Function::Max => value.max(),
+                Function::Min => value.min(),
+                Function::Avg => value.avg(),
+            };
+            Ok(db::expr(
+                rows.filter(col(format!("{RELATED}.{foreign_key}")).eq(col(outer)))
+                    .select([value]),
+            ))
+        })
     }
 
     fn found<'a>(
@@ -1907,18 +2010,47 @@ fn seen_related<'a>(cx: &ViewContext<'a>, relation: &RelationColumn) -> Option<&
 }
 
 /// What the table's columns of relations add to its query for `state`: rows whose related
-/// record the search finds, and the related value the rows are sorted by. A related resource
-/// the user doesn't see isn't searched, and sorts by the key the rows hold.
+/// records the search finds, the related value the rows are sorted by, and what loads the
+/// to-many columns' values with the rows, for a `page` or a download. A related resource the user doesn't see isn't searched or loaded, and a
+/// belongs-to to it sorts by the key the rows hold.
 async fn relation_query<M: Model>(
     request: &Request,
     shape: &Shape<'_, M>,
     state: &ListState,
+    parent: (&Info, &[RelationSpec]),
+    page: bool,
     cx: &ViewContext<'_>,
-) -> laravel::Result<RelationQuery> {
+) -> laravel::Result<RelationQuery<M>> {
     let mut query = RelationQuery::default();
     let names = cx.names();
     let sorted = shape.sorted_relation(state).map(|column| column.name);
     for column in shape.columns() {
+        if let Some(many) = &column.many {
+            let Some(related) = seen_model(cx, many.related) else {
+                continue;
+            };
+            let kept = related.keeps(request, None).await?;
+            if let Some(load) = many.loader(page) {
+                query.loads.push((load, kept.clone()));
+            }
+            if matches!(many.shows, Many::Titles(_)) && !state.search.is_empty() && shape.is_searched(column) {
+                let found = related.keeps(request, Some((&state.search, &names))).await?;
+                query.search.push((many.exists_where)(found));
+            }
+            if sorted == Some(column.name) {
+                query.sort = Some(match many.shows {
+                    Many::Titles(_) | Many::Count => (many.count_expr)(kept),
+                    Many::Exists => laravel::db::expr((many.exists_where)(kept)),
+                    Many::Of(function, of) => {
+                        let (foreign_key, outer) = pointing_back::<M>(cx, parent, many.relation, related)?;
+                        related
+                            .aggregate_value(request, foreign_key, function, of, outer)
+                            .await?
+                    }
+                });
+            }
+            continue;
+        }
         let Some(relation) = &column.relation else {
             continue;
         };
@@ -1943,6 +2075,41 @@ async fn relation_query<M: Model>(
     Ok(query)
 }
 
+/// The related records' column that points back to the rows of `parent`'s relation `name`, and
+/// the rows' column it holds the value of, named with the rows' table.
+fn pointing_back<M: Model>(
+    cx: &ViewContext<'_>,
+    (info, relations): (&Info, &[RelationSpec]),
+    name: &str,
+    related: &Arc<dyn AnyResource>,
+) -> laravel::Result<(&'static str, String)> {
+    let back = relations
+        .iter()
+        .find(|relation| relation.name == name)
+        .and_then(|relation| {
+            crate::relation::inverse(&cx.panel.resources, info, relation)
+                .ok()
+                .flatten()
+        })
+        .and_then(|back| related.relations().iter().find(|relation| relation.name == back));
+    match back.map(|relation| &relation.kind) {
+        Some(RelationKind::BelongsTo { foreign_key, owner }) => {
+            let held = owner.unwrap_or(M::META.key.name());
+            Ok((foreign_key, format!("{}.{held}", M::META.table)))
+        }
+        _ => Err(laravel::Error::msg(format!(
+            "Navis: `{}::{name}` has no relation back that a sort could follow",
+            M::META.name
+        ))),
+    }
+}
+
+/// The resource of the model `model`, when the user sees it.
+fn seen_model<'a>(cx: &ViewContext<'a>, model: TypeId) -> Option<&'a Arc<dyn AnyResource>> {
+    let related = of_model(&cx.panel.resources, model).ok().flatten()?;
+    cx.visible.contains(&related.info().slug).then_some(related)
+}
+
 /// Columns of relations that lead to one related resource and read one of its columns, the key
 /// or `owner`: their records are read with one query.
 struct RelatedGroup<'a, 'c, M> {
@@ -1951,25 +2118,48 @@ struct RelatedGroup<'a, 'c, M> {
     columns: Vec<&'c ColumnSpec<M>>,
 }
 
-/// The table's columns of relations the user sees the related resource of, grouped by that
-/// resource and the related column the rows hold.
+impl<M> RelatedGroup<'_, '_, M> {
+    /// The values of the rows that lead to the group's records: what the belongs-to columns'
+    /// rows hold, and the keys the to-many columns loaded (`many`, by column, by row).
+    fn values(&self, rows: &[M], many: &HashMap<&'static str, Vec<ManyCell>>) -> Vec<laravel::db::Value<'static>> {
+        let mut values = Vec::new();
+        for column in &self.columns {
+            match many.get(column.name) {
+                Some(cells) => {
+                    for cell in cells {
+                        if let ManyCell::Titles { keys, .. } = cell {
+                            values.extend(keys.iter().map(ManyCell::value));
+                        }
+                    }
+                }
+                None => values.extend(rows.iter().map(|row| column.read.value(row).into_owned())),
+            }
+        }
+        values
+    }
+}
+
+/// The table's columns of relations that show related records' titles or values, of related
+/// resources the user sees, grouped by that resource and the related column the rows hold.
 fn related_groups<'a, 'c, M: Model>(shape: &Shape<'c, M>, cx: &ViewContext<'a>) -> Vec<RelatedGroup<'a, 'c, M>> {
     let mut groups: Vec<RelatedGroup<'a, 'c, M>> = Vec::new();
     for column in shape.columns() {
-        let Some(relation) = &column.relation else {
-            continue;
+        let (resource, owner) = match (&column.relation, &column.many) {
+            (Some(relation), _) => (seen_related(cx, relation), relation.owner),
+            (None, Some(many)) if matches!(many.shows, Many::Titles(_)) => (seen_model(cx, many.related), None),
+            _ => continue,
         };
-        let Some(resource) = seen_related(cx, relation) else {
+        let Some(resource) = resource else {
             continue;
         };
         let group = groups
             .iter_mut()
-            .find(|group| group.resource.info().slug == resource.info().slug && group.owner == relation.owner);
+            .find(|group| group.resource.info().slug == resource.info().slug && group.owner == owner);
         match group {
             Some(group) => group.columns.push(column),
             None => groups.push(RelatedGroup {
                 resource,
-                owner: relation.owner,
+                owner,
                 columns: vec![column],
             }),
         }
@@ -1990,33 +2180,58 @@ fn shows_of<M>(columns: &[&ColumnSpec<M>]) -> Vec<&'static str> {
     shows
 }
 
-/// What the columns of relations show for `rows`: one query for each related resource.
+/// The to-many columns' values in `rows`, by column, by row; written by the framework beside
+/// each row's columns, read through its JSON. A column whose related resource the user doesn't
+/// see has none.
+pub(crate) fn many_values<M: Model + serde::Serialize>(
+    shape: &Shape<'_, M>,
+    rows: &[M],
+    cx: &ViewContext<'_>,
+) -> HashMap<&'static str, Vec<ManyCell>> {
+    let columns: Vec<_> = shape
+        .columns()
+        .into_iter()
+        .filter_map(|column| column.many.as_ref().map(|many| (column.name, many)))
+        .filter_map(|(name, many)| seen_model(cx, many.related).map(|related| (name, many, related.key_field())))
+        .collect();
+    if columns.is_empty() {
+        return HashMap::new();
+    }
+    let rows: Vec<serde_json::Value> = rows
+        .iter()
+        .map(|row| serde_json::to_value(row).unwrap_or_default())
+        .collect();
+    columns
+        .into_iter()
+        .map(|(name, many, key)| {
+            let reader = many.reader();
+            (name, rows.iter().map(|row| reader.read(row, key)).collect())
+        })
+        .collect()
+}
+
+/// What the columns of relations show for `rows`, whose to-many columns hold `many`: one query
+/// for each related resource.
 async fn page_titles<'a, M: Model>(
     request: &Request,
     shape: &Shape<'_, M>,
     rows: &[M],
+    many: &HashMap<&'static str, Vec<ManyCell>>,
     cx: &ViewContext<'a>,
 ) -> laravel::Result<HashMap<&'static str, ColumnTitles<'a>>> {
     let mut titles = HashMap::new();
     for column in shape.columns() {
-        if column.relation.is_some() {
+        if column.relation.is_some() || column.many.is_some() {
             titles.insert(column.name, ColumnTitles::Hidden);
         }
     }
-    for RelatedGroup {
-        resource: related,
-        owner,
-        columns,
-    } in related_groups(shape, cx)
-    {
-        let shows = shows_of(&columns);
-        let values = columns
-            .iter()
-            .flat_map(|column| rows.iter().map(|row| column.read.value(row).into_owned()))
-            .collect();
-        let records = Arc::new(related.records(request, owner, &shows, values).await?);
+    for group in related_groups(shape, cx) {
+        let shows = shows_of(&group.columns);
+        let values = group.values(rows, many);
+        let related = group.resource;
+        let records = Arc::new(related.records(request, group.owner, &shows, values).await?);
         let link = cx.panel.url(&format!("/{}", related.info().slug));
-        for column in columns {
+        for column in group.columns {
             let show = column.relation.as_ref().and_then(|relation| relation.show);
             titles.insert(
                 column.name,

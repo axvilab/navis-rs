@@ -95,5 +95,7 @@
     "Create product": "Produkt anlegen",
     "Edit customer": "Kunden bearbeiten",
     "Edit order": "Bestellung bearbeiten",
-    "Edit product": "Produkt bearbeiten"
+    "Edit product": "Produkt bearbeiten",
+    "Spent": "Ausgegeben",
+    "Last order": "Letzte Bestellung"
 }

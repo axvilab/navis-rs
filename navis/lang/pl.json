@@ -236,5 +236,6 @@
     "Choose…": "Wybierz…",
     "Choose one of the offered records.": "Wybierz jeden z proponowanych rekordów.",
     "Hidden": "Ukryte",
-    "Loading more…": "Wczytywanie kolejnych…"
+    "Loading more…": "Wczytywanie kolejnych…",
+    ":titles +:count": ":titles +:count"
 }

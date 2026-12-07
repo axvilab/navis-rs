@@ -236,5 +236,6 @@
     "Choose…": "Auswählen…",
     "Choose one of the offered records.": "Wählen Sie einen der angebotenen Datensätze.",
     "Hidden": "Verborgen",
-    "Loading more…": "Weitere werden geladen…"
+    "Loading more…": "Weitere werden geladen…",
+    ":titles +:count": ":titles +:count"
 }

@@ -301,7 +301,7 @@ pub struct StoreCustomer {
 /// The shop's customers, which the orders pick from.
 pub struct Customers;
 
-#[navis::resource(input = StoreCustomer)]
+#[navis::resource(input = StoreCustomer, relations(orders))]
 impl Resource for Customers {
     type Model = Customer;
     const ICON: Icon = Icon::Contact;
@@ -318,6 +318,19 @@ impl Resource for Customers {
             .column(Customer::city)
             .searchable()
             .sortable()
+            .column(Customer::orders)
+            .count()
+            .label("Orders")
+            .sortable()
+            .column(Customer::orders)
+            .sum(Order::total_cents)
+            .label("Spent")
+            .money_minor(Currency::USD)
+            .sortable()
+            .column(Customer::orders)
+            .max(Order::placed_at)
+            .label("Last order")
+            .since()
             .default_sort(Customer::name, Direction::Ascending)
     }
 }

@@ -236,5 +236,6 @@
     "Choose…": "Обрати…",
     "Choose one of the offered records.": "Оберіть один із запропонованих записів.",
     "Hidden": "Приховано",
-    "Loading more…": "Завантаження ще…"
+    "Loading more…": "Завантаження ще…",
+    ":titles +:count": ":titles +:count"
 }

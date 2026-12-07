@@ -236,5 +236,6 @@
     "Choose…": "选择…",
     "Choose one of the offered records.": "请从提供的记录中选择一条。",
     "Hidden": "已隐藏",
-    "Loading more…": "正在加载更多…"
+    "Loading more…": "正在加载更多…",
+    ":titles +:count": ":titles +:count"
 }

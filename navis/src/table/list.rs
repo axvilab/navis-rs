@@ -12,7 +12,7 @@ use serde::Serialize;
 use super::cell::{self, Cell, CellContext, Kind};
 use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::filter::{self, Chosen, FilterKind, FilterSpec, Units};
-use super::{ColumnSpec, ColumnTitles, Direction, Show, Table};
+use super::{ColumnSpec, ColumnTitles, Direction, Load, ManyCell, Show, Table};
 use crate::format::Formats;
 use crate::i18n::{I18n, Names};
 use crate::icon::IconSet;
@@ -240,7 +240,7 @@ impl<'a, M: Model> Shape<'a, M> {
         let mut conditions = Vec::new();
         for column in self.columns() {
             // A relation's column is searched through its related records: `RelationQuery`.
-            if !self.is_searched(column) || column.relation.is_some() {
+            if !self.is_searched(column) || column.relation.is_some() || column.many.is_some() {
                 continue;
             }
             if let Some(values) = &column.choices {
@@ -292,7 +292,7 @@ impl<'a, M: Model> Shape<'a, M> {
         let (name, _) = self.order(state);
         self.columns()
             .into_iter()
-            .find(|column| column.name == name && column.relation.is_some())
+            .find(|column| column.name == name && (column.relation.is_some() || column.many.is_some()))
     }
 
     /// `state` with only the filters this table has, each written as the table understood it.
@@ -384,7 +384,7 @@ pub(crate) fn query<M: Model>(
     mut query: Builder<M>,
     shape: &Shape<'_, M>,
     state: &ListState,
-    related: &RelationQuery,
+    related: &RelationQuery<M>,
     cx: &ViewContext<'_>,
 ) -> Builder<M> {
     let zone = cx.zone;
@@ -414,11 +414,33 @@ pub(crate) fn query<M: Model>(
 }
 
 /// What a table's columns of relations add to its query: the conditions that find rows by
-/// their related records, and the related value the rows are sorted by, when they are.
-#[derive(Default)]
-pub(crate) struct RelationQuery {
+/// their related records, the related value the rows are sorted by, when they are, and what
+/// loads the to-many columns' values with the rows, each with the condition that keeps the
+/// related records the user sees.
+pub(crate) struct RelationQuery<M> {
     pub search: Vec<Condition>,
     pub sort: Option<Expr>,
+    pub loads: Vec<(Load<M>, Condition)>,
+}
+
+impl<M> Default for RelationQuery<M> {
+    fn default() -> Self {
+        Self {
+            search: Vec::new(),
+            sort: None,
+            loads: Vec::new(),
+        }
+    }
+}
+
+impl<M: Model> RelationQuery<M> {
+    /// `query` loading the to-many columns' values with its rows.
+    pub(crate) fn loaded(&self, mut query: Builder<M>) -> Builder<M> {
+        for (load, condition) in &self.loads {
+            query = load(query, condition.clone());
+        }
+        query
+    }
 }
 
 /// `query` in the order `state` asks for: by the column, empty values last whichever way, and by
@@ -550,7 +572,7 @@ pub(crate) async fn load<M: Model>(
     base: Builder<M>,
     shape: &Shape<'_, M>,
     state: &ListState,
-    related: RelationQuery,
+    related: RelationQuery<M>,
     cx: &ViewContext<'_>,
 ) -> laravel::Result<Page<M>> {
     let per_page = state.per_page.unwrap_or(shape.table.per_page);
@@ -567,7 +589,7 @@ pub(crate) async fn load<M: Model>(
         total = Some(count);
     }
 
-    let query = in_order(query, shape.order(state), related.sort);
+    let query = related.loaded(in_order(query, shape.order(state), related.sort.clone()));
     // One row more than the page holds tells whether another page follows.
     let offset = (number - 1).saturating_mul(per_page);
     let mut rows = query.offset(offset).limit(per_page.saturating_add(1)).get().await?;
@@ -979,15 +1001,22 @@ impl ViewContext<'_> {
     }
 }
 
+/// What the columns of relations show on a page: the related records of each, and the
+/// to-many columns' values, by row, each by the column's name.
+pub(crate) struct PageRelated<'a> {
+    pub titles: HashMap<&'static str, ColumnTitles<'a>>,
+    pub many: HashMap<&'static str, Vec<ManyCell>>,
+}
+
 /// The view of `page`; `rights` says for each of its rows what the user may do with it,
-/// `bulk_actions` what they may do with the selected rows, and `titles` what the columns of
+/// `bulk_actions` what they may do with the selected rows, and `related` what the columns of
 /// relations show, by the column's name.
 pub(crate) fn view<M: Model>(
     shape: &Shape<'_, M>,
     page: &Page<M>,
     rights: &[RowRights],
     bulk_actions: &[ActionButton],
-    titles: &HashMap<&'static str, ColumnTitles<'_>>,
+    related: &PageRelated<'_>,
     state: &ListState,
     cx: &ViewContext<'_>,
 ) -> TableView {
@@ -1050,16 +1079,20 @@ pub(crate) fn view<M: Model>(
         .rows
         .iter()
         .zip(rights)
-        .map(|(model, rights)| Row {
+        .enumerate()
+        .map(|(at, (model, rights))| Row {
             title: rights.title.clone(),
             edit_url: format!("{}/{}/edit", cx.url, encode_segment(&key_of(model))),
             key: key_of(model),
             cells: columns
                 .iter()
-                .map(|column| match titles.get(column.name) {
-                    Some(titles) => titled(column, model, titles, &cells, cx),
-                    None => cell::cell(column, model, &cells),
-                })
+                .map(
+                    |column| match (related.titles.get(column.name), related.many.get(column.name)) {
+                        (titles, Some(values)) => to_many(column, model, values.get(at), titles, &cells, cx),
+                        (Some(titles), None) => titled(column, model, titles, &cells, cx),
+                        (None, None) => cell::cell(column, model, &cells),
+                    },
+                )
                 .collect(),
             editable: rights.edit,
             actions: rights.actions.clone(),
@@ -1071,7 +1104,7 @@ pub(crate) fn view<M: Model>(
     // A computed column's kind shows only in its values, and so does the kind of what a
     // relation's column shows: its heading sits where they do.
     for (at, (header, column)) in headers.iter_mut().zip(&columns).enumerate() {
-        if column.is_computed() || column.relation.is_some() {
+        if column.is_computed() || column.relation.is_some() || column.many.is_some() {
             let value = rows.iter().map(|row| &row.cells[at]).find(|cell| !cell.placeholder);
             if let Some(cell) = value {
                 header.align = cell.align;
@@ -1216,6 +1249,64 @@ fn titled<M>(
         cell.url = Some(format!("{link}/{}/edit", encode_segment(&record.key)));
     }
     cell
+}
+
+/// The cell of a to-many column: a count or another value, or the related records' titles,
+/// a few of them and how many more, with the rest named where the pointer rests. "Hidden" when
+/// the user doesn't see the related resource.
+fn to_many<M>(
+    column: &ColumnSpec<M>,
+    model: &M,
+    value: Option<&ManyCell>,
+    titles: Option<&ColumnTitles<'_>>,
+    cells: &CellContext<'_>,
+    cx: &ViewContext<'_>,
+) -> Cell {
+    let hidden = || {
+        let mut cell = cell::related(column, column.look(), db::Value::Text(None), model, cells);
+        cell.text = cx.i18n.get(cx.lang, "Hidden", &[]);
+        cell
+    };
+    match value {
+        None => hidden(),
+        Some(ManyCell::Value(value)) => cell::related(column, column.look(), value.clone(), model, cells),
+        Some(ManyCell::Titles { keys, total }) => {
+            let Some(ColumnTitles::Shown { records, .. }) = titles else {
+                return hidden();
+            };
+            let names: Vec<&str> = keys
+                .iter()
+                .filter_map(|key| records.get(&ManyCell::plain(key)))
+                .map(|record| record.title.as_str())
+                .collect();
+            let mut cell = cell::related(column, column.look(), db::Value::Text(None), model, cells);
+            let most = match column.many.as_ref().map(|many| many.shows) {
+                Some(super::Many::Titles(most)) => usize::from(most),
+                _ => names.len(),
+            };
+            if names.is_empty() {
+                return cell;
+            }
+            let shown = names.len().min(most);
+            let mut text = names[..shown].join(", ");
+            let more = usize::try_from(*total).unwrap_or(usize::MAX).saturating_sub(shown);
+            if more > 0 {
+                text = cx.i18n.get(
+                    cx.lang,
+                    ":titles +:count",
+                    &[("titles", text), ("count", more.to_string())],
+                );
+                let mut rest = names[shown..].join(", ");
+                if usize::try_from(*total).unwrap_or(usize::MAX) > names.len() {
+                    rest.push_str(", …");
+                }
+                cell.tooltip = Some(rest);
+            }
+            cell.text = text;
+            cell.placeholder = false;
+            cell
+        }
+    }
 }
 
 fn pagination<M>(page: &Page<M>, state: &ListState, cx: &ViewContext<'_>, formats: &Formats) -> Pagination {

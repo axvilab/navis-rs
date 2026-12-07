@@ -236,5 +236,6 @@
     "Choose…": "Kiezen…",
     "Choose one of the offered records.": "Kies een van de aangeboden records.",
     "Hidden": "Verborgen",
-    "Loading more…": "Meer laden…"
+    "Loading more…": "Meer laden…",
+    ":titles +:count": ":titles +:count"
 }
