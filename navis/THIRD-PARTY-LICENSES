@@ -49,6 +49,9 @@ File: public/vendor/tom-select-2.7.0.min.js
 License: Apache License 2.0. The build bundles microplugin, @orchidjs/sifter and
 @orchidjs/unicode-variants, by the same authors under the same license; it has no other
 runtime dependencies. The file is unchanged.
+File: public/vendor/tom-select-virtual-scroll-2.7.0.js (npm: tom-select@2.7.0,
+dist/js/plugins/virtual_scroll.js, the same package's plugin that loads a search's next page
+as its list scrolls; unchanged)
 ================================================================================
 
 

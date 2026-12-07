@@ -1914,23 +1914,33 @@ document.addEventListener("DOMContentLoaded", function () {
     var classes = select.className;
     select.className = "";
     // A picker of more records than its page lists asks the server for those matching what is
-    // typed: a page of `<option>`s, which replace the ones offered before.
+    // typed, a page of `<option>`s at a time; the list asks for the next page as it scrolls to
+    // its end, while the server says another follows (`Navis-Pick-Next`).
     var pickUrl = select.dataset.pickUrl;
+    var pickPage = function (query, page) {
+      return pickUrl + (pickUrl.indexOf("?") === -1 ? "?" : "&") + "search=" + encodeURIComponent(query) +
+        (page ? "&page=" + encodeURIComponent(page) : "");
+    };
     var remote = pickUrl ? {
+      plugins: ["virtual_scroll"],
       searchField: [],
       // The records found, not the one picked already, which may not match what is typed.
       hideSelected: true,
       preload: "focus",
       loadThrottle: 300,
+      firstUrl: function (query) { return pickPage(query); },
       load: function (query, callback) {
         var self = this;
-        var url = pickUrl + (pickUrl.indexOf("?") === -1 ? "?" : "&") + "search=" + encodeURIComponent(query);
-        fetch(url, { credentials: "same-origin", headers: { "HX-Request": "true" } })
-          .then(function (response) { return response.ok ? response.text() : ""; })
+        fetch(self.getUrl(query), { credentials: "same-origin", headers: { "HX-Request": "true" } })
+          .then(function (response) {
+            if (!response.ok) return "";
+            var next = response.headers.get("Navis-Pick-Next");
+            if (next) self.setNextUrl(query, pickPage(query, next));
+            return response.text();
+          })
           .then(function (html) {
             var found = document.createElement("template");
             found.innerHTML = html;
-            self.clearOptions();
             callback(Array.prototype.map.call(found.content.querySelectorAll("option"), function (option) {
               return { value: option.value, text: option.textContent };
             }));
@@ -1988,6 +1998,11 @@ document.addEventListener("DOMContentLoaded", function () {
         no_results: function (data, escape) {
           return '<div class="no-results">' + escape(select.dataset.noResults || "") + "</div>";
         },
+        loading_more: function (data, escape) {
+          return '<div class="nv-select-more">' + escape(select.dataset.loadingMore || "") + "</div>";
+        },
+        // The list simply ends.
+        no_more_results: function () { return null; },
       },
     }, remote));
     classes.split(" ").filter(Boolean).forEach(function (name) { select.classList.add(name); });
@@ -2015,7 +2030,16 @@ document.addEventListener("DOMContentLoaded", function () {
       return !select.closest("details:not([open])");
     });
     if (!selects.length) return;
+    var paging = selects.filter(function (select) { return select.dataset.pickScript; })[0];
     loadLibrary(selects[0].dataset.script, "TomSelect").then(function () {
+      // A picker that pages its records needs Tom Select's plugin for that, loaded after it.
+      if (!paging) return;
+      return loadLibrary(paging.dataset.pickScript, "virtual_scroll").then(function () {
+        if (!window.TomSelect.plugins || !window.TomSelect.plugins.virtual_scroll) {
+          window.TomSelect.define("virtual_scroll", window.virtual_scroll);
+        }
+      });
+    }).then(function () {
       selects.forEach(function (select) {
         if (select.isConnected) searchSelect(select);
       });

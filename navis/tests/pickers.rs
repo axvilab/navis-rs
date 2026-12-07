@@ -187,6 +187,7 @@ async fn few_records_are_all_offered(connection: ConnectionConfig) -> laravel::R
         .assert_dont_see(">Retired</option>")
         .assert_dont_see(">Clerk</option>")
         .assert_dont_see("data-pick-url")
+        .assert_dont_see("virtual-scroll")
         .assert_dont_see("Choose…");
     Ok(())
 }
@@ -199,7 +200,10 @@ async fn many_records_are_asked_for(connection: ConnectionConfig) -> laravel::Re
         .assert_see("<option value=\"1\" selected>Demo Admin</option>")
         .assert_dont_see(">Writer 01</option>")
         .assert_see("formaction=\"/admin/posts/1/fields/user_id/pick\"")
-        .assert_see(">Choose…<");
+        .assert_see(">Choose…<")
+        // The list asks for the next page as it scrolls, through Tom Select's plugin for that.
+        .assert_see("data-pick-script=\"http://localhost/vendor/navis/vendor/tom-select-virtual-scroll-2.7.0.js?id=")
+        .assert_see("data-loading-more=\"Loading more…\"");
     // A new post's form asks for them too, without a record's key.
     app.get("/admin/posts/create")
         .acting_as(&admin)
@@ -327,6 +331,46 @@ async fn a_belongs_to_on_another_column_offers_its_values(connection: Connection
     Ok(())
 }
 
+/// The list of a picker that asks pages through what is typed: each page the next twenty, the
+/// address of the one after in a header until the last, and no record twice.
+async fn the_list_pages_through_a_search(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = blog(connection, 55).await?;
+    app.get("/vendor/navis/vendor/tom-select-virtual-scroll-2.7.0.js")
+        .await
+        .assert_ok()
+        .assert_see("virtual_scroll");
+    let mut seen = Vec::new();
+    let mut page = 1;
+    loop {
+        let found = app
+            .get(format!("/admin/pick/posts/user_id?key=1&search=writer&page={page}"))
+            .acting_as(&admin)
+            .header("HX-Request", "true")
+            .await;
+        found.assert_ok();
+        let text = found.text();
+        let options: Vec<String> = text
+            .split("<option")
+            .skip(1)
+            .map(|option| option.split('<').next().unwrap_or_default().to_owned())
+            .collect();
+        seen.extend(options);
+        if page < 3 {
+            found.assert_header("Navis-Pick-Next", &(page + 1).to_string());
+            page += 1;
+        } else {
+            found.assert_header_missing("Navis-Pick-Next");
+            break;
+        }
+    }
+    let mut unique = seen.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(seen.len(), 55, "every writer once: {seen:?}");
+    assert_eq!(unique.len(), 55, "no writer twice: {seen:?}");
+    Ok(())
+}
+
 /// A picker costs a count and one more query, however many records there are, and saving one
 /// a check of the picked value.
 async fn a_picker_costs_the_same_however_many_records(connection: ConnectionConfig) -> laravel::Result<()> {
@@ -369,4 +413,5 @@ on_each_database! {
     without_the_script_the_form_waits_while_the_user_chooses => "navis_pickers_5",
     a_belongs_to_on_another_column_offers_its_values => "navis_pickers_6",
     a_picker_costs_the_same_however_many_records => "navis_pickers_7",
+    the_list_pages_through_a_search => "navis_pickers_8",
 }

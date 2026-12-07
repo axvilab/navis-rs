@@ -46,7 +46,7 @@
   {%- elif field.control == "picker" %}
     {#- Every record when they are few; else the one picked, the rest asked for as the user
         types, or chosen on a page of their own without the script. -#}
-    {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, attrs={"data-pick-url": field.picker.url} if field.picker.remote else {}) }}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
     {%- if field.picker.remote %}
     {{ nv.button(label=__("Choose…"), type="submit", variant="soft", color="gray", class="nv-pick-choose", attrs={"formaction": field.picker.choose, "formnovalidate": ""}) }}
     {%- endif %}
