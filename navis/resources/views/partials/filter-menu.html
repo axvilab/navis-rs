@@ -4,7 +4,7 @@
     be searched. -#}
 {%- set set_count = table.filters | selectattr("active") | list | length %}
 {%- set filter_trigger %}{{ nv.icon_button(label=__("Filters"), icon="funnel", variant="outlined", loading=false, badge=set_count if set_count else none, badge_color="primary", summary=true) }}{% endset %}
-{%- call nv.dropdown(label=__("Filters"), trigger=filter_trigger, placement="bottom-end", role="dialog", width="17rem", max_height="70vh", id="nv-filter-menu") %}
+{%- call nv.dropdown(label=__("Filters"), trigger=filter_trigger, placement="bottom-end", role="dialog", width="17rem", max_height="70vh", id=own_id ~ "filter-menu") %}
 <div class="nv-filter-menu" data-filter-menu>
   <div class="nv-dd-header" data-filter-list-part><span>{{ __("Filters") }}</span></div>
   {%- if table.filters | length > 8 %}

@@ -214,7 +214,7 @@ async fn the_filter_menus_open_without_the_script() -> laravel::Result<()> {
             "<form class=\"nv-filter-form\" id=\"nv-filter-form-status\"",
             "</details>",
         ])
-        .assert_see("<details class=\"nv-dd\" data-dropdown data-placement=\"bottom-start\" id=\"nv-filter-in_stock\">")
+        .assert_see("<details class=\"nv-dd\" data-dropdown data-placement=\"bottom-start\" id=\"nv-filter-in_stock\" data-filter-chip=\"in_stock\">")
         .assert_see("<summary class=\"nv-filter-chip nv-dd-trigger\" data-dropdown-trigger>")
         .assert_dont_see("data-dropdown-panel role=\"dialog\" aria-label=\"In stock\" tabindex=\"-1\" hidden");
     Ok(())

@@ -5,6 +5,8 @@
     it to the server, which keeps it for this browser. Without the script it is a form whose
     "Apply" sends which columns and groups are ticked, whose arrows move an entry and whose
     "Reset" forgets the choice; the server keeps it and sends the user back. -#}
+{#- A dropdown's body doesn't see the list's `own_id`: the list's ids from its root `list_id`. -#}
+{%- set own_id = own_id | default("nv-" if (list_id | default("nv-list")) == "nv-list" else list_id ~ "-") %}
 <form class="nv-columns" method="post" action="{{ columns_url }}" hx-boost="false" data-column-manager data-save="{{ columns_url }}" data-choices="{{ manager.choices }}" data-moved-text="{{ __(":column: position :position of :count", column='{column}', position='{position}', count='{count}') }}"{% if manager.reorderable %} data-reorderable{% endif %} style="--nv-columns-count: {{ manager.columns }}">
   <div class="nv-dd-header nv-columns-header">
     <span>{{ __("Columns") }}</span>
@@ -17,7 +19,7 @@
     <div class="nv-columns-group" data-manager-item="{{ item.key }}" data-index="{{ item.index }}">
       <div class="nv-columns-item is-group">
         {%- if item.toggleable %}
-        {{ nv.checkbox(name="groups[]", value=item.key, id="nv-column-" ~ slug ~ "-group-" ~ item.name, label=item.label, checked=not item.hidden, attrs={"data-column-group": item.key}) }}
+        {{ nv.checkbox(name="groups[]", value=item.key, id=own_id ~ "column-" ~ slug ~ "-group-" ~ item.name, label=item.label, checked=not item.hidden, attrs={"data-column-group": item.key}) }}
         <input type="hidden" name="offered_groups[]" value="{{ item.key }}">
         {%- else %}
         <span class="nv-columns-group-label">{{ item.label }}</span>

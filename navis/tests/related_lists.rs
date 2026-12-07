@@ -425,6 +425,70 @@ async fn the_lists_actions_and_forms_come_back_to_the_record(connection: Connect
     Ok(())
 }
 
+/// Every `id="…"` of a page that appears more than once.
+fn repeated_ids(page: &str) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut repeated = Vec::new();
+    for part in page.split(" id=\"").skip(1) {
+        let id = part.split('"').next().unwrap_or_default().to_owned();
+        if !seen.insert(id.clone()) {
+            repeated.push(id);
+        }
+    }
+    repeated
+}
+
+async fn two_lists_on_one_page_share_no_ids(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app).await?;
+    // Both lists are tables of posts, with the same filters and columns.
+    let page = app.get("/admin/authors/1/edit").acting_as(&admin).await;
+    page.assert_ok();
+    assert_eq!(repeated_ids(&page.text()), Vec::<String>::new());
+    let posts = list(&page, "posts");
+    assert!(posts.contains("id=\"nv-related-posts-filter-menu\""), "{posts}");
+    assert!(posts.contains("id=\"nv-related-posts-filter-form-draft\""), "{posts}");
+    let published = list(&page, "published");
+    assert!(
+        published.contains("id=\"nv-related-published-filter-menu\""),
+        "{published}"
+    );
+    // A set filter's chip, from the list's own address.
+    let page = app
+        .get("/admin/related/authors/1/posts?draft=0")
+        .acting_as(&admin)
+        .await;
+    page.assert_ok()
+        .assert_see("id=\"nv-related-posts-filter-draft\" data-filter-chip=\"draft\"");
+    assert_eq!(repeated_ids(&page.text()), Vec::<String>::new());
+    // The resource's own table keeps its ids.
+    app.get("/admin/posts?draft=0")
+        .acting_as(&admin)
+        .await
+        .assert_see("id=\"nv-filter-menu\"")
+        .assert_see("id=\"nv-filter-draft\" data-filter-chip=\"draft\"");
+    Ok(())
+}
+
+async fn a_lists_filter_pick_page_leads_back_to_the_list(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app).await?;
+    // Without the script a filter's records are picked on a page of their own, whose records
+    // lead back to the list they filter.
+    app.get("/admin/pick/posts/filters/author?back=%2Fadmin%2Frelated%2Fauthors%2F1%2Fposts%3Fdraft%3D0")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("href=\"/admin/related/authors/1/posts?draft=0&amp;author=2\"");
+    // Not to a list the posts aren't in.
+    app.get("/admin/pick/posts/filters/author?back=%2Fadmin%2Frelated%2Fauthors%2F1%2Felsewhere")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("/admin/related/authors/1/elsewhere");
+    Ok(())
+}
+
 /// The record's form and a list's own page read each list with two queries, a count and a
 /// page, as many with fifty related records as with three.
 async fn a_list_reads_its_records_once(connection: ConnectionConfig) -> laravel::Result<()> {
@@ -461,4 +525,6 @@ on_each_database! {
     a_list_keeps_only_records_it_then_holds => "navis_related_lists_4",
     the_lists_actions_and_forms_come_back_to_the_record => "navis_related_lists_5",
     a_list_reads_its_records_once => "navis_related_lists_6",
+    two_lists_on_one_page_share_no_ids => "navis_related_lists_7",
+    a_lists_filter_pick_page_leads_back_to_the_list => "navis_related_lists_8",
 }

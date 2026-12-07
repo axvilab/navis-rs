@@ -5,7 +5,7 @@
 <div class="nv-filter is-active">
   {#- The menu's markup written out, not through the dropdown macro: a macro's body doesn't see
       the loop's `filter` in what it includes. -#}
-  <details class="nv-dd" data-dropdown data-placement="bottom-start" id="nv-filter-{{ filter.name }}">
+  <details class="nv-dd" data-dropdown data-placement="bottom-start" id="{{ own_id }}filter-{{ filter.name }}" data-filter-chip="{{ filter.name }}">
     <summary class="nv-filter-chip nv-dd-trigger" data-dropdown-trigger>
       <span class="nv-filter-label">{{ filter.label }}</span>
       <span class="nv-filter-value">{{ filter.summary }}</span>

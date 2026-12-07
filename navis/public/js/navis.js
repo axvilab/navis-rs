@@ -1376,10 +1376,16 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // The field that had the focus, in the same menu. A filter's fields in the menu take ids of
   // their own once it is set (its chip has the plain ones), so the other spelling is tried too.
+  // Each list's ids start with its own prefix (`data-ids`).
   function fieldAfterSwap(was) {
     var dropdown = document.getElementById(was.dropdown);
     if (!dropdown) return null;
-    var ids = [was.id, was.id.replace(/^nv-filter-menu-/, "nv-filter-"), was.id.replace(/^nv-filter-(?!menu-)/, "nv-filter-menu-")];
+    var list = dropdown.closest("[data-ids]");
+    var own = list ? list.dataset.ids : "nv-";
+    var plain = own + "filter-", menu = own + "filter-menu-";
+    var ids = [was.id];
+    if (was.id.indexOf(menu) === 0) ids.push(plain + was.id.slice(menu.length));
+    else if (was.id.indexOf(plain) === 0) ids.push(menu + was.id.slice(plain.length));
     for (var i = 0; i < ids.length; i++) {
       var field = document.getElementById(ids[i]);
       if (field && dropdown.contains(field)) return field;
@@ -1431,7 +1437,8 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
     var name = open.dataset.filterOpen;
-    var chip = document.getElementById("nv-filter-" + name);
+    var list = dropdown.closest(".nv-list");
+    var chip = list && list.querySelector('[data-filter-chip="' + name + '"]');
     if (chip) {
       closeDropdown(dropdown, false);
       openDropdown(chip, false);

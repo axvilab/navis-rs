@@ -460,15 +460,16 @@
 
 {#- Pages of a list: an overview ("Showing 1 to 10 of 54"), the rows-per-page choice
     and the page links. `pagination` is the table's pagination view; `url` the list's
-    address; `keep` the fields the rows-per-page form sends along (search, sort…). -#}
-{% macro pagination(pagination=none, url=none, keep=[], lang=none) -%}
+    address; `keep` the fields the rows-per-page form sends along (search, sort…); `id` the
+    rows-per-page select's, unique on the page. -#}
+{% macro pagination(pagination=none, url=none, keep=[], lang=none, id="nv-per-page") -%}
 <nav class="nv-pagination" aria-label="{{ __("Pagination", lang=lang) }}"{% if pagination.scroll_to_top %} data-scroll-to-top{% endif %}>
   <p class="nv-pagination-overview">{{ pagination.overview }}</p>
   {%- if pagination.page_options | length > 1 %}
   <form class="nv-per-page" method="get" action="{{ url }}" hx-get="{{ url }}" hx-trigger="change">
     {%- for field in keep %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
-    <label class="nv-per-page-label" for="nv-per-page">{{ __("Per page", lang=lang) }}</label>
-    {{ select(name="per_page", id="nv-per-page", size="sm", options=pagination.per_page_choices, value=pagination.per_page_value) }}
+    <label class="nv-per-page-label" for="{{ id }}">{{ __("Per page", lang=lang) }}</label>
+    {{ select(name="per_page", id=id, size="sm", options=pagination.per_page_choices, value=pagination.per_page_value) }}
     <noscript>{{ button(label=__("Apply", lang=lang), size="sm", variant="outlined", color="gray", type="submit") }}</noscript>
   </form>
   {%- endif %}

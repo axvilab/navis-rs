@@ -773,13 +773,15 @@ pub(crate) async fn pick_filter<U: PanelUser>(
     };
     let related = picked_resource(&state, &visit, &picker)?;
 
-    // Without the script the records lead back to the table, which the page came from.
+    // Without the script the records lead back to the table, which the page came from: the
+    // resource's own, or a related list of its records on a page of its own.
     let table = state.0.url(&format!("/{slug}"));
-    let back = query
-        .back
-        .as_deref()
-        .map(local_part)
-        .filter(|back| (*back == table || back.starts_with(&format!("{table}?"))) && !back.contains("//"));
+    let related_list = state.0.url("/related/");
+    let back = query.back.as_deref().map(local_part).filter(|back| {
+        let own = *back == table || back.starts_with(&format!("{table}?"));
+        let list = back.starts_with(&related_list) && lists_here(&state, resource.as_ref(), back);
+        (own || list) && !back.contains("//")
+    });
     let page = PickPage {
         search: query.search.as_deref(),
         page: query.page,
