@@ -404,13 +404,20 @@ pub(crate) struct AffixView {
 }
 
 impl<M: Model> Form<M> {
-    /// The form generated from the input struct's fields.
+    /// The form generated from the input struct's fields. The key of a listed belongs-to is
+    /// labelled by its relation: `author_id` reads "Author".
     pub(crate) fn generated(fields: Vec<Field>, relations: Option<Vec<RelationSpec>>) -> Self {
+        let relation_label = |name: &str| {
+            relations.iter().flatten().find_map(|relation| match relation.kind {
+                RelationKind::BelongsTo { foreign_key, .. } if foreign_key == name => Some(words(relation.name)),
+                _ => None,
+            })
+        };
         let fields = fields
             .into_iter()
             .map(|field| FieldSpec {
+                label: relation_label(field.name),
                 field,
-                label: None,
                 helper: None,
                 placeholder: None,
                 rows: None,

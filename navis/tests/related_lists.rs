@@ -489,6 +489,20 @@ async fn a_lists_filter_pick_page_leads_back_to_the_list(connection: ConnectionC
     Ok(())
 }
 
+async fn a_generated_form_names_a_belongs_to_by_its_relation(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app).await?;
+    // The posts' form is generated: its `author_id` picks an author, and says so.
+    let page = app.get("/admin/posts/1/edit").acting_as(&admin).await;
+    page.assert_ok().assert_dont_see("Author id");
+    assert!(
+        page.text().contains("for=\"nv-field-author_id\">Author"),
+        "{}",
+        page.text()
+    );
+    Ok(())
+}
+
 /// The record's form and a list's own page read each list with two queries, a count and a
 /// page, as many with fifty related records as with three.
 async fn a_list_reads_its_records_once(connection: ConnectionConfig) -> laravel::Result<()> {
@@ -527,4 +541,5 @@ on_each_database! {
     a_list_reads_its_records_once => "navis_related_lists_6",
     two_lists_on_one_page_share_no_ids => "navis_related_lists_7",
     a_lists_filter_pick_page_leads_back_to_the_list => "navis_related_lists_8",
+    a_generated_form_names_a_belongs_to_by_its_relation => "navis_related_lists_9",
 }
