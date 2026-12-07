@@ -413,6 +413,16 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
   letter-spacing: -0.02em;
   line-height: 1.2;
 }
+/* A title named after a long record keeps to two lines, so on a phone it doesn't fill the
+   screen. */
+.nv-page-title,
+.nv-modal-heading {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
 
 
 /* ---- Buttons ----------------------------------------------------------------- */
@@ -771,9 +781,10 @@ summary.nv-filter-item::marker { content: ""; }
   font-size: calc(var(--fs) * 0.92);
   font-weight: 600;
 }
-/* A heading longer than its column's values wraps between its words rather than widen the
-   table. */
-.nv-table thead tr:last-child th { white-space: normal; }
+/* A heading stays on one line, its sort mark beside it: a heading broken over two lines left
+   the mark floating; a long one widens its column, and the table scrolls. */
+.nv-table thead tr:last-child th:not([data-wrap]) { white-space: nowrap; }
+.nv-sort-icon { flex: none; }
 .nv-table tbody tr:last-child td { border-bottom: 0; }
 .nv-table tbody tr:hover td { background: color-mix(in oklab, var(--nv-surface-2) 70%, transparent); }
 /* A row that opens something when clicked anywhere outside its own controls. */
