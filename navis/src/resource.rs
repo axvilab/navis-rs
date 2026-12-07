@@ -1388,18 +1388,26 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     ) -> Boxed<'a, laravel::db::Expr> {
         Box::pin(async move {
             use laravel::db::{self, col};
-            let rows = db::table(db::sub(R::scoped(request).await?, RELATED));
+            let scoped = R::scoped(request).await?;
+            let rows = db::table(db::sub(scoped.clone(), RELATED))
+                .filter(col(format!("{RELATED}.{foreign_key}")).eq(col(outer)));
             let value = col(format!("{RELATED}.{column}"));
             let value = match function {
-                Function::Sum => value.sum(),
+                // A row without related records shows a total of 0, so it sorts as 0: the sum
+                // runs over its values and one 0, from any row of the related records (when
+                // there are none at all, every row is empty alike).
+                Function::Sum => {
+                    let values = rows.select([value.alias(SUMMED)]);
+                    let zero = db::table(db::sub(scoped, RELATED))
+                        .select([db::raw!("0").alias(SUMMED)])
+                        .limit(1);
+                    return Ok(db::expr(db::union_all([values, zero]).select([col(SUMMED).sum()])));
+                }
                 Function::Max => value.max(),
                 Function::Min => value.min(),
                 Function::Avg => value.avg(),
             };
-            Ok(db::expr(
-                rows.filter(col(format!("{RELATED}.{foreign_key}")).eq(col(outer)))
-                    .select([value]),
-            ))
+            Ok(db::expr(rows.select([value])))
         })
     }
 
@@ -2002,6 +2010,9 @@ fn value_of<M: Model>(record: &M, column: Option<&str>) -> String {
 
 /// The name a related table goes by in a query that sorts another table by its values.
 const RELATED: &str = "navis_related";
+
+/// The name of the values a sort by a sum adds up.
+const SUMMED: &str = "navis_summed";
 
 /// The resource a relation's column shows, when the user sees it.
 fn seen_related<'a>(cx: &ViewContext<'a>, relation: &RelationColumn) -> Option<&'a Arc<dyn AnyResource>> {

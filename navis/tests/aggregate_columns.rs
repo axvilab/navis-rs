@@ -63,6 +63,7 @@ impl Resource for Authors {
             .max(Post::published_at)
             .label("Latest")
             .date()
+            .sortable()
             .column(Author::posts)
             .exists()
             .label("Writes")
@@ -293,6 +294,20 @@ async fn tables_sort_by_aggregates(connection: ConnectionConfig) -> laravel::Res
     // By the votes of the posts each author's readers see: Bo's 20 over Ann's 12, not her 112.
     let page = app.get("/admin/authors?sort=-posts_sum_votes").acting_as(&admin).await;
     assert_eq!(names(&page, &all), ["Bo", "Ann", "Cy"]);
+    // Cy's total shows as 0, so it sorts as 0.
+    let page = app.get("/admin/authors?sort=posts_sum_votes").acting_as(&admin).await;
+    assert_eq!(names(&page, &all), ["Cy", "Ann", "Bo"]);
+    // Cy has no latest post: the empty cell comes last whichever way.
+    let page = app
+        .get("/admin/authors?sort=posts_max_published_at")
+        .acting_as(&admin)
+        .await;
+    assert_eq!(names(&page, &all), ["Bo", "Ann", "Cy"]);
+    let page = app
+        .get("/admin/authors?sort=-posts_max_published_at")
+        .acting_as(&admin)
+        .await;
+    assert_eq!(names(&page, &all), ["Ann", "Bo", "Cy"]);
     // A many-to-many by its count.
     let page = app.get("/admin/posts?sort=-tags_count").acting_as(&admin).await;
     assert_eq!(
