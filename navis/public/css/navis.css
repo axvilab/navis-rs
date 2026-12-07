@@ -2990,6 +2990,85 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 @supports not (container-type: scroll-state) {
   .nv-table [data-trailing]::before { opacity: 1; }
 }
+/* On a phone a row is a card: its first column as the title beside its buttons, and every other
+   column under it as its label and its value, so nothing is cut or covered. The headings above
+   stay as the links that sort. */
+@media (max-width: 39.99rem) {
+  .nv-table, .nv-table thead, .nv-table tbody { display: block; }
+  .nv-table thead tr:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding: calc(var(--px) * 0.5) var(--px);
+    border-bottom: 1px solid var(--nv-line);
+    background: var(--nv-surface-2);
+  }
+  .nv-table thead tr:last-child th { padding: 0; border: 0; background: none; }
+  .nv-table thead tr:last-child th:not(.nv-select-cell):not(:has(.nv-sort)),
+  .nv-table thead tr:last-child th[data-trailing],
+  .nv-column-search-row { display: none; }
+  .nv-table tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: calc(var(--px) * 0.75);
+    padding: calc(var(--px) * 0.6) var(--px);
+    border-bottom: 1px solid var(--nv-line);
+  }
+  .nv-table tbody tr:last-child { border-bottom: 0; }
+  .nv-table tbody td { display: block; padding: 0.1rem 0; border: 0; white-space: normal; }
+  /* The box keeps its touch size beside the title and the first value. */
+  .nv-table tbody td.nv-select-cell { grid-column: 1; grid-row: 1 / 3; align-self: start; padding: 0; }
+  .nv-table tbody td[data-first] { grid-column: 1 / 3; grid-row: 1; }
+  .nv-table tbody td[data-first] .nv-cell-main { font-weight: 600; }
+  .nv-table tbody td.nv-select-cell + td[data-first] { grid-column: 2; }
+  .nv-table tbody td[data-trailing] { grid-column: 3; grid-row: 1; align-self: start; position: static; width: auto; padding: 0; background: none; }
+  .nv-table tbody td[data-trailing] .nv-row-actions { min-height: 0; }
+  .nv-table tbody td[data-trailing]::before { content: none; }
+  .nv-table tbody td[data-first] .nv-cell-text:not([data-line-clamp]) {
+    display: -webkit-box;
+    max-width: none;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+  /* A label and its value on one line; a long value ends in an ellipsis, its whole text in the
+     value's title. */
+  .nv-table tbody td[data-col]:not([data-first]) {
+    display: grid;
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    grid-column: 1 / -1;
+    align-items: baseline;
+    column-gap: 0.75rem;
+    text-align: end;
+  }
+  .nv-table tbody td.nv-select-cell ~ td[data-col]:not([data-first]) { grid-column: 2 / -1; }
+  .nv-table tbody td[data-col]:not([data-first])::before {
+    content: attr(data-label);
+    overflow: hidden;
+    color: var(--nv-muted);
+    font-size: calc(var(--fs) * 0.9);
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .nv-table tbody td[data-col]:not([data-first]) .nv-cell-main {
+    justify-self: end;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .nv-table tbody td[data-col]:not([data-first]) .nv-cell-text:not([data-line-clamp]) { display: inline; max-width: none; }
+  .nv-table tbody td[data-col]:not([data-first]) .nv-cell-description { grid-column: 2 / -1; }
+  /* Copying is for a pointer that hovers; on a phone the record's page has the value. */
+  .nv-table tbody td[data-col] .nv-copy { display: none; }
+  .nv-table tbody td[data-col][data-user-hidden],
+  .nv-table tbody td[data-col][data-hidden-default]:not([data-shown]),
+  .nv-table tbody td[data-col][data-visible-from] { display: none; }
+}
 /* On a narrow window the column keeps to its buttons, so it covers as little as it can. */
 @media (max-width: 48rem) {
   .nv-table [data-trailing] { padding-inline: calc(var(--px) * 0.5); }

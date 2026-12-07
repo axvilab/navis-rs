@@ -112,14 +112,14 @@
           <tr data-key="{{ row.key }}"{% if row.url or row.editable %} data-row-click{% endif %}>
             {% if table.selectable %}<td class="nv-select-cell">{% if row.selectable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="{{ own_id }}bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% endif %}</td>{% endif %}
             {% for cell in row.cells %}
-            <td data-col="{{ cell.name }}" data-align="{{ cell.align }}"{% if table.columns[loop.index0].hidden %} data-user-hidden{% endif %}>
+            <td data-col="{{ cell.name }}" data-align="{{ cell.align }}" data-label="{{ table.columns[loop.index0].label }}"{% if loop.first %} data-first{% endif %}{% if table.columns[loop.index0].hidden %} data-user-hidden{% endif %}>
               {%- set lead %}{% if cell.lead %}<span class="nv-cell-text-icon"{% if cell.color %} data-color="{{ cell.color }}"{% endif %}>{{ cell.lead | safe }}</span>{% endif %}{% endset %}
               {%- set value %}
               {%- if cell.placeholder %}<span class="nv-cell-text is-placeholder">{{ cell.text }}</span>
               {%- elif cell.kind == "icon" %}<span class="nv-cell-icon" data-color="{{ cell.color }}" role="img" aria-label="{{ cell.text }}">{{ cell.icon | safe }}</span>
               {%- elif cell.kind == "toggle" %}<form class="nv-toggle-form" method="post" action="{{ cell.action }}" hx-post="{{ cell.action }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ back_here }}"><button type="submit" class="nv-toggle nv-toggle-button" data-color="primary" role="switch" aria-checked="{{ "true" if cell.on else "false" }}" aria-label="{{ cell.text }}" name="{{ cell.field }}" value="{{ "0" if cell.on else "1" }}"><span class="nv-toggle-track" aria-hidden="true"><span class="nv-toggle-knob"></span></span></button></form>
               {%- elif cell.kind == "badge" %}<span class="nv-badge" data-color="{{ cell.color }}">{% if cell.lead %}{{ cell.lead | safe }}{% endif %}{{ cell.text }}</span>
-              {%- else %}{{ lead }}<span class="nv-cell-text">{{ cell.text }}</span>
+              {%- else %}{{ lead }}<span class="nv-cell-text"{% if not cell.tooltip and cell.text | length > 16 %} title="{{ cell.text }}"{% endif %}>{{ cell.text }}</span>
               {%- endif %}
               {%- endset %}
               <span class="nv-cell-main"{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>

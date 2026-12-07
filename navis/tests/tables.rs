@@ -112,6 +112,11 @@ async fn cells_show_values_as_their_columns_ask(connection: ConnectionConfig) ->
         .assert_see("<span class=\"nv-badge\" data-color=\"success\">Active</span>")
         .assert_see("<span class=\"nv-badge\" data-color=\"gray\">Draft</span>")
         .assert_see("aria-label=\"Yes\"")
+        // Each cell names its column, which a phone shows beside the value; the first is the
+        // row's title there.
+        .assert_see("data-label=\"Name\"")
+        .assert_see(" data-first>")
+        .assert_see("data-label=\"Price\"")
         // "No" is a usual state, grey, not an alarm.
         .assert_see("<span class=\"nv-cell-icon\" data-color=\"gray\" role=\"img\" aria-label=\"No\">")
         .assert_dont_see("data-color=\"danger\" role=\"img\"")
