@@ -2326,12 +2326,127 @@ document.addEventListener("DOMContentLoaded", function () {
         var box = input.closest(".nv-control");
         var button = box && box.querySelector("[data-calendar-open]");
         if (button) button.hidden = false;
+        if (input.type === "date" || input.type === "datetime-local") showInPanelFormat(input);
       });
     }).catch(function () {});
   }
   document.addEventListener("htmx:afterSettle", function (event) {
     if (!isPageSwap(event)) setUpCalendars(event.detail.elt || document);
   });
+
+  // A date or date-time box shows and takes the date in the panel's language (31.12.2026 in
+  // Ukrainian, 12/31/2026 in American English) rather than the browser's: a text box in its
+  // place, labelled as it was, while the browser's own box, out of sight, keeps the value it
+  // sends (2026-12-31T14:30) and the calendar writes to.
+  function dateParts(lang, withTime, when) {
+    var options = { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "UTC" };
+    if (withTime) {
+      options.hour = "2-digit";
+      options.minute = "2-digit";
+      options.hour12 = twelveHours(lang);
+    }
+    return new Intl.DateTimeFormat(lang, options).formatToParts(when);
+  }
+  function datePattern(lang, withTime) {
+    var names = null;
+    try {
+      names = new Intl.DisplayNames(lang, { type: "dateTimeField" });
+    } catch (error) {
+      names = null;
+    }
+    var sample = new Date(Date.UTC(2026, 11, 31, 14, 30));
+    var counts = { day: 2, month: 2, year: 4, hour: 2, minute: 2 };
+    return dateParts(lang, withTime, sample).map(function (part) {
+      if (part.type === "literal" || part.type === "dayPeriod") return part.value;
+      // The field's name's first letter, as "dd.mm.yyyy" reads; a script without letter
+      // cases shows the sample's digits instead.
+      var letter = names ? (names.of(part.type) || "").charAt(0).toLowerCase() : "";
+      if (!letter || letter === letter.toUpperCase()) return part.value;
+      return letter.repeat(counts[part.type] || 2);
+    }).join("");
+  }
+  function formatDate(lang, withTime, value) {
+    var found = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(value);
+    if (!found) return "";
+    var when = new Date(Date.UTC(Number(found[1]), Number(found[2]) - 1, Number(found[3]),
+      Number(found[4] || 0), Number(found[5] || 0)));
+    return dateParts(lang, withTime, when).map(function (part) { return part.value; }).join("");
+  }
+  // What was typed, read in the order the language writes a date; "" when it isn't one.
+  function parseDate(lang, withTime, text) {
+    var numbers = text.match(/\d+/g) || [];
+    var order = dateParts(lang, withTime, new Date(Date.UTC(2026, 11, 31, 14, 30))).filter(function (part) {
+      return ["day", "month", "year", "hour", "minute"].indexOf(part.type) >= 0;
+    });
+    if (numbers.length !== order.length) return "";
+    var got = {};
+    order.forEach(function (part, at) { got[part.type] = Number(numbers[at]); });
+    if (withTime && twelveHours(lang)) {
+      var evening = dateParts(lang, true, new Date(Date.UTC(2026, 0, 1, 15))).find(function (part) {
+        return part.type === "dayPeriod";
+      });
+      var pm = evening && text.toLowerCase().indexOf(evening.value.toLowerCase()) >= 0;
+      if (got.hour === 12) got.hour = 0;
+      if (pm) got.hour += 12;
+    }
+    var check = new Date(Date.UTC(got.year, got.month - 1, got.day));
+    if (got.year < 1000 || check.getUTCMonth() !== got.month - 1 || check.getUTCDate() !== got.day) return "";
+    var pad = function (number, size) { return String(number).padStart(size, "0"); };
+    var day = pad(got.year, 4) + "-" + pad(got.month, 2) + "-" + pad(got.day, 2);
+    if (!withTime) return day;
+    if (!(got.hour >= 0 && got.hour < 24 && got.minute >= 0 && got.minute < 60)) return "";
+    return day + "T" + pad(got.hour, 2) + ":" + pad(got.minute, 2);
+  }
+  function showInPanelFormat(input) {
+    var lang = document.documentElement.lang || "en";
+    var withTime = input.type === "datetime-local";
+    var shown = document.createElement("input");
+    shown.type = "text";
+    shown.className = input.className;
+    shown.autocomplete = "off";
+    shown.inputMode = "numeric";
+    shown.placeholder = datePattern(lang, withTime);
+    shown.value = formatDate(lang, withTime, input.value);
+    shown.disabled = input.disabled;
+    shown.readOnly = input.readOnly;
+    shown.required = input.required;
+    ["aria-describedby", "aria-invalid", "aria-label"].forEach(function (name) {
+      if (input.hasAttribute(name)) shown.setAttribute(name, input.getAttribute(name));
+    });
+    // The label names the box the user types in.
+    if (input.id) {
+      shown.id = input.id;
+      input.id = input.id + "-value";
+    }
+    input.required = false;
+    input.tabIndex = -1;
+    input.setAttribute("aria-hidden", "true");
+    input.classList.add("nv-visually-hidden");
+    input.parentNode.insertBefore(shown, input);
+    var name = input.name;
+    // A text that isn't a date is sent as typed, so the server says what's wrong with it
+    // rather than the field going empty.
+    var sendTyped = function (typed) {
+      if (typed) {
+        shown.name = name;
+        input.removeAttribute("name");
+      } else {
+        shown.removeAttribute("name");
+        input.name = name;
+      }
+    };
+    input.addEventListener("change", function () {
+      sendTyped(false);
+      shown.value = formatDate(lang, withTime, input.value);
+    });
+    shown.addEventListener("change", function () {
+      var typed = shown.value.trim();
+      var value = typed ? parseDate(lang, withTime, typed) : "";
+      setValue(input, value);
+      sendTyped(Boolean(typed && !value));
+      if (value) shown.value = formatDate(lang, withTime, value);
+    });
+  }
 
   // The panel's date and time now, in its time zone.
   function nowOn(zone) {

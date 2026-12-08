@@ -144,6 +144,9 @@ All notable changes to Navis are written down here. The format follows
 - `nv.link(..)` without an `href` draws a button that looks like a link; `type="submit"` lets
   it submit its form.
 - A form opened in a dialog shows as soon as it arrives.
+- With the script, a date or date-time box shows and takes the date in the panel's language
+  (31.03.2027 in Ukrainian or German, 03/31/2027 in American English), with the pattern as its
+  placeholder, rather than in the browser's; the value sent stays `2027-03-31`.
 - The header of a dialog or drawer, with its buttons, stays in view while the window scrolls.
 - Notifications show in the bottom corner, above a dialog's buttons, so they never cover the
   buttons of a page's header.
