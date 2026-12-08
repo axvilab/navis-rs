@@ -30,6 +30,7 @@ use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
+use crate::record_view::{EntrySection, EntrySpec, RecordView};
 use crate::relation::{
     Linker, Linking, ListSpec, Owner, Pending, Related, RelatedQuery, RelationKind, RelationSpec, Relations,
 };
@@ -116,6 +117,13 @@ pub trait Resource: Send + Sync + 'static {
     /// [`Relations`].
     fn relations(relations: Relations<Self::Model>) -> Relations<Self::Model> {
         relations
+    }
+
+    /// The record's own page, read only. It arrives laid out like the form, or like the table
+    /// for a resource without a form; name its values to lay it out another way, or say where it
+    /// opens. See [`RecordView`]. [`Actions::without_view`] takes the page away.
+    fn view(view: RecordView<Self::Model>) -> RecordView<Self::Model> {
+        view
     }
 }
 
@@ -332,14 +340,15 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Whether the resource's form has a field of this name.
     fn has_field(&self, name: &str) -> bool;
 
-    /// The related lists under the record with this key, when the user may change it: `None`
-    /// when there is no such record, or no form; a 403 when the policy refuses.
+    /// The related lists of the record with this key, when the user may read it on its own
+    /// page or change it, and whether they may read it there and change it: `None` when there
+    /// is no such record, or neither page; a 403 when the policy refuses both.
     fn lists_of<'a>(
         &'a self,
         request: &'a Request,
         key: &'a str,
         resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
-    ) -> Boxed<'a, Option<Vec<ListBase>>>;
+    ) -> Boxed<'a, Option<(Vec<ListBase>, bool, bool)>>;
 
     /// The table of the records of `base`, another record's related records of this resource's
     /// model, at the state the address asks for: a related list, which shows neither the column
@@ -561,6 +570,18 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The form for the record with this key. `None` when there is no such record; a 403 when
     /// the user may not change it.
     fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str, reader: Reader<'a>) -> Boxed<'a, Option<EditForm>>;
+
+    /// Where the record's own page opens, when records have one.
+    fn view_place(&self) -> Option<Option<Place>>;
+
+    /// The record with this key on its own page; `None` when there is none the user sees, or
+    /// no such page, a 403 when the policy doesn't let the user read it.
+    fn record_page<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<RecordPage>>;
 
     /// The form's fields that hold a moment in time: the browser sends them on the panel's clock,
     /// without a zone.
@@ -849,7 +870,21 @@ pub(crate) struct EditForm {
     pub sections: Vec<SectionView>,
     /// Whether the user may delete the record, so the form offers it.
     pub deletable: bool,
+    /// Whether the record has its own page the user may open, which its breadcrumbs lead to.
+    pub viewable: bool,
     /// The related lists under the form.
+    pub lists: Vec<ListBase>,
+}
+
+/// A record's own page.
+pub(crate) struct RecordPage {
+    /// What the record is called.
+    pub title: String,
+    pub sections: Vec<EntrySection>,
+    /// Whether the user may change the record, and delete it.
+    pub editable: bool,
+    pub deletable: bool,
+    /// The cards and related lists under its values.
     pub lists: Vec<ListBase>,
 }
 
@@ -971,7 +1006,16 @@ struct Handle<R: Queries + Access + Writes + Relating> {
     lists: Vec<ListSpec>,
     /// How the lists show when there are several, when the resource says.
     related_layout: Option<crate::relation::RelatedLayout>,
+    /// Where the record's page opens, when the resource says.
+    view_place: Option<Place>,
+    /// What the record's page shows, when the resource or its form says: the page's columns
+    /// and its values, and the table that reads them. Without it the page shows the table's
+    /// columns.
+    view_layout: Option<ViewLayout<R::Model>>,
 }
+
+/// A record page's columns and values, and the table that reads them.
+type ViewLayout<M> = (Option<form::Columns>, Vec<EntrySpec>, Table<M>);
 
 impl<R: Queries + Access + Writes + Relating> Handle<R> {
     fn new() -> Self {
@@ -995,6 +1039,19 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let named = R::relations(Relations::generated(relations.clone()));
         let related_layout = named.layout_asked();
         let lists = named.lists();
+        let view = R::view(RecordView::generated(relations.clone()));
+        let view_layout = view
+            .named()
+            .or_else(|| form.as_ref().map(Form::entries))
+            .map(|(columns, entries)| {
+                let names: Vec<&'static str> = entries.iter().map(|entry| entry.name).collect();
+                let table = R::table(Table::generated(relations.clone()))
+                    .checked()
+                    .mark_choices(&choices)
+                    .for_record(&names)
+                    .money_as(&form.as_ref().map(Form::money_fields).unwrap_or_default());
+                (columns, entries, table)
+            });
         Self {
             info: Info {
                 slug,
@@ -1014,6 +1071,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             relations,
             lists,
             related_layout,
+            view_place: view.place(),
+            view_layout,
         }
     }
 
@@ -1095,6 +1154,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             }
             rights.push(RowRights {
                 edit: limits.edit && self.form.is_some() && R::allows(request, Operation::Update(row)).await?,
+                view: !limits.one && self.actions.view && R::allows(request, Operation::View(row)).await?,
                 title,
                 actions,
                 selectable,
@@ -1701,6 +1761,177 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         Uploads::new(shelves, removed.fields, removed.files)
     }
 
+    /// The files the fields hold now, with where they can be opened.
+    async fn stored_files(&self, form: &Form<R::Model>, fields: impl Iterator<Item = &mut form::FieldView>) {
+        let shelves = form.shelves(&self.info.slug);
+        for field in fields {
+            let Some(shelf) = shelves.iter().find(|shelf| shelf.field == field.name) else {
+                continue;
+            };
+            if field.control == "files" {
+                for path in stored_paths(Some(cell::Scalar::Json(field.items.clone()))) {
+                    field.files.push(FileView::of(&path, &shelf.disk).await);
+                }
+            } else if !field.value.is_empty() {
+                field.file = Some(FileView::of(&field.value, &shelf.disk).await);
+            }
+        }
+    }
+
+    /// The record with this key on its own page: read once, with what its columns of
+    /// relations show, its values laid out as the resource, its form or its table says. `None`
+    /// when there is no such record among those the user sees, or no such page; a 403 when the
+    /// policy doesn't let the user read it.
+    async fn record_page(
+        &self,
+        request: &Request,
+        key: &str,
+        cx: &ViewContext<'_>,
+    ) -> laravel::Result<Option<RecordPage>> {
+        if !self.actions.view {
+            return Ok(None);
+        }
+        let Some(parsed) = R::parse_key(key) else {
+            return Ok(None);
+        };
+        let table = self.view_layout.as_ref().map_or(&self.table, |(_, _, table)| table);
+        let shape = Shape::new(table, self.facts().await?);
+        let state = ListState::default();
+        let parent = (&self.info, self.relations.as_slice());
+        let related = relation_query::<R::Model>(request, &shape, &state, parent, true, cx).await?;
+        let name = <R::Model as Model>::META.key.name();
+        let base = R::scoped(request).await?.filter(laravel::db::col(name).eq(parsed));
+        let page = list::first(base, &shape, &state, related).await?;
+        let Some(record) = page.rows.first() else {
+            return Ok(None);
+        };
+        if !R::allows(request, Operation::View(record)).await? {
+            return Err(laravel::abort(403));
+        }
+        let title = R::title(record);
+        let editable = self.form.is_some() && R::allows(request, Operation::Update(record)).await?;
+        let deletable = self.actions.delete && R::allows(request, Operation::Delete(record)).await?;
+        let lists = self.bases(record, &cx.panel.resources);
+
+        let many = many_values(&shape, &page.rows, cx);
+        let titles = page_titles(request, &shape, &page.rows, &many, cx).await?;
+        let rights = [RowRights {
+            title: title.clone(),
+            edit: false,
+            view: false,
+            actions: Vec::new(),
+            selectable: false,
+        }];
+        let related = list::PageRelated {
+            titles,
+            many,
+            filters: HashMap::new(),
+        };
+        let shown = list::view(&shape, &page, &rights, &[], &related, &state, cx);
+        let mut cells: HashMap<String, cell::Cell> = shown
+            .rows
+            .into_iter()
+            .next()
+            .map(|row| row.cells.into_iter().map(|cell| (cell.name.clone(), cell)).collect())
+            .unwrap_or_default();
+        let names = cx.names();
+
+        let Some((columns, entries, _)) = &self.view_layout else {
+            // Without a layout: the table's columns, under their headings.
+            let entries = shown
+                .columns
+                .iter()
+                .filter_map(|header| {
+                    let cell = cells.remove(&header.name)?;
+                    Some(crate::record_view::cell_entry(header.label.clone(), "1", cell))
+                })
+                .collect();
+            return Ok(Some(RecordPage {
+                title,
+                sections: vec![EntrySection {
+                    heading: None,
+                    description: None,
+                    columns: None,
+                    entries,
+                }],
+                editable,
+                deletable,
+                lists,
+            }));
+        };
+
+        // What the form shows of the record, for the fields drawn as their kind asks.
+        let mut fields: HashMap<&'static str, form::FieldView> = HashMap::new();
+        if let Some(form) = &self.form {
+            let mut sections = form::view(form, Some(record), &names, cx.zone);
+            self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
+                .await;
+            fields.extend(
+                sections
+                    .into_iter()
+                    .flat_map(|section| section.fields)
+                    .map(|field| (field.name, field)),
+            );
+        }
+        let form_columns = columns.map(form::Columns::count);
+        let mut sections = vec![EntrySection {
+            heading: None,
+            description: None,
+            columns: form_columns,
+            entries: Vec::new(),
+        }];
+        for entry in entries {
+            if let Some((heading, description, columns)) = &entry.section {
+                sections.push(EntrySection {
+                    heading: Some(names.text(heading)),
+                    description: description.as_deref().map(|text| names.text(text)),
+                    columns: columns.map(form::Columns::count).or(form_columns),
+                    entries: Vec::new(),
+                });
+            }
+            let label = names.field(entry.name, entry.label.as_deref());
+            let span = crate::record_view::span_of(entry.span, entry.wide);
+            let field = fields.remove(entry.name);
+            // A password never shows; a field the form shows only on a condition, only then.
+            if let Some(field) = &field {
+                let hidden = field
+                    .when
+                    .as_ref()
+                    .is_some_and(|when| !when.values.contains(&when.current));
+                if field.control == "password" || hidden {
+                    continue;
+                }
+            }
+            // A many-to-many the form links shows its records, as a table's column of them does.
+            let linked = self
+                .form
+                .as_ref()
+                .is_some_and(|form| form.link_fields().contains(&entry.name));
+            let shown = match field {
+                Some(field) if !linked && crate::record_view::FIELD_KINDS.contains(&field.control) => {
+                    Some(crate::record_view::field_entry(entry.name, label, span, field))
+                }
+                _ => shape
+                    .columns()
+                    .into_iter()
+                    .find(|column| column.shows(entry.name))
+                    .and_then(|column| cells.remove(column.name.as_ref()))
+                    .map(|cell| crate::record_view::cell_entry(label, span, cell)),
+            };
+            if let (Some(shown), Some(section)) = (shown, sections.last_mut()) {
+                section.entries.push(shown);
+            }
+        }
+        sections.retain(|section| !section.entries.is_empty());
+        Ok(Some(RecordPage {
+            title,
+            sections,
+            editable,
+            deletable,
+            lists,
+        }))
+    }
+
     /// What is known about the columns, asking the table for one row the first time.
     async fn facts(&self) -> laravel::Result<Option<&Facts>> {
         if self.facts.get().is_none()
@@ -1816,12 +2047,20 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         request: &'a Request,
         key: &'a str,
         resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
-    ) -> Boxed<'a, Option<Vec<ListBase>>> {
+    ) -> Boxed<'a, Option<(Vec<ListBase>, bool, bool)>> {
         Box::pin(async move {
-            Ok(self
-                .editable(request, key)
-                .await?
-                .map(|record| self.bases(&record, resources)))
+            if !self.actions.view && self.form.is_none() {
+                return Ok(None);
+            }
+            let Some(record) = self.find(request, key).await? else {
+                return Ok(None);
+            };
+            let viewable = self.actions.view && R::allows(request, Operation::View(&record)).await?;
+            let editable = self.form.is_some() && R::allows(request, Operation::Update(&record)).await?;
+            if !viewable && !editable {
+                return Err(laravel::abort(403));
+            }
+            Ok(Some((self.bases(&record, resources), viewable, editable)))
         })
     }
 
@@ -1908,7 +2147,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                     let rows = related_rows(query, by, values).await?;
                     Ok(rows
                         .iter()
-                        .map(|row| (value_of(row, Some(by)), titled::<R>(row, &shows, false)))
+                        .map(|row| (value_of(row, Some(by)), titled::<R>(row, &shows, false, false)))
                         .collect())
                 })
             });
@@ -1930,7 +2169,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             for row in &rows {
                 // A policy call for each record, no query: the cell leads only where the user may go.
                 let edit = self.form.is_some() && R::allows(request, Operation::Update(row)).await?;
-                records.insert(value_of(row, Some(by)), titled::<R>(row, shows, edit));
+                let view = self.actions.view && R::allows(request, Operation::View(row)).await?;
+                records.insert(value_of(row, Some(by)), titled::<R>(row, shows, edit, view));
             }
             Ok(records)
         })
@@ -2272,27 +2512,29 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 .await?;
             self.fill_pickers(request, form, Some(&record), &mut sections, reader)
                 .await?;
-            // The files stored now, with where they can be opened.
-            let shelves = form.shelves(&self.info.slug);
-            for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
-                let Some(shelf) = shelves.iter().find(|shelf| shelf.field == field.name) else {
-                    continue;
-                };
-                if field.control == "files" {
-                    for path in stored_paths(Some(cell::Scalar::Json(field.items.clone()))) {
-                        field.files.push(FileView::of(&path, &shelf.disk).await);
-                    }
-                } else if !field.value.is_empty() {
-                    field.file = Some(FileView::of(&field.value, &shelf.disk).await);
-                }
-            }
+            self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
+                .await;
             Ok(Some(EditForm {
                 title: R::title(&record),
                 sections,
                 deletable: self.actions.delete && R::allows(request, Operation::Delete(&record)).await?,
+                viewable: self.actions.view && R::allows(request, Operation::View(&record)).await?,
                 lists: self.bases(&record, &reader.panel.resources),
             }))
         })
+    }
+
+    fn view_place(&self) -> Option<Option<Place>> {
+        self.actions.view.then_some(self.view_place)
+    }
+
+    fn record_page<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<RecordPage>> {
+        Box::pin(self.record_page(request, key, cx))
     }
 
     fn moment_fields(&self) -> Vec<&'static str> {
@@ -3227,7 +3469,7 @@ async fn related_rows<M: Model>(
 
 /// A related record as a relation's column shows it: titled by its resource, with the values of
 /// its columns `shows`.
-fn titled<R: Resource>(row: &R::Model, shows: &[&'static str], edit: bool) -> Titled {
+fn titled<R: Resource>(row: &R::Model, shows: &[&'static str], edit: bool, view: bool) -> Titled {
     let values = shows
         .iter()
         .filter_map(|show| {
@@ -3243,6 +3485,7 @@ fn titled<R: Resource>(row: &R::Model, shows: &[&'static str], edit: bool) -> Ti
         key: list::key_of(row),
         values,
         edit,
+        view,
     }
 }
 

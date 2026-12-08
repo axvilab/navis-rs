@@ -1,6 +1,7 @@
-// A form names a column as it always did, and a listed belongs-to the same way.
+// A form names a column as it always did, and a listed belongs-to the same way; so does a
+// record's page.
 use laravel::model::{BelongsTo, model};
-use navis::{Form, Resource};
+use navis::{Columns, Form, Place, RecordView, Resource};
 
 #[model]
 pub struct Author {
@@ -32,6 +33,16 @@ impl Resource for Notes {
 
     fn form(form: Form<Note>) -> Form<Note> {
         form.field(Note::body).label("Text").field(Note::author)
+    }
+
+    fn view(view: RecordView<Note>) -> RecordView<Note> {
+        view.open_in(Place::Modal)
+            .columns(Columns::One)
+            .entry(Note::author)
+            .section("Text")
+            .entry(Note::body)
+            .label("Text")
+            .wide()
     }
 }
 

@@ -293,5 +293,6 @@
     "Leave without saving": "保存せずに移動",
     "Show all": "すべて表示",
     "Show less": "表示を減らす",
-    "Welcome, :name": ":nameさん、ようこそ"
+    "Welcome, :name": ":nameさん、ようこそ",
+    "View": "表示"
 }

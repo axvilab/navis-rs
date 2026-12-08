@@ -48,6 +48,9 @@ pub struct RelationSpec {
     /// How a related list links and unlinks a many-to-many's records: a [`Linking`] of the
     /// parent's model.
     pub(crate) links: Option<Arc<dyn Any + Send + Sync>>,
+    /// What a record's page shows a many-to-many as when the table has no column of it: a
+    /// [`ManyMaker`](crate::table::ManyMaker) of the parent's model, the related records' titles.
+    pub(crate) titles: Option<Arc<dyn Any + Send + Sync>>,
 }
 
 /// The related records of a parent of the model `M`: the relation's own query of the related
@@ -227,6 +230,7 @@ where
             },
             relation: Arc::new(method),
             joins: None,
+            titles: crate::table::ManyColumn::maker(name, method, N::META.name),
             types: PhantomData,
         }
     }
@@ -389,6 +393,7 @@ impl<M: Model, N: Model> ModelDeclaration<M, N> {
             linker: None,
             query: Some(Arc::new(self.query) as Arc<dyn Any + Send + Sync>),
             links: None,
+            titles: None,
         }
     }
 }
@@ -404,6 +409,8 @@ pub struct ManyDeclaration<M: Model, N: Model, J> {
     relation: ManyOf<M, N, J>,
     /// Reads the join rows, when the attribute names their type.
     joins: Option<WithKeys<M, HashMap<String, serde_json::Value>>>,
+    /// The column of the related records' titles a record's page shows.
+    titles: crate::table::ManyMaker<M>,
     types: Of<(M, N, J)>,
 }
 
@@ -516,6 +523,7 @@ impl<M: Model, N: Model, J: JoinItem<N>> ManyDeclaration<M, N, J> {
             linker: self.synced.then(|| Arc::new(self.linker) as Arc<dyn Any + Send + Sync>),
             query: Some(Arc::new(query) as Arc<dyn Any + Send + Sync>),
             links: Some(Arc::new(links) as Arc<dyn Any + Send + Sync>),
+            titles: Some(Arc::new(self.titles) as Arc<dyn Any + Send + Sync>),
         }
     }
 }
@@ -560,6 +568,7 @@ impl<M: Model> MorphDeclaration<M> {
             linker: None,
             query: None,
             links: None,
+            titles: None,
         }
     }
 }

@@ -1,0 +1,81 @@
+---
+title: Record pages
+order: 4
+---
+
+# Record pages
+
+Every record has a page of its own at `{panel}/{resource}/{key}`, read only: its values, then
+the cards and related lists its edit page shows. Its header holds **Edit**, the actions offered
+on the record (`Action::on_record(true)`) and **Delete**, as the edit page does. The eye on a
+table's rows opens it, a click on a row opens it too, and a related record's title in a table
+leads to it; where the user may not read a record, they lead to its form instead.
+
+The page works without the script: its links, its menus and its related lists' tabs are links
+and forms.
+
+## What it shows
+
+Without anything written, the page follows the form: its sections, their columns and the
+fields' labels and widths. Each value shows as the table shows the column of the same name, so
+money, dates, badges, booleans and related records read the same in both places; a field the
+table has no column of shows as its kind asks:
+
+- money in the field's currency, dates and times on the panel's clock, to the minute;
+- an enum in words, with the colour and icon the table gives the value;
+- a belongs-to as the related record's title, leading to its page;
+- a many-to-many as chips, each leading to its record, the rest behind "+N";
+- Markdown formatted, long text wrapping, lists as chips, rows as a small table, named values as
+  pairs, pictures as thumbnails and other files as links.
+
+A password field never shows, and a field the form shows only while another holds some value
+shows only then. A resource without a form shows its table's columns.
+
+## Laying it out
+
+`fn view` names the values and their sections, as `fn form` names fields. Naming any replaces
+what the page takes from the form.
+
+```rust
+fn view(view: RecordView<Order>) -> RecordView<Order> {
+    view.open_in(Place::Drawer)
+        .entry(Order::number)
+        .entry(Order::customer)
+        .entry(Order::status)
+        .section("Payment")
+        .columns(Columns::Two)
+        .entry(Order::total_cents)
+        .label("Total")
+        .entry(Order::placed_at)
+        .label("Placed")
+}
+```
+
+`.entry(..)` takes a column of the model, a belongs-to the resource lists, or a many-to-many in
+`sync(..)`; `.label(..)`, `.span(..)` and `.wide()` change the value named last, and
+`.section(..)`, `.section_description(..)` and `.columns(..)` work as in a form.
+
+## Where it opens
+
+A page of its own by default. `.open_in(Place::Drawer)` or `Place::Modal` opens it over the
+table instead, for this resource; `Panel::view_in(..)` for every resource. In a dialog the page
+shows its values and its header's buttons; its cards and related lists stay on the page, which
+opens without the script.
+
+```rust
+fn panel_views() -> Panel<User> {
+    Panel::<User>::new().view_in(Place::Modal)
+}
+```
+
+## Who may read it
+
+A resource's policy needs a `view(user, record)` method beside `view_any`, `create`, `update`
+and `delete`. Where it says no, the page is a 403, the row has no eye, and the record's title
+leads to its form when `update` allows it. A resource without a policy lets everyone who may
+enter the panel read its records.
+
+The related lists on the page are offered to whoever may read the record; their buttons that
+add records to it, Create and Attach, only to whoever may change it.
+
+`actions.without_view()` takes the page and the eye away: a click on a row opens the form.

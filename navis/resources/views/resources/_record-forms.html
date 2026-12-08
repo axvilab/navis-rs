@@ -1,0 +1,15 @@
+{#- The forms the buttons in a record's header send: its delete, and its other actions, each
+    sent to its own address as a row's are. -#}
+{%- if delete is defined %}
+<form method="post" action="{{ delete.url }}" id="nv-delete-record" hidden>
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="records[]" value="{{ delete.key }}">
+  <input type="hidden" name="back" value="{{ back_url }}">
+</form>
+{%- endif %}
+{%- if record_actions is defined and record_actions %}
+<form method="post" action="{{ record_actions.url }}" id="nv-record-actions" hx-post="{{ record_actions.url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" hidden>
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="back" value="{{ record_actions.back }}">
+</form>
+{%- endif %}

@@ -112,6 +112,8 @@ pub(crate) struct Settings {
     /// first, unless a form says.
     pub close_on_click_away: bool,
     pub warn_unsaved: bool,
+    /// Where a record's own page opens, unless its resource says.
+    pub view_in: crate::form::Place,
     /// Whether pickers create and change related records, unless a form or a field says.
     pub pickers: crate::form::PickerDefaults,
     /// The application's resources, by the part of the address that names them.
@@ -162,6 +164,7 @@ pub struct Panel<U> {
     extreme_page_links: bool,
     close_on_click_away: bool,
     warn_unsaved: bool,
+    view_in: crate::form::Place,
     pickers: crate::form::PickerDefaults,
     require_policies: bool,
     csp: Csp,
@@ -202,6 +205,7 @@ impl<U: PanelUser> Panel<U> {
             extreme_page_links: false,
             close_on_click_away: true,
             warn_unsaved: true,
+            view_in: crate::form::Place::Page,
             pickers: crate::form::PickerDefaults::default(),
             require_policies: false,
             csp: Csp::new(),
@@ -446,6 +450,16 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// Where a record's own page opens: a page of its own (the default), or a dialog or drawer
+    /// over the table, which stays where it was. A resource may say otherwise
+    /// ([`RecordView::open_in`](crate::RecordView::open_in)). Without the script the page opens
+    /// in every case.
+    #[must_use]
+    pub const fn view_in(mut self, place: crate::form::Place) -> Self {
+        self.view_in = place;
+        self
+    }
+
     /// Whether the pickers of belongs-to fields offer a button that creates a related record and
     /// picks it, unless a form or a field says (see [`Form::creatable`](crate::Form::creatable)).
     /// Off by default.
@@ -582,6 +596,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             extreme_page_links: self.extreme_page_links,
             close_on_click_away: self.close_on_click_away,
             warn_unsaved: self.warn_unsaved,
+            view_in: self.view_in,
             pickers: self.pickers,
             resources,
             titles: crate::title::Learning::default(),
@@ -667,6 +682,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.get("/{resource}/export", routes::export::<U>);
                     route.post("/{resource}", routes::store::<U>);
                     route.get("/{resource}/{key}/edit", routes::edit::<U>);
+                    route.get("/{resource}/{key}", routes::show::<U>);
                     route.post("/{resource}/{key}", routes::update::<U>);
                     // An address under the panel's path that no route takes is a 404 of the
                     // panel, drawn as its own with the panel's policy.

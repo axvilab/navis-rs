@@ -16,8 +16,8 @@ mod shop {
     use laravel::time::Timestamp;
     use laravel::time::civil::Date;
     use navis::{
-        Action, ActionLook, Actions, Columns, Currency, Done, Form, Icon, PageSize, Place, Relations, Resource,
-        RowActions, Screen, Shown, Table, Values, Width,
+        Action, ActionLook, Actions, Columns, Currency, Done, Form, Icon, PageSize, Place, RecordView, Relations,
+        Resource, RowActions, Screen, Shown, Table, Values, Width,
     };
     use serde::{Deserialize, Serialize};
 
@@ -270,6 +270,19 @@ mod shop {
         fn relations(relations: Relations<Order>) -> Relations<Order> {
             relations.card(Order::customer).list(Order::lines).without_delete()
         }
+
+        fn view(view: RecordView<Order>) -> RecordView<Order> {
+            view.open_in(Place::Drawer)
+                .entry(Order::number)
+                .entry(Order::customer)
+                .entry(Order::status)
+                .section("Payment")
+                .columns(Columns::Two)
+                .entry(Order::total_cents)
+                .label("Total")
+                .entry(Order::placed_at)
+                .label("Placed")
+        }
     }
 
     #[laravel::input(fills = OrderLine)]
@@ -471,7 +484,7 @@ mod forum {
 /// The panel's settings the guides show.
 mod settings {
     use laravel::time::Weekday;
-    use navis::{Columns, Panel, RelatedLayout};
+    use navis::{Columns, Panel, Place, RelatedLayout};
 
     use crate::support::User;
 
@@ -490,6 +503,10 @@ mod settings {
 
     fn stacked() -> Panel<User> {
         Panel::<User>::new().related_layout(RelatedLayout::Stacked)
+    }
+
+    fn panel_views() -> Panel<User> {
+        Panel::<User>::new().view_in(Place::Modal)
     }
 }
 

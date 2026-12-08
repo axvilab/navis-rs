@@ -125,7 +125,7 @@
         </thead>
         <tbody>
           {% for row in table.rows %}
-          <tr data-key="{{ row.key }}"{% if row.url or row.editable %} data-row-click{% endif %}>
+          <tr data-key="{{ row.key }}"{% if row.url or row.editable or row.view_url %} data-row-click{% endif %}>
             {% if table.selectable %}<td class="nv-select-cell">{% if row.selectable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="{{ own_id }}bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% endif %}</td>{% endif %}
             {% for cell in row.cells %}
             <td data-col="{{ cell.name }}" data-align="{{ cell.align }}" data-label="{{ table.columns[loop.index0].label }}"{% if loop.first %} data-first{% endif %}{% if table.columns[loop.index0].visible_from %} data-visible-from="{{ table.columns[loop.index0].visible_from }}"{% endif %}{% if table.columns[loop.index0].hidden %} data-user-hidden{% endif %}{% if table.columns[loop.index0].wrap %} data-wrap{% endif %}{% if table.columns[loop.index0].cell_style %} style="{{ table.columns[loop.index0].cell_style }}"{% endif %}>
@@ -155,9 +155,14 @@
               <div class="nv-row-actions"{% if row.menu or row.inline | length > 1 %} data-fold{% endif %}>
                 {#- A button a row doesn't offer keeps its place, invisible, so the buttons of every
                     row line up. -#}
+                {#- The record's own page first, which a click on the row opens too; then its form. -#}
+                {%- if not row.view_url and table.row_view %}<span class="nv-row-action nv-row-slot" data-style="icon-button" aria-hidden="true">{{ svg_icon(name="eye") }}</span>{% endif %}
+                {%- if row.view_url %}
+                <a class="nv-row-action" data-style="icon-button" data-color="gray"{% if not row.url %} data-row-link{% endif %} href="{{ row.view_url }}" {% if view_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ row.view_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %} aria-label="{{ __("View") }}" data-tooltip="{{ __("View") }}">{{ svg_icon(name="eye") }}</a>
+                {%- endif %}
                 {%- if not row.editable and table.row_edit %}<span class="nv-row-action nv-row-slot" data-style="icon-button" aria-hidden="true">{{ svg_icon(name="pencil") }}</span>{% endif %}
                 {%- if row.editable %}
-                <a class="nv-row-action" data-style="icon-button" data-color="gray"{% if not row.url %} data-row-link{% endif %} href="{{ row.edit_url }}" {% if edit_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ row.edit_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %} aria-label="{{ __("Edit") }}" data-tooltip="{{ __("Edit") }}">{{ svg_icon(name="pencil") }}</a>
+                <a class="nv-row-action" data-style="icon-button" data-color="gray"{% if not row.url and not row.view_url %} data-row-link{% endif %} href="{{ row.edit_url }}" {% if edit_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ row.edit_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %} aria-label="{{ __("Edit") }}" data-tooltip="{{ __("Edit") }}">{{ svg_icon(name="pencil") }}</a>
                 {%- endif %}
                 {#- The row's own actions: those placed beside edit as buttons, the rest in its
                     menu. On a phone more than one button folds into the menu, so a card's

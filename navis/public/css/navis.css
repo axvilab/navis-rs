@@ -3635,6 +3635,32 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 .nv-card-empty { margin: 0; color: var(--nv-muted); }
 .nv-related-heading { font-size: calc(var(--fs) * 1.1); font-weight: 650; letter-spacing: -0.01em; }
 
+/* A record's own page: its values as labelled pairs on the form's grid, in cards like the
+   form's sections. A value wraps rather than end in an ellipsis: the page has the room. */
+.nv-record { display: grid; gap: calc(var(--gap) * 1.25); container-type: inline-size; }
+.nv-entries { margin: 0; }
+.nv-entry dt { margin-bottom: 0.25rem; color: var(--nv-muted); font-size: calc(var(--fs) * 0.88); }
+.nv-entry dd { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.nv-entry .nv-cell-main { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; max-width: 100%; }
+.nv-entry .nv-cell-more { margin-inline-start: 0; }
+.nv-entry-line { display: inline-flex; align-items: center; gap: 0.35rem; max-width: 100%; }
+.nv-entry-text { margin: 0; white-space: pre-wrap; }
+.nv-entry-prose { display: block; max-width: 70ch; }
+.nv-entry-chips, .nv-entry-files { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.nv-entry-more { display: contents; }
+.nv-entry-more[open] { display: contents; }
+.nv-entry-more > summary { order: 1; }
+.nv-entry-pairs { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.25rem 1rem; margin: 0; }
+.nv-entry-pairs > div { display: contents; }
+.nv-entry-pairs dt { margin: 0; color: var(--nv-muted); }
+.nv-entry-pairs dd { margin: 0; }
+.nv-entry-rows { width: 100%; overflow-x: auto; border: 1px solid var(--nv-line); border-radius: var(--r); }
+.nv-entry-rows .nv-table { width: 100%; }
+.nv-entry-picture { display: block; border-radius: var(--r); }
+.nv-entry-picture img { display: block; width: 7.5rem; height: 7.5rem; border: 1px solid var(--nv-line); border-radius: var(--r); object-fit: cover; }
+.nv-entry-picture:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 2px; }
+.nv-entry-file { display: inline-flex; align-items: center; gap: 0.4rem; }
+
 /* The component gallery, a page for checking the look. */
 .nv-gallery { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nv-gap, 1.25rem); }
 .nv-gallery-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }

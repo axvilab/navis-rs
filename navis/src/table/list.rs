@@ -13,7 +13,8 @@ use super::cell::{self, Cell, CellContext, Kind};
 use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::filter::{self, Chosen, FilterKind, FilterSpec, Units};
 use super::{
-    ActionLook, ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, RowActions, Screen, Show, Table, Width,
+    ActionLook, ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, RowActions, Screen, Show, Table, Titled,
+    Width,
 };
 use crate::format::Formats;
 use crate::i18n::{I18n, Names};
@@ -773,6 +774,8 @@ pub(crate) struct Row {
     pub key: String,
     /// The address of the record's form.
     pub edit_url: String,
+    /// The address of the record's own page, when the user may open it.
+    pub view_url: Option<String>,
     /// What the record is called.
     pub title: String,
     pub cells: Vec<Cell>,
@@ -793,6 +796,8 @@ pub(crate) struct RowRights {
     /// What the record is called.
     pub title: String,
     pub edit: bool,
+    /// The record has its own page the user may open.
+    pub view: bool,
     pub actions: Vec<ActionButton>,
     pub selectable: bool,
 }
@@ -1398,6 +1403,7 @@ pub(crate) fn view<M: Model>(
         .map(|(at, (model, rights))| Row {
             title: rights.title.clone(),
             edit_url: format!("{}/{}/edit", cx.url, encode_segment(&key_of(model))),
+            view_url: rights.view.then(|| view_url(cx.url, &key_of(model))).flatten(),
             key: key_of(model),
             cells: columns
                 .iter()
@@ -1524,7 +1530,9 @@ pub(crate) fn view<M: Model>(
         }),
         selectable: rights.iter().any(|rights| rights.selectable),
         bulk_actions: bulk_actions.to_vec(),
-        has_actions: rights.iter().any(|rights| rights.edit || !rights.actions.is_empty()),
+        has_actions: rights
+            .iter()
+            .any(|rights| rights.edit || rights.view || !rights.actions.is_empty()),
         row_menu: false,
         row_actions: match shape.table.row_actions.or(cx.panel.row_actions) {
             None => None,
@@ -1541,6 +1549,25 @@ pub(crate) fn view<M: Model>(
         pagination: (!rows.is_empty() || page.number > 1).then(|| pagination(shape.table, page, state, cx, &formats)),
         rows,
     }
+}
+
+/// The address of the record with this key's own page, in the table at `table`; none for a
+/// key that is a word of the table's own pages, whose page the record can't have.
+pub(crate) fn view_url(table: &str, key: &str) -> Option<String> {
+    (!matches!(key, "create" | "export")).then(|| format!("{table}/{}", encode_segment(key)))
+}
+
+/// Where a related record's title leads: its own page when the user may open it, else its
+/// form when they may change it.
+pub(crate) fn record_url(table: &str, record: &Titled) -> Option<String> {
+    if record.view
+        && let Some(url) = view_url(table, &record.key)
+    {
+        return Some(url);
+    }
+    record
+        .edit
+        .then(|| format!("{table}/{}/edit", encode_segment(&record.key)))
 }
 
 /// The cell of a relation's column: the related record's title or shown value, leading to its
@@ -1580,8 +1607,8 @@ fn titled<M>(
             }
         }
     }
-    if cell.url.is_none() && record.edit && !cell.placeholder {
-        cell.url = Some(format!("{link}/{}/edit", encode_segment(&record.key)));
+    if cell.url.is_none() && !cell.placeholder {
+        cell.url = record_url(link, record);
     }
     cell
 }
@@ -1606,15 +1633,22 @@ fn to_many<M>(
         None => hidden(),
         Some(ManyCell::Value(value)) => cell::related(column, column.look(), value.clone(), model, cells),
         Some(ManyCell::Titles { keys, total }) => {
-            let Some(ColumnTitles::Shown { records, .. }) = titles else {
+            let Some(ColumnTitles::Shown { records, link, .. }) = titles else {
                 return hidden();
             };
-            let names: Vec<&str> = keys
+            let found: Vec<&Titled> = keys
                 .iter()
                 .filter_map(|key| records.get(&ManyCell::plain(key)))
-                .map(|record| record.title.as_str())
                 .collect();
+            let names: Vec<&str> = found.iter().map(|record| record.title.as_str()).collect();
             let mut cell = cell::related(column, column.look(), db::Value::Text(None), model, cells);
+            cell.items = found
+                .iter()
+                .map(|record| cell::CellItem {
+                    title: record.title.clone(),
+                    url: record_url(link, record),
+                })
+                .collect();
             let most = match column.many.as_ref().map(|many| many.shows) {
                 Some(super::Many::Titles(most)) => usize::from(most),
                 _ => names.len(),
@@ -1812,6 +1846,7 @@ pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
         .collect();
     let mut any_menu = false;
     let mut any_edit = false;
+    let mut any_view = false;
     for row in table["rows"].as_array_mut().into_iter().flatten() {
         let actions = row["actions"].as_array().cloned().unwrap_or_default();
         let (mut inline, mut menu, mut slots) = (Vec::new(), Vec::new(), Vec::new());
@@ -1835,12 +1870,14 @@ pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
         }
         any_menu |= !menu.is_empty();
         any_edit |= row["editable"].as_bool().unwrap_or(false);
+        any_view |= row["view_url"].is_string();
         row["inline"] = serde_json::Value::Array(inline);
         row["menu"] = serde_json::Value::Array(menu);
         row["slots"] = serde_json::Value::Array(slots);
     }
     table["row_menu"] = serde_json::Value::Bool(any_menu);
     table["row_edit"] = serde_json::Value::Bool(any_edit);
+    table["row_view"] = serde_json::Value::Bool(any_view);
 }
 
 #[cfg(test)]

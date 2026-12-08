@@ -97,6 +97,8 @@ pub struct Actions<M: Model> {
     pub(crate) row: Vec<Spec<M>>,
     pub(crate) bulk: Vec<Spec<M>>,
     pub(crate) delete: bool,
+    /// Whether a record has its own page, read only, with the eye that opens it.
+    pub(crate) view: bool,
     /// The most records a bulk action runs on at once.
     pub(crate) bulk_limit: usize,
 }
@@ -111,6 +113,7 @@ impl<M: Model> Actions<M> {
             row: Vec::new(),
             bulk: Vec::new(),
             delete: true,
+            view: true,
             bulk_limit: BULK_LIMIT,
         }
     }
@@ -148,6 +151,15 @@ impl<M: Model> Actions<M> {
     #[must_use]
     pub const fn without_delete(mut self) -> Self {
         self.delete = false;
+        self
+    }
+
+    /// Without the record's own page, read only, and the eye on rows that opens it: a click on a
+    /// row opens the record's form instead. The page is otherwise offered wherever the
+    /// resource's policy allows `view`.
+    #[must_use]
+    pub const fn without_view(mut self) -> Self {
+        self.view = false;
         self
     }
 }

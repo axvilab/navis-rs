@@ -1,0 +1,242 @@
+//! A record's own page: its values read only, laid out like its form, each as the table shows
+//! it; the eye on rows and a click on a row open it; the policy's `view` decides who reads it.
+mod support;
+
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use navis::{Actions, Currency, Form, Place, RecordView, Resource, Table};
+use support::{Order, OrderPolicy, Product, User, app, app_with, products, sqlite};
+
+#[laravel::input(fills = Product)]
+#[validate(anyone)]
+pub struct StoreProduct {
+    #[validate(required)]
+    pub name: String,
+    pub price_cents: i64,
+    pub status: String,
+    pub in_stock: bool,
+    pub notes: Option<String>,
+}
+
+/// Products: the page follows the form, its sections and its money; the notes are Markdown.
+pub struct Products;
+
+#[navis::resource(input = StoreProduct)]
+impl Resource for Products {
+    type Model = Product;
+
+    fn table(table: Table<Product>) -> Table<Product> {
+        table
+            .column(Product::name)
+            .column(Product::price_cents)
+            .label("Price")
+            .money_minor(Currency::USD)
+            .column(Product::in_stock)
+    }
+
+    fn form(form: Form<Product>) -> Form<Product> {
+        form.field(Product::name)
+            .field(Product::price_cents)
+            .label("Price")
+            .money_minor(Currency::USD)
+            .section("Availability")
+            .field(Product::in_stock)
+            .section("Notes")
+            .field(Product::notes)
+            .markdown()
+    }
+}
+
+/// Orders, without a form: the page shows the table's columns. Admins read them; clerks see the
+/// table only.
+pub struct Orders;
+
+#[navis::resource(policy = OrderPolicy)]
+impl Resource for Orders {
+    type Model = Order;
+}
+
+/// The same orders, without their own page, in a drawer where it would open.
+pub struct Archive;
+
+#[navis::resource]
+impl Resource for Archive {
+    type Model = Order;
+    const SLUG: Option<&'static str> = Some("archive");
+
+    fn actions(actions: Actions<Order>) -> Actions<Order> {
+        actions.without_view()
+    }
+}
+
+/// Orders again, laid out by the resource itself, opening in a drawer.
+pub struct Ledger;
+
+#[navis::resource]
+impl Resource for Ledger {
+    type Model = Order;
+    const SLUG: Option<&'static str> = Some("ledger");
+
+    fn view(view: RecordView<Order>) -> RecordView<Order> {
+        view.open_in(Place::Drawer)
+            .section("Paid")
+            .entry(Order::is_paid)
+            .entry(Order::reference)
+            .label("Number")
+    }
+}
+
+async fn order(app: &Application) -> laravel::Result<()> {
+    app.scope(async || {
+        create!(Order {
+            reference: "R-1",
+            is_paid: true,
+        })
+        .await?;
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+}
+
+async fn clerk(app: &Application) -> laravel::Result<User> {
+    app.scope(async || {
+        create!(User {
+            name: "Cleo Clerk",
+            email: "clerk@example.com",
+            is_clerk: true,
+            password: "demo-password",
+        })
+        .await
+    })
+    .await
+}
+
+/// The values as the table shows them, in the form's sections, with Edit and Delete in the
+/// header.
+#[tokio::test]
+async fn a_record_has_its_own_page() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 2).await?;
+    app.scope(async || {
+        let mut product = Product::find(1).await?.expect("product 1");
+        product.update().notes(Some("**Strong** rope".to_owned())).await?;
+        Ok::<_, laravel::Error>(())
+    })
+    .await?;
+    app.get("/admin/products/1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("<title>Product 01 · Harbor Supplies</title>")
+        .assert_see_in_order(&[
+            "<dt>Name</dt>",
+            "Product 01",
+            "<dt>Price</dt>",
+            "$10.99",
+            "Availability",
+            "<dt>In stock</dt>",
+            "Notes",
+            "<strong>Strong</strong> rope",
+        ])
+        .assert_see("href=\"/admin/products/1/edit\"")
+        .assert_see("id=\"nv-delete-record\"")
+        .assert_see("href=\"/admin/products\"");
+    // Its form's breadcrumbs lead back to it, and its form back to it after saving.
+    app.get("/admin/products/1/edit")
+        .acting_as(&admin)
+        .header("Referer", "http://localhost/admin/products/1")
+        .await
+        .assert_ok()
+        .assert_see_in_order(&["href=\"/admin/products\"", "href=\"/admin/products/1\"", "Edit"])
+        .assert_see("name=\"back\" value=\"/admin/products/1\"");
+    // A record that isn't there is a 404, and the words of the table's own pages aren't keys.
+    app.get("/admin/products/99").acting_as(&admin).await.assert_not_found();
+    Ok(())
+}
+
+/// The eye on each row opens the record's page, and so does a click on the row; the pencil
+/// still opens the form.
+#[tokio::test]
+async fn rows_open_the_records_page() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 1).await?;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&[
+            "data-row-link href=\"/admin/products/1\"",
+            "aria-label=\"View\"",
+            "href=\"/admin/products/1/edit\"",
+            "aria-label=\"Edit\"",
+        ]);
+    Ok(())
+}
+
+/// Without a form the page shows the table's columns. The policy's `view` decides: a clerk
+/// sees the orders' table, without an eye, and the page is a 403.
+#[tokio::test]
+async fn the_policy_decides_who_reads_a_record() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    order(&app).await?;
+    let clerk = clerk(&app).await?;
+    app.get("/admin/orders/1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&["<dt>Reference</dt>", "R-1", "<dt>Is paid</dt>"]);
+    app.get("/admin/orders/1").acting_as(&clerk).await.assert_forbidden();
+    app.get("/admin/orders")
+        .acting_as(&clerk)
+        .await
+        .assert_ok()
+        .assert_see("R-1")
+        .assert_dont_see("href=\"/admin/orders/1\"");
+    Ok(())
+}
+
+/// `without_view` takes the page and the eye away; `fn view` lays the page out its own way.
+#[tokio::test]
+async fn a_resource_shapes_or_drops_its_page() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    order(&app).await?;
+    app.get("/admin/archive/1").acting_as(&admin).await.assert_not_found();
+    app.get("/admin/archive")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("href=\"/admin/archive/1\"");
+    app.get("/admin/ledger/1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&["Paid", "<dt>Is paid</dt>", "<dt>Number</dt>", "R-1"])
+        .assert_dont_see("<dt>Ships at</dt>");
+    // In a drawer when the script asks from the table; a page of its own without it.
+    app.get("/admin/ledger")
+        .acting_as(&admin)
+        .await
+        .assert_see("hx-get=\"/admin/ledger/1\" hx-target=\"#nv-overlay\"");
+    app.get("/admin/ledger/1")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Target", "nv-overlay")
+        .await
+        .assert_ok()
+        .assert_see("id=\"nv-record-dialog\"")
+        .assert_see("is-slide-over")
+        .assert_dont_see("nv-sidebar");
+    Ok(())
+}
+
+/// The panel's `view_in` opens every record's page in a dialog, unless a resource says.
+#[tokio::test]
+async fn the_panel_says_where_pages_open() -> laravel::Result<()> {
+    let (app, admin, _) = app_with(sqlite(), |panel| panel.view_in(Place::Modal)).await?;
+    products(&app, 1).await?;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_see("hx-get=\"/admin/products/1\" hx-target=\"#nv-overlay\"");
+    Ok(())
+}

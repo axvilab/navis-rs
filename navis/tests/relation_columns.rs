@@ -198,8 +198,8 @@ async fn a_column_shows_the_related_record(connection: ConnectionConfig) -> lara
     let page = app.get("/admin/tickets").acting_as(&admin).await;
     page.assert_ok()
         .assert_see("data-col=\"team\"")
-        .assert_see("href=\"/admin/teams/1/edit\" hx-boost=\"false\"><span class=\"nv-cell-text\">Zeta</span>")
-        .assert_see("href=\"/admin/teams/2/edit\" hx-boost=\"false\"><span class=\"nv-cell-text\">Alpha</span>")
+        .assert_see("href=\"/admin/teams/1\" hx-boost=\"false\"><span class=\"nv-cell-text\">Zeta</span>")
+        .assert_see("href=\"/admin/teams/2\" hx-boost=\"false\"><span class=\"nv-cell-text\">Alpha</span>")
         // A record the user doesn't see is hidden, and so is its name.
         .assert_see("<span class=\"nv-cell-text is-placeholder\">Hidden</span>")
         .assert_dont_see(">Retired<")

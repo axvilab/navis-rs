@@ -86,7 +86,14 @@ All notable changes to Navis are written down here. The format follows
 - **Page sizes.** `Table::page_sizes([PageSize::Rows(20), PageSize::All])`,
   `.paginated(false)` and `.extreme_page_links(true)`, and `Panel::page_sizes(..)`,
   `Panel::per_page(..)` and `Panel::extreme_page_links(..)` for every table.
-- Guides in `docs/`: tables and filters, forms, relations.
+- **Record pages.** Every record has a read-only page at `{panel}/{resource}/{key}`: its values
+  laid out like its form (or its table's columns without a form), each shown as the table shows
+  it, with the cards and related lists of its edit page under them, and Edit, the record's
+  actions and Delete in its header. The eye on a row and a click on the row open it, and a
+  related record's title leads to it. `fn view` lays it out with `RecordView::entry(..)`,
+  sections and columns; `RecordView::open_in(..)` and `Panel::view_in(..)` open it in a dialog
+  or a drawer; `Actions::without_view()` takes it away. The policy's `view` decides who reads it.
+- Guides in `docs/`: tables and filters, forms, relations, record pages.
 
 ### Changed
 
@@ -139,6 +146,8 @@ All notable changes to Navis are written down here. The format follows
 - A column of an enum without a badge now shows words instead of the stored values.
 - A resource's policy needs a `view(user, record)` method too: whether the user may read the
   record on its own page.
+- A row's click, and a related record's title in a table, open the record's own page where the
+  policy allows `view`; `Actions::without_view()` keeps the earlier way, to the form.
 - `pick` and `related` are now the panel's own pages: a resource with one of them as its slug
   stops the application at start; give it another `const SLUG`.
 

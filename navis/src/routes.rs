@@ -223,6 +223,7 @@ pub(crate) async fn list<U: PanelUser>(
     data["plural_lower"] = Value::from(plural.to_lowercase());
     data["singular_lower"] = Value::from(label.to_lowercase());
     data["edit_in"] = Value::from(resource.place(true).as_str());
+    data["view_in"] = Value::from(view_place(&state, resource.as_ref()).as_str());
     if resource.may_create(&request).await? {
         let url = format!("{}/create", data["list_url"].as_str().unwrap_or_default());
         // A form that opens in a dialog is fetched into the overlay; the link still leads to
@@ -320,19 +321,36 @@ fn back_to(state: &State, resource: &dyn AnyResource, back: Option<&str>) -> Str
     let table = state.0.url(&format!("/{}", resource.info().slug));
     back.map(local_part)
         .filter(|local| {
-            *local == table || local.starts_with(&format!("{table}?")) || lists_here(state, resource, local)
+            *local == table
+                || local.starts_with(&format!("{table}?"))
+                || is_view_page(&table, local)
+                || lists_here(state, resource, local)
         })
         .map_or(table, str::to_owned)
 }
 
-/// Whether `local` is the edit page of one of the records of the table at `table`, where its
-/// record actions are run from.
+/// Whether `local` is the own page of one of the records of the table at `table`, which its
+/// form goes back to when opened from there.
+fn is_view_page(table: &str, local: &str) -> bool {
+    let Some(rest) = local.strip_prefix(&format!("{table}/")) else {
+        return false;
+    };
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    !path.is_empty() && !path.contains('/') && !matches!(path, "create" | "export")
+}
+
+/// Whether `local` is the edit page or the own page of one of the records of the table at
+/// `table`, where its record actions are run from.
 fn is_record_page(table: &str, local: &str) -> bool {
     let Some(rest) = local.strip_prefix(&format!("{table}/")) else {
         return false;
     };
     let path = rest.split(['?', '#']).next().unwrap_or(rest);
-    matches!(path.split('/').collect::<Vec<_>>().as_slice(), [key, "edit"] if !key.is_empty())
+    match path.split('/').collect::<Vec<_>>().as_slice() {
+        [key, "edit"] => !key.is_empty(),
+        [key] => !key.is_empty() && !matches!(*key, "create" | "export"),
+        _ => false,
+    }
 }
 
 /// Whether the panel's page at `local` shows a related list of `resource`'s records: another
@@ -354,6 +372,7 @@ fn lists_here(state: &State, resource: &dyn AnyResource, local: &str) -> bool {
     match path.split('/').collect::<Vec<_>>().as_slice() {
         [slug, _, "edit"] => lists(slug, None),
         ["related", slug, _, relation] => lists(slug, Some(relation)),
+        [slug, key] => !matches!(*key, "create" | "export") && lists(slug, None),
         _ => false,
     }
 }
@@ -367,11 +386,23 @@ fn related_url(state: &State, slug: &str, key: &str, relation: &str) -> String {
     ))
 }
 
+/// The address of the own page of the record with this key of the resource at `slug`; none
+/// for a key its page can't have (see [`crate::table::list::view_url`]).
+fn view_url(state: &State, slug: &str, key: &str) -> Option<String> {
+    crate::table::list::view_url(&state.0.url(&format!("/{slug}")), key)
+}
+
 /// The address of the form of the record with this key of the resource at `slug`.
 fn edit_url(state: &State, slug: &str, key: &str) -> String {
     state
         .0
         .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key)))
+}
+
+/// Where the records of `resource` open on their own page: as the resource says, else as the
+/// panel does.
+fn view_place(state: &State, resource: &dyn AnyResource) -> Place {
+    resource.view_place().flatten().unwrap_or(state.0.view_in)
 }
 
 /// What opens a form: a link to its page, which the script fetches into the overlay when the
@@ -403,6 +434,8 @@ struct RelatedAt<'a> {
     back: &'a str,
     /// The record picked to link, without the script: the list's own page shows it ready.
     picked: Option<&'a str>,
+    /// The user may change the record, so the list may add records to it.
+    editable: bool,
 }
 
 /// A related list of a record, as its section draws it; `None` when the user doesn't see the
@@ -421,6 +454,7 @@ async fn related_view<U: PanelUser>(
         embedded,
         back,
         picked,
+        editable,
     } = at;
     let Ok(Some(child)) = crate::resource::of_model(&state.0.resources, base.list.related) else {
         return Ok(None);
@@ -464,7 +498,7 @@ async fn related_view<U: PanelUser>(
     // The related resource's own table downloads its records.
     table["export_url"] = Value::Null;
     let mut attach = Value::Null;
-    if let Some(links) = &links {
+    if let Some(links) = links.as_ref().filter(|_| editable) {
         let shown = Linked {
             child: child.as_ref(),
             list: &base.list,
@@ -475,7 +509,8 @@ async fn related_view<U: PanelUser>(
         };
         attach = link_view(state, visit, request, shown, &mut table).await?;
     }
-    let creates = base.fill.is_some() || (base.list.linked && base.list.create && links.is_some() && child.has_form());
+    let creates = editable
+        && (base.fill.is_some() || (base.list.linked && base.list.create && links.is_some() && child.has_form()));
     let create = match creates {
         true if child.may_create(request).await? => {
             let mut query = form_urlencoded::Serializer::new(String::new());
@@ -501,6 +536,7 @@ async fn related_view<U: PanelUser>(
         "slug": info.slug,
         "columns_url": state.0.url(&format!("/columns/{}", info.slug)),
         "edit_in": child.place(true).as_str(),
+        "view_in": view_place(state, child.as_ref()).as_str(),
         "push_url": if embedded { "false" } else { "true" },
         "back": back,
         "create": create,
@@ -795,6 +831,7 @@ fn list_data(list: &Value) -> Value {
         "slug": list["slug"],
         "columns_url": list["columns_url"],
         "edit_in": list["edit_in"],
+        "view_in": list["view_in"],
         "list_id": list["id"],
         "push_url": list["push_url"],
         "back_here": list["back"],
@@ -806,6 +843,10 @@ struct Shown<'a> {
     parent: &'a dyn AnyResource,
     key: &'a str,
     open: Option<&'a str>,
+    /// The record's page they are drawn on: its form or its own page.
+    here: String,
+    /// The user may change the record, so its lists may add records to it.
+    editable: bool,
 }
 
 /// Whether a record's page shows these many related lists of `parent` as tabs.
@@ -824,9 +865,14 @@ async fn related_lists<U: PanelUser>(
     shown: Shown<'_>,
     bases: Vec<ListBase>,
 ) -> laravel::Result<String> {
-    let Shown { parent, key, open } = shown;
+    let Shown {
+        parent,
+        key,
+        open,
+        here,
+        editable,
+    } = shown;
     let slug = &parent.info().slug;
-    let here = edit_url(state, slug, key);
     let first = ListState::default();
     let tabs = as_tabs(state, parent, bases.len());
     let seen = |base: &ListBase| {
@@ -851,6 +897,7 @@ async fn related_lists<U: PanelUser>(
                 embedded: true,
                 back: &here,
                 picked: None,
+                editable,
             };
             if let Some(list) = related_view(state, visit, request, at).await? {
                 lists.push(list_html(state, visit, &list)?);
@@ -879,6 +926,7 @@ async fn related_lists<U: PanelUser>(
                 embedded: true,
                 back: &url,
                 picked: None,
+                editable,
             };
             let Some(list) = related_view(state, visit, request, at).await? else {
                 continue;
@@ -937,9 +985,13 @@ async fn via_of<U>(
         .map(|(_, key)| key.into_owned())
         .unwrap_or_default();
     let parent = resource_of(state, visit, slug)?;
-    let Some(lists) = parent.lists_of(request, &key, &state.0.resources).await? else {
+    let Some((lists, _, editable)) = parent.lists_of(request, &key, &state.0.resources).await? else {
         return Err(laravel::abort(404));
     };
+    // A record joins another's list only where the user may change that one.
+    if !editable {
+        return Err(laravel::abort(403));
+    }
     let found = lists
         .into_iter()
         .find(|base| base.list.relation == relation && base.list.related == child.info().model);
@@ -1026,9 +1078,13 @@ async fn linked_list<'a, U>(
     (slug, key, relation): (&str, &str, &str),
 ) -> laravel::Result<(ListBase, crate::resource::LinkOps, &'a Arc<dyn AnyResource>)> {
     let parent = resource_of(state, visit, slug)?;
-    let Some(lists) = parent.lists_of(request, key, &state.0.resources).await? else {
+    let Some((lists, _, editable)) = parent.lists_of(request, key, &state.0.resources).await? else {
         return Err(laravel::abort(404));
     };
+    // Links change only where the user may change the record.
+    if !editable {
+        return Err(laravel::abort(403));
+    }
     let Some(mut base) = lists
         .into_iter()
         .find(|base| base.list.relation == relation && base.list.linked)
@@ -1296,7 +1352,7 @@ pub(crate) async fn related<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let parent = resource_of(&state, &visit, &slug)?;
-    let Some(lists) = parent.lists_of(&request, &key, &state.0.resources).await? else {
+    let Some((lists, viewable, editable)) = parent.lists_of(&request, &key, &state.0.resources).await? else {
         return Err(laravel::abort(404));
     };
     let shown = lists.iter().filter(|base| !base.list.card).count();
@@ -1306,18 +1362,27 @@ pub(crate) async fn related<U: PanelUser>(
     else {
         return Err(laravel::abort(404));
     };
-    // Under a form whose lists are tabs, what the list does comes back to its tab.
+    // The record's page the list is under: the one that fetched it, else the record's own
+    // page when the user may read it there, else its form.
+    let edit = edit_url(&state, &slug, &key);
+    let own = view_url(&state, &slug, &key).filter(|_| viewable);
+    let current = request
+        .header("hx-current-url")
+        .map(local_part)
+        .map(|current| current.split(['?', '#']).next().unwrap_or(current).to_owned());
+    let fetched = request.header("hx-request") == Some("true");
+    let page = match &current {
+        Some(current) if fetched && (*current == edit || own.as_ref() == Some(current)) => current.clone(),
+        _ => own.unwrap_or(edit),
+    };
+    // Fetched by the list under the record's page, which stays where it is.
+    let embedded = fetched && current.as_ref() == Some(&page);
+    // Under a page whose lists are tabs, what the list does comes back to its tab.
     let form = match as_tabs(&state, parent.as_ref(), shown) {
-        true => format!("{}?related={relation}", edit_url(&state, &slug, &key)),
-        false => edit_url(&state, &slug, &key),
+        true => format!("{page}?related={relation}"),
+        false => page,
     };
     let here = related_url(&state, &slug, &key, &relation);
-    // Fetched by the list under the record's form, which stays where it is.
-    let embedded = request.header("hx-request") == Some("true")
-        && request
-            .header("hx-current-url")
-            .map(local_part)
-            .is_some_and(|current| current.split(['?', '#']).next() == form.split('?').next());
     let list_state = ListState::parse(&params, request.uri().query());
     let back = if embedded { form.clone() } else { list_state.url(&here) };
     let title = base.title.clone();
@@ -1333,6 +1398,7 @@ pub(crate) async fn related<U: PanelUser>(
         embedded,
         back: &back,
         picked: picked.as_deref(),
+        editable,
     };
     let Some(list) = related_view(&state, &visit, &request, at).await? else {
         return Err(laravel::abort(403));
@@ -2012,31 +2078,42 @@ pub(crate) async fn edit<U: PanelUser>(
         dialog,
     )?;
     data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
-    data["record_actions"] = record_actions(&state, &visit, &request, resource.as_ref(), &key, dialog, &back).await?;
+    let page = edit_url(&state, &slug, &key);
+    data["record_actions"] = record_actions(
+        &state,
+        &visit,
+        &request,
+        resource.as_ref(),
+        &key,
+        dialog,
+        (&back, &page),
+    )
+    .await?;
+    if form.viewable
+        && !dialog
+        && let Some(own) = view_url(&state, &slug, &key)
+    {
+        // The record's own page between the table and its form.
+        let edit = state.0.i18n.get(&visit.lang, "Edit", &[]);
+        data["breadcrumbs"] = serde_json::json!([
+            data["breadcrumbs"][0].clone(),
+            { "label": form.title, "url": own },
+            { "label": edit, "url": null },
+        ]);
+    }
     // The related lists under a form on its page, at their first page; a dialog has none.
-    let mut related = String::new();
-    if !dialog {
-        let mut cards = Vec::new();
-        let mut bases = Vec::new();
-        for base in form.lists {
-            if base.list.card {
-                cards.extend(card_view(&state, &visit, &request, base).await?);
-            } else {
-                bases.push(base);
-            }
-        }
-        if !cards.is_empty() {
-            let mut data = serde_json::json!({ "cards": cards });
-            data["lang"] = Value::from(visit.lang.clone());
-            related = view("navis::resources._cards", data).render()?.into_string();
-        }
+    let related = if dialog {
+        String::new()
+    } else {
         let shown = Shown {
             parent: resource.as_ref(),
             key: &key,
             open: query.related.as_deref(),
+            here: edit_url(&state, &slug, &key),
+            editable: true,
         };
-        related += &related_lists(&state, &visit, &request, shown, bases).await?;
-    }
+        cards_and_lists(&state, &visit, &request, shown, form.lists).await?
+    };
     let picking = pick_target(
         &state,
         &visit,
@@ -2067,6 +2144,139 @@ pub(crate) async fn edit<U: PanelUser>(
         .into_response())
 }
 
+/// The cards and related lists under a record's form or values, at their first page.
+async fn cards_and_lists<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    shown: Shown<'_>,
+    lists: Vec<ListBase>,
+) -> laravel::Result<String> {
+    let mut related = String::new();
+    let mut cards = Vec::new();
+    let mut bases = Vec::new();
+    for base in lists {
+        if base.list.card {
+            cards.extend(card_view(state, visit, request, base).await?);
+        } else {
+            bases.push(base);
+        }
+    }
+    if !cards.is_empty() {
+        let mut data = serde_json::json!({ "cards": cards });
+        data["lang"] = Value::from(visit.lang.clone());
+        related = view("navis::resources._cards", data).render()?.into_string();
+    }
+    related += &related_lists(state, visit, request, shown, bases).await?;
+    Ok(related)
+}
+
+/// `GET {panel}/{resource}/{key}`: the record's own page, read only: its values, then its
+/// cards and related lists as on its form's page; in a dialog over the table when the resource
+/// opens it there and the script asked, without the cards and lists.
+pub(crate) async fn show<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key)): Params<(String, String)>,
+    Query(query): Query<BackQuery>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let info = resource.info();
+    let i18n = &state.0.i18n;
+    let table = state.0.url(&format!("/{slug}"));
+    let plural = info.plural(i18n, &visit.lang);
+    let choices = Choices::default();
+    let cx = ViewContext {
+        lang: &visit.lang,
+        i18n,
+        icons: &state.0.icons,
+        now: laravel::now().timestamp(),
+        zone: &state.0.timezone,
+        url: &table,
+        here: &table,
+        plural: &plural,
+        columns: &choices,
+        debounce: state.0.debounce,
+        panel: &state.0,
+        visible: &visit.resources,
+    };
+    let Some(page) = resource.record_page(&request, &key, &cx).await? else {
+        return Err(laravel::abort(404));
+    };
+    let Some(own) = view_url(&state, &slug, &key) else {
+        return Err(laravel::abort(404));
+    };
+    let back = back_to(&state, resource.as_ref(), came_from(&request));
+    let dialog = from_dialog(&request);
+    let mut data = if dialog {
+        serde_json::json!({
+            "lang": visit.lang,
+            "title": page.title,
+            "form_columns": state.0.form_columns.count(),
+        })
+    } else {
+        let current = format!("/{slug}");
+        let mut data = shell::context(
+            &state.0,
+            &visit.visitor(),
+            &Page {
+                title: page.title.clone(),
+                current: &current,
+            },
+        );
+        data["breadcrumbs"] = serde_json::json!([
+            { "label": plural, "url": table },
+            { "label": page.title, "url": null },
+        ]);
+        data["back"] = serde_json::json!({ "label": plural, "url": back });
+        data
+    };
+    data["sections"] = serde_json::to_value(&page.sections)?;
+    data["back_url"] = Value::from(back.clone());
+    data["in_dialog"] = Value::from(dialog);
+    data["drawer"] = Value::from(view_place(&state, resource.as_ref()) == Place::Drawer);
+    data["edit"] = if page.editable {
+        let url = edit_url(&state, &slug, &key);
+        serde_json::json!({ "url": url, "attrs": opener(&url, resource.place(true)) })
+    } else {
+        Value::Null
+    };
+    if page.deletable {
+        data["delete"] = serde_json::json!({
+            "url": format!("{table}/actions/delete"),
+            "key": key,
+            "question": i18n.get(&visit.lang, "Delete :title?", &[("title", page.title.clone())]),
+        });
+    }
+    data["record_actions"] =
+        record_actions(&state, &visit, &request, resource.as_ref(), &key, dialog, (&back, &own)).await?;
+    let related = if dialog {
+        String::new()
+    } else {
+        let shown = Shown {
+            parent: resource.as_ref(),
+            key: &key,
+            open: query.related.as_deref(),
+            here: own,
+            editable: page.editable,
+        };
+        cards_and_lists(&state, &visit, &request, shown, page.lists).await?
+    };
+    let template = if dialog {
+        "navis::resources.record-dialog"
+    } else {
+        "navis::resources.record"
+    };
+    Ok(view(template, data)
+        .with_html("related_lists", laravel::view::Html::raw(related))
+        .into_response())
+}
+
 /// The row actions offered on a record's own form, with where they are sent and where they come
 /// back to: the record's page, or the table a dialog was opened over. `null` when there is none.
 async fn record_actions<U>(
@@ -2076,7 +2286,7 @@ async fn record_actions<U>(
     resource: &dyn AnyResource,
     key: &str,
     dialog: bool,
-    back: &str,
+    (back, page): (&str, &str),
 ) -> laravel::Result<Value> {
     let info = resource.info();
     let plural = info.plural(&state.0.i18n, &visit.lang);
@@ -2100,10 +2310,7 @@ async fn record_actions<U>(
     if buttons.is_empty() {
         return Ok(Value::Null);
     }
-    let back = match dialog {
-        true => back.to_owned(),
-        false => edit_url(state, &info.slug, key),
-    };
+    let back = if dialog { back } else { page };
     Ok(serde_json::json!({ "url": url, "key": key, "back": back, "items": buttons }))
 }
 

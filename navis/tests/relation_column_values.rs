@@ -215,13 +215,13 @@ async fn shown_values_look_as_their_columns_do(connection: ConnectionConfig) -> 
         "{ahab}"
     );
     assert!(ahab.contains("aria-label=\"Yes\""), "{ahab}");
-    // Ahab is on duty, so the admin may change him: his cells lead to his form.
-    assert!(ahab.contains("href=\"/admin/sailors/1/edit\""), "{ahab}");
+    // Ahab is on duty, so the admin may read him: his cells lead to his page.
+    assert!(ahab.contains("href=\"/admin/sailors/1\""), "{ahab}");
     // Bob isn't: his cells lead nowhere, not to a page that refuses.
     let bob = row(&text, 2);
     assert!(bob.contains("data-color=\"gray\">Deckhand</span>"), "{bob}");
     assert!(bob.contains("aria-label=\"No\""), "{bob}");
-    assert!(!bob.contains("/admin/sailors/2/edit"), "{bob}");
+    assert!(!bob.contains("/admin/sailors/2"), "{bob}");
     // In the reader's language.
     app.get("/admin/watches")
         .acting_as(&admin)

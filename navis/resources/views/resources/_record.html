@@ -1,0 +1,78 @@
+{% import "navis::components" as nv %}
+{#- A record's values, read only, the same on its own page and in a dialog: each value as the
+    table shows it, or as its form field's kind asks, laid out like the form. -#}
+{%- macro cell_value(cell) -%}
+{%- set lead %}{% if cell.lead %}<span class="nv-cell-text-icon"{% if cell.color %} data-color="{{ cell.color }}"{% endif %}>{{ cell.lead | safe }}</span>{% endif %}{% endset %}
+{%- if cell.placeholder %}<span class="nv-cell-text is-placeholder">{{ cell.text }}</span>
+{%- elif cell.items %}
+{#- A to-many relation's records as chips, each leading to its record; past the column's few,
+    "+N" shows the rest, without the script too. -#}
+{%- set most = cell.items | length - (cell.more | replace("+", "") | int if cell.more else 0) %}
+<span class="nv-entry-chips">
+  {%- for item in cell.items[:most] %}{{ nv.badge(label=item.title, href=item.url) }}{% endfor %}
+  {%- if cell.items | length > most %}
+  <details class="nv-cell-many nv-entry-more"><summary class="nv-cell-more"><span class="nv-cell-more-closed">{{ cell.more }}<span class="nv-visually-hidden"> {{ __("Show all") }}</span></span><span class="nv-cell-more-open">{{ __("Show less") }}</span></summary>
+  {%- for item in cell.items[most:] %}{{ nv.badge(label=item.title, href=item.url) }}{% endfor %}</details>
+  {%- endif %}
+</span>
+{%- elif cell.kind == "icon" %}<span class="nv-cell-icon" data-color="{{ cell.color }}" role="img" aria-label="{{ cell.text }}">{{ cell.icon | safe }}</span>
+{%- elif cell.kind == "badge" %}<span class="nv-badge" data-color="{{ cell.color }}">{% if cell.lead %}{{ cell.lead | safe }}{% endif %}{{ cell.text }}</span>
+{%- else %}
+{%- set text %}{{ lead }}<span class="nv-cell-text">{{ cell.text }}</span>{% if cell.more and not cell.items %}<span class="nv-cell-more">{{ cell.more }}</span>{% endif %}{% endset %}
+<span class="nv-entry-line"><span class="nv-cell-main"{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>
+{%- if cell.url %}<a class="nv-cell-link" href="{{ cell.url }}"{% if cell.new_tab %} target="_blank" rel="noopener noreferrer"{% else %} hx-boost="false"{% endif %}>{{ text }}</a>{% else %}{{ text }}{% endif -%}
+</span>
+{%- if cell.copy %}
+<button type="button" class="nv-copy" data-copy="{{ cell.copy }}" aria-label="{{ __("Copy") }}" data-tooltip="{{ __("Copy") }}" data-copy-failed="{{ __("Could not copy") }}" data-copied="{{ __("Copied") }}">{{ svg_icon(alias="table.copy") }}</button>
+{%- endif %}</span>
+{%- endif %}
+{%- if cell.description %}<span class="nv-cell-description">{{ cell.description }}</span>{% endif %}
+{%- endmacro -%}
+{%- macro entry_value(entry) -%}
+{%- set field = entry.field %}
+{%- if entry.kind == "cell" %}{{ cell_value(entry.cell) }}
+{%- elif entry.empty %}<span class="nv-cell-text is-placeholder">—</span>
+{%- elif entry.kind == "markdown" %}<div class="nv-prose nv-entry-prose">{{ entry.html | safe }}</div>
+{%- elif entry.kind == "textarea" %}<p class="nv-entry-text">{{ field.value }}</p>
+{%- elif entry.kind == "tags" %}<span class="nv-entry-chips">{% for item in field.items %}{{ nv.badge(label=item | string) }}{% endfor %}</span>
+{%- elif entry.kind == "choices" %}<span class="nv-entry-chips">
+  {%- for option in field.options %}{% if option.value in field.items %}<span class="nv-badge" data-color="{{ option.color or "gray" }}">{% if option.icon %}{{ option.icon | safe }}{% endif %}{{ option.label }}</span>{% endif %}{% endfor %}</span>
+{%- elif entry.kind == "pairs" %}
+<dl class="nv-entry-pairs">
+  {%- for name, value in field.items | items %}<div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+</dl>
+{%- elif entry.kind == "rows" %}
+<div class="nv-entry-rows">
+  <table class="nv-table">
+    <thead><tr>{% for column in field.columns %}<th scope="col">{{ column.label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {%- for row in field.items %}
+      <tr>{% for column in field.columns %}{% set value = row[column.name] %}<td>
+        {%- if column.control == "checkbox" %}{{ __("Yes") if value else __("No") }}
+        {%- elif column.options %}{% for option in column.options %}{% if option.value == value | string %}{{ option.label }}{% endif %}{% endfor %}
+        {%- elif value is none %}<span class="nv-cell-text is-placeholder">—</span>
+        {%- else %}{{ value }}{% endif -%}
+      </td>{% endfor %}</tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+</div>
+{%- elif entry.kind == "file" %}{% set files = [field.file] %}{% include "navis::resources._record-files" %}
+{%- elif entry.kind == "files" %}{% set files = field.files %}{% include "navis::resources._record-files" %}
+{%- endif %}
+{%- endmacro -%}
+<div class="nv-record">
+{%- for section in sections %}
+{%- set grid %}
+<dl class="nv-form-grid nv-entries" data-columns="{{ section.columns or form_columns }}">
+  {%- for entry in section.entries %}
+  <div class="nv-form-item nv-entry" data-span="{{ entry.span }}" data-kind="{{ entry.kind }}">
+    <dt>{{ entry.label }}</dt>
+    <dd>{{ entry_value(entry) }}</dd>
+  </div>
+  {%- endfor %}
+</dl>
+{%- endset %}
+{% call nv.section(heading=section.heading, description=section.description) %}{{ grid }}{% endcall %}
+{%- endfor %}
+</div>

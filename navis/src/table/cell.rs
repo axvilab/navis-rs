@@ -161,6 +161,16 @@ pub(crate) struct Cell {
     pub more: Option<String>,
     /// Every value of a list that "+3" shows in the cell when clicked.
     pub all: Option<String>,
+    /// A to-many column's related records, each with where it leads: a record's page shows
+    /// them as chips.
+    pub items: Vec<CellItem>,
+}
+
+/// A related record in a to-many column's cell.
+#[derive(Debug, Serialize)]
+pub(crate) struct CellItem {
+    pub title: String,
+    pub url: Option<String>,
 }
 
 /// What a cell needs to show a value in the reader's language.
@@ -225,6 +235,7 @@ fn shown<M>(
     let mut cell = Cell {
         more: None,
         all: None,
+        items: Vec::new(),
         name: column.name.to_string(),
         align: align_of(column, Some(kind)).as_str(),
         kind: "text",

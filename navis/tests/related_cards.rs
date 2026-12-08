@@ -303,6 +303,32 @@ async fn a_card_reads_its_record_once(connection: ConnectionConfig) -> laravel::
     Ok(())
 }
 
+/// A record's own page reads the record once, its columns' counts with it, and its cards and
+/// related lists as its form's page does: as many queries with fifty posts as with one.
+async fn a_record_page_reads_its_record_once(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let log = QueryLog::listen(&app).await;
+    blog(&app).await?;
+    // What the first rows say about the columns, once per application.
+    app.get("/admin/authors").acting_as(&admin).await.assert_ok();
+    app.get("/admin/posts").acting_as(&admin).await.assert_ok();
+    app.get("/admin/bios").acting_as(&admin).await.assert_ok();
+    let page = async |address: &str| {
+        let (page, queries) = log.count(app.get(address).acting_as(&admin)).await;
+        page.assert_ok();
+        queries
+    };
+    let few = page("/admin/authors/1").await;
+    let form = page("/admin/authors/1/edit").await;
+    more_posts(&app, 10, 59).await?;
+    let many = page("/admin/authors/1").await;
+    // Ann with her count of posts; the bio's card; the posts' list: its count and its page.
+    assert_queries("the record's own page", &few, &many, 4);
+    // Its form's page reads the same, the record without the count.
+    assert_eq!(few.len(), form.len(), "{few:#?}\n{form:#?}");
+    Ok(())
+}
+
 /// A related resource's scope that starts a query of its own still shows only the record's own
 /// related records: Bo has no bio and no posts, whatever Ann has.
 async fn a_scope_of_its_own_keeps_to_the_record(connection: ConnectionConfig) -> laravel::Result<()> {
@@ -332,4 +358,5 @@ on_each_database! {
     a_has_one_is_a_card_without_its_way_back => "navis_related_cards_2",
     a_card_reads_its_record_once => "navis_related_cards_3",
     a_scope_of_its_own_keeps_to_the_record => "navis_related_cards_4",
+    a_record_page_reads_its_record_once => "navis_related_cards_5",
 }

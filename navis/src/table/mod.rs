@@ -63,6 +63,8 @@ pub(crate) struct Titled {
     pub key: String,
     pub values: HashMap<&'static str, Value<'static>>,
     pub edit: bool,
+    /// The record has its own page the user may open.
+    pub view: bool,
 }
 
 /// Reads the related records some relation's columns show for some rows, given the values the
@@ -507,7 +509,20 @@ impl Many {
 /// The titles a to-many column shows by default.
 const TITLES: u8 = 3;
 
+/// Makes the column of a to-many relation's titles: what a record's page shows a relation by
+/// when the table has no column of it.
+pub(crate) type ManyMaker<M> = Arc<dyn Fn() -> ManyColumn<M> + Send + Sync>;
+
 impl<M: Model> ManyColumn<M> {
+    /// What makes the column of the relation `F`'s titles, for a record's page.
+    pub(crate) fn maker<N: Model, F: Relation<M, Related = N> + Copy + Send + Sync + 'static>(
+        name: &'static str,
+        relation: F,
+        related_name: &'static str,
+    ) -> ManyMaker<M> {
+        Arc::new(move || Self::of(name, relation, related_name, false))
+    }
+
     /// The column of the relation `F` to `N`.
     fn of<N: Model, F: Relation<M, Related = N>>(
         name: &'static str,
@@ -722,6 +737,16 @@ impl<M> ColumnSpec<M> {
             seconds: false,
             relation: None,
             many: None,
+        }
+    }
+
+    /// Whether the column shows `name` on a record's page: the model's column of that name, a
+    /// belongs-to by its key or its name, or a to-many relation's titles.
+    pub(crate) fn shows(&self, name: &str) -> bool {
+        match (&self.relation, &self.many) {
+            (Some(relation), _) => relation.foreign_key == name || self.name == name,
+            (None, Some(many)) => many.relation == name && matches!(many.shows, Many::Titles(_)),
+            (None, None) => self.name == name,
         }
     }
 
@@ -1054,6 +1079,56 @@ impl<M: Model> Table<M> {
             .iter()
             .chain(&self.generated)
             .find(|column| column.name == name && column.relation.is_none())
+    }
+
+    /// The table a record's page reads its values with: a column for each of `names` (a
+    /// column of the model, the key of a belongs-to, a many-to-many's name), the resource's own
+    /// where it has one, else as the generated table has it, else a many-to-many's titles. A
+    /// name no column can show is left out.
+    pub(crate) fn for_record(mut self, names: &[&'static str]) -> Self {
+        let mut taken = Vec::new();
+        for name in names {
+            let found = match self.named.iter().position(|column| column.shows(name)) {
+                Some(at) => Some(self.named.remove(at)),
+                None => self
+                    .generated
+                    .iter()
+                    .position(|column| column.shows(name))
+                    .map(|at| self.generated.remove(at)),
+            };
+            if let Some(column) = found.or_else(|| self.titles_of(name)) {
+                taken.push(column);
+            }
+        }
+        self.named = taken;
+        self
+    }
+
+    /// Money as the form shows it, for the columns that set no look of their own.
+    pub(crate) fn money_as(mut self, money: &[crate::form::Money]) -> Self {
+        for column in &mut self.named {
+            if column.show != Show::Auto || column.relation.is_some() || column.many.is_some() {
+                continue;
+            }
+            if let Some(money) = money.iter().find(|money| money.field == column.name) {
+                column.show = Show::Money {
+                    currency: money.currency,
+                    minor: money.minor,
+                };
+            }
+        }
+        self
+    }
+
+    /// The column of the titles of the many-to-many `name`, when it is one.
+    fn titles_of(&self, name: &'static str) -> Option<ColumnSpec<M>> {
+        let relation = self.relations.iter().find(|relation| relation.name == name)?;
+        let make = relation.titles.as_ref()?.downcast_ref::<ManyMaker<M>>()?;
+        let key = M::META.key.name();
+        let field = M::META.columns.iter().find(|field| field.name == key)?;
+        let mut column = ColumnSpec::new(name, Read::Field(field.value));
+        column.many = Some(make());
+        Some(column)
     }
 
     /// Marks the columns that hold one of an enum's values, with the values: those the table

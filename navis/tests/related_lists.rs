@@ -272,10 +272,10 @@ async fn a_list_has_an_address_of_its_own(connection: ConnectionConfig) -> larav
         .get("/admin/related/authors/1/posts?search=ann&sort=-title&draft=0")
         .acting_as(&admin)
         .await;
-    // The record's lists are tabs: the way back opens this one's.
+    // The record's lists are tabs: the way back opens this one's, on the record's own page.
     page.assert_ok()
         .assert_see("<h1 class=\"nv-page-title\">Posts</h1>")
-        .assert_see("href=\"/admin/authors/1/edit?related=posts\"");
+        .assert_see("href=\"/admin/authors/1?related=posts\"");
     let posts = list(&page, "posts");
     assert_eq!(titles(&posts, &POSTS), ["Ann two", "Ann one"]);
     // Its actions come back to it, as the address shows it.

@@ -1,0 +1,11 @@
+{% extends "navis::layout" %}
+{% import "navis::components" as nv %}
+{#- A record's own page, read only: its values, then its cards and related lists as on its
+    form's page. Its header holds Edit, the record's other actions and Delete. -#}
+{% block content %}
+{%- set lead_action = {"label": __("Edit"), "url": edit.url, "icon": "pencil", "variant": "outlined", "color": "primary", "attrs": edit.attrs} if edit else none %}
+{% include "navis::partials.page-header" %}
+{% include "navis::resources._record" %}
+{% include "navis::resources._record-forms" %}
+{{ related_lists | default("") }}
+{% endblock content %}

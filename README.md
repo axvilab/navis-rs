@@ -131,8 +131,8 @@ isn't named is a plain field: the input struct's rules decide what it may hold.
 **Shell.** Light and dark themes, three densities, sidebar or top navigation, notifications,
 error pages in the panel's look.
 
-The guides in [`docs/`](docs) describe [tables and filters](docs/tables.md), [forms](docs/forms.md)
-and [relations](docs/relations.md).
+The guides in [`docs/`](docs) describe [tables and filters](docs/tables.md), [forms](docs/forms.md),
+[relations](docs/relations.md) and [record pages](docs/record-pages.md).
 
 <p>
   <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/form.png" alt="A product's edit page at spacious density: fields, sections and helper texts" width="49%">
