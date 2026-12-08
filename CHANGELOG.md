@@ -72,6 +72,10 @@ All notable changes to Navis are written down here. The format follows
 - **Expandable lists in cells.** A click on "+N" after a to-many column's titles shows all of
   them in the cell and "Show less" hides them, without the script too;
   `.expandable(false)` names the rest in a tooltip instead.
+- **Column widths.** `.width(Width::Fr(2))`, `Width::Rem(..)`, `Width::Percent(..)` or
+  `Width::Auto`, `.min_width(..)`, `.max_width(..)` and `.wrap(true)` on a column. Without them
+  a table that fits its card gives its room to spare to its text columns, which then show
+  their values whole.
 - Guides in `docs/`: tables and filters, forms, relations.
 
 ### Changed

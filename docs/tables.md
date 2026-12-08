@@ -41,6 +41,28 @@ fit a tablet:
 `Screen::Small` (640 px), `Medium` (768 px), `Large` (1024 px), `ExtraLarge` (1280 px) and
 `Wide` (1536 px).
 
+## Widths
+
+A column of text takes a share of the room the table has to spare, and every other column keeps
+to its values' width, so a table that fits its card shows its text whole rather than a gap. A
+table too wide for its card cuts long text with an ellipsis, at a width set by the window, and
+scrolls. A column can say otherwise:
+
+```rust
+.column(Customer::name)
+.searchable()
+.sortable()
+.width(Width::Fr(2))
+.column(Customer::email)
+.max_width(Width::Rem(20))
+```
+
+`Width::Fr(n)` takes n shares of the room to spare (a column of text takes one),
+`Width::Rem(n)` is a fixed width, `Width::Percent(n)` a share of the table's width and
+`Width::Auto` a share whatever the column shows. `.min_width(..)` and `.max_width(..)` take
+`Width::Rem(..)`; past the most, a value ends in an ellipsis. `.wrap(true)` lets a long value go
+on over more lines instead.
+
 ## Dates and times
 
 Dates and moments show in the language's own format, and moments on the panel's clock. A moment
