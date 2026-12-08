@@ -51,13 +51,11 @@
     {%- else %}
     {{ nv.button(label=__("Cancel"), href=picking.page if picking else back_url, variant="outlined", color="gray", attrs={"data-unsaved-skip": ""}) }}
     {%- endif %}
-    {%- if delete is defined %}
-    {#- The record's own delete form follows this one: forms can't hold forms. -#}
-    {{ nv.button(label=__("Delete"), type="submit", color="danger", variant="ghost", icon="trash", class="nv-form-delete", confirm=delete.question, confirm_description=__("This record will be deleted permanently."), confirm_label=__("Delete"), attrs={"form": "nv-delete-record"}) }}
-    {%- endif %}
   </div>
 </form>
 {%- if delete is defined %}
+{#- The record's own delete form follows this one, as forms can't hold forms; its button sits in
+    the page's or the dialog's header, with the record's other actions. -#}
 <form method="post" action="{{ delete.url }}" id="nv-delete-record" hidden>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
   <input type="hidden" name="records[]" value="{{ delete.key }}">

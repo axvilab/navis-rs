@@ -1326,6 +1326,9 @@ a.nv-page:hover { background: var(--nv-surface-2); }
   box-shadow: 0 1px 2px rgb(21 35 45 / 0.06);
 }
 .nv-btn[data-variant="outlined"][data-color="gray"] { --nv-btn-fg: var(--nv-ink); }
+/* A destructive button says so by its edge too, not only by its text. */
+.nv-btn[data-variant="outlined"][data-color="danger"] { --nv-btn-line: color-mix(in oklab, var(--nv-c-fg) 45%, var(--nv-line)); }
+.nv-btn[data-variant="outlined"][data-color="danger"]:hover { --nv-btn-bg: color-mix(in oklab, var(--nv-c-fg) 10%, var(--nv-surface)); --nv-btn-line: var(--nv-c-fg); }
 .nv-btn[data-variant="outlined"]:hover { --nv-btn-bg: var(--nv-surface-2); --nv-btn-line: color-mix(in oklab, var(--nv-c-fg) 45%, var(--nv-line)); }
 .nv-btn[data-variant="ghost"] {
   --nv-btn-bg: transparent;
@@ -1837,6 +1840,7 @@ details.nv-dd[data-placement^="top"]:not(.is-open) > .nv-dd-panel { top: auto; b
 }
 .nv-modal-header.is-sticky { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--nv-line); }
 .nv-modal-titles { flex: 1; min-width: 0; }
+.nv-modal-header-actions { display: flex; flex: none; align-items: center; gap: calc(var(--gap) * 0.5); }
 .nv-modal-eyebrow { margin: 0 0 0.15rem; color: var(--nv-muted); font-size: calc(var(--fs) * 0.82); font-weight: 600; }
 .nv-modal-heading { margin: 0; font-size: calc(var(--fs) * 1.2); font-weight: 650; letter-spacing: -0.01em; }
 .nv-modal-description { margin: 0.25rem 0 0; color: var(--nv-muted); }
@@ -3461,7 +3465,6 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 .nv-btn [hidden] { display: none; }
 
 /* A record's delete button sits at the far end of its form's buttons. */
-.nv-form-actions .nv-form-delete { margin-inline-start: auto; }
 
 /* A related list under a record's form: its heading, a button to create one, and the related
    resource's own table. */

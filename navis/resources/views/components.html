@@ -546,7 +546,7 @@
     `Navis.openModal("{id}")`, or an HTMX response's `HX-Trigger: {"navis:open-modal":
     {"id": "{id}"}}`; close it with `data-modal-close` inside. `width`: `xs`…`7xl` or
     `screen`; `slide_over` makes it a panel from the side; `alert` a centred warning. -#}
-{% macro modal(id=none, heading=none, description=none, eyebrow=none, icon=none, icon_color="primary", width="md", slide_over=false, slide_from="end", alert=false, close_button=true, close_by_clicking_away=true, close_by_escaping=true, sticky_header=false, sticky_footer=false, footer=none, footer_align="end", open=false, lang=none) -%}
+{% macro modal(id=none, heading=none, description=none, eyebrow=none, icon=none, icon_color="primary", width="md", slide_over=false, slide_from="end", alert=false, close_button=true, close_by_clicking_away=true, close_by_escaping=true, sticky_header=false, sticky_footer=false, footer=none, footer_align="end", header_actions=none, open=false, lang=none) -%}
 <dialog class="nv-modal{% if slide_over %} is-slide-over{% endif %}{% if alert %} is-alert{% endif %}" id="{{ id }}" data-modal data-width="{{ width }}"
   {%- if slide_over %} data-slide-from="{{ slide_from }}"{% endif %}
   {%- if heading %} aria-labelledby="{{ id }}-heading"{% endif %}
@@ -564,6 +564,7 @@
         {%- if heading %}<h2 class="nv-modal-heading" id="{{ id }}-heading">{{ heading }}</h2>{% endif %}
         {%- if description %}<p class="nv-modal-description" id="{{ id }}-description">{{ description }}</p>{% endif %}
       </div>
+      {%- if header_actions %}<div class="nv-modal-header-actions">{{ header_actions | safe }}</div>{% endif %}
       {%- if close_button %}<button type="button" class="nv-modal-close" data-modal-close aria-label="{{ __("Close", lang=lang) }}">{{ svg_icon(name="x") }}</button>{% endif %}
     </header>
     {%- endif %}
@@ -572,6 +573,12 @@
     {%- if footer %}<footer class="nv-modal-footer{% if sticky_footer %} is-sticky{% endif %}" data-align="{{ footer_align }}">{{ footer | safe }}</footer>{% endif %}
   </div>
 </dialog>
+{%- endmacro %}
+
+{#- The buttons of what can be done to the record a page or a dialog shows, for its header.
+    Deleting is the only one yet. -#}
+{% macro record_actions(delete=none, size=none, lang=none) -%}
+{%- if delete %}{{ button(label=__("Delete", lang=lang), type="submit", color="danger", variant="outlined", size=size, icon="trash", confirm=delete.question, confirm_description=__("This record will be deleted permanently.", lang=lang), confirm_label=__("Delete", lang=lang), attrs={"form": "nv-delete-record"}) }}{% endif %}
 {%- endmacro %}
 
 {#- A row of tabs. Tabs with `href` lead to pages (server-side tabs); tabs with

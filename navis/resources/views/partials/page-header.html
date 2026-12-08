@@ -10,7 +10,9 @@
     {{ slots.page_heading_after | default("") | safe }}
   </div>
   {%- set own = header_action %}
-  {% if own or slots.page_actions | default("") or slots.page_header_actions_before | default("") or slots.page_header_actions_after | default("") %}{% call nv.actions(align="end") %}{{ slots.page_header_actions_before | default("") | safe }}
+  {%- set record = delete if delete is defined else none %}
+  {% if own or record or slots.page_actions | default("") or slots.page_header_actions_before | default("") or slots.page_header_actions_after | default("") %}{% call nv.actions(align="end") %}{{ slots.page_header_actions_before | default("") | safe }}
+    {%- if record %}{{ nv.record_actions(delete=record, lang=lang) }}{% endif %}
     {%- if own %}{{ nv.button(label=own.label, href=own.url, color=own.color, variant=own.variant, icon=own.icon, type=own.type, confirm=own.confirm, confirm_description=own.confirm_description, confirm_label=own.confirm_label, attrs=own.attrs) }}{% endif %}
     {{- slots.page_actions | default("") | safe }}{{ slots.page_header_actions_after | default("") | safe }}{% endcall %}{% endif %}
 </header>

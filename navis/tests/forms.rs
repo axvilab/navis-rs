@@ -458,7 +458,15 @@ async fn forms_open_where_the_resource_says(connection: ConnectionConfig) -> lar
         .assert_ok()
         .assert_see("is-slide-over")
         .assert_see("value=\"ORD-1\"")
-        .assert_see("hx-post=\"/admin/orders/1\"");
+        .assert_see("hx-post=\"/admin/orders/1\"")
+        // Delete sits in the drawer's header, beside its close button, not among Save and Cancel.
+        .assert_see_in_order(&[
+            "<header class=\"nv-modal-header\">",
+            "nv-modal-header-actions",
+            "form=\"nv-delete-record\"",
+            "data-modal-close",
+            "id=\"nv-dialog-form\"",
+        ]);
 
     // Without the script, the same address is a page.
     app.get("/admin/orders/create")
@@ -606,7 +614,19 @@ async fn an_edit_form_offers_to_delete_what_the_user_may_delete(connection: Conn
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("form=\"nv-delete-record\"")
+        // In the page's header, beside its title, and outlined in the colour of danger; the form
+        // below keeps only Save and Cancel.
+        .assert_see_in_order(&[
+            "<header class=\"nv-page-header\">",
+            "<h1 class=\"nv-page-title\">",
+            "data-variant=\"outlined\" data-color=\"danger\"",
+            "form=\"nv-delete-record\"",
+            "</header>",
+            "id=\"nv-page-form\"",
+            "class=\"nv-form-actions\"",
+            "</form>",
+            "id=\"nv-delete-record\" hidden",
+        ])
         .assert_see("data-confirm=\"Delete Order ORD-1?\"")
         .assert_see("<form method=\"post\" action=\"/admin/orders/actions/delete\" id=\"nv-delete-record\" hidden>")
         .assert_see("name=\"records[]\" value=\"1\"");
