@@ -169,6 +169,41 @@ impl Resource for Ledger {
     }
 }
 
+/// What the desk's form changes of an order.
+#[laravel::input(fills = Order)]
+#[validate(anyone)]
+pub struct StoreDeskOrder {
+    #[validate(required)]
+    pub reference: String,
+    pub is_paid: bool,
+}
+
+/// The same orders with a form, two of whose actions are offered on an order's own form too.
+pub struct Desk;
+
+#[navis::resource(input = StoreDeskOrder, policy = OrderPolicy)]
+impl Resource for Desk {
+    type Model = Order;
+
+    fn actions(actions: Actions<Order>) -> Actions<Order> {
+        actions
+            .row(
+                Action::new("Ship")
+                    .icon(Icon::Truck)
+                    .policy(OrderPolicy::ship)
+                    .on_record(true)
+                    .run(async |_order: Order| Ok(Done::notice("Shipped"))),
+            )
+            .row(
+                Action::new("Remind")
+                    .confirm("Remind the buyer of :title?")
+                    .on_record(true)
+                    .run(async |_order: Order| Ok(Done::notice("Reminded"))),
+            )
+            .row(Action::new("Refund").run(async |_order: Order| Ok(Done::notice("Refunded"))))
+    }
+}
+
 /// An admin, a clerk, and two orders of which the first is paid.
 async fn shop(connection: ConnectionConfig) -> laravel::Result<(Application, User, User)> {
     let (app, admin, _) = app(connection).await?;
@@ -604,7 +639,48 @@ async fn a_table_places_its_rows_actions(connection: ConnectionConfig) -> larave
     Ok(())
 }
 
+async fn a_records_form_offers_its_actions(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = shop(connection).await?;
+    // The paid order may be shipped: Ship, Remind and Delete are one "⋯" menu, Delete last;
+    // Refund stays in the table.
+    app.get("/admin/desk/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("<form method=\"post\" action=\"/admin/desk\" id=\"nv-record-actions\"")
+        .assert_see("<input type=\"hidden\" name=\"back\" value=\"/admin/desk/1/edit\">")
+        .assert_see_in_order(&[
+            "aria-label=\"More actions\"",
+            "form=\"nv-record-actions\" formaction=\"/admin/desk/actions/ship\" name=\"records[]\" value=\"1\"",
+            "form=\"nv-record-actions\" formaction=\"/admin/desk/actions/remind\" name=\"records[]\" value=\"1\"",
+            "data-confirm=\"Remind the buyer of ORD-1?\"",
+            "form=\"nv-delete-record\"",
+        ])
+        .assert_dont_see("formaction=\"/admin/desk/actions/refund\"");
+    // The unpaid one may not be shipped, so its menu holds Remind and Delete.
+    app.get("/admin/desk/2/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("formaction=\"/admin/desk/actions/remind\" name=\"records[]\" value=\"2\"")
+        .assert_dont_see("formaction=\"/admin/desk/actions/ship\"");
+    // Run from the form, an action comes back to the record's page; any other record page is
+    // another resource's, and the action goes back to its table.
+    app.post("/admin/desk/actions/ship")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("back", "/admin/desk/1/edit")])
+        .await
+        .assert_redirect_to("/admin/desk/1/edit");
+    app.post("/admin/desk/actions/ship")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("back", "/admin/ledger/1/edit")])
+        .await
+        .assert_redirect_to("/admin/desk");
+    Ok(())
+}
+
 on_each_database! {
+    a_records_form_offers_its_actions => "navis_actions_9",
     a_table_places_its_rows_actions => "navis_actions_8",
     a_record_gone_is_said_so => "navis_actions_7",
     a_bulk_action_runs_once_on_each_record => "navis_actions_6",

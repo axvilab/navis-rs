@@ -90,6 +90,11 @@ with its label in a tooltip; `ActionLook::IconAndLabel` shows both. On a phone, 
 card, more than one button folds into the menu. `Panel::row_actions(..)` and
 `Panel::row_action_look(..)` set them for every table.
 
+`.on_record(true)` offers a row action on the record's own form too: in the header of its edit
+page and of its edit dialog, beside Delete. With more than one action there, they are the items
+of a "⋯" menu, Delete last. Its visibility and policy are asked of that record, and once run it
+comes back to the record's page.
+
 ## Pages
 
 A table shows 25 rows a page, and the user picks 10, 25, 50 or 100. A table can offer sizes of

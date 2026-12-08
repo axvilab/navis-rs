@@ -173,6 +173,7 @@ impl Resource for Products {
                             .helper("Kept with the delivery, not shown in the shop.")
                     })
                     .visible(|product: &Product| product.status != Status::Archived)
+                    .on_record(true)
                     .run(async |mut product: Product, restock: Restock| {
                         let stock = product.stock.saturating_add(restock.quantity);
                         product.update().stock(stock).await?;
@@ -185,6 +186,7 @@ impl Resource for Products {
                     .color(Color::Warning)
                     .confirm("Show :title on the shop's front page?")
                     .visible(|product: &Product| !product.is_featured && product.status == Status::Active)
+                    .on_record(true)
                     .run(async |mut product: Product| {
                         product.update().is_featured(true).await?;
                         Ok(Done::notice("Featured"))

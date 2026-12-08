@@ -575,10 +575,28 @@
 </dialog>
 {%- endmacro %}
 
-{#- The buttons of what can be done to the record a page or a dialog shows, for its header.
-    Deleting is the only one yet. -#}
-{% macro record_actions(delete=none, size=none, lang=none) -%}
-{%- if delete %}{{ button(label=__("Delete", lang=lang), type="submit", color="danger", variant="outlined", size=size, icon="trash", confirm=delete.question, confirm_description=__("This record will be deleted permanently.", lang=lang), confirm_label=__("Delete", lang=lang), attrs={"form": "nv-delete-record"}) }}{% endif %}
+{#- The buttons of what can be done to the record a page or a dialog shows, for its header:
+    Delete, and the row actions offered on the record (`actions`). One is a button; more than
+    one are the items of a "⋯" menu, Delete last. Each sends the form `_form` draws for it. -#}
+{% macro record_actions(delete=none, actions=none, size=none, lang=none) -%}
+{%- set items = actions["items"] if actions else [] %}
+{%- if items | length + (1 if delete else 0) > 1 %}
+{%- set more_label = __("More actions", lang=lang) %}
+{%- set trigger %}{{ icon_button(label=more_label, icon="ellipsis", variant="outlined", size=size, summary=true) }}{% endset %}
+{%- call dropdown(label=more_label, trigger=trigger, placement="bottom-end", width="14rem") %}
+<div class="nv-dd-list" role="group">
+  {%- for action in items %}
+  <button type="submit" form="nv-record-actions" formaction="{{ action.url }}" name="records[]" value="{{ actions.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
+  {%- endfor %}
+  {%- if delete %}
+  <button type="submit" form="nv-delete-record" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="danger" data-confirm="{{ delete.question }}" data-confirm-description="{{ __("This record will be deleted permanently.", lang=lang) }}" data-confirm-label="{{ __("Delete", lang=lang) }}" data-confirm-color="danger">{{ svg_icon(name="trash") }}<span class="nv-dd-label">{{ __("Delete", lang=lang) }}</span></button>
+  {%- endif %}
+</div>
+{%- endcall %}
+{%- elif items %}
+{%- set action = items[0] %}
+{{ button(label=action.label, type="submit", color="gray", variant="outlined", size=size, icon=action.icon, attrs={"form": "nv-record-actions", "formaction": action.url, "name": "records[]", "value": actions.key}, confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label if action.confirm else none) }}
+{%- elif delete %}{{ button(label=__("Delete", lang=lang), type="submit", color="danger", variant="outlined", size=size, icon="trash", confirm=delete.question, confirm_description=__("This record will be deleted permanently.", lang=lang), confirm_label=__("Delete", lang=lang), attrs={"form": "nv-delete-record"}) }}{% endif %}
 {%- endmacro %}
 
 {#- A row of tabs. Tabs with `href` lead to pages (server-side tabs); tabs with

@@ -504,6 +504,16 @@ pub(crate) trait AnyResource: Send + Sync {
     /// and the policy agrees.
     fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
 
+    /// The row actions offered on the record's own form that the user of `request` may run on
+    /// the record with this key, as buttons; Delete is the form's own. No query when the
+    /// resource has no such action.
+    fn record_actions<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Vec<ActionButton>>;
+
     /// The picker of the form's field `field`, the key of a belongs-to the resource lists;
     /// `defaults` are the panel's.
     fn picker(&self, field: &str, defaults: form::PickerDefaults) -> Option<form::Picker>;
@@ -2085,6 +2095,31 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
         Box::pin(async move { Ok(self.form.is_some() && R::allows(request, Operation::Create).await?) })
+    }
+
+    fn record_actions<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Vec<ActionButton>> {
+        Box::pin(async move {
+            let offered = |spec: &&Spec<R::Model>| spec.on_record && !is_delete(spec);
+            if !self.actions.row.iter().any(|spec| offered(&spec)) {
+                return Ok(Vec::new());
+            }
+            let Some(record) = self.find(request, key).await? else {
+                return Ok(Vec::new());
+            };
+            let title = R::title(&record);
+            let mut buttons = Vec::new();
+            for spec in self.actions.row.iter().filter(offered) {
+                if self.may_run(request, spec, &record).await? {
+                    buttons.push(self.button(Kind::Row, spec, Some(&title), cx));
+                }
+            }
+            Ok(buttons)
+        })
     }
 
     fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool> {

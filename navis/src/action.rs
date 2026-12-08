@@ -199,6 +199,8 @@ pub(crate) struct Spec<M: Model> {
     pub run: Run<M>,
     /// Where a row shows its button, when the action says.
     pub shown: Option<Shown>,
+    /// Offered on the record's own form too: [`Action::on_record`].
+    pub on_record: bool,
 }
 
 /// Where a row shows an action's button: [`Action::shown`].
@@ -294,6 +296,7 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
                 gate_new: None,
                 run: Run::Missing,
                 shown: None,
+                on_record: false,
             },
             input: PhantomData,
         }
@@ -453,6 +456,14 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
     /// the menu.
     pub fn shown(mut self, shown: Shown) -> Self {
         self.spec.shown = Some(shown);
+        self
+    }
+
+    /// Offers a row action on the record's own form too: in the header of its edit page and of
+    /// its edit dialog, beside Delete, or in their "⋯" menu when the record has more than one
+    /// action. It runs on that record and comes back to the form's page.
+    pub fn on_record(mut self, on: bool) -> Self {
+        self.spec.on_record = on;
         self
     }
 

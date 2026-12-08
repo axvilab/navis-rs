@@ -326,6 +326,16 @@ fn back_to(state: &State, resource: &dyn AnyResource, back: Option<&str>) -> Str
         .map_or(table, str::to_owned)
 }
 
+/// Whether `local` is the edit page of one of the records of the table at `table`, where its
+/// record actions are run from.
+fn is_record_page(table: &str, local: &str) -> bool {
+    let Some(rest) = local.strip_prefix(&format!("{table}/")) else {
+        return false;
+    };
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    matches!(path.split('/').collect::<Vec<_>>().as_slice(), [key, "edit"] if !key.is_empty())
+}
+
 /// Whether the panel's page at `local` shows a related list of `resource`'s records: another
 /// resource's edit page, or the list's own page.
 fn lists_here(state: &State, resource: &dyn AnyResource, local: &str) -> bool {
@@ -2003,6 +2013,7 @@ pub(crate) async fn edit<U: PanelUser>(
         dialog,
     )?;
     data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
+    data["record_actions"] = record_actions(&state, &visit, &request, resource.as_ref(), &key, dialog, &back).await?;
     // The related lists under a form on its page, at their first page; a dialog has none.
     let mut related = String::new();
     if !dialog {
@@ -2046,14 +2057,55 @@ pub(crate) async fn edit<U: PanelUser>(
         if data["back"].is_object() {
             data["back"]["url"] = Value::from(picking.pick_page);
         }
-        // The record is changed here, not deleted.
+        // The record is changed here, not deleted, nor anything else done to it.
         if let Some(data) = data.as_object_mut() {
             data.remove("delete");
         }
+        data["record_actions"] = Value::Null;
     }
     Ok(view(template, data)
         .with_html("related_lists", laravel::view::Html::raw(related))
         .into_response())
+}
+
+/// The row actions offered on a record's own form, with where they are sent and where they come
+/// back to: the record's page, or the table a dialog was opened over. `null` when there is none.
+async fn record_actions<U>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    resource: &dyn AnyResource,
+    key: &str,
+    dialog: bool,
+    back: &str,
+) -> laravel::Result<Value> {
+    let info = resource.info();
+    let plural = info.plural(&state.0.i18n, &visit.lang);
+    let url = state.0.url(&format!("/{}", info.slug));
+    let choices = Choices::default();
+    let cx = ViewContext {
+        lang: &visit.lang,
+        i18n: &state.0.i18n,
+        icons: &state.0.icons,
+        now: laravel::now().timestamp(),
+        zone: &state.0.timezone,
+        url: &url,
+        here: &url,
+        plural: &plural,
+        columns: &choices,
+        debounce: state.0.debounce,
+        panel: &state.0,
+        visible: &visit.resources,
+    };
+    let buttons = resource.record_actions(request, key, &cx).await?;
+    if buttons.is_empty() {
+        return Ok(Value::Null);
+    }
+    let back = match dialog {
+        true => back.to_owned(),
+        false => edit_url(state, &info.slug, key),
+    };
+    Ok(serde_json::json!({ "url": url, "key": key, "back": back, "items": buttons }))
 }
 
 /// The session key of a field action's question, asked on the form's page it sends the browser
@@ -3007,7 +3059,12 @@ async fn run_action<U: PanelUser>(
     };
     let typed = as_the_input_struct_reads_it(&mut request, &resource.action_shapes(kind, action), &state.0.timezone);
     let sent: ActionSent = request.validate().await?;
-    let back = back_to(state, resource.as_ref(), sent.back.as_deref());
+    // A row action run from a record's own form comes back to that form's page.
+    let table = state.0.url(&format!("/{slug}"));
+    let back = match sent.back.as_deref().map(local_part) {
+        Some(page) if kind == Kind::Row && is_record_page(&table, page) => page.to_owned(),
+        _ => back_to(state, resource.as_ref(), sent.back.as_deref()),
+    };
     let mut keys = sent.records;
     // Each record once, however often it was sent.
     let mut seen = std::collections::HashSet::new();

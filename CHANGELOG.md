@@ -8,6 +8,9 @@ All notable changes to Navis are written down here. The format follows
 
 ### Added
 
+- **Actions on a record's form.** `Action::on_record(true)` offers a row action in the header of
+  the record's edit page and edit dialog too; with Delete and more, they are one "⋯" menu. Run
+  from there, the action comes back to the record's page.
 - **Relations.** A resource names the relations it shows in its attribute,
   `#[navis::resource(relations(customer, lines), sync(collections))]`, by the model's own
   methods, so a typo doesn't compile. Belongs-to, has-one, has-many, many-to-many, and
