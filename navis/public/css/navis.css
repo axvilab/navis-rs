@@ -680,7 +680,8 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
   flex-direction: column;
   align-items: flex-start;
   gap: 0.2rem;
-  max-width: clamp(14rem, 24vw, 32rem);
+  /* As wide as its column while the whole table fits (no cap then), so it leaves no gap. */
+  max-width: var(--nv-cell-cap, clamp(14rem, 24vw, 32rem));
   white-space: normal;
 }
 .nv-cell-many[open] > summary { order: 1; margin-inline-start: 0; }
