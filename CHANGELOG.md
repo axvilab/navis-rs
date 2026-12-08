@@ -154,6 +154,8 @@ All notable changes to Navis are written down here. The format follows
   styles: the panel's Content-Security-Policy isn't sent with it.
 - A text area in a dialog or drawer gets its full height.
 - The sidebar keeps its colour to the bottom of a page longer than the window.
+- While a dialog or drawer is open the page behind it doesn't scroll and shows no scroll bar,
+  and the dialog scrolls in one place, not two.
 
 ### Upgrading from 0.1
 

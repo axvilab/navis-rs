@@ -1877,8 +1877,13 @@ details.nv-dd[data-placement^="top"]:not(.is-open) > .nv-dd-panel { top: auto; b
   background: var(--nv-surface);
   color: var(--nv-ink);
   box-shadow: var(--nv-modal-shadow);
+  /* Its window scrolls, the dialog itself never: one scroll bar, not two. */
+  overflow: hidden;
 }
 .nv-modal[open] { display: flex; animation: nv-modal-in 0.16s ease-out; }
+/* The page behind an open dialog or drawer stays still and shows no scroll bar of its own; the
+   room the bar took stays, so the page doesn't shift. */
+html:has(dialog.nv-modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .nv-modal::backdrop { background: var(--nv-backdrop); backdrop-filter: blur(2px); }
 @keyframes nv-modal-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 .nv-modal[data-width="xs"] { --nv-modal-width: 20rem; }
