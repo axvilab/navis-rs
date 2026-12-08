@@ -9,6 +9,8 @@ use super::Icon;
 pub const NAVIGATION_DASHBOARD: &str = "navigation.dashboard";
 /// The button that shows or hides the menu.
 pub const SIDEBAR_TOGGLE: &str = "sidebar.toggle";
+/// The button on the sidebar that folds it to a rail of icons; turned, it unfolds it.
+pub const SIDEBAR_FOLD: &str = "sidebar.fold";
 /// The light theme in the user menu.
 pub const USER_MENU_THEME_LIGHT: &str = "user-menu.theme-light";
 /// The dark theme in the user menu.
@@ -64,6 +66,7 @@ pub const BREADCRUMBS_BACK: &str = "breadcrumbs.back";
 const DEFAULTS: &[(&str, Icon)] = &[
     (NAVIGATION_DASHBOARD, Icon::House),
     (SIDEBAR_TOGGLE, Icon::PanelLeft),
+    (SIDEBAR_FOLD, Icon::ChevronsLeft),
     (USER_MENU_THEME_LIGHT, Icon::Sun),
     (USER_MENU_THEME_DARK, Icon::Moon),
     (USER_MENU_THEME_SYSTEM, Icon::Monitor),

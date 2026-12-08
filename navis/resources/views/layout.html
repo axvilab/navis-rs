@@ -44,17 +44,17 @@
   {% if has_navigation %}
   <aside class="nv-sidebar" id="nv-sidebar" aria-label="{{ __("Main navigation", lang=lang) }}">
     {{ slots.sidebar_start | default("") | safe }}
-    {% if not has_topbar %}<div class="nv-sidebar-head">{% endif %}
+    {#- The sidebar's head: the brand, and the button that folds the sidebar to a rail of icons
+        and back, on the sidebar itself. -#}
+    <div class="nv-sidebar-head">
     {{ slots.sidebar_logo_before | default("") | safe }}
     <a class="nv-brand" href="{{ brand.url if brand.url else home }}">
       <span class="nv-brand-full">{% include "navis::partials.brand" %}</span>
       {% if brand.mark %}<img class="nv-brand-mark" src="{{ brand.mark }}" alt="{{ brand.name }}">{% else %}<span class="nv-brand-mark" aria-hidden="true">{{ brand_initial }}</span>{% endif %}
     </a>
     {{ slots.sidebar_logo_after | default("") | safe }}
-    {% if not has_topbar %}
-    {{ nv.icon_button(label=__("Show or hide the menu", lang=lang), icon_alias="sidebar.toggle", tooltip=false, loading=false, class="nv-sidebar-toggle nv-sidebar-head-toggle", attrs={"data-sidebar-toggle": "", "aria-controls": "nv-sidebar"}) }}
+    {{ nv.icon_button(label=__("Show or hide the menu", lang=lang), icon_alias="sidebar.fold", size="sm", tooltip=false, loading=false, class="nv-sidebar-toggle nv-sidebar-head-toggle", attrs={"data-sidebar-toggle": "", "aria-controls": "nv-sidebar"}) }}
     </div>
-    {% endif %}
     <nav class="nv-nav">
       {{ slots.sidebar_nav_start | default("") | safe }}
       {% for group in navigation %}

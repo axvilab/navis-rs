@@ -1197,13 +1197,27 @@ a.nv-page:hover { background: var(--nv-surface-2); }
   padding-top: var(--gap);
   border-top: 1px solid var(--nv-line);
 }
-.nv-sidebar-head { display: flex; align-items: center; gap: 0.25rem; }
-.nv-sidebar-head .nv-brand { flex: 1; min-width: 0; }
+.nv-sidebar-head { display: flex; align-items: center; gap: 0.25rem; margin-bottom: calc(var(--gap) * 1.5); }
+.nv-sidebar-head .nv-brand { flex: 1; min-width: 0; margin-bottom: 0; padding-inline-end: 0; }
+/* A name longer than the head leaves room for the button and ends in an ellipsis. */
+.nv-sidebar-head .nv-brand-full,
+.nv-sidebar-head .nv-brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nv-sidebar-head-toggle { flex: none; margin-inline-end: calc(var(--gap) * -0.25); color: var(--nv-muted); }
+/* The fold button points the way the sidebar goes: in to fold it, out to unfold it. */
+.nv-sidebar-head-toggle svg { transition: transform 0.15s ease; }
+[dir="rtl"] .nv-sidebar-head-toggle svg { transform: scaleX(-1); }
+[data-sidebar="collapsed"] .nv-sidebar-head-toggle svg { transform: scaleX(-1); }
+[dir="rtl"][data-sidebar="collapsed"] .nv-sidebar-head-toggle svg { transform: none; }
+[data-sidebar="collapsed"] .nv-sidebar-head { flex-direction: column; gap: calc(var(--gap) * 0.5); }
+[data-sidebar="collapsed"] .nv-sidebar-head .nv-brand { flex: none; }
 .nv-btn.nv-sidebar-reopen { display: none; }
 .nv-top-nav { display: none; }
 
 @media (min-width: calc(52rem + 0.02px)) {
   [data-sidebar-mode="fixed"] .nv-sidebar-toggle { display: none; }
+  /* A sidebar that folds to a rail folds by its own button; the top bar's is for the narrow
+     window's drawer. */
+  [data-sidebar-mode="rail"] .nv-topbar .nv-sidebar-toggle { display: none; }
   /* Folding the sidebar needs the script; without it the buttons aren't drawn. */
   :root:not([data-script]) .nv-sidebar-toggle,
   :root:not([data-script]) .nv-sidebar-reopen { display: none; }
@@ -1236,7 +1250,6 @@ a.nv-page:hover { background: var(--nv-surface-2); }
   /* No top bar: the user menu sits at the foot of the sidebar, the sidebar's button
      in its head, and a hidden sidebar comes back with a button at the page's edge. */
   [data-no-topbar] .nv-topbar { display: none; }
-  [data-no-topbar][data-sidebar="collapsed"] .nv-sidebar-head { flex-direction: column; }
   [data-no-topbar][data-sidebar="hidden"] .nv-sidebar-reopen {
     position: fixed;
     top: var(--gap);
@@ -2790,6 +2803,8 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 /* Phones and narrow windows: the menu slides in over the page. */
 @media (max-width: 52rem) {
   :root { --nv-edge: max(var(--gap), 0.75rem); }
+  /* The drawer closes by the top bar's button, its scrim or Escape; it doesn't fold. */
+  .nv-sidebar-head-toggle { display: none; }
   .nv-shell,
   [data-sidebar="collapsed"] .nv-shell { grid-template-columns: minmax(0, 1fr); --nv-shell-side: 0px; }
   .nv-sidebar {

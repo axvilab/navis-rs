@@ -207,6 +207,27 @@ async fn the_drawer_opens_without_the_script() -> laravel::Result<()> {
     Ok(())
 }
 
+/// The sidebar folds to a rail of icons by a button in its own head, beside the brand; the top
+/// bar's button is for the narrow window's drawer only.
+#[tokio::test]
+async fn the_sidebar_folds_by_its_own_button() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    let page = app.get("/admin").acting_as(&admin).await;
+    page.assert_ok().assert_see_in_order(&[
+        "<aside class=\"nv-sidebar\" id=\"nv-sidebar\"",
+        "<div class=\"nv-sidebar-head\">",
+        "<a class=\"nv-brand\"",
+        "<button class=\"nv-btn is-square nv-sidebar-toggle nv-sidebar-head-toggle\"",
+        "aria-label=\"Show or hide the menu\"",
+        "data-sidebar-toggle=\"\" aria-controls=\"nv-sidebar\">",
+        "</aside>",
+        "<header class=\"nv-topbar\">",
+    ]);
+    let css = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/public/css/navis.css"))?;
+    assert!(css.contains("[data-sidebar-mode=\"rail\"] .nv-topbar .nv-sidebar-toggle { display: none; }"));
+    Ok(())
+}
+
 /// The table's search has no button: it searches as the user types, and Enter sends it without
 /// the script. A button inside a box, such as the sign-in page's eye, is `nv.affix_button`.
 #[tokio::test]

@@ -92,6 +92,8 @@ All notable changes to Navis are written down here. The format follows
 - A related list's Attach and Create buttons sit in its table's toolbar.
 - A column heading longer than its column ends in an ellipsis, with its whole text where the
   pointer rests.
+- The sidebar folds to its rail of icons, and back, by a button in its own head; the top bar's
+  button opens the menu on a narrow window.
 
 ### Fixed
 
