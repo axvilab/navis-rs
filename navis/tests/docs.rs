@@ -16,7 +16,8 @@ mod shop {
     use laravel::time::Timestamp;
     use laravel::time::civil::Date;
     use navis::{
-        Action, Columns, Currency, Done, Form, Icon, Place, Relations, Resource, Screen, Table, Values, Width,
+        Action, ActionLook, Actions, Columns, Currency, Done, Form, Icon, Place, Relations, Resource, RowActions,
+        Screen, Shown, Table, Values, Width,
     };
     use serde::{Deserialize, Serialize};
 
@@ -230,8 +231,25 @@ mod shop {
                 .column(Order::lines)
                 .count()
                 .label("Lines")
+                .row_actions(RowActions::FirstInline(1))
+                .row_action_look(ActionLook::IconAndLabel)
                 .filter(Order::customer)
                 .filter(Order::lines)
+        }
+
+        fn actions(actions: Actions<Order>) -> Actions<Order> {
+            actions
+                .row(
+                    Action::new("Print")
+                        .icon(Icon::Printer)
+                        .run(async |_order: Order| Ok(Done::notice("Sent to the printer"))),
+                )
+                .row(
+                    Action::new("Resend the receipt")
+                        .icon(Icon::Mail)
+                        .shown(Shown::Menu)
+                        .run(async |_order: Order| Ok(Done::notice("Sent"))),
+                )
         }
 
         fn form(form: Form<Order>) -> Form<Order> {

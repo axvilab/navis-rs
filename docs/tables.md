@@ -63,6 +63,31 @@ scrolls. A column can say otherwise:
 `Width::Rem(..)`; past the most, a value ends in an ellipsis. `.wrap(true)` lets a long value go
 on over more lines instead.
 
+## Row actions
+
+Edit is a button at the end of each row. A resource's other row actions, and delete, go by
+default where they fit: a lone action with an icon is a button beside edit, and more than one
+go in the row's "⋯" menu. A table can place them, and an action can say where it goes, whatever
+the table says:
+
+```rust
+.row_actions(RowActions::FirstInline(1))
+.row_action_look(ActionLook::IconAndLabel)
+```
+
+```rust
+Action::new("Resend the receipt")
+    .icon(Icon::Mail)
+    .shown(Shown::Menu)
+```
+
+`RowActions::Menu` puts them all in the menu, `RowActions::Inline` all beside edit, and
+`RowActions::FirstInline(n)` the first n, in the order the resource lists them. Delete is
+always the last, in the danger colour. `ActionLook::Icon`, the default, shows a button's icon
+with its label in a tooltip; `ActionLook::IconAndLabel` shows both. On a phone, where a row is a
+card, more than one button folds into the menu. `Panel::row_actions(..)` and
+`Panel::row_action_look(..)` set them for every table.
+
 ## Dates and times
 
 Dates and moments show in the language's own format, and moments on the panel's clock. A moment

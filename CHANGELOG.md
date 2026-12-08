@@ -76,6 +76,10 @@ All notable changes to Navis are written down here. The format follows
   `Width::Auto`, `.min_width(..)`, `.max_width(..)` and `.wrap(true)` on a column. Without them
   a table that fits its card gives its room to spare to its text columns, which then show
   their values whole.
+- **Row action placement.** `Table::row_actions(RowActions::Menu | Inline | FirstInline(n))`
+  and the same on `Panel`, `Action::shown(Shown::Inline | Shown::Menu)` for one action, and
+  `row_action_look(ActionLook::Icon | IconAndLabel)`. Delete stays the last; on a phone more
+  than one button folds into the row's menu.
 - Guides in `docs/`: tables and filters, forms, relations.
 
 ### Changed
