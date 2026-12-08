@@ -285,5 +285,7 @@
     "The :attribute field must have a value.": "“:attribute” alanında bir değer olmalıdır.",
     "Start here": "Buradan başlayın",
     "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Çok fazla deneme. :count saniye sonra yeniden deneyin.",
-    "Search…": "Ara…"
+    "Search…": "Ara…",
+    "This record will be deleted permanently.": "Bu kayıt kalıcı olarak silinecek.",
+    "The selected records will be deleted permanently.": "Seçilen kayıtlar kalıcı olarak silinecek."
 }

@@ -3525,5 +3525,6 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 .nv-pick-pages-end { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-inline-start: auto; }
 .nv-action-page { max-width: 40rem; padding: calc(var(--gap) * 1.5); border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.4); background: var(--nv-surface); }
 .nv-action-question { margin: 0; color: var(--nv-ink); font-size: calc(var(--fs) * 1.05); font-weight: 600; overflow-wrap: anywhere; }
+.nv-action-explain { margin: 0; color: var(--nv-muted); }
 .nv-action-subject { display: flex; align-items: flex-start; gap: 0.45rem; margin: 0; color: var(--nv-muted); overflow-wrap: anywhere; }
 .nv-action-subject svg { flex: none; width: calc(var(--fs) * 1.05); height: calc(var(--fs) * 1.05); margin-top: 0.15em; }

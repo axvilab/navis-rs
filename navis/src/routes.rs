@@ -593,6 +593,7 @@ async fn link_view<U>(
                 "icon": "unlink",
                 "color": "gray",
                 "confirm": i18n.get(lang, "Detach :title from this record?", &[("title", title)]),
+                "explain": Value::Null,
                 "asks": false,
             });
             if let Some(actions) = row["actions"].as_array_mut() {
@@ -607,6 +608,7 @@ async fn link_view<U>(
                 "icon": "unlink",
                 "color": "gray",
                 "confirm": text("Detach the selected records from this record?"),
+                "explain": Value::Null,
                 "asks": false,
             }));
         }
@@ -3119,7 +3121,14 @@ fn action_view<U: PanelUser>(
         data
     };
     data["action"] = Value::from(format!("{table}/{}/{}", shown.kind.path(), shown.slug));
+    let explain = shown
+        .info
+        .explain
+        .as_deref()
+        .filter(|_| question.is_some())
+        .map(|text| i18n.get(lang, text, &[]));
     data["question"] = serde_json::to_value(question)?;
+    data["explain"] = serde_json::to_value(explain)?;
     data["subject"] = serde_json::to_value(subject)?;
     data["records"] = serde_json::to_value(&page.keys)?;
     data["sections"] = serde_json::to_value(page.sections)?;

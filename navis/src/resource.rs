@@ -753,6 +753,8 @@ pub(crate) struct ActionInfo {
     pub label: String,
     pub color: Color,
     pub confirm: Option<String>,
+    /// What running it does, said under the question.
+    pub explain: Option<String>,
     /// It asks for something in a form first.
     pub asks: bool,
 }
@@ -1225,6 +1227,11 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 .as_deref()
                 .filter(|_| spec.form.is_none())
                 .map(|question| cx.i18n.get(cx.lang, question, &args)),
+            explain: spec
+                .explain
+                .as_deref()
+                .filter(|_| spec.confirm.is_some() && spec.form.is_none())
+                .map(|text| cx.i18n.get(cx.lang, text, &[])),
             asks: spec.form.is_some(),
         }
     }
@@ -2342,6 +2349,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             label: spec.label.clone(),
             color: spec.color,
             confirm: spec.confirm.clone(),
+            explain: spec.explain.clone(),
             asks: spec.form.is_some(),
         })
     }
@@ -2573,6 +2581,7 @@ fn delete<R: Queries + Access + Writes>(shelves: Vec<Shelf>, question: &str) -> 
         .icon(Icon::Trash)
         .color(Color::Danger)
         .confirm(question)
+        .explain("This record will be deleted permanently.")
         .permission(Permission::Delete)
         .run(move |record: R::Model| {
             let shelves = shelves.clone();
@@ -2589,6 +2598,7 @@ fn delete_many<R: Queries + Access + Writes>(shelves: Vec<Shelf>) -> action::Act
         .icon(Icon::Trash)
         .color(Color::Danger)
         .confirm("Delete selected :plural")
+        .explain("The selected records will be deleted permanently.")
         .permission(Permission::Delete)
         .run_many(move |records: Vec<R::Model>| {
             let shelves = shelves.clone();

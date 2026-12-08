@@ -285,5 +285,7 @@
     "The :attribute field must have a value.": "「:attribute」に値を入力してください。",
     "Start here": "ここから始めましょう",
     "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "試行回数が多すぎます。:count 秒後にもう一度お試しください。",
-    "Search…": "検索…"
+    "Search…": "検索…",
+    "This record will be deleted permanently.": "このレコードは完全に削除されます。",
+    "The selected records will be deleted permanently.": "選択したレコードは完全に削除されます。"
 }

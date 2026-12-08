@@ -11,6 +11,7 @@
   <input type="hidden" name="_run" value="1">
   {%- for key in records %}<input type="hidden" name="records[]" value="{{ key }}">{% endfor %}
   {%- if question %}<p class="nv-action-question">{{ question }}</p>{% endif %}
+  {%- if explain %}<p class="nv-action-explain">{{ explain }}</p>{% endif %}
   {%- if subject %}<p class="nv-action-subject">{{ svg_icon(name="file-text") }}<span>{{ subject }}</span></p>{% endif %}
   {%- if errors %}
   {% include "navis::partials.error-summary" %}

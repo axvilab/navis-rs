@@ -187,6 +187,8 @@ pub(crate) struct Spec<M: Model> {
     pub icon: Option<Icon>,
     pub color: Color,
     pub confirm: Option<String>,
+    /// What running it does, said under its question.
+    pub explain: Option<String>,
     /// The form of what the action asks, generated from its input struct.
     pub form: Option<Form<M>>,
     pub read: Read,
@@ -263,6 +265,7 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
                 icon: None,
                 color: Color::Gray,
                 confirm: None,
+                explain: None,
                 form: None,
                 read: Arc::new(nothing_asked),
                 visible: None,
@@ -435,6 +438,13 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
     /// page of its own. An action with an input asks it above its form instead.
     pub fn confirm(mut self, question: impl Into<String>) -> Self {
         self.spec.confirm = Some(question.into());
+        self
+    }
+
+    /// What running it does, said under its question (the panel's own delete says the record
+    /// goes for good).
+    pub(crate) fn explain(mut self, text: impl Into<String>) -> Self {
+        self.spec.explain = Some(text.into());
         self
     }
 

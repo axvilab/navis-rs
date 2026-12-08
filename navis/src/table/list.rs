@@ -709,6 +709,8 @@ pub(crate) struct ActionButton {
     /// The question asked before it runs, when it asks one and has no form: the form asks it
     /// itself.
     pub confirm: Option<String>,
+    /// What running it does, said under the question.
+    pub explain: Option<String>,
     /// It asks for something first, in a form of its own.
     pub asks: bool,
 }

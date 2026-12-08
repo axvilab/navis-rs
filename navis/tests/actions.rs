@@ -171,7 +171,8 @@ async fn a_rows_actions_are_its_menu(connection: ConnectionConfig) -> laravel::R
         // A question goes through the panel's dialog, in the record's words; an action that
         // asks something asks it in its own form instead.
         .assert_see("data-confirm=\"Make Product 01 a draft?\" data-confirm-label=\"Mark draft\" data-confirm-color=\"warning\"")
-        .assert_see("data-confirm=\"Delete Product 01?\"")
+        // The panel's delete says what happens.
+        .assert_see("data-confirm=\"Delete Product 01?\" data-confirm-description=\"This record will be deleted permanently.\"")
         .assert_dont_see("data-confirm=\"Reprice Product 01?\"")
         // The bulk actions wait in the bar of the selected rows, delete last.
         .assert_see_in_order(&[
@@ -180,7 +181,8 @@ async fn a_rows_actions_are_its_menu(connection: ConnectionConfig) -> laravel::R
             "formaction=\"/admin/products/bulk/archive\"",
             "formaction=\"/admin/products/bulk/delete\"",
         ])
-        .assert_see("data-confirm=\"Archive one product?|Archive :count products?\"");
+        .assert_see("data-confirm=\"Archive one product?|Archive :count products?\"")
+        .assert_see("data-confirm-description=\"The selected records will be deleted permanently.\"");
     // A draft doesn't offer to become one.
     let html = page.text();
     let draft = html.split("data-key=\"3\"").nth(1).unwrap_or_default();
@@ -274,7 +276,18 @@ async fn a_question_is_a_page_without_the_script(connection: ConnectionConfig) -
         .assert_ok()
         .assert_see("<p class=\"nv-action-question\">Make Product 01 a draft?</p>")
         .assert_see("<input type=\"hidden\" name=\"_confirmed\" value=\"1\">")
-        .assert_see("<span class=\"nv-btn-label\">Mark draft</span>");
+        .assert_see("<span class=\"nv-btn-label\">Mark draft</span>")
+        .assert_dont_see("nv-action-explain");
+    // The panel's delete says what happens under its question.
+    app.post("/admin/products/actions/delete")
+        .acting_as(&admin)
+        .form([("records[]", "1")])
+        .await
+        .assert_ok()
+        .assert_see_in_order(&[
+            "<p class=\"nv-action-question\">Delete Product 01?</p>",
+            "<p class=\"nv-action-explain\">This record will be deleted permanently.</p>",
+        ]);
     app.assert_database_has("products", serde_json::json!({ "id": 1, "status": "active" }))
         .await;
     // Answered, by that page or by the script's dialog: it runs.

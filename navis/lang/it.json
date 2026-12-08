@@ -285,5 +285,7 @@
     "The :attribute field must have a value.": "Il campo “:attribute” deve avere un valore.",
     "Start here": "Inizia da qui",
     "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Troppi tentativi. Riprova tra :count secondo.|Troppi tentativi. Riprova tra :count secondi.",
-    "Search…": "Cerca…"
+    "Search…": "Cerca…",
+    "This record will be deleted permanently.": "Questo record verrà eliminato definitivamente.",
+    "The selected records will be deleted permanently.": "I record selezionati verranno eliminati definitivamente."
 }

@@ -53,7 +53,7 @@
     {%- endif %}
     {%- if delete is defined %}
     {#- The record's own delete form follows this one: forms can't hold forms. -#}
-    {{ nv.button(label=__("Delete"), type="submit", color="danger", variant="ghost", icon="trash", class="nv-form-delete", confirm=delete.question, confirm_description=__("Are you sure you would like to do this?"), confirm_label=__("Delete"), attrs={"form": "nv-delete-record"}) }}
+    {{ nv.button(label=__("Delete"), type="submit", color="danger", variant="ghost", icon="trash", class="nv-form-delete", confirm=delete.question, confirm_description=__("This record will be deleted permanently."), confirm_label=__("Delete"), attrs={"form": "nv-delete-record"}) }}
     {%- endif %}
   </div>
 </form>
