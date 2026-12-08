@@ -530,15 +530,15 @@ mod empty_values {
     use crate::support::User;
 
     fn panel() -> Panel<User> {
-        Panel::<User>::new().view_empty(Empty::Placeholder)
+        Panel::<User>::new().view_empty(Empty::Hide)
     }
 
     fn view(view: RecordView<Product>) -> RecordView<Product> {
-        view.empty(Empty::Placeholder)
+        view.empty(Empty::Hide)
             .entry(Product::name)
             .entry(Product::released_on)
             .entry(Product::sale_ends_at)
-            .empty(Empty::Hide)
+            .empty(Empty::Placeholder)
     }
 }
 

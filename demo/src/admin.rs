@@ -6,7 +6,7 @@ use laravel::model::joined;
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
 use navis::{
-    Action, Actions, Color, Columns, Currency, Direction, Done, FileKind, Form, Icon, Notice, Place, RecordView,
+    Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Form, Icon, Notice, Place, RecordView,
     Relations, Resource, RowActions, Screen, Table, Tone, Values,
 };
 
@@ -217,6 +217,11 @@ impl Resource for Products {
                         ))
                     }),
             )
+    }
+
+    /// A product's page shows what it has: values it doesn't hold are left out.
+    fn view(view: RecordView<Product>) -> RecordView<Product> {
+        view.empty(Empty::Hide)
     }
 
     fn form(form: Form<Product>) -> Form<Product> {

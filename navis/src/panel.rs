@@ -213,7 +213,7 @@ impl<U: PanelUser> Panel<U> {
             warn_unsaved: true,
             view_in: crate::form::Place::Page,
             view_style: crate::record_view::ViewStyle::Entries,
-            view_empty: crate::record_view::Empty::Hide,
+            view_empty: crate::record_view::Empty::Placeholder,
             pickers: crate::form::PickerDefaults::default(),
             require_policies: false,
             csp: Csp::new(),
@@ -467,9 +467,9 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
-    /// What every record's own page does with a value the record doesn't hold: leaves it out,
-    /// and a section whose values are all empty ([`Empty::Hide`](crate::Empty::Hide), the
-    /// default), or shows its placeholder ([`Empty::Placeholder`](crate::Empty::Placeholder)).
+    /// What every record's own page does with a value the record doesn't hold: shows its
+    /// placeholder ([`Empty::Placeholder`](crate::Empty::Placeholder), the default), or leaves
+    /// it out, and a section whose values are all empty ([`Empty::Hide`](crate::Empty::Hide)).
     /// A resource or a value may say otherwise with [`RecordView::empty`](crate::RecordView::empty).
     #[must_use]
     pub const fn view_empty(mut self, empty: crate::record_view::Empty) -> Self {

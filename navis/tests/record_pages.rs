@@ -123,7 +123,7 @@ impl Resource for Journal {
     }
 }
 
-/// Orders, their page leaving out empty values whatever the panel says, but for one.
+/// Orders, their page leaving out empty values, but for one.
 pub struct Tally;
 
 #[navis::resource]
@@ -403,26 +403,11 @@ async fn a_page_dresses_its_values() -> laravel::Result<()> {
     Ok(())
 }
 
-/// An empty value is left out, and a section whose values are all empty; the panel, a
-/// resource or a value may show its placeholder instead.
+/// An empty value shows its placeholder; the panel, a resource or a value may leave it out
+/// instead, and a section whose values are all empty with it.
 #[tokio::test]
-async fn a_page_leaves_out_empty_values() -> laravel::Result<()> {
+async fn a_page_may_leave_out_empty_values() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;
-    products(&app, 1).await?;
-    app.get("/admin/products/1")
-        .acting_as(&admin)
-        .await
-        .assert_ok()
-        .assert_see("<dt>In stock</dt>")
-        .assert_dont_see("<dt>Notes</dt>")
-        .assert_dont_see("is-placeholder");
-    // A value with a placeholder of its own shows it.
-    order(&app).await?;
-    app.get("/admin/journal/1")
-        .acting_as(&admin)
-        .await
-        .assert_see("Not yet");
-    let (app, admin, _) = app_with(sqlite(), |panel| panel.view_empty(Empty::Placeholder)).await?;
     products(&app, 1).await?;
     app.get("/admin/products/1")
         .acting_as(&admin)
@@ -440,6 +425,21 @@ async fn a_page_leaves_out_empty_values() -> laravel::Result<()> {
         .assert_ok()
         .assert_see("<dt>Reference</dt>")
         .assert_dont_see("<dt>Ships at</dt>");
+    let (app, admin, _) = app_with(sqlite(), |panel| panel.view_empty(Empty::Hide)).await?;
+    products(&app, 1).await?;
+    app.get("/admin/products/1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("<dt>In stock</dt>")
+        .assert_dont_see("<dt>Notes</dt>")
+        .assert_dont_see("is-placeholder");
+    // A value with a placeholder of its own shows it.
+    order(&app).await?;
+    app.get("/admin/journal/1")
+        .acting_as(&admin)
+        .await
+        .assert_see("Not yet");
     Ok(())
 }
 

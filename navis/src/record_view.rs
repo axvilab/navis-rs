@@ -56,11 +56,11 @@ impl LabelPosition {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Empty {
-    /// Leaves it out, and a section whose values are all empty too.
-    #[default]
-    Hide,
     /// Shows it with its placeholder, a dash unless [`RecordView::placeholder`] says.
+    #[default]
     Placeholder,
+    /// Leaves it out, and a section whose values are all empty too.
+    Hide,
 }
 
 /// How a record's own page shows its values.
@@ -343,16 +343,16 @@ impl<M: Model> RecordView<M> {
         self
     }
 
-    /// What an empty value does: [`Empty::Hide`] leaves it out (and a section whose values
-    /// are all empty), [`Empty::Placeholder`] shows its placeholder. Before the first value is
+    /// What an empty value does: [`Empty::Placeholder`] shows its placeholder, [`Empty::Hide`]
+    /// leaves it out (and a section whose values are all empty). Before the first value is
     /// named it is the page's; after one, that value's. A value given its own
     /// [`placeholder`](Self::placeholder) shows it. The panel's
-    /// [`view_empty`](crate::Panel::view_empty) otherwise, which hides them by default.
+    /// [`view_empty`](crate::Panel::view_empty) otherwise, which shows them by default.
     ///
     /// ```ignore
-    /// view.empty(Empty::Placeholder)
+    /// view.empty(Empty::Hide)
     ///     .entry(Product::name)
-    ///     .entry(Product::description).empty(Empty::Hide)
+    ///     .entry(Product::description).empty(Empty::Placeholder)
     /// ```
     #[must_use]
     pub fn empty(mut self, empty: Empty) -> Self {

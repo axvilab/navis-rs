@@ -71,9 +71,8 @@ All notable changes to Navis are written down here. The format follows
   `.helper(..)`, `.prefix(..)`, `.suffix(..)`, `.tooltip(..)`, `.url(..)` with
   `.open_in_new_tab()`, `.copyable()`, `.icon(..)` and `.color(..)`; `.labels(..)` for the whole
   page. A section may be `.collapsible()`, `.collapsed()` or `.aside()`.
-  A value the record doesn't hold is left out, and a section whose values are all empty;
-  `.empty(Empty::Placeholder)` for the page or a value, or `Panel::view_empty(..)`, shows its
-  placeholder instead.
+  An empty value shows its placeholder; `.empty(Empty::Hide)` for the page or a value, or
+  `Panel::view_empty(..)`, leaves it out instead, and a section whose values are all empty.
   `RecordView::style(ViewStyle::DisabledForm)` or `Panel::view_style(..)` shows the record's edit
   form with every control disabled instead.
 - **Actions on a record.** `Action::on_record(true)` offers a row action in the header of the
