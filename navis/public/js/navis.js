@@ -3221,35 +3221,48 @@ document.addEventListener("DOMContentLoaded", function () {
   }) : null;
   // A long text ends in an ellipsis at a width set by the window, so it doesn't push the other
   // columns out of sight. While the whole table fits, that cap goes: the text shows whole and
-  // the room to spare is the text's, not a gap; when it fits only with a cap, the widest that
-  // still fits. A phone's cards keep their own.
+  // the room to spare is the text's, not a gap. When it fits only with a cap, the record's
+  // title (the first text column) keeps its whole width and the other texts get the widest cap
+  // that still fits; when none does, the table scrolls, its title capped at a generous width.
+  // A phone's cards keep their own.
   var phone = window.matchMedia("(max-width: 39.99rem)");
   function fits(scroll) {
     return scroll.scrollWidth <= scroll.clientWidth + 1;
   }
+  function titleCells(table) {
+    var heads = table.querySelectorAll("thead th[data-col]:not([data-shrink])");
+    for (var i = 0; i < heads.length; i++) {
+      if (getComputedStyle(heads[i]).display === "none") continue;
+      var name = heads[i].getAttribute("data-col");
+      return table.querySelectorAll('[data-col="' + CSS.escape(name) + '"]');
+    }
+    return [];
+  }
+  function capTitle(cells, cap) {
+    cells.forEach(function (cell) {
+      if (cap) cell.style.setProperty("--nv-cell-cap", cap);
+      else cell.style.removeProperty("--nv-cell-cap");
+    });
+  }
   function fitText(scroll) {
     var table = scroll.querySelector(".nv-table");
     if (!table) return;
+    var title = titleCells(table);
     table.style.removeProperty("--nv-cell-cap");
+    capTitle(title, null);
     if (phone.matches) return;
-    var capped = fits(scroll);
-    var cell = table.querySelector(".nv-cell-text");
-    var least = (cell && parseFloat(getComputedStyle(cell).maxWidth)) || 160;
     table.style.setProperty("--nv-cell-cap", "none");
     if (fits(scroll)) return;
-    var most = scroll.clientWidth;
-    if (!capped) {
-      // Too wide even with the cap: a narrower one, down to a short name's width, may still
-      // make it fit; when none does, the table keeps its cap and scrolls.
-      most = least;
-      least = parseFloat(getComputedStyle(document.documentElement).fontSize) * 6;
-      table.style.setProperty("--nv-cell-cap", least + "px");
-      if (!fits(scroll)) {
-        table.style.removeProperty("--nv-cell-cap");
-        return;
-      }
+    capTitle(title, "none");
+    var least = parseFloat(getComputedStyle(document.documentElement).fontSize) * 6;
+    table.style.setProperty("--nv-cell-cap", least + "px");
+    if (!fits(scroll)) {
+      table.style.removeProperty("--nv-cell-cap");
+      capTitle(title, "22rem");
+      return;
     }
-    for (var step = 0; step < 7; step++) {
+    var most = scroll.clientWidth;
+    for (var step = 0; step < 8; step++) {
       var middle = (least + most) / 2;
       table.style.setProperty("--nv-cell-cap", middle + "px");
       if (fits(scroll)) least = middle;

@@ -130,6 +130,11 @@ All notable changes to Navis are written down here. The format follows
   fades out under the sticky row actions.
 - A column heading longer than its column ends in an ellipsis, with its whole text where the
   pointer rests.
+- A heading over a column that keeps to its values' width (an icon, a number, a date, a badge)
+  ends in an ellipsis sooner, so it doesn't widen the column far past its values.
+- A table a little too wide for the window fits it by showing its texts shorter, all but the
+  record's title, which keeps its whole width; when shorter texts aren't enough, the table
+  scrolls.
 - An edit page's and an edit dialog's Delete sits in their header, outlined in red; the form's
   own buttons are Save and Cancel.
 - The sidebar folds to its rail of icons, and back, by a button in its own head; the top bar's
