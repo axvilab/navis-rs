@@ -160,6 +160,18 @@ async fn theme_and_density_are_remembered_without_the_script() -> laravel::Resul
         .assert_see(
             "<button type=\"submit\" name=\"density\" value=\"spacious\" role=\"menuitemradio\" aria-checked=\"true\"",
         );
+    // The sign-in page, after signing out, and a missing page keep the pick too.
+    app.get("/admin/login")
+        .cookie("navis_theme", &theme)
+        .await
+        .assert_ok()
+        .assert_see("data-theme=\"dark\"");
+    app.get("/admin/products/999")
+        .acting_as(&admin)
+        .cookie("navis_theme", &theme)
+        .await
+        .assert_not_found()
+        .assert_see("data-theme=\"dark\"");
     Ok(())
 }
 
