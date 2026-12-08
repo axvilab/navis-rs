@@ -5,7 +5,7 @@ mod support;
 
 use laravel::testing::prelude::*;
 use navis::{Action, Done, Form, Resource, Values};
-use support::{Product, app, sqlite};
+use support::{Product, app, app_configured, sqlite};
 
 #[laravel::input(fills = Product)]
 #[validate(anyone)]
@@ -102,5 +102,39 @@ async fn a_failure_stays_a_failure() -> laravel::Result<()> {
         .form([("name", ""), ("sku", ""), ("price_cents", ""), ("status", "")])
         .await
         .assert_status(500);
+    Ok(())
+}
+
+/// In debug a failure's page is the framework's own, with what went wrong, which writes its style
+/// and script in the page: it is sent without the panel's policy, so it shows styled. Without
+/// debug the panel draws its own page, under the policy.
+#[tokio::test]
+async fn a_failure_in_debug_shows_the_frameworks_page() -> laravel::Result<()> {
+    for debug in [true, false] {
+        let (app, admin, _) = app_configured(
+            sqlite(),
+            |panel| panel,
+            |_| {},
+            move |config| {
+                config.app.debug = debug;
+            },
+        )
+        .await?;
+        let sent = app
+            .post("/admin/products/fields/sku/break")
+            .acting_as(&admin)
+            .form([("name", ""), ("sku", ""), ("price_cents", ""), ("status", "")])
+            .await;
+        sent.assert_status(500);
+        let policy = sent.header("content-security-policy").map(str::to_owned);
+        if debug {
+            sent.assert_dont_see("nv-error-page");
+            assert_eq!(policy, None);
+        } else {
+            sent.assert_see("class=\"nv-error-page\"")
+                .assert_see("Something went wrong");
+            assert!(policy.is_some_and(|policy| policy.contains("style-src 'self' 'nonce-")));
+        }
+    }
     Ok(())
 }

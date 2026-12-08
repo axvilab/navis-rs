@@ -121,6 +121,8 @@ All notable changes to Navis are written down here. The format follows
 
 ### Fixed
 
+- In debug mode, the framework's page for a failure under the panel's path shows with its own
+  styles: the panel's Content-Security-Policy isn't sent with it.
 - A text area in a dialog or drawer gets its full height.
 - The sidebar keeps its colour to the bottom of a page longer than the window.
 

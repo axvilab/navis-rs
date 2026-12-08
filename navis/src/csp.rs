@@ -182,12 +182,16 @@ fn checked(text: &str) -> Result<&str, String> {
 }
 
 /// Gives the request a nonce, which templates read with `csp_nonce()`, and sends the policy that
-/// allows it.
+/// allows it. The framework's debug page of a failure (only drawn when `APP_DEBUG` is on) goes
+/// without it, since its style and script carry no nonce.
 #[middleware]
 pub(crate) async fn content_security_policy(request: Request, next: Next, policy: Arc<Policy>) -> Response {
     let nonce = laravel::str::random(32);
     laravel::view::use_csp_nonce(&nonce);
     let response = next.run(request).await;
+    if response.extensions().get::<crate::error_page::DebugPage>().is_some() {
+        return response;
+    }
     response.with_header("content-security-policy", policy.header(&nonce))
 }
 
