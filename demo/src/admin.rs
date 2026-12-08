@@ -6,8 +6,8 @@ use laravel::model::joined;
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
 use navis::{
-    Action, Actions, Color, Columns, Currency, Direction, Done, FileKind, Form, Icon, Notice, Place, Relations,
-    Resource, RowActions, Screen, Table, Tone, Values,
+    Action, Actions, Color, Columns, Currency, Direction, Done, FileKind, Form, Icon, Notice, Place, RecordView,
+    Relations, Resource, RowActions, Screen, Table, Tone, Values,
 };
 
 use std::collections::BTreeMap;
@@ -308,6 +308,11 @@ impl UserPolicy {
 impl Resource for Users {
     type Model = User;
     const ICON: Icon = Icon::Users;
+
+    /// A few values: the page opens over the table.
+    fn view(view: RecordView<User>) -> RecordView<User> {
+        view.open_in(Place::Modal)
+    }
 }
 
 /// What the customer form may write.
