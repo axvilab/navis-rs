@@ -114,6 +114,8 @@ pub(crate) struct Settings {
     pub warn_unsaved: bool,
     /// Where a record's own page opens, unless its resource says.
     pub view_in: crate::form::Place,
+    /// How a record's own page shows its values, unless its resource says.
+    pub view_style: crate::record_view::ViewStyle,
     /// Whether pickers create and change related records, unless a form or a field says.
     pub pickers: crate::form::PickerDefaults,
     /// The application's resources, by the part of the address that names them.
@@ -165,6 +167,7 @@ pub struct Panel<U> {
     close_on_click_away: bool,
     warn_unsaved: bool,
     view_in: crate::form::Place,
+    view_style: crate::record_view::ViewStyle,
     pickers: crate::form::PickerDefaults,
     require_policies: bool,
     csp: Csp,
@@ -206,6 +209,7 @@ impl<U: PanelUser> Panel<U> {
             close_on_click_away: true,
             warn_unsaved: true,
             view_in: crate::form::Place::Page,
+            view_style: crate::record_view::ViewStyle::Entries,
             pickers: crate::form::PickerDefaults::default(),
             require_policies: false,
             csp: Csp::new(),
@@ -450,6 +454,15 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// How every record's own page shows its values: as values, each as the table shows it
+    /// (the default), or as its edit form with every control disabled. A resource may say
+    /// otherwise with [`RecordView::style`](crate::RecordView::style).
+    #[must_use]
+    pub const fn view_style(mut self, style: crate::record_view::ViewStyle) -> Self {
+        self.view_style = style;
+        self
+    }
+
     /// Where a record's own page opens: a page of its own (the default), or a dialog or drawer
     /// over the table, which stays where it was. A resource may say otherwise
     /// ([`RecordView::open_in`](crate::RecordView::open_in)). Without the script the page opens
@@ -597,6 +610,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             close_on_click_away: self.close_on_click_away,
             warn_unsaved: self.warn_unsaved,
             view_in: self.view_in,
+            view_style: self.view_style,
             pickers: self.pickers,
             resources,
             titles: crate::title::Learning::default(),

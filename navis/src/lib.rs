@@ -37,7 +37,7 @@ pub use crate::form::{Columns, FileKind, Form, Place};
 pub use crate::icon::Icon;
 pub use crate::language::Language;
 pub use crate::panel::{Density, Navigation, Panel};
-pub use crate::record_view::{LabelPosition, RecordView};
+pub use crate::record_view::{LabelPosition, RecordView, ViewStyle};
 pub use crate::relation::{RelatedLayout, Relations};
 pub use crate::resource::Resource;
 pub use crate::table::{ActionLook, Align, Color, Direction, PageSize, RowActions, Screen, Table, Trigger, Width};

@@ -52,6 +52,17 @@ impl LabelPosition {
     }
 }
 
+/// How a record's own page shows its values.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ViewStyle {
+    /// Each value as the table shows it, laid out like the form.
+    #[default]
+    Entries,
+    /// The record's edit form with every control disabled and nothing to save.
+    DisabledForm,
+}
+
 /// The layout of a resource's record page. See the [module](self) for how it is written.
 pub struct RecordView<M: Model> {
     entries: Vec<EntrySpec>,
@@ -65,6 +76,8 @@ pub struct RecordView<M: Model> {
     place: Option<Place>,
     /// Where the labels of the page's values sit, unless a value says.
     labels: LabelPosition,
+    /// How the page shows its values, when the resource says; the panel's otherwise.
+    style: Option<ViewStyle>,
     /// How the values worked out from the record look, by the value's name.
     looks: Vec<(&'static str, Look<M>)>,
     relations: Vec<RelationSpec>,
@@ -157,6 +170,7 @@ impl<M: Model> RecordView<M> {
             columns: None,
             place: None,
             labels: LabelPosition::Above,
+            style: None,
             looks: Vec::new(),
             relations,
             model: PhantomData,
@@ -169,6 +183,15 @@ impl<M: Model> RecordView<M> {
     #[must_use]
     pub const fn open_in(mut self, place: Place) -> Self {
         self.place = Some(place);
+        self
+    }
+
+    /// How the page shows its values: [`ViewStyle::Entries`], or the edit form disabled with
+    /// [`ViewStyle::DisabledForm`] (for a resource with a form). The panel's
+    /// [`view_style`](crate::Panel::view_style) otherwise.
+    #[must_use]
+    pub const fn style(mut self, style: ViewStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
@@ -432,6 +455,11 @@ impl<M: Model> RecordView<M> {
     /// The values the resource names, and the page's columns; none when it names none.
     pub(crate) fn named(&self) -> Option<(Option<Columns>, Vec<EntrySpec>)> {
         (!self.entries.is_empty()).then(|| (self.columns, self.entries.clone()))
+    }
+
+    /// How the page shows its values, when the resource says.
+    pub(crate) const fn style_asked(&self) -> Option<ViewStyle> {
+        self.style
     }
 
     /// Where the labels sit, unless a value says.

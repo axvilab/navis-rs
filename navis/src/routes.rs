@@ -2278,6 +2278,14 @@ pub(crate) async fn show<U: PanelUser>(
     };
     data["neighbours"] = neighbours;
     data["sections"] = serde_json::to_value(&page.sections)?;
+    if let Some(form) = &page.form {
+        // The edit form shown disabled: what its fields need to draw.
+        data["form_sections"] = serde_json::to_value(form)?;
+        data["action"] = Value::from(edit_url(&state, &slug, &key));
+        data["first_day"] = Value::from(shell::first_day(&state.0, &visit.lang));
+        data["time_zone"] = Value::from(shell::time_zone(&state.0));
+        data["chip_values"] = Value::from(state.0.chip_values);
+    }
     data["back_url"] = Value::from(back.clone());
     data["in_dialog"] = Value::from(dialog);
     data["drawer"] = Value::from(view_place(&state, resource.as_ref()) == Place::Drawer);

@@ -4,7 +4,7 @@ mod support;
 
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use navis::{Actions, Color, Currency, Form, Icon, LabelPosition, Place, RecordView, Resource, Table};
+use navis::{Actions, Color, Currency, Form, Icon, LabelPosition, Place, RecordView, Resource, Table, ViewStyle};
 use support::{Order, OrderPolicy, Product, User, app, app_with, products, sqlite};
 
 #[laravel::input(fills = Product)]
@@ -121,7 +121,7 @@ impl Resource for Journal {
     }
 }
 
-/// Products again, edited in a drawer: their page opens in one too.
+/// Products again, edited in a drawer: their page opens in one too, as the form disabled.
 pub struct Catalog;
 
 #[navis::resource(input = StoreProduct)]
@@ -131,6 +131,10 @@ impl Resource for Catalog {
 
     fn form(form: Form<Product>) -> Form<Product> {
         form.edit_in(Place::Drawer).field(Product::name)
+    }
+
+    fn view(view: RecordView<Product>) -> RecordView<Product> {
+        view.style(ViewStyle::DisabledForm)
     }
 }
 
@@ -323,6 +327,32 @@ async fn a_page_walks_the_table_it_was_opened_from() -> laravel::Result<()> {
     Ok(())
 }
 
+/// A resource or the panel may show a record's page as its edit form, every control disabled
+/// and nothing to save; a resource without a form keeps its values.
+#[tokio::test]
+async fn a_page_may_show_the_form_disabled() -> laravel::Result<()> {
+    let (app, admin, _) = app_with(sqlite(), |panel| panel.view_style(ViewStyle::DisabledForm)).await?;
+    products(&app, 1).await?;
+    order(&app).await?;
+    app.get("/admin/products/1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("<fieldset class=\"nv-form nv-form-disabled\" disabled>")
+        .assert_see("value=\"Product 01\"")
+        .assert_see("href=\"/admin/products/1/edit\"")
+        .assert_see(">Cancel<")
+        .assert_dont_see("Save changes")
+        .assert_dont_see("<dt>Name</dt>");
+    app.get("/admin/ledger/1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("<dt>Number</dt>")
+        .assert_dont_see("nv-form-disabled");
+    Ok(())
+}
+
 /// A page's values carry their notes, help, text around them, links, colours and label
 /// places, and its sections fold and sit aside.
 #[tokio::test]
@@ -377,6 +407,10 @@ async fn the_panel_says_where_pages_open() -> laravel::Result<()> {
         .acting_as(&admin)
         .await
         .assert_see("hx-get=\"/admin/catalog/1\" hx-target=\"#nv-overlay\"");
-    drawer(&app, &admin).await.assert_ok().assert_see("is-slide-over");
+    drawer(&app, &admin)
+        .await
+        .assert_ok()
+        .assert_see("is-slide-over")
+        .assert_see("nv-form-disabled");
     Ok(())
 }

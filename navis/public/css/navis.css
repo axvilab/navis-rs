@@ -3099,6 +3099,15 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
    columns become two where they would be too narrow for a date and time, and a narrow form is
    one column. */
 .nv-form { container-type: inline-size; }
+/* A record's form shown disabled on its own page: a fieldset without a frame of its own. */
+.nv-form-disabled { min-width: 0; margin: 0; padding: 0; border: 0; }
+.nv-form-disabled + .nv-form-actions { margin-top: calc(var(--gap) * 1.25); }
+/* Nothing to fill in: no stars, no buttons in the boxes, no Markdown tools; the boxes sit back
+   on the window, their values in full colour. */
+.nv-form-disabled :is(.nv-required, .nv-affix-button, .nv-markdown-tools) { display: none; }
+.nv-form-disabled :is(.nv-control, .ts-control) { background: var(--nv-surface-2); }
+.nv-form-disabled .nv-control-input:disabled,
+.nv-form-disabled .ts-control { color: var(--nv-ink); -webkit-text-fill-color: var(--nv-ink); cursor: default; }
 @container (max-width: 48rem) {
   .nv-form-grid:is([data-columns="3"], [data-columns="4"]) { --nv-form-columns: 2; }
 }

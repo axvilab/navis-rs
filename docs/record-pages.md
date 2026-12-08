@@ -98,6 +98,13 @@ fn view(view: RecordView<Customer>) -> RecordView<Customer> {
 
 Texts are translated as the panel's other texts are.
 
+### The form, disabled
+
+`.style(ViewStyle::DisabledForm)` shows the page as the record's edit form with every control
+disabled, nothing to save and Cancel to leave; `Panel::view_style(..)` does it for every
+resource with a form. Values, each as the table shows it, are the default
+(`ViewStyle::Entries`).
+
 ## Where it opens
 
 A page of its own by default. `.open_in(Place::Drawer)` or `Place::Modal` opens it over the

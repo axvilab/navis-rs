@@ -69,6 +69,8 @@ shows its records in the same kind of window. The policy's `view` decides who re
   `.helper(..)`, `.prefix(..)`, `.suffix(..)`, `.tooltip(..)`, `.url(..)` with
   `.open_in_new_tab()`, `.copyable()`, `.icon(..)` and `.color(..)`; `.labels(..)` for the whole
   page. A section may be `.collapsible()`, `.collapsed()` or `.aside()`.
+  `RecordView::style(ViewStyle::DisabledForm)` or `Panel::view_style(..)` shows the record's edit
+  form with every control disabled instead.
 - **Actions on a record.** `Action::on_record(true)` offers a row action in the header of the
   record's page, edit page and edit dialog too; with Delete, they make one "⋯" menu. Run from
   there, the action comes back to the record.

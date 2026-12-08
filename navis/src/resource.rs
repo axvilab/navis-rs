@@ -895,6 +895,8 @@ pub(crate) struct RecordPage {
     pub deletable: bool,
     /// The cards and related lists under its values.
     pub lists: Vec<ListBase>,
+    /// Its edit form, to show disabled in place of its values.
+    pub form: Option<Vec<SectionView>>,
 }
 
 /// What saving a form did.
@@ -1019,6 +1021,8 @@ struct Handle<R: Queries + Access + Writes + Relating> {
     view_place: Option<Place>,
     /// Where the labels of the page's values sit, unless a value says.
     view_labels: crate::record_view::LabelPosition,
+    /// How the page shows its values, when the resource says.
+    view_style: Option<crate::record_view::ViewStyle>,
     /// What the record's page shows, when the resource or its form says: the page's columns
     /// and its values, and the table that reads them. Without it the page shows the table's
     /// columns.
@@ -1084,6 +1088,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             related_layout,
             view_place: view.place(),
             view_labels: view.label_default(),
+            view_style: view.style_asked(),
             view_layout,
         }
     }
@@ -1825,6 +1830,34 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let deletable = self.actions.delete && R::allows(request, Operation::Delete(record)).await?;
         let lists = self.bases(record, &cx.panel.resources);
 
+        // The edit form, every control disabled, in place of the values, when asked for.
+        let style = self.view_style.unwrap_or(cx.panel.view_style);
+        if style == crate::record_view::ViewStyle::DisabledForm
+            && let Some(form) = &self.form
+        {
+            let reader = Reader {
+                i18n: cx.i18n,
+                lang: cx.lang,
+                zone: cx.zone,
+                panel: cx.panel,
+                visible: cx.visible,
+                sent: None,
+            };
+            let mut sections = form::view(form, Some(record), &reader.names(), cx.zone);
+            self.fill_pickers(request, form, Some(record), &mut sections, reader)
+                .await?;
+            self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
+                .await;
+            return Ok(Some(RecordPage {
+                title,
+                sections: Vec::new(),
+                editable,
+                deletable,
+                lists,
+                form: Some(sections),
+            }));
+        }
+
         let many = many_values(&shape, &page.rows, cx);
         let titles = page_titles(request, &shape, &page.rows, &many, cx).await?;
         let rights = [RowRights {
@@ -1872,6 +1905,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 editable,
                 deletable,
                 lists,
+                form: None,
             }));
         };
 
@@ -1950,6 +1984,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             editable,
             deletable,
             lists,
+            form: None,
         }))
     }
 

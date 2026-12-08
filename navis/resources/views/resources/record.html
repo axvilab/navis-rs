@@ -12,7 +12,7 @@
 {%- endcall %}{% endset %}
 {%- endif %}
 {% include "navis::partials.page-header" %}
-{% include "navis::resources._record" %}
+{% if form_sections is defined %}{% include "navis::resources._record-form" %}{% else %}{% include "navis::resources._record" %}{% endif %}
 {% include "navis::resources._record-forms" %}
 {{ related_lists | default("") }}
 {% endblock content %}
