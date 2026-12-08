@@ -145,6 +145,8 @@ pub trait Queries: Resource {
 pub enum Operation<'a, M> {
     /// Seeing the resource at all: its place in the menu and its table.
     ViewAny,
+    /// Reading one record on its page.
+    View(&'a M),
     Create,
     Update(&'a M),
     Delete(&'a M),

@@ -94,6 +94,9 @@ impl OrderPolicy {
     pub fn create(user: &User) -> bool {
         user.is_admin
     }
+    pub fn view(user: &User, _order: &Order) -> bool {
+        user.is_admin || user.is_clerk
+    }
     pub fn update(user: &User, _order: &Order) -> bool {
         user.is_admin || user.is_clerk
     }

@@ -81,6 +81,9 @@ impl OrderPolicy {
     pub fn create(user: &User) -> bool {
         user.is_admin
     }
+    pub fn view(user: &User, _order: &Order) -> bool {
+        user.is_admin
+    }
     pub fn update(user: &User, _order: &Order) -> bool {
         user.is_admin
     }
@@ -107,6 +110,9 @@ impl AuditEntryPolicy {
     }
     pub fn create(_user: &User) -> bool {
         false
+    }
+    pub fn view(_user: &User, _entry: &AuditEntry) -> bool {
+        true
     }
     pub fn update(_user: &User, _entry: &AuditEntry) -> bool {
         false

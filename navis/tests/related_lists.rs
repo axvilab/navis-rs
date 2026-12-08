@@ -47,6 +47,9 @@ impl AuthorPolicy {
     pub fn create(_user: &User) -> bool {
         true
     }
+    pub fn view(user: &User, _author: &Author) -> bool {
+        !user.is_clerk
+    }
     pub fn update(user: &User, _author: &Author) -> bool {
         !user.is_clerk
     }

@@ -1,0 +1,13 @@
+error[E0599]: no associated function or constant named `view` found for struct `ProductPolicy` in the current scope
+  --> tests/compile-fail/policy_without_view.rs:44:1
+   |
+24 | pub struct ProductPolicy;
+   | ------------------------ associated function or constant `view` not found for this struct
+...
+44 | #[navis::resource(policy = ProductPolicy)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ associated function or constant not found in `ProductPolicy`
+   |
+   = help: items from traits can only be used if the trait is implemented and in scope
+   = note: the following trait defines an item `view`, perhaps you need to implement it:
+           candidate #1: `navis::Resource`
+   = note: this error originates in the attribute macro `navis::resource` (in Nightly builds, run with -Z macro-backtrace for more info)

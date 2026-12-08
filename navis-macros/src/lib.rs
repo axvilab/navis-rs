@@ -48,7 +48,7 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 ///   take their defaults on a new link.
 /// - `policy = ProductPolicy` asks the model's policy who may do what. Without it, everyone who
 ///   may enter the panel may do everything with the resource. The policy needs `view_any(user)`,
-///   `create(user)`, `update(user, record)` and `delete(user, record)`.
+///   `view(user, record)`, `create(user)`, `update(user, record)` and `delete(user, record)`.
 ///
 /// In the `impl`, besides the trait's own items, a resource may write which records a user sees
 /// at all, from the model's whole table and the signed-in user, of the application's own type:
@@ -549,6 +549,7 @@ fn access(resource: &Type, model: &Type, policy: Option<&Path>) -> proc_macro2::
             quote! {
                 match operation {
                     ::navis::__private::Operation::ViewAny => request.can(#policy::view_any, ()).await,
+                    ::navis::__private::Operation::View(record) => request.can(#policy::view, record).await,
                     ::navis::__private::Operation::Create => request.can(#policy::create, ()).await,
                     ::navis::__private::Operation::Update(record) => request.can(#policy::update, record).await,
                     ::navis::__private::Operation::Delete(record) => request.can(#policy::delete, record).await,

@@ -137,6 +137,8 @@ All notable changes to Navis are written down here. The format follows
   `"Create customer"` and `"Edit customer"` (the label in lower case).
 - Times show to the minute: add `.with_seconds()` to columns that need the seconds.
 - A column of an enum without a badge now shows words instead of the stored values.
+- A resource's policy needs a `view(user, record)` method too: whether the user may read the
+  record on its own page.
 - `pick` and `related` are now the panel's own pages: a resource with one of them as its slug
   stops the application at start; give it another `const SLUG`.
 

@@ -51,6 +51,9 @@ impl SailorPolicy {
     pub fn create(_user: &User) -> bool {
         true
     }
+    pub fn view(_user: &User, sailor: &Sailor) -> bool {
+        sailor.on_duty
+    }
     pub fn update(_user: &User, sailor: &Sailor) -> bool {
         sailor.on_duty
     }

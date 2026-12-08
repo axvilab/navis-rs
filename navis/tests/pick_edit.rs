@@ -34,6 +34,9 @@ impl TeamPolicy {
     pub fn create(_user: &User) -> bool {
         true
     }
+    pub fn view(user: &User, team: &Team) -> bool {
+        !user.is_clerk && !team.name.starts_with("Locked")
+    }
     pub fn update(user: &User, team: &Team) -> bool {
         !user.is_clerk && !team.name.starts_with("Locked")
     }

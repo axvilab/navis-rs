@@ -293,6 +293,9 @@ impl UserPolicy {
     pub fn create(user: &User) -> bool {
         user.is_admin
     }
+    pub fn view(user: &User, _other: &User) -> bool {
+        user.is_admin
+    }
     pub fn update(user: &User, _other: &User) -> bool {
         user.is_admin
     }

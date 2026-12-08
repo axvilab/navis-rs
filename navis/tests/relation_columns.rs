@@ -37,6 +37,9 @@ impl TeamPolicy {
     pub fn create(_user: &User) -> bool {
         true
     }
+    pub fn view(_user: &User, _team: &Team) -> bool {
+        true
+    }
     pub fn update(_user: &User, _team: &Team) -> bool {
         true
     }

@@ -47,6 +47,9 @@ impl ShelfPolicy {
     pub fn create(_user: &User) -> bool {
         true
     }
+    pub fn view(user: &User, _shelf: &Shelf) -> bool {
+        !user.is_clerk
+    }
     pub fn update(user: &User, _shelf: &Shelf) -> bool {
         !user.is_clerk
     }

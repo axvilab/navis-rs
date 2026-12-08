@@ -33,6 +33,9 @@ impl TeamPolicy {
     pub fn create(user: &User) -> bool {
         !user.is_clerk
     }
+    pub fn view(_user: &User, _record: &Team) -> bool {
+        true
+    }
     pub fn update(_user: &User, _record: &Team) -> bool {
         true
     }

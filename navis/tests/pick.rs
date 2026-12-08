@@ -52,6 +52,9 @@ impl UserPolicy {
     pub fn create(_user: &User) -> bool {
         false
     }
+    pub fn view(_user: &User, _record: &User) -> bool {
+        false
+    }
     pub fn update(_user: &User, _record: &User) -> bool {
         false
     }

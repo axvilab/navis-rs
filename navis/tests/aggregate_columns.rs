@@ -108,6 +108,9 @@ impl TagPolicy {
     pub fn create(_user: &User) -> bool {
         true
     }
+    pub fn view(_user: &User, _tag: &Tag) -> bool {
+        true
+    }
     pub fn update(_user: &User, _tag: &Tag) -> bool {
         true
     }
