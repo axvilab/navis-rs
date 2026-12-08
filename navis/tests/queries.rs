@@ -108,6 +108,32 @@ async fn pages(app: &Application, admin: &User, log: &QueryLog) -> (Vec<(&'stati
     page.assert_ok();
     counted.push(("the edit page", queries));
 
+    let (page, queries) = log
+        .count(
+            app.get("/admin/products/1/edit")
+                .acting_as(admin)
+                .header("HX-Request", "true")
+                .header("HX-Target", "nv-overlay"),
+        )
+        .await;
+    page.assert_ok();
+    counted.push(("the edit form in a dialog", queries));
+
+    let (page, queries) = log.count(app.get("/admin/products/1").acting_as(admin)).await;
+    page.assert_ok();
+    counted.push(("the record's page", queries));
+
+    let (page, queries) = log
+        .count(
+            app.get("/admin/products/1")
+                .acting_as(admin)
+                .header("HX-Request", "true")
+                .header("HX-Target", "nv-overlay"),
+        )
+        .await;
+    page.assert_ok();
+    counted.push(("the record in a dialog", queries));
+
     let (page, queries) = log.count(app.get("/admin/products/create").acting_as(admin)).await;
     page.assert_ok();
     counted.push(("the create page", queries));
@@ -143,11 +169,14 @@ async fn pages(app: &Application, admin: &User, log: &QueryLog) -> (Vec<(&'stati
 }
 
 /// Each page's budget of queries.
-const BUDGETS: [(&str, usize); 7] = [
+const BUDGETS: [(&str, usize); 10] = [
     // The count, then the page.
     ("the list", 2),
     // The record.
     ("the edit page", 1),
+    ("the edit form in a dialog", 1),
+    ("the record's page", 1),
+    ("the record in a dialog", 1),
     ("the create page", 0),
     // The record, then the action's own update.
     ("a row action", 2),
