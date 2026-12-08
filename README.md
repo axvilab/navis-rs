@@ -119,7 +119,8 @@ always go through their own resource, so its scope and policy hold everywhere.
 
 **Record pages.** Every record has a read-only page laid out like its form, each value shown as
 the table shows it, with its cards and related lists under it; or it opens in a modal or a
-slide-over. The resource's policy decides who may read it.
+slide-over. Opened from the table, it leads on to the next record there. The resource's policy
+decides who may read it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/record-dark.png">
