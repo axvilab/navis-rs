@@ -103,7 +103,6 @@ pub(crate) async fn dashboard<U: PanelUser>(
     let mut data = shell::context(&state.0, &visit.visitor(), &Page { title, current: "/" });
     data["widgets"] = Value::Array(Vec::new());
     data["shortcuts"] = Value::Array(shortcuts(&state, &visit, &request).await?);
-    data["debug"] = Value::from(laravel::config().app.debug);
     data["dashboard_columns"] = Value::from(2);
     Ok(view("navis::dashboard", data).into_response())
 }

@@ -293,6 +293,5 @@
     "Leave without saving": "Вийти без збереження",
     "Show all": "Показати всі",
     "Show less": "Показати менше",
-    "Welcome, :name": "Вітаю, :name",
-    "Shown in debug mode only: a dashboard without widgets greets the user and lists the resources they may open.": "Лише в режимі налагодження: головна сторінка без віджетів вітає користувача й показує ресурси, які він може відкрити."
+    "Welcome, :name": "Вітаю, :name"
 }

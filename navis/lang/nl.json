@@ -293,6 +293,5 @@
     "Leave without saving": "Verlaten zonder opslaan",
     "Show all": "Alles tonen",
     "Show less": "Minder tonen",
-    "Welcome, :name": "Welkom, :name",
-    "Shown in debug mode only: a dashboard without widgets greets the user and lists the resources they may open.": "Alleen zichtbaar in debugmodus: een dashboard zonder widgets begroet de gebruiker en toont de resources die hij mag openen."
+    "Welcome, :name": "Welkom, :name"
 }

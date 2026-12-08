@@ -293,6 +293,5 @@
     "Leave without saving": "Kaydetmeden çık",
     "Show all": "Tümünü göster",
     "Show less": "Daha az göster",
-    "Welcome, :name": "Hoş geldiniz, :name",
-    "Shown in debug mode only: a dashboard without widgets greets the user and lists the resources they may open.": "Yalnızca hata ayıklama modunda görünür: widget içermeyen bir pano kullanıcıyı karşılar ve açabileceği kaynakları listeler."
+    "Welcome, :name": "Hoş geldiniz, :name"
 }

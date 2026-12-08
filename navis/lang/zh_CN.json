@@ -293,6 +293,5 @@
     "Leave without saving": "不保存并离开",
     "Show all": "显示全部",
     "Show less": "收起",
-    "Welcome, :name": "欢迎，:name",
-    "Shown in debug mode only: a dashboard without widgets greets the user and lists the resources they may open.": "仅在调试模式下显示：没有小组件的仪表盘会问候用户，并列出其可以打开的资源。"
+    "Welcome, :name": "欢迎，:name"
 }

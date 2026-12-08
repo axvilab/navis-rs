@@ -293,6 +293,5 @@
     "Leave without saving": "Ohne Speichern verlassen",
     "Show all": "Alle anzeigen",
     "Show less": "Weniger anzeigen",
-    "Welcome, :name": "Willkommen, :name",
-    "Shown in debug mode only: a dashboard without widgets greets the user and lists the resources they may open.": "Nur im Debug-Modus sichtbar: Ein Dashboard ohne Widgets begrüßt den Benutzer und zeigt die Ressourcen, die er öffnen darf."
+    "Welcome, :name": "Willkommen, :name"
 }

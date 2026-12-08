@@ -2995,8 +2995,6 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-shortcut-icon svg { width: 1.05rem; height: 1.05rem; }
 .nv-shortcut-count { font-size: calc(var(--fs) * 1.9); font-weight: 650; line-height: 1.15; letter-spacing: -0.01em; color: var(--nv-ink); font-variant-numeric: tabular-nums; }
 /* Said only in debug mode, for whoever builds the panel. */
-.nv-dashboard-hint { display: flex; align-items: flex-start; gap: 0.4rem; margin: 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.88); }
-.nv-dashboard-hint svg { width: 1rem; height: 1rem; flex: none; margin-top: 0.1em; }
 
 /* Arrows that point the way of reading: mirrored in right-to-left languages. */
 [dir="rtl"] .nv-flip-rtl { transform: scaleX(-1); }

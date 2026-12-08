@@ -293,6 +293,5 @@
     "Leave without saving": "保存せずに移動",
     "Show all": "すべて表示",
     "Show less": "表示を減らす",
-    "Welcome, :name": ":nameさん、ようこそ",
-    "Shown in debug mode only: a dashboard without widgets greets the user and lists the resources they may open.": "デバッグモードでのみ表示：ウィジェットのないダッシュボードは、ユーザーに挨拶し、開けるリソースを一覧表示します。"
+    "Welcome, :name": ":nameさん、ようこそ"
 }
