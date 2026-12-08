@@ -515,7 +515,7 @@ pub struct OrderLines;
 #[navis::resource(input = StoreOrderLine, relations(order, product))]
 impl Resource for OrderLines {
     type Model = OrderLine;
-    const ICON: Icon = Icon::Receipt;
+    const ICON: Icon = Icon::ListOrdered;
     const IN_MENU: bool = false;
 
     fn table(table: Table<OrderLine>) -> Table<OrderLine> {
