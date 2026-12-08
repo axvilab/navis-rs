@@ -160,6 +160,7 @@ All notable changes to Navis are written down here. The format follows
 - While a dialog or drawer is open the page behind it doesn't scroll and shows no scroll bar,
   and the dialog scrolls in one place, not two.
 - A tooltip over a button in a dialog or drawer shows over the dimmed page, not under it.
+- The filter menu keeps its width when a filter in it is set.
 
 ### Upgrading from 0.1
 

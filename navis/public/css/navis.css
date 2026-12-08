@@ -626,6 +626,9 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
 .nv-filter > .nv-dd { min-width: 0; }
 .nv-filter-chip { min-width: 0; }
 .nv-filter-panel { --nv-dd-width: 17rem; }
+/* The filter menu keeps its width whatever its forms show, a set filter's "Clear" included,
+   also after a swap that redraws it. */
+.nv-dd-panel:has(> .nv-filter-menu) { --nv-dd-width: 17rem; --nv-dd-max-height: 70vh; }
 .nv-related-attach-menu .nv-dd-panel { --nv-dd-width: 22rem; }
 .nv-filter-chip {
   display: inline-flex;
