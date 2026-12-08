@@ -2,7 +2,7 @@ mod support;
 
 use laravel::config::database::ConnectionConfig;
 use laravel::testing::prelude::*;
-use navis::{Icon, Resource, Table};
+use navis::{Columns, Icon, Resource, Table};
 use support::{Product, app, on_each_database, products};
 
 /// A table whose columns users may hide and move.
@@ -32,7 +32,43 @@ impl Resource for Products {
     }
 }
 
+/// The same table, its column manager laid out in two columns.
+pub struct Wide;
+
+#[navis::resource]
+impl Resource for Wide {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("wide");
+
+    fn table(table: Table<Product>) -> Table<Product> {
+        table
+            .column(Product::name)
+            .column(Product::sku)
+            .toggleable()
+            .column_manager_columns(Columns::Two)
+    }
+}
+
 const COOKIE: &str = "navis_columns_products";
+
+async fn the_manager_is_one_column_unless_the_table_asks_for_more(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 2).await?;
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("--nv-dd-width: 17rem")
+        .assert_see("--nv-columns-count: 1\"")
+        .assert_dont_see("--nv-columns-count: 2");
+    app.get("/admin/wide")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("--nv-dd-width: 30rem")
+        .assert_see("--nv-columns-count: 2\"");
+    Ok(())
+}
 
 async fn the_table_starts_with_the_columns_it_shows_by_default(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
@@ -305,4 +341,5 @@ on_each_database! {
     a_group_box_works_without_the_script => "navis_columns_7",
     entries_move_without_the_script => "navis_columns_8",
     reset_works_without_the_script => "navis_columns_9",
+    the_manager_is_one_column_unless_the_table_asks_for_more => "navis_columns_10",
 }

@@ -316,12 +316,10 @@ impl<'a, M: Model> Arranged<'a, M> {
                 }
             })
             .collect();
-        // A long list splits into two columns.
-        let count = self.columns.len() + self.table.groups.len();
         Some(Manager {
             items,
             reorderable: self.table.reorderable,
-            columns: if count > 12 { 2 } else { 1 },
+            columns: self.table.manager_columns.count(),
             choices: serde_json::to_string(self.choices).unwrap_or_default(),
         })
     }

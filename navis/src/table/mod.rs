@@ -877,6 +877,8 @@ pub struct Table<M: Model> {
     pub(crate) groups: Vec<String>,
     /// Whether users may put the columns in their own order.
     pub(crate) reorderable: bool,
+    /// How many columns the column manager's list takes.
+    pub(crate) manager_columns: crate::form::Columns,
     /// Where a click on a row leads, instead of the row's form.
     pub(crate) row_url: Option<RowText<M>>,
     pub(crate) filters: Vec<filter::FilterSpec>,
@@ -917,6 +919,7 @@ impl<M: Model> Table<M> {
             counted: true,
             groups: Vec::new(),
             reorderable: false,
+            manager_columns: crate::form::Columns::One,
             row_url: None,
             filters: Vec::new(),
             search_debounce: None,
@@ -1637,6 +1640,15 @@ impl<M: Model> Table<M> {
     #[must_use]
     pub fn reorderable_columns(mut self) -> Self {
         self.reorderable = true;
+        self
+    }
+
+    /// Lays the column manager's list out in more than one column, for a table with many
+    /// columns: `.column_manager_columns(Columns::Two)`. One column, in the table's order, by
+    /// default; a long list scrolls inside the menu.
+    #[must_use]
+    pub fn column_manager_columns(mut self, columns: crate::form::Columns) -> Self {
+        self.manager_columns = columns;
         self
     }
 
