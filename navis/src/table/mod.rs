@@ -290,6 +290,27 @@ pub enum ActionLook {
     IconAndLabel,
 }
 
+/// A size a user may pick for a table's pages: [`Table::page_sizes`],
+/// [`Panel::page_sizes`](crate::Panel::page_sizes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PageSize {
+    /// This many rows.
+    Rows(u16),
+    /// Every row, up to a thousand; past them the pages go on.
+    All,
+}
+
+impl PageSize {
+    /// The rows a page of this size holds.
+    pub(crate) fn rows(self) -> u64 {
+        match self {
+            Self::Rows(rows) => u64::from(rows).clamp(1, list::ALL_ROWS),
+            Self::All => list::ALL_ROWS,
+        }
+    }
+}
+
 /// Which way a column is sorted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -936,7 +957,14 @@ pub struct Table<M: Model> {
     generated: Vec<ColumnSpec<M>>,
     /// The columns the resource named; when there are none the generated ones are shown.
     named: Vec<ColumnSpec<M>>,
-    pub(crate) per_page: u64,
+    /// How many rows a page shows to begin with, and which sizes the user may pick; the
+    /// panel's when not set.
+    pub(crate) per_page: Option<u64>,
+    pub(crate) page_sizes: Option<Vec<PageSize>>,
+    /// Pages at all: without them the table shows every row, up to a thousand.
+    pub(crate) paginated: bool,
+    /// Links to the first and the last page; the panel's choice when not set.
+    pub(crate) extreme_links: Option<bool>,
     pub(crate) default_sort: Option<(&'static str, Direction)>,
     /// Whether the table counts its rows to show page numbers and a total.
     pub(crate) counted: bool,
@@ -984,7 +1012,10 @@ impl<M: Model> Table<M> {
                 })
                 .collect(),
             named: Vec::new(),
-            per_page: 25,
+            per_page: None,
+            page_sizes: None,
+            paginated: true,
+            extreme_links: None,
             default_sort: None,
             counted: true,
             groups: Vec::new(),
@@ -1337,6 +1368,9 @@ impl<M: Model> Table<M> {
     /// Stops at start when a relation's column is sorted by without a column of the related
     /// model to sort by.
     pub(crate) fn checked(self) -> Self {
+        if let Some(sizes) = &self.page_sizes {
+            pages_checked(M::META.name, "table", sizes, self.per_page);
+        }
         for (at, column) in self.named.iter().enumerate() {
             assert!(
                 self.named[..at].iter().all(|named| named.name != column.name),
@@ -1810,18 +1844,37 @@ impl<M: Model> Table<M> {
         self
     }
 
-    /// How many rows a page shows until the user picks another size: 10, 25, 50 or 100.
-    ///
-    /// # Panics
-    ///
-    /// When `rows` is not one of those sizes.
+    /// How many rows a page shows until the user picks another size; the panel's
+    /// [`per_page`](crate::Panel::per_page), 25, by default. It is one of the
+    /// [`page_sizes`](Self::page_sizes).
     #[must_use]
     pub fn per_page(mut self, rows: u64) -> Self {
-        assert!(
-            list::PAGE_SIZES.contains(&rows),
-            "Navis: a page shows 10, 25, 50 or 100 rows, not {rows}"
-        );
-        self.per_page = rows;
+        self.per_page = Some(rows);
+        self
+    }
+
+    /// The page sizes the user may pick: `.page_sizes([PageSize::Rows(20), PageSize::Rows(50),
+    /// PageSize::All])`. The panel's [`page_sizes`](crate::Panel::page_sizes), 10, 25, 50 and
+    /// 100, by default.
+    #[must_use]
+    pub fn page_sizes(mut self, sizes: impl IntoIterator<Item = PageSize>) -> Self {
+        self.page_sizes = Some(sizes.into_iter().collect());
+        self
+    }
+
+    /// Whether the table shows its rows a page at a time: on by default. Off, it shows every
+    /// row, up to a thousand, with no page size to pick: for a table that stays small.
+    #[must_use]
+    pub fn paginated(mut self, paginated: bool) -> Self {
+        self.paginated = paginated;
+        self
+    }
+
+    /// Whether the pages have links to the first and the last page beside previous and next;
+    /// the panel's [`extreme_page_links`](crate::Panel::extreme_page_links), off, by default.
+    #[must_use]
+    pub fn extreme_page_links(mut self, shown: bool) -> Self {
+        self.extreme_links = Some(shown);
         self
     }
 
@@ -2005,5 +2058,30 @@ fn value_text(value: impl serde::Serialize) -> String {
         Ok(serde_json::Value::Number(number)) => number.to_string(),
         Ok(serde_json::Value::Bool(flag)) => flag.to_string(),
         other => panic!("Navis: a value of a column is given as a text or a number, not {other:?}"),
+    }
+}
+
+/// Stops at start when the page sizes of a table or the panel (`whose`) are none, hold a size
+/// of no rows or more than "All" shows, or leave out the size a page starts with.
+#[track_caller]
+pub(crate) fn pages_checked(owner: &str, whose: &str, sizes: &[PageSize], first: Option<u64>) {
+    assert!(
+        !sizes.is_empty(),
+        "Navis: the {whose} of `{owner}` offers no page size; name at least one, or `.paginated(false)`"
+    );
+    for size in sizes {
+        if let PageSize::Rows(rows) = size {
+            assert!(
+                (1..=list::ALL_ROWS).contains(&u64::from(*rows)),
+                "Navis: the {whose} of `{owner}` offers pages of {rows} rows; a page holds 1 to {} rows, or `PageSize::All`",
+                list::ALL_ROWS
+            );
+        }
+    }
+    if let Some(first) = first {
+        assert!(
+            sizes.iter().any(|size| size.rows() == first),
+            "Navis: the {whose} of `{owner}` starts with pages of {first} rows, which isn't one of its page sizes {sizes:?}"
+        );
     }
 }

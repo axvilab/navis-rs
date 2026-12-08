@@ -103,6 +103,11 @@ pub(crate) struct Settings {
     /// Where a table's row actions show, and how they look, unless the table says.
     pub row_actions: Option<crate::table::RowActions>,
     pub action_look: crate::table::ActionLook,
+    /// The page sizes a table offers and starts with, and whether its pages link to the
+    /// first and the last, unless the table says.
+    pub page_sizes: Vec<crate::table::PageSize>,
+    pub per_page: u64,
+    pub extreme_page_links: bool,
     /// Whether a click beside a dialog closes it, and whether leaving a form with changes asks
     /// first, unless a form says.
     pub close_on_click_away: bool,
@@ -152,6 +157,9 @@ pub struct Panel<U> {
     related_layout: crate::relation::RelatedLayout,
     row_actions: Option<crate::table::RowActions>,
     action_look: crate::table::ActionLook,
+    page_sizes: Vec<crate::table::PageSize>,
+    per_page: u64,
+    extreme_page_links: bool,
     close_on_click_away: bool,
     warn_unsaved: bool,
     pickers: crate::form::PickerDefaults,
@@ -189,6 +197,9 @@ impl<U: PanelUser> Panel<U> {
             related_layout: crate::relation::RelatedLayout::Tabs,
             row_actions: None,
             action_look: crate::table::ActionLook::Icon,
+            page_sizes: [10, 25, 50, 100].map(crate::table::PageSize::Rows).to_vec(),
+            per_page: 25,
+            extreme_page_links: false,
             close_on_click_away: true,
             warn_unsaved: true,
             pickers: crate::form::PickerDefaults::default(),
@@ -374,6 +385,37 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// The page sizes every table offers, unless a table says: 10, 25, 50 and 100 by default.
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().page_sizes([PageSize::Rows(20), PageSize::Rows(50), PageSize::All]).per_page(20)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// At start, when there are none, one holds no rows or more than "All", or
+    /// [`per_page`](Self::per_page) isn't one of them.
+    #[must_use]
+    pub fn page_sizes(mut self, sizes: impl IntoIterator<Item = crate::table::PageSize>) -> Self {
+        self.page_sizes = sizes.into_iter().collect();
+        self
+    }
+
+    /// How many rows a table's page shows to begin with, unless the table says: 25 by default.
+    #[must_use]
+    pub fn per_page(mut self, rows: u64) -> Self {
+        self.per_page = rows;
+        self
+    }
+
+    /// Whether tables' pages link to the first and the last page beside previous and next,
+    /// unless a table says: off by default.
+    #[must_use]
+    pub fn extreme_page_links(mut self, shown: bool) -> Self {
+        self.extreme_page_links = shown;
+        self
+    }
+
     /// How every table's row action buttons look, unless a table says: the icon alone by
     /// default, or `ActionLook::IconAndLabel`.
     #[must_use]
@@ -497,6 +539,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
     fn register(&self, app: &mut Registrar) {
         let i18n = I18n::new(&self.languages, &self.translations).unwrap_or_else(|error| panic!("Navis: {error}"));
         let icons = IconSet::new(&[]).unwrap_or_else(|error| panic!("Navis: {error}"));
+        crate::table::pages_checked(&self.path, "panel", &self.page_sizes, Some(self.per_page));
         let resources = resource::all();
         crate::relation::check(&resources);
         for resource in resources.values() {
@@ -534,6 +577,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             related_layout: self.related_layout,
             row_actions: self.row_actions,
             action_look: self.action_look,
+            page_sizes: self.page_sizes.clone(),
+            per_page: self.per_page,
+            extreme_page_links: self.extreme_page_links,
             close_on_click_away: self.close_on_click_away,
             warn_unsaved: self.warn_unsaved,
             pickers: self.pickers,

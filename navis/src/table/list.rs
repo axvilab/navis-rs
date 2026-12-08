@@ -22,8 +22,36 @@ use laravel::stream::{BoxStream, try_stream};
 use laravel::time::Timestamp;
 use laravel::time::tz::TimeZone;
 
-/// The page sizes a user may pick.
-pub(crate) const PAGE_SIZES: [u64; 4] = [10, 25, 50, 100];
+/// The most rows a page shows, for "All" or a table that isn't paginated: past it the pages
+/// go on, so one page never reads a whole large table.
+pub(crate) const ALL_ROWS: u64 = 1000;
+
+/// A page size as the address writes it: `all` for "All".
+fn size_text(size: u64) -> String {
+    if size == ALL_ROWS {
+        "all".to_owned()
+    } else {
+        size.to_string()
+    }
+}
+
+/// The page sizes a user may pick from `table` in `panel`, and the one a page starts with:
+/// the table's own, else the panel's. A table that isn't paginated offers none and shows them
+/// all.
+pub(crate) fn page_sizes<M: Model>(table: &Table<M>, panel: &crate::panel::Settings) -> (Vec<u64>, u64) {
+    if !table.paginated {
+        return (Vec::new(), ALL_ROWS);
+    }
+    let sizes = table.page_sizes.as_deref().unwrap_or(&panel.page_sizes);
+    let mut sizes: Vec<u64> = sizes.iter().map(|size| size.rows()).collect();
+    let first = table.per_page.unwrap_or(panel.per_page);
+    if !sizes.contains(&first) {
+        sizes.push(first);
+    }
+    sizes.sort_unstable();
+    sizes.dedup();
+    (sizes, first)
+}
 
 /// The longest search a table runs; the rest of a longer one is dropped.
 const SEARCH_LIMIT: usize = 200;
@@ -74,7 +102,10 @@ impl ListState {
             search,
             sort,
             page: number(&params.page).filter(|page| *page > 0).unwrap_or(1),
-            per_page: number(&params.per_page).filter(|size| PAGE_SIZES.contains(size)),
+            per_page: match params.per_page.as_deref() {
+                Some("all") => Some(ALL_ROWS),
+                _ => number(&params.per_page).filter(|size| (1..=ALL_ROWS).contains(size)),
+            },
             filters: filter::raw(query),
         }
     }
@@ -94,7 +125,7 @@ impl ListState {
             pairs.push(("sort", format!("{sign}{name}")));
         }
         if let Some(size) = self.per_page {
-            pairs.push(("per_page", size.to_string()));
+            pairs.push(("per_page", size_text(size)));
         }
         if self.page > 1 {
             pairs.push(("page", self.page.to_string()));
@@ -606,7 +637,8 @@ pub(crate) async fn load<M: Model>(
     related: RelationQuery<M>,
     cx: &ViewContext<'_>,
 ) -> laravel::Result<Page<M>> {
-    let per_page = state.per_page.unwrap_or(shape.table.per_page);
+    let (sizes, first) = page_sizes(shape.table, cx.panel);
+    let per_page = state.per_page.filter(|size| sizes.contains(size)).unwrap_or(first);
     let query = query(base, shape, state, &related, cx);
 
     // An offset the database can hold, whatever page the address asks for.
@@ -807,7 +839,7 @@ fn keeps(state: &ListState, own: &str) -> Vec<Keep> {
         pairs.push(("sort".into(), format!("{sign}{name}")));
     }
     if let Some(size) = state.per_page {
-        pairs.push(("per_page".into(), size.to_string()));
+        pairs.push(("per_page".into(), size_text(size)));
     }
     pairs
         .into_iter()
@@ -1506,7 +1538,7 @@ pub(crate) fn view<M: Model>(
         },
         labelled: shape.table.action_look.unwrap_or(cx.panel.action_look) == ActionLook::IconAndLabel,
         empty,
-        pagination: (!rows.is_empty() || page.number > 1).then(|| pagination(page, state, cx, &formats)),
+        pagination: (!rows.is_empty() || page.number > 1).then(|| pagination(shape.table, page, state, cx, &formats)),
         rows,
     }
 }
@@ -1623,7 +1655,13 @@ fn to_many<M>(
     }
 }
 
-fn pagination<M>(page: &Page<M>, state: &ListState, cx: &ViewContext<'_>, formats: &Formats) -> Pagination {
+fn pagination<M: Model>(
+    table: &Table<M>,
+    page: &Page<M>,
+    state: &ListState,
+    cx: &ViewContext<'_>,
+    formats: &Formats,
+) -> Pagination {
     let url = |number: u64| state.with_page(number).url(cx.here);
     let (i18n, lang) = (cx.i18n, cx.lang);
     let number = |value: u64| formats.number(to_f64(value), 0);
@@ -1631,6 +1669,8 @@ fn pagination<M>(page: &Page<M>, state: &ListState, cx: &ViewContext<'_>, format
     let last = first.saturating_add(page.rows.len() as u64).saturating_sub(1);
     let range = [("first", number(first)), ("last", number(last))];
     let last_page = page.total.map(|total| total.div_ceil(page.per_page).max(1));
+    let (sizes, _) = page_sizes(table, cx.panel);
+    let extreme = table.extreme_links.unwrap_or(cx.panel.extreme_page_links);
 
     let overview = match page.total {
         Some(total) => {
@@ -1643,22 +1683,26 @@ fn pagination<M>(page: &Page<M>, state: &ListState, cx: &ViewContext<'_>, format
     Pagination {
         total: page.total,
         overview,
-        page_options: PAGE_SIZES.to_vec(),
-        per_page_choices: PAGE_SIZES
+        per_page_choices: sizes
             .iter()
             .map(|size| Choice {
-                value: size.to_string(),
-                label: size.to_string(),
+                value: size_text(*size),
+                label: if *size == ALL_ROWS {
+                    i18n.get(lang, "All", &[])
+                } else {
+                    formats.number(to_f64(*size), 0)
+                },
                 icon: None,
                 color: None,
                 edit: None,
             })
             .collect(),
-        per_page_value: page.per_page.to_string(),
-        first_url: None,
+        page_options: sizes,
+        per_page_value: size_text(page.per_page),
+        first_url: (extreme && page.number > 1).then(|| url(1)),
         previous_url: (page.number > 1).then(|| url(page.number - 1)),
         next_url: page.has_more.then(|| url(page.number.saturating_add(1))),
-        last_url: None,
+        last_url: last_page.filter(|last| extreme && page.number < *last).map(url),
         pages: last_page.map_or_else(Vec::new, |last_page| {
             page_window(page.number, last_page)
                 .into_iter()
@@ -1774,11 +1818,14 @@ mod tests {
 
     #[test]
     fn broken_values_fall_back_instead_of_failing() {
-        let state = ListState::parse(&params("  rope  ", "-price", "0", "7"), None);
+        let state = ListState::parse(&params("  rope  ", "-price", "0", "5000"), None);
         assert_eq!(state.search, "rope");
         assert_eq!(state.sort, Some(("price".into(), Direction::Descending)));
         assert_eq!(state.page, 1, "there is no page 0");
-        assert_eq!(state.per_page, None, "7 is not a page size");
+        assert_eq!(state.per_page, None, "no page holds 5000 rows");
+        let all = ListState::parse(&params("", "", "1", "all"), None);
+        assert_eq!(all.per_page, Some(super::ALL_ROWS));
+        assert!(all.url("/t").contains("per_page=all"), "{}", all.url("/t"));
         assert_eq!(
             ListState::parse(&params("", "", "abc", "-5"), None),
             ListState {

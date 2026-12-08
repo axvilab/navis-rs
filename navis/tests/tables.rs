@@ -2,7 +2,7 @@ mod support;
 
 use laravel::config::database::ConnectionConfig;
 use laravel::testing::prelude::*;
-use navis::{Color, Currency, Icon, Resource, Table};
+use navis::{Color, Currency, Icon, PageSize, Resource, Table};
 use support::{Product, User, app, on_each_database, products};
 
 /// A resource that names its columns.
@@ -48,6 +48,23 @@ impl Resource for Ledger {
 
     fn table(table: Table<Product>) -> Table<Product> {
         table.column(Product::name).per_page(10).without_count()
+    }
+}
+
+/// A table with page sizes of its own, "All" among them, and links to the first and last page.
+pub struct Catalog;
+
+#[navis::resource]
+impl Resource for Catalog {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("catalog");
+
+    fn table(table: Table<Product>) -> Table<Product> {
+        table
+            .column(Product::name)
+            .page_sizes([PageSize::Rows(5), PageSize::All])
+            .per_page(5)
+            .extreme_page_links(true)
     }
 }
 
@@ -451,7 +468,30 @@ async fn the_menu_may_be_in_the_top_bar() -> laravel::Result<()> {
     Ok(())
 }
 
+async fn a_table_offers_its_own_page_sizes(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 12).await?;
+    let rows = |html: String| html.matches("<tr data-key=").count();
+    let page = app.get("/admin/catalog").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("<option value=\"5\" selected>5</option>")
+        .assert_see("<option value=\"all\">All</option>")
+        .assert_dont_see("<option value=\"25\"")
+        // The last page is a link of its own; the first is where the table is.
+        .assert_see("href=\"/admin/catalog?page=3\" hx-get=\"/admin/catalog?page=3\" rel=\"last\"")
+        .assert_dont_see("rel=\"first\"");
+    assert_eq!(rows(page.text()), 5);
+    let all = app.get("/admin/catalog?per_page=all").acting_as(&admin).await;
+    all.assert_ok().assert_dont_see("rel=\"next\"");
+    assert_eq!(rows(all.text()), 12);
+    // A size the table doesn't offer is its first.
+    let other = app.get("/admin/catalog?per_page=10").acting_as(&admin).await;
+    assert_eq!(rows(other.text()), 5);
+    Ok(())
+}
+
 on_each_database! {
+    a_table_offers_its_own_page_sizes => "navis_tables_page_sizes",
     a_page_number_past_any_table_is_harmless => "navis_tables_page_overflow",
     the_menu_lists_the_resources_in_their_groups => "navis_tables_1",
     a_generated_table_shows_what_the_model_shows => "navis_tables_2",
