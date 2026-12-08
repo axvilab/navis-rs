@@ -28,6 +28,7 @@ impl Resource for Products {
     fn table(table: Table<Product>) -> Table<Product> {
         table
             .column(Product::name)
+            .description(|_| "Ships today".to_owned())
             .column(Product::price_cents)
             .label("Price")
             .money_minor(Currency::USD)
@@ -138,9 +139,16 @@ async fn a_record_has_its_own_page() -> laravel::Result<()> {
             "Notes",
             "<strong>Strong</strong> rope",
         ])
+        .assert_dont_see("Ships today")
         .assert_see("href=\"/admin/products/1/edit\"")
         .assert_see("id=\"nv-delete-record\"")
         .assert_see("href=\"/admin/products\"");
+    // The line a column gives under its value stays in the table: the page shows each value as
+    // an entry of its own.
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_see("Ships today");
     // Its form's breadcrumbs lead back to it, and its form back to it after saving.
     app.get("/admin/products/1/edit")
         .acting_as(&admin)

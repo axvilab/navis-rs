@@ -18,8 +18,9 @@ and forms.
 
 Without anything written, the page follows the form: its sections, their columns and the
 fields' labels and widths. Each value shows as the table shows the column of the same name, so
-money, dates, badges, booleans and related records read the same in both places; a field the
-table has no column of shows as its kind asks:
+money, dates, badges, booleans and related records read the same in both places (a column's
+`.description(..)` line stays in the table: here every value has an entry of its own); a field
+the table has no column of shows as its kind asks:
 
 - money in the field's currency, dates and times on the panel's clock, to the minute;
 - an enum in words, with the colour and icon the table gives the value;

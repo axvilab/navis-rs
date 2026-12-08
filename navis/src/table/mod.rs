@@ -1084,7 +1084,8 @@ impl<M: Model> Table<M> {
     /// The table a record's page reads its values with: a column for each of `names` (a
     /// column of the model, the key of a belongs-to, a many-to-many's name), the resource's own
     /// where it has one, else as the generated table has it, else a many-to-many's titles. A
-    /// name no column can show is left out.
+    /// name no column can show is left out. A column's line under its value stays in the
+    /// table: on the page every value is an entry of its own.
     pub(crate) fn for_record(mut self, names: &[&'static str]) -> Self {
         let mut taken = Vec::new();
         for name in names {
@@ -1096,7 +1097,8 @@ impl<M: Model> Table<M> {
                     .position(|column| column.shows(name))
                     .map(|at| self.generated.remove(at)),
             };
-            if let Some(column) = found.or_else(|| self.titles_of(name)) {
+            if let Some(mut column) = found.or_else(|| self.titles_of(name)) {
+                column.description = None;
                 taken.push(column);
             }
         }
