@@ -146,6 +146,10 @@ pub(crate) struct Cell {
     pub icon: Option<String>,
     /// The value is empty, so `text` is the placeholder.
     pub placeholder: bool,
+    /// The record holds no value here: a record's page may leave it out. Not so for a value
+    /// the user may not see, which is a placeholder too.
+    #[serde(skip)]
+    pub empty: bool,
     /// What the copy button copies.
     pub copy: Option<String>,
     /// A quieter line under the value.
@@ -243,6 +247,7 @@ fn shown<M>(
         color: None,
         icon: None,
         placeholder: false,
+        empty: false,
         copy: None,
         description: column
             .description
@@ -268,6 +273,7 @@ fn shown<M>(
             .as_deref()
             .map_or_else(|| "—".into(), |text| cx.i18n.get(cx.lang, text, &[]));
         cell.placeholder = true;
+        cell.empty = true;
         return cell;
     };
     if column.copyable {

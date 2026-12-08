@@ -116,6 +116,8 @@ pub(crate) struct Settings {
     pub view_in: crate::form::Place,
     /// How a record's own page shows its values, unless its resource says.
     pub view_style: crate::record_view::ViewStyle,
+    /// What a record's own page does with empty values, unless its resource or a value says.
+    pub view_empty: crate::record_view::Empty,
     /// Whether pickers create and change related records, unless a form or a field says.
     pub pickers: crate::form::PickerDefaults,
     /// The application's resources, by the part of the address that names them.
@@ -168,6 +170,7 @@ pub struct Panel<U> {
     warn_unsaved: bool,
     view_in: crate::form::Place,
     view_style: crate::record_view::ViewStyle,
+    view_empty: crate::record_view::Empty,
     pickers: crate::form::PickerDefaults,
     require_policies: bool,
     csp: Csp,
@@ -210,6 +213,7 @@ impl<U: PanelUser> Panel<U> {
             warn_unsaved: true,
             view_in: crate::form::Place::Page,
             view_style: crate::record_view::ViewStyle::Entries,
+            view_empty: crate::record_view::Empty::Hide,
             pickers: crate::form::PickerDefaults::default(),
             require_policies: false,
             csp: Csp::new(),
@@ -463,6 +467,16 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// What every record's own page does with a value the record doesn't hold: leaves it out,
+    /// and a section whose values are all empty ([`Empty::Hide`](crate::Empty::Hide), the
+    /// default), or shows its placeholder ([`Empty::Placeholder`](crate::Empty::Placeholder)).
+    /// A resource or a value may say otherwise with [`RecordView::empty`](crate::RecordView::empty).
+    #[must_use]
+    pub const fn view_empty(mut self, empty: crate::record_view::Empty) -> Self {
+        self.view_empty = empty;
+        self
+    }
+
     /// Where a record's own page opens: a page of its own (the default), or a dialog or drawer
     /// over the table, which stays where it was. A resource may say otherwise
     /// ([`RecordView::open_in`](crate::RecordView::open_in)). Without the script the page opens
@@ -611,6 +625,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             warn_unsaved: self.warn_unsaved,
             view_in: self.view_in,
             view_style: self.view_style,
+            view_empty: self.view_empty,
             pickers: self.pickers,
             resources,
             titles: crate::title::Learning::default(),

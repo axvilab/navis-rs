@@ -1658,6 +1658,7 @@ fn titled<M>(
     let Some((record, link, look)) = found else {
         cell.text = cx.i18n.get(cx.lang, "Hidden", &[]);
         cell.placeholder = true;
+        cell.empty = false;
         cell.copy = None;
         return cell;
     };
@@ -1695,6 +1696,7 @@ fn to_many<M>(
     let hidden = || {
         let mut cell = cell::related(column, column.look(), db::Value::Text(None), model, cells);
         cell.text = cx.i18n.get(cx.lang, "Hidden", &[]);
+        cell.empty = false;
         cell
     };
     match value {
@@ -1752,6 +1754,7 @@ fn to_many<M>(
             }
             cell.text = text;
             cell.placeholder = false;
+            cell.empty = false;
             cell
         }
     }

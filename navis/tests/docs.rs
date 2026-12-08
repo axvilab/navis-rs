@@ -522,6 +522,26 @@ mod settings {
     }
 }
 
+/// Empty values on a record's page, for the panel and for a page.
+mod empty_values {
+    use navis::{Empty, Panel, RecordView};
+
+    use crate::shop::Product;
+    use crate::support::User;
+
+    fn panel() -> Panel<User> {
+        Panel::<User>::new().view_empty(Empty::Placeholder)
+    }
+
+    fn view(view: RecordView<Product>) -> RecordView<Product> {
+        view.empty(Empty::Placeholder)
+            .entry(Product::name)
+            .entry(Product::released_on)
+            .entry(Product::sale_ends_at)
+            .empty(Empty::Hide)
+    }
+}
+
 /// The application starts with every resource of the guides: their relations, lists, cards,
 /// columns and filters pass the checks the panel makes at start.
 #[tokio::test]

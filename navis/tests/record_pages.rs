@@ -4,7 +4,9 @@ mod support;
 
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use navis::{Actions, Color, Currency, Form, Icon, LabelPosition, Place, RecordView, Resource, Table, ViewStyle};
+use navis::{
+    Actions, Color, Currency, Empty, Form, Icon, LabelPosition, Place, RecordView, Resource, Table, ViewStyle,
+};
 use support::{Order, OrderPolicy, Product, User, app, app_with, products, sqlite};
 
 #[laravel::input(fills = Product)]
@@ -118,6 +120,23 @@ impl Resource for Journal {
             .placeholder("Not yet")
             .entry(Order::is_paid)
             .label_position(LabelPosition::Hidden)
+    }
+}
+
+/// Orders, their page leaving out empty values whatever the panel says, but for one.
+pub struct Tally;
+
+#[navis::resource]
+impl Resource for Tally {
+    type Model = Order;
+    const SLUG: Option<&'static str> = Some("tally");
+
+    fn view(view: RecordView<Order>) -> RecordView<Order> {
+        view.empty(Empty::Hide)
+            .entry(Order::reference)
+            .entry(Order::ships_at)
+            .entry(Order::is_paid)
+            .empty(Empty::Placeholder)
     }
 }
 
@@ -381,6 +400,46 @@ async fn a_page_dresses_its_values() -> laravel::Result<()> {
             "<dt class=\"nv-visually-hidden\">Is paid</dt>",
         ])
         .assert_dont_see("<details class=\"nv-section is-aside\" open>");
+    Ok(())
+}
+
+/// An empty value is left out, and a section whose values are all empty; the panel, a
+/// resource or a value may show its placeholder instead.
+#[tokio::test]
+async fn a_page_leaves_out_empty_values() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 1).await?;
+    app.get("/admin/products/1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("<dt>In stock</dt>")
+        .assert_dont_see("<dt>Notes</dt>")
+        .assert_dont_see("is-placeholder");
+    // A value with a placeholder of its own shows it.
+    order(&app).await?;
+    app.get("/admin/journal/1")
+        .acting_as(&admin)
+        .await
+        .assert_see("Not yet");
+    let (app, admin, _) = app_with(sqlite(), |panel| panel.view_empty(Empty::Placeholder)).await?;
+    products(&app, 1).await?;
+    app.get("/admin/products/1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&[
+            "Notes",
+            "<dt>Notes</dt>",
+            "<span class=\"nv-cell-text is-placeholder\">—</span>",
+        ]);
+    order(&app).await?;
+    app.get("/admin/tally/1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("<dt>Reference</dt>")
+        .assert_dont_see("<dt>Ships at</dt>");
     Ok(())
 }
 

@@ -52,6 +52,17 @@ impl LabelPosition {
     }
 }
 
+/// What a record's page does with a value the record doesn't hold.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Empty {
+    /// Leaves it out, and a section whose values are all empty too.
+    #[default]
+    Hide,
+    /// Shows it with its placeholder, a dash unless [`RecordView::placeholder`] says.
+    Placeholder,
+}
+
 /// How a record's own page shows its values.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
@@ -76,6 +87,8 @@ pub struct RecordView<M: Model> {
     place: Option<Place>,
     /// Where the labels of the page's values sit, unless a value says.
     labels: LabelPosition,
+    /// What the page does with empty values, when the resource says; the panel's otherwise.
+    empty: Option<Empty>,
     /// How the page shows its values, when the resource says; the panel's otherwise.
     style: Option<ViewStyle>,
     /// How the values worked out from the record look, by the value's name.
@@ -132,6 +145,8 @@ pub(crate) struct EntrySpec {
     pub label_position: Option<LabelPosition>,
     /// What an empty value shows; a dash by default.
     pub placeholder: Option<String>,
+    /// Whether an empty value shows, when this value says.
+    pub empty: Option<Empty>,
     /// A short note beside the label, and a line under the value.
     pub hint: Option<String>,
     pub helper: Option<String>,
@@ -152,6 +167,7 @@ impl EntrySpec {
             section: None,
             label_position: None,
             placeholder: None,
+            empty: None,
             hint: None,
             helper: None,
             prefix: None,
@@ -170,6 +186,7 @@ impl<M: Model> RecordView<M> {
             columns: None,
             place: None,
             labels: LabelPosition::Above,
+            empty: None,
             style: None,
             looks: Vec::new(),
             relations,
@@ -326,6 +343,27 @@ impl<M: Model> RecordView<M> {
         self
     }
 
+    /// What an empty value does: [`Empty::Hide`] leaves it out (and a section whose values
+    /// are all empty), [`Empty::Placeholder`] shows its placeholder. Before the first value is
+    /// named it is the page's; after one, that value's. A value given its own
+    /// [`placeholder`](Self::placeholder) shows it. The panel's
+    /// [`view_empty`](crate::Panel::view_empty) otherwise, which hides them by default.
+    ///
+    /// ```ignore
+    /// view.empty(Empty::Placeholder)
+    ///     .entry(Product::name)
+    ///     .entry(Product::description).empty(Empty::Hide)
+    /// ```
+    #[must_use]
+    pub fn empty(mut self, empty: Empty) -> Self {
+        if self.current.is_none() {
+            self.empty = Some(empty);
+            return self;
+        }
+        self.last().empty = Some(empty);
+        self
+    }
+
     /// A short note at the end of the value's label line, such as "Read only".
     #[must_use]
     pub fn hint(mut self, text: impl Into<String>) -> Self {
@@ -456,6 +494,11 @@ impl<M: Model> RecordView<M> {
     /// The values the resource names, and the page's columns; none when it names none.
     pub(crate) fn named(&self) -> Option<(Option<Columns>, Vec<EntrySpec>)> {
         (!self.entries.is_empty()).then(|| (self.columns, self.entries.clone()))
+    }
+
+    /// What the page does with empty values, when the resource says.
+    pub(crate) const fn empty_asked(&self) -> Option<Empty> {
+        self.empty
     }
 
     /// How the page shows its values, when the resource says.
@@ -591,7 +634,7 @@ pub(crate) fn cell_entry(label: String, span: &'static str, cell: Cell) -> Entry
         label,
         span,
         kind: "cell",
-        empty: cell.placeholder && cell.text.is_empty(),
+        empty: cell.empty,
         cell: Some(cell),
         field: None,
         html: None,

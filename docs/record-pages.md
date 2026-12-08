@@ -34,7 +34,9 @@ the table has no column of shows as its kind asks:
   pairs, pictures as thumbnails and other files as links.
 
 A password field never shows, and a field the form shows only while another holds some value
-shows only then. A resource without a form shows its table's columns.
+shows only then. A value the record doesn't hold is left out, and so is a section whose values
+are all empty (see [Empty values](#empty-values)). A resource without a form shows its table's
+columns.
 
 ## Laying it out
 
@@ -97,6 +99,33 @@ fn view(view: RecordView<Customer>) -> RecordView<Customer> {
 ```
 
 Texts are translated as the panel's other texts are.
+
+### Empty values
+
+A value the record doesn't hold is left out, and a section whose values are all empty with it,
+so a record with little filled in shows only what it has. `Empty::Placeholder` shows them
+instead, each with its placeholder (a dash, or its own `.placeholder(..)`). The panel says it
+for every page:
+
+```rust
+Panel::<User>::new().view_empty(Empty::Placeholder)
+```
+
+and a page's `.empty(..)` says it for its resource before the first value, or for one value
+after it:
+
+```rust
+fn view(view: RecordView<Product>) -> RecordView<Product> {
+    view.empty(Empty::Placeholder)
+        .entry(Product::name)
+        .entry(Product::released_on)
+        .entry(Product::sale_ends_at)
+        .empty(Empty::Hide)
+}
+```
+
+A value given its own `.placeholder(..)` shows it unless `.empty(Empty::Hide)` says otherwise.
+A value the user may not see still says "Hidden".
 
 ### The form, disabled
 

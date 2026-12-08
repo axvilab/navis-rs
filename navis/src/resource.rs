@@ -1023,6 +1023,8 @@ struct Handle<R: Queries + Access + Writes + Relating> {
     view_labels: crate::record_view::LabelPosition,
     /// How the page shows its values, when the resource says.
     view_style: Option<crate::record_view::ViewStyle>,
+    /// What the page does with empty values, when the resource says.
+    view_empty: Option<crate::record_view::Empty>,
     /// What the record's page shows, when the resource or its form says: the page's columns
     /// and its values, and the table that reads them. Without it the page shows the table's
     /// columns.
@@ -1089,6 +1091,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             view_place: view.place(),
             view_labels: view.label_default(),
             view_style: view.style_asked(),
+            view_empty: view.empty_asked(),
             view_layout,
         }
     }
@@ -1880,6 +1883,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .map(|row| row.cells.into_iter().map(|cell| (cell.name.clone(), cell)).collect())
             .unwrap_or_default();
         let names = cx.names();
+        let hide_empty = self.view_empty.unwrap_or(cx.panel.view_empty) == crate::record_view::Empty::Hide;
 
         let Some((columns, entries, _)) = &self.view_layout else {
             // Without a layout: the table's columns, under their headings.
@@ -1888,7 +1892,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 .iter()
                 .filter_map(|header| {
                     let cell = cells.remove(&header.name)?;
-                    Some(crate::record_view::cell_entry(header.label.clone(), "1", cell))
+                    (!(cell.empty && hide_empty))
+                        .then(|| crate::record_view::cell_entry(header.label.clone(), "1", cell))
                 })
                 .collect();
             return Ok(Some(RecordPage {
@@ -1973,6 +1978,14 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     .and_then(|column| cells.remove(column.name.as_ref()))
                     .map(|cell| crate::record_view::cell_entry(label, span, cell)),
             };
+            // A value with a placeholder of its own shows it, unless it says otherwise.
+            let hide = match entry.empty {
+                Some(empty) => empty == crate::record_view::Empty::Hide,
+                None => hide_empty && entry.placeholder.is_none(),
+            };
+            if shown.as_ref().is_some_and(|shown| shown.empty && hide) {
+                continue;
+            }
             if let (Some(shown), Some(section)) = (shown, sections.last_mut()) {
                 section.entries.push(shown.dressed(entry, self.view_labels, &names));
             }
