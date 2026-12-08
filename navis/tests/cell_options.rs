@@ -135,7 +135,7 @@ async fn columns_take_the_width_they_are_given(connection: ConnectionConfig) -> 
     page.assert_ok()
         // A width in rem is the heading's width and its cells' widest value.
         .assert_see(
-            "data-col=\"created_at\" data-align=\"start\" style=\"width: 12rem; min-width: 10rem; max-width: 12rem\"",
+            "data-col=\"created_at\" data-align=\"start\" style=\"--nv-col-width: 12rem; --nv-col-min: 10rem; --nv-col-max: 12rem\"",
         )
         .assert_see("data-label=\"Created at\" style=\"--nv-col-cap: 12rem\"")
         // A column that wraps says so on its heading and its cells.

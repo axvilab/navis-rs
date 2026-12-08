@@ -712,20 +712,20 @@ fn widths<M>(
                 None => None,
             };
             if let Some(width) = width {
-                style.push(format!("width: {width}"));
+                style.push(format!("--nv-col-width: {width}"));
             } else if any_share && share(at) > 0 {
                 let percent = f64::from(share(at)) * 100.0 / f64::from(shares.max(1));
-                style.push(format!("width: {percent:.2}%"));
+                style.push(format!("--nv-col-width: {percent:.2}%"));
             }
             if let Some(least) = column.min_width.and_then(Width::css) {
-                style.push(format!("min-width: {least}"));
+                style.push(format!("--nv-col-min: {least}"));
             }
             let cap = column
                 .max_width
                 .or(column.width.filter(|width| matches!(width, Width::Rem(_))))
                 .and_then(Width::css);
             if let Some(cap) = &cap {
-                style.push(format!("max-width: {cap}"));
+                style.push(format!("--nv-col-max: {cap}"));
             }
             let shrink = column.width.is_none() && !text[at];
             let style = (!style.is_empty()).then(|| style.join("; "));

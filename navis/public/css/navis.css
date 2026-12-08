@@ -852,7 +852,9 @@ summary.nv-filter-item::marker { content: ""; }
 }
 /* A column that isn't text keeps to its values' width, so the room a table has to spare
    goes to its text instead of a gap. */
-.nv-table th[data-shrink] { width: 1%; }
+.nv-table th[data-shrink] { --nv-col-width: 1%; }
+/* A column's own width, least and most width, from its heading's style. */
+.nv-table th[data-col] { width: var(--nv-col-width); min-width: var(--nv-col-min); max-width: var(--nv-col-max); }
 .nv-table th[data-col] { overflow: hidden; }
 .nv-table tbody tr:last-child td { border-bottom: 0; }
 .nv-table tbody tr:hover td { background: color-mix(in oklab, var(--nv-surface-2) 70%, transparent); }
@@ -3166,7 +3168,7 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
     border-bottom: 1px solid var(--nv-line);
     background: var(--nv-surface-2);
   }
-  .nv-table thead tr:last-child th { padding: 0; border: 0; background: none; }
+  .nv-table thead tr:last-child th { width: auto; padding: 0; border: 0; background: none; }
   .nv-table thead tr:last-child th:not(.nv-select-cell):not(:has(.nv-sort)),
   .nv-table thead tr:last-child th[data-trailing],
   .nv-column-search-row { display: none; }
