@@ -51,6 +51,20 @@ cp -n demo/.env.example demo/.env && CARGO_BUILD_JOBS=8 systemd-run --user --sco
 
 Rust 1.99+ (laravel-rust 0.2 requires it).
 
+### Icons
+
+`Icon` and its shapes (`navis/src/icon/variants.rs`, `navis/src/icon/lucide.rs`) are generated
+from the `lucide-static` npm package. To move to a new Lucide release:
+
+```sh
+curl -sO https://registry.npmjs.org/lucide-static/-/lucide-static-1.84.0.tgz
+tar xzf lucide-static-1.84.0.tgz          # unpacks into ./package
+cargo xtask icons package
+cargo fmt --all
+```
+
+Then update the version in `navis/THIRD-PARTY-LICENSES`.
+
 ## Done means
 
 1. Tests pass on SQLite; on PostgreSQL and MySQL when the change touches queries.
