@@ -108,6 +108,8 @@ All notable changes to Navis are written down here. The format follows
   pointer rests.
 - The sidebar folds to its rail of icons, and back, by a button in its own head; the top bar's
   button opens the menu on a narrow window.
+- A related list's tab count follows a record attached, created or deleted in its list, without
+  a reload.
 - A row's action buttons keep their places down the table: a row whose action is hidden leaves
   its place empty, and `RowActions::FirstInline(n)` counts the table's actions, not the row's.
 - The dashboard greets the signed-in user, with a sign-out button, and shows a card for each

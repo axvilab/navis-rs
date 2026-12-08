@@ -564,10 +564,10 @@ async fn several_lists_are_tabs(connection: ConnectionConfig) -> laravel::Result
             "aria-selected=\"true\" aria-current=\"page\"",
             "data-related-tab=\"/admin/related/authors/1/posts\"",
             "<svg",
-            "<span>Posts</span><span class=\"nv-badge\" data-color=\"gray\" data-size=\"xs\">3</span>",
+            "<span>Posts</span><span class=\"nv-badge\" data-color=\"gray\" data-size=\"xs\" id=\"nv-related-posts-count\" data-related-count>3</span>",
             "href=\"/admin/authors/1/edit?related=published\"",
             "aria-selected=\"false\" tabindex=\"-1\"",
-            "<span>Published</span><span class=\"nv-badge\" data-color=\"gray\" data-size=\"xs\">2</span>",
+            "<span>Published</span><span class=\"nv-badge\" data-color=\"gray\" data-size=\"xs\" id=\"nv-related-published-count\" data-related-count>2</span>",
         ])
         // The open tab's list, with its buttons; the other tab's panel waits empty.
         .assert_see("id=\"nv-related-posts\"")
@@ -589,6 +589,24 @@ async fn several_lists_are_tabs(connection: ConnectionConfig) -> laravel::Result
         .await
         .assert_ok()
         .assert_see("id=\"nv-related-posts\"");
+    // A record deleted in a tab brings back the record's page, of which the script swaps in the
+    // list and takes the tabs' counts, now one fewer.
+    let location = "{\"path\":\"/admin/authors/1/edit?related=posts\",\"target\":\"#nv-related-posts\",\"select\":\"#nv-related-posts\",\"swap\":\"morph:outerHTML\"}";
+    app.post("/admin/posts/actions/delete")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("Navis-List", "nv-related-posts")
+        .form([
+            ("records[]", "1"),
+            ("back", "/admin/authors/1/edit?related=posts"),
+            ("_confirmed", "1"),
+        ])
+        .await
+        .assert_header("hx-location", location);
+    app.get("/admin/authors/1/edit?related=posts")
+        .acting_as(&admin)
+        .await
+        .assert_see("id=\"nv-related-posts-count\" data-related-count>2</span>");
     Ok(())
 }
 

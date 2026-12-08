@@ -2956,6 +2956,21 @@ document.addEventListener("DOMContentLoaded", function () {
     selectTab(tab);
   });
 
+  // A record attached, created or deleted in a related list's tab brings back the record's
+  // page, of which only the list is swapped in: the counts of the tabs on that page are taken
+  // over too, so they say what the lists hold without a reload.
+  document.addEventListener("htmx:beforeSwap", function (event) {
+    var text = event.detail.xhr && event.detail.xhr.responseText;
+    if (!text || text.indexOf("data-related-count") === -1) return;
+    var counts = document.querySelectorAll("[data-related-count]");
+    if (!counts.length) return;
+    var page = new DOMParser().parseFromString(text, "text/html");
+    counts.forEach(function (count) {
+      var fresh = page.getElementById(count.id);
+      if (fresh && fresh.hasAttribute("data-related-count")) count.textContent = fresh.textContent;
+    });
+  });
+
   document.addEventListener("keydown", function (event) {
     var tab = event.target.closest && event.target.closest('[data-tabs] [role="tab"]');
     if (!tab) return;
