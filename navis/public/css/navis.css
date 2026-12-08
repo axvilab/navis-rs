@@ -2117,7 +2117,8 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 .nv-select.single .ts-control > input { cursor: pointer; }
 .nv-select.single.input-active .ts-control > input { cursor: text; }
 /* A single select shows what is picked; the box to type in lies over it, and once the user
-   types, the words typed take its place. */
+   types, the words typed take its place. Until then the pick keeps its colour: it is still
+   the value. */
 .nv-select.single.has-items .ts-control > input {
   position: absolute;
   inset-block: 0;
@@ -2128,7 +2129,6 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
   pointer-events: none;
 }
 .nv-select.single.has-items.input-active .ts-control > input { opacity: 1; pointer-events: auto; }
-.nv-select.single.has-items.input-active .ts-control > .item { opacity: 0.45; }
 .nv-select.single.has-items.has-query .ts-control > .item { visibility: hidden; }
 .nv-select.multi.input-hidden .ts-control > input { position: absolute; opacity: 0; pointer-events: none; }
 .nv-select-item { display: inline-flex; align-items: center; gap: 0.45rem; min-width: 0; }
