@@ -847,6 +847,9 @@ summary.nv-filter-item::marker { content: ""; }
   vertical-align: bottom;
 }
 .nv-sort .nv-heading-text { min-width: 0; }
+/* Over a column that keeps to its values' width (an icon, a number, a date), a long heading
+   ends in an ellipsis sooner, so it doesn't widen the column far past its values. */
+.nv-table th[data-shrink] .nv-heading-text { max-width: var(--nv-cell-cap, 6rem); }
 .nv-table th[data-wrap] .nv-heading-text { display: inline; max-width: none; }
 @media (max-width: 48rem) {
   .nv-heading-text { max-width: var(--nv-cell-cap, 11rem); }

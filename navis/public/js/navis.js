@@ -3237,11 +3237,18 @@ document.addEventListener("DOMContentLoaded", function () {
     var least = (cell && parseFloat(getComputedStyle(cell).maxWidth)) || 160;
     table.style.setProperty("--nv-cell-cap", "none");
     if (fits(scroll)) return;
-    if (!capped) {
-      table.style.removeProperty("--nv-cell-cap");
-      return;
-    }
     var most = scroll.clientWidth;
+    if (!capped) {
+      // Too wide even with the cap: a narrower one, down to a short name's width, may still
+      // make it fit; when none does, the table keeps its cap and scrolls.
+      most = least;
+      least = parseFloat(getComputedStyle(document.documentElement).fontSize) * 6;
+      table.style.setProperty("--nv-cell-cap", least + "px");
+      if (!fits(scroll)) {
+        table.style.removeProperty("--nv-cell-cap");
+        return;
+      }
+    }
     for (var step = 0; step < 7; step++) {
       var middle = (least + most) / 2;
       table.style.setProperty("--nv-cell-cap", middle + "px");
@@ -3250,6 +3257,18 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     table.style.setProperty("--nv-cell-cap", Math.floor(least) + "px");
   }
+  // An opened list keeps to its column's width and wraps, so the other columns stay put.
+  document.addEventListener("click", function (event) {
+    var summary = event.target.closest && event.target.closest(".nv-table .nv-cell-many > summary");
+    if (!summary) return;
+    var many = summary.parentElement;
+    if (many.open) {
+      many.style.removeProperty("max-width");
+      return;
+    }
+    var main = many.parentElement;
+    many.style.maxWidth = Math.max(main.getBoundingClientRect().width, 96) + "px";
+  });
   function watchCuts() {
     document.querySelectorAll(".nv-table-scroll").forEach(function (scroll) {
       fitText(scroll);

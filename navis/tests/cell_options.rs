@@ -37,6 +37,7 @@ impl Resource for Products {
             .width(Width::Rem(12))
             .min_width(Width::Rem(10))
             .column(Product::updated_at)
+            .label("Last changed on")
             .row_url(|product: &Product| format!("/shop/{}", product.sku))
     }
 }
@@ -69,6 +70,8 @@ async fn computed_columns_show_what_the_row_works_out(connection: ConnectionConf
             "<span class=\"nv-heading-text\" title=\"Twice the price, in dollars\">Twice the price, in dollars</span>",
         )
         .assert_see("<span class=\"nv-heading-text\">Name</span>")
+        // Over a date, a heading is cut short sooner, so it carries its whole text sooner too.
+        .assert_see("<span class=\"nv-heading-text\" title=\"Last changed on\">Last changed on</span>")
         // 1099 cents twice, as money, at the end of the cell like other money.
         .assert_see_in_order(&["data-col=\"doubled\" data-align=\"end\"", "$21.98"])
         .assert_see_in_order(&["data-col=\"note\"", "No note"])

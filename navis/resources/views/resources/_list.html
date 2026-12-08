@@ -110,7 +110,7 @@
             {% for column in table.columns %}
             {#- A heading longer than its column ends in an ellipsis; the whole of it shows where
                 the pointer rests. -#}
-            {%- set column_heading %}<span class="nv-heading-text"{% if column.label | length > 16 %} title="{{ column.label }}"{% endif %}>{{ column.label }}</span>{% endset %}
+            {%- set column_heading %}<span class="nv-heading-text"{% if column.label | length > (10 if column.shrink else 16) %} title="{{ column.label }}"{% endif %}>{{ column.label }}</span>{% endset %}
             <th scope="col" data-col="{{ column.name }}" data-align="{{ column.align }}"{% if column.visible_from %} data-visible-from="{{ column.visible_from }}"{% endif %}{% if column.hidden %} data-user-hidden{% endif %}{% if column.shrink %} data-shrink{% endif %}{% if column.wrap %} data-wrap{% endif %}{% if column.style %} style="{{ column.style }}"{% endif %}{% if column.sorted %} aria-sort="{{ 'ascending' if column.sorted == 'asc' else 'descending' }}"{% endif %}>
               {% if column.sort_url %}
               <a class="nv-sort" href="{{ column.sort_url }}" hx-get="{{ column.sort_url }}">
