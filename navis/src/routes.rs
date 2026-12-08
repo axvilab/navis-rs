@@ -399,10 +399,16 @@ fn edit_url(state: &State, slug: &str, key: &str) -> String {
         .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key)))
 }
 
-/// Where the records of `resource` open on their own page: as the resource says, else as the
-/// panel does.
+/// Where the records of `resource` open on their own page: as the resource says; else in the
+/// kind of dialog its form edits them in; else as the panel does.
 fn view_place(state: &State, resource: &dyn AnyResource) -> Place {
-    resource.view_place().flatten().unwrap_or(state.0.view_in)
+    if let Some(place) = resource.view_place().flatten() {
+        return place;
+    }
+    match resource.place(true) {
+        Place::Page => state.0.view_in,
+        dialog => dialog,
+    }
 }
 
 /// What opens a form: a link to its page, which the script fetches into the overlay when the

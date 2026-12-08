@@ -59,7 +59,10 @@ fn view(view: RecordView<Order>) -> RecordView<Order> {
 ## Where it opens
 
 A page of its own by default. `.open_in(Place::Drawer)` or `Place::Modal` opens it over the
-table instead, for this resource; `Panel::view_in(..)` for every resource. In a dialog the page
+table instead, for this resource; `Panel::view_in(..)` for every resource. A resource whose form
+edits in a drawer or a modal, and that doesn't say where its page opens, shows its records in
+the same kind of window, as wide as its form's, with the values before the first section lying
+on the window as the form's fields do. In a dialog the page
 shows its values and its header's buttons; its cards and related lists stay on the page, which
 opens without the script.
 

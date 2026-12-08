@@ -87,6 +87,19 @@ impl Resource for Ledger {
     }
 }
 
+/// Products again, edited in a drawer: their page opens in one too.
+pub struct Catalog;
+
+#[navis::resource(input = StoreProduct)]
+impl Resource for Catalog {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("catalog");
+
+    fn form(form: Form<Product>) -> Form<Product> {
+        form.edit_in(Place::Drawer).field(Product::name)
+    }
+}
+
 async fn order(app: &Application) -> laravel::Result<()> {
     app.scope(async || {
         create!(Order {
@@ -237,7 +250,8 @@ async fn a_resource_shapes_or_drops_its_page() -> laravel::Result<()> {
     Ok(())
 }
 
-/// The panel's `view_in` opens every record's page in a dialog, unless a resource says.
+/// The panel's `view_in` opens every record's page in a dialog, unless a resource says, and a
+/// resource that edits in a dialog shows its records in the same kind of window.
 #[tokio::test]
 async fn the_panel_says_where_pages_open() -> laravel::Result<()> {
     let (app, admin, _) = app_with(sqlite(), |panel| panel.view_in(Place::Modal)).await?;
@@ -246,5 +260,19 @@ async fn the_panel_says_where_pages_open() -> laravel::Result<()> {
         .acting_as(&admin)
         .await
         .assert_see("hx-get=\"/admin/products/1\" hx-target=\"#nv-overlay\"");
+    let drawer = |app: &Application, admin: &User| {
+        app.get("/admin/catalog/1")
+            .acting_as(admin)
+            .header("HX-Request", "true")
+            .header("HX-Target", "nv-overlay")
+    };
+    drawer(&app, &admin).await.assert_ok().assert_see("is-slide-over");
+    let (app, admin, _) = support::app(sqlite()).await?;
+    products(&app, 1).await?;
+    app.get("/admin/catalog")
+        .acting_as(&admin)
+        .await
+        .assert_see("hx-get=\"/admin/catalog/1\" hx-target=\"#nv-overlay\"");
+    drawer(&app, &admin).await.assert_ok().assert_see("is-slide-over");
     Ok(())
 }

@@ -59,7 +59,8 @@ All notable changes to Navis are written down here. The format follows
   actions and Delete in its header. The eye on a row and a click on the row open it, and a
   related record's title leads to it. `fn view` lays it out with `RecordView::entry(..)`,
   sections and columns; `RecordView::open_in(..)` and `Panel::view_in(..)` open it in a modal or
-  a drawer; `Actions::without_view()` takes it away. The policy's `view` decides who reads it.
+  a drawer; `Actions::without_view()` takes it away; a resource whose form edits in a drawer or a modal
+shows its records in the same kind of window. The policy's `view` decides who reads it.
 - **Actions on a record.** `Action::on_record(true)` offers a row action in the header of the
   record's page, edit page and edit dialog too; with Delete, they make one "⋯" menu. Run from
   there, the action comes back to the record.

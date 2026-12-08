@@ -73,6 +73,9 @@
   {%- endfor %}
 </dl>
 {%- endset %}
+{#- Values before the first heading lie on the window as a form's fields do, not in a card. -#}
+{%- if section.heading or section.description %}
 {% call nv.section(heading=section.heading, description=section.description) %}{{ grid }}{% endcall %}
+{%- else %}{{ grid }}{% endif %}
 {%- endfor %}
 </div>
