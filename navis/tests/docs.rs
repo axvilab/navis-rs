@@ -16,8 +16,8 @@ mod shop {
     use laravel::time::Timestamp;
     use laravel::time::civil::Date;
     use navis::{
-        Action, ActionLook, Actions, Columns, Currency, Done, Form, Icon, Place, Relations, Resource, RowActions,
-        Screen, Shown, Table, Values, Width,
+        Action, ActionLook, Actions, Columns, Currency, Done, Form, Icon, PageSize, Place, Relations, Resource,
+        RowActions, Screen, Shown, Table, Values, Width,
     };
     use serde::{Deserialize, Serialize};
 
@@ -393,6 +393,9 @@ mod shop {
                 .column(Collection::products)
                 .count()
                 .label("Products")
+                .page_sizes([PageSize::Rows(20), PageSize::Rows(50), PageSize::All])
+                .per_page(20)
+                .extreme_page_links(true)
                 .filter(Collection::products)
                 .presence()
         }

@@ -80,6 +80,9 @@ All notable changes to Navis are written down here. The format follows
   and the same on `Panel`, `Action::shown(Shown::Inline | Shown::Menu)` for one action, and
   `row_action_look(ActionLook::Icon | IconAndLabel)`. Delete stays the last; on a phone more
   than one button folds into the row's menu.
+- **Page sizes.** `Table::page_sizes([PageSize::Rows(20), PageSize::All])`,
+  `.paginated(false)` and `.extreme_page_links(true)`, and `Panel::page_sizes(..)`,
+  `Panel::per_page(..)` and `Panel::extreme_page_links(..)` for every table.
 - Guides in `docs/`: tables and filters, forms, relations.
 
 ### Changed

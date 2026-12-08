@@ -88,6 +88,24 @@ with its label in a tooltip; `ActionLook::IconAndLabel` shows both. On a phone, 
 card, more than one button folds into the menu. `Panel::row_actions(..)` and
 `Panel::row_action_look(..)` set them for every table.
 
+## Pages
+
+A table shows 25 rows a page, and the user picks 10, 25, 50 or 100. A table can offer sizes of
+its own, "All" among them (up to a thousand rows; past them the pages go on), and add links to
+the first and the last page:
+
+```rust
+.page_sizes([PageSize::Rows(20), PageSize::Rows(50), PageSize::All])
+.per_page(20)
+.extreme_page_links(true)
+```
+
+`.paginated(false)` shows every row, up to a thousand, with no size to pick, for a table that
+stays small. `.without_count()` saves the count of a very large table: the pages show previous
+and next only. `Panel::page_sizes(..)`, `Panel::per_page(..)` and
+`Panel::extreme_page_links(..)` set them for every table. A size that holds no rows, or a first
+size the table doesn't offer, stops the application at start.
+
 ## Dates and times
 
 Dates and moments show in the language's own format, and moments on the panel's clock. A moment
