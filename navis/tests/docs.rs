@@ -443,7 +443,7 @@ mod forum {
 /// The panel's settings the guides show.
 mod settings {
     use laravel::time::Weekday;
-    use navis::{Columns, Panel};
+    use navis::{Columns, Panel, RelatedLayout};
 
     use crate::support::User;
 
@@ -454,6 +454,10 @@ mod settings {
             .chip_values(3)
             .creatable_pickers(true)
             .editable_pickers(true)
+    }
+
+    fn stacked() -> Panel<User> {
+        Panel::<User>::new().related_layout(RelatedLayout::Stacked)
     }
 }
 

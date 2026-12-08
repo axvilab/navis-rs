@@ -320,6 +320,13 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The related lists under a record's form.
     fn lists(&self) -> &[ListSpec];
 
+    /// How the related lists show when there are several, when the resource says.
+    fn related_layout(&self) -> Option<crate::relation::RelatedLayout>;
+
+    /// How many of `base`'s records, another record's related records of this resource's model,
+    /// the user sees: the count a related list's tab shows.
+    fn related_count<'a>(&'a self, request: &'a Request, base: Box<dyn Any + Send>) -> Boxed<'a, u64>;
+
     /// Whether the resource's form has a field of this name.
     fn has_field(&self, name: &str) -> bool;
 
@@ -941,6 +948,8 @@ struct Handle<R: Queries + Access + Writes + Relating> {
     relations: Vec<RelationSpec>,
     /// The related lists under a record's form.
     lists: Vec<ListSpec>,
+    /// How the lists show when there are several, when the resource says.
+    related_layout: Option<crate::relation::RelatedLayout>,
 }
 
 impl<R: Queries + Access + Writes + Relating> Handle<R> {
@@ -962,7 +971,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .mark_choices(&choices);
         let form = fields.map(|fields| checked_form::<R>(fields, &relations).borrow_marks(table.columns()));
         let shelves = form.as_ref().map(|form| form.shelves(&slug)).unwrap_or_default();
-        let lists = R::relations(Relations::generated(relations.clone())).lists();
+        let named = R::relations(Relations::generated(relations.clone()));
+        let related_layout = named.layout_asked();
+        let lists = named.lists();
         Self {
             info: Info {
                 slug,
@@ -981,6 +992,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             facts: OnceLock::new(),
             relations,
             lists,
+            related_layout,
         }
     }
 
@@ -1748,6 +1760,22 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn lists(&self) -> &[ListSpec] {
         &self.lists
+    }
+
+    fn related_layout(&self) -> Option<crate::relation::RelatedLayout> {
+        self.related_layout
+    }
+
+    fn related_count<'a>(&'a self, request: &'a Request, base: Box<dyn Any + Send>) -> Boxed<'a, u64> {
+        Box::pin(async move {
+            let Ok(base) = base.downcast::<Builder<R::Model>>() else {
+                return Err(laravel::Error::msg(format!(
+                    "Navis: a related list of `{}` was given another model's records",
+                    self.info.plural
+                )));
+            };
+            R::scoped_from(request, *base).await?.count().await
+        })
     }
 
     fn has_field(&self, name: &str) -> bool {

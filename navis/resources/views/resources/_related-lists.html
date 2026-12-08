@@ -1,0 +1,21 @@
+{#- A record's related lists under its form, in an area of their own: one after another, each
+    with its heading, or as tabs. A tab is a link to the page with that tab open, so it works
+    without the script; with it, a tab's list is fetched the first time the tab opens. -#}
+<div class="nv-related-area">
+{%- if tabs is defined %}
+  <div class="nv-tabs nv-related-tabs" role="tablist" aria-label="{{ __("Related records") }}" data-tabs>
+  {%- for tab in tabs %}
+    <a class="nv-tab" role="tab" href="{{ tab.url }}" id="{{ tab.id }}-tab" aria-controls="{{ tab.id }}-panel" aria-selected="{{ "true" if tab.active else "false" }}"{% if tab.active %} aria-current="page"{% else %} tabindex="-1"{% endif %} data-tab-panel="{{ tab.id }}-panel" data-related-tab="{{ tab.src }}" hx-boost="false">
+      {{- tab.icon | safe }}<span>{{ tab.heading }}</span><span class="nv-badge" data-color="gray" data-size="xs">{{ tab.count }}</span>
+    </a>
+  {%- endfor %}
+  </div>
+  {%- for tab in tabs %}
+  <div class="nv-tab-panel nv-related-panel" role="tabpanel" id="{{ tab.id }}-panel" aria-labelledby="{{ tab.id }}-tab"{% if not tab.active %} hidden{% endif %}>
+    {%- if tab.active %}{{ active | safe }}{% endif -%}
+  </div>
+  {%- endfor %}
+{%- else %}
+{{ lists | safe }}
+{%- endif %}
+</div>

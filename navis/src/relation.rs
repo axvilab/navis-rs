@@ -578,7 +578,22 @@ pub struct Relations<M: Model> {
     /// The relations the attribute names.
     relations: Vec<RelationSpec>,
     named: Vec<ListSpec>,
+    /// How the lists show when there are several, unless the panel says.
+    layout: Option<RelatedLayout>,
     model: Of<M>,
+}
+
+/// How a record's page shows its related lists when it has more than one. A single list always
+/// shows under the form with its heading.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RelatedLayout {
+    /// One tab per list, each with the related resource's icon and how many records it holds;
+    /// only the open tab's list is drawn, the others when opened. The open tab is in the
+    /// address, so its link works without the script too.
+    #[default]
+    Tabs,
+    /// Every list under the form, one after another, each with its heading.
+    Stacked,
 }
 
 /// A related list, as the panel keeps it.
@@ -625,8 +640,27 @@ impl<M: Model> Relations<M> {
         Self {
             relations,
             named: Vec::new(),
+            layout: None,
             model: PhantomData,
         }
+    }
+
+    /// How this resource's record pages show their related lists when there are several:
+    /// [`RelatedLayout::Tabs`] unless the panel says otherwise
+    /// ([`Panel::related_layout`](crate::Panel::related_layout)).
+    ///
+    /// ```ignore
+    /// relations.list(Customer::orders).list(Customer::lines).layout(RelatedLayout::Stacked)
+    /// ```
+    #[must_use]
+    pub fn layout(mut self, layout: RelatedLayout) -> Self {
+        self.layout = Some(layout);
+        self
+    }
+
+    /// The layout this resource asks for, if any.
+    pub(crate) fn layout_asked(&self) -> Option<RelatedLayout> {
+        self.layout
     }
 
     /// The lists: those named, else one for each relation a list shows.

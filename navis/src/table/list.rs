@@ -1106,6 +1106,8 @@ pub(crate) struct Choice {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Pagination {
+    /// How many records the list holds, when the table counts them.
+    pub total: Option<u64>,
     pub overview: String,
     pub page_options: Vec<u64>,
     pub per_page_choices: Vec<Choice>,
@@ -1529,6 +1531,7 @@ fn pagination<M>(page: &Page<M>, state: &ListState, cx: &ViewContext<'_>, format
         None => i18n.get(lang, "Showing :first to :last", &range),
     };
     Pagination {
+        total: page.total,
         overview,
         page_options: PAGE_SIZES.to_vec(),
         per_page_choices: PAGE_SIZES

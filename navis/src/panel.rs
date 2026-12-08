@@ -98,6 +98,8 @@ pub(crate) struct Settings {
     pub first_day: Option<Weekday>,
     /// How many columns a form lays its fields out in, unless it says.
     pub form_columns: Columns,
+    /// How a record's page shows several related lists, unless its resource says.
+    pub related_layout: crate::relation::RelatedLayout,
     /// Whether pickers create and change related records, unless a form or a field says.
     pub pickers: crate::form::PickerDefaults,
     /// The application's resources, by the part of the address that names them.
@@ -140,6 +142,7 @@ pub struct Panel<U> {
     chip_values: usize,
     first_day: Option<Weekday>,
     form_columns: Columns,
+    related_layout: crate::relation::RelatedLayout,
     pickers: crate::form::PickerDefaults,
     require_policies: bool,
     csp: Csp,
@@ -172,6 +175,7 @@ impl<U: PanelUser> Panel<U> {
             chip_values: 2,
             first_day: None,
             form_columns: Columns::Two,
+            related_layout: crate::relation::RelatedLayout::Tabs,
             pickers: crate::form::PickerDefaults::default(),
             require_policies: false,
             csp: Csp::new(),
@@ -330,6 +334,19 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// How a record's page shows its related lists when it has more than one: as tabs by
+    /// default, or one after another. A resource may say otherwise
+    /// ([`Relations::layout`](crate::Relations::layout)).
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().related_layout(RelatedLayout::Stacked)
+    /// ```
+    #[must_use]
+    pub fn related_layout(mut self, layout: crate::relation::RelatedLayout) -> Self {
+        self.related_layout = layout;
+        self
+    }
+
     /// Whether the pickers of belongs-to fields offer a button that creates a related record and
     /// picks it, unless a form or a field says (see [`Form::creatable`](crate::Form::creatable)).
     /// Off by default.
@@ -457,6 +474,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             chip_values: self.chip_values,
             first_day: self.first_day,
             form_columns: self.form_columns,
+            related_layout: self.related_layout,
             pickers: self.pickers,
             resources,
             titles: crate::title::Learning::default(),

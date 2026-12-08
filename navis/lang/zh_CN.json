@@ -287,5 +287,6 @@
     "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "尝试次数过多。请在 :count 秒后重试。",
     "Search…": "搜索…",
     "This record will be deleted permanently.": "此记录将被永久删除。",
-    "The selected records will be deleted permanently.": "所选记录将被永久删除。"
+    "The selected records will be deleted permanently.": "所选记录将被永久删除。",
+    "Related records": "相关记录"
 }

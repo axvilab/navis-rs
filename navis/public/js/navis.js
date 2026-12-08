@@ -1075,6 +1075,8 @@ document.addEventListener("DOMContentLoaded", function () {
   document.addEventListener("click", function (event) {
     var link = event.target.closest && event.target.closest("a[href]");
     if (!link || !leavingUnsaved() || link.target === "_blank") return;
+    // A related list's tab opens in place and leaves the form as it is.
+    if (link.hasAttribute("data-related-tab") && window.htmx) return;
     // The form's Cancel (`data-unsaved-skip`) leaves the changes on purpose: nothing to ask.
     if (link.hasAttribute("data-unsaved-skip")) {
       unsavedForm = null;
@@ -2862,7 +2864,20 @@ document.addEventListener("DOMContentLoaded", function () {
 
   document.addEventListener("click", function (event) {
     var tab = event.target.closest && event.target.closest("[data-tabs] [data-tab-panel]");
-    if (tab) selectTab(tab);
+    if (!tab) return;
+    // A record's related list as a tab is a link to the page with that tab open; here it opens
+    // in place, its list fetched the first time, and the address keeps it for a reload.
+    if (tab.hasAttribute("data-related-tab")) {
+      if (!window.htmx || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+      event.preventDefault();
+      history.replaceState(history.state, "", tab.href);
+      var panel = document.getElementById(tab.dataset.tabPanel);
+      if (panel && !panel.firstElementChild) {
+        var list = "#" + tab.id.replace(/-tab$/, "");
+        window.htmx.ajax("GET", tab.dataset.relatedTab, { target: panel, swap: "innerHTML", select: list });
+      }
+    }
+    selectTab(tab);
   });
 
   document.addEventListener("keydown", function (event) {

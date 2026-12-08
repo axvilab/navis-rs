@@ -36,7 +36,7 @@ pub use crate::form::{Columns, FileKind, Form, Place};
 pub use crate::icon::Icon;
 pub use crate::language::Language;
 pub use crate::panel::{Density, Navigation, Panel};
-pub use crate::relation::Relations;
+pub use crate::relation::{RelatedLayout, Relations};
 pub use crate::resource::Resource;
 pub use crate::table::{Align, Color, Direction, Screen, Table, Trigger};
 pub use navis_macros::resource;

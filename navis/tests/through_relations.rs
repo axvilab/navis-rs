@@ -293,7 +293,8 @@ const CUSTOMERS: [&str; 3] = ["Ann", "Bo", "Cy"];
 async fn a_list_through_others_only_reads(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
     let clerk = shop(&app).await?;
-    let page = app.get("/admin/customers/1/edit").acting_as(&admin).await;
+    // The customer's lists are tabs; the address opens the lines'.
+    let page = app.get("/admin/customers/1/edit?related=lines").acting_as(&admin).await;
     page.assert_ok();
     // The lines of both of Ann's purchases that the lines' resource shows, the purchase column kept.
     let lines = part(&page, "nv-related-lines");
@@ -305,13 +306,16 @@ async fn a_list_through_others_only_reads(connection: ConnectionConfig) -> larav
     // though each line also leads back to its customer: the attribute says it goes through.
     assert!(lines.contains("href=\"/admin/lines/1/edit\""), "{lines}");
     assert!(
-        lines.contains("name=\"back\" value=\"/admin/customers/1/edit\""),
+        lines.contains("name=\"back\" value=\"/admin/customers/1/edit?related=lines\""),
         "{lines}"
     );
     assert!(!lines.contains("/admin/lines/actions/delete"), "{lines}");
     page.assert_dont_see("via=customers%2F1%2Flines");
     // The purchases' own list still creates.
-    page.assert_see("via=customers%2F1%2Fpurchases");
+    app.get("/admin/customers/1/edit?related=purchases")
+        .acting_as(&admin)
+        .await
+        .assert_see("via=customers%2F1%2Fpurchases");
     // A form can't be sent through it.
     app.get("/admin/lines/create?via=customers/1/lines")
         .acting_as(&admin)

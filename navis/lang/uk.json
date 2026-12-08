@@ -287,5 +287,6 @@
     "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Забагато спроб. Спробуйте знову через :count секунду.|Забагато спроб. Спробуйте знову через :count секунди.|Забагато спроб. Спробуйте знову через :count секунд.",
     "Search…": "Пошук…",
     "This record will be deleted permanently.": "Запис буде видалено назавжди.",
-    "The selected records will be deleted permanently.": "Вибрані записи буде видалено назавжди."
+    "The selected records will be deleted permanently.": "Вибрані записи буде видалено назавжди.",
+    "Related records": "Пов’язані записи"
 }

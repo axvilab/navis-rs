@@ -348,6 +348,20 @@ A list shows to users who may change the record and see the related resource. Ea
 has a page of its own, `/admin/related/orders/7/lines`, with breadcrumbs back to the record:
 without the script, the list's search, sorting and pages lead there.
 
+The lists sit in an area of their own under the form and its cards. A record with more than one
+list shows them as tabs, each with the related resource's icon and how many records it holds.
+Only the open tab's list is read and drawn; another is fetched the first time its tab opens. The
+open tab is in the address (`?related=lines`), so a reload keeps it, and without the script a
+tab is a link to the page with that tab open. To show every list one after another instead, each
+under its heading, say so for a resource with `relations.layout(RelatedLayout::Stacked)`, or for
+the whole panel:
+
+```rust
+Panel::<User>::new().related_layout(RelatedLayout::Stacked)
+```
+
+A list's "Attach" and "Create …" buttons sit in its table's toolbar, before the search.
+
 ## Many-to-many lists
 
 A many-to-many named in `relations(..)` is a list that links and unlinks records:

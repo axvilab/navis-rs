@@ -9,8 +9,8 @@ use laravel::db::Builder;
 use laravel::model::{BelongsTo, HasMany, create, model};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use navis::{Relations, Resource, Table};
-use support::{QueryLog, User, app, assert_queries, on_each_database};
+use navis::{RelatedLayout, Relations, Resource, Table};
+use support::{QueryLog, User, app, app_with, assert_queries, on_each_database};
 
 #[model]
 pub struct Author {
@@ -208,7 +208,7 @@ fn titles(list: &str, of: &[&str]) -> Vec<String> {
 const POSTS: [&str; 6] = ["Ann one", "Ann two", "Ann draft", "Ann secret", "Bo one", "Eve one"];
 
 async fn the_edit_page_lists_the_records_related_to_it(connection: ConnectionConfig) -> laravel::Result<()> {
-    let (app, admin, _) = app(connection).await?;
+    let (app, admin, _) = app_with(connection, |panel| panel.related_layout(RelatedLayout::Stacked)).await?;
     blog(&app).await?;
     let page = app.get("/admin/authors/1/edit").acting_as(&admin).await;
     page.assert_ok();
@@ -269,9 +269,10 @@ async fn a_list_has_an_address_of_its_own(connection: ConnectionConfig) -> larav
         .get("/admin/related/authors/1/posts?search=ann&sort=-title&draft=0")
         .acting_as(&admin)
         .await;
+    // The record's lists are tabs: the way back opens this one's.
     page.assert_ok()
         .assert_see("<h1 class=\"nv-page-title\">Posts</h1>")
-        .assert_see("href=\"/admin/authors/1/edit\"");
+        .assert_see("href=\"/admin/authors/1/edit?related=posts\"");
     let posts = list(&page, "posts");
     assert_eq!(titles(&posts, &POSTS), ["Ann two", "Ann one"]);
     // Its actions come back to it, as the address shows it.
@@ -289,7 +290,14 @@ async fn a_list_has_an_address_of_its_own(connection: ConnectionConfig) -> larav
     page.assert_ok();
     let posts = list(&page, "posts");
     assert!(posts.contains("hx-push-url=\"false\""));
-    assert!(posts.contains("name=\"back\" value=\"/admin/authors/1/edit\""));
+    assert!(posts.contains("name=\"back\" value=\"/admin/authors/1/edit?related=posts\""));
+    // Fetched by a tab of the form whose address names it, too.
+    app.get("/admin/related/authors/1/posts")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Current-URL", "http://localhost/admin/authors/1/edit?related=posts")
+        .await
+        .assert_see("hx-push-url=\"false\"");
     // Only a record the user may change, of a list it has.
     for (address, status) in [
         ("/admin/related/authors/3/posts", 404),
@@ -449,7 +457,7 @@ fn repeated_ids(page: &str) -> Vec<String> {
 }
 
 async fn two_lists_on_one_page_share_no_ids(connection: ConnectionConfig) -> laravel::Result<()> {
-    let (app, admin, _) = app(connection).await?;
+    let (app, admin, _) = app_with(connection, |panel| panel.related_layout(RelatedLayout::Stacked)).await?;
     blog(&app).await?;
     // Both lists are tables of posts, with the same filters and columns.
     let page = app.get("/admin/authors/1/edit").acting_as(&admin).await;
@@ -542,6 +550,48 @@ async fn a_list_reads_its_records_once(connection: ConnectionConfig) -> laravel:
     Ok(())
 }
 
+/// Several lists under a form are tabs, each with its icon and how many records it holds: the
+/// open one's list is drawn, the others are fetched when opened; each tab is a link to the page
+/// with it open, so they work without the script.
+async fn several_lists_are_tabs(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app).await?;
+    let page = app.get("/admin/authors/1/edit").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("<div class=\"nv-tabs nv-related-tabs\" role=\"tablist\" aria-label=\"Related records\" data-tabs>")
+        .assert_see_in_order(&[
+            "href=\"/admin/authors/1/edit?related=posts\"",
+            "aria-selected=\"true\" aria-current=\"page\"",
+            "data-related-tab=\"/admin/related/authors/1/posts\"",
+            "<svg",
+            "<span>Posts</span><span class=\"nv-badge\" data-color=\"gray\" data-size=\"xs\">3</span>",
+            "href=\"/admin/authors/1/edit?related=published\"",
+            "aria-selected=\"false\" tabindex=\"-1\"",
+            "<span>Published</span><span class=\"nv-badge\" data-color=\"gray\" data-size=\"xs\">2</span>",
+        ])
+        // The open tab's list, with its buttons; the other tab's panel waits empty.
+        .assert_see("id=\"nv-related-posts\"")
+        .assert_see("name=\"back\" value=\"/admin/authors/1/edit?related=posts\"")
+        .assert_dont_see("id=\"nv-related-published\"")
+        .assert_see("id=\"nv-related-published-panel\" aria-labelledby=\"nv-related-published-tab\" hidden></div>");
+    // The address opens another tab, as the tab's link does without the script.
+    let page = app
+        .get("/admin/authors/1/edit?related=published")
+        .acting_as(&admin)
+        .await;
+    page.assert_ok()
+        .assert_see("id=\"nv-related-published\"")
+        .assert_dont_see("id=\"nv-related-posts\"")
+        .assert_see("id=\"nv-related-posts-panel\" aria-labelledby=\"nv-related-posts-tab\" hidden></div>");
+    // A list it doesn't have opens the first.
+    app.get("/admin/authors/1/edit?related=nothing")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("id=\"nv-related-posts\"");
+    Ok(())
+}
+
 on_each_database! {
     the_edit_page_lists_the_records_related_to_it => "navis_related_lists_1",
     a_list_has_an_address_of_its_own => "navis_related_lists_2",
@@ -552,4 +602,5 @@ on_each_database! {
     two_lists_on_one_page_share_no_ids => "navis_related_lists_7",
     a_lists_filter_pick_page_leads_back_to_the_list => "navis_related_lists_8",
     a_generated_form_names_a_belongs_to_by_its_relation => "navis_related_lists_9",
+    several_lists_are_tabs => "navis_related_lists_10",
 }

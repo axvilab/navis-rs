@@ -287,5 +287,6 @@
     "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Te veel pogingen. Probeer het over :count seconde opnieuw.|Te veel pogingen. Probeer het over :count seconden opnieuw.",
     "Search…": "Zoeken…",
     "This record will be deleted permanently.": "Dit record wordt definitief verwijderd.",
-    "The selected records will be deleted permanently.": "De geselecteerde records worden definitief verwijderd."
+    "The selected records will be deleted permanently.": "De geselecteerde records worden definitief verwijderd.",
+    "Related records": "Gerelateerde records"
 }

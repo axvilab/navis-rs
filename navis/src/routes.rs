@@ -16,6 +16,7 @@ use crate::form::{self, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
 use crate::panel::Density;
 use crate::panel::State;
+use crate::relation::RelatedLayout;
 use crate::resource::{ActionInfo, ActionPage, AnyResource, FieldRan, Kind, Limits, ListBase, Ran, Saved};
 use crate::shell::{
     self, DENSITY_COOKIE, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, THEME_COOKIE, Theme, Tone, Visitor,
@@ -759,6 +760,113 @@ fn list_data(list: &Value) -> Value {
     })
 }
 
+/// Whose related lists a form's page shows, and which list's tab the address opens.
+struct Shown<'a> {
+    parent: &'a dyn AnyResource,
+    key: &'a str,
+    open: Option<&'a str>,
+}
+
+/// Whether a record's page shows these many related lists of `parent` as tabs.
+fn as_tabs(state: &State, parent: &dyn AnyResource, lists: usize) -> bool {
+    lists > 1 && parent.related_layout().unwrap_or(state.0.related_layout) == RelatedLayout::Tabs
+}
+
+/// The related lists under a record's form, at their first page: one after another, or as
+/// tabs, of which only the open one's list is drawn; the others are fetched when opened, or,
+/// without the script, their tab's link opens the page again with that tab open. Empty when the
+/// user sees none of them.
+async fn related_lists<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    shown: Shown<'_>,
+    bases: Vec<ListBase>,
+) -> laravel::Result<String> {
+    let Shown { parent, key, open } = shown;
+    let slug = &parent.info().slug;
+    let here = edit_url(state, slug, key);
+    let first = ListState::default();
+    let tabs = as_tabs(state, parent, bases.len());
+    let seen = |base: &ListBase| {
+        crate::resource::of_model(&state.0.resources, base.list.related)
+            .ok()
+            .flatten()
+            .filter(|child| visit.resources.contains(&child.info().slug))
+    };
+    let bases: Vec<ListBase> = bases.into_iter().filter(|base| seen(base).is_some()).collect();
+    if bases.is_empty() {
+        return Ok(String::new());
+    }
+    let mut data = serde_json::json!({ "lang": visit.lang });
+    if !tabs {
+        let mut lists = Vec::new();
+        for base in bases {
+            let at = RelatedAt {
+                parent,
+                key,
+                base,
+                list_state: &first,
+                embedded: true,
+                back: &here,
+                picked: None,
+            };
+            if let Some(list) = related_view(state, visit, request, at).await? {
+                lists.push(list_html(state, visit, &list)?);
+            }
+        }
+        data["lists"] = Value::from(lists.join(""));
+        return Ok(view("navis::resources._related-lists", data).render()?.into_string());
+    }
+    let opened = open
+        .filter(|open| bases.iter().any(|base| base.list.relation == *open))
+        .unwrap_or(bases[0].list.relation)
+        .to_owned();
+    let mut views = Vec::new();
+    let mut active = String::new();
+    for base in bases {
+        let Some(child) = seen(&base) else { continue };
+        let relation = base.list.relation;
+        let url = format!("{here}?related={relation}");
+        let is_open = relation == opened;
+        let count = if is_open {
+            let at = RelatedAt {
+                parent,
+                key,
+                base,
+                list_state: &first,
+                embedded: true,
+                back: &url,
+                picked: None,
+            };
+            let Some(list) = related_view(state, visit, request, at).await? else {
+                continue;
+            };
+            let mut data = list_data(&list);
+            data["lang"] = Value::from(visit.lang.clone());
+            data["first_day"] = Value::from(shell::first_day(&state.0, &visit.lang));
+            data["time_zone"] = Value::from(shell::time_zone(&state.0));
+            active = view("navis::resources._list", data).render()?.into_string();
+            // An empty list draws no pages.
+            list["table"]["pagination"]["total"].as_u64().unwrap_or_default()
+        } else {
+            child.related_count(request, base.query).await?
+        };
+        views.push(serde_json::json!({
+            "id": format!("nv-related-{relation}"),
+            "heading": state.0.i18n.get(&visit.lang, &crate::resource::words(relation), &[]),
+            "icon": child.info().icon.svg("nv-icon"),
+            "count": count,
+            "url": url,
+            "src": related_url(state, slug, key, relation),
+            "active": is_open,
+        }));
+    }
+    data["tabs"] = Value::from(views);
+    data["active"] = Value::from(active);
+    Ok(view("navis::resources._related-lists", data).render()?.into_string())
+}
+
 /// A related list's section under a record's form, drawn on its own: the list template reads
 /// its table under the names a resource's table page gives it.
 fn list_html<U>(state: &State, visit: &Visit<U>, list: &Value) -> laravel::Result<String> {
@@ -1150,20 +1258,25 @@ pub(crate) async fn related<U: PanelUser>(
     let Some(lists) = parent.lists_of(&request, &key, &state.0.resources).await? else {
         return Err(laravel::abort(404));
     };
+    let shown = lists.iter().filter(|base| !base.list.card).count();
     let Some(base) = lists
         .into_iter()
         .find(|base| base.list.relation == relation && !base.list.card)
     else {
         return Err(laravel::abort(404));
     };
-    let form = edit_url(&state, &slug, &key);
+    // Under a form whose lists are tabs, what the list does comes back to its tab.
+    let form = match as_tabs(&state, parent.as_ref(), shown) {
+        true => format!("{}?related={relation}", edit_url(&state, &slug, &key)),
+        false => edit_url(&state, &slug, &key),
+    };
     let here = related_url(&state, &slug, &key, &relation);
     // Fetched by the list under the record's form, which stays where it is.
     let embedded = request.header("hx-request") == Some("true")
         && request
             .header("hx-current-url")
             .map(local_part)
-            .is_some_and(|current| current.split(['?', '#']).next() == Some(form.as_str()));
+            .is_some_and(|current| current.split(['?', '#']).next() == form.split('?').next());
     let list_state = ListState::parse(&params, request.uri().query());
     let back = if embedded { form.clone() } else { list_state.url(&here) };
     let title = base.title.clone();
@@ -1665,6 +1778,8 @@ pub(crate) struct BackQuery {
     /// The form whose picker the new record is for, and the picker's field.
     pick_for: Option<String>,
     pick_field: Option<String>,
+    /// The related list whose tab is open under a record's form, by its relation's name.
+    related: Option<String>,
 }
 
 /// A form whose picker a related record is created or changed for.
@@ -1856,36 +1971,26 @@ pub(crate) async fn edit<U: PanelUser>(
     // The related lists under a form on its page, at their first page; a dialog has none.
     let mut related = String::new();
     if !dialog {
-        let here = edit_url(&state, &slug, &key);
-        let first = ListState::default();
-        let mut lists = Vec::new();
         let mut cards = Vec::new();
+        let mut bases = Vec::new();
         for base in form.lists {
             if base.list.card {
                 cards.extend(card_view(&state, &visit, &request, base).await?);
-                continue;
+            } else {
+                bases.push(base);
             }
-            let at = RelatedAt {
-                parent: resource.as_ref(),
-                key: &key,
-                base,
-                list_state: &first,
-                embedded: true,
-                back: &here,
-                picked: None,
-            };
-            lists.extend(related_view(&state, &visit, &request, at).await?);
         }
         if !cards.is_empty() {
             let mut data = serde_json::json!({ "cards": cards });
             data["lang"] = Value::from(visit.lang.clone());
             related = view("navis::resources._cards", data).render()?.into_string();
         }
-        related += &lists
-            .iter()
-            .map(|list| list_html(&state, &visit, list))
-            .collect::<laravel::Result<Vec<_>>>()?
-            .join("");
+        let shown = Shown {
+            parent: resource.as_ref(),
+            key: &key,
+            open: query.related.as_deref(),
+        };
+        related += &related_lists(&state, &visit, &request, shown, bases).await?;
     }
     let picking = pick_target(
         &state,

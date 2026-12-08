@@ -60,6 +60,10 @@ All notable changes to Navis are written down here. The format follows
 - `Table::chip_values(..)` and `Panel::chip_values(..)`: how many values a filter's chip names
   before "+N".
 - `const IN_MENU: bool = false` keeps a resource out of the menu.
+- **Related lists as tabs.** A record with several related lists shows them as tabs with the
+  related resource's icon and a count; the open tab is in the address and the others load when
+  opened. `Relations::layout(RelatedLayout::Stacked)` or `Panel::related_layout(..)` shows them
+  one after another instead.
 - Guides in `docs/`: tables and filters, forms, relations.
 
 ### Changed
@@ -78,6 +82,11 @@ All notable changes to Navis are written down here. The format follows
 - On a narrow window a table's search fills its row, and a long value ends in an ellipsis that
   fades out under the sticky row actions.
 - A form opened in a dialog shows as soon as it arrives.
+- An edit page's and an edit dialog's Delete sits in their header, outlined in red; the form's
+  own buttons are Save and Cancel.
+- A related list's Attach and Create buttons sit in its table's toolbar.
+- A column heading longer than its column ends in an ellipsis, with its whole text where the
+  pointer rests.
 
 ### Fixed
 

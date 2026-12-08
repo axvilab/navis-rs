@@ -287,5 +287,6 @@
     "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Zbyt wiele prób. Spróbuj ponownie za :count sekundę.|Zbyt wiele prób. Spróbuj ponownie za :count sekundy.|Zbyt wiele prób. Spróbuj ponownie za :count sekund.",
     "Search…": "Szukaj…",
     "This record will be deleted permanently.": "Ten rekord zostanie trwale usunięty.",
-    "The selected records will be deleted permanently.": "Zaznaczone rekordy zostaną trwale usunięte."
+    "The selected records will be deleted permanently.": "Zaznaczone rekordy zostaną trwale usunięte.",
+    "Related records": "Powiązane rekordy"
 }

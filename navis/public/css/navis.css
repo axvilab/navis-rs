@@ -3464,6 +3464,18 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 /* What a button shows in one state and not the other. */
 .nv-btn [hidden] { display: none; }
 
+/* A record's related lists, in an area of their own under its form and its cards, set apart by
+   a line; as tabs, the tab row takes the headings' place. */
+.nv-related-area {
+  margin-top: calc(var(--gap) * 2.5);
+  padding-top: calc(var(--gap) * 0.5);
+  border-top: 1px solid var(--nv-line);
+}
+.nv-related-area > .nv-related:first-child { margin-top: calc(var(--gap) * 1.25); }
+/* Tabs draw their own line under them: one line is enough. */
+.nv-related-area:has(> .nv-related-tabs) { padding-top: 0; border-top: 0; }
+.nv-related-tabs .nv-tab .nv-badge { font-weight: 600; }
+.nv-related-panel { padding-top: calc(var(--gap) * 1.25); }
 /* A related list under a record's form: its heading, then the related resource's own table. */
 .nv-related { margin-top: calc(var(--gap) * 2); }
 .nv-related-heading { margin: 0 0 calc(var(--gap) * 0.75); }
