@@ -1030,16 +1030,26 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-copy.is-copied { color: var(--nv-success-fg); opacity: 1; }
 
 
+/* The footer keeps its three places whatever shows: the count at the start, the page size in
+   the middle, the pages at the end (an empty place when there is one page). */
 .nv-pagination {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: var(--gap);
   padding: calc(var(--px) * 0.6) var(--px);
   border-top: 1px solid var(--nv-line);
 }
-.nv-pagination-overview { margin: 0; color: var(--nv-muted); }
+.nv-pagination-overview { grid-column: 1; margin: 0; color: var(--nv-muted); }
+.nv-pagination > .nv-per-page { grid-column: 2; }
+.nv-pagination > .nv-pages { grid-column: 3; justify-self: end; }
+/* On a phone the count takes a row of its own; the page size and the pages share the next. */
+@media (max-width: 39.99rem) {
+  .nv-pagination { grid-template-columns: 1fr auto; row-gap: calc(var(--gap) * 0.6); }
+  .nv-pagination-overview { grid-column: 1 / -1; }
+  .nv-pagination > .nv-per-page { grid-column: 1; justify-self: start; }
+  .nv-pagination > .nv-pages { grid-column: 2; }
+}
 .nv-per-page label { display: inline-flex; align-items: center; gap: calc(var(--gap) * 0.5); color: var(--nv-muted); }
 .nv-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 /* On a phone the pager keeps to one line: the arrows and the page the user is on. */
