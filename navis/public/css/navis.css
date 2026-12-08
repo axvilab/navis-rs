@@ -1140,14 +1140,20 @@ a.nv-page:hover { background: var(--nv-surface-2); }
   overflow: visible;
   display: grid;
   gap: calc(var(--gap) * 0.75);
-  width: min(24rem, calc(100vw - 2rem));
+  /* Its padding keeps the same margin on both sides of a narrow window. */
+  width: min(26rem, 100vw);
   padding: 1rem;
   pointer-events: none;
 }
-/* Under the top bar, so a notification never covers the user's menu. */
+/* Under the top bar, so a notification never covers the user's menu. Bottom by default: at the
+   top it would cover the page header's buttons. */
 .nv-notifications[data-position^="top"] { top: calc(var(--h) + var(--gap) * 1.5); }
 [data-no-topbar] .nv-notifications[data-position^="top"] { top: 0; }
 .nv-notifications[data-position^="bottom"] { bottom: 0; align-content: end; }
+/* Above the buttons a dialog or a drawer keeps at its foot. */
+html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer)) .nv-notifications[data-position^="bottom"] {
+  bottom: calc(var(--h) + var(--gap) * 2);
+}
 .nv-notifications[data-position$="-start"] { inset-inline-start: 0; }
 .nv-notifications[data-position$="-end"] { inset-inline-end: 0; }
 .nv-notifications[data-position$="-center"] { left: 50%; transform: translateX(-50%); }
@@ -1167,6 +1173,10 @@ a.nv-page:hover { background: var(--nv-surface-2); }
 .nv-notification.is-leaving { opacity: 0; transition: opacity 0.2s; }
 @keyframes nv-notification-in {
   from { opacity: 0; transform: translateY(-0.4rem); }
+}
+.nv-notifications[data-position^="bottom"] .nv-notification { animation-name: nv-notification-up; }
+@keyframes nv-notification-up {
+  from { opacity: 0; transform: translateY(0.4rem); }
 }
 .nv-notification-icon { display: inline-grid; flex: none; color: var(--nv-muted); }
 .nv-notification-icon .nv-icon { width: calc(var(--fs) * 1.4); height: calc(var(--fs) * 1.4); }

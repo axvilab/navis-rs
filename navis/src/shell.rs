@@ -252,7 +252,8 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "user_avatar_hue": hue_of(&email),
         "user_initials": initials,
         "languages": languages,
-        "notification_position": "top-end",
+        // Down in the corner, away from the page header's buttons.
+        "notification_position": "bottom-end",
         // Inside a <script>: "</" would end it early.
         "flashed_notifications": Value::from(notices).to_string().replace("</", "<\\/"),
         // What a failed request in the page says, by status, else "default". Inside a <script>.
