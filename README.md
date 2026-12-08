@@ -8,11 +8,11 @@ front end: server-rendered pages, htmx, and one small script.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-dark.png">
-  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-light.png" alt="The products table of the demo: filter chips, search, export, a column group, badges and row actions">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-light.png" alt="The products table of the demo: filter chips, search, export, a column group, badges, lists of related records and row actions">
 </picture>
 
-> **Early release.** Navis 0.1 is the first public version. It works and is tested on SQLite,
-> PostgreSQL and MySQL, but the API may still change between 0.x releases.
+> **Early release.** Navis works and is tested on SQLite, PostgreSQL and MySQL, but the API may
+> still change between 0.x releases.
 
 ## Why Navis
 
@@ -116,6 +116,15 @@ many-to-many records are listed under its form, where many-to-many records are l
 unlinked; a related record of one shows as a card under it. Tables show related records'
 titles and columns, counts, totals and other aggregates, and filter by them. Related records
 always go through their own resource, so its scope and policy hold everywhere.
+
+**Record pages.** Every record has a read-only page laid out like its form, each value shown as
+the table shows it, with its cards and related lists under it; or it opens in a modal or a
+slide-over. The resource's policy decides who may read it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/record-dark.png">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/record-light.png" alt="A customer's page: values, the card of the last purchase and the tabs of orders and lines">
+</picture>
 
 **Actions.** On one record, on the selected rows, and as a button inside a form field (for example
 "Generate a SKU"). An action can ask for confirmation, ask questions through its own form, dispatch
