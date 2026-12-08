@@ -4,7 +4,7 @@
     of them when few, else asked for as the user types, or picked on a page of their own without
     the script, which comes back with the panel open and the record picked. -#}
 <details class="nv-dd nv-related-attach-menu" data-dropdown data-placement="bottom-end"{% if attach.picked %} open{% endif %}>
-  {{ nv.button(label=attach.label, icon="link", size="sm", variant="outlined", color="gray", summary=true) }}
+  {{ nv.button(label=attach.label, icon="link", variant="outlined", color="gray", summary=true) }}
   <div class="nv-dd-panel" data-dropdown-panel role="dialog" aria-label="{{ attach.label }}" tabindex="-1">
     <form class="nv-related-attach" data-attach method="post" action="{{ attach.url }}" hx-post="{{ attach.url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false">
       <input type="hidden" name="_token" value="{{ csrf_token() }}">

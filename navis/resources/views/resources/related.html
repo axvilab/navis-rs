@@ -3,8 +3,5 @@
     leads without the script. -#}
 {% block content %}
 {% include "navis::partials.page-header" %}
-{%- if related.attach %}
-<div class="nv-related-header"><div class="nv-related-actions">{% include "navis::resources._attach" %}</div></div>
-{%- endif %}
 {% include "navis::resources._list" %}
 {% endblock content %}

@@ -1198,14 +1198,6 @@ pub(crate) async fn related<U: PanelUser>(
         { "label": heading, "url": null },
     ]);
     data["back"] = serde_json::json!({ "label": title, "url": form });
-    if !list["create"].is_null() {
-        data["header_action"] = serde_json::json!({
-            "label": list["create"]["label"],
-            "url": list["create"]["url"],
-            "icon": "plus",
-            "attrs": list["create"]["attrs"],
-        });
-    }
     let pushed = list["table"]["here_url"].as_str().unwrap_or_default().to_owned();
     if let (Some(data), Value::Object(own)) = (data.as_object_mut(), list_data(&list)) {
         data.extend(own);

@@ -14,7 +14,8 @@
      hx-target="#{{ list_id }}" hx-select="#{{ list_id }}" hx-swap="morph:outerHTML" hx-push-url="{{ push_url | default("true") }}"
      {%- if list_id != "nv-list" %} hx-headers='{"Navis-List": "{{ list_id }}"}'{% endif %}>
   <div class="nv-table-card">
-    {% if table.searchable or table.manager or table.filters or table.export_url %}
+    {%- set related_tools = related is defined and related and (related.attach or related.create) %}
+    {% if table.searchable or table.manager or table.filters or table.export_url or related_tools %}
     <div class="nv-table-header">
       <div class="nv-table-header-start">
         {%- if table.filters %}
@@ -25,6 +26,18 @@
         {%- endif %}
       </div>
       <div class="nv-table-header-end">
+        {%- if related_tools %}
+        {#- A related list's own buttons, before its search: "Attach", which opens a panel with
+            the records to link, then "Create …". -#}
+        <div class="nv-related-actions">
+        {%- if related.attach %}
+        {% include "navis::resources._attach" %}
+        {%- endif %}
+        {%- if related.create %}
+        {{ nv.button(label=related.create.label, href=related.create.url, icon="plus", variant="outlined", color="gray", attrs=related.create.attrs or {"hx-boost": "false"}) }}
+        {%- endif %}
+        </div>
+        {%- endif %}
         {%- if table.searchable %}
         {#- Enter sends the form, with the script or without; the box may also search by itself,
             as the user types or when it loses the focus. Every trigger is the form's, so Enter

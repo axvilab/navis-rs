@@ -3464,30 +3464,18 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 /* What a button shows in one state and not the other. */
 .nv-btn [hidden] { display: none; }
 
-/* A record's delete button sits at the far end of its form's buttons. */
-
-/* A related list under a record's form: its heading, a button to create one, and the related
-   resource's own table. */
+/* A related list under a record's form: its heading, then the related resource's own table. */
 .nv-related { margin-top: calc(var(--gap) * 2); }
-.nv-related-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: calc(var(--gap) * 0.75);
-  margin-bottom: calc(var(--gap) * 0.75);
-}
-/* The list's buttons beside its heading, in one row that wraps on a narrow window: "Attach",
-   which opens a panel with the records to link (a select of many with search, and its button),
-   then "Create …". */
+.nv-related-heading { margin: 0 0 calc(var(--gap) * 0.75); }
+/* A related list's buttons in its table's toolbar, before the search: "Attach", which opens a
+   panel with the records to link (a select of many with search, and its button), then
+   "Create …". */
 .nv-related-actions {
   display: flex;
-  flex: 1 1 auto;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: calc(var(--gap) * 0.5);
-  min-width: 0;
 }
 .nv-related-attach { display: flex; flex-direction: column; gap: calc(var(--gap) * 0.75); padding: calc(var(--gap) * 0.75); }
 .nv-related-attach-buttons { display: flex; justify-content: flex-end; gap: calc(var(--gap) * 0.5); }
@@ -3512,7 +3500,7 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 .nv-card-value .nv-cell-main { display: inline-flex; align-items: center; gap: 0.35rem; min-width: 0; }
 .nv-card-value .nv-cell-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nv-card-empty { margin: 0; color: var(--nv-muted); }
-.nv-related-heading { margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; letter-spacing: -0.01em; }
+.nv-related-heading { font-size: calc(var(--fs) * 1.1); font-weight: 650; letter-spacing: -0.01em; }
 
 /* The component gallery, a page for checking the look. */
 .nv-gallery { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nv-gap, 1.25rem); }
