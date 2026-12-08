@@ -184,6 +184,9 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         crate::html::escape(&settings.brand)
     );
     let mark_url = format!("data:image/svg+xml,{}", data_url(&settings.mark));
+    // The application's own mark is the tab's icon too; until it sets one, the layout links
+    // Navis's logo.
+    let favicon = (settings.mark != crate::panel::DEFAULT_MARK).then(|| mark_url.clone());
 
     let languages: Vec<Value> = settings
         .i18n
@@ -227,7 +230,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "brand": {
             "name": settings.brand,
             "url": null,
-            "favicon": mark_url,
+            "favicon": favicon,
             "mark": mark_url,
             "logo_html": logo,
             "logo": null,

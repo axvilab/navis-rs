@@ -71,7 +71,7 @@ impl Density {
 
 /// The mark the panel shows until the application sets its own: a sailing ship on the brand
 /// colour, since Navis is Latin for "ship".
-const DEFAULT_MARK: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='#d9301a'/><g fill='none' stroke='#fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M16.5 6v15'/><path d='M16.5 7c5.2 2.6 7.5 7 7.5 14h-7.5'/><path d='M13.5 11.5c-2.9 2.2-4.6 5.4-5 9.5h5'/><path d='M6 24.5c3.3 2.3 16.7 2.3 20 0'/></g></svg>";
+pub(crate) const DEFAULT_MARK: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='#d9301a'/><g fill='none' stroke='#fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M16.5 6v15'/><path d='M16.5 7c5.2 2.6 7.5 7 7.5 14h-7.5'/><path d='M13.5 11.5c-2.9 2.2-4.6 5.4-5 9.5h5'/><path d='M6 24.5c3.3 2.3 16.7 2.3 20 0'/></g></svg>";
 
 /// What every request of the panel reads.
 pub(crate) struct Settings {

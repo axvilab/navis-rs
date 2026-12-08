@@ -1,7 +1,7 @@
 mod support;
 
 use laravel::testing::prelude::*;
-use support::{app, sqlite};
+use support::{app, app_with, sqlite};
 
 #[tokio::test]
 async fn guests_are_sent_to_sign_in_and_back() -> laravel::Result<()> {
@@ -246,6 +246,32 @@ async fn signing_out_and_assets() -> laravel::Result<()> {
         .assert_guest();
     app.get("/vendor/navis/css/navis.css").await.assert_ok();
     app.get("/vendor/navis/js/navis.js").await.assert_ok();
+    Ok(())
+}
+
+/// Until the application sets its own mark, the tab and a phone's home screen show Navis's logo;
+/// the application's mark is the tab's icon once it sets one.
+#[tokio::test]
+async fn the_tab_shows_the_logo_until_the_application_sets_a_mark() -> laravel::Result<()> {
+    let (app, _, _) = app(sqlite()).await?;
+    app.get("/admin/login")
+        .await
+        .assert_ok()
+        .assert_see("rel=\"icon\" href=\"http://localhost/vendor/navis/img/navis.ico")
+        .assert_see("rel=\"icon\" type=\"image/png\" href=\"http://localhost/vendor/navis/img/navis-32.png")
+        .assert_see("rel=\"apple-touch-icon\" href=\"http://localhost/vendor/navis/img/navis-180.png");
+    for file in ["navis.ico", "navis-32.png", "navis-180.png"] {
+        app.get(format!("/vendor/navis/img/{file}")).await.assert_ok();
+    }
+
+    let mark = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><circle cx='4' cy='4' r='4'/></svg>";
+    let (app, _, _) = app_with(sqlite(), move |panel| panel.mark(mark)).await?;
+    app.get("/admin/login")
+        .await
+        .assert_ok()
+        .assert_see("rel=\"icon\" href=\"data:image/svg+xml,")
+        .assert_dont_see("navis.ico")
+        .assert_dont_see("apple-touch-icon");
     Ok(())
 }
 

@@ -113,6 +113,9 @@ All notable changes to Navis are written down here. The format follows
   button opens the menu on a narrow window.
 - A related list's tab count follows a record attached, created or deleted in its list, without
   a reload.
+- Until the application sets its own mark, the browser's tab and a phone's home screen show the
+  Navis logo (an icon file, a 32 px and a 180 px picture); a mark set with `Panel::mark(..)` is
+  the tab's icon, as before.
 - A row's action buttons keep their places down the table: a row whose action is hidden leaves
   its place empty, and `RowActions::FirstInline(n)` counts the table's actions, not the row's.
 - The dashboard greets the signed-in user, with a sign-out button, and shows a card for each
