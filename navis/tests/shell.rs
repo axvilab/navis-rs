@@ -261,6 +261,25 @@ async fn signing_out_and_assets() -> laravel::Result<()> {
     Ok(())
 }
 
+/// An asset's URL carries the hash of the file it serves, so a browser fetches a changed file
+/// after an upgrade instead of keeping the one it cached.
+#[tokio::test]
+async fn asset_urls_change_with_the_files() -> laravel::Result<()> {
+    let (app, _, _) = app(sqlite()).await?;
+    let page = app.get("/admin/login").await.assert_ok().text();
+    for path in ["css/navis.css", "js/navis.js", "img/navis-32.png"] {
+        let asset = app.get(format!("/vendor/navis/{path}")).await;
+        asset.assert_ok();
+        let hash = asset.header("etag").unwrap_or_default().trim_matches('"').to_owned();
+        assert!(!hash.is_empty(), "{path} has no hash");
+        assert!(
+            page.contains(&format!("/vendor/navis/{path}?id={hash}")),
+            "{path} is not linked with its hash {hash}"
+        );
+    }
+    Ok(())
+}
+
 /// Until the application sets its own mark, the tab and a phone's home screen show Navis's logo;
 /// the application's mark is the tab's icon once it sets one.
 #[tokio::test]
