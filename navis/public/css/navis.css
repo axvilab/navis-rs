@@ -2954,9 +2954,49 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 /* The user's own card. */
 .nv-account-widget { display: flex; align-items: center; gap: var(--gap); }
 .nv-account-widget-text { flex: 1; min-width: 0; }
-.nv-account-widget-greeting { margin: 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.9); }
-.nv-account-widget-name { margin: 0.1rem 0 0; font-weight: 650; color: var(--nv-ink); overflow-wrap: anywhere; }
-.nv-account-widget-form { margin: 0; }
+.nv-account-widget-greeting { margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; color: var(--nv-ink); overflow-wrap: anywhere; }
+.nv-account-widget-email { margin: 0.15rem 0 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.92); overflow-wrap: anywhere; }
+.nv-account-widget-form { margin: 0; flex: none; }
+
+/* A dashboard without widgets: the user's card, then a card per resource with its count. */
+.nv-dashboard { display: grid; gap: calc(var(--gap) * 1.5); }
+.nv-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nv-shortcut {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--gap);
+  min-width: 0;
+  padding: var(--px);
+  border: 1px solid var(--nv-line);
+  border-radius: calc(var(--r) * 1.25);
+  background: var(--nv-surface);
+  box-shadow: var(--nv-shadow);
+  transition: border-color 0.12s;
+}
+.nv-shortcut:hover { border-color: var(--nv-line-strong); }
+.nv-shortcut-link { display: grid; gap: 0.35rem; min-width: 0; color: inherit; text-decoration: none; }
+/* The whole card opens the list; the create button sits above that link. */
+.nv-shortcut-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.nv-shortcut-link:focus-visible { outline: none; }
+.nv-shortcut:has(.nv-shortcut-link:focus-visible) { outline: 2px solid var(--nv-focus); outline-offset: 2px; }
+.nv-shortcut-create { position: relative; z-index: 1; flex: none; }
+.nv-shortcut-label { display: flex; align-items: center; gap: 0.4rem; min-width: 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.92); font-weight: 500; }
+.nv-shortcut-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-shortcut-icon { display: inline-grid; flex: none; color: var(--nv-muted); }
+.nv-shortcut-icon svg { width: 1.05rem; height: 1.05rem; }
+.nv-shortcut-count { font-size: calc(var(--fs) * 1.9); font-weight: 650; line-height: 1.15; letter-spacing: -0.01em; color: var(--nv-ink); font-variant-numeric: tabular-nums; }
+/* Said only in debug mode, for whoever builds the panel. */
+.nv-dashboard-hint { display: flex; align-items: flex-start; gap: 0.4rem; margin: 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.88); }
+.nv-dashboard-hint svg { width: 1rem; height: 1rem; flex: none; margin-top: 0.1em; }
 
 /* Arrows that point the way of reading: mirrored in right-to-left languages. */
 [dir="rtl"] .nv-flip-rtl { transform: scaleX(-1); }

@@ -7,13 +7,30 @@
   {%- for widget in widgets %}{% include "navis::partials.widget" %}{% endfor %}
 </div>
 {%- else %}
-{#- No widgets yet: the resources the user may open, as the menu has them; with none, how
-    they get there. -#}
-{%- if places %}
-{%- set shortcuts %}{% for item in places %}<a class="nv-btn" data-variant="outlined" data-color="gray" href="{{ item.url }}"><span class="nv-btn-icon">{{ item.icon | safe }}</span><span class="nv-btn-label">{{ item.label }}</span></a>{% endfor %}{% endset %}
-{{ nv.empty_state(heading=__("Start here", lang=lang), icon="layout-dashboard", actions=shortcuts) }}
+{#- No widgets: a greeting, then the resources the user may open, each with how many records
+    they see and a way to create one when they may. -#}
+<div class="nv-dashboard">
+{% include "navis::widgets.account" %}
+{%- if shortcuts %}
+<ul class="nv-shortcuts" role="list">
+  {%- for shortcut in shortcuts %}
+  <li class="nv-shortcut">
+    <a class="nv-shortcut-link" href="{{ shortcut.url }}">
+      <span class="nv-shortcut-label"><span class="nv-shortcut-icon" aria-hidden="true">{{ shortcut.icon | safe }}</span><span class="nv-shortcut-name">{{ shortcut.label }}</span></span>
+      <span class="nv-shortcut-count">{{ shortcut.count }}</span>
+    </a>
+    {%- if shortcut.create %}
+    {{ nv.button(label=__("Create", lang=lang), href=shortcut.create.url, icon="plus", variant="outlined", color="gray", size="sm", tooltip=shortcut.create.label, class="nv-shortcut-create", attrs={"aria-label": shortcut.create.label}) }}
+    {%- endif %}
+  </li>
+  {%- endfor %}
+</ul>
 {%- else %}
 {{ nv.empty_state(heading=__("Nothing on the dashboard yet", lang=lang), description=__("Add resources to the panel, and they appear in the menu.", lang=lang), icon="layout-dashboard") }}
 {%- endif %}
+{%- if debug %}
+<p class="nv-dashboard-hint">{{ svg_icon(name="info") }}<span>{{ __("Shown in debug mode only: a dashboard without widgets greets the user and lists the resources they may open.", lang=lang) }}</span></p>
+{%- endif %}
+</div>
 {%- endif %}
 {% endblock content %}

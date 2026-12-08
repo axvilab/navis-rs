@@ -206,7 +206,6 @@
     "Up to :value": "Bitiş: :value",
     "User menu": "Kullanıcı menüsü",
     "Value": "Değer",
-    "Welcome back": "Tekrar hoş geldiniz",
     "What it does": "Ne yapar",
     "With the selected records": "Seçili kayıtlarla",
     "Write": "Yaz",
@@ -283,7 +282,6 @@
     "The :attribute field is invalid.": "“:attribute” alanı geçersiz.",
     "The :attribute field must have :decimal decimal places.": "“:attribute” alanı :decimal ondalık basamaklı olmalıdır.",
     "The :attribute field must have a value.": "“:attribute” alanında bir değer olmalıdır.",
-    "Start here": "Buradan başlayın",
     "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Çok fazla deneme. :count saniye sonra yeniden deneyin.",
     "Search…": "Ara…",
     "This record will be deleted permanently.": "Bu kayıt kalıcı olarak silinecek.",
@@ -294,5 +292,7 @@
     "Close without saving": "Kaydetmeden kapat",
     "Leave without saving": "Kaydetmeden çık",
     "Show all": "Tümünü göster",
-    "Show less": "Daha az göster"
+    "Show less": "Daha az göster",
+    "Welcome, :name": "Hoş geldiniz, :name",
+    "Shown in debug mode only: a dashboard without widgets greets the user and lists the resources they may open.": "Yalnızca hata ayıklama modunda görünür: widget içermeyen bir pano kullanıcıyı karşılar ve açabileceği kaynakları listeler."
 }

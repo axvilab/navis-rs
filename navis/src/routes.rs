@@ -102,18 +102,45 @@ pub(crate) async fn dashboard<U: PanelUser>(
     let title = state.0.i18n.get(&visit.lang, "Dashboard", &[]);
     let mut data = shell::context(&state.0, &visit.visitor(), &Page { title, current: "/" });
     data["widgets"] = Value::Array(Vec::new());
-    // Without widgets, the dashboard offers the places of the menu.
-    data["places"] = data["navigation"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|group| group["items"].as_array())
-        .flatten()
-        .filter(|item| item["active"] != true)
-        .cloned()
-        .collect();
+    data["shortcuts"] = Value::Array(shortcuts(&state, &visit, &request).await?);
+    data["debug"] = Value::from(laravel::config().app.debug);
     data["dashboard_columns"] = Value::from(2);
     Ok(view("navis::dashboard", data).into_response())
+}
+
+/// The dashboard's shortcuts, while it has no widgets: each resource of the menu the user may
+/// see, in the menu's order, with how many records they see (one count query each) and, when
+/// they may create one, the address of its form.
+async fn shortcuts<U>(state: &State, visit: &Visit<U>, request: &Request) -> laravel::Result<Vec<Value>> {
+    let i18n = &state.0.i18n;
+    // Ungrouped first, as in the menu.
+    let mut groups: Vec<(Option<&str>, Vec<Value>)> = vec![(None, Vec::new())];
+    for resource in state.0.resources.values() {
+        let info = resource.info();
+        if !info.in_menu || !visit.resources.contains(&info.slug) {
+            continue;
+        }
+        let url = state.0.url(&format!("/{}", info.slug));
+        let count = resource.count(request).await?;
+        let create = match resource.may_create(request).await? {
+            true => {
+                serde_json::json!({ "url": format!("{url}/create"), "label": info.create_label(i18n, &visit.lang) })
+            }
+            false => Value::Null,
+        };
+        let shortcut = serde_json::json!({
+            "label": info.plural(i18n, &visit.lang),
+            "icon": info.icon.svg("nv-icon"),
+            "url": url,
+            "count": crate::format::Formats::new(&visit.lang).number(count as f64, 0),
+            "create": create,
+        });
+        match groups.iter_mut().find(|(group, _)| *group == info.group) {
+            Some((_, shortcuts)) => shortcuts.push(shortcut),
+            None => groups.push((info.group, vec![shortcut])),
+        }
+    }
+    Ok(groups.into_iter().flat_map(|(_, shortcuts)| shortcuts).collect())
 }
 
 /// The resource at `slug` when the visitor may see it: a 404 when there is none, a 403 when they

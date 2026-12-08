@@ -206,7 +206,6 @@
     "Up to :value": "tot :value",
     "User menu": "Gebruikersmenu",
     "Value": "Waarde",
-    "Welcome back": "Welkom terug",
     "What it does": "Wat het doet",
     "With the selected records": "Met de geselecteerde records",
     "Write": "Schrijven",
@@ -283,7 +282,6 @@
     "The :attribute field is invalid.": "Het veld ‘:attribute’ is ongeldig.",
     "The :attribute field must have :decimal decimal places.": "Het veld ‘:attribute’ moet :decimal decimalen hebben.",
     "The :attribute field must have a value.": "Het veld ‘:attribute’ moet een waarde hebben.",
-    "Start here": "Begin hier",
     "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Te veel pogingen. Probeer het over :count seconde opnieuw.|Te veel pogingen. Probeer het over :count seconden opnieuw.",
     "Search…": "Zoeken…",
     "This record will be deleted permanently.": "Dit record wordt definitief verwijderd.",
@@ -294,5 +292,7 @@
     "Close without saving": "Sluiten zonder opslaan",
     "Leave without saving": "Verlaten zonder opslaan",
     "Show all": "Alles tonen",
-    "Show less": "Minder tonen"
+    "Show less": "Minder tonen",
+    "Welcome, :name": "Welkom, :name",
+    "Shown in debug mode only: a dashboard without widgets greets the user and lists the resources they may open.": "Alleen zichtbaar in debugmodus: een dashboard zonder widgets begroet de gebruiker en toont de resources die hij mag openen."
 }

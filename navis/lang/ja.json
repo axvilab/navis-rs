@@ -206,7 +206,6 @@
     "Up to :value": ":valueまで",
     "User menu": "ユーザーメニュー",
     "Value": "値",
-    "Welcome back": "おかえりなさい",
     "What it does": "説明",
     "With the selected records": "選択したレコード",
     "Write": "編集",
@@ -283,7 +282,6 @@
     "The :attribute field is invalid.": "「:attribute」が正しくありません。",
     "The :attribute field must have :decimal decimal places.": "「:attribute」は小数点以下:decimal桁にしてください。",
     "The :attribute field must have a value.": "「:attribute」に値を入力してください。",
-    "Start here": "ここから始めましょう",
     "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "試行回数が多すぎます。:count 秒後にもう一度お試しください。",
     "Search…": "検索…",
     "This record will be deleted permanently.": "このレコードは完全に削除されます。",
@@ -294,5 +292,7 @@
     "Close without saving": "保存せずに閉じる",
     "Leave without saving": "保存せずに移動",
     "Show all": "すべて表示",
-    "Show less": "表示を減らす"
+    "Show less": "表示を減らす",
+    "Welcome, :name": ":nameさん、ようこそ",
+    "Shown in debug mode only: a dashboard without widgets greets the user and lists the resources they may open.": "デバッグモードでのみ表示：ウィジェットのないダッシュボードは、ユーザーに挨拶し、開けるリソースを一覧表示します。"
 }

@@ -206,7 +206,6 @@
     "Up to :value": "do :value",
     "User menu": "Menu użytkownika",
     "Value": "Wartość",
-    "Welcome back": "Witaj ponownie",
     "What it does": "Co robi",
     "With the selected records": "Z zaznaczonymi rekordami",
     "Write": "Tekst",
@@ -283,7 +282,6 @@
     "The :attribute field is invalid.": "Pole „:attribute” jest nieprawidłowe.",
     "The :attribute field must have :decimal decimal places.": "Pole „:attribute” musi mieć :decimal miejsc po przecinku.",
     "The :attribute field must have a value.": "Pole „:attribute” musi mieć wartość.",
-    "Start here": "Zacznij tutaj",
     "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Zbyt wiele prób. Spróbuj ponownie za :count sekundę.|Zbyt wiele prób. Spróbuj ponownie za :count sekundy.|Zbyt wiele prób. Spróbuj ponownie za :count sekund.",
     "Search…": "Szukaj…",
     "This record will be deleted permanently.": "Ten rekord zostanie trwale usunięty.",
@@ -294,5 +292,7 @@
     "Close without saving": "Zamknij bez zapisywania",
     "Leave without saving": "Wyjdź bez zapisywania",
     "Show all": "Pokaż wszystko",
-    "Show less": "Pokaż mniej"
+    "Show less": "Pokaż mniej",
+    "Welcome, :name": "Witaj, :name",
+    "Shown in debug mode only: a dashboard without widgets greets the user and lists the resources they may open.": "Widoczne tylko w trybie debugowania: strona główna bez widżetów wita użytkownika i pokazuje zasoby, które może otworzyć."
 }

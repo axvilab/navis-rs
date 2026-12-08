@@ -135,11 +135,15 @@ async fn pages(app: &Application, admin: &User, log: &QueryLog) -> (Vec<(&'stati
     let (download, queries) = log.count(app.get("/admin/products/export").acting_as(admin)).await;
     download.assert_ok();
     counted.push(("the CSV file", queries));
+
+    let (page, queries) = log.count(app.get("/admin").acting_as(admin)).await;
+    page.assert_ok();
+    counted.push(("the dashboard", queries));
     (counted, rows)
 }
 
 /// Each page's budget of queries.
-const BUDGETS: [(&str, usize); 6] = [
+const BUDGETS: [(&str, usize); 7] = [
     // The count, then the page.
     ("the list", 2),
     // The record.
@@ -151,6 +155,8 @@ const BUDGETS: [(&str, usize); 6] = [
     ("a bulk action on every row", 2),
     // One chunk of rows.
     ("the CSV file", 1),
+    // One count for each resource, and this panel has one.
+    ("the dashboard", 1),
 ];
 
 async fn no_page_reads_row_by_row(connection: ConnectionConfig) -> laravel::Result<()> {

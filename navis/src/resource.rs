@@ -371,6 +371,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Whether the user of `request` may see the resource.
     fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
 
+    /// How many records the user of `request` sees: one count query.
+    fn count<'a>(&'a self, request: &'a Request) -> Boxed<'a, u64>;
+
     /// The table at the state the address asks for, with what the user may do to each row.
     fn list<'a>(&'a self, request: &'a Request, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, TableView>;
 
@@ -1733,6 +1736,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
         Box::pin(R::allows(request, Operation::ViewAny))
+    }
+
+    fn count<'a>(&'a self, request: &'a Request) -> Boxed<'a, u64> {
+        Box::pin(async move { R::scoped(request).await?.count().await })
     }
 
     fn list<'a>(&'a self, request: &'a Request, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, TableView> {

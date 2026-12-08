@@ -206,7 +206,6 @@
     "Up to :value": "至 :value",
     "User menu": "用户菜单",
     "Value": "值",
-    "Welcome back": "欢迎回来",
     "What it does": "说明",
     "With the selected records": "对所选记录",
     "Write": "编辑",
@@ -283,7 +282,6 @@
     "The :attribute field is invalid.": "“:attribute”无效。",
     "The :attribute field must have :decimal decimal places.": "“:attribute”必须有 :decimal 位小数。",
     "The :attribute field must have a value.": "“:attribute”必须有值。",
-    "Start here": "从这里开始",
     "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "尝试次数过多。请在 :count 秒后重试。",
     "Search…": "搜索…",
     "This record will be deleted permanently.": "此记录将被永久删除。",
@@ -294,5 +292,7 @@
     "Close without saving": "不保存并关闭",
     "Leave without saving": "不保存并离开",
     "Show all": "显示全部",
-    "Show less": "收起"
+    "Show less": "收起",
+    "Welcome, :name": "欢迎，:name",
+    "Shown in debug mode only: a dashboard without widgets greets the user and lists the resources they may open.": "仅在调试模式下显示：没有小组件的仪表盘会问候用户，并列出其可以打开的资源。"
 }

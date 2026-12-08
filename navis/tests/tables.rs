@@ -83,13 +83,16 @@ async fn the_menu_lists_the_resources_in_their_groups(connection: ConnectionConf
         .await
         .assert_ok()
         .assert_see_in_order(&["Dashboard", "href=\"/admin/users\"", "Shop", "href=\"/admin/products\""])
-        // A dashboard without widgets offers the same places.
-        .assert_see("Start here")
+        // A dashboard without widgets greets the user and offers the same places, with their
+        // counts.
+        .assert_see("Welcome, Demo Admin")
         .assert_see_in_order(&[
-            "nv-empty-state-actions",
+            "class=\"nv-shortcuts\"",
             "href=\"/admin/users\"",
             "href=\"/admin/products\"",
+            "class=\"nv-shortcut-count\"",
         ])
+        .assert_dont_see("/create\"")
         .assert_dont_see("Nothing on the dashboard yet");
     Ok(())
 }

@@ -206,7 +206,6 @@
     "Up to :value": "до :value",
     "User menu": "Меню користувача",
     "Value": "Значення",
-    "Welcome back": "З поверненням",
     "What it does": "Що робить",
     "With the selected records": "З вибраними записами",
     "Write": "Текст",
@@ -283,7 +282,6 @@
     "The :attribute field is invalid.": "Поле «:attribute» має неправильне значення.",
     "The :attribute field must have :decimal decimal places.": "Поле «:attribute» має містити :decimal знаків після коми.",
     "The :attribute field must have a value.": "Поле «:attribute» має бути заповнене.",
-    "Start here": "Почніть звідси",
     "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Забагато спроб. Спробуйте знову через :count секунду.|Забагато спроб. Спробуйте знову через :count секунди.|Забагато спроб. Спробуйте знову через :count секунд.",
     "Search…": "Пошук…",
     "This record will be deleted permanently.": "Запис буде видалено назавжди.",
@@ -294,5 +292,7 @@
     "Close without saving": "Закрити без збереження",
     "Leave without saving": "Вийти без збереження",
     "Show all": "Показати всі",
-    "Show less": "Показати менше"
+    "Show less": "Показати менше",
+    "Welcome, :name": "Вітаю, :name",
+    "Shown in debug mode only: a dashboard without widgets greets the user and lists the resources they may open.": "Лише в режимі налагодження: головна сторінка без віджетів вітає користувача й показує ресурси, які він може відкрити."
 }

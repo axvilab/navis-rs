@@ -372,7 +372,7 @@ async fn a_resource_without_an_input_has_no_form(connection: ConnectionConfig) -
 }
 
 async fn the_policy_decides_who_creates_and_edits(connection: ConnectionConfig) -> laravel::Result<()> {
-    let (app, _, _) = app(connection).await?;
+    let (app, admin, _) = app(connection).await?;
     let clerk = app
         .scope(async || {
             create!(Order { reference: "ORD-1" }).await?;
@@ -386,6 +386,19 @@ async fn the_policy_decides_who_creates_and_edits(connection: ConnectionConfig) 
         })
         .await?;
 
+    // The dashboard counts the orders for both, and offers to create one only to the admin.
+    app.get("/admin")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&["href=\"/admin/orders\"", "<span class=\"nv-shortcut-count\">1</span>"])
+        .assert_see("href=\"/admin/orders/create\"");
+    app.get("/admin")
+        .acting_as(&clerk)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&["href=\"/admin/orders\"", "<span class=\"nv-shortcut-count\">1</span>"])
+        .assert_dont_see("/admin/orders/create");
     app.get("/admin/orders")
         .acting_as(&clerk)
         .await
