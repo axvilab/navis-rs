@@ -1,4 +1,6 @@
-# Navis
+<p align="center"><img src=".github/logo.png" alt="" width="128" height="128"></p>
+
+<h1 align="center">Navis</h1>
 
 An admin panel for [Laravel Rust](https://crates.io/crates/laravel-rust). Describe a model as a
 resource and Navis serves its table, forms, filters and actions, with nothing to build on the
