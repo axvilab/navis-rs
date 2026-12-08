@@ -61,6 +61,9 @@ All notable changes to Navis are written down here. The format follows
   sections and columns; `RecordView::open_in(..)` and `Panel::view_in(..)` open it in a modal or
   a drawer; `Actions::without_view()` takes it away; a resource whose form edits in a drawer or a modal
 shows its records in the same kind of window. The policy's `view` decides who reads it.
+- **From record to record.** A record's page opened from the table leads to the records before
+  and after it there, in the table's search, filters, sort and pages, by two arrows in its
+  header or ← and →; E opens its form, and its back link returns to the table as it was left.
 - **A record page's values and sections.** After `RecordView::entry(..)`:
   `.label_position(LabelPosition::Inline | Hidden)`, `.placeholder(..)`, `.hint(..)`,
   `.helper(..)`, `.prefix(..)`, `.suffix(..)`, `.tooltip(..)`, `.url(..)` with

@@ -583,6 +583,15 @@ pub(crate) trait AnyResource: Send + Sync {
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Option<RecordPage>>;
 
+    /// The records before and after the one with `key` in the resource's table at `state`.
+    fn neighbours<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        state: &'a ListState,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, list::Neighbours>;
+
     /// The form's fields that hold a moment in time: the browser sends them on the panel's clock,
     /// without a zone.
     fn moment_fields(&self) -> Vec<&'static str>;
@@ -2547,6 +2556,23 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Option<RecordPage>> {
         Box::pin(self.record_page(request, key, cx))
+    }
+
+    fn neighbours<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        state: &'a ListState,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, list::Neighbours> {
+        Box::pin(async move {
+            let shape = Shape::new(&self.table, self.facts().await?);
+            let state = &seen_filters(&shape, shape.clean(state), cx);
+            let parent = (&self.info, self.relations.as_slice());
+            let related = relation_query::<R::Model>(request, &shape, state, parent, false, cx).await?;
+            let scoped = R::scoped(request).await?;
+            list::neighbours(scoped, &shape, state, related, cx, key).await
+        })
     }
 
     fn moment_fields(&self) -> Vec<&'static str> {

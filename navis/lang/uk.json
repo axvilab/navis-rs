@@ -295,5 +295,8 @@
     "Show less": "Показати менше",
     "Welcome, :name": "Вітаю, :name",
     "View": "Переглянути",
-    "View :title": "Перегляд: :title"
+    "View :title": "Перегляд: :title",
+    "Records": "Записи",
+    "Previous record": "Попередній запис",
+    "Next record": "Наступний запис"
 }

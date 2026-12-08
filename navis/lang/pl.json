@@ -295,5 +295,8 @@
     "Show less": "Pokaż mniej",
     "Welcome, :name": "Witaj, :name",
     "View": "Wyświetl",
-    "View :title": "Podgląd: :title"
+    "View :title": "Podgląd: :title",
+    "Records": "Rekordy",
+    "Previous record": "Poprzedni rekord",
+    "Next record": "Następny rekord"
 }

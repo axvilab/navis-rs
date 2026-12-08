@@ -13,8 +13,10 @@
   {%- set lead = lead_action if lead_action is defined else none %}
   {%- set record = delete if delete is defined else none %}
   {%- set record_extra = record_actions if record_actions is defined else none %}
-  {% if own or lead or record or record_extra or slots.page_actions | default("") or slots.page_header_actions_before | default("") or slots.page_header_actions_after | default("") %}{% call nv.actions(align="end") %}{{ slots.page_header_actions_before | default("") | safe }}
-    {%- if lead %}{{ nv.button(label=lead.label, href=lead.url, color=lead.color, variant=lead.variant, icon=lead.icon, attrs=lead.attrs) }}{% endif %}
+  {%- set walk = record_walk if record_walk is defined else none %}
+  {% if own or lead or record or record_extra or walk or slots.page_actions | default("") or slots.page_header_actions_before | default("") or slots.page_header_actions_after | default("") %}{% call nv.actions(align="end") %}{{ slots.page_header_actions_before | default("") | safe }}
+    {%- if walk %}{{ walk }}{% endif %}
+    {%- if lead %}{{ nv.button(label=lead.label, href=lead.url, color=lead.color, variant=lead.variant, icon=lead.icon, keys=lead["keys"] | default(none), attrs=lead.attrs) }}{% endif %}
     {%- if record or record_extra %}{{ nv.record_actions(delete=record, actions=record_extra, lang=lang) }}{% endif %}
     {%- if own %}{{ nv.button(label=own.label, href=own.url, color=own.color, variant=own.variant, icon=own.icon, type=own.type, confirm=own.confirm, confirm_description=own.confirm_description, confirm_label=own.confirm_label, attrs=own.attrs) }}{% endif %}
     {{- slots.page_actions | default("") | safe }}{{ slots.page_header_actions_after | default("") | safe }}{% endcall %}{% endif %}

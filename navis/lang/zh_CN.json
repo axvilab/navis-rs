@@ -295,5 +295,8 @@
     "Show less": "收起",
     "Welcome, :name": "欢迎，:name",
     "View": "查看",
-    "View :title": "查看:title"
+    "View :title": "查看:title",
+    "Records": "记录",
+    "Previous record": "上一条记录",
+    "Next record": "下一条记录"
 }

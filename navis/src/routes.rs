@@ -2228,8 +2228,31 @@ pub(crate) async fn show<U: PanelUser>(
     let Some(own) = view_url(&state, &slug, &key) else {
         return Err(laravel::abort(404));
     };
-    let back = back_to(&state, resource.as_ref(), came_from(&request));
+    let source = query.back.as_deref().or_else(|| came_from(&request));
+    let back = back_to(&state, resource.as_ref(), source);
     let dialog = from_dialog(&request);
+    // Opened from the table, the page leads to the records on either side of it there, in the
+    // table's search, filters, sort and page, and back to that table.
+    let listed =
+        source.map(local_part) == Some(back.as_str()) && (back == table || back.starts_with(&format!("{table}?")));
+    let neighbours = if dialog || !listed {
+        Value::Null
+    } else {
+        let list = ListState::from_query(back.split_once('?').map_or("", |(_, query)| query));
+        let found = resource.neighbours(&request, &key, &list, &cx).await?;
+        let link = |(key, page): (String, u64)| {
+            view_url(&state, &slug, &key).map(|url| {
+                format!(
+                    "{url}?back={}",
+                    crate::table::list::encode(&list.with_page(page).url(&table))
+                )
+            })
+        };
+        serde_json::json!({
+            "previous": found.previous.and_then(link),
+            "next": found.next.and_then(link),
+        })
+    };
     let mut data = if dialog {
         serde_json::json!({
             "lang": visit.lang,
@@ -2247,12 +2270,13 @@ pub(crate) async fn show<U: PanelUser>(
             },
         );
         data["breadcrumbs"] = serde_json::json!([
-            { "label": plural, "url": table },
+            { "label": plural, "url": if listed { &back } else { &table } },
             { "label": page.title, "url": null },
         ]);
         data["back"] = serde_json::json!({ "label": plural, "url": back });
         data
     };
+    data["neighbours"] = neighbours;
     data["sections"] = serde_json::to_value(&page.sections)?;
     data["back_url"] = Value::from(back.clone());
     data["in_dialog"] = Value::from(dialog);

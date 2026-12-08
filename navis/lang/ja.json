@@ -295,5 +295,8 @@
     "Show less": "表示を減らす",
     "Welcome, :name": ":nameさん、ようこそ",
     "View": "表示",
-    "View :title": ":titleを表示"
+    "View :title": ":titleを表示",
+    "Records": "レコード",
+    "Previous record": "前のレコード",
+    "Next record": "次のレコード"
 }

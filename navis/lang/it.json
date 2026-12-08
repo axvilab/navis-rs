@@ -295,5 +295,8 @@
     "Show less": "Mostra meno",
     "Welcome, :name": "Benvenuto, :name",
     "View": "Visualizza",
-    "View :title": "Visualizza :title"
+    "View :title": "Visualizza :title",
+    "Records": "Record",
+    "Previous record": "Record precedente",
+    "Next record": "Record successivo"
 }

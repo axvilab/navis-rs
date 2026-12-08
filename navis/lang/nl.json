@@ -295,5 +295,8 @@
     "Show less": "Minder tonen",
     "Welcome, :name": "Welkom, :name",
     "View": "Bekijken",
-    "View :title": ":title bekijken"
+    "View :title": ":title bekijken",
+    "Records": "Records",
+    "Previous record": "Vorige record",
+    "Next record": "Volgende record"
 }

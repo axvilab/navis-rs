@@ -28,6 +28,7 @@ impl Resource for Products {
     fn table(table: Table<Product>) -> Table<Product> {
         table
             .column(Product::name)
+            .sortable()
             .description(|_| "Ships today".to_owned())
             .column(Product::price_cents)
             .label("Price")
@@ -281,6 +282,44 @@ async fn a_resource_shapes_or_drops_its_page() -> laravel::Result<()> {
         .assert_see("is-slide-over")
         .assert_see("<header class=\"nv-modal-header is-sticky\">")
         .assert_dont_see("nv-sidebar");
+    Ok(())
+}
+
+/// Opened from the table, a record's page leads to the records before and after it there, in
+/// the table's search, filters, sort and pages, by links and by ← and →, and back to the table
+/// as it was.
+#[tokio::test]
+async fn a_page_walks_the_table_it_was_opened_from() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 12).await?;
+    let list = "%2Fadmin%2Fproducts%3Fsort%3D-name%26per_page%3D10";
+    // By name down, ten a page: 12 to 3 on the first, 2 and 1 on the second.
+    app.get("/admin/products/3")
+        .acting_as(&admin)
+        .header("Referer", "http://localhost/admin/products?sort=-name&per_page=10")
+        .await
+        .assert_ok()
+        .assert_see("href=\"/admin/products?sort=-name&amp;per_page=10\"")
+        .assert_see_in_order(&[
+            &format!("href=\"/admin/products/4?back={list}\""),
+            "data-keys=\"arrowleft\"",
+            &format!("href=\"/admin/products/2?back={list}%26page%3D2\""),
+            "data-keys=\"arrowright\"",
+            "data-keys=\"e\"",
+        ]);
+    // Walking on, the address keeps the table, now at the page the record is on.
+    app.get(format!("/admin/products/1?back={list}%26page%3D2"))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(&format!("href=\"/admin/products/2?back={list}%26page%3D2\""))
+        .assert_see("aria-label=\"Next record\" type=\"button\" disabled");
+    // Opened from anywhere else, it doesn't.
+    app.get("/admin/products/1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("Previous record");
     Ok(())
 }
 

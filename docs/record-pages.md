@@ -11,6 +11,10 @@ on the record (`Action::on_record(true)`) and **Delete**, as the edit page does.
 table's rows opens it, a click on a row opens it too, and a related record's title in a table
 leads to it; where the user may not read a record, they lead to its form instead.
 
+Opened from the table, the page has two arrows before Edit that lead to the records before and
+after it there, in the table's search, filters, sort and pages; ← and → do the same, and E opens
+the form. Its "back" link returns to the table as it was left.
+
 The page works without the script: its links, its menus and its related lists' tabs are links
 and forms.
 

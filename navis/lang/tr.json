@@ -295,5 +295,8 @@
     "Show less": "Daha az göster",
     "Welcome, :name": "Hoş geldiniz, :name",
     "View": "Görüntüle",
-    "View :title": "Görüntüle: :title"
+    "View :title": "Görüntüle: :title",
+    "Records": "Kayıtlar",
+    "Previous record": "Önceki kayıt",
+    "Next record": "Sonraki kayıt"
 }

@@ -308,6 +308,9 @@ document.addEventListener("DOMContentLoaded", function () {
   // Mac) is clicked when they are pressed.
   document.addEventListener("keydown", function (event) {
     if (!event.key) return;
+    // A key without Ctrl, Cmd or Alt types or moves the caret in a field: not a shortcut there.
+    var typing = event.target.closest && event.target.closest("input, textarea, select, [contenteditable]");
+    if (typing && !event.ctrlKey && !event.metaKey && !event.altKey) return;
     var pressed = [];
     if (event.ctrlKey || event.metaKey) pressed.push("mod");
     if (event.altKey) pressed.push("alt");

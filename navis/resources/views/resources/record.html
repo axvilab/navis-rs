@@ -3,7 +3,14 @@
 {#- A record's own page, read only: its values, then its cards and related lists as on its
     form's page. Its header holds Edit, the record's other actions and Delete. -#}
 {% block content %}
-{%- set lead_action = {"label": __("Edit"), "url": edit.url, "icon": "pencil", "variant": "outlined", "color": "primary", "attrs": edit.attrs} if edit else none %}
+{%- set lead_action = {"label": __("Edit"), "url": edit.url, "icon": "pencil", "variant": "outlined", "color": "primary", "attrs": edit.attrs, "keys": "e"} if edit else none %}
+{#- Opened from the table: the records before and after this one there, also by ← and →. -#}
+{%- if neighbours %}
+{%- set record_walk %}{% call nv.button_group(label=__("Records")) %}
+{{- nv.icon_button(label=__("Previous record"), icon="chevron-left", variant="outlined", href=neighbours.previous, disabled=not neighbours.previous, keys="arrowleft") }}
+{{- nv.icon_button(label=__("Next record"), icon="chevron-right", variant="outlined", href=neighbours.next, disabled=not neighbours.next, keys="arrowright") }}
+{%- endcall %}{% endset %}
+{%- endif %}
 {% include "navis::partials.page-header" %}
 {% include "navis::resources._record" %}
 {% include "navis::resources._record-forms" %}

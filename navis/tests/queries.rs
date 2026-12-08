@@ -124,6 +124,15 @@ async fn pages(app: &Application, admin: &User, log: &QueryLog) -> (Vec<(&'stati
     counted.push(("the record's page", queries));
 
     let (page, queries) = log
+        .count(app.get("/admin/products/1").acting_as(admin).header(
+            "Referer",
+            "http://localhost/admin/products?search=product&sort=-price_cents",
+        ))
+        .await;
+    page.assert_ok();
+    counted.push(("the record's page opened from the table", queries));
+
+    let (page, queries) = log
         .count(
             app.get("/admin/products/1")
                 .acting_as(admin)
@@ -169,13 +178,15 @@ async fn pages(app: &Application, admin: &User, log: &QueryLog) -> (Vec<(&'stati
 }
 
 /// Each page's budget of queries.
-const BUDGETS: [(&str, usize); 10] = [
+const BUDGETS: [(&str, usize); 11] = [
     // The count, then the page.
     ("the list", 2),
     // The record.
     ("the edit page", 1),
     ("the edit form in a dialog", 1),
     ("the record's page", 1),
+    // The record, then the records on either side of it in the table.
+    ("the record's page opened from the table", 2),
     ("the record in a dialog", 1),
     ("the create page", 0),
     // The record, then the action's own update.

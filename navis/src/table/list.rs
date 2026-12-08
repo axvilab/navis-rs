@@ -144,6 +144,35 @@ impl ListState {
     pub(crate) fn with_page(&self, page: u64) -> Self {
         Self { page, ..self.clone() }
     }
+
+    /// The state a table's address asks for, from its query string.
+    pub(crate) fn from_query(query: &str) -> Self {
+        let mut params = ListParams {
+            search: None,
+            sort: None,
+            page: None,
+            per_page: None,
+        };
+        for (name, value) in form_urlencoded::parse(query.as_bytes()) {
+            let value = Some(value.into_owned());
+            match name.as_ref() {
+                "search" => params.search = value,
+                "sort" => params.sort = value,
+                "page" => params.page = value,
+                "per_page" => params.per_page = value,
+                _ => {}
+            }
+        }
+        Self::parse(&params, Some(query))
+    }
+}
+
+/// The records before and after one in a table's order, each by its key and the table's page
+/// it is on.
+#[derive(Debug, Default)]
+pub(crate) struct Neighbours {
+    pub previous: Option<(String, u64)>,
+    pub next: Option<(String, u64)>,
 }
 
 /// `text` as a query string value.
@@ -665,6 +694,45 @@ pub(crate) async fn load<M: Model>(
         has_more,
         number,
         per_page,
+    })
+}
+
+/// The records on either side of the one with `key` in the table `state` asks for: one query
+/// of the page it shows, with a row more on each side. A record not on that page has none.
+pub(crate) async fn neighbours<M: Model>(
+    base: Builder<M>,
+    shape: &Shape<'_, M>,
+    state: &ListState,
+    related: RelationQuery<M>,
+    cx: &ViewContext<'_>,
+    key: &str,
+) -> laravel::Result<Neighbours> {
+    let (sizes, first) = page_sizes(shape.table, cx.panel);
+    let per_page = state.per_page.filter(|size| sizes.contains(size)).unwrap_or(first);
+    let query = query(base, shape, state, &related, cx);
+    let query = in_order(query, shape.order(state), related.sort.clone());
+    let last_possible = u64::try_from(i64::MAX).unwrap_or(u64::MAX) / per_page;
+    let page_start = (state.page.clamp(1, last_possible.max(1)) - 1).saturating_mul(per_page);
+    let start = page_start.saturating_sub(1);
+    let take = per_page.saturating_add(1).saturating_add(page_start - start);
+    let keys: Vec<String> = query
+        .offset(start)
+        .limit(take)
+        .get()
+        .await?
+        .iter()
+        .map(key_of)
+        .collect();
+    let Some(at) = keys.iter().position(|found| found == key) else {
+        return Ok(Neighbours::default());
+    };
+    let placed = |index: usize| {
+        keys.get(index)
+            .map(|key| (key.clone(), (start + index as u64) / per_page + 1))
+    };
+    Ok(Neighbours {
+        previous: at.checked_sub(1).and_then(placed),
+        next: placed(at + 1),
     })
 }
 
