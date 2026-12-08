@@ -284,5 +284,6 @@
     "The :attribute field must have :decimal decimal places.": "Das Feld „:attribute“ muss :decimal Nachkommastellen haben.",
     "The :attribute field must have a value.": "Das Feld „:attribute“ muss einen Wert haben.",
     "Start here": "Beginnen Sie hier",
-    "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Zu viele Versuche. Versuchen Sie es in :count Sekunde erneut.|Zu viele Versuche. Versuchen Sie es in :count Sekunden erneut."
+    "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Zu viele Versuche. Versuchen Sie es in :count Sekunde erneut.|Zu viele Versuche. Versuchen Sie es in :count Sekunden erneut.",
+    "Search…": "Suchen…"
 }

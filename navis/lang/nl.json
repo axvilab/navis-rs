@@ -284,5 +284,6 @@
     "The :attribute field must have :decimal decimal places.": "Het veld ‘:attribute’ moet :decimal decimalen hebben.",
     "The :attribute field must have a value.": "Het veld ‘:attribute’ moet een waarde hebben.",
     "Start here": "Begin hier",
-    "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Te veel pogingen. Probeer het over :count seconde opnieuw.|Te veel pogingen. Probeer het over :count seconden opnieuw."
+    "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Te veel pogingen. Probeer het over :count seconde opnieuw.|Te veel pogingen. Probeer het over :count seconden opnieuw.",
+    "Search…": "Zoeken…"
 }

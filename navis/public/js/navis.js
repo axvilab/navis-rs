@@ -1951,6 +1951,15 @@ document.addEventListener("DOMContentLoaded", function () {
     list.style.top = (above ? box.top - height - 4 : box.bottom + 4) - origin.top + "px";
   }
 
+  // In a filter's menu the open list stays inside the menu: the filter's form grows by the
+  // list's height, so the menu ends under the list rather than in the middle of it.
+  function makeRoomInMenu(ts) {
+    var body = ts.wrapper.closest(".nv-filter-body");
+    if (!body) return;
+    var below = ts.isOpen && !ts.dropdown.classList.contains("is-above");
+    body.style.paddingBottom = below ? ts.dropdown.offsetHeight + 8 + "px" : "";
+  }
+
   // The selects a list was built over. One a swap took out of the page has its list taken
   // down too, with the listeners it keeps on the page, which would otherwise stay for good.
   var built = [];
@@ -2065,8 +2074,13 @@ document.addEventListener("DOMContentLoaded", function () {
           var self = this;
           var item = document.createElement("div");
           item.className = multiple ? "nv-tag nv-select-item" : "nv-select-item";
-          // The empty line of an optional select, "Select an option", is a hint, not a value.
-          if (data.value === "") item.classList.add("is-placeholder");
+          // The empty line of an optional select is a hint, not a value: in the box it says the
+          // box searches, as the box of a select with nothing picked does.
+          if (data.value === "") {
+            item.classList.add("is-placeholder");
+            item.textContent = select.dataset.placeholder || data.text;
+            return item;
+          }
           item.innerHTML = selectLabel(data, escape, icons);
           if (!multiple) return item;
           // A chip's button takes it back; the keyboard does that with Backspace.
@@ -2107,6 +2121,7 @@ document.addEventListener("DOMContentLoaded", function () {
         // What was picked gives way to the words typed.
         ts.wrapper.classList.toggle("has-query", ts.inputValue() !== "");
         placeSelectList(ts);
+        makeRoomInMenu(ts);
       });
     });
   }

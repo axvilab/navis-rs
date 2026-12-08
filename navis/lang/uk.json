@@ -284,5 +284,6 @@
     "The :attribute field must have :decimal decimal places.": "Поле «:attribute» має містити :decimal знаків після коми.",
     "The :attribute field must have a value.": "Поле «:attribute» має бути заповнене.",
     "Start here": "Почніть звідси",
-    "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Забагато спроб. Спробуйте знову через :count секунду.|Забагато спроб. Спробуйте знову через :count секунди.|Забагато спроб. Спробуйте знову через :count секунд."
+    "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Забагато спроб. Спробуйте знову через :count секунду.|Забагато спроб. Спробуйте знову через :count секунди.|Забагато спроб. Спробуйте знову через :count секунд.",
+    "Search…": "Пошук…"
 }

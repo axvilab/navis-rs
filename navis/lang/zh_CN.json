@@ -284,5 +284,6 @@
     "The :attribute field must have :decimal decimal places.": "“:attribute”必须有 :decimal 位小数。",
     "The :attribute field must have a value.": "“:attribute”必须有值。",
     "Start here": "从这里开始",
-    "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "尝试次数过多。请在 :count 秒后重试。"
+    "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "尝试次数过多。请在 :count 秒后重试。",
+    "Search…": "搜索…"
 }

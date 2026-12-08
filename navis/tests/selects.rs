@@ -164,6 +164,8 @@ async fn a_select_of_many_values_searches_and_keeps_the_native_select() -> larav
             "<select class=\"nv-control-input nv-control-select\" name=\"harbour\" id=\"nv-field-harbour\"",
             &format!(" data-select-search data-script=\"{SCRIPT}?id="),
             "data-no-results=\"No results\"",
+            // Its box searches, and says so; the native select keeps its empty line.
+            "data-placeholder=\"Search…\"",
             "<option value=\"odesa\" selected>Odesa</option>",
             "</select>",
         ])
@@ -240,6 +242,7 @@ async fn a_filter_of_many_values_is_a_select_of_several() -> laravel::Result<()>
         .assert_see_in_order(&[
             "name=\"harbour\" id=\"nv-filter-harbour-select\" multiple aria-label=\"Harbour\"",
             &format!(" data-select-search data-script=\"{SCRIPT}?id="),
+            "data-placeholder=\"Search…\"",
             "<option value=\"bergen\" selected>Bergen</option>",
             "<option value=\"kyiv\" selected>Kyiv</option>",
             "<option value=\"lisbon\">Lisbon</option>",

@@ -332,8 +332,9 @@
     first time a page has one); the select stays in the form, holds the value and works
     without the script. An option may give an `icon` (SVG) and a `color`, which the list
     draws beside its label, and an `edit`, the key of a picker's record the user may change.
-    `label` names a select no `<label>` names. -#}
-{% macro select(name=none, id=none, options=[], value=none, values=[], multiple=false, searchable=false, label=none, placeholder=none, prefix_icon=none, invalid=false, disabled=false, required=false, described_by=none, size=none, suffix_action=none, attrs={}) -%}
+    `label` names a select no `<label>` names. `placeholder` is the native select's empty
+    line; the box with search says it searches ("Search…", or `search_placeholder`). -#}
+{% macro select(name=none, id=none, options=[], value=none, values=[], multiple=false, searchable=false, label=none, placeholder=none, search_placeholder=none, prefix_icon=none, invalid=false, disabled=false, required=false, described_by=none, size=none, suffix_action=none, attrs={}) -%}
 {%- set extra = caller() if caller is defined else "" -%}
 {%- set id = id if id else name -%}
 {% call input_wrapper(prefix_icon=prefix_icon, invalid=invalid, disabled=disabled, size=size, suffix_action=suffix_action) %}
@@ -343,7 +344,7 @@
   {%- if invalid %} aria-invalid="true"{% endif %}
   {%- if described_by %} aria-describedby="{{ described_by }}"{% endif %}
   {%- if disabled %} disabled{% endif %}{% if required %} required{% endif %}
-  {%- if searchable %} data-select-search data-script="{{ vendor_asset("navis", "vendor/tom-select-2.7.0.min.js") }}" data-no-results="{{ __("No results") }}" data-remove-label="{{ __("Remove :name", name="{name}") }}"{% if placeholder %} data-placeholder="{{ placeholder }}"{% endif %}{% endif %}
+  {%- if searchable %} data-select-search data-script="{{ vendor_asset("navis", "vendor/tom-select-2.7.0.min.js") }}" data-no-results="{{ __("No results") }}" data-remove-label="{{ __("Remove :name", name="{name}") }}" data-placeholder="{{ search_placeholder if search_placeholder else __("Search…") }}"{% endif %}
   {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
   {%- if placeholder and not multiple %}<option value=""{% if not value %} selected{% endif %}{% if required %} disabled{% endif %}>{{ placeholder }}</option>{% endif %}
   {%- for option in options %}<option value="{{ option.value }}"

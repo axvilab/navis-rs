@@ -284,5 +284,6 @@
     "The :attribute field must have :decimal decimal places.": "Pole „:attribute” musi mieć :decimal miejsc po przecinku.",
     "The :attribute field must have a value.": "Pole „:attribute” musi mieć wartość.",
     "Start here": "Zacznij tutaj",
-    "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Zbyt wiele prób. Spróbuj ponownie za :count sekundę.|Zbyt wiele prób. Spróbuj ponownie za :count sekundy.|Zbyt wiele prób. Spróbuj ponownie za :count sekund."
+    "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "Zbyt wiele prób. Spróbuj ponownie za :count sekundę.|Zbyt wiele prób. Spróbuj ponownie za :count sekundy.|Zbyt wiele prób. Spróbuj ponownie za :count sekund.",
+    "Search…": "Szukaj…"
 }

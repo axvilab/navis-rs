@@ -284,5 +284,6 @@
     "The :attribute field must have :decimal decimal places.": "「:attribute」は小数点以下:decimal桁にしてください。",
     "The :attribute field must have a value.": "「:attribute」に値を入力してください。",
     "Start here": "ここから始めましょう",
-    "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "試行回数が多すぎます。:count 秒後にもう一度お試しください。"
+    "Too many attempts. Try again in :count second.|Too many attempts. Try again in :count seconds.": "試行回数が多すぎます。:count 秒後にもう一度お試しください。",
+    "Search…": "検索…"
 }
