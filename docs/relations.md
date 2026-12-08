@@ -399,8 +399,9 @@ managed in one place: a relation in `sync(..)` is a field of the form, and namin
 ## Cards
 
 `.card(..)` shows the one record of a belongs-to or a has-one under the form, above the related
-lists: the values of the related resource's table that the user shows, and "Edit" when the
-user may change that record.
+lists: the values of the related resource's table that the user shows, "View" when the user
+may read that record and "Edit" when they may change it. Its first value leads where a click on
+its row would: the record's page, else its form.
 Without a record, the card says "None".
 
 ```rust

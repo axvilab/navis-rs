@@ -1,11 +1,15 @@
 {% import "navis::components" as nv %}
 {#- The cards of a record's one related records, under its form: each the values the related
-    resource's table shows, and a link to the record's form when the user may change it. With
+    resource's table shows, and links to the record's page and form as the user may read or
+    change it; its first value leads where a row's click would. With
     the script they are taken over from the page a change in a related list brings back. -#}
 <div class="nv-cards" id="nv-related-cards" data-related-cards>
   {%- for card in cards %}
-  {%- set edit = nv.button(label=__("Edit"), href=card.record.edit.url, icon="pencil", size="sm", variant="outlined", color="gray", tooltip=__("Edit :title", title=card.record.title), attrs=card.record.edit.attrs) if card.record and card.record.edit else none %}
-  {% call nv.section(heading=card.heading, compact=true, actions=edit, id=card.id) %}
+  {%- set buttons %}
+  {%- if card.record and card.record.view %}{{ nv.button(label=__("View"), href=card.record.view.url, icon="eye", size="sm", variant="outlined", color="gray", tooltip=__("View :title", title=card.record.title), attrs=card.record.view.attrs) }}{% endif %}
+  {%- if card.record and card.record.edit %}{{ nv.button(label=__("Edit"), href=card.record.edit.url, icon="pencil", size="sm", variant="outlined", color="gray", tooltip=__("Edit :title", title=card.record.title), attrs=card.record.edit.attrs) }}{% endif %}
+  {%- endset %}
+  {% call nv.section(heading=card.heading, compact=true, actions=buttons if buttons | trim else none, id=card.id) %}
   {%- if card.record %}
     <dl class="nv-card-values">
       {%- for item in card.record.values %}
@@ -22,7 +26,9 @@
           {%- endif %}
           {%- endset %}
           <span class="nv-cell-main"{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>
-          {%- if cell.url %}<a class="nv-cell-link" href="{{ cell.url }}"{% if cell.new_tab %} target="_blank" rel="noopener noreferrer"{% else %} hx-boost="false"{% endif %}>{{ value }}</a>{% else %}{{ value }}{% endif -%}
+          {%- if cell.url %}<a class="nv-cell-link" href="{{ cell.url }}"{% if cell.new_tab %} target="_blank" rel="noopener noreferrer"{% else %} hx-boost="false"{% endif %}>{{ value }}</a>
+          {%- elif loop.first and card.record.link %}<a class="nv-cell-link" href="{{ card.record.link.url }}"{% for attr, attr_value in card.record.link.attrs | items %} {{ attr }}="{{ attr_value }}"{% endfor %}>{{ value }}</a>
+          {%- else %}{{ value }}{% endif -%}
           </span>
           {%- if cell.description %}<span class="nv-cell-description">{{ cell.description }}</span>{% endif %}
         </dd>

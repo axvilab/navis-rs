@@ -294,5 +294,6 @@
     "Show all": "Показати всі",
     "Show less": "Показати менше",
     "Welcome, :name": "Вітаю, :name",
-    "View": "Переглянути"
+    "View": "Переглянути",
+    "View :title": "Перегляд: :title"
 }

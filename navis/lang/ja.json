@@ -294,5 +294,6 @@
     "Show all": "すべて表示",
     "Show less": "表示を減らす",
     "Welcome, :name": ":nameさん、ようこそ",
-    "View": "表示"
+    "View": "表示",
+    "View :title": ":titleを表示"
 }

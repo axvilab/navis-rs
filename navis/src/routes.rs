@@ -545,8 +545,9 @@ async fn related_view<U: PanelUser>(
 }
 
 /// The card of a record's one related record, as its template draws it: the values the
-/// related resource's table shows (those the user keeps), the record's title and a link to its
-/// form when the related resource's policy lets the user change it. `None` when the user
+/// related resource's table shows (those the user keeps), the record's title, a link to its
+/// page when the related resource's policy lets the user read it and one to its form when it
+/// lets them change it. `None` when the user
 /// doesn't see the related resource.
 async fn card_view<U: PanelUser>(
     state: &State,
@@ -610,13 +611,23 @@ async fn card_view<U: PanelUser>(
             "attrs": opener(&row.edit_url, child.place(true)),
         })
     });
+    let view = row.view_url.as_ref().map(|url| {
+        serde_json::json!({
+            "url": url,
+            "attrs": opener(url, view_place(state, child.as_ref())),
+        })
+    });
+    // Its first value leads to the record as a row does: its page, else its form.
+    let link = view.clone().or_else(|| edit.clone());
     Ok(Some(serde_json::json!({
         "id": format!("nv-card-{relation}"),
         "heading": heading,
         "record": {
             "title": row.title,
             "values": values,
+            "view": view,
             "edit": edit,
+            "link": link,
         },
     })))
 }

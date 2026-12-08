@@ -1154,7 +1154,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             }
             rights.push(RowRights {
                 edit: limits.edit && self.form.is_some() && R::allows(request, Operation::Update(row)).await?,
-                view: !limits.one && self.actions.view && R::allows(request, Operation::View(row)).await?,
+                view: self.actions.view && R::allows(request, Operation::View(row)).await?,
                 title,
                 actions,
                 selectable,

@@ -294,5 +294,6 @@
     "Show all": "Alles tonen",
     "Show less": "Minder tonen",
     "Welcome, :name": "Welkom, :name",
-    "View": "Bekijken"
+    "View": "Bekijken",
+    "View :title": ":title bekijken"
 }

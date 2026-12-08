@@ -294,5 +294,6 @@
     "Show all": "Tümünü göster",
     "Show less": "Daha az göster",
     "Welcome, :name": "Hoş geldiniz, :name",
-    "View": "Görüntüle"
+    "View": "Görüntüle",
+    "View :title": "Görüntüle: :title"
 }

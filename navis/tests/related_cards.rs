@@ -1,6 +1,6 @@
 //! A record's one related record, a belongs-to's or a has-one's, is a card under its form: the
-//! values the related resource's table shows, and a link to the record's form when the related
-//! resource's policy lets the user change it.
+//! values the related resource's table shows, and links to the record's page and form as the
+//! related resource's policy lets the user read and change it.
 mod support;
 
 use laravel::config::database::ConnectionConfig;
@@ -235,12 +235,15 @@ async fn a_belongs_to_is_a_card_with_a_link(connection: ConnectionConfig) -> lar
     assert!(author.contains(">ann@example.com<"), "{author}");
     assert!(author.contains("<dt>Posts</dt>") && author.contains(">1<"), "{author}");
     assert!(author.contains("href=\"/admin/authors/1/edit\""), "{author}");
-    // Not for whoever may not change Ann.
+    // And to her page, which her name leads to as well, as a row's click would.
+    assert!(author.contains(">View<"), "{author}");
+    assert!(author.matches("href=\"/admin/authors/1\"").count() == 2, "{author}");
+    // Not for whoever may neither read nor change Ann.
     let page = app.get("/admin/posts/1/edit").acting_as(&clerk).await;
     page.assert_ok();
     let author = card(&page, "author");
     assert!(author.contains(">Ann<"), "{author}");
-    assert!(!author.contains("/admin/authors/1/edit"), "{author}");
+    assert!(!author.contains("/admin/authors/1"), "{author}");
     // Ann's form, opened from the card, leads back to the post.
     app.get("/admin/authors/1/edit")
         .acting_as(&admin)
@@ -266,6 +269,7 @@ async fn a_has_one_is_a_card_without_its_way_back(connection: ConnectionConfig) 
     // The bio's author is the record the card is under.
     assert!(!bio.contains("<dt>Author</dt>"), "{bio}");
     assert!(bio.contains("href=\"/admin/bios/1/edit\""), "{bio}");
+    assert!(bio.contains("href=\"/admin/bios/1\""), "{bio}");
     // The cards come before the lists.
     let text = page.text();
     let at = |needle: &str| text.find(needle).unwrap_or(usize::MAX);

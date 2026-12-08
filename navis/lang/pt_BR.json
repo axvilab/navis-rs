@@ -294,5 +294,6 @@
     "Show all": "Mostrar tudo",
     "Show less": "Mostrar menos",
     "Welcome, :name": "Olá, :name",
-    "View": "Visualizar"
+    "View": "Visualizar",
+    "View :title": "Ver :title"
 }
