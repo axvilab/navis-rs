@@ -2,11 +2,19 @@ use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::model;
 use laravel::time::tz::TimeZone;
-use navis::{Language, Panel};
+use navis::{Language, Navigation, Panel};
 
 use crate::models::User;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
+
+/// The menu in the top bar when `DEMO_NAVIGATION=top`, else in the sidebar.
+fn navigation() -> Navigation {
+    match std::env::var("DEMO_NAVIGATION").as_deref() {
+        Ok("top") => Navigation::Top,
+        _ => Navigation::Sidebar,
+    }
+}
 
 /// The application, or what is wrong with its settings.
 pub fn configure() -> laravel::Result<ApplicationBuilder> {
@@ -26,7 +34,8 @@ pub fn configure() -> laravel::Result<ApplicationBuilder> {
                     .translations(Language::De, include_str!("../lang/de.json"))
                     .translations(Language::Es, include_str!("../lang/es.json"))
                     .translations(Language::Pl, include_str!("../lang/pl.json"))
-                    .timezone(kyiv),
+                    .timezone(kyiv)
+                    .navigation(navigation()),
             );
         })
         .with_routing(|routing, _| {
