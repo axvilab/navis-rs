@@ -153,15 +153,22 @@
             {% if table.has_actions %}
             <td class="nv-actions-cell" data-align="end" data-trailing>
               <div class="nv-row-actions"{% if row.menu or row.inline | length > 1 %} data-fold{% endif %}>
+                {#- A button a row doesn't offer keeps its place, invisible, so the buttons of every
+                    row line up. -#}
+                {%- if not row.editable and table.row_edit %}<span class="nv-row-action nv-row-slot" data-style="icon-button" aria-hidden="true">{{ svg_icon(name="pencil") }}</span>{% endif %}
                 {%- if row.editable %}
                 <a class="nv-row-action" data-style="icon-button" data-color="gray"{% if not row.url %} data-row-link{% endif %} href="{{ row.edit_url }}" {% if edit_in == "page" %}hx-target="body" hx-select="unset" hx-swap="morph:innerHTML"{% else %}hx-get="{{ row.edit_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"{% endif %} aria-label="{{ __("Edit") }}" data-tooltip="{{ __("Edit") }}">{{ svg_icon(name="pencil") }}</a>
                 {%- endif %}
                 {#- The row's own actions: those placed beside edit as buttons, the rest in its
                     menu. On a phone more than one button folds into the menu, so a card's
                     head keeps to its title. -#}
-                {%- for action in row.inline %}
+                {%- for action in row.slots %}
                 {%- set labelled = table.labelled or not action.icon %}
+                {%- if action.empty %}
+                <span class="nv-row-action nv-row-slot" data-inline data-style="{{ "label-button" if labelled else "icon-button" }}" aria-hidden="true">{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}{% if labelled %}<span>{{ action.label }}</span>{% endif %}</span>
+                {%- else %}
                 <button type="submit" form="{{ own_id }}row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-row-action" data-inline data-style="{{ "label-button" if labelled else "icon-button" }}" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}{% if not labelled %} aria-label="{{ action.label }}" data-tooltip="{{ action.label }}"{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}{% if labelled %}<span>{{ action.label }}</span>{% endif %}</button>
+                {%- endif %}
                 {%- endfor %}
                 {%- if row.menu or row.inline | length > 1 %}
                 {%- set more %}<summary class="nv-row-action nv-dd-trigger" data-style="icon-button" data-color="gray" data-dropdown-trigger aria-label="{{ __("More actions") }}" data-tooltip="{{ __("More actions") }}">{{ svg_icon(name="ellipsis") }}</summary>{% endset %}
@@ -175,6 +182,7 @@
                 {%- endcall %}
                 </div>
                 {%- endif %}
+                {%- if table.row_menu and not row.menu %}<span class="nv-row-action nv-row-slot" data-style="icon-button" aria-hidden="true">{{ svg_icon(name="ellipsis") }}</span>{% endif %}
               </div>
             </td>
             {% endif %}

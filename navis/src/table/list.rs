@@ -1756,12 +1756,19 @@ fn page_window(current: u64, last: u64) -> Vec<Option<u64>> {
 /// the row's menu (`menu`), as the table and each action say; delete is always the last of
 /// either. Without a placement, a row shows a lone action with an icon as a button, unless a
 /// row of the table needs a menu: then every row puts them there. `row_menu` says whether any
-/// row has a menu.
+/// row has a menu, `row_edit` whether any row may be edited.
+///
+/// An action keeps its place across the rows: `FirstInline(n)` counts the table's actions, not
+/// the row's, and each row's `slots` hold one entry per button any row shows beside edit, the
+/// row's own action or, when the row doesn't offer it, that action marked `empty`, so the
+/// buttons of every row line up.
 pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
     let mode = table["row_actions"].as_str().map(str::to_owned);
     let first = usize::try_from(table["first_inline"].as_u64().unwrap_or(0)).unwrap_or(0);
     let free = |action: &serde_json::Value| action["shown"].is_null();
-    let crowded = table["rows"].as_array().into_iter().flatten().any(|row| {
+    let is_delete = |action: &serde_json::Value| action["delete"].as_bool().unwrap_or(false);
+    let rows: Vec<serde_json::Value> = table["rows"].as_array().cloned().unwrap_or_default();
+    let crowded = rows.iter().any(|row| {
         let free: Vec<&serde_json::Value> = row["actions"]
             .as_array()
             .into_iter()
@@ -1770,36 +1777,70 @@ pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
             .collect();
         free.len() > 1 || free.iter().any(|action| action["icon"].is_null())
     });
+    // Every action of the page's rows once, in the order the rows have them, delete last.
+    let mut order: Vec<serde_json::Value> = Vec::new();
+    for row in &rows {
+        let mut after: Option<usize> = None;
+        for action in row["actions"].as_array().into_iter().flatten() {
+            match order.iter().position(|known| known["url"] == action["url"]) {
+                Some(at) => after = Some(at),
+                None => {
+                    let at = after.map_or(0, |at| at + 1);
+                    order.insert(at, action.clone());
+                    after = Some(at);
+                }
+            }
+        }
+    }
+    order.sort_by_key(|action| is_delete(action));
+    let mut free_seen = 0;
+    let beside: Vec<bool> = order
+        .iter()
+        .map(|action| match action["shown"].as_str() {
+            Some("inline") => true,
+            Some(_) => false,
+            None => {
+                free_seen += 1;
+                match mode.as_deref() {
+                    Some("inline") => true,
+                    Some("menu") => false,
+                    Some(_) => free_seen <= first,
+                    None => !crowded,
+                }
+            }
+        })
+        .collect();
     let mut any_menu = false;
+    let mut any_edit = false;
     for row in table["rows"].as_array_mut().into_iter().flatten() {
         let actions = row["actions"].as_array().cloned().unwrap_or_default();
-        let (mut inline, mut menu) = (Vec::new(), Vec::new());
-        let mut free_seen = 0;
-        for action in actions {
-            let beside = match action["shown"].as_str() {
-                Some("inline") => true,
-                Some(_) => false,
-                None => {
-                    free_seen += 1;
-                    match mode.as_deref() {
-                        Some("inline") => true,
-                        Some("menu") => false,
-                        Some(_) => free_seen <= first,
-                        None => !crowded,
-                    }
+        let (mut inline, mut menu, mut slots) = (Vec::new(), Vec::new(), Vec::new());
+        for (action, beside) in order.iter().zip(&beside) {
+            let own = actions.iter().find(|own| own["url"] == action["url"]);
+            match (own, beside) {
+                (Some(own), true) => {
+                    inline.push(own.clone());
+                    let mut slot = own.clone();
+                    slot["empty"] = serde_json::Value::Bool(false);
+                    slots.push(slot);
                 }
-            };
-            if beside { inline.push(action) } else { menu.push(action) }
+                (Some(own), false) => menu.push(own.clone()),
+                (None, true) => {
+                    let mut empty = action.clone();
+                    empty["empty"] = serde_json::Value::Bool(true);
+                    slots.push(empty);
+                }
+                (None, false) => {}
+            }
         }
-        // Delete is the last of the row's buttons and of its menu.
-        let is_delete = |action: &serde_json::Value| action["delete"].as_bool().unwrap_or(false);
-        inline.sort_by_key(|action| is_delete(action));
-        menu.sort_by_key(|action| is_delete(action));
         any_menu |= !menu.is_empty();
+        any_edit |= row["editable"].as_bool().unwrap_or(false);
         row["inline"] = serde_json::Value::Array(inline);
         row["menu"] = serde_json::Value::Array(menu);
+        row["slots"] = serde_json::Value::Array(slots);
     }
     table["row_menu"] = serde_json::Value::Bool(any_menu);
+    table["row_edit"] = serde_json::Value::Bool(any_edit);
 }
 
 #[cfg(test)]

@@ -83,7 +83,9 @@ Action::new("Resend the receipt")
 
 `RowActions::Menu` puts them all in the menu, `RowActions::Inline` all beside edit, and
 `RowActions::FirstInline(n)` the first n, in the order the resource lists them. Delete is
-always the last, in the danger colour. `ActionLook::Icon`, the default, shows a button's icon
+always the last, in the danger colour. An action keeps its place on every row: a row whose
+action is hidden leaves its place empty, and the next action doesn't move up, so the buttons
+line up down the table. `ActionLook::Icon`, the default, shows a button's icon
 with its label in a tooltip; `ActionLook::IconAndLabel` shows both. On a phone, where a row is a
 card, more than one button folds into the menu. `Panel::row_actions(..)` and
 `Panel::row_action_look(..)` set them for every table.

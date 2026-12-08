@@ -3145,6 +3145,10 @@ summary.nv-row-action::marker { content: ""; }
 @media (max-width: 39.99rem) {
   .nv-row-actions[data-fold] [data-inline] { display: none; }
 }
+/* The place of a button this row doesn't offer, so the buttons of every row line up; a phone's
+   card has no columns to keep. */
+.nv-row-slot { visibility: hidden; cursor: default; }
+@media (max-width: 39.99rem) { .nv-row-slot { display: none; } }
 .nv-bulk {
   display: flex;
   flex-wrap: wrap;

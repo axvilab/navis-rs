@@ -133,7 +133,8 @@ impl Resource for Orders {
 }
 
 /// The same orders, their actions placed by the table: the first beside edit with its label,
-/// the rest in the menu, and one the action itself puts in the menu.
+/// the rest in the menu, and one the action itself puts in the menu. Only a paid order is
+/// reminded.
 pub struct Ledger;
 
 #[navis::resource]
@@ -155,7 +156,11 @@ impl Resource for Ledger {
                     .shown(Shown::Menu)
                     .run(async |_order: Order| Ok(Done::notice("Shipped"))),
             )
-            .row(Action::new("Remind").run(async |_order: Order| Ok(Done::notice("Reminded"))))
+            .row(
+                Action::new("Remind")
+                    .visible(|order: &Order| order.is_paid)
+                    .run(async |_order: Order| Ok(Done::notice("Reminded"))),
+            )
             .row(
                 Action::new("Refund")
                     .icon(Icon::Tag)
@@ -584,7 +589,18 @@ async fn a_table_places_its_rows_actions(connection: ConnectionConfig) -> larave
             "formaction=\"/admin/ledger/actions/refund\" name=\"records[]\" value=\"1\" class=\"nv-dd-item\"",
             "formaction=\"/admin/ledger/actions/delete\" name=\"records[]\" value=\"1\" class=\"nv-dd-item\"",
         ])
-        .assert_dont_see("formaction=\"/admin/ledger/actions/ship\" name=\"records[]\" value=\"1\" class=\"nv-row-action\"");
+        .assert_dont_see("formaction=\"/admin/ledger/actions/ship\" name=\"records[]\" value=\"1\" class=\"nv-row-action\"")
+        // A row without the first action keeps its place, so the buttons line up; the next
+        // action doesn't move up into it.
+        .assert_see_in_order(&[
+            "data-key=\"2\"",
+            "class=\"nv-row-action nv-row-slot\" data-inline data-style=\"label-button\" aria-hidden=\"true\"",
+            "<span>Remind</span>",
+            "aria-label=\"More actions\"",
+            "formaction=\"/admin/ledger/actions/refund\" name=\"records[]\" value=\"2\" class=\"nv-dd-item\"",
+        ])
+        .assert_dont_see("formaction=\"/admin/ledger/actions/refund\" name=\"records[]\" value=\"2\" class=\"nv-row-action\"")
+        .assert_dont_see("formaction=\"/admin/ledger/actions/remind\" name=\"records[]\" value=\"2\"");
     Ok(())
 }
 
