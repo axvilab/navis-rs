@@ -27,7 +27,7 @@ impl Resource for Products {
             .icon(Icon::Barcode)
             .visible_from(Screen::Large)
             .computed("doubled", |product: &Product| product.price_cents * 2)
-            .label("Twice the price")
+            .label("Twice the price, in dollars")
             .money_minor(Currency::USD)
             .computed("note", |product: &Product| product.notes.clone())
             .placeholder("No note")
@@ -61,7 +61,11 @@ async fn computed_columns_show_what_the_row_works_out(connection: ConnectionConf
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("Twice the price")
+        // A long heading carries its whole text, for when its column cuts it short.
+        .assert_see(
+            "<span class=\"nv-heading-text\" title=\"Twice the price, in dollars\">Twice the price, in dollars</span>",
+        )
+        .assert_see("<span class=\"nv-heading-text\">Name</span>")
         // 1099 cents twice, as money, at the end of the cell like other money.
         .assert_see_in_order(&["data-col=\"doubled\" data-align=\"end\"", "$21.98"])
         .assert_see_in_order(&["data-col=\"note\"", "No note"])

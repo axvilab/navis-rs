@@ -1497,11 +1497,12 @@ fn to_many<M>(
             let more = usize::try_from(*total).unwrap_or(usize::MAX).saturating_sub(shown);
             if more > 0 {
                 cell.more = Some(cx.i18n.get(cx.lang, "+:count", &[("count", more.to_string())]));
-                let mut rest = names[shown..].join(", ");
+                // Every name, so a shown name its column cuts short can be read too.
+                let mut all = names.join(", ");
                 if usize::try_from(*total).unwrap_or(usize::MAX) > names.len() {
-                    rest.push_str(", …");
+                    all.push_str(", …");
                 }
-                cell.tooltip = Some(rest);
+                cell.tooltip = Some(all);
             }
             cell.text = text;
             cell.placeholder = false;

@@ -807,6 +807,21 @@ summary.nv-filter-item::marker { content: ""; }
    the mark floating; a long one widens its column, and the table scrolls. */
 .nv-table thead tr:last-child th:not([data-wrap]) { white-space: nowrap; }
 .nv-sort-icon { flex: none; }
+/* A heading no wider than a long value may be: past that it ends in an ellipsis (its whole
+   text in the title), so it never runs on past its column or under the row actions. */
+.nv-heading-text {
+  display: inline-block;
+  max-width: clamp(10rem, 14vw, 22rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+.nv-sort .nv-heading-text { min-width: 0; }
+.nv-table th[data-wrap] .nv-heading-text { display: inline; max-width: none; }
+@media (max-width: 48rem) {
+  .nv-heading-text { max-width: 11rem; }
+}
+.nv-table th[data-col] { overflow: hidden; }
 .nv-table tbody tr:last-child td { border-bottom: 0; }
 .nv-table tbody tr:hover td { background: color-mix(in oklab, var(--nv-surface-2) 70%, transparent); }
 /* A row that opens something when clicked anywhere outside its own controls. */

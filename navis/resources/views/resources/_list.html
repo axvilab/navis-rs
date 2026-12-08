@@ -95,13 +95,16 @@
           <tr>
             {% if table.selectable %}<th scope="col" class="nv-select-cell"><input type="checkbox" class="nv-checkbox" data-select-all autocomplete="off" aria-label="{{ __("Select all on this page") }}"></th>{% endif %}
             {% for column in table.columns %}
+            {#- A heading longer than its column ends in an ellipsis; the whole of it shows where
+                the pointer rests. -#}
+            {%- set column_heading %}<span class="nv-heading-text"{% if column.label | length > 16 %} title="{{ column.label }}"{% endif %}>{{ column.label }}</span>{% endset %}
             <th scope="col" data-col="{{ column.name }}" data-align="{{ column.align }}"{% if column.visible_from %} data-visible-from="{{ column.visible_from }}"{% endif %}{% if column.hidden %} data-user-hidden{% endif %}{% if column.sorted %} aria-sort="{{ 'ascending' if column.sorted == 'asc' else 'descending' }}"{% endif %}>
               {% if column.sort_url %}
               <a class="nv-sort" href="{{ column.sort_url }}" hx-get="{{ column.sort_url }}">
-                {{ column.label }}
+                {{ column_heading }}
                 {% if column.sorted == "asc" %}{{ svg_icon(alias="table.sort-ascending", class="nv-sort-icon is-sorted") }}{% elif column.sorted == "desc" %}{{ svg_icon(alias="table.sort-descending", class="nv-sort-icon is-sorted") }}{% else %}{{ svg_icon(alias="table.sort", class="nv-sort-icon") }}{% endif %}
               </a>
-              {% else %}{{ column.label }}{% endif %}
+              {% else %}{{ column_heading }}{% endif %}
             </th>
             {% endfor %}
             {% if table.has_actions %}<th scope="col" class="nv-actions-cell" data-trailing><span class="nv-visually-hidden">{{ __("Actions") }}</span></th>{% endif %}
