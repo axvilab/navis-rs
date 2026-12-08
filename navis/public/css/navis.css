@@ -3052,9 +3052,9 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 }
 /* While more of the table waits under the column, a soft shade at its start edge shows that
    the columns under it go on; with the table scrolled to its end the column sits beside the
-   last one and the shade fades away. The shade is a pseudo-element, as a collapsed table
-   doesn't draw a cell's outer shadow. A browser that can't tell whether the table scrolls
-   shows it always. */
+   last one and the shade fades away. The page's script tells when the table is cut; without
+   it the edge is a thin line. The shade is a pseudo-element, as a collapsed table doesn't
+   draw a cell's outer shadow. */
 .nv-table [data-trailing]::before {
   content: "";
   position: absolute;
@@ -3079,12 +3079,9 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
     linear-gradient(to right, var(--nv-trailing-shade), transparent 1rem),
     linear-gradient(to right, var(--nv-trailing-fade) 15%, transparent);
 }
-.nv-table-scroll { container-type: scroll-state; }
-@container scroll-state(scrollable: inline-end) {
-  .nv-table [data-trailing]::before { opacity: 1; }
-}
-@supports not (container-type: scroll-state) {
-  .nv-table [data-trailing]::before { opacity: 1; }
+.nv-table-scroll.is-cut-end [data-trailing]::before { opacity: 1; }
+@media (min-width: 40rem) {
+  :root:not([data-script]) .nv-table [data-trailing]::before { opacity: 1; width: 1px; background: var(--nv-line); }
 }
 /* On a phone a row is a card: its first column as the title beside its buttons, and every other
    column under it as its label and its value, so nothing is cut or covered. The headings above

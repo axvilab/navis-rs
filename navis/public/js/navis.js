@@ -3072,6 +3072,38 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   });
 
+  // The trailing column's shade shows only while columns go on under it, that is while the
+  // table is cut at its end: kept up to date as the table scrolls, as the window or the table
+  // changes size (a column hidden or shown), and after a swap.
+  function markCut(scroll) {
+    var rest = scroll.scrollWidth - scroll.clientWidth - Math.abs(scroll.scrollLeft);
+    scroll.classList.toggle("is-cut-end", rest > 1);
+  }
+  var cutWatcher = window.ResizeObserver ? new ResizeObserver(function (entries) {
+    entries.forEach(function (entry) {
+      var scroll = entry.target.closest(".nv-table-scroll");
+      if (scroll) markCut(scroll);
+    });
+  }) : null;
+  function watchCuts() {
+    document.querySelectorAll(".nv-table-scroll").forEach(function (scroll) {
+      markCut(scroll);
+      if (!cutWatcher) return;
+      [scroll, scroll.querySelector(".nv-table")].forEach(function (each) {
+        if (!each || each.cutWatched) return;
+        each.cutWatched = true;
+        cutWatcher.observe(each);
+      });
+    });
+  }
+  document.addEventListener("scroll", function (event) {
+    var scroll = event.target;
+    if (scroll.classList && scroll.classList.contains("nv-table-scroll")) markCut(scroll);
+  }, true);
+  window.addEventListener("resize", watchCuts);
+  document.addEventListener("htmx:afterSettle", watchCuts);
+  watchCuts();
+
   window.Navis = {
     notify: notify,
     openModal: function (id) { openModal(id); },
