@@ -31,6 +31,12 @@
   /* Focus is neutral: in the coral brand colour a focused field would read as one in error. */
   --nv-focus: color-mix(in oklab, var(--nv-ink) 45%, transparent);
   --nv-shadow: 0 1px 2px rgb(21 35 45 / 0.06), 0 2px 8px rgb(21 35 45 / 0.05);
+  /* What floats over the page: menus and lists, dialogs and drawers, and the dimming under a
+     dialog. */
+  --nv-float-shadow: 0 12px 32px rgb(21 35 45 / 0.16), 0 2px 6px rgb(21 35 45 / 0.08);
+  --nv-modal-shadow: 0 24px 64px rgb(15 27 35 / 0.28);
+  --nv-modal-border: transparent;
+  --nv-backdrop: rgb(15 27 35 / 0.5);
 
   --nv-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --nv-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -73,6 +79,10 @@
   --nv-success: #5cc392;
   --nv-success-soft: #173326;
   --nv-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 12px rgb(0 0 0 / 0.25);
+  --nv-float-shadow: 0 16px 40px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.4);
+  --nv-modal-shadow: 0 28px 80px rgb(0 0 0 / 0.7), 0 2px 10px rgb(0 0 0 / 0.45);
+  --nv-modal-border: #3a5263;
+  --nv-backdrop: rgb(3 8 12 / 0.66);
   --nv-gray-bg: #23343f;    --nv-gray-fg: #b6c4cd;
   --nv-success-bg: #163627; --nv-success-fg: #7fd6a8;
   --nv-warning-bg: #3a2d10; --nv-warning-fg: #f3c56b;
@@ -83,6 +93,17 @@
   --nv-tint-fg: 45%;
   color-scheme: dark;
 }
+/* In the dark a floating layer is a step lighter than the cards under it, with a border that
+   shows, so it never melts into the dimmed page. Everything inside follows. */
+:root[data-theme="dark"] :is(.nv-modal, .nv-dd-panel, .nv-select-list, .nv-calendar) {
+  --nv-surface: #1e313d;
+  --nv-surface-2: #253b49;
+  --nv-line: #34495a;
+  --nv-line-strong: #43596b;
+}
+:root[data-theme="dark"] :is(.nv-dd-panel, .nv-select-list, .nv-calendar) { border-color: var(--nv-modal-border); }
+/* A menu or a list opened inside a dialog is one step lighter again. */
+:root[data-theme="dark"] .nv-modal :is(.nv-dd-panel, .nv-select-list, .nv-calendar) { --nv-surface: #253b49; --nv-surface-2: #2d4453; }
 
 /* Density picks the current size for everything without its own. */
 :root,
@@ -1666,7 +1687,7 @@ details.nv-section:not([open]) > .nv-section-header { border-bottom-color: trans
   border: 1px solid var(--nv-line);
   border-radius: calc(var(--r) * 1.2);
   background: var(--nv-surface);
-  box-shadow: 0 12px 32px rgb(21 35 45 / 0.16), 0 2px 6px rgb(21 35 45 / 0.08);
+  box-shadow: var(--nv-float-shadow);
   animation: nv-dd-in 0.12s ease-out;
 }
 /* A drop-down is a `<details>`, so it opens without the script too: then its panel hangs under
@@ -1759,14 +1780,14 @@ details.nv-dd[data-placement^="top"]:not(.is-open) > .nv-dd-panel { top: auto; b
   max-width: none;
   max-height: calc(100vh - 2rem);
   padding: 0;
-  border: 0;
+  border: 1px solid var(--nv-modal-border);
   border-radius: calc(var(--r) * 1.6);
   background: var(--nv-surface);
   color: var(--nv-ink);
-  box-shadow: 0 24px 64px rgb(15 27 35 / 0.28);
+  box-shadow: var(--nv-modal-shadow);
 }
 .nv-modal[open] { display: flex; animation: nv-modal-in 0.16s ease-out; }
-.nv-modal::backdrop { background: rgb(15 27 35 / 0.5); backdrop-filter: blur(2px); }
+.nv-modal::backdrop { background: var(--nv-backdrop); backdrop-filter: blur(2px); }
 @keyframes nv-modal-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 .nv-modal[data-width="xs"] { --nv-modal-width: 20rem; }
 .nv-modal[data-width="sm"] { --nv-modal-width: 24rem; }
@@ -1832,9 +1853,11 @@ details.nv-dd[data-placement^="top"]:not(.is-open) > .nv-dd-panel { top: auto; b
   max-height: 100vh;
   margin: 0;
   margin-inline-start: auto;
+  border-width: 0;
+  border-inline-start-width: 1px;
   border-radius: 0;
 }
-.nv-modal.is-slide-over[data-slide-from="start"] { margin-inline: 0 auto; }
+.nv-modal.is-slide-over[data-slide-from="start"] { margin-inline: 0 auto; border-inline-width: 0 1px; }
 .nv-modal.is-slide-over[open] { animation: nv-slide-in 0.2s ease-out; }
 .nv-modal.is-slide-over[data-slide-from="start"][open] { animation-name: nv-slide-in-start; }
 @keyframes nv-slide-in { from { transform: translateX(100%); } }
@@ -2016,7 +2039,7 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
     border-radius: calc(var(--r) * 1.2);
     background: var(--nv-surface);
     color: var(--nv-ink);
-    box-shadow: 0 12px 32px rgb(21 35 45 / 0.16), 0 2px 6px rgb(21 35 45 / 0.08);
+    box-shadow: var(--nv-float-shadow);
   }
   .nv-control-select:not([multiple]) option {
     display: flex;
@@ -2131,7 +2154,7 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
   border-radius: calc(var(--r) * 1.2);
   background: var(--nv-surface);
   color: var(--nv-ink);
-  box-shadow: 0 12px 32px rgb(21 35 45 / 0.16), 0 2px 6px rgb(21 35 45 / 0.08);
+  box-shadow: var(--nv-float-shadow);
   font-size: var(--fs);
 }
 .nv-select-list .ts-dropdown-content { max-height: min(18rem, 45vh); overflow-y: auto; overscroll-behavior: contain; }
@@ -2169,7 +2192,7 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
   border-radius: calc(var(--r) * 1.2);
   background: var(--nv-surface);
   color: var(--nv-ink);
-  box-shadow: 0 12px 32px rgb(21 35 45 / 0.16), 0 2px 6px rgb(21 35 45 / 0.08);
+  box-shadow: var(--nv-float-shadow);
   font-size: var(--fs);
   animation: nv-dd-in 0.12s ease-out;
 }
