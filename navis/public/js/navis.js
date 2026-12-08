@@ -164,8 +164,10 @@ document.addEventListener("DOMContentLoaded", function () {
       // Screen readers get the text from the element itself (see describeTooltips);
       // this floating copy is for the eye.
       tooltip.setAttribute("aria-hidden", "true");
-      document.body.appendChild(tooltip);
     }
+    // Inside an open dialog it shows in the dialog's own layer, over its dimmed backdrop.
+    var host = found.element.closest("dialog[open]") || document.body;
+    if (tooltip.parentNode !== host) host.appendChild(tooltip);
     tooltip.textContent = found.text;
     // Measured at the window's start, so the room left of its last place doesn't wrap it.
     tooltip.style.left = "0px";
