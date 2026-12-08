@@ -261,11 +261,19 @@ A cell leads to the related record's form when the user may change that record.
 record is outside its scope, the cell says "Hidden".
 
 A has-many or many-to-many column shows the related records' titles, three by default and then
-"+N", with the next ones named when the pointer rests on the cell:
+"+N". A click on "+N", or Enter on it, shows all of them in the cell, and "Show less" hides
+them again; it works without the script too:
 
 ```rust
 .column(Product::collections)
 .at_most(2)
+```
+
+`.expandable(false)` keeps the cell to one line and names the rest where the pointer rests:
+
+```rust
+.column(Collection::products)
+.expandable(false)
 ```
 
 Or a number about them, each a column of its own:

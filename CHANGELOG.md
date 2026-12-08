@@ -69,6 +69,9 @@ All notable changes to Navis are written down here. The format follows
   related resource's icon and a count; the open tab is in the address and the others load when
   opened. `Relations::layout(RelatedLayout::Stacked)` or `Panel::related_layout(..)` shows them
   one after another instead.
+- **Expandable lists in cells.** A click on "+N" after a to-many column's titles shows all of
+  them in the cell and "Show less" hides them, without the script too;
+  `.expandable(false)` names the rest in a tooltip instead.
 - Guides in `docs/`: tables and filters, forms, relations.
 
 ### Changed
