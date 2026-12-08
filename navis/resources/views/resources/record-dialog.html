@@ -5,6 +5,12 @@
 {%- for section in sections %}{% if section.columns and section.columns > ns.columns %}{% set ns.columns = section.columns %}{% endif %}{% endfor %}
 {%- set record_extra = record_actions if record_actions is defined else none %}
 {%- set header_actions %}
+{#- Opened from the table: the records before and after this one there, in this window. -#}
+{%- if neighbours %}{% call nv.button_group(label=__("Records")) %}
+{{- nv.icon_button(label=__("Previous record"), icon="chevron-left", variant="outlined", size="sm", href=neighbours.previous, disabled=not neighbours.previous, keys="arrowleft", attrs=neighbours.previous_attrs) }}
+{{- nv.icon_button(label=__("Next record"), icon="chevron-right", variant="outlined", size="sm", href=neighbours.next, disabled=not neighbours.next, keys="arrowright", attrs=neighbours.next_attrs) }}
+{%- endcall %}{% endif %}
+{{- nv.icon_button(label=__("Open full page"), icon="maximize-2", variant="outlined", size="sm", href=full_page) }}
 {%- if edit %}{{ nv.button(label=__("Edit"), href=edit.url, icon="pencil", variant="outlined", color="primary", size="sm", attrs=edit.attrs) }}{% endif %}
 {%- if delete is defined or record_extra %}{{ nv.record_actions(delete=delete if delete is defined else none, actions=record_extra, size="sm", lang=lang) }}{% endif %}
 {%- endset %}

@@ -414,3 +414,40 @@ async fn the_panel_says_where_pages_open() -> laravel::Result<()> {
         .assert_see("nv-form-disabled");
     Ok(())
 }
+
+/// A page in a dialog leads to itself on a page of its own and, opened from the table, to the
+/// records on either side of it there, in the same dialog.
+#[tokio::test]
+async fn a_dialog_leads_to_the_full_page_and_walks() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 3).await?;
+    let list = "%2Fadmin%2Fcatalog%3Fsort%3Dname";
+    app.get("/admin/catalog/2")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Target", "nv-overlay")
+        .header("HX-Current-URL", "http://localhost/admin/catalog?sort=name")
+        .await
+        .assert_ok()
+        .assert_see("is-slide-over")
+        .assert_see_in_order(&[
+            &format!("href=\"/admin/catalog/1?back={list}\""),
+            "data-keys=\"arrowleft\"",
+            &format!("hx-get=\"/admin/catalog/1?back={list}\" hx-target=\"#nv-overlay\""),
+            &format!("href=\"/admin/catalog/3?back={list}\""),
+            "data-keys=\"arrowright\"",
+            &format!("hx-get=\"/admin/catalog/3?back={list}\""),
+            "aria-label=\"Open full page\"",
+            &format!("href=\"/admin/catalog/2?back={list}\""),
+        ]);
+    // Opened from anywhere else, it leads only to its page.
+    app.get("/admin/catalog/2")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Target", "nv-overlay")
+        .await
+        .assert_ok()
+        .assert_see("href=\"/admin/catalog/2\"")
+        .assert_dont_see("Previous record");
+    Ok(())
+}

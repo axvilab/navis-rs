@@ -109,11 +109,14 @@ resource with a form. Values, each as the table shows it, are the default
 
 A page of its own by default. `.open_in(Place::Drawer)` or `Place::Modal` opens it over the
 table instead, for this resource; `Panel::view_in(..)` for every resource. A resource whose form
-edits in a drawer or a modal, and that doesn't say where its page opens, shows its records in
-the same kind of window, as wide as its form's, with the values before the first section lying
-on the window as the form's fields do. In a dialog the page
-shows its values and its header's buttons; its cards and related lists stay on the page, which
-opens without the script.
+edits in a drawer or a modal, that has no cards or related lists and doesn't say where its page
+opens, shows its records in the same kind of window, as wide as its form's, with the values
+before the first section lying on the window as the form's fields do. A resource with cards or
+related lists opens its records on a page of its own unless it says otherwise. In a dialog the
+page shows its values and its header's buttons: the arrows to the records before and after it
+when it was opened from the table, which open them in the same dialog, and a button that opens
+it on its own page. Its cards and related lists stay on that page, which opens without the
+script too.
 
 ```rust
 fn panel_views() -> Panel<User> {

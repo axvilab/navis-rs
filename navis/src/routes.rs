@@ -399,15 +399,17 @@ fn edit_url(state: &State, slug: &str, key: &str) -> String {
         .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key)))
 }
 
-/// Where the records of `resource` open on their own page: as the resource says; else in the
-/// kind of dialog its form edits them in; else as the panel does.
+/// Where the records of `resource` open on their own page: as the resource says; else, when it
+/// has no cards or related lists, which a dialog leaves out, in the kind of dialog its form edits
+/// them in; else as the panel does.
 fn view_place(state: &State, resource: &dyn AnyResource) -> Place {
     if let Some(place) = resource.view_place().flatten() {
         return place;
     }
     match resource.place(true) {
         Place::Page => state.0.view_in,
-        dialog => dialog,
+        dialog if resource.lists().is_empty() => dialog,
+        _ => state.0.view_in,
     }
 }
 
@@ -2235,7 +2237,13 @@ pub(crate) async fn show<U: PanelUser>(
     // table's search, filters, sort and page, and back to that table.
     let listed =
         source.map(local_part) == Some(back.as_str()) && (back == table || back.starts_with(&format!("{table}?")));
-    let neighbours = if dialog || !listed {
+    // A dialog walks in the dialog.
+    let walk_in = if dialog {
+        view_place(&state, resource.as_ref())
+    } else {
+        Place::Page
+    };
+    let neighbours = if !listed {
         Value::Null
     } else {
         let list = ListState::from_query(back.split_once('?').map_or("", |(_, query)| query));
@@ -2248,16 +2256,27 @@ pub(crate) async fn show<U: PanelUser>(
                 )
             })
         };
+        let previous = found.previous.and_then(link);
+        let next = found.next.and_then(link);
         serde_json::json!({
-            "previous": found.previous.and_then(link),
-            "next": found.next.and_then(link),
+            "previous_attrs": previous.as_deref().map_or_else(|| serde_json::json!({}), |url| opener(url, walk_in)),
+            "next_attrs": next.as_deref().map_or_else(|| serde_json::json!({}), |url| opener(url, walk_in)),
+            "previous": previous,
+            "next": next,
         })
+    };
+    // The page the dialog shows, on its own, still leading back to the table.
+    let full_page = if listed {
+        format!("{own}?back={}", crate::table::list::encode(&back))
+    } else {
+        own.clone()
     };
     let mut data = if dialog {
         serde_json::json!({
             "lang": visit.lang,
             "title": page.title,
             "form_columns": state.0.form_columns.count(),
+            "full_page": full_page,
         })
     } else {
         let current = format!("/{slug}");

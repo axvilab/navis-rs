@@ -8,7 +8,7 @@ use laravel::db::Builder;
 use laravel::model::{BelongsTo, HasMany, HasOne, create, model};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use navis::{Relations, Resource, Table};
+use navis::{Form, Place, Relations, Resource, Table};
 use support::{QueryLog, User, app, assert_queries, on_each_database};
 
 #[model]
@@ -99,7 +99,7 @@ pub struct StorePost {
     pub title: String,
 }
 
-/// Posts, each with its author beside the form.
+/// Posts, each with its author beside the form, edited in a drawer.
 pub struct Posts;
 
 #[navis::resource(input = StorePost, relations(author))]
@@ -109,6 +109,10 @@ impl Resource for Posts {
     /// A scope that starts a query of its own rather than narrowing the one it gets.
     fn query(_query: Builder<Post>, _user: &User) -> Builder<Post> {
         Post::query().filter(Post::title.ne("Withdrawn"))
+    }
+
+    fn form(form: Form<Post>) -> Form<Post> {
+        form.edit_in(Place::Drawer).field(Post::author_id).field(Post::title)
     }
 
     fn relations(relations: Relations<Post>) -> Relations<Post> {
@@ -357,10 +361,25 @@ async fn a_scope_of_its_own_keeps_to_the_record(connection: ConnectionConfig) ->
     Ok(())
 }
 
+/// A record with cards or related lists opens on a page of its own, though its form edits in a
+/// drawer: a drawer has no room for them.
+async fn a_record_with_cards_opens_on_its_own_page(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app).await?;
+    app.get("/admin/posts")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("href=\"/admin/posts/1/edit\" hx-get=\"/admin/posts/1/edit\" hx-target=\"#nv-overlay\"")
+        .assert_dont_see("hx-get=\"/admin/posts/1\"");
+    Ok(())
+}
+
 on_each_database! {
     a_belongs_to_is_a_card_with_a_link => "navis_related_cards_1",
     a_has_one_is_a_card_without_its_way_back => "navis_related_cards_2",
     a_card_reads_its_record_once => "navis_related_cards_3",
     a_scope_of_its_own_keeps_to_the_record => "navis_related_cards_4",
     a_record_page_reads_its_record_once => "navis_related_cards_5",
+    a_record_with_cards_opens_on_its_own_page => "navis_related_cards_6",
 }

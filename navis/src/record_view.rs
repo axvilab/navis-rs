@@ -177,9 +177,10 @@ impl<M: Model> RecordView<M> {
         }
     }
 
-    /// Where the page opens: a page of its own (the default), or a dialog or drawer over the
-    /// table, which stays where it was. [`Panel::view_in`](crate::Panel::view_in) sets it for
-    /// every resource.
+    /// Where the page opens: a page of its own, or a dialog or drawer over the table, which
+    /// stays where it was. Unsaid, a resource whose form edits in a dialog and that has no cards
+    /// or related lists opens it in the same kind of dialog; else
+    /// [`Panel::view_in`](crate::Panel::view_in) decides, a page of its own by default.
     #[must_use]
     pub const fn open_in(mut self, place: Place) -> Self {
         self.place = Some(place);
