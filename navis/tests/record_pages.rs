@@ -4,7 +4,7 @@ mod support;
 
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use navis::{Actions, Currency, Form, Place, RecordView, Resource, Table};
+use navis::{Actions, Color, Currency, Form, Icon, LabelPosition, Place, RecordView, Resource, Table};
 use support::{Order, OrderPolicy, Product, User, app, app_with, products, sqlite};
 
 #[laravel::input(fills = Product)]
@@ -84,6 +84,39 @@ impl Resource for Ledger {
             .entry(Order::is_paid)
             .entry(Order::reference)
             .label("Number")
+    }
+}
+
+/// Orders once more, each value dressed by the page.
+pub struct Journal;
+
+#[navis::resource]
+impl Resource for Journal {
+    type Model = Order;
+    const SLUG: Option<&'static str> = Some("journal");
+
+    fn view(view: RecordView<Order>) -> RecordView<Order> {
+        view.labels(LabelPosition::Inline)
+            .entry(Order::reference)
+            .label("Number")
+            .label_position(LabelPosition::Above)
+            .prefix("No.")
+            .suffix("(paper)")
+            .hint("Printed")
+            .helper("As on the invoice.")
+            .copyable()
+            .url(|order: &Order| format!("https://shop.example.com/orders/{}", order.reference))
+            .open_in_new_tab()
+            .tooltip(|order: &Order| format!("Order {}", order.reference))
+            .icon(Icon::Receipt)
+            .color(Color::Success)
+            .section("Shipping")
+            .collapsed()
+            .aside()
+            .entry(Order::ships_at)
+            .placeholder("Not yet")
+            .entry(Order::is_paid)
+            .label_position(LabelPosition::Hidden)
     }
 }
 
@@ -248,6 +281,37 @@ async fn a_resource_shapes_or_drops_its_page() -> laravel::Result<()> {
         .assert_see("is-slide-over")
         .assert_see("<header class=\"nv-modal-header is-sticky\">")
         .assert_dont_see("nv-sidebar");
+    Ok(())
+}
+
+/// A page's values carry their notes, help, text around them, links, colours and label
+/// places, and its sections fold and sit aside.
+#[tokio::test]
+async fn a_page_dresses_its_values() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    order(&app).await?;
+    app.get("/admin/journal/1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&[
+            "<dt>Number<span class=\"nv-entry-hint\">Printed</span></dt>",
+            "<dd data-color=\"success\">",
+            "<span class=\"nv-entry-affix\">No.</span>",
+            "data-tooltip=\"Order R-1\"",
+            "href=\"https://shop.example.com/orders/R-1\" target=\"_blank\"",
+            "R-1",
+            "data-copy=\"R-1\"",
+            "<span class=\"nv-entry-affix\">(paper)</span>",
+            "<p class=\"nv-entry-helper\">As on the invoice.</p>",
+            "<details class=\"nv-section is-aside\"",
+            "Shipping",
+            "data-label=\"inline\"",
+            "Not yet",
+            "data-label=\"hidden\"",
+            "<dt class=\"nv-visually-hidden\">Is paid</dt>",
+        ])
+        .assert_dont_see("<details class=\"nv-section is-aside\" open>");
     Ok(())
 }
 

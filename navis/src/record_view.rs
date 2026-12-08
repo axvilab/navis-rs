@@ -17,13 +17,40 @@
 //! column of as its kind asks: Markdown as formatted text, lists as chips, files as pictures.
 
 use std::marker::PhantomData;
+use std::sync::Arc;
 
 use laravel::model::Model;
 use serde::Serialize;
 
 use crate::form::{Columns, FieldOf, FieldView, Place};
+use crate::i18n::Names;
+use crate::icon::Icon;
 use crate::relation::RelationSpec;
 use crate::table::cell::Cell;
+use crate::table::{Color, RowText, Table};
+
+/// Where a value's label sits on a record's page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum LabelPosition {
+    /// Above the value.
+    #[default]
+    Above,
+    /// Beside the value, on its line.
+    Inline,
+    /// Not shown; screen readers still read it.
+    Hidden,
+}
+
+impl LabelPosition {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Above => "above",
+            Self::Inline => "inline",
+            Self::Hidden => "hidden",
+        }
+    }
+}
 
 /// The layout of a resource's record page. See the [module](self) for how it is written.
 pub struct RecordView<M: Model> {
@@ -36,12 +63,47 @@ pub struct RecordView<M: Model> {
     columns: Option<Columns>,
     /// Where the page opens, when the resource says; the panel's otherwise.
     place: Option<Place>,
+    /// Where the labels of the page's values sit, unless a value says.
+    labels: LabelPosition,
+    /// How the values worked out from the record look, by the value's name.
+    looks: Vec<(&'static str, Look<M>)>,
     relations: Vec<RelationSpec>,
     model: PhantomData<fn() -> M>,
 }
 
-/// A section's heading, description and columns.
-pub(crate) type Section = (String, Option<String>, Option<Columns>);
+/// What a value worked out from the record shows besides itself: the table's column of it is
+/// given these for the page.
+struct Look<M> {
+    tooltip: Option<RowText<M>>,
+    url: Option<RowText<M>>,
+    new_tab: bool,
+    copyable: bool,
+    icon: Option<Icon>,
+}
+
+impl<M> Default for Look<M> {
+    fn default() -> Self {
+        Self {
+            tooltip: None,
+            url: None,
+            new_tab: false,
+            copyable: false,
+            icon: None,
+        }
+    }
+}
+
+/// A section of the page: its heading, description and columns, and whether it folds.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Section {
+    pub heading: String,
+    pub description: Option<String>,
+    pub columns: Option<Columns>,
+    pub collapsible: bool,
+    pub collapsed: bool,
+    /// Its heading and description beside its values rather than above them.
+    pub aside: bool,
+}
 
 /// One value on the page, as the resource or its form names it.
 #[derive(Clone, Debug)]
@@ -54,6 +116,36 @@ pub(crate) struct EntrySpec {
     pub wide: bool,
     /// A section that starts with this entry.
     pub section: Option<Section>,
+    pub label_position: Option<LabelPosition>,
+    /// What an empty value shows; a dash by default.
+    pub placeholder: Option<String>,
+    /// A short note beside the label, and a line under the value.
+    pub hint: Option<String>,
+    pub helper: Option<String>,
+    /// Text before and after the value.
+    pub prefix: Option<String>,
+    pub suffix: Option<String>,
+    pub color: Option<Color>,
+}
+
+impl EntrySpec {
+    /// A value of this name, as the form or the table has it.
+    pub(crate) fn named(name: &'static str, label: Option<String>) -> Self {
+        Self {
+            name,
+            label,
+            span: None,
+            wide: false,
+            section: None,
+            label_position: None,
+            placeholder: None,
+            hint: None,
+            helper: None,
+            prefix: None,
+            suffix: None,
+            color: None,
+        }
+    }
 }
 
 impl<M: Model> RecordView<M> {
@@ -64,6 +156,8 @@ impl<M: Model> RecordView<M> {
             pending_section: None,
             columns: None,
             place: None,
+            labels: LabelPosition::Above,
+            looks: Vec::new(),
             relations,
             model: PhantomData,
         }
@@ -100,11 +194,8 @@ impl<M: Model> RecordView<M> {
             M::META.name
         );
         self.entries.push(EntrySpec {
-            name,
-            label,
-            span: None,
-            wide: false,
             section: self.pending_section.take(),
+            ..EntrySpec::named(name, label)
         });
         self.current = Some(self.entries.len() - 1);
         self
@@ -134,7 +225,10 @@ impl<M: Model> RecordView<M> {
     /// Starts a section at the value named next; it runs to the next section or the page's end.
     #[must_use]
     pub fn section(mut self, heading: impl Into<String>) -> Self {
-        self.pending_section = Some((heading.into(), None, None));
+        self.pending_section = Some(Section {
+            heading: heading.into(),
+            ..Section::default()
+        });
         self
     }
 
@@ -145,14 +239,159 @@ impl<M: Model> RecordView<M> {
     /// When no section was just started.
     #[must_use]
     pub fn section_description(mut self, text: impl Into<String>) -> Self {
-        let Some(section) = &mut self.pending_section else {
-            panic!(
-                "Navis: the record page of `{}` describes a section before starting one",
-                M::META.name
-            );
-        };
-        section.1 = Some(text.into());
+        self.started("describes").description = Some(text.into());
         self
+    }
+
+    /// Lets the user fold the section just started by its heading; it starts open.
+    ///
+    /// # Panics
+    ///
+    /// When no section was just started.
+    #[must_use]
+    pub fn collapsible(mut self) -> Self {
+        self.started("folds").collapsible = true;
+        self
+    }
+
+    /// Like [`collapsible`](Self::collapsible), and the section starts folded.
+    ///
+    /// # Panics
+    ///
+    /// When no section was just started.
+    #[must_use]
+    pub fn collapsed(mut self) -> Self {
+        let section = self.started("folds");
+        section.collapsible = true;
+        section.collapsed = true;
+        self
+    }
+
+    /// Puts the heading and description of the section just started beside its values, on a
+    /// wide window, rather than above them.
+    ///
+    /// # Panics
+    ///
+    /// When no section was just started.
+    #[must_use]
+    pub fn aside(mut self) -> Self {
+        self.started("sets aside").aside = true;
+        self
+    }
+
+    /// Where the labels of the page's values sit: above them by default, beside them, or
+    /// hidden. A value's own [`label_position`](Self::label_position) wins.
+    #[must_use]
+    pub const fn labels(mut self, position: LabelPosition) -> Self {
+        self.labels = position;
+        self
+    }
+
+    /// Where the value's label sits.
+    #[must_use]
+    pub fn label_position(mut self, position: LabelPosition) -> Self {
+        self.last().label_position = Some(position);
+        self
+    }
+
+    /// What the value shows when it is empty, translated as the panel's other texts are. A
+    /// dash by default.
+    #[must_use]
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
+        self.last().placeholder = Some(text.into());
+        self
+    }
+
+    /// A short note at the end of the value's label line, such as "Read only".
+    #[must_use]
+    pub fn hint(mut self, text: impl Into<String>) -> Self {
+        self.last().hint = Some(text.into());
+        self
+    }
+
+    /// A line of help under the value.
+    #[must_use]
+    pub fn helper(mut self, text: impl Into<String>) -> Self {
+        self.last().helper = Some(text.into());
+        self
+    }
+
+    /// Text before the value, such as "No.".
+    #[must_use]
+    pub fn prefix(mut self, text: impl Into<String>) -> Self {
+        self.last().prefix = Some(text.into());
+        self
+    }
+
+    /// Text after the value, such as "kg".
+    #[must_use]
+    pub fn suffix(mut self, text: impl Into<String>) -> Self {
+        self.last().suffix = Some(text.into());
+        self
+    }
+
+    /// The value's text in a colour of the panel's palette.
+    #[must_use]
+    pub fn color(mut self, color: Color) -> Self {
+        self.last().color = Some(color);
+        self
+    }
+
+    /// Text shown when the pointer rests on the value, worked out from the record.
+    #[must_use]
+    pub fn tooltip(mut self, text: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
+        self.look().tooltip = Some(Arc::new(text));
+        self
+    }
+
+    /// Makes the value a link to the address worked out from the record.
+    #[must_use]
+    pub fn url(mut self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
+        self.look().url = Some(Arc::new(address));
+        self
+    }
+
+    /// Opens the value's [link](Self::url) in a new tab.
+    #[must_use]
+    pub fn open_in_new_tab(mut self) -> Self {
+        self.look().new_tab = true;
+        self
+    }
+
+    /// Adds a button that copies the value.
+    #[must_use]
+    pub fn copyable(mut self) -> Self {
+        self.look().copyable = true;
+        self
+    }
+
+    /// An icon before the value.
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.look().icon = Some(icon);
+        self
+    }
+
+    /// The section just started, for its options.
+    fn started(&mut self, doing: &str) -> &mut Section {
+        let model = M::META.name;
+        let Some(section) = &mut self.pending_section else {
+            panic!("Navis: the record page of `{model}` {doing} a section before starting one");
+        };
+        section
+    }
+
+    /// The look of the value named last.
+    fn look(&mut self) -> &mut Look<M> {
+        let name = self.last().name;
+        let at = match self.looks.iter().position(|(named, _)| *named == name) {
+            Some(at) => at,
+            None => {
+                self.looks.push((name, Look::default()));
+                self.looks.len() - 1
+            }
+        };
+        &mut self.looks[at].1
     }
 
     /// How many columns the values are laid out in: the page's, when given before any value
@@ -165,7 +404,7 @@ impl<M: Model> RecordView<M> {
     #[must_use]
     pub fn columns(mut self, columns: Columns) -> Self {
         if let Some(section) = &mut self.pending_section {
-            section.2 = Some(columns);
+            section.columns = Some(columns);
             return self;
         }
         assert!(
@@ -194,6 +433,32 @@ impl<M: Model> RecordView<M> {
     pub(crate) fn named(&self) -> Option<(Option<Columns>, Vec<EntrySpec>)> {
         (!self.entries.is_empty()).then(|| (self.columns, self.entries.clone()))
     }
+
+    /// Where the labels sit, unless a value says.
+    pub(crate) const fn label_default(&self) -> LabelPosition {
+        self.labels
+    }
+
+    /// The page's table, its columns given what the page's values show besides themselves.
+    pub(crate) fn dress(&self, mut table: Table<M>) -> Table<M> {
+        for (name, look) in &self.looks {
+            let Some(column) = table.record_column_mut(name) else {
+                continue;
+            };
+            if look.tooltip.is_some() {
+                column.tooltip.clone_from(&look.tooltip);
+            }
+            if look.url.is_some() {
+                column.url.clone_from(&look.url);
+            }
+            column.new_tab |= look.new_tab;
+            column.copyable |= look.copyable;
+            if look.icon.is_some() {
+                column.icon = look.icon;
+            }
+        }
+        table
+    }
 }
 
 /// One value on the page, as its template draws it.
@@ -212,6 +477,36 @@ pub(crate) struct EntryView {
     pub html: Option<String>,
     /// Nothing to show: the template says so.
     pub empty: bool,
+    /// `above`, `inline` or `hidden`.
+    pub label_position: &'static str,
+    /// What an empty value shows, when not a dash.
+    pub placeholder: Option<String>,
+    pub hint: Option<String>,
+    pub helper: Option<String>,
+    pub prefix: Option<String>,
+    pub suffix: Option<String>,
+    pub color: Option<&'static str>,
+}
+
+impl EntryView {
+    /// The entry with what `spec` adds to its value, its texts in the reader's language;
+    /// `labels` is where the page puts labels.
+    pub(crate) fn dressed(mut self, spec: &EntrySpec, labels: LabelPosition, names: &Names<'_>) -> Self {
+        let text = |text: &Option<String>| text.as_deref().map(|text| names.text(text));
+        self.label_position = spec.label_position.unwrap_or(labels).as_str();
+        self.placeholder = text(&spec.placeholder);
+        self.hint = text(&spec.hint);
+        self.helper = text(&spec.helper);
+        self.prefix = text(&spec.prefix);
+        self.suffix = text(&spec.suffix);
+        self.color = spec.color.map(Color::as_str);
+        if let (Some(cell), Some(placeholder)) = (&mut self.cell, &self.placeholder)
+            && cell.placeholder
+        {
+            cell.text.clone_from(placeholder);
+        }
+        self
+    }
 }
 
 /// A run of values under one heading; the values before the first section have none.
@@ -220,6 +515,9 @@ pub(crate) struct EntrySection {
     pub heading: Option<String>,
     pub description: Option<String>,
     pub columns: Option<u8>,
+    pub collapsible: bool,
+    pub collapsed: bool,
+    pub aside: bool,
     pub entries: Vec<EntryView>,
 }
 
@@ -247,6 +545,13 @@ pub(crate) fn field_entry(name: &'static str, label: String, span: &'static str,
         field: Some(field),
         html,
         empty,
+        label_position: LabelPosition::Above.as_str(),
+        placeholder: None,
+        hint: None,
+        helper: None,
+        prefix: None,
+        suffix: None,
+        color: None,
     }
 }
 
@@ -261,6 +566,13 @@ pub(crate) fn cell_entry(label: String, span: &'static str, cell: Cell) -> Entry
         cell: Some(cell),
         field: None,
         html: None,
+        label_position: LabelPosition::Above.as_str(),
+        placeholder: None,
+        hint: None,
+        helper: None,
+        prefix: None,
+        suffix: None,
+        color: None,
     }
 }
 

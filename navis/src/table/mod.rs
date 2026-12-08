@@ -1106,6 +1106,11 @@ impl<M: Model> Table<M> {
         self
     }
 
+    /// The column of a record's page that shows `name`.
+    pub(crate) fn record_column_mut(&mut self, name: &str) -> Option<&mut ColumnSpec<M>> {
+        self.named.iter_mut().find(|column| column.shows(name))
+    }
+
     /// Money as the form shows it, for the columns that set no look of their own.
     pub(crate) fn money_as(mut self, money: &[crate::form::Money]) -> Self {
         for column in &mut self.named {

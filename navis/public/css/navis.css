@@ -3657,6 +3657,15 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 .nv-entry .nv-cell-main { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; max-width: 100%; }
 .nv-entry .nv-cell-more { margin-inline-start: 0; }
 .nv-entry-line { display: inline-flex; align-items: center; gap: 0.35rem; max-width: 100%; }
+/* A value's label beside it, its note at the end of the label's line, help under it, and text
+   before and after it. */
+.nv-entry[data-label="inline"] { display: grid; grid-template-columns: minmax(6rem, 35%) minmax(0, 1fr); column-gap: var(--gap); align-items: baseline; }
+.nv-entry[data-label="inline"] dt { margin-bottom: 0; }
+.nv-entry-hint { margin-inline-start: 0.6rem; padding-inline-start: 0.6rem; border-inline-start: 1px solid var(--nv-line); color: var(--nv-muted); font-size: calc(var(--fs) * 0.82); }
+.nv-entry-helper { margin: 0.1rem 0 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.88); }
+.nv-entry-value { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.35em; max-width: 100%; }
+.nv-entry-affix { color: var(--nv-muted); }
+.nv-entry dd[data-color] :is(.nv-cell-text:not(.is-placeholder), .nv-entry-text) { color: var(--nv-c-fg); font-weight: 600; }
 .nv-entry-text { margin: 0; white-space: pre-wrap; }
 .nv-entry-prose { display: block; max-width: 70ch; }
 .nv-entry-chips, .nv-entry-files { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }

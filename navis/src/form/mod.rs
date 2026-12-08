@@ -1322,20 +1322,26 @@ impl<M: Model> Form<M> {
     /// What a record's page shows of the form, when the resource doesn't say: each field it
     /// draws, in its section and with its label and width, and the form's columns.
     pub(crate) fn entries(&self) -> (Option<Columns>, Vec<crate::record_view::EntrySpec>) {
-        let entries = self
-            .fields
-            .iter()
-            .filter_map(|spec| {
-                let control = control(&spec.field)?;
-                Some(crate::record_view::EntrySpec {
-                    name: spec.field.name,
-                    label: spec.label.clone(),
-                    span: spec.span,
-                    wide: spec.wide || matches!(control, "rows" | "pairs") || spec.markdown,
-                    section: spec.section.clone(),
+        let entries =
+            self.fields
+                .iter()
+                .filter_map(|spec| {
+                    let control = control(&spec.field)?;
+                    Some(crate::record_view::EntrySpec {
+                        span: spec.span,
+                        wide: spec.wide || matches!(control, "rows" | "pairs") || spec.markdown,
+                        section: spec.section.clone().map(|(heading, description, columns)| {
+                            crate::record_view::Section {
+                                heading,
+                                description,
+                                columns,
+                                ..crate::record_view::Section::default()
+                            }
+                        }),
+                        ..crate::record_view::EntrySpec::named(spec.field.name, spec.label.clone())
+                    })
                 })
-            })
-            .collect();
+                .collect();
         (self.columns, entries)
     }
 

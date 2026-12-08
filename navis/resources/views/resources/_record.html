@@ -31,7 +31,7 @@
 {%- macro entry_value(entry) -%}
 {%- set field = entry.field %}
 {%- if entry.kind == "cell" %}{{ cell_value(entry.cell) }}
-{%- elif entry.empty %}<span class="nv-cell-text is-placeholder">—</span>
+{%- elif entry.empty %}<span class="nv-cell-text is-placeholder">{{ entry.placeholder or "—" }}</span>
 {%- elif entry.kind == "markdown" %}<div class="nv-prose nv-entry-prose">{{ entry.html | safe }}</div>
 {%- elif entry.kind == "textarea" %}<p class="nv-entry-text">{{ field.value }}</p>
 {%- elif entry.kind == "tags" %}<span class="nv-entry-chips">{% for item in field.items %}{{ nv.badge(label=item | string) }}{% endfor %}</span>
@@ -66,16 +66,20 @@
 {%- set grid %}
 <dl class="nv-form-grid nv-entries" data-columns="{{ section.columns or form_columns }}">
   {%- for entry in section.entries %}
-  <div class="nv-form-item nv-entry" data-span="{{ entry.span }}" data-kind="{{ entry.kind }}">
-    <dt>{{ entry.label }}</dt>
-    <dd>{{ entry_value(entry) }}</dd>
+  <div class="nv-form-item nv-entry" data-span="{{ entry.span }}" data-kind="{{ entry.kind }}"{% if entry.label_position != "above" %} data-label="{{ entry.label_position }}"{% endif %}>
+    <dt{% if entry.label_position == "hidden" %} class="nv-visually-hidden"{% endif %}>{{ entry.label }}{% if entry.hint %}<span class="nv-entry-hint">{{ entry.hint }}</span>{% endif %}</dt>
+    <dd{% if entry.color %} data-color="{{ entry.color }}"{% endif %}>
+      {%- if entry.prefix or entry.suffix %}<span class="nv-entry-value">{% if entry.prefix %}<span class="nv-entry-affix">{{ entry.prefix }}</span>{% endif %}{{ entry_value(entry) }}{% if entry.suffix %}<span class="nv-entry-affix">{{ entry.suffix }}</span>{% endif %}</span>
+      {%- else %}{{ entry_value(entry) }}{% endif %}
+      {%- if entry.helper %}<p class="nv-entry-helper">{{ entry.helper }}</p>{% endif -%}
+    </dd>
   </div>
   {%- endfor %}
 </dl>
 {%- endset %}
 {#- Values before the first heading lie on the window as a form's fields do, not in a card. -#}
 {%- if section.heading or section.description %}
-{% call nv.section(heading=section.heading, description=section.description) %}{{ grid }}{% endcall %}
+{% call nv.section(heading=section.heading, description=section.description, collapsible=section.collapsible, collapsed=section.collapsed, aside=section.aside) %}{{ grid }}{% endcall %}
 {%- else %}{{ grid }}{% endif %}
 {%- endfor %}
 </div>

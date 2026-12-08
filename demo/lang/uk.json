@@ -112,5 +112,10 @@
     "Order line": "Позиція замовлення",
     "Create order line": "Створити позицію",
     "Edit order line": "Редагувати позицію",
-    "Wishlist": "Список бажань"
+    "Wishlist": "Список бажань",
+    "On the invoice": "Як у рахунку",
+    "Not placed yet": "Ще не оформлено",
+    "Payment": "Оплата",
+    "What the customer paid, tax included.": "Скільки сплатив клієнт, з податком.",
+    "Charged to the card on file.": "Списано з картки клієнта."
 }

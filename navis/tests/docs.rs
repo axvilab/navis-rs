@@ -157,6 +157,18 @@ mod shop {
     impl Resource for Customers {
         type Model = Customer;
 
+        fn view(view: RecordView<Customer>) -> RecordView<Customer> {
+            view.entry(Customer::name)
+                .entry(Customer::city)
+                .placeholder("Not given")
+                .section("Contact")
+                .aside()
+                .entry(Customer::email)
+                .copyable()
+                .hint("Receipts go here")
+                .helper("Checked when the customer signed up.")
+        }
+
         fn table(table: Table<Customer>) -> Table<Customer> {
             table
                 .column(Customer::name)

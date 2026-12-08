@@ -61,6 +61,11 @@ All notable changes to Navis are written down here. The format follows
   sections and columns; `RecordView::open_in(..)` and `Panel::view_in(..)` open it in a modal or
   a drawer; `Actions::without_view()` takes it away; a resource whose form edits in a drawer or a modal
 shows its records in the same kind of window. The policy's `view` decides who reads it.
+- **A record page's values and sections.** After `RecordView::entry(..)`:
+  `.label_position(LabelPosition::Inline | Hidden)`, `.placeholder(..)`, `.hint(..)`,
+  `.helper(..)`, `.prefix(..)`, `.suffix(..)`, `.tooltip(..)`, `.url(..)` with
+  `.open_in_new_tab()`, `.copyable()`, `.icon(..)` and `.color(..)`; `.labels(..)` for the whole
+  page. A section may be `.collapsible()`, `.collapsed()` or `.aside()`.
 - **Actions on a record.** `Action::on_record(true)` offers a row action in the header of the
   record's page, edit page and edit dialog too; with Delete, they make one "⋯" menu. Run from
   there, the action comes back to the record.

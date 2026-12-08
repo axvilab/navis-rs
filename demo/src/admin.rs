@@ -501,6 +501,25 @@ impl Resource for Orders {
             .label("Placed")
     }
 
+    /// The order's page: its number to copy, its money in its own section beside a note.
+    fn view(view: RecordView<Order>) -> RecordView<Order> {
+        view.columns(Columns::Two)
+            .entry(Order::number)
+            .copyable()
+            .hint("On the invoice")
+            .entry(Order::customer)
+            .entry(Order::status)
+            .entry(Order::placed_at)
+            .label("Placed")
+            .placeholder("Not placed yet")
+            .section("Payment")
+            .section_description("What the customer paid, tax included.")
+            .aside()
+            .entry(Order::total_cents)
+            .label("Total")
+            .helper("Charged to the card on file.")
+    }
+
     /// The order's customer beside its form, its lines under it.
     fn relations(relations: Relations<Order>) -> Relations<Order> {
         relations.card(Order::customer).list(Order::lines)

@@ -104,5 +104,10 @@
     "Qty": "Cant.",
     "Order lines": "Líneas de pedido",
     "Order line": "Línea de pedido",
-    "Wishlist": "Lista de deseos"
+    "Wishlist": "Lista de deseos",
+    "On the invoice": "Como en la factura",
+    "Not placed yet": "Aún no realizado",
+    "Payment": "Pago",
+    "What the customer paid, tax included.": "Lo que pagó el cliente, impuestos incluidos.",
+    "Charged to the card on file.": "Cargado a la tarjeta registrada."
 }

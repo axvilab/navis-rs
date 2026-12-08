@@ -56,6 +56,44 @@ fn view(view: RecordView<Order>) -> RecordView<Order> {
 `sync(..)`; `.label(..)`, `.span(..)` and `.wide()` change the value named last, and
 `.section(..)`, `.section_description(..)` and `.columns(..)` work as in a form.
 
+### What a value shows besides itself
+
+After `.entry(..)`, these change that value:
+
+| Method | What it does |
+|---|---|
+| `.label_position(LabelPosition::Inline)` | the label beside the value; `Hidden` keeps it for screen readers only |
+| `.placeholder("Not yet")` | what an empty value shows instead of a dash |
+| `.hint("On the invoice")` | a short note at the end of the label's line |
+| `.helper("Charged to the card on file.")` | a line of help under the value |
+| `.prefix("No.")`, `.suffix("kg")` | text before and after the value |
+| `.tooltip(\|order\| ..)` | text where the pointer rests, from the record |
+| `.url(\|order\| ..)`, `.open_in_new_tab()` | a link worked out from the record |
+| `.copyable()` | a button that copies the value |
+| `.icon(Icon::Receipt)` | an icon before the value |
+| `.color(Color::Success)` | the value in a colour of the panel's palette |
+
+`.labels(LabelPosition::Inline)` puts every label of the page beside its value; a value's own
+`.label_position(..)` wins. After `.section(..)`, `.collapsible()` lets the user fold the
+section, `.collapsed()` starts it folded, and `.aside()` puts its heading and description
+beside its values on a wide window.
+
+```rust
+fn view(view: RecordView<Customer>) -> RecordView<Customer> {
+    view.entry(Customer::name)
+        .entry(Customer::city)
+        .placeholder("Not given")
+        .section("Contact")
+        .aside()
+        .entry(Customer::email)
+        .copyable()
+        .hint("Receipts go here")
+        .helper("Checked when the customer signed up.")
+}
+```
+
+Texts are translated as the panel's other texts are.
+
 ## Where it opens
 
 A page of its own by default. `.open_in(Place::Drawer)` or `Place::Modal` opens it over the

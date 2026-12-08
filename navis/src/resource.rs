@@ -1008,6 +1008,8 @@ struct Handle<R: Queries + Access + Writes + Relating> {
     related_layout: Option<crate::relation::RelatedLayout>,
     /// Where the record's page opens, when the resource says.
     view_place: Option<Place>,
+    /// Where the labels of the page's values sit, unless a value says.
+    view_labels: crate::record_view::LabelPosition,
     /// What the record's page shows, when the resource or its form says: the page's columns
     /// and its values, and the table that reads them. Without it the page shows the table's
     /// columns.
@@ -1050,7 +1052,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     .mark_choices(&choices)
                     .for_record(&names)
                     .money_as(&form.as_ref().map(Form::money_fields).unwrap_or_default());
-                (columns, entries, table)
+                (columns, entries, view.dress(table))
             });
         Self {
             info: Info {
@@ -1072,6 +1074,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             lists,
             related_layout,
             view_place: view.place(),
+            view_labels: view.label_default(),
             view_layout,
         }
     }
@@ -1852,6 +1855,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     heading: None,
                     description: None,
                     columns: None,
+                    collapsible: false,
+                    collapsed: false,
+                    aside: false,
                     entries,
                 }],
                 editable,
@@ -1878,14 +1884,20 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             heading: None,
             description: None,
             columns: form_columns,
+            collapsible: false,
+            collapsed: false,
+            aside: false,
             entries: Vec::new(),
         }];
         for entry in entries {
-            if let Some((heading, description, columns)) = &entry.section {
+            if let Some(section) = &entry.section {
                 sections.push(EntrySection {
-                    heading: Some(names.text(heading)),
-                    description: description.as_deref().map(|text| names.text(text)),
-                    columns: columns.map(form::Columns::count).or(form_columns),
+                    heading: Some(names.text(&section.heading)),
+                    description: section.description.as_deref().map(|text| names.text(text)),
+                    columns: section.columns.map(form::Columns::count).or(form_columns),
+                    collapsible: section.collapsible,
+                    collapsed: section.collapsed,
+                    aside: section.aside,
                     entries: Vec::new(),
                 });
             }
@@ -1919,7 +1931,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     .map(|cell| crate::record_view::cell_entry(label, span, cell)),
             };
             if let (Some(shown), Some(section)) = (shown, sections.last_mut()) {
-                section.entries.push(shown);
+                section.entries.push(shown.dressed(entry, self.view_labels, &names));
             }
         }
         sections.retain(|section| !section.entries.is_empty());

@@ -112,5 +112,10 @@
     "Order line": "Bestellposition",
     "Create order line": "Position anlegen",
     "Edit order line": "Position bearbeiten",
-    "Wishlist": "Wunschliste"
+    "Wishlist": "Wunschliste",
+    "On the invoice": "Wie auf der Rechnung",
+    "Not placed yet": "Noch nicht aufgegeben",
+    "Payment": "Zahlung",
+    "What the customer paid, tax included.": "Was der Kunde bezahlt hat, inklusive Steuern.",
+    "Charged to the card on file.": "Von der hinterlegten Karte abgebucht."
 }
