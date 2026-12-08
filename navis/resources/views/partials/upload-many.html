@@ -2,6 +2,7 @@
     it on save. Files chosen or dropped join a list below them, each with its size, and can be
     taken back one by one; choosing again adds to them. Without the script it is a plain input
     that takes several files, and removing works as checkboxes. -#}
+{% import "navis::components" as nv %}
 <div class="nv-upload is-many" data-upload data-upload-many>
   {%- if field.files %}
   <ul class="nv-upload-cards">
@@ -38,7 +39,7 @@
         <span class="nv-upload-note" data-upload-size></span>
       </div>
       <div class="nv-upload-actions">
-        <button type="button" class="nv-btn" data-variant="ghost" data-color="gray" data-size="sm" data-upload-unchoose><span class="nv-btn-icon">{{ svg_icon(name="x") }}</span><span class="nv-btn-label">{{ __("Take back") }}</span></button>
+        {{ nv.button(label=__("Take back"), variant="ghost", color="gray", size="sm", icon="x", loading=false, attrs={"data-upload-unchoose": ""}) }}
       </div>
     </li>
   </template>

@@ -1,12 +1,14 @@
 {#- Words or numbers added one by one. Each is a chip with a hidden input; the box after them
     takes the next one, added with Enter or a comma. Without the script the box is one more item. -#}
+{#- The cross that removes a chip; the script names the ones it adds. -#}
+{%- macro remove_button(label=none) %}<button type="button" class="nv-tag-remove" data-tags-remove{% if label %} aria-label="{{ label }}"{% endif %}>{{ svg_icon(name="x") }}</button>{% endmacro %}
 <div class="nv-control nv-tags{% if problem %} is-invalid{% endif %}" data-tags>
   <ul class="nv-tags-list" data-tags-list>
     {%- for tag in items %}
     <li class="nv-tag{% if error(field.name ~ "." ~ loop.index0) %} is-invalid{% endif %}" data-tag>
       <span class="nv-tag-text">{{ tag }}</span>
       <input type="hidden" name="{{ field.name }}[]" value="{{ tag }}">
-      <button type="button" class="nv-tag-remove" data-tags-remove aria-label="{{ __("Remove :name", name=tag | string) }}">{{ svg_icon(name="x") }}</button>
+      {{ remove_button(__("Remove :name", name=tag | string)) }}
     </li>
     {%- endfor %}
   </ul>
@@ -18,7 +20,7 @@
     <li class="nv-tag" data-tag>
       <span class="nv-tag-text"></span>
       <input type="hidden" name="{{ field.name }}[]">
-      <button type="button" class="nv-tag-remove" data-tags-remove>{{ svg_icon(name="x") }}</button>
+      {{ remove_button() }}
     </li>
   </template>
 </div>

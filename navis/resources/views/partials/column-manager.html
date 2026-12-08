@@ -10,7 +10,7 @@
 <form class="nv-columns" method="post" action="{{ columns_url }}" hx-boost="false" data-column-manager data-save="{{ columns_url }}" data-choices="{{ manager.choices }}" data-moved-text="{{ __(":column: position :position of :count", column='{column}', position='{position}', count='{count}') }}"{% if manager.reorderable %} data-reorderable{% endif %} style="--nv-columns-count: {{ manager.columns }}">
   <div class="nv-dd-header nv-columns-header">
     <span>{{ __("Columns") }}</span>
-    <button type="submit" class="nv-link" data-color="danger" data-size="sm" name="reset" value="1" data-columns-reset><span>{{ __("Reset") }}</span></button>
+    {{ nv.link(label=__("Reset"), color="danger", size="sm", type="submit", attrs={"name": "reset", "value": "1", "data-columns-reset": ""}) }}
   </div>
   <div class="nv-columns-list" data-manager-list>
     {%- for item in manager.items %}

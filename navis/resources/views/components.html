@@ -57,12 +57,12 @@
 {%- endmacro %}
 
 {#- A text link in a palette colour, optionally with an icon; a button with no `href`. -#}
-{% macro link(label=none, href=none, color="primary", size=none, icon=none, icon_after=false, target=none, weight=none, confirm=none, confirm_description=none, confirm_label=none, attrs={}) -%}
+{% macro link(label=none, href=none, color="primary", size=none, icon=none, icon_after=false, target=none, weight=none, type="button", confirm=none, confirm_description=none, confirm_label=none, attrs={}) -%}
 {%- set tag = "a" if href else "button" -%}
 <{{ tag }} class="nv-link" data-color="{{ color }}"
   {%- if size %} data-size="{{ size }}"{% endif %}
   {%- if weight %} data-weight="{{ weight }}"{% endif %}
-  {%- if tag == "a" %} href="{{ href }}"{% if target %} target="{{ target }}"{% if target == "_blank" %} rel="noopener noreferrer"{% endif %}{% endif %}{% else %} type="button"{% endif %}
+  {%- if tag == "a" %} href="{{ href }}"{% if target %} target="{{ target }}"{% if target == "_blank" %} rel="noopener noreferrer"{% endif %}{% endif %}{% else %} type="{{ type }}"{% endif %}
   {%- if confirm %} data-confirm="{% if confirm != true %}{{ confirm }}{% endif %}"{% if confirm_description %} data-confirm-description="{{ confirm_description }}"{% endif %}{% if confirm_label %} data-confirm-label="{{ confirm_label }}"{% endif %}{% endif %}
   {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
   {%- if icon and not icon_after %}{{ svg_icon(name=icon) }}{% endif %}<span>{{ label }}</span>{% if icon and icon_after %}{{ svg_icon(name=icon) }}{% endif -%}

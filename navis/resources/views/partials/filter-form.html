@@ -9,6 +9,8 @@
 {#- A dropdown's body doesn't see the list's `own_id`: the list's ids from its root `list_id`. -#}
 {%- set own_id = own_id | default("nv-" if (list_id | default("nv-list")) == "nv-list" else list_id ~ "-") %}
 {%- set own = own_id ~ ("filter-menu-" if back and filter.active else "filter-") %}
+{#- The way back to the list of filters, in both the form and the one fetched later. -#}
+{%- set back_button %}<button type="button" class="nv-filter-back" data-filter-back aria-label="{{ __("All filters") }}">{{ svg_icon(name="arrow-left") }}<span>{{ filter.label }}</span></button>{% endset %}
 {%- if filter.load_url %}
 {#- A list swapped in by the script comes without the records a filter by records offers: its
     form is fetched when it shows. -#}
@@ -16,7 +18,7 @@
      hx-select="#{{ own }}form-{{ filter.name }}" hx-swap="outerHTML" hx-push-url="false" hx-headers='{"Navis-Filter-Options": "{{ filter.name }}"}'>
   <div class="nv-dd-header nv-filter-header">
     {%- if back %}
-    <button type="button" class="nv-filter-back" data-filter-back aria-label="{{ __("All filters") }}">{{ svg_icon(name="arrow-left") }}<span>{{ filter.label }}</span></button>
+    {{ back_button }}
     {%- else %}
     <span>{{ filter.label }}</span>
     {%- endif %}
@@ -29,7 +31,7 @@
   {%- for field in filter.keep %}<input type="hidden" name="{{ field.name }}" value="{{ field.value }}">{% endfor %}
   <div class="nv-dd-header nv-filter-header">
     {%- if back %}
-    <button type="button" class="nv-filter-back" data-filter-back aria-label="{{ __("All filters") }}">{{ svg_icon(name="arrow-left") }}<span>{{ filter.label }}</span></button>
+    {{ back_button }}
     {%- else %}
     <span>{{ filter.label }}</span>
     {%- endif %}

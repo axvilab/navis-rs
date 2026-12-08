@@ -16,8 +16,9 @@
 <div class="nv-markdown{% if problem %} is-invalid{% endif %}" data-markdown>
   <div class="nv-markdown-bar" data-markdown-bar hidden>
     <div class="nv-markdown-modes" role="tablist" aria-label="{{ field.label }}">
-      <button type="button" class="nv-markdown-mode" role="tab" aria-selected="true" data-markdown-write>{{ __("Write") }}</button>
-      <button type="button" class="nv-markdown-mode" role="tab" aria-selected="false" data-markdown-preview>{{ __("Preview") }}</button>
+      {%- for mode, label, selected in [("write", __("Write"), "true"), ("preview", __("Preview"), "false")] %}
+      <button type="button" class="nv-markdown-mode" role="tab" aria-selected="{{ selected }}" data-markdown-{{ mode }}>{{ label }}</button>
+      {%- endfor %}
     </div>
     <div class="nv-markdown-tools" role="toolbar" aria-label="{{ __("Formatting") }}" aria-controls="{{ field.id }}">
       {%- for tool, label, keys in tools %}

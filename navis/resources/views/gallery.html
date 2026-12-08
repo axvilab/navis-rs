@@ -91,8 +91,8 @@
   {%- endfor %}
   {{ nv.callout(heading="A callout that closes", description="Its button closes it for this page view, with or without the script.", color="info", dismiss_label="Dismiss") }}
   <div class="nv-gallery-row">
-    <button type="button" class="nv-btn" data-variant="outlined" data-color="gray" data-notify='{"title": "Saved", "status": "success", "duration": 4000}'>Notify: saved</button>
-    <button type="button" class="nv-btn" data-variant="outlined" data-color="gray" data-notify='{"title": "Something went wrong", "body": "Nothing was changed.", "status": "danger"}'>Notify: error</button>
+    {{ nv.button(label="Notify: saved", variant="outlined", color="gray", loading=false, attrs={"data-notify": '{"title": "Saved", "status": "success", "duration": 4000}'}) }}
+    {{ nv.button(label="Notify: error", variant="outlined", color="gray", loading=false, attrs={"data-notify": '{"title": "Something went wrong", "body": "Nothing was changed.", "status": "danger"}'}) }}
     {{ nv.button(label="Open a modal", variant="outlined", color="gray", attrs={"data-modal-open": "g-modal"}) }}
     {{ nv.button(label="Open a drawer", variant="outlined", color="gray", attrs={"data-modal-open": "g-drawer"}) }}
   </div>

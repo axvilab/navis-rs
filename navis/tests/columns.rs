@@ -310,7 +310,7 @@ async fn reset_works_without_the_script(connection: ConnectionConfig) -> laravel
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("name=\"reset\" value=\"1\" data-columns-reset>");
+        .assert_see("type=\"submit\" name=\"reset\" value=\"1\" data-columns-reset=\"\">");
     app.post("/admin/columns/products")
         .acting_as(&admin)
         .from("/admin/products")

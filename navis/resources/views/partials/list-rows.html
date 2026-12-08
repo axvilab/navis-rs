@@ -1,6 +1,7 @@
 {#- Rows of a struct's fields: one line each, with buttons to move it and to remove it, and a
     button that adds an empty one. A row's fields are named `parts[0][quantity]`; the script
     numbers them again whenever rows move. -#}
+{% import "navis::components" as nv %}
 {% macro row(field, index, values) -%}
 <li class="nv-row" data-repeat-row>
   {%- for column in field.columns %}
@@ -24,9 +25,9 @@
   </div>
   {%- endfor %}
   <div class="nv-repeat-actions">
-    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="gray" data-size="sm" data-repeat-up aria-label="{{ __("Move up") }}" data-tooltip="{{ __("Move up") }}"><span class="nv-btn-icon">{{ svg_icon(name="arrow-up") }}</span></button>
-    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="gray" data-size="sm" data-repeat-down aria-label="{{ __("Move down") }}" data-tooltip="{{ __("Move down") }}"><span class="nv-btn-icon">{{ svg_icon(name="arrow-down") }}</span></button>
-    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="danger" data-size="sm" data-repeat-remove aria-label="{{ __("Remove the row") }}" data-tooltip="{{ __("Remove the row") }}"><span class="nv-btn-icon">{{ svg_icon(name="trash") }}</span></button>
+    {{ nv.icon_button(label=__("Move up"), icon="arrow-up", size="sm", loading=false, attrs={"data-repeat-up": ""}) }}
+    {{ nv.icon_button(label=__("Move down"), icon="arrow-down", size="sm", loading=false, attrs={"data-repeat-down": ""}) }}
+    {{ nv.icon_button(label=__("Remove the row"), icon="trash", color="danger", size="sm", loading=false, attrs={"data-repeat-remove": ""}) }}
   </div>
 </li>
 {%- endmacro %}
@@ -41,5 +42,5 @@
   </ol>
   <p class="nv-rows-empty">{{ __("No rows yet.") }}</p>
   <template data-repeat-template>{{ row(field, "__index__", {}) }}</template>
-  <button type="button" class="nv-btn nv-rows-add" data-variant="soft" data-color="gray" data-size="sm" data-repeat-add><span class="nv-btn-icon">{{ svg_icon(name="plus") }}</span><span class="nv-btn-label">{{ __("Add a row") }}</span></button>
+  {{ nv.button(label=__("Add a row"), variant="soft", color="gray", size="sm", icon="plus", class="nv-rows-add", loading=false, attrs={"data-repeat-add": ""}) }}
 </div>

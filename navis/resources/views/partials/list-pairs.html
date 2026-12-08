@@ -1,5 +1,6 @@
 {#- Values under names the user types: one line each of a name and a value, with a button that
     removes it and one that adds an empty one. -#}
+{% import "navis::components" as nv %}
 {% macro pair(field, index, key, value) -%}
 {%- set problem = error(field.name ~ "." ~ key) if key else none %}
 <li class="nv-row" data-repeat-row>
@@ -13,7 +14,7 @@
     {%- if problem %}<p class="nv-field-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
   </div>
   <div class="nv-repeat-actions">
-    <button type="button" class="nv-btn is-square" data-variant="ghost" data-color="danger" data-size="sm" data-repeat-remove aria-label="{{ __("Remove the row") }}" data-tooltip="{{ __("Remove the row") }}"><span class="nv-btn-icon">{{ svg_icon(name="trash") }}</span></button>
+    {{ nv.icon_button(label=__("Remove the row"), icon="trash", color="danger", size="sm", loading=false, attrs={"data-repeat-remove": ""}) }}
   </div>
 </li>
 {%- endmacro %}
@@ -26,5 +27,5 @@
   </ol>
   <p class="nv-rows-empty">{{ __("Nothing named yet.") }}</p>
   <template data-repeat-template>{{ pair(field, "__index__", "", "") }}</template>
-  <button type="button" class="nv-btn nv-rows-add" data-variant="soft" data-color="gray" data-size="sm" data-repeat-add><span class="nv-btn-icon">{{ svg_icon(name="plus") }}</span><span class="nv-btn-label">{{ __("Add a value") }}</span></button>
+  {{ nv.button(label=__("Add a value"), variant="soft", color="gray", size="sm", icon="plus", class="nv-rows-add", loading=false, attrs={"data-repeat-add": ""}) }}
 </div>

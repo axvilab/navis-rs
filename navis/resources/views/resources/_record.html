@@ -23,7 +23,7 @@
 {%- if cell.url %}<a class="nv-cell-link" href="{{ cell.url }}"{% if cell.new_tab %} target="_blank" rel="noopener noreferrer"{% else %} hx-boost="false"{% endif %}>{{ text }}</a>{% else %}{{ text }}{% endif -%}
 </span>
 {%- if cell.copy %}
-<button type="button" class="nv-copy" data-copy="{{ cell.copy }}" aria-label="{{ __("Copy") }}" data-tooltip="{{ __("Copy") }}" data-copy-failed="{{ __("Could not copy") }}" data-copied="{{ __("Copied") }}">{{ svg_icon(alias="table.copy") }}</button>
+{% include "navis::partials.cell-copy" %}
 {%- endif %}</span>
 {%- endif %}
 {%- if cell.description %}<span class="nv-cell-description">{{ cell.description }}</span>{% endif %}

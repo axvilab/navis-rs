@@ -1,4 +1,6 @@
 {% import "navis::components" as nv %}
+{#- One choice of a segmented row (the theme, the density): a button of the row's form. -#}
+{%- macro segment(name, choice, checked, label) %}<button type="submit" name="{{ name }}" value="{{ choice }}" role="menuitemradio" aria-checked="{{ 'true' if checked else 'false' }}" tabindex="-1" data-{{ name }}-choice="{{ choice }}" aria-label="{{ label }}" data-tooltip="{{ label }}">{{ svg_icon(alias="user-menu." ~ name ~ "-" ~ choice) }}</button>{% endmacro %}
 {# The user menu: the avatar opens a menu with the user, the app's items with a sort
    below zero, the theme and density switches, the app's other items in groups, and
    signing out. In the top bar it opens downwards; at the foot of the sidebar, upwards. #}
@@ -34,7 +36,7 @@
     <div class="nv-segmented" role="group" aria-labelledby="nv-theme-label">
       {%- for choice, wording in [("light", "Light"), ("dark", "Dark"), ("system", "System")] %}
       {%- set choice_label = __(wording, lang=lang) %}
-      <button type="submit" name="theme" value="{{ choice }}" role="menuitemradio" aria-checked="{{ 'true' if choice == theme.choice else 'false' }}" tabindex="-1" data-theme-choice="{{ choice }}" aria-label="{{ choice_label }}" data-tooltip="{{ choice_label }}">{{ svg_icon(alias="user-menu.theme-" ~ choice) }}</button>
+      {{ segment("theme", choice, choice == theme.choice, choice_label) }}
       {%- endfor %}
     </div>
   </form>
@@ -47,7 +49,7 @@
     <div class="nv-segmented" role="group" aria-labelledby="nv-density-label">
       {%- for choice, wording in [("compact", "Compact"), ("comfortable", "Comfortable"), ("spacious", "Spacious")] %}
       {%- set choice_label = __(wording, lang=lang) %}
-      <button type="submit" name="density" value="{{ choice }}" role="menuitemradio" aria-checked="{{ 'true' if choice == density else 'false' }}" tabindex="-1" data-density-choice="{{ choice }}" aria-label="{{ choice_label }}" data-tooltip="{{ choice_label }}">{{ svg_icon(alias="user-menu.density-" ~ choice) }}</button>
+      {{ segment("density", choice, choice == density, choice_label) }}
       {%- endfor %}
     </div>
   </form>
