@@ -1251,6 +1251,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 .filter(|_| spec.confirm.is_some() && spec.form.is_none())
                 .map(|text| cx.i18n.get(cx.lang, text, &[])),
             asks: spec.form.is_some(),
+            shown: spec.shown.map(crate::action::Shown::as_str),
+            delete: is_delete(spec),
         }
     }
 

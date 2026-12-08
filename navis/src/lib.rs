@@ -31,14 +31,14 @@ pub mod table;
 mod title;
 mod user;
 
-pub use crate::action::{Action, Actions, Done, Notice, Permission, Tone, Values};
+pub use crate::action::{Action, Actions, Done, Notice, Permission, Shown, Tone, Values};
 pub use crate::form::{Columns, FileKind, Form, Place};
 pub use crate::icon::Icon;
 pub use crate::language::Language;
 pub use crate::panel::{Density, Navigation, Panel};
 pub use crate::relation::{RelatedLayout, Relations};
 pub use crate::resource::Resource;
-pub use crate::table::{Align, Color, Direction, Screen, Table, Trigger, Width};
+pub use crate::table::{ActionLook, Align, Color, Direction, RowActions, Screen, Table, Trigger, Width};
 pub use navis_macros::resource;
 
 /// What the code written by `#[navis::resource]` uses. Not for applications.

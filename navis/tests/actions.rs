@@ -4,7 +4,9 @@ use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::queue;
 use laravel::testing::prelude::*;
-use navis::{Action, Actions, Color, Done, Icon, Notice, Permission, Resource, Tone};
+use navis::{
+    Action, ActionLook, Actions, Color, Done, Icon, Notice, Permission, Resource, RowActions, Shown, Table, Tone,
+};
 use support::{Order, Product, User, app, on_each_database, products};
 
 /// What the reprice action asks: a new price, which starts at the product's own.
@@ -127,6 +129,38 @@ impl Resource for Orders {
                     .run(async |_order: Order| Ok(Done::notice("Cancelled"))),
             )
             .without_delete()
+    }
+}
+
+/// The same orders, their actions placed by the table: the first beside edit with its label,
+/// the rest in the menu, and one the action itself puts in the menu.
+pub struct Ledger;
+
+#[navis::resource]
+impl Resource for Ledger {
+    type Model = Order;
+
+    fn table(table: Table<Order>) -> Table<Order> {
+        table
+            .column(Order::reference)
+            .row_actions(RowActions::FirstInline(1))
+            .row_action_look(ActionLook::IconAndLabel)
+    }
+
+    fn actions(actions: Actions<Order>) -> Actions<Order> {
+        actions
+            .row(
+                Action::new("Ship")
+                    .icon(Icon::Truck)
+                    .shown(Shown::Menu)
+                    .run(async |_order: Order| Ok(Done::notice("Shipped"))),
+            )
+            .row(Action::new("Remind").run(async |_order: Order| Ok(Done::notice("Reminded"))))
+            .row(
+                Action::new("Refund")
+                    .icon(Icon::Tag)
+                    .run(async |_order: Order| Ok(Done::notice("Refunded"))),
+            )
     }
 }
 
@@ -534,7 +568,28 @@ async fn a_record_gone_is_said_so(connection: ConnectionConfig) -> laravel::Resu
     Ok(())
 }
 
+async fn a_table_places_its_rows_actions(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = shop(connection).await?;
+    let page = app.get("/admin/ledger").acting_as(&admin).await;
+    page.assert_ok()
+        // The first action that doesn't say where it goes is a button with its label; on a
+        // phone it folds into the menu, which holds the rest, delete last.
+        .assert_see_in_order(&[
+            "data-key=\"1\"",
+            "formaction=\"/admin/ledger/actions/remind\" name=\"records[]\" value=\"1\" class=\"nv-row-action\" data-inline data-style=\"label-button\"",
+            "<span>Remind</span>",
+            "aria-label=\"More actions\"",
+            "formaction=\"/admin/ledger/actions/remind\" name=\"records[]\" value=\"1\" class=\"nv-dd-item\" role=\"menuitem\" tabindex=\"-1\" data-color=\"gray\" data-folded",
+            "formaction=\"/admin/ledger/actions/ship\" name=\"records[]\" value=\"1\" class=\"nv-dd-item\"",
+            "formaction=\"/admin/ledger/actions/refund\" name=\"records[]\" value=\"1\" class=\"nv-dd-item\"",
+            "formaction=\"/admin/ledger/actions/delete\" name=\"records[]\" value=\"1\" class=\"nv-dd-item\"",
+        ])
+        .assert_dont_see("formaction=\"/admin/ledger/actions/ship\" name=\"records[]\" value=\"1\" class=\"nv-row-action\"");
+    Ok(())
+}
+
 on_each_database! {
+    a_table_places_its_rows_actions => "navis_actions_8",
     a_record_gone_is_said_so => "navis_actions_7",
     a_bulk_action_runs_once_on_each_record => "navis_actions_6",
     a_rows_actions_are_its_menu => "navis_actions_1",

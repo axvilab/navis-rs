@@ -3083,6 +3083,28 @@ summary.nv-row-action::marker { content: ""; }
 .nv-row-action[data-style="icon-button"] { padding: 0.3rem; border-radius: var(--r); }
 .nv-row-action[data-style="icon-button"]:hover { background: var(--nv-surface-2); }
 .nv-row-action:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 2px; border-radius: var(--r); }
+/* An action that can't be undone, such as delete, says so in its colour. */
+.nv-row-action[data-inline][data-color="danger"] { color: var(--nv-c-fg); }
+/* An action shown with its label: a small outlined button, its colour on the text. */
+.nv-row-action[data-style="label-button"] {
+  min-height: calc(var(--h) * 0.8);
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--nv-line);
+  border-radius: var(--r);
+  white-space: nowrap;
+}
+.nv-row-action[data-style="label-button"]:hover { background: var(--nv-surface-2); }
+.nv-row-action[data-style="label-button"][data-color="danger"] { border-color: color-mix(in oklab, var(--nv-c-fg) 45%, var(--nv-line)); }
+/* A row's buttons, more than one, fold into its menu on a phone; on a wider window the menu
+   leaves them out, and a menu of nothing but them is not shown. */
+.nv-row-menu { display: contents; }
+@media (min-width: 40rem) {
+  .nv-row-menu [data-folded],
+  .nv-row-menu[data-folded-only] { display: none; }
+}
+@media (max-width: 39.99rem) {
+  .nv-row-actions[data-fold] [data-inline] { display: none; }
+}
 .nv-bulk {
   display: flex;
   flex-wrap: wrap;

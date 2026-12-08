@@ -12,7 +12,9 @@ use serde::Serialize;
 use super::cell::{self, Cell, CellContext, Kind};
 use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::filter::{self, Chosen, FilterKind, FilterSpec, Units};
-use super::{ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, Screen, Show, Table, Width};
+use super::{
+    ActionLook, ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, RowActions, Screen, Show, Table, Width,
+};
 use crate::format::Formats;
 use crate::i18n::{I18n, Names};
 use crate::icon::IconSet;
@@ -779,6 +781,10 @@ pub(crate) struct ActionButton {
     pub explain: Option<String>,
     /// It asks for something first, in a form of its own.
     pub asks: bool,
+    /// `inline` or `menu` when the action says where a row shows it.
+    pub shown: Option<&'static str>,
+    /// It is the built-in delete, the last of a row's actions.
+    pub delete: bool,
 }
 
 /// A hidden field that keeps a part of the table's state when a form is sent.
@@ -1221,6 +1227,12 @@ pub(crate) struct TableView {
     /// Whether the rows' actions besides editing go in a menu: when any row has more than one,
     /// or one without an icon, every row has the menu, so its place is the same on every row.
     pub row_menu: bool,
+    /// Where the rows' actions show: `menu`, `inline` or `first` (the first `first_inline` of
+    /// them); none for the panel's own rule.
+    pub row_actions: Option<&'static str>,
+    pub first_inline: u8,
+    /// The rows' action buttons show their labels beside their icons.
+    pub labelled: bool,
     pub empty: Option<Empty>,
     pub pagination: Option<Pagination>,
 }
@@ -1481,9 +1493,18 @@ pub(crate) fn view<M: Model>(
         selectable: rights.iter().any(|rights| rights.selectable),
         bulk_actions: bulk_actions.to_vec(),
         has_actions: rights.iter().any(|rights| rights.edit || !rights.actions.is_empty()),
-        row_menu: rights
-            .iter()
-            .any(|rights| rights.actions.len() > 1 || rights.actions.iter().any(|action| action.icon.is_none())),
+        row_menu: false,
+        row_actions: match shape.table.row_actions.or(cx.panel.row_actions) {
+            None => None,
+            Some(RowActions::Menu) => Some("menu"),
+            Some(RowActions::Inline) => Some("inline"),
+            Some(RowActions::FirstInline(_)) => Some("first"),
+        },
+        first_inline: match shape.table.row_actions.or(cx.panel.row_actions) {
+            Some(RowActions::FirstInline(first)) => first,
+            _ => 0,
+        },
+        labelled: shape.table.action_look.unwrap_or(cx.panel.action_look) == ActionLook::IconAndLabel,
         empty,
         pagination: (!rows.is_empty() || page.number > 1).then(|| pagination(page, state, cx, &formats)),
         rows,
@@ -1685,6 +1706,56 @@ fn page_window(current: u64, last: u64) -> Vec<Option<u64>> {
     }
     pages.push(Some(last));
     pages
+}
+
+/// Splits each row's actions of a table, as JSON, between buttons beside edit (`inline`) and
+/// the row's menu (`menu`), as the table and each action say; delete is always the last of
+/// either. Without a placement, a row shows a lone action with an icon as a button, unless a
+/// row of the table needs a menu: then every row puts them there. `row_menu` says whether any
+/// row has a menu.
+pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
+    let mode = table["row_actions"].as_str().map(str::to_owned);
+    let first = usize::try_from(table["first_inline"].as_u64().unwrap_or(0)).unwrap_or(0);
+    let free = |action: &serde_json::Value| action["shown"].is_null();
+    let crowded = table["rows"].as_array().into_iter().flatten().any(|row| {
+        let free: Vec<&serde_json::Value> = row["actions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|action| free(action))
+            .collect();
+        free.len() > 1 || free.iter().any(|action| action["icon"].is_null())
+    });
+    let mut any_menu = false;
+    for row in table["rows"].as_array_mut().into_iter().flatten() {
+        let actions = row["actions"].as_array().cloned().unwrap_or_default();
+        let (mut inline, mut menu) = (Vec::new(), Vec::new());
+        let mut free_seen = 0;
+        for action in actions {
+            let beside = match action["shown"].as_str() {
+                Some("inline") => true,
+                Some(_) => false,
+                None => {
+                    free_seen += 1;
+                    match mode.as_deref() {
+                        Some("inline") => true,
+                        Some("menu") => false,
+                        Some(_) => free_seen <= first,
+                        None => !crowded,
+                    }
+                }
+            };
+            if beside { inline.push(action) } else { menu.push(action) }
+        }
+        // Delete is the last of the row's buttons and of its menu.
+        let is_delete = |action: &serde_json::Value| action["delete"].as_bool().unwrap_or(false);
+        inline.sort_by_key(|action| is_delete(action));
+        menu.sort_by_key(|action| is_delete(action));
+        any_menu |= !menu.is_empty();
+        row["inline"] = serde_json::Value::Array(inline);
+        row["menu"] = serde_json::Value::Array(menu);
+    }
+    table["row_menu"] = serde_json::Value::Bool(any_menu);
 }
 
 #[cfg(test)]

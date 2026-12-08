@@ -190,6 +190,7 @@ pub(crate) async fn list<U: PanelUser>(
     };
     let mut data = shell::context(&state.0, &visit.visitor(), &page);
     data["table"] = serde_json::to_value(table)?;
+    crate::table::list::place_row_actions(&mut data["table"]);
     data["list_url"] = Value::from(url);
     data["columns_url"] = Value::from(state.0.url(&format!("/columns/{}", info.slug)));
     data["slug"] = Value::from(info.slug.as_str());
@@ -423,6 +424,7 @@ async fn related_view<U: PanelUser>(
         .related_list(request, base.query, base.left_out, limits, list_state, &cx)
         .await?;
     let mut table = serde_json::to_value(table)?;
+    crate::table::list::place_row_actions(&mut table);
     // The related resource's own table downloads its records.
     table["export_url"] = Value::Null;
     let mut attach = Value::Null;
@@ -596,6 +598,8 @@ async fn link_view<U>(
                 "confirm": i18n.get(lang, "Detach :title from this record?", &[("title", title)]),
                 "explain": Value::Null,
                 "asks": false,
+                "shown": Value::Null,
+                "delete": false,
             });
             if let Some(actions) = row["actions"].as_array_mut() {
                 actions.push(detach);
@@ -611,18 +615,15 @@ async fn link_view<U>(
                 "confirm": text("Detach the selected records from this record?"),
                 "explain": Value::Null,
                 "asks": false,
+                "shown": Value::Null,
+                "delete": false,
             }));
         }
         table["selectable"] = Value::Bool(true);
         table["has_actions"] = Value::Bool(true);
-        // With "Detach" on every row, a row with an action of its own has two: then every row
-        // puts them in its menu.
-        let crowded = table["rows"].as_array().into_iter().flatten().any(|row| {
-            row["actions"]
-                .as_array()
-                .is_some_and(|actions| actions.len() > 1 || actions.iter().any(|action| action["icon"].is_null()))
-        });
-        table["row_menu"] = Value::Bool(crowded);
+        // With "Detach" on every row, a row with an action of its own has two: they are placed
+        // again.
+        crate::table::list::place_row_actions(table);
     }
     if let (false, Some(joins)) = (list.toggles.is_empty(), &links.joins) {
         let keys: Vec<String> = rows

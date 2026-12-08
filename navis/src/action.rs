@@ -197,6 +197,27 @@ pub(crate) struct Spec<M: Model> {
     /// What allows a field's action in the form for a new record, besides the policy's `create`.
     pub gate_new: Option<AsksNew>,
     pub run: Run<M>,
+    /// Where a row shows its button, when the action says.
+    pub shown: Option<Shown>,
+}
+
+/// Where a row shows an action's button: [`Action::shown`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Shown {
+    /// A button of its own beside edit.
+    Inline,
+    /// An item of the row's "⋯" menu.
+    Menu,
+}
+
+impl Shown {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Inline => "inline",
+            Self::Menu => "menu",
+        }
+    }
 }
 
 impl<M: Model> Spec<M> {
@@ -272,6 +293,7 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
                 gate: Gate::Permission(Permission::Update),
                 gate_new: None,
                 run: Run::Missing,
+                shown: None,
             },
             input: PhantomData,
         }
@@ -422,6 +444,15 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
     /// The icon beside the label, or alone where there is no room for the label.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.spec.icon = Some(icon);
+        self
+    }
+
+    /// Where a row shows its button, whatever the table's
+    /// [`row_actions`](crate::Table::row_actions) say: `.shown(Shown::Inline)` beside edit,
+    /// `.shown(Shown::Menu)` in the row's "⋯" menu. On a phone every button but edit goes in
+    /// the menu.
+    pub fn shown(mut self, shown: Shown) -> Self {
+        self.spec.shown = Some(shown);
         self
     }
 

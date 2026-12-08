@@ -264,6 +264,32 @@ impl Width {
     }
 }
 
+/// Where a row's actions show, besides edit, which is always a button: in the row's "⋯" menu,
+/// as buttons beside edit, or the first few as buttons and the rest in the menu.
+/// [`Table::row_actions`], [`Panel::row_actions`](crate::Panel::row_actions). Without one a
+/// row shows a lone action with an icon as a button and more than one in the menu. Delete is
+/// always the last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RowActions {
+    Menu,
+    Inline,
+    /// This many as buttons, in the order the resource lists them, the rest in the menu.
+    FirstInline(u8),
+}
+
+/// How a row's action buttons look: [`Table::row_action_look`],
+/// [`Panel::row_action_look`](crate::Panel::row_action_look).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ActionLook {
+    /// The icon alone, its label in a tooltip and for screen readers; the label for an action
+    /// without an icon.
+    #[default]
+    Icon,
+    IconAndLabel,
+}
+
 /// Which way a column is sorted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -930,6 +956,9 @@ pub struct Table<M: Model> {
     pub(crate) search_on: Trigger,
     /// Whether users may download the table as CSV.
     pub(crate) export: bool,
+    /// Where the rows' actions show and how they look; the panel's when not set.
+    pub(crate) row_actions: Option<RowActions>,
+    pub(crate) action_look: Option<ActionLook>,
     /// The relations the resource lists, which [`column`](Self::column) may name.
     relations: Vec<RelationSpec>,
 }
@@ -967,6 +996,8 @@ impl<M: Model> Table<M> {
             chip_values: None,
             search_on: Trigger::Typing,
             export: false,
+            row_actions: None,
+            action_look: None,
             relations,
         }
     }
@@ -1811,6 +1842,22 @@ impl<M: Model> Table<M> {
     #[must_use]
     pub fn search_debounce(mut self, pause: Duration) -> Self {
         self.search_debounce = Some(pause);
+        self
+    }
+
+    /// Where the rows' actions show besides edit: `RowActions::Menu`, `RowActions::Inline` or
+    /// `RowActions::FirstInline(2)`. An action's own [`shown`](crate::Action::shown) wins; the
+    /// panel's [`row_actions`](crate::Panel::row_actions) otherwise.
+    #[must_use]
+    pub const fn row_actions(mut self, placement: RowActions) -> Self {
+        self.row_actions = Some(placement);
+        self
+    }
+
+    /// How the rows' action buttons look: the icon alone (by default) or with its label.
+    #[must_use]
+    pub const fn row_action_look(mut self, look: ActionLook) -> Self {
+        self.action_look = Some(look);
         self
     }
 
