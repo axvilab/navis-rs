@@ -100,6 +100,10 @@ pub(crate) struct Settings {
     pub form_columns: Columns,
     /// How a record's page shows several related lists, unless its resource says.
     pub related_layout: crate::relation::RelatedLayout,
+    /// Whether a click beside a dialog closes it, and whether leaving a form with changes asks
+    /// first, unless a form says.
+    pub close_on_click_away: bool,
+    pub warn_unsaved: bool,
     /// Whether pickers create and change related records, unless a form or a field says.
     pub pickers: crate::form::PickerDefaults,
     /// The application's resources, by the part of the address that names them.
@@ -143,6 +147,8 @@ pub struct Panel<U> {
     first_day: Option<Weekday>,
     form_columns: Columns,
     related_layout: crate::relation::RelatedLayout,
+    close_on_click_away: bool,
+    warn_unsaved: bool,
     pickers: crate::form::PickerDefaults,
     require_policies: bool,
     csp: Csp,
@@ -176,6 +182,8 @@ impl<U: PanelUser> Panel<U> {
             first_day: None,
             form_columns: Columns::Two,
             related_layout: crate::relation::RelatedLayout::Tabs,
+            close_on_click_away: true,
+            warn_unsaved: true,
             pickers: crate::form::PickerDefaults::default(),
             require_policies: false,
             csp: Csp::new(),
@@ -347,6 +355,28 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// Whether a click on the dimmed page beside a dialog or a drawer closes it, as Escape does:
+    /// on by default. A form may say otherwise
+    /// ([`Form::close_on_click_away`](crate::Form::close_on_click_away)).
+    #[must_use]
+    pub fn close_on_click_away(mut self, on: bool) -> Self {
+        self.close_on_click_away = on;
+        self
+    }
+
+    /// Whether leaving a form with changes not saved asks first: on by default. Reloading or
+    /// closing the tab asks in the browser's own words, a link or closing a dialog in the
+    /// panel's. A form may say otherwise ([`Form::warn_unsaved`](crate::Form::warn_unsaved)).
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().close_on_click_away(false).warn_unsaved(false)
+    /// ```
+    #[must_use]
+    pub fn warn_unsaved(mut self, on: bool) -> Self {
+        self.warn_unsaved = on;
+        self
+    }
+
     /// Whether the pickers of belongs-to fields offer a button that creates a related record and
     /// picks it, unless a form or a field says (see [`Form::creatable`](crate::Form::creatable)).
     /// Off by default.
@@ -475,6 +505,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             first_day: self.first_day,
             form_columns: self.form_columns,
             related_layout: self.related_layout,
+            close_on_click_away: self.close_on_click_away,
+            warn_unsaved: self.warn_unsaved,
             pickers: self.pickers,
             resources,
             titles: crate::title::Learning::default(),

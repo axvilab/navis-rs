@@ -288,5 +288,9 @@
     "Search…": "Пошук…",
     "This record will be deleted permanently.": "Запис буде видалено назавжди.",
     "The selected records will be deleted permanently.": "Вибрані записи буде видалено назавжди.",
-    "Related records": "Пов’язані записи"
+    "Related records": "Пов’язані записи",
+    "You have unsaved changes. Close without saving?": "Є незбережені зміни. Закрити без збереження?",
+    "Your changes will be lost.": "Внесені зміни буде втрачено.",
+    "Close without saving": "Закрити без збереження",
+    "Leave without saving": "Вийти без збереження"
 }

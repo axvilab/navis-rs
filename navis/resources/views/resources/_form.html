@@ -4,8 +4,10 @@
     `back` is that table, with its search, sort and page. -#}
 <form method="post" action="{{ action }}" class="nv-form" novalidate
   {%- if multipart %} enctype="multipart/form-data" hx-encoding="multipart/form-data"{% endif %}
+  {#- With changes not saved, leaving the page or closing the dialog asks first. -#}
+  {%- if warn_unsaved | default(true) %} data-unsaved-alert="{{ __("You have unsaved changes. Close without saving?") if in_dialog else __("You have unsaved changes. Leave this page?") }}" data-unsaved-description="{{ __("Your changes will be lost.") }}" data-unsaved-label="{{ __("Close without saving") if in_dialog else __("Leave without saving") }}"{% endif %}
   {%- if in_dialog %}{% set form_id = "nv-pick-form" if picking else "nv-dialog-form" %} id="{{ form_id }}" hx-post="{{ action }}" hx-target="this" hx-select="#{{ form_id }}" hx-swap="outerHTML"
-  {%- else %} id="nv-page-form" data-unsaved-alert="{{ __("You have unsaved changes. Leave this page?") }}"
+  {%- else %} id="nv-page-form"
   {#- A browser can't bring a chosen file back into a page it loads again, so a form with a file
       field is sent by the script, and a form with what is wrong comes back in place. -#}
   {%- if multipart %} hx-post="{{ action }}" hx-target="this" hx-select="#nv-page-form" hx-swap="outerHTML"{% endif %}{% endif %}>

@@ -288,5 +288,9 @@
     "Search…": "Ara…",
     "This record will be deleted permanently.": "Bu kayıt kalıcı olarak silinecek.",
     "The selected records will be deleted permanently.": "Seçilen kayıtlar kalıcı olarak silinecek.",
-    "Related records": "İlişkili kayıtlar"
+    "Related records": "İlişkili kayıtlar",
+    "You have unsaved changes. Close without saving?": "Kaydedilmemiş değişiklikler var. Kaydetmeden kapatılsın mı?",
+    "Your changes will be lost.": "Değişiklikleriniz kaybolacak.",
+    "Close without saving": "Kaydetmeden kapat",
+    "Leave without saving": "Kaydetmeden çık"
 }

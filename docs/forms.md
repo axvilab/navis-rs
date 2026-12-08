@@ -64,6 +64,23 @@ A field spanning more columns than its section has stops the application at star
 drawer, or on a narrow window, has fewer columns: two below about 48rem, one below 30rem. The
 forms of actions follow the same settings.
 
+## Dialogs and changes not saved
+
+A form that opens in a dialog or a drawer (`.create_in(Place::Modal)`, `.edit_in(Place::Drawer)`)
+closes on Escape, its close button, Cancel, or a click on the dimmed page beside it. Leaving a
+form with changes not saved asks first: closing its dialog asks in the panel's own question,
+whether to close without saving; a link in the panel, whether to leave; reloading the page or
+closing the tab, in the browser's own words. Nothing asks when nothing changed, or once the
+form is saved; a form sent back with what is wrong counts as changed. Without the script nothing
+asks, and every form still works.
+
+Both are on by default. The nearest setting wins: a form's `.close_on_click_away(false)` and
+`.warn_unsaved(false)`, an action's form's, or the panel's, for every form:
+
+```rust
+Panel::<User>::new().close_on_click_away(false).warn_unsaved(false)
+```
+
 ## Selects with search
 
 A select of more than ten values, in a form or a filter, is a list with a search box drawn over

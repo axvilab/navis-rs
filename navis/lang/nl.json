@@ -288,5 +288,9 @@
     "Search…": "Zoeken…",
     "This record will be deleted permanently.": "Dit record wordt definitief verwijderd.",
     "The selected records will be deleted permanently.": "De geselecteerde records worden definitief verwijderd.",
-    "Related records": "Gerelateerde records"
+    "Related records": "Gerelateerde records",
+    "You have unsaved changes. Close without saving?": "Er zijn niet-opgeslagen wijzigingen. Sluiten zonder opslaan?",
+    "Your changes will be lost.": "Uw wijzigingen gaan verloren.",
+    "Close without saving": "Sluiten zonder opslaan",
+    "Leave without saving": "Verlaten zonder opslaan"
 }

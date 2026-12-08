@@ -117,8 +117,12 @@ impl Resource for LockedProducts {
     const SLUG: Option<&'static str> = Some("locked-products");
 
     fn form(form: Form<Product>) -> Form<Product> {
-        // Drawn as a box of several lines, it is still a password.
-        form.field(Product::notes).textarea()
+        // Drawn as a box of several lines, it is still a password. Its dialog stays put and
+        // nothing asks about changes.
+        form.field(Product::notes)
+            .textarea()
+            .close_on_click_away(false)
+            .warn_unsaved(false)
     }
 }
 
@@ -814,6 +818,50 @@ async fn create_buttons_name_the_record(connection: ConnectionConfig) -> laravel
     Ok(())
 }
 
+/// A click beside a dialog closes it, and leaving a form with changes asks first: on its page
+/// whether to leave, in a dialog whether to close; unless the form says not to.
+async fn dialogs_close_beside_them_and_forms_ask_before_changes_are_lost(
+    connection: ConnectionConfig,
+) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.scope(async || create!(Order { reference: "ORD-1" }).await).await?;
+    from_dialog(app.get("/admin/orders/1/edit").acting_as(&admin), "nv-overlay")
+        .await
+        .assert_ok()
+        .assert_see("data-close-on-backdrop")
+        .assert_see("data-unsaved-alert=\"You have unsaved changes. Close without saving?\"")
+        .assert_see("data-unsaved-description=\"Your changes will be lost.\"")
+        .assert_see("data-unsaved-label=\"Close without saving\"");
+    app.get("/admin/orders/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_see("data-unsaved-alert=\"You have unsaved changes. Leave this page?\"")
+        .assert_see("data-unsaved-label=\"Leave without saving\"");
+    from_dialog(app.get("/admin/locked-products/create").acting_as(&admin), "nv-overlay")
+        .await
+        .assert_ok()
+        .assert_dont_see("data-close-on-backdrop")
+        .assert_dont_see("data-unsaved-alert");
+    Ok(())
+}
+
+/// The panel may keep every dialog open on a click beside it and stop asking about changes.
+async fn the_panel_may_turn_both_off(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app_with(connection, |panel| panel.close_on_click_away(false).warn_unsaved(false)).await?;
+    app.scope(async || create!(Order { reference: "ORD-1" }).await).await?;
+    from_dialog(app.get("/admin/orders/1/edit").acting_as(&admin), "nv-overlay")
+        .await
+        .assert_ok()
+        .assert_dont_see("data-close-on-backdrop")
+        .assert_dont_see("data-unsaved-alert");
+    app.get("/admin/orders/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("data-unsaved-alert");
+    Ok(())
+}
+
 on_each_database! {
     what_is_wrong_is_said_in_the_readers_language => "navis_forms_messages",
     create_buttons_name_the_record => "navis_forms_16",
@@ -833,4 +881,6 @@ on_each_database! {
     an_edit_form_offers_to_delete_what_the_user_may_delete => "navis_forms_13",
     create_another_opens_the_form_again => "navis_forms_14",
     moments_are_written_on_the_panels_clock => "navis_forms_15",
+    dialogs_close_beside_them_and_forms_ask_before_changes_are_lost => "navis_forms_17",
+    the_panel_may_turn_both_off => "navis_forms_18",
 }

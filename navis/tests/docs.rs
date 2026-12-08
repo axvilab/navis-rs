@@ -456,6 +456,10 @@ mod settings {
             .editable_pickers(true)
     }
 
+    fn quiet() -> Panel<User> {
+        Panel::<User>::new().close_on_click_away(false).warn_unsaved(false)
+    }
+
     fn stacked() -> Panel<User> {
         Panel::<User>::new().related_layout(RelatedLayout::Stacked)
     }

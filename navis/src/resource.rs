@@ -489,6 +489,10 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Where the form opens: for an existing record when `editing`.
     fn place(&self, editing: bool) -> Place;
 
+    /// What the resource's form says of closing on a click beside its dialog and of warning
+    /// about changes not saved.
+    fn form_guards(&self) -> (Option<bool>, Option<bool>);
+
     /// Whether the user of `request` may create a record: the resource has a form and its policy
     /// agrees.
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
@@ -764,6 +768,8 @@ pub(crate) struct ActionInfo {
     pub explain: Option<String>,
     /// It asks for something in a form first.
     pub asks: bool,
+    /// What its form says of closing on a click beside it and of warning about changes.
+    pub guards: (Option<bool>, Option<bool>),
 }
 
 /// An action's page or dialog: its question and form, and the records it runs on.
@@ -2064,6 +2070,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map_or(Place::Page, |form| form.place(editing))
     }
 
+    fn form_guards(&self) -> (Option<bool>, Option<bool>) {
+        self.form.as_ref().map(Form::guards).unwrap_or_default()
+    }
+
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
         Box::pin(async move { Ok(self.form.is_some() && R::allows(request, Operation::Create).await?) })
     }
@@ -2379,6 +2389,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             confirm: spec.confirm.clone(),
             explain: spec.explain.clone(),
             asks: spec.form.is_some(),
+            guards: spec.form.as_ref().map(Form::guards).unwrap_or_default(),
         })
     }
 

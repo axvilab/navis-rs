@@ -4,6 +4,7 @@
     In a dialog the script sends it and puts the answer in its place: the same form with what is
     wrong, or the table, refreshed. -#}
 <form method="post" action="{{ action }}" class="nv-form nv-action-form" id="nv-action-form" novalidate
+  {%- if warn_unsaved | default(true) %} data-unsaved-alert="{{ __("You have unsaved changes. Close without saving?") if in_dialog else __("You have unsaved changes. Leave this page?") }}" data-unsaved-description="{{ __("Your changes will be lost.") }}" data-unsaved-label="{{ __("Close without saving") if in_dialog else __("Leave without saving") }}"{% endif %}
   {%- if in_dialog %} hx-post="{{ action }}" hx-target="this" hx-select="#nv-action-form" hx-swap="outerHTML"{% endif %}>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
   <input type="hidden" name="back" value="{{ back_url }}">

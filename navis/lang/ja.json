@@ -288,5 +288,9 @@
     "Search…": "検索…",
     "This record will be deleted permanently.": "このレコードは完全に削除されます。",
     "The selected records will be deleted permanently.": "選択したレコードは完全に削除されます。",
-    "Related records": "関連レコード"
+    "Related records": "関連レコード",
+    "You have unsaved changes. Close without saving?": "保存していない変更があります。保存せずに閉じますか？",
+    "Your changes will be lost.": "変更内容は失われます。",
+    "Close without saving": "保存せずに閉じる",
+    "Leave without saving": "保存せずに移動"
 }

@@ -1429,6 +1429,9 @@ fn form_data<U: PanelUser>(
     data["editing"] = Value::from(editing.is_some());
     data["in_dialog"] = Value::from(dialog);
     data["drawer"] = Value::from(place == Place::Drawer);
+    let (click_away, unsaved) = resource.form_guards();
+    data["click_away"] = Value::from(click_away.unwrap_or(state.0.close_on_click_away));
+    data["warn_unsaved"] = Value::from(unsaved.unwrap_or(state.0.warn_unsaved));
     data["picking"] = Value::Null;
     data["via"] = Value::Null;
     if let Some(editing) = editing.filter(|editing| editing.deletable) {
@@ -3233,6 +3236,9 @@ fn action_view<U: PanelUser>(
     data["color"] = Value::from(shown.info.color.as_str());
     data["back_url"] = Value::from(shown.back);
     data["in_dialog"] = Value::from(dialog);
+    let (click_away, unsaved) = shown.info.guards;
+    data["click_away"] = Value::from(click_away.unwrap_or(state.0.close_on_click_away));
+    data["warn_unsaved"] = Value::from(unsaved.unwrap_or(state.0.warn_unsaved));
     let template = if dialog {
         "navis::resources.action-dialog"
     } else {

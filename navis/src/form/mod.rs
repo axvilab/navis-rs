@@ -338,6 +338,10 @@ pub struct Form<M: Model> {
     /// says; the panel's otherwise.
     creatable: Option<bool>,
     editable: Option<bool>,
+    /// Whether a click beside its dialog closes it, and whether leaving it with changes asks
+    /// first, when the form says; the panel's otherwise.
+    click_away: Option<bool>,
+    unsaved: Option<bool>,
     create_in: Place,
     edit_in: Place,
     /// Buttons in fields' boxes that run actions.
@@ -450,6 +454,8 @@ impl<M: Model> Form<M> {
             columns: None,
             creatable: None,
             editable: None,
+            click_away: None,
+            unsaved: None,
             create_in: Place::Page,
             edit_in: Place::Page,
             affixes: Vec::new(),
@@ -599,6 +605,31 @@ impl<M: Model> Form<M> {
     pub fn creatable_pickers(mut self, on: bool) -> Self {
         self.creatable = Some(on);
         self
+    }
+
+    /// Whether a click on the dimmed page beside the form's dialog or drawer closes it, as
+    /// Escape does: on by default, or as the panel's
+    /// [`close_on_click_away`](crate::Panel::close_on_click_away) says. A form with changes asks
+    /// before it closes, when it [warns](Self::warn_unsaved).
+    #[must_use]
+    pub fn close_on_click_away(mut self, on: bool) -> Self {
+        self.click_away = Some(on);
+        self
+    }
+
+    /// Whether leaving the form with changes not saved asks first: closing its dialog, following
+    /// a link, going back, reloading or closing the tab. On by default, or as the panel's
+    /// [`warn_unsaved`](crate::Panel::warn_unsaved) says.
+    #[must_use]
+    pub fn warn_unsaved(mut self, on: bool) -> Self {
+        self.unsaved = Some(on);
+        self
+    }
+
+    /// What the form says of [`close_on_click_away`](Self::close_on_click_away) and
+    /// [`warn_unsaved`](Self::warn_unsaved), if anything.
+    pub(crate) fn guards(&self) -> (Option<bool>, Option<bool>) {
+        (self.click_away, self.unsaved)
     }
 
     /// Whether the form's pickers change the picked record ([`editable`](Self::editable)),

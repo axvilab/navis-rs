@@ -1022,22 +1022,76 @@ document.addEventListener("DOMContentLoaded", function () {
     ];
   }
 
-  // Leaving a form with changes not saved asks first, when the panel turns it on.
-  var unsavedForm = null;
-  document.addEventListener("input", function (event) {
-    var form = event.target.closest && event.target.closest("form[data-unsaved-alert]");
-    if (form) unsavedForm = form;
+  // Leaving a form with changes not saved asks first, when the panel and the form say so
+  // (`data-unsaved-alert`). A form has changes when what it would send differs from what it held
+  // when it arrived, or when it came back with what is wrong: what it holds isn't saved yet.
+  function formState(form) {
+    var parts = [];
+    new FormData(form).forEach(function (value, name) {
+      if (name === "_token") return;
+      parts.push(name + "=" + (typeof value === "string" ? value : value.name + ":" + value.size));
+    });
+    return parts.join("&");
+  }
+  function watchUnsaved(root) {
+    var forms = root.matches && root.matches("form[data-unsaved-alert]") ? [root] : [];
+    if (root.querySelectorAll) forms = forms.concat(Array.prototype.slice.call(root.querySelectorAll("form[data-unsaved-alert]")));
+    // After the selects and calendars of the same settling have set up.
+    setTimeout(function () {
+      forms.forEach(function (form) {
+        form.unsavedFrom = formState(form);
+        form.unsavedSending = false;
+        form.unsavedRejected = !!form.querySelector(".nv-field.is-invalid, .nv-callout[data-color='danger']");
+      });
+    }, 0);
+  }
+  function hasChanges(form) {
+    if (!form || !document.contains(form) || form.unsavedSending || form.unsavedFrom === undefined) return false;
+    return form.unsavedRejected || formState(form) !== form.unsavedFrom;
+  }
+  // The form with changes the user would leave: the one in an open dialog first, else the page's.
+  function unsavedForm(within) {
+    var forms = (within || document).querySelectorAll("form[data-unsaved-alert]");
+    for (var i = forms.length - 1; i >= 0; i--) if (hasChanges(forms[i])) return forms[i];
+    return null;
+  }
+  document.addEventListener("DOMContentLoaded", function () { watchUnsaved(document); });
+  if (document.readyState !== "loading") watchUnsaved(document);
+  document.addEventListener("htmx:afterSettle", function (event) {
+    if (event.detail.elt) watchUnsaved(event.detail.elt);
   });
+  // A form being sent leaves on purpose; if it comes back, it is watched again. A form the
+  // browser sends itself, such as the record's delete, leaves the page on purpose too.
+  var sendingAway = false;
   document.addEventListener("submit", function (event) {
-    if (event.target === unsavedForm) unsavedForm = null;
-  }, true);
-  // A form sent by the script that comes back with what is wrong still holds what was typed.
-  document.addEventListener("htmx:afterSwap", function (event) {
-    var form = document.getElementById("nv-page-form");
-    if (form && event.detail.target && event.detail.target.id === "nv-page-form" && event.detail.xhr && event.detail.xhr.status === 422) {
-      unsavedForm = form;
-    }
+    var form = event.target;
+    if (form.matches && form.matches("form[data-unsaved-alert]")) form.unsavedSending = true;
+    if (form.matches && !form.matches("[hx-post], [hx-get], [data-hx-post], [data-hx-get]")) sendingAway = true;
   });
+  window.addEventListener("pageshow", function () { sendingAway = false; });
+  document.addEventListener("htmx:responseError", function (event) {
+    var form = event.detail.elt && event.detail.elt.closest && event.detail.elt.closest("form[data-unsaved-alert]");
+    if (form) form.unsavedSending = false;
+  });
+  document.addEventListener("htmx:sendError", function (event) {
+    var form = event.detail.elt && event.detail.elt.closest && event.detail.elt.closest("form[data-unsaved-alert]");
+    if (form) form.unsavedSending = false;
+  });
+  // What the panel's question says for a form with changes.
+  function unsavedAsking(form, then) {
+    return {
+      heading: form.dataset.unsavedAlert,
+      description: form.dataset.unsavedDescription,
+      label: form.dataset.unsavedLabel,
+      // A warning, with the warning sign, whatever asked.
+      tone: "warning",
+      then: function () {
+        form.unsavedFrom = formState(form);
+        form.unsavedRejected = false;
+        if (then) then();
+      },
+    };
+  }
   // A form sent back with what is wrong shows where: its first field with a problem comes into
   // view and takes the focus (a select with search through its list's box), else its summary
   // comes into view. A long form in a dialog would otherwise stay scrolled at its buttons.
@@ -1062,31 +1116,27 @@ document.addEventListener("DOMContentLoaded", function () {
       else field.focus({ preventScroll: true });
     }, 0);
   });
-  function leavingUnsaved() {
-    return unsavedForm && document.contains(unsavedForm);
-  }
   window.addEventListener("beforeunload", function (event) {
-    if (!leavingUnsaved()) return;
+    if (sendingAway || !unsavedForm()) return;
     event.preventDefault();
     event.returnValue = "";
   });
-  // Links inside the panel (HTMX moves without unloading) ask in the panel's dialog;
-  // "Confirm" leaves the changes and follows the link.
+  // Links inside the panel ask in the panel's dialog; "Confirm" leaves the changes and follows
+  // the link.
   document.addEventListener("click", function (event) {
     var link = event.target.closest && event.target.closest("a[href]");
-    if (!link || !leavingUnsaved() || link.target === "_blank") return;
+    if (!link || link.target === "_blank" || event.ctrlKey || event.metaKey || event.shiftKey) return;
     // A related list's tab opens in place and leaves the form as it is.
     if (link.hasAttribute("data-related-tab") && window.htmx) return;
+    var form = unsavedForm();
+    if (!form) return;
     // The form's Cancel (`data-unsaved-skip`) leaves the changes on purpose: nothing to ask.
     if (link.hasAttribute("data-unsaved-skip")) {
-      unsavedForm = null;
+      form.unsavedFrom = formState(form);
+      form.unsavedRejected = false;
       return;
     }
-    var asked = askToConfirm(link, {
-      heading: unsavedForm.dataset.unsavedAlert,
-      then: function () { unsavedForm = null; },
-    });
-    if (asked) {
+    if (askToConfirm(link, unsavedAsking(form))) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
@@ -1541,20 +1591,43 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     var closer = event.target.closest && event.target.closest("[data-modal-close]");
     if (closer) {
-      closeModal(closer.closest("dialog"));
+      if (!askBeforeClosing(closer.closest("dialog"))) closeModal(closer.closest("dialog"));
       return;
     }
-    // A click on the dimmed page around the window.
+    // A click on the dimmed page around the window: the window itself is the dialog's child, so
+    // a click whose target is the dialog landed on its backdrop.
     var dialog = event.target;
-    if (dialog.tagName === "DIALOG" && dialog.hasAttribute("data-close-on-backdrop")) {
-      var box = dialog.getBoundingClientRect();
+    var pressedHere = pressedOn === dialog;
+    pressedOn = null;
+    // A drag that started in the window, selecting text, and ended beside it is no click away.
+    if (dialog.tagName === "DIALOG" && pressedHere && dialog.hasAttribute("data-close-on-backdrop")) {
+      var box = (dialog.querySelector(".nv-modal-window") || dialog).getBoundingClientRect();
       var inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
-      if (!inside) closeModal(dialog);
+      if (!inside && !askBeforeClosing(dialog)) closeModal(dialog);
     }
   });
 
+  var pressedOn = null;
+  document.addEventListener("mousedown", function (event) {
+    pressedOn = event.target;
+  }, true);
+
+  // A dialog whose form has changes asks before it closes, by its button, a click beside it
+  // or Escape; "Confirm" closes it and drops the changes.
+  function askBeforeClosing(dialog) {
+    var form = dialog && unsavedForm(dialog);
+    if (!form) return false;
+    var closer = dialog.querySelector("[data-modal-close]");
+    if (!closer) return false;
+    return askToConfirm(closer, unsavedAsking(form));
+  }
+
   document.addEventListener("cancel", function (event) {
-    if (event.target.hasAttribute && event.target.hasAttribute("data-keep-on-escape")) event.preventDefault();
+    if (event.target.hasAttribute && event.target.hasAttribute("data-keep-on-escape")) {
+      event.preventDefault();
+      return;
+    }
+    if (event.target.tagName === "DIALOG" && askBeforeClosing(event.target)) event.preventDefault();
   }, true);
 
   document.addEventListener("close", function (event) {
@@ -2793,15 +2866,15 @@ document.addEventListener("DOMContentLoaded", function () {
     var list = bar && bar.closest(".nv-list");
     if (question && list) question = countForm(question, list.querySelectorAll("[data-select-row]:checked").length);
     dialog.querySelector(".nv-modal-heading").textContent = (asking && asking.heading) || question || labelOf(element);
-    dialog.querySelector(".nv-modal-description").textContent = element.dataset.confirmDescription || defaults.description;
+    dialog.querySelector(".nv-modal-description").textContent = (asking && asking.description) || element.dataset.confirmDescription || defaults.description;
     var yes = dialog.querySelector("[data-confirm-yes]");
-    yes.querySelector(".nv-btn-label").textContent = element.dataset.confirmLabel || defaults.confirm;
+    yes.querySelector(".nv-btn-label").textContent = (asking && asking.label) || element.dataset.confirmLabel || defaults.confirm;
     yes.dataset.color = color;
     // Only what can't be undone gets the warning sign in the danger colour; anything else shows
     // the icon of what asked, in grey, so a routine question doesn't look like a delete.
     var tile = dialog.querySelector(".nv-icon-tile");
-    var own = color !== "danger" && element.querySelector("svg");
-    tile.dataset.color = color === "danger" ? "danger" : "gray";
+    var own = !(asking && asking.tone) && color !== "danger" && element.querySelector("svg");
+    tile.dataset.color = (asking && asking.tone) || (color === "danger" ? "danger" : "gray");
     tile.innerHTML = own ? own.outerHTML : defaults.icon;
     dialog.confirmFor = element;
     dialog.confirmThen = asking && asking.then;

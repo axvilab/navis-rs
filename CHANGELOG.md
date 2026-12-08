@@ -60,6 +60,11 @@ All notable changes to Navis are written down here. The format follows
 - `Table::chip_values(..)` and `Panel::chip_values(..)`: how many values a filter's chip names
   before "+N".
 - `const IN_MENU: bool = false` keeps a resource out of the menu.
+- **Dialogs close on a click beside them, and forms ask before changes are lost.** A click on
+  the dimmed page closes a dialog or a drawer as Escape does. A form with changes asks before
+  its dialog closes or the user leaves it (a link, back, reload, closing the tab); nothing asks
+  when nothing changed or after a save. `Form::close_on_click_away(..)`,
+  `Form::warn_unsaved(..)` and the same on `Panel` turn them off.
 - **Related lists as tabs.** A record with several related lists shows them as tabs with the
   related resource's icon and a count; the open tab is in the address and the others load when
   opened. `Relations::layout(RelatedLayout::Stacked)` or `Panel::related_layout(..)` shows them

@@ -288,5 +288,9 @@
     "Search…": "Rechercher…",
     "This record will be deleted permanently.": "Cet enregistrement sera supprimé définitivement.",
     "The selected records will be deleted permanently.": "Les enregistrements sélectionnés seront supprimés définitivement.",
-    "Related records": "Enregistrements liés"
+    "Related records": "Enregistrements liés",
+    "You have unsaved changes. Close without saving?": "Des modifications ne sont pas enregistrées. Fermer sans enregistrer ?",
+    "Your changes will be lost.": "Vos modifications seront perdues.",
+    "Close without saving": "Fermer sans enregistrer",
+    "Leave without saving": "Quitter sans enregistrer"
 }
