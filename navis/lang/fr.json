@@ -292,5 +292,7 @@
     "You have unsaved changes. Close without saving?": "Des modifications ne sont pas enregistrées. Fermer sans enregistrer ?",
     "Your changes will be lost.": "Vos modifications seront perdues.",
     "Close without saving": "Fermer sans enregistrer",
-    "Leave without saving": "Quitter sans enregistrer"
+    "Leave without saving": "Quitter sans enregistrer",
+    "Show all": "Tout afficher",
+    "Show less": "Afficher moins"
 }

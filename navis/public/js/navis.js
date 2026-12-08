@@ -167,6 +167,9 @@ document.addEventListener("DOMContentLoaded", function () {
       document.body.appendChild(tooltip);
     }
     tooltip.textContent = found.text;
+    // Measured at the window's start, so the room left of its last place doesn't wrap it.
+    tooltip.style.left = "0px";
+    tooltip.style.top = "0px";
     tooltip.hidden = false;
     var box = found.element.getBoundingClientRect();
     var rtl = getComputedStyle(found.element).direction === "rtl";

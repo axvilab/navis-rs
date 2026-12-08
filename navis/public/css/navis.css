@@ -659,6 +659,35 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
 /* How many more values: never cut with the ones named before it. */
 .nv-filter-more { flex: none; margin-inline-start: 0.3em; font-weight: 600; }
 .nv-cell-more { flex: none; margin-inline-start: 0.35em; color: var(--nv-muted); white-space: nowrap; }
+/* "+3" after a list's first titles shows them all in the cell, as a <details>, so it works
+   without the script and from the keyboard; "Show less" under the list hides them again. */
+.nv-cell-many { display: inline-block; vertical-align: bottom; }
+.nv-cell-many > summary {
+  display: inline-block;
+  list-style: none;
+  cursor: pointer;
+  border-radius: calc(var(--r) * 0.5);
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+.nv-cell-many > summary::-webkit-details-marker { display: none; }
+.nv-cell-many > summary:hover { color: var(--nv-ink); }
+.nv-cell-many > summary:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 2px; }
+.nv-cell-many:not([open]) .nv-cell-more-open,
+.nv-cell-many[open] .nv-cell-more-closed { display: none; }
+.nv-cell-many[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  max-width: clamp(14rem, 24vw, 32rem);
+  white-space: normal;
+}
+.nv-cell-many[open] > summary { order: 1; margin-inline-start: 0; }
+.nv-cell-all { overflow-wrap: anywhere; text-align: start; }
+/* Open, the list takes the first titles' place. */
+.nv-table td .nv-cell-main:has(> .nv-cell-many[open]) > :is(.nv-cell-text, .nv-cell-text-icon):not(.nv-cell-many),
+.nv-card-value .nv-cell-main:has(> .nv-cell-many[open]) > .nv-cell-text { display: none; }
 .nv-filter-value { max-width: min(12rem, 45vw); overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .nv-filter-clear {
   display: inline-grid;
@@ -1179,7 +1208,9 @@ a.nv-page:hover { background: var(--nv-surface-2); }
 .nv-tooltip {
   position: fixed;
   z-index: 70;
-  max-width: 16rem;
+  /* A long text wraps within the window rather than running out of its box. */
+  max-width: min(28rem, calc(100vw - 1rem));
+  overflow-wrap: anywhere;
   padding: 0.3rem 0.6rem;
   border-radius: calc(var(--r) * 0.8);
   background: var(--nv-ink);
@@ -1187,7 +1218,7 @@ a.nv-page:hover { background: var(--nv-surface-2); }
   font-size: calc(var(--fs) * 0.88);
   font-weight: 500;
   pointer-events: none;
-  white-space: nowrap;
+  white-space: normal;
 }
 .nv-tooltip[hidden] { display: none; }
 
@@ -3189,6 +3220,11 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
     white-space: nowrap;
   }
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-main:has(.nv-cell-more) { display: inline-flex; }
+  /* An opened list fills the value's side of the card, at its end like the other values. */
+  .nv-table tbody td[data-col]:not([data-first]) .nv-cell-main:has(> .nv-cell-many[open]) { display: block; white-space: normal; }
+  .nv-table tbody td[data-col]:not([data-first]) .nv-cell-main:has(> .nv-cell-many[open]) > .nv-cell-text:not([data-line-clamp]) { display: none; }
+  .nv-table tbody td[data-col] .nv-cell-many[open] { align-items: flex-end; max-width: none; }
+  .nv-table tbody td[data-col] .nv-cell-all { text-align: end; }
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-text:not([data-line-clamp]) { display: inline; max-width: none; }
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-main:has(.nv-cell-more) .nv-cell-text:not([data-line-clamp]) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-description { grid-column: 2 / -1; }

@@ -263,11 +263,17 @@ async fn titles_show_a_few_and_how_many_more(connection: ConnectionConfig) -> la
     // Four tags the user sees: two shown, all four named where the pointer rests; the secret
     // one is neither shown nor counted.
     let first = row(&page, 1);
+    // A click on "+2" shows all four in the cell, without the script too.
     assert!(
-        first.contains(">Rust, Laravel</span><span class=\"nv-cell-more\">+2</span>"),
+        first.contains(">Rust, Laravel</span><details class=\"nv-cell-many\"><summary class=\"nv-cell-more\"><span class=\"nv-cell-more-closed\">+2"),
         "{first}"
     );
-    assert!(first.contains("data-tooltip=\"Rust, Laravel, Go, Zig\""), "{first}");
+    assert!(
+        first.contains("<span class=\"nv-cell-all\">Rust, Laravel, Go, Zig</span>"),
+        "{first}"
+    );
+    assert!(first.contains("Show less"), "{first}");
+    assert!(!first.contains("data-tooltip=\"Rust"), "{first}");
     assert!(!first.contains("Plans"), "{first}");
     let bo = row(&page, 4);
     assert!(bo.contains(">Go<"), "{bo}");

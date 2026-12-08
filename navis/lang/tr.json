@@ -292,5 +292,7 @@
     "You have unsaved changes. Close without saving?": "Kaydedilmemiş değişiklikler var. Kaydetmeden kapatılsın mı?",
     "Your changes will be lost.": "Değişiklikleriniz kaybolacak.",
     "Close without saving": "Kaydetmeden kapat",
-    "Leave without saving": "Kaydetmeden çık"
+    "Leave without saving": "Kaydetmeden çık",
+    "Show all": "Tümünü göster",
+    "Show less": "Daha az göster"
 }

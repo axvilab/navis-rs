@@ -292,5 +292,7 @@
     "You have unsaved changes. Close without saving?": "Es gibt ungespeicherte Änderungen. Ohne Speichern schließen?",
     "Your changes will be lost.": "Ihre Änderungen gehen verloren.",
     "Close without saving": "Ohne Speichern schließen",
-    "Leave without saving": "Ohne Speichern verlassen"
+    "Leave without saving": "Ohne Speichern verlassen",
+    "Show all": "Alle anzeigen",
+    "Show less": "Weniger anzeigen"
 }

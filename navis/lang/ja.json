@@ -292,5 +292,7 @@
     "You have unsaved changes. Close without saving?": "保存していない変更があります。保存せずに閉じますか？",
     "Your changes will be lost.": "変更内容は失われます。",
     "Close without saving": "保存せずに閉じる",
-    "Leave without saving": "保存せずに移動"
+    "Leave without saving": "保存せずに移動",
+    "Show all": "すべて表示",
+    "Show less": "表示を減らす"
 }

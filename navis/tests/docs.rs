@@ -366,6 +366,8 @@ mod shop {
             table
                 .column(Collection::name)
                 .column(Collection::products)
+                .expandable(false)
+                .column(Collection::products)
                 .count()
                 .label("Products")
                 .filter(Collection::products)

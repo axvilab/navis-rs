@@ -292,5 +292,7 @@
     "You have unsaved changes. Close without saving?": "Є незбережені зміни. Закрити без збереження?",
     "Your changes will be lost.": "Внесені зміни буде втрачено.",
     "Close without saving": "Закрити без збереження",
-    "Leave without saving": "Вийти без збереження"
+    "Leave without saving": "Вийти без збереження",
+    "Show all": "Показати всі",
+    "Show less": "Показати менше"
 }

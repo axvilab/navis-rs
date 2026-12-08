@@ -338,6 +338,8 @@ pub(crate) struct ManyColumn<M> {
     /// The related records are the row's own (has-many), so a column of theirs points back.
     pub owned: bool,
     pub shows: Many,
+    /// A click on "+3" shows every title in the cell, and another hides them again.
+    pub expandable: bool,
     /// Loads at most `n` related records the condition keeps, and their count.
     pub titles: TitlesLoad<M>,
     pub count: Load<M>,
@@ -442,6 +444,7 @@ impl<M: Model> ManyColumn<M> {
             related_name,
             owned,
             shows: Many::Titles(TITLES),
+            expandable: true,
             titles: Arc::new(move |query, condition, most| {
                 let limited = relation.query({
                     let condition = condition.clone();
@@ -466,7 +469,7 @@ impl<M: Model> ManyColumn<M> {
 
     /// What loads the column's values with the rows, given the condition on the related
     /// records. On a `page` a titles column loads the titles it shows and twenty more, which
-    /// it names where the pointer rests; a download loads them all.
+    /// a click on "+3" shows (or the pointer, resting on it); a download loads them all.
     pub(crate) fn loader(&self, page: bool) -> Option<Load<M>> {
         match self.shows {
             Many::Titles(most) => {
@@ -1222,7 +1225,7 @@ impl<M: Model> Table<M> {
     }
 
     /// How many of the related records' titles a to-many column shows before "+2": three by
-    /// default. The rest are named when the pointer rests on the cell.
+    /// default. A click on "+2" shows the rest (see [`expandable`](Self::expandable)).
     ///
     /// ```ignore
     /// table.column(Post::tags).at_most(2)
@@ -1241,6 +1244,24 @@ impl<M: Model> Table<M> {
             "Navis: the table of `{model}` shows at most {titles} titles where it shows no titles or none"
         );
         many.shows = Many::Titles(titles);
+        self
+    }
+
+    /// Whether a click on "+2" after a to-many column's titles shows all of them in the cell,
+    /// and "Show less" hides them again: on by default. Off, the rest are named where the
+    /// pointer rests.
+    ///
+    /// ```ignore
+    /// table.column(Post::tags).expandable(false)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a to-many column.
+    #[must_use]
+    #[track_caller]
+    pub fn expandable(mut self, expandable: bool) -> Self {
+        self.many("expands its titles").expandable = expandable;
         self
     }
 

@@ -292,5 +292,7 @@
     "You have unsaved changes. Close without saving?": "Hay cambios sin guardar. ¿Cerrar sin guardar?",
     "Your changes will be lost.": "Se perderán los cambios.",
     "Close without saving": "Cerrar sin guardar",
-    "Leave without saving": "Salir sin guardar"
+    "Leave without saving": "Salir sin guardar",
+    "Show all": "Mostrar todo",
+    "Show less": "Mostrar menos"
 }

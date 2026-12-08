@@ -1501,10 +1501,24 @@ fn to_many<M>(
                 cell.more = Some(cx.i18n.get(cx.lang, "+:count", &[("count", more.to_string())]));
                 // Every name, so a shown name its column cuts short can be read too.
                 let mut all = names.join(", ");
-                if usize::try_from(*total).unwrap_or(usize::MAX) > names.len() {
-                    all.push_str(", …");
+                let unread = usize::try_from(*total)
+                    .unwrap_or(usize::MAX)
+                    .saturating_sub(names.len());
+                let expandable = column.many.as_ref().is_some_and(|many| many.expandable) && cell.url.is_none();
+                if expandable {
+                    if unread > 0 {
+                        let rest = cx
+                            .i18n
+                            .get(cx.lang, "and :count more", &[("count", unread.to_string())]);
+                        all = format!("{all} {rest}");
+                    }
+                    cell.all = Some(all);
+                } else {
+                    if unread > 0 {
+                        all.push_str(", …");
+                    }
+                    cell.tooltip = Some(all);
                 }
-                cell.tooltip = Some(all);
             }
             cell.text = text;
             cell.placeholder = false;

@@ -159,6 +159,8 @@ pub(crate) struct Cell {
     /// How many more values there are than the text names, as "+3": kept apart, so a long
     /// text that ends in an ellipsis still shows it.
     pub more: Option<String>,
+    /// Every value of a list that "+3" shows in the cell when clicked.
+    pub all: Option<String>,
 }
 
 /// What a cell needs to show a value in the reader's language.
@@ -222,6 +224,7 @@ fn shown<M>(
 ) -> Cell {
     let mut cell = Cell {
         more: None,
+        all: None,
         name: column.name.to_string(),
         align: align_of(column, Some(kind)).as_str(),
         kind: "text",
