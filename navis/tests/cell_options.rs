@@ -2,7 +2,7 @@ mod support;
 
 use laravel::config::database::ConnectionConfig;
 use laravel::testing::prelude::*;
-use navis::{Currency, Icon, Resource, Screen, Table};
+use navis::{Currency, Icon, Resource, Screen, Table, Width};
 use support::{Product, app, on_each_database, products};
 
 /// A table whose cells say more than their values.
@@ -31,8 +31,11 @@ impl Resource for Products {
             .money_minor(Currency::USD)
             .computed("note", |product: &Product| product.notes.clone())
             .placeholder("No note")
+            .wrap(true)
             .column(Product::created_at)
             .with_seconds()
+            .width(Width::Rem(12))
+            .min_width(Width::Rem(10))
             .column(Product::updated_at)
             .row_url(|product: &Product| format!("/shop/{}", product.sku))
     }
@@ -125,7 +128,26 @@ async fn a_column_can_wait_for_a_wider_window(connection: ConnectionConfig) -> l
     Ok(())
 }
 
+async fn columns_take_the_width_they_are_given(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 1).await?;
+    let page = app.get("/admin/products").acting_as(&admin).await;
+    page.assert_ok()
+        // A width in rem is the heading's width and its cells' widest value.
+        .assert_see(
+            "data-col=\"created_at\" data-align=\"start\" style=\"width: 12rem; min-width: 10rem; max-width: 12rem\"",
+        )
+        .assert_see("data-label=\"Created at\" style=\"--nv-col-cap: 12rem\"")
+        // A column that wraps says so on its heading and its cells.
+        .assert_see("data-col=\"note\" data-align=\"start\" data-wrap>")
+        // A badge keeps to its values' width; text takes the room to spare.
+        .assert_see("data-col=\"status\" data-align=\"start\" data-shrink>")
+        .assert_dont_see("data-col=\"name\" data-align=\"start\" data-shrink");
+    Ok(())
+}
+
 on_each_database! {
+    columns_take_the_width_they_are_given => "navis_cells_6",
     a_column_can_wait_for_a_wider_window => "navis_cells_5",
     cells_carry_descriptions_links_tooltips_and_icons => "navis_cells_1",
     computed_columns_show_what_the_row_works_out => "navis_cells_2",

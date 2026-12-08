@@ -38,7 +38,7 @@ pub use crate::language::Language;
 pub use crate::panel::{Density, Navigation, Panel};
 pub use crate::relation::{RelatedLayout, Relations};
 pub use crate::resource::Resource;
-pub use crate::table::{Align, Color, Direction, Screen, Table, Trigger};
+pub use crate::table::{Align, Color, Direction, Screen, Table, Trigger, Width};
 pub use navis_macros::resource;
 
 /// What the code written by `#[navis::resource]` uses. Not for applications.

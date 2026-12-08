@@ -236,6 +236,34 @@ impl Screen {
     }
 }
 
+/// How wide a column is: `.width(Width::Rem(12))`. Without one, a column of text shares the
+/// room the table has to spare with the other text columns, and every other column keeps to
+/// its values' width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Width {
+    /// As wide as its values, and a share of the room to spare, whatever it shows.
+    Auto,
+    /// A share of the room to spare among the columns that take one: `Fr(2)` takes twice what
+    /// a column of text, or `Fr(1)`, does.
+    Fr(u8),
+    /// This many rem; a longer value ends in an ellipsis.
+    Rem(u16),
+    /// This share of the table's width.
+    Percent(u8),
+}
+
+impl Width {
+    /// The width in CSS, for a length.
+    pub(crate) fn css(self) -> Option<String> {
+        match self {
+            Self::Rem(rem) => Some(format!("{rem}rem")),
+            Self::Percent(percent) => Some(format!("{percent}%")),
+            Self::Auto | Self::Fr(_) => None,
+        }
+    }
+}
+
 /// Which way a column is sorted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -283,6 +311,12 @@ pub(crate) struct ColumnSpec<M> {
     pub align: Option<Align>,
     /// The narrowest window the column is shown in.
     pub visible_from: Option<Screen>,
+    /// How wide the column is, and at least and at most.
+    pub width: Option<Width>,
+    pub min_width: Option<Width>,
+    pub max_width: Option<Width>,
+    /// A long value goes on over more lines instead of ending in an ellipsis.
+    pub wrap: bool,
     /// The most characters shown; the rest becomes "…".
     pub limit: Option<usize>,
     /// What an empty value shows as.
@@ -623,6 +657,10 @@ impl<M> ColumnSpec<M> {
             copyable: false,
             align: None,
             visible_from: None,
+            width: None,
+            min_width: None,
+            max_width: None,
+            wrap: false,
             limit: None,
             placeholder: None,
             toggle: Toggle::Fixed,
@@ -1491,6 +1529,74 @@ impl<M: Model> Table<M> {
     #[must_use]
     pub fn visible_from(mut self, screen: Screen) -> Self {
         self.last().visible_from = Some(screen);
+        self
+    }
+
+    /// How wide the column is: `.width(Width::Rem(12))`, `.width(Width::Fr(2))`. Without it a
+    /// column of text shares the room to spare and the others keep to their values' width.
+    ///
+    /// # Panics
+    ///
+    /// At start, for `Width::Fr(0)`, `Width::Rem(0)` or a share outside 1 to 100 percent.
+    #[must_use]
+    #[track_caller]
+    pub fn width(mut self, width: Width) -> Self {
+        let model = M::META.name;
+        let column = self.last();
+        assert!(
+            !matches!(width, Width::Fr(0) | Width::Rem(0) | Width::Percent(0))
+                && !matches!(width, Width::Percent(101..)),
+            "Navis: the table of `{model}` gives `{}` the width {width:?}; use a share of 1 or more, at least 1 rem, or 1 to 100 percent",
+            column.name
+        );
+        column.width = Some(width);
+        self
+    }
+
+    /// The narrowest the column gets, in rem: `.min_width(Width::Rem(8))`.
+    ///
+    /// # Panics
+    ///
+    /// At start, for anything but `Width::Rem(..)`.
+    #[must_use]
+    #[track_caller]
+    pub fn min_width(mut self, width: Width) -> Self {
+        let model = M::META.name;
+        let column = self.last();
+        assert!(
+            matches!(width, Width::Rem(1..)),
+            "Navis: the table of `{model}` gives `{}` the least width {width:?}; name it in rem: `Width::Rem(8)`",
+            column.name
+        );
+        column.min_width = Some(width);
+        self
+    }
+
+    /// The widest the column gets, in rem: a longer value ends in an ellipsis, its whole text
+    /// where the pointer rests. `.max_width(Width::Rem(20))`.
+    ///
+    /// # Panics
+    ///
+    /// At start, for anything but `Width::Rem(..)`.
+    #[must_use]
+    #[track_caller]
+    pub fn max_width(mut self, width: Width) -> Self {
+        let model = M::META.name;
+        let column = self.last();
+        assert!(
+            matches!(width, Width::Rem(1..)),
+            "Navis: the table of `{model}` gives `{}` the most width {width:?}; name it in rem: `Width::Rem(20)`",
+            column.name
+        );
+        column.max_width = Some(width);
+        self
+    }
+
+    /// Whether a long value goes on over more lines rather than ending in an ellipsis; off by
+    /// default.
+    #[must_use]
+    pub fn wrap(mut self, wrap: bool) -> Self {
+        self.last().wrap = wrap;
         self
     }
 

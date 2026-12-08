@@ -12,7 +12,7 @@ use serde::Serialize;
 use super::cell::{self, Cell, CellContext, Kind};
 use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::filter::{self, Chosen, FilterKind, FilterSpec, Units};
-use super::{ColumnSpec, ColumnTitles, Direction, Load, ManyCell, Screen, Show, Table};
+use super::{ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, Screen, Show, Table, Width};
 use crate::format::Formats;
 use crate::i18n::{I18n, Names};
 use crate::icon::IconSet;
@@ -666,6 +666,72 @@ pub(crate) struct Header {
     pub hidden: bool,
     /// The narrowest window the column is shown in: `sm`, `md`, `lg`, `xl` or `2xl`.
     pub visible_from: Option<&'static str>,
+    /// The heading's width, least and most width, as CSS.
+    pub style: Option<String>,
+    /// The cells' widest value, as CSS.
+    pub cell_style: Option<String>,
+    /// The column keeps to its values' width, leaving the room to spare to the text columns.
+    pub shrink: bool,
+    /// A long value goes on over more lines.
+    pub wrap: bool,
+}
+
+/// Whether a column shows words, which take the room a table has to spare.
+fn shows_text<M>(column: &ColumnSpec<M>, kind: Option<Kind>) -> bool {
+    if let Some(many) = &column.many {
+        return matches!(many.shows, Many::Titles(_));
+    }
+    if column.relation.is_some() {
+        return column.show == Show::Auto;
+    }
+    column.show == Show::Auto && column.choices.is_none() && matches!(kind, None | Some(Kind::Text | Kind::Other))
+}
+
+/// The CSS of the headings and cells of `columns` for their widths: a share of the room to
+/// spare becomes a share of the table when any column names one; a column of text takes one
+/// by default, and the others keep to their values.
+fn widths<M>(
+    columns: &[&ColumnSpec<M>],
+    kind: impl Fn(&ColumnSpec<M>) -> Option<Kind>,
+) -> Vec<(Option<String>, Option<String>, bool)> {
+    let text: Vec<bool> = columns.iter().map(|column| shows_text(column, kind(column))).collect();
+    let share = |at: usize| match columns[at].width {
+        Some(Width::Fr(share)) => u32::from(share),
+        None if text[at] => 1,
+        _ => 0,
+    };
+    let any_share = columns.iter().any(|column| matches!(column.width, Some(Width::Fr(_))));
+    let shares: u32 = (0..columns.len()).map(share).sum();
+    columns
+        .iter()
+        .enumerate()
+        .map(|(at, column)| {
+            let mut style = Vec::new();
+            let width = match column.width {
+                Some(width) => width.css(),
+                None => None,
+            };
+            if let Some(width) = width {
+                style.push(format!("width: {width}"));
+            } else if any_share && share(at) > 0 {
+                let percent = f64::from(share(at)) * 100.0 / f64::from(shares.max(1));
+                style.push(format!("width: {percent:.2}%"));
+            }
+            if let Some(least) = column.min_width.and_then(Width::css) {
+                style.push(format!("min-width: {least}"));
+            }
+            let cap = column
+                .max_width
+                .or(column.width.filter(|width| matches!(width, Width::Rem(_))))
+                .and_then(Width::css);
+            if let Some(cap) = &cap {
+                style.push(format!("max-width: {cap}"));
+            }
+            let shrink = column.width.is_none() && !text[at];
+            let style = (!style.is_empty()).then(|| style.join("; "));
+            (style, cap.map(|cap| format!("--nv-col-cap: {cap}")), shrink)
+        })
+        .collect()
 }
 
 #[derive(Debug, Serialize)]
@@ -1267,9 +1333,18 @@ pub(crate) fn view<M: Model>(
                     }
                 }),
                 hidden: arranged.hides(column),
+                style: None,
+                cell_style: None,
+                shrink: false,
+                wrap: column.wrap,
             }
         })
         .collect();
+    for (header, (style, cell_style, shrink)) in headers.iter_mut().zip(widths(&columns, |column| shape.kind(column))) {
+        header.style = style;
+        header.cell_style = cell_style;
+        header.shrink = shrink;
+    }
 
     let rows: Vec<Row> = page
         .rows

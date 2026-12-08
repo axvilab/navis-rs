@@ -15,7 +15,9 @@ mod shop {
     use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasManyThrough, HasOneThrough, join_row, joined, model};
     use laravel::time::Timestamp;
     use laravel::time::civil::Date;
-    use navis::{Action, Columns, Currency, Done, Form, Icon, Place, Relations, Resource, Screen, Table, Values};
+    use navis::{
+        Action, Columns, Currency, Done, Form, Icon, Place, Relations, Resource, Screen, Table, Values, Width,
+    };
     use serde::{Deserialize, Serialize};
 
     use crate::support::User;
@@ -159,6 +161,9 @@ mod shop {
                 .column(Customer::name)
                 .searchable()
                 .sortable()
+                .width(Width::Fr(2))
+                .column(Customer::email)
+                .max_width(Width::Rem(20))
                 .column(Customer::city)
                 .visible_from(Screen::Large)
                 .column(Customer::orders)

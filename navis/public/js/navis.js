@@ -3191,8 +3191,40 @@ document.addEventListener("DOMContentLoaded", function () {
       if (scroll) markCut(scroll);
     });
   }) : null;
+  // A long text ends in an ellipsis at a width set by the window, so it doesn't push the other
+  // columns out of sight. While the whole table fits, that cap goes: the text shows whole and
+  // the room to spare is the text's, not a gap; when it fits only with a cap, the widest that
+  // still fits. A phone's cards keep their own.
+  var phone = window.matchMedia("(max-width: 39.99rem)");
+  function fits(scroll) {
+    return scroll.scrollWidth <= scroll.clientWidth + 1;
+  }
+  function fitText(scroll) {
+    var table = scroll.querySelector(".nv-table");
+    if (!table) return;
+    table.style.removeProperty("--nv-cell-cap");
+    if (phone.matches) return;
+    var capped = fits(scroll);
+    var cell = table.querySelector(".nv-cell-text");
+    var least = (cell && parseFloat(getComputedStyle(cell).maxWidth)) || 160;
+    table.style.setProperty("--nv-cell-cap", "none");
+    if (fits(scroll)) return;
+    if (!capped) {
+      table.style.removeProperty("--nv-cell-cap");
+      return;
+    }
+    var most = scroll.clientWidth;
+    for (var step = 0; step < 7; step++) {
+      var middle = (least + most) / 2;
+      table.style.setProperty("--nv-cell-cap", middle + "px");
+      if (fits(scroll)) least = middle;
+      else most = middle;
+    }
+    table.style.setProperty("--nv-cell-cap", Math.floor(least) + "px");
+  }
   function watchCuts() {
     document.querySelectorAll(".nv-table-scroll").forEach(function (scroll) {
+      fitText(scroll);
       markCut(scroll);
       if (!cutWatcher) return;
       [scroll, scroll.querySelector(".nv-table")].forEach(function (each) {
