@@ -1,7 +1,8 @@
 {% import "navis::components" as nv %}
 {#- The cards of a record's one related records, under its form: each the values the related
-    resource's table shows, and a link to the record's form when the user may change it. -#}
-<div class="nv-cards">
+    resource's table shows, and a link to the record's form when the user may change it. With
+    the script they are taken over from the page a change in a related list brings back. -#}
+<div class="nv-cards" id="nv-related-cards" data-related-cards>
   {%- for card in cards %}
   {%- set edit = nv.button(label=__("Edit"), href=card.record.edit.url, icon="pencil", size="sm", variant="outlined", color="gray", tooltip=__("Edit :title", title=card.record.title), attrs=card.record.edit.attrs) if card.record and card.record.edit else none %}
   {% call nv.section(heading=card.heading, compact=true, actions=edit, id=card.id) %}

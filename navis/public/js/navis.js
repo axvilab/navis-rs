@@ -2956,19 +2956,29 @@ document.addEventListener("DOMContentLoaded", function () {
     selectTab(tab);
   });
 
-  // A record attached, created or deleted in a related list's tab brings back the record's
-  // page, of which only the list is swapped in: the counts of the tabs on that page are taken
-  // over too, so they say what the lists hold without a reload.
+  // A record attached, created or deleted in a related list brings back the record's page, of
+  // which only the list is swapped in: the counts of the tabs and the cards on that page are
+  // taken over too, so they say what the record holds without a reload.
   document.addEventListener("htmx:beforeSwap", function (event) {
     var text = event.detail.xhr && event.detail.xhr.responseText;
-    if (!text || text.indexOf("data-related-count") === -1) return;
+    if (!text || (text.indexOf("data-related-count") === -1 && text.indexOf("data-related-cards") === -1)) return;
     var counts = document.querySelectorAll("[data-related-count]");
-    if (!counts.length) return;
+    var cards = document.querySelector("[data-related-cards]");
+    var target = event.detail.target;
+    // Only a swap below the cards: one of them is the swap's own target otherwise.
+    if (cards && target && (cards === target || cards.contains(target) || target.contains(cards))) cards = null;
+    if (!counts.length && !cards) return;
     var page = new DOMParser().parseFromString(text, "text/html");
     counts.forEach(function (count) {
       var fresh = page.getElementById(count.id);
       if (fresh && fresh.hasAttribute("data-related-count")) count.textContent = fresh.textContent;
     });
+    var freshCards = cards && page.getElementById(cards.id);
+    if (freshCards && freshCards.hasAttribute("data-related-cards")) {
+      var taken = document.importNode(freshCards, true);
+      cards.replaceWith(taken);
+      if (window.htmx) window.htmx.process(taken);
+    }
   });
 
   document.addEventListener("keydown", function (event) {

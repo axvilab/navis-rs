@@ -111,8 +111,8 @@ All notable changes to Navis are written down here. The format follows
   pointer rests.
 - The sidebar folds to its rail of icons, and back, by a button in its own head; the top bar's
   button opens the menu on a narrow window.
-- A related list's tab count follows a record attached, created or deleted in its list, without
-  a reload.
+- A related list's tab count, and the cards above the lists, follow a record attached, created
+  or deleted in its list, without a reload.
 - Until the application sets its own mark, the browser's tab and a phone's home screen show the
   Navis logo (an icon file, a 32 px and a 180 px picture); a mark set with `Panel::mark(..)` is
   the tab's icon, as before.

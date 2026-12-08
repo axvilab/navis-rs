@@ -267,6 +267,8 @@ async fn a_has_one_is_a_card_without_its_way_back(connection: ConnectionConfig) 
     let text = page.text();
     let at = |needle: &str| text.find(needle).unwrap_or(usize::MAX);
     assert!(at("id=\"nv-card-bio\"") < at("nv-related-posts-heading"), "{text}");
+    // In an area the script takes over from the page a change in a list brings back.
+    page.assert_see("<div class=\"nv-cards\" id=\"nv-related-cards\" data-related-cards>");
     // Without a bio, the card says so.
     let page = app.get("/admin/authors/2/edit").acting_as(&admin).await;
     page.assert_ok();
