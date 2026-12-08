@@ -246,6 +246,7 @@ async fn a_resource_shapes_or_drops_its_page() -> laravel::Result<()> {
         .assert_ok()
         .assert_see("id=\"nv-record-dialog\"")
         .assert_see("is-slide-over")
+        .assert_see("<header class=\"nv-modal-header is-sticky\">")
         .assert_dont_see("nv-sidebar");
     Ok(())
 }

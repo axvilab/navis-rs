@@ -8,7 +8,7 @@
 {%- if edit %}{{ nv.button(label=__("Edit"), href=edit.url, icon="pencil", variant="outlined", color="primary", size="sm", attrs=edit.attrs) }}{% endif %}
 {%- if delete is defined or record_extra %}{{ nv.record_actions(delete=delete if delete is defined else none, actions=record_extra, size="sm", lang=lang) }}{% endif %}
 {%- endset %}
-{% call nv.modal(id="nv-record-dialog", heading=title, header_actions=header_actions, width="xl" if drawer else ("4xl" if ns.columns >= 3 else "2xl"), slide_over=drawer, open=true) %}
+{% call nv.modal(id="nv-record-dialog", heading=title, header_actions=header_actions, width="xl" if drawer else ("4xl" if ns.columns >= 3 else "2xl"), slide_over=drawer, sticky_header=true, open=true) %}
 {% include "navis::resources._record" %}
 {% include "navis::resources._record-forms" %}
 {% endcall %}

@@ -478,7 +478,7 @@ async fn forms_open_where_the_resource_says(connection: ConnectionConfig) -> lar
         .assert_see("hx-post=\"/admin/orders/1\"")
         // Delete sits in the drawer's header, beside its close button, not among Save and Cancel.
         .assert_see_in_order(&[
-            "<header class=\"nv-modal-header\">",
+            "<header class=\"nv-modal-header is-sticky\">",
             "nv-modal-header-actions",
             "form=\"nv-delete-record\"",
             "data-modal-close",

@@ -1900,6 +1900,8 @@ details.nv-dd[data-placement^="top"]:not(.is-open) > .nv-dd-panel { top: auto; b
   background: var(--nv-surface);
 }
 .nv-modal-header.is-sticky { position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--nv-line); }
+/* A header that stays while the window scrolls keeps its line clear of what scrolls under it. */
+.nv-modal-header.is-sticky + .nv-modal-body { padding-top: calc(var(--gap) * 1.1); }
 .nv-modal-titles { flex: 1; min-width: 0; }
 .nv-modal-header-actions { display: flex; flex: none; align-items: center; gap: calc(var(--gap) * 0.5); }
 .nv-modal-eyebrow { margin: 0 0 0.15rem; color: var(--nv-muted); font-size: calc(var(--fs) * 0.82); font-weight: 600; }

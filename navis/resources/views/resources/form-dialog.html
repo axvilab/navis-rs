@@ -8,6 +8,6 @@
 {%- for section in sections %}{% if section.columns and section.columns > ns.columns %}{% set ns.columns = section.columns %}{% endif %}{% endfor %}
 {%- set record_extra = record_actions if record_actions is defined else none %}
 {%- set header_actions %}{% if delete is defined or record_extra %}{{ nv.record_actions(delete=delete if delete is defined else none, actions=record_extra, size="sm", lang=lang) }}{% endif %}{% endset %}
-{% call nv.modal(id="nv-pick-dialog" if picking else "nv-form-dialog", heading=title, header_actions=header_actions, width="xl" if drawer else ("4xl" if ns.columns >= 3 else "2xl"), slide_over=drawer, open=true, close_by_clicking_away=click_away | default(true)) %}
+{% call nv.modal(id="nv-pick-dialog" if picking else "nv-form-dialog", heading=title, header_actions=header_actions, width="xl" if drawer else ("4xl" if ns.columns >= 3 else "2xl"), slide_over=drawer, sticky_header=true, open=true, close_by_clicking_away=click_away | default(true)) %}
 {% include "navis::resources._form" %}
 {% endcall %}

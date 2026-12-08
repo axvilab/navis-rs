@@ -123,6 +123,7 @@ shows its records in the same kind of window. The policy's `view` decides who re
 - The sidebar folds to its rail of icons, and back, by a button in its own head; the top bar's
   button opens the menu on a narrow window.
 - A form opened in a dialog shows as soon as it arrives.
+- The header of a dialog or drawer, with its buttons, stays in view while the window scrolls.
 - Notifications show in the bottom corner, above a dialog's buttons, so they never cover the
   buttons of a page's header.
 
