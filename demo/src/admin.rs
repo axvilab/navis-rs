@@ -7,7 +7,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
 use navis::{
     Action, Actions, Color, Columns, Currency, Direction, Done, FileKind, Form, Icon, Notice, Place, Relations,
-    Resource, Screen, Table, Tone, Values,
+    Resource, RowActions, Screen, Table, Tone, Values,
 };
 
 use std::collections::BTreeMap;
@@ -145,6 +145,7 @@ impl Resource for Products {
             .since()
             .hidden_by_default()
             .reorderable_columns()
+            .row_actions(RowActions::FirstInline(1))
             .filter(Product::status)
             .filter(Product::category)
             .filter(Product::collections)
