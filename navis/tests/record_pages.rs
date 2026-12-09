@@ -553,7 +553,7 @@ async fn a_record_deleted_from_its_page_goes_back_to_the_table() -> laravel::Res
     let page = "/admin/products/1?back=%2Fadmin%2Fproducts%3Fpage%3D2";
     app.get("/admin/products/1/edit")
         .acting_as(&admin)
-        .header("Referer", &format!("http://localhost{page}"))
+        .header("Referer", format!("http://localhost{page}"))
         .await
         .assert_ok()
         .assert_see(&format!("name=\"back\" value=\"{}\"", page.replace('&', "&amp;")));
