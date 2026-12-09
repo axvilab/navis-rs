@@ -158,12 +158,12 @@ mod shop {
         type Model = Customer;
 
         fn view(view: RecordView<Customer>) -> RecordView<Customer> {
-            view.entry(Customer::name)
-                .entry(Customer::city)
+            view.detail(Customer::name)
+                .detail(Customer::city)
                 .placeholder("Not given")
                 .section("Contact")
                 .aside()
-                .entry(Customer::email)
+                .detail(Customer::email)
                 .copyable()
                 .hint("Receipts go here")
                 .helper("Checked when the customer signed up.")
@@ -285,14 +285,14 @@ mod shop {
 
         fn view(view: RecordView<Order>) -> RecordView<Order> {
             view.open_in(Place::Drawer)
-                .entry(Order::number)
-                .entry(Order::customer)
-                .entry(Order::status)
+                .detail(Order::number)
+                .detail(Order::customer)
+                .detail(Order::status)
                 .section("Payment")
                 .columns(Columns::Two)
-                .entry(Order::total_cents)
+                .detail(Order::total_cents)
                 .label("Total")
-                .entry(Order::placed_at)
+                .detail(Order::placed_at)
                 .label("Placed")
         }
     }
@@ -535,9 +535,9 @@ mod empty_values {
 
     fn view(view: RecordView<Product>) -> RecordView<Product> {
         view.empty(Empty::Hide)
-            .entry(Product::name)
-            .entry(Product::released_on)
-            .entry(Product::sale_ends_at)
+            .detail(Product::name)
+            .detail(Product::released_on)
+            .detail(Product::sale_ends_at)
             .empty(Empty::Placeholder)
     }
 }

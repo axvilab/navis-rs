@@ -16,7 +16,7 @@ All notable changes to Navis are written down here. The format follows
   options and the same settings for padding, margin, width, height, columns and screens
   (`Space`, `Span`, `Size`, `Look`, `Weight`, `Justify`, `Side`). `cx.text`, `cx.money` and
   `cx.number` write words and amounts in the user's language.
-- **`Entry`**, a name and its value as a record's page shows them, for pages of your own; text
+- **`Detail`**, a name and its value as a record's page shows them, for pages of your own; text
   is taken wherever a block is. A record's page is now built of the same blocks.
 - **Blocks on a resource's screens.** `fn screens(..)` puts blocks of your own in the header,
   above, below or beside the list, the create and edit pages and a record's page:
@@ -42,6 +42,8 @@ All notable changes to Navis are written down here. The format follows
 - `Color::Gray` is now `Color::Neutral`, and notices take a `Color` too:
   `Notice::new(..).color(Color::Info)`. `Color::Gray`, `Notice::tone` and `Tone` still work
   in 0.3, with a hint to the new names.
+- A record page's values are details: `RecordView::detail(..)` and `ViewStyle::Details`
+  (`RecordView::entry` and `ViewStyle::Entries` still work in 0.3, with a hint).
 - `Screen` is named by device: `Phone`, `Tablet`, `Laptop`, `Desktop`, `Wide`. The old names
   still work in 0.3.
 - `ActionLook` is now `ButtonContent`; `Width::Rem(n)` and `Width::Percent(n)` are

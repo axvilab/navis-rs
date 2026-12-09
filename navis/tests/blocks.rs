@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::testing::prelude::*;
 use laravel::view::View;
 use navis::block::{
-    Badge, Block, Button, Callout, Card, EmptyState, Entry, Grid, Heading, Row, Section, Stat, Text, Trend,
+    Badge, Block, Button, Callout, Card, Detail, EmptyState, Grid, Heading, Row, Section, Stat, Text, Trend,
 };
 use navis::{
     ButtonContent, Color, Columns, Icon, Justify, LabelPosition, Length, Look, Screen, Side, Size, Space, Span, Weight,
@@ -162,18 +162,18 @@ async fn content_blocks_draw_their_options() -> laravel::Result<()> {
 fn entries() -> Block {
     Grid::new(Columns::Two)
         .add(
-            Entry::new("Email", "olena@example.com")
+            Detail::new("Email", "olena@example.com")
                 .hint("Work")
                 .copy(true)
                 .link("mailto:olena@example.com"),
         )
-        .add(Entry::new("Status", Badge::new("Paid").color(Color::Success)).description("Charged to the card"))
+        .add(Detail::new("Status", Badge::new("Paid").color(Color::Success)).description("Charged to the card"))
         .add(
-            Entry::new("Phone", "")
+            Detail::new("Phone", "")
                 .placeholder("Not given")
                 .label_position(LabelPosition::Inline),
         )
-        .add(Entry::new("Secret", "kept").label_position(LabelPosition::Hidden))
+        .add(Detail::new("Secret", "kept").label_position(LabelPosition::Hidden))
         .into()
 }
 
@@ -182,7 +182,7 @@ async fn entry_page() -> laravel::Result<View> {
 }
 
 #[tokio::test]
-async fn an_entry_shows_a_name_and_its_value() -> laravel::Result<()> {
+async fn a_detail_shows_a_name_and_its_value() -> laravel::Result<()> {
     let (app, _, _) = app_routed(
         sqlite(),
         |panel| panel,

@@ -560,18 +560,18 @@ impl Resource for Orders {
     /// The order's page: its number to copy, its money in its own section beside a note.
     fn view(view: RecordView<Order>) -> RecordView<Order> {
         view.columns(Columns::Two)
-            .entry(Order::number)
+            .detail(Order::number)
             .copyable()
             .hint("On the invoice")
-            .entry(Order::customer)
-            .entry(Order::status)
-            .entry(Order::placed_at)
+            .detail(Order::customer)
+            .detail(Order::status)
+            .detail(Order::placed_at)
             .label("Placed")
             .placeholder("Not placed yet")
             .section("Payment")
             .section_description("What the customer paid, tax included.")
             .aside()
-            .entry(Order::total_cents)
+            .detail(Order::total_cents)
             .label("Total")
             .helper("Charged to the card on file.")
     }

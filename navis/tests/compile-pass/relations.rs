@@ -38,9 +38,9 @@ impl Resource for Notes {
     fn view(view: RecordView<Note>) -> RecordView<Note> {
         view.open_in(Place::Modal)
             .columns(Columns::One)
-            .entry(Note::author)
+            .detail(Note::author)
             .section("Text")
-            .entry(Note::body)
+            .detail(Note::body)
             .label("Text")
             .wide()
     }

@@ -851,13 +851,13 @@ fn sparkline(values: &[f64]) -> Option<(String, String)> {
     Some((line, area))
 }
 
-/// A name and its value, as a record's page shows them: `Entry::new("Email", "olena@example.com")`
-/// or `Entry::new("Status", Badge::new("Paid").color(Color::Success))`.
+/// A detail: a name and its value, as a record's page shows them: `Detail::new("Email", "olena@example.com")`
+/// or `Detail::new("Status", Badge::new("Paid").color(Color::Success))`.
 #[derive(Clone, Debug)]
 #[must_use]
-pub struct Entry(Block);
+pub struct Detail(Block);
 
-impl Entry {
+impl Detail {
     /// The value `value` under the name `label`; text or any block.
     pub fn new(label: impl Into<String>, value: impl Into<Block>) -> Self {
         let mut block = Block::new("entry");
@@ -986,7 +986,7 @@ pub(crate) fn record_blocks(sections: &[crate::record_view::EntrySection], colum
 }
 
 settings!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Entry
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail
 );
 
 #[cfg(test)]

@@ -23,7 +23,7 @@ and forms.
 Without anything written, the page follows the form: its sections, their columns and the
 fields' labels and widths. Each value shows as the table shows the column of the same name, so
 money, dates, badges, booleans and related records read the same in both places (a column's
-`.description(..)` line stays in the table: here every value has an entry of its own); a field
+`.description(..)` line stays in the table: here every value has a detail of its own); a field
 the table has no column of shows as its kind asks:
 
 - money in the field's currency, dates and times on the panel's clock, to the minute;
@@ -45,25 +45,25 @@ what the page takes from the form.
 ```rust
 fn view(view: RecordView<Order>) -> RecordView<Order> {
     view.open_in(Place::Drawer)
-        .entry(Order::number)
-        .entry(Order::customer)
-        .entry(Order::status)
+        .detail(Order::number)
+        .detail(Order::customer)
+        .detail(Order::status)
         .section("Payment")
         .columns(Columns::Two)
-        .entry(Order::total_cents)
+        .detail(Order::total_cents)
         .label("Total")
-        .entry(Order::placed_at)
+        .detail(Order::placed_at)
         .label("Placed")
 }
 ```
 
-`.entry(..)` takes a column of the model, a belongs-to the resource lists, or a many-to-many in
+`.detail(..)` takes a column of the model, a belongs-to the resource lists, or a many-to-many in
 `sync(..)`; `.label(..)`, `.span(..)` and `.wide()` change the value named last, and
 `.section(..)`, `.section_description(..)` and `.columns(..)` work as in a form.
 
 ### What a value shows besides itself
 
-After `.entry(..)`, these change that value:
+After `.detail(..)`, these change that value:
 
 | Method | What it does |
 |---|---|
@@ -85,12 +85,12 @@ beside its values on a wide window.
 
 ```rust
 fn view(view: RecordView<Customer>) -> RecordView<Customer> {
-    view.entry(Customer::name)
-        .entry(Customer::city)
+    view.detail(Customer::name)
+        .detail(Customer::city)
         .placeholder("Not given")
         .section("Contact")
         .aside()
-        .entry(Customer::email)
+        .detail(Customer::email)
         .copyable()
         .hint("Receipts go here")
         .helper("Checked when the customer signed up.")
@@ -116,9 +116,9 @@ after it:
 ```rust
 fn view(view: RecordView<Product>) -> RecordView<Product> {
     view.empty(Empty::Hide)
-        .entry(Product::name)
-        .entry(Product::released_on)
-        .entry(Product::sale_ends_at)
+        .detail(Product::name)
+        .detail(Product::released_on)
+        .detail(Product::sale_ends_at)
         .empty(Empty::Placeholder)
 }
 ```
@@ -131,7 +131,7 @@ A value the user may not see still says "Hidden".
 `.style(ViewStyle::DisabledForm)` shows the page as the record's edit form with every control
 disabled, nothing to save and Cancel to leave; `Panel::view_style(..)` does it for every
 resource with a form. Values, each as the table shows it, are the default
-(`ViewStyle::Entries`).
+(`ViewStyle::Details`).
 
 ## Where it opens
 

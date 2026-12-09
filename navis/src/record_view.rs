@@ -67,11 +67,14 @@ pub enum Empty {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ViewStyle {
-    /// Each value as the table shows it, laid out like the form.
+    /// Each value as the table shows it, a name and its value, laid out like the form.
     #[default]
-    Entries,
+    Details,
     /// The record's edit form with every control disabled and nothing to save.
     DisabledForm,
+    /// The old name of [`ViewStyle::Details`].
+    #[deprecated(since = "0.3.0", note = "use `ViewStyle::Details`")]
+    Entries,
 }
 
 /// The layout of a resource's record page; `docs/record-pages.md` in the repository is the guide.
@@ -204,7 +207,7 @@ impl<M: Model> RecordView<M> {
         self
     }
 
-    /// How the page shows its values: [`ViewStyle::Entries`], or the edit form disabled with
+    /// How the page shows its values: [`ViewStyle::Details`], or the edit form disabled with
     /// [`ViewStyle::DisabledForm`] (for a resource with a form). The panel's
     /// [`view_style`](crate::Panel::view_style) otherwise.
     #[must_use]
@@ -213,8 +216,8 @@ impl<M: Model> RecordView<M> {
         self
     }
 
-    /// Names the value shown next: a column of the model, `.entry(Order::number)`, or a relation
-    /// the resource lists, a belongs-to, `.entry(Order::customer)`, or a many-to-many in
+    /// Names the value shown next: a column of the model, `.detail(Order::number)`, or a relation
+    /// the resource lists, a belongs-to, `.detail(Order::customer)`, or a many-to-many in
     /// `sync(..)`. Naming any replaces the values the page takes from the form. The methods that
     /// follow change this value.
     ///
@@ -224,7 +227,7 @@ impl<M: Model> RecordView<M> {
     /// `sync(..)`.
     #[must_use]
     #[track_caller]
-    pub fn entry<C: FieldOf<M, K>, K>(mut self, column: C) -> Self {
+    pub fn detail<C: FieldOf<M, K>, K>(mut self, column: C) -> Self {
         let (name, label) = match column.field(Some(&self.relations)) {
             Ok(found) => found,
             Err(problem) => panic!("Navis: the record page of `{}` {problem}", M::META.name),
@@ -240,6 +243,14 @@ impl<M: Model> RecordView<M> {
         });
         self.current = Some(self.entries.len() - 1);
         self
+    }
+
+    /// The old name of [`RecordView::detail`].
+    #[deprecated(since = "0.3.0", note = "use `.detail(..)`")]
+    #[must_use]
+    #[track_caller]
+    pub fn entry<C: FieldOf<M, K>, K>(self, column: C) -> Self {
+        self.detail(column)
     }
 
     /// The value's label. Without it the label is the form's, or the column's name in words.
