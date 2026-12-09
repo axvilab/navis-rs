@@ -1730,6 +1730,7 @@ fn form_data<U: PanelUser>(
         .flat_map(|section| &section.fields)
         .any(|field| matches!(field.control, "file" | "files"));
     data["multipart"] = Value::from(multipart);
+    data["form_blocks"] = serde_json::to_value(crate::block::form_blocks(&sections, state.0.form_columns.count()))?;
     data["sections"] = serde_json::to_value(sections)?;
     data["action"] = Value::from(action);
     data["back_url"] = Value::from(back);
@@ -2514,6 +2515,7 @@ pub(crate) async fn show<U: PanelUser>(
     if let Some(form) = &page.form {
         // The edit form shown disabled: what its fields need to draw.
         data["form_sections"] = serde_json::to_value(form)?;
+        data["disabled_blocks"] = serde_json::to_value(crate::block::form_blocks(form, state.0.form_columns.count()))?;
         data["action"] = Value::from(edit_url(&state, &slug, &key));
         data["first_day"] = Value::from(shell::first_day(&state.0, &visit.lang));
         data["time_zone"] = Value::from(shell::time_zone(&state.0));

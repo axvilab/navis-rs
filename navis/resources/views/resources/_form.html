@@ -30,19 +30,7 @@
   {% set answer %}{{ nv.button(label=asking.label, type="submit", size="sm", attrs={"formaction": asking.url, "formnovalidate": "", "name": "_confirmed", "value": "1"}) }}{% endset %}
   {{ nv.callout(color="warning", heading=asking.question, actions=answer) }}
   {%- endif %}
-  {%- for section in sections %}
-  {%- if section.heading %}
-  {% call nv.section(heading=section.heading, description=section.description) %}
-    <div class="nv-form-grid" data-columns="{{ section.columns or form_columns }}">
-    {%- for field in section.fields %}{% include "navis::partials.form-field" %}{% endfor %}
-    </div>
-  {% endcall %}
-  {%- else %}
-  <div class="nv-form-grid" data-columns="{{ section.columns or form_columns }}">
-  {%- for field in section.fields %}{% include "navis::partials.form-field" %}{% endfor %}
-  </div>
-  {%- endif %}
-  {%- endfor %}
+  {%- set nodes = form_blocks %}{% include "navis::partials.blocks" %}
   <div class="nv-form-actions">
     {{ nv.button(label=__("Save changes" if editing else "Create"), type="submit", keys="mod+s") }}
     {%- if not editing and not picking and not via %}

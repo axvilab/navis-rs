@@ -2,19 +2,7 @@
 {#- A record's edit form with every control disabled, in place of its values, when the resource
     or the panel asks for it: nothing is sent from it, and Cancel leaves it. -#}
 <fieldset class="nv-form nv-form-disabled" disabled>
-  {%- for section in form_sections %}
-  {%- if section.heading %}
-  {% call nv.section(heading=section.heading, description=section.description) %}
-    <div class="nv-form-grid" data-columns="{{ section.columns or form_columns }}">
-    {%- for field in section.fields %}{% include "navis::partials.form-field" %}{% endfor %}
-    </div>
-  {% endcall %}
-  {%- else %}
-  <div class="nv-form-grid" data-columns="{{ section.columns or form_columns }}">
-  {%- for field in section.fields %}{% include "navis::partials.form-field" %}{% endfor %}
-  </div>
-  {%- endif %}
-  {%- endfor %}
+  {%- set nodes = disabled_blocks %}{% include "navis::partials.blocks" %}
 </fieldset>
 <div class="nv-form-actions">
   {%- if in_dialog %}{{ nv.button(label=__("Cancel"), color="gray", variant="outlined", attrs={"data-modal-close": ""}) }}
