@@ -2038,7 +2038,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // An option's label with its icon or colour, as HTML: the icons are the server's own SVG.
   function selectLabel(data, escape, icons) {
-    var mark = icons[data.value] || (data.color ? '<span class="nv-select-dot" data-color="' + escape(data.color) + '"></span>' : "");
+    var own = Object.prototype.hasOwnProperty.call(icons, data.value) ? icons[data.value] : "";
+    var mark = own || (data.color ? '<span class="nv-select-dot" data-color="' + escape(data.color) + '"></span>' : "");
     return mark + '<span class="nv-select-text">' + escape(data.text) + "</span>";
   }
 
@@ -2198,7 +2199,7 @@ document.addEventListener("DOMContentLoaded", function () {
           remove.type = "button";
           remove.className = "nv-tag-remove";
           remove.tabIndex = -1;
-          remove.setAttribute("aria-label", removeLabel.replace("{name}", data.text));
+          remove.setAttribute("aria-label", removeLabel.replace("{name}", function () { return data.text; }));
           remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
           remove.addEventListener("mousedown", function (event) {
             event.preventDefault();
