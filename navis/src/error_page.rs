@@ -15,18 +15,14 @@ use crate::panel::Settings;
 use crate::shell::{self, Page, Visitor};
 use crate::user::PanelUser;
 
-/// Marks the framework's debug page of a failure, which writes its style and script in the page
-/// without a nonce: the panel's policy isn't sent with it, so it shows as the framework draws it.
-#[derive(Clone, Copy)]
-pub(crate) struct DebugPage;
-
 /// The error's answer drawn again by Navis, for a page of the panel that a browser asked for.
 /// Everything else passes as it is: answers outside the panel, JSON, redirects, invalid input
-/// (422), and in debug a failure's page with what went wrong (marked `DebugPage`).
+/// (422), and in debug a failure's page with what went wrong, whose style and script carry the
+/// request's nonce.
 pub(crate) fn respond<U: PanelUser>(
     settings: &Settings,
     policy: &Arc<Policy>,
-    mut response: Response,
+    response: Response,
     error: &Error,
     request: &Request,
 ) -> Response {
@@ -38,10 +34,6 @@ pub(crate) fn respond<U: PanelUser>(
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| value.starts_with("text/html"));
     let debug_failure = status.is_server_error() && laravel::config().app.debug;
-    if in_panel && html && debug_failure {
-        response.extensions_mut().insert(DebugPage);
-        return response;
-    }
     if !in_panel || !html || status.as_u16() < 400 || status == StatusCode::UNPROCESSABLE_ENTITY || debug_failure {
         return response;
     }

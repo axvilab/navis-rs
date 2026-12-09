@@ -106,8 +106,8 @@ async fn a_failure_stays_a_failure() -> laravel::Result<()> {
 }
 
 /// In debug a failure's page is the framework's own, with what went wrong, which writes its style
-/// and script in the page: it is sent without the panel's policy, so it shows styled. Without
-/// debug the panel draws its own page, under the policy.
+/// and script in the page with the request's nonce: it is sent under the panel's policy and
+/// still shows styled. Without debug the panel draws its own page, under the policy.
 #[tokio::test]
 async fn a_failure_in_debug_shows_the_frameworks_page() -> laravel::Result<()> {
     for debug in [true, false] {
@@ -126,14 +126,31 @@ async fn a_failure_in_debug_shows_the_frameworks_page() -> laravel::Result<()> {
             .form([("name", ""), ("sku", ""), ("price_cents", ""), ("status", "")])
             .await;
         sent.assert_status(500);
-        let policy = sent.header("content-security-policy").map(str::to_owned);
+        let policy = sent.header("content-security-policy").unwrap_or_default().to_owned();
+        let nonce = policy
+            .split("'nonce-")
+            .nth(1)
+            .and_then(|rest| rest.split('\'').next())
+            .unwrap_or_default()
+            .to_owned();
+        assert!(!nonce.is_empty(), "debug: {debug}, no policy with a nonce: {policy}");
+        assert!(
+            policy.contains(&format!("style-src 'self' 'nonce-{nonce}';")),
+            "{policy}"
+        );
         if debug {
             sent.assert_dont_see("nv-error-page");
-            assert_eq!(policy, None);
+            // Every style and script of the framework's page may run under the policy.
+            let page = sent.text();
+            let inline = page.matches("<style").count() + page.matches("<script").count();
+            let allowed = page.matches(&format!(" nonce=\"{nonce}\">")).count();
+            assert!(
+                inline > 0 && allowed == inline,
+                "{inline} styles and scripts, {allowed} with the nonce"
+            );
         } else {
             sent.assert_see("class=\"nv-error-page\"")
                 .assert_see("Something went wrong");
-            assert!(policy.is_some_and(|policy| policy.contains("style-src 'self' 'nonce-")));
         }
     }
     Ok(())
