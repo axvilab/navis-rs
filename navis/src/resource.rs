@@ -131,6 +131,15 @@ pub trait Resource: Send + Sync + 'static {
     fn screens(screens: crate::Screens<Self::Model>) -> crate::Screens<Self::Model> {
         screens
     }
+
+    /// A badge beside the resource in the menu, such as how many records wait; `None` shows
+    /// none. It is worked out for every page of the panel that shows the menu, so keep it quick.
+    fn badge(
+        cx: crate::ScreenContext<Self::Model>,
+    ) -> impl Future<Output = laravel::Result<Option<crate::block::Badge>>> + Send {
+        drop(cx);
+        async { Ok(None) }
+    }
 }
 
 /// The model's own queries, which `#[navis::resource]` writes for each resource.
@@ -544,6 +553,9 @@ pub(crate) trait AnyResource: Send + Sync {
         which: crate::screen::Which,
         seed: ScreenSeed<'a>,
     ) -> Boxed<'a, Option<crate::screen::Placed>>;
+
+    /// The resource's badge in the menu for one visit, `None` when it has none.
+    fn badge<'a>(&'a self, seed: ScreenSeed<'a>) -> Boxed<'a, Option<crate::block::Badge>>;
 
     /// The row actions offered on the record's own form that the user of `request` may run on
     /// `record`, as its edit form or page read it, as buttons; Delete is the form's own.
@@ -2492,6 +2504,12 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 .await?;
             Ok(Some(placed))
         })
+    }
+
+    fn badge<'a>(&'a self, seed: ScreenSeed<'a>) -> Boxed<'a, Option<crate::block::Badge>> {
+        Box::pin(R::badge(crate::ScreenContext::new(
+            seed.user, None, seed.lang, seed.query, seed.i18n,
+        )))
     }
 
     fn record_actions<'a>(

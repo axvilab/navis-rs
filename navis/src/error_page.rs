@@ -2,6 +2,7 @@
 //! written in the page; under the panel's path Navis draws it instead, with `error.html`, in the
 //! panel's look and language, with the request's nonce, so the strict policy holds for it too.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use laravel::Error;
@@ -91,12 +92,16 @@ pub(crate) fn respond<U: PanelUser>(
         resources: &[],
         pages: &[],
         notices: &[],
+        badges: &BTreeMap::new(),
     };
     let page = Page {
         title: heading.clone(),
         current: "",
     };
     let mut data = shell::context(settings, &visitor, &page);
+    // An error raised before the session started, such as one from a route outside the `web`
+    // group, has no CSRF token to put in the page.
+    data["no_session"] = json!(laravel::session::csrf_token().is_err());
     data["status"] = json!(status.as_u16());
     data["expired"] = json!(expired);
     data["heading"] = json!(heading);
@@ -137,6 +142,7 @@ fn signing_in_later<U: PanelUser>(
         resources: &[],
         pages: &[],
         notices: &[],
+        badges: &BTreeMap::new(),
     };
     let page = Page {
         title: settings.i18n.get(lang, "Please sign in", &[]),

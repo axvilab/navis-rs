@@ -586,6 +586,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let mut group: Option<syn::LitStr> = None;
     let mut sort: Option<syn::LitInt> = None;
     let mut allowed: Option<Path> = None;
+    let mut badge: Option<Path> = None;
     let parser = syn::meta::parser(|meta| {
         if meta.path.is_ident("slug") {
             slug = Some(meta.value()?.parse()?);
@@ -599,8 +600,10 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             sort = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("allowed") {
             allowed = Some(meta.value()?.parse()?);
+        } else if meta.path.is_ident("badge") {
+            badge = Some(meta.value()?.parse()?);
         } else {
-            return Err(meta.error("a page takes slug, label, icon, group, sort and allowed"));
+            return Err(meta.error("a page takes slug, label, icon, group, sort, allowed and badge"));
         }
         Ok(())
     });
@@ -647,6 +650,25 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             }))
         },
     );
+    let badge = badge.map_or_else(
+        || quote!(None),
+        |badge| {
+            quote!(Some({
+                fn __navis_badge(
+                    cx: ::navis::__private::ErasedPage,
+                ) -> ::std::pin::Pin<
+                    ::std::boxed::Box<
+                        dyn ::std::future::Future<
+                                Output = ::navis::__private::Result<::std::option::Option<::navis::block::Badge>>,
+                            > + Send,
+                    >,
+                > {
+                    ::std::boxed::Box::pin(async move { #badge(cx.typed::<#user>()?).await })
+                }
+                __navis_badge
+            }))
+        },
+    );
     let page_name = name.to_string();
     quote! {
         #function
@@ -672,6 +694,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
                     user: ::std::any::TypeId::of::<#user>,
                     allowed: #allowed,
                     render: __navis_render,
+                    badge: #badge,
                 }
             }
         };

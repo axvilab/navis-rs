@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   {{ slots.head_start | default("") | safe }}
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="csrf-token" content="{{ "" if no_session | default(false) else csrf_token() }}">
   {#- HTMX would add its indicator styles as an inline <style>, which the panel's policy
       blocks; navis.css holds them. #}
   <meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
@@ -40,7 +40,7 @@
 {#- History snapshots stay off: htmx would keep pages, with their records, in the
     browser's storage; going back fetches the page fresh instead. With SPA links, the
     body is morphed so the menu keeps its scroll and open groups. -#}
-<body class="nv-body" data-panel="{{ panel }}" hx-ext="morph" hx-history="false" data-csrf="{{ csrf_token() }}"{% if spa %} hx-boost="true" hx-swap="morph:innerHTML" data-spa-exceptions="{{ spa_exceptions }}"{% endif %}>
+<body class="nv-body" data-panel="{{ panel }}" hx-ext="morph" hx-history="false" data-csrf="{{ "" if no_session | default(false) else csrf_token() }}"{% if spa %} hx-boost="true" hx-swap="morph:innerHTML" data-spa-exceptions="{{ spa_exceptions }}"{% endif %}>
 {% if spa %}<div class="nv-progress" aria-hidden="true"></div>{% endif %}
 {{ slots.body_start | default("") | safe }}
 <a class="nv-skip-link" href="#content">{{ __("Skip to content", lang=lang) }}</a>
@@ -85,7 +85,7 @@
           {% endif %}
             {{ item.icon | safe }}
             <span class="nv-nav-label">{{ item.label }}</span>
-            {% if item.badge %}<span class="nv-badge nv-nav-badge" data-color="{{ item.badge.color }}"{% if item.badge.tooltip %} data-tooltip="{{ item.badge.tooltip }}"{% endif %}>{{ item.badge.text }}{% if item.badge.tooltip %}<span class="nv-visually-hidden"> ({{ item.badge.tooltip }})</span>{% endif %}</span>{% endif %}
+            {% if item.badge %}<span class="nv-badge nv-nav-badge{% if item.badge.dot %} has-dot{% endif %}" data-color="{{ item.badge.color }}"{% if item.badge.tooltip %} data-tooltip="{{ item.badge.tooltip }}"{% endif %}>{% if item.badge.icon %}{{ svg_icon(name=item.badge.icon) }}{% endif %}{{ item.badge.text }}{% if item.badge.tooltip %}<span class="nv-visually-hidden"> ({{ item.badge.tooltip }})</span>{% endif %}</span>{% endif %}
           {% if item.url %}</a>{% else %}</span>{% endif %}
           {% if item.open %}
           <div class="nv-nav-children">
@@ -93,7 +93,7 @@
             <a class="nv-nav-item nv-nav-child" href="{{ child.url }}" data-label="{{ child.label }}"{% if child.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}{% if child.active %} aria-current="page"{% endif %}>
               {{ child.icon | safe }}
               <span class="nv-nav-label">{{ child.label }}</span>
-              {% if child.badge %}<span class="nv-badge nv-nav-badge" data-color="{{ child.badge.color }}"{% if child.badge.tooltip %} data-tooltip="{{ child.badge.tooltip }}"{% endif %}>{{ child.badge.text }}{% if child.badge.tooltip %}<span class="nv-visually-hidden"> ({{ child.badge.tooltip }})</span>{% endif %}</span>{% endif %}
+              {% if child.badge %}<span class="nv-badge nv-nav-badge{% if child.badge.dot %} has-dot{% endif %}" data-color="{{ child.badge.color }}"{% if child.badge.tooltip %} data-tooltip="{{ child.badge.tooltip }}"{% endif %}>{% if child.badge.icon %}{{ svg_icon(name=child.badge.icon) }}{% endif %}{{ child.badge.text }}{% if child.badge.tooltip %}<span class="nv-visually-hidden"> ({{ child.badge.tooltip }})</span>{% endif %}</span>{% endif %}
             </a>
             {% endfor %}
           </div>

@@ -634,6 +634,15 @@ impl Badge {
         self.0.set("tooltip", text.into());
         self
     }
+
+    /// What the menu draws of it: its text, colour, tooltip, icon and dot.
+    pub(crate) fn menu(&self) -> Value {
+        let mut props = self.0.props.clone();
+        for name in ["tooltip", "icon", "dot"] {
+            props.entry(name).or_insert(Value::Null);
+        }
+        Value::Object(props)
+    }
 }
 
 /// A message set apart from the page: a note, a warning, an error.

@@ -42,9 +42,16 @@ fn admins(user: &User) -> bool {
 | `group = "Sales"` | the menu group it is in, after that group's resources | no group |
 | `sort = 2` | its order among the pages of its group | `0` |
 | `allowed = admins` | `fn(&User) -> bool`: who sees it in the menu and may open it; anyone else gets a 403 | everyone who enters the panel |
+| `badge = waiting` | `async fn(PageContext<User>) -> navis::Result<Option<Badge>>`: a badge beside it in the menu | none |
 
 The panel stops at start when a page shares its address with a resource or another page, or
 when its `PageContext` is of another type of user than the panel's.
+
+A resource puts a badge beside itself the same way, with `async fn badge(cx:
+ScreenContext<Self::Model>) -> navis::Result<Option<Badge>>` in its `impl Resource`. A badge is
+the `Badge` block: `Badge::new("5").color(Color::Warning).tooltip("New orders")`, with an icon or
+a dot if you like. It is worked out on every page that shows the menu, so keep it to one quick
+query, or cache it.
 
 ## The context
 

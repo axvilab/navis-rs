@@ -3,6 +3,7 @@
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 use crate::i18n;
 use crate::icon::alias;
@@ -124,6 +125,8 @@ pub(crate) struct Visitor<'a, U> {
     /// The addresses of the application's pages the user may open, for the menu.
     pub pages: &'a [String],
     pub notices: &'a [Notice],
+    /// The menu's badges, by the address of the resource or page they stand beside.
+    pub badges: &'a BTreeMap<String, Value>,
 }
 
 /// The language of this request: the one the user picked, else the browser's, else the panel's.
@@ -304,7 +307,7 @@ fn navigation<U>(settings: &Settings, lang: &str, visitor: &Visitor<'_, U>, dash
             "new_tab": false,
             "active": current == path,
             "icon": icon.svg("nv-nav-icon"),
-            "badge": null,
+            "badge": visitor.badges.get(path).cloned().unwrap_or(Value::Null),
             "open": false,
             "children": [],
         })

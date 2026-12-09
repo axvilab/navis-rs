@@ -2,8 +2,8 @@ mod support;
 
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use navis::block::{Button, Grid, Stat, Text};
-use navis::{Columns, Currency, Icon, Page, PageContext, Resource, Width};
+use navis::block::{Badge, Button, Grid, Stat, Text};
+use navis::{Color, Columns, Currency, Icon, Page, PageContext, Resource, ScreenContext, Width};
 use support::{Product, User, app, products, sqlite};
 
 pub struct Products;
@@ -11,6 +11,11 @@ pub struct Products;
 #[navis::resource]
 impl Resource for Products {
     type Model = Product;
+
+    async fn badge(_cx: ScreenContext<Product>) -> navis::Result<Option<Badge>> {
+        let count = Product::query().count().await?;
+        Ok((count > 0).then(|| Badge::new(count.to_string()).color(Color::Warning).tooltip("In stock")))
+    }
 }
 
 /// A page only admins open, in a group of the menu, with blocks that read the database and the
@@ -30,12 +35,17 @@ async fn sales_report(cx: PageContext<User>) -> navis::Result<Page> {
         ))
 }
 
+/// The help page's badge in the menu.
+async fn help_badge(cx: PageContext<User>) -> navis::Result<Option<Badge>> {
+    Ok(Some(Badge::new(cx.text("New")).color(Color::Info).dot(true)))
+}
+
 fn admins(user: &User) -> bool {
     user.is_admin
 }
 
 /// A page everyone who enters the panel opens, at an address of its own choosing.
-#[navis::page(slug = "help", label = "Help")]
+#[navis::page(slug = "help", label = "Help", badge = help_badge)]
 async fn help_page(cx: PageContext<User>) -> navis::Result<Page> {
     Ok(Page::new("Help").add(Text::new(format!("Hello, {}", cx.user().name))))
 }
@@ -95,5 +105,28 @@ async fn a_page_lets_in_only_whom_it_allows() -> laravel::Result<()> {
         .assert_forbidden();
     app.get("/admin/sales-report").await.assert_redirect_to("/admin/login");
     app.get("/admin/help").acting_as(&customer).await.assert_forbidden();
+    Ok(())
+}
+
+/// A resource and a page put a badge beside themselves in the menu; a piece of a page HTMX asks
+/// for draws no menu, so it works none out.
+#[tokio::test]
+async fn the_menu_shows_badges() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 3).await?;
+
+    app.get("/admin/help")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("data-color=\"warning\" data-tooltip=\"In stock\">3")
+        .assert_see("<span class=\"nv-visually-hidden\"> (In stock)</span>")
+        .assert_see("nv-badge nv-nav-badge has-dot\" data-color=\"info\">New");
+    app.get("/admin/help")
+        .acting_as(&admin)
+        .header("hx-request", "true")
+        .await
+        .assert_ok()
+        .assert_dont_see("In stock");
     Ok(())
 }
