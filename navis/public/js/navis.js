@@ -1604,6 +1604,11 @@ document.addEventListener("DOMContentLoaded", function () {
     var dialog = document.getElementById(id);
     if (!dialog || dialog.open || typeof dialog.showModal !== "function") return;
     modalOpeners.set(dialog, opener || document.activeElement);
+    // The page behind stops scrolling and its scroll bar goes; it keeps the bar's room so it
+    // doesn't shift sideways. Measured by the first dialog, while the bar is still there.
+    if (!document.querySelector("dialog.nv-modal[open]")) {
+      root.style.setProperty("--nv-scrollbar", Math.max(0, window.innerWidth - root.clientWidth) + "px");
+    }
     dialog.showModal();
     // Its text areas could only be measured once it shows.
     dialog.querySelectorAll("textarea[data-autosize]").forEach(autosize);
@@ -1682,7 +1687,7 @@ document.addEventListener("DOMContentLoaded", function () {
         return new Intl.NumberFormat(lang, { style: "unit", unit: units[i][0], maximumFractionDigits: 1 }).format(bytes / units[i][1]);
       }
     }
-    return new Intl.NumberFormat(lang, { style: "unit", unit: "byte" }).format(bytes);
+    return new Intl.NumberFormat(lang, { style: "unit", unit: "byte", unitDisplay: "long" }).format(bytes);
   }
   // A field of several files keeps what was chosen so far: choosing or dropping more adds to it,
   // and each can be taken back. The input always holds the whole list.
@@ -3028,7 +3033,10 @@ document.addEventListener("DOMContentLoaded", function () {
     var list = bar && bar.closest(".nv-list");
     if (question && list) question = countForm(question, list.querySelectorAll("[data-select-row]:checked").length);
     dialog.querySelector(".nv-modal-heading").textContent = (asking && asking.heading) || question || labelOf(element);
-    dialog.querySelector(".nv-modal-description").textContent = (asking && asking.description) || element.dataset.confirmDescription || defaults.description;
+    // A question of its own needs no "Are you sure?" under it: only what it was given to say.
+    var description = dialog.querySelector(".nv-modal-description");
+    description.textContent = (asking && asking.description) || element.dataset.confirmDescription || (question ? "" : defaults.description);
+    description.hidden = description.textContent === "";
     var yes = dialog.querySelector("[data-confirm-yes]");
     yes.querySelector(".nv-btn-label").textContent = (asking && asking.label) || element.dataset.confirmLabel || defaults.confirm;
     yes.dataset.color = color;
