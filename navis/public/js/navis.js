@@ -1604,6 +1604,11 @@ document.addEventListener("DOMContentLoaded", function () {
     var dialog = document.getElementById(id);
     if (!dialog || dialog.open || typeof dialog.showModal !== "function") return;
     modalOpeners.set(dialog, opener || document.activeElement);
+    // The page behind stops scrolling and its scroll bar goes; it keeps the bar's room so it
+    // doesn't shift sideways. Measured by the first dialog, while the bar is still there.
+    if (!document.querySelector("dialog.nv-modal[open]")) {
+      root.style.setProperty("--nv-scrollbar", Math.max(0, window.innerWidth - root.clientWidth) + "px");
+    }
     dialog.showModal();
     // Its text areas could only be measured once it shows.
     dialog.querySelectorAll("textarea[data-autosize]").forEach(autosize);
