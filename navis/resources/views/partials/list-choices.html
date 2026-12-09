@@ -11,14 +11,15 @@
 {%- set more = __("Show :count more", count="{count}") %}
 {%- set checks = vendor_asset("navis", "vendor/tom-select-checkbox-options-2.7.0.js") %}
 {%- if field.picker and field.picker.remote %}
-{%- set compact = {"data-chip-values": chip_values | default(2), "data-more-label": more, "data-checks-script": checks, "data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} %}
+{#- Without the script the box lists only the records picked, one row each, and "Choose…" sits
+    at its end as on a select of one: no tall empty list. -#}
+{%- set rows = [[items | length, 1] | max, 4] | min %}
+{%- set compact = {"data-chip-values": chip_values | default(2), "data-more-label": more, "data-checks-script": checks, "data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…"), "size": rows} %}
+{%- set choose = nv.affix_button(label=__("Choose…"), icon="text-search", type="submit", attrs={"formaction": field.picker.choose, "formnovalidate": "", "data-pick-choose": "", "title": __("Choose…")}) %}
 {%- else %}
 {%- set compact = {"data-chip-values": chip_values | default(2), "data-more-label": more, "data-checks-script": checks} %}
 {%- endif %}
-{{ nv.select(name=field.name ~ "[]", id=field.id, options=field.options, values=items, multiple=true, searchable=true, label=field.label, placeholder=field.placeholder if field.placeholder else __("Select an option"), search_placeholder=field.placeholder, invalid=true if problem else false, described_by=field.id ~ "-helper" if field.helper else none, attrs=compact) }}
-{%- if field.picker and field.picker.remote %}
-{{ nv.button(label=__("Choose…"), type="submit", variant="soft", color="gray", class="nv-pick-choose", attrs={"formaction": field.picker.choose, "formnovalidate": ""}) }}
-{%- endif %}
+{{ nv.select(name=field.name ~ "[]", id=field.id, options=field.options, values=items, multiple=true, searchable=true, label=field.label, placeholder=field.placeholder if field.placeholder else __("Select an option"), search_placeholder=field.placeholder, invalid=true if problem else false, described_by=field.id ~ "-helper" if field.helper else none, suffix_action=choose | default(none), attrs=compact) }}
 {%- else %}
 <div class="nv-choices">
   {%- for option in field.options %}
