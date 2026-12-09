@@ -12,7 +12,8 @@ related record is read through its own resource, so its scope, policy and title 
 it shows.
 
 The panel works with belongs-to, has-one, has-many and many-to-many relations, and with
-has-one-through and has-many-through, which it only reads. Polymorphic relations aren't shown.
+has-one-through and has-many-through, which it only reads. A morph-one or morph-many shows as a
+related list, as a has-one or has-many does; a morph-to isn't shown.
 
 ## The example
 
@@ -255,7 +256,8 @@ with its colours, a moment on the panel's clock):
 .sortable()
 ```
 
-A cell leads to the related record's form when the user may change that record.
+A cell leads to the related record's page when the user may read that record, else to its form
+when they may change it.
 `.searchable()` finds rows by the related resource's search, and `.sortable()`, which needs
 `.show(..)`, sorts by the shown column. When the user doesn't see the related resource, or the
 record is outside its scope, the cell says "Hidden".
@@ -330,7 +332,8 @@ Every filter counts only the related records the user sees.
 
 ## Related lists
 
-`fn relations` names what shows under a record's form on its edit page:
+`fn relations` names what shows under a record's form on its edit page, and under its values on
+its own page:
 
 ```rust
 fn relations(relations: Relations<Order>) -> Relations<Order> {
@@ -352,7 +355,9 @@ record already filled in and locked. After `.list(..)`:
 - `.read_only()` does all of these, and for a many-to-many also attaching and detaching; the
   rows still run the related resource's own actions.
 
-A list shows to users who may change the record and see the related resource. Each list also
+A list shows to users who may read the record on its page or change it, and see the related
+resource; its buttons that add records to it, Create and Attach, only to those who may change
+it. Each list also
 has a page of its own, `/admin/related/orders/7/lines`, with breadcrumbs back to the record:
 without the script, the list's search, sorting and pages lead there.
 
@@ -431,7 +436,7 @@ attribute says which relation it goes through first:
 ```
 
 The panel only reads such a relation: its list neither creates nor deletes records (its rows
-still lead to their forms where the related policy allows), and it works as a card, a column of
+still lead to their pages or forms where the related policy allows), and it works as a card, a column of
 titles or numbers, and a filter. A sum, largest, smallest or average of records through others
 doesn't sort.
 
@@ -456,9 +461,11 @@ Related records always go through their own resource:
 - A user who doesn't see the related resource (its policy's `view_any`) gets "Hidden" in its
   columns (sorting by one orders the table by its key instead), no filter for it, no list or
   card, and a picker's title as text.
-- Links to the related records' forms, and the edit buttons of pickers, lists and cards, show
-  only where the related policy's `update` allows that record. Create buttons follow `create`.
-- Lists, attaching and detaching follow the record's own `update`.
+- A related record's title leads to its page where the related policy's `view` allows that
+  record, else to its form where `update` does. The edit buttons of pickers, lists and cards
+  show only where `update` allows it. Create buttons follow `create`.
+- Lists show where the record's own `view` or `update` allows it; creating, attaching and
+  detaching follow its `update`.
 
 ## Without JavaScript
 

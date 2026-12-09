@@ -78,8 +78,8 @@ All notable changes to Navis are written down here. The format follows
 - **Actions on a record.** `Action::on_record(true)` offers a row action in the header of the
   record's page, edit page and edit dialog too; with Delete, they make one "⋯" menu. Run from
   there, the action comes back to the record.
-- **Selects with search** over selects of more than ten values and lists of more than seven, in
-  forms and filters, showing an enum's values in words with their icons and colours;
+- **Selects with search** over selects of more than ten values or records and lists of more than
+  seven of an enum's values, in forms and filters, showing an enum's values in words with their icons and colours;
   `.searchable()` asks for one anyway.
 - **A calendar** beside date, time and date-time boxes and in date range filters, in the panel's
   language, with the week starting on the language's first day or `Panel::first_day(..)`.

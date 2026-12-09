@@ -32,7 +32,7 @@ front end: server-rendered pages, htmx, and one small script.
 
 ```toml
 [dependencies]
-navis = { version = "0.1", features = ["sqlite"] } # or "postgres", "mysql"
+navis = { version = "0.2", features = ["sqlite"] } # or "postgres", "mysql"
 ```
 
 Add the panel in `src/app.rs` and say who may enter it:

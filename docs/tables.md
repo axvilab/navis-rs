@@ -90,10 +90,11 @@ with its label in a tooltip; `ActionLook::IconAndLabel` shows both. On a phone, 
 card, more than one button folds into the menu. `Panel::row_actions(..)` and
 `Panel::row_action_look(..)` set them for every table.
 
-`.on_record(true)` offers a row action on the record's own form too: in the header of its edit
-page and of its edit dialog, beside Delete. With more than one action there, they are the items
-of a "⋯" menu, Delete last. Its visibility and policy are asked of that record, and once run it
-comes back to the record's page.
+`.on_record(true)` offers a row action on the record itself too: in the header of its own page,
+of its edit page and of its edit dialog, beside Delete. With more than one action there, they
+are the items of a "⋯" menu, Delete last. Its visibility and policy are asked of that record,
+and once run it comes back to the page it was run from; when the record is gone from the user's
+sight, as after Delete, to the table.
 
 ## Pages
 
