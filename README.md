@@ -32,7 +32,7 @@ front end: server-rendered pages, htmx, and one small script.
 
 ```toml
 [dependencies]
-navis = { version = "0.2", features = ["sqlite"] } # or "postgres", "mysql"
+navis = { version = "0.3", features = ["sqlite"] } # or "postgres", "mysql"
 ```
 
 Add the panel in `src/app.rs` and say who may enter it:
@@ -201,9 +201,12 @@ async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
 }
 ```
 
-Sections, grids, rows, cards, headings, text, buttons, badges, callouts, empty states and
-figures, each with its options and the same settings for spacing, width, columns and screens:
-[the guide](docs/pages.md).
+Sections, grids, rows, cards, headings, text, buttons, badges, callouts, empty states,
+figures and details, each with its options and the same settings for spacing, width, columns
+and screens: [the guide](docs/pages.md). The same blocks go above, below, beside or in the
+header of a resource's list, form and record page, among a form's fields
+(`form.block(Callout::new(".."))`), and a page or a resource puts a badge beside itself in the
+menu. The panel builds its own record pages and forms from them too.
 
 ## Theme
 

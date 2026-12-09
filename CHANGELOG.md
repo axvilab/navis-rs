@@ -4,7 +4,7 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-10
 
 ### Added
 
@@ -341,6 +341,7 @@ The first public release.
 - A strict Content-Security-Policy on every page, a core that works without JavaScript, and
   templates that render under strict undefined checks.
 
+[0.3.0]: https://github.com/axvilab/navis-rs/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/axvilab/navis-rs/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/axvilab/navis-rs/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/axvilab/navis-rs/releases/tag/v0.1.2
