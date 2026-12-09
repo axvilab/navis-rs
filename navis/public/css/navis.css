@@ -745,7 +745,7 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-filter-item[hidden] { display: none; }
 .nv-filter-item:hover, .nv-filter-item:focus-visible { background: var(--nv-surface-2); outline: none; }
 .nv-filter-item-label { flex: 1 1 auto; min-width: 0; }
-.nv-filter-item-value { max-width: 50%; overflow: hidden; color: var(--nv-brand-ink); font-size: calc(var(--fs) * 0.88); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.nv-filter-item-value { max-width: 50%; overflow: hidden; color: var(--nv-muted); font-size: calc(var(--fs) * 0.88); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .nv-filter-item .nv-filter-chip-icon { color: var(--nv-muted); }
 .nv-filter-back {
   display: inline-flex;
@@ -1823,6 +1823,14 @@ details.nv-dd[data-placement^="top"]:not(.is-open) > .nv-dd-panel { top: auto; b
   }
 }
 @keyframes nv-dd-in { from { opacity: 0; transform: translateY(-3px); } }
+/* What can't be undone stands apart from the routine items above it. */
+.nv-dd-item:not([data-color="danger"]) + .nv-dd-item[data-color="danger"] { position: relative; margin-top: 0.5rem; }
+.nv-dd-item:not([data-color="danger"]) + .nv-dd-item[data-color="danger"]::before {
+  content: "";
+  position: absolute;
+  inset: -0.25rem 0 auto;
+  border-top: 1px solid var(--nv-line);
+}
 .nv-dd-list + .nv-dd-list,
 .nv-dd-header + .nv-dd-list { margin-top: 0.3rem; padding-top: 0.3rem; border-top: 1px solid var(--nv-line); }
 .nv-dd-header {
@@ -1926,7 +1934,7 @@ html:has(dialog.nv-modal[open]) body { padding-inline-end: var(--nv-scrollbar, 0
   .nv-modal-header-actions { order: 1; }
 }
 .nv-modal-eyebrow { margin: 0 0 0.15rem; color: var(--nv-muted); font-size: calc(var(--fs) * 0.82); font-weight: 600; }
-.nv-modal-heading { margin: 0; font-size: calc(var(--fs) * 1.2); font-weight: 650; letter-spacing: -0.01em; }
+.nv-modal-heading { margin: 0; font-size: calc(var(--fs) * 1.2); font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; }
 .nv-modal-description { margin: 0.25rem 0 0; color: var(--nv-muted); }
 .nv-modal-close {
   display: inline-grid;
@@ -3227,6 +3235,11 @@ tr:has(.is-row-link):hover > [data-trailing] { background-color: var(--nv-surfac
 }
 tr:has([data-select-row]:checked) > td[data-trailing] {
   background: linear-gradient(color-mix(in oklch, var(--nv-brand) 7%, transparent), color-mix(in oklch, var(--nv-brand) 7%, transparent)) var(--nv-surface);
+}
+/* A selected row under the pointer keeps its tint, a shade deeper. */
+.nv-table tbody tr:has([data-select-row]:checked):hover > td { background: color-mix(in oklch, var(--nv-brand) 11%, transparent); }
+.nv-table tbody tr:has([data-select-row]:checked):hover > td[data-trailing] {
+  background: linear-gradient(color-mix(in oklch, var(--nv-brand) 11%, transparent), color-mix(in oklch, var(--nv-brand) 11%, transparent)) var(--nv-surface);
 }
 /* While more of the table waits under the column, a soft shade at its start edge shows that
    the columns under it go on; with the table scrolled to its end the column sits beside the

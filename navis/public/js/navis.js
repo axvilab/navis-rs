@@ -3033,7 +3033,10 @@ document.addEventListener("DOMContentLoaded", function () {
     var list = bar && bar.closest(".nv-list");
     if (question && list) question = countForm(question, list.querySelectorAll("[data-select-row]:checked").length);
     dialog.querySelector(".nv-modal-heading").textContent = (asking && asking.heading) || question || labelOf(element);
-    dialog.querySelector(".nv-modal-description").textContent = (asking && asking.description) || element.dataset.confirmDescription || defaults.description;
+    // A question of its own needs no "Are you sure?" under it: only what it was given to say.
+    var description = dialog.querySelector(".nv-modal-description");
+    description.textContent = (asking && asking.description) || element.dataset.confirmDescription || (question ? "" : defaults.description);
+    description.hidden = description.textContent === "";
     var yes = dialog.querySelector("[data-confirm-yes]");
     yes.querySelector(".nv-btn-label").textContent = (asking && asking.label) || element.dataset.confirmLabel || defaults.confirm;
     yes.dataset.color = color;
