@@ -198,6 +198,8 @@ All notable changes to Navis are written down here. The format follows
   words, and the full title on hover. Before, a long title broke in the middle of a word.
 - Notifications show at the foot of the window in its middle. Before, in the corner, they
   covered the actions of a table's last visible row.
+- A table that fits only with its record's title shortened too shortens it, rather than sending
+  its last columns under the row actions.
 
 ### Upgrading from 0.1
 

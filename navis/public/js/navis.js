@@ -3379,7 +3379,8 @@ document.addEventListener("DOMContentLoaded", function () {
   // columns out of sight. While the whole table fits, that cap goes: the text shows whole and
   // the room to spare is the text's, not a gap. When it fits only with a cap, the record's
   // title (the first text column) keeps its whole width and the other texts get the widest cap
-  // that still fits; when none does, the table scrolls, its title capped at a generous width.
+  // that still fits; when even the least cap doesn't, the title is capped too, at the widest
+  // that fits; when nothing fits, the table scrolls, its title capped at a generous width.
   // A phone's cards keep their own.
   var phone = window.matchMedia("(max-width: 39.99rem)");
   function fits(scroll) {
@@ -3413,8 +3414,23 @@ document.addEventListener("DOMContentLoaded", function () {
     var least = parseFloat(getComputedStyle(document.documentElement).fontSize) * 6;
     table.style.setProperty("--nv-cell-cap", least + "px");
     if (!fits(scroll)) {
-      table.style.removeProperty("--nv-cell-cap");
-      capTitle(title, "22rem");
+      // The title gives up room too, as little as it must, before columns go under the row
+      // actions.
+      capTitle(title, least + "px");
+      if (!fits(scroll)) {
+        table.style.removeProperty("--nv-cell-cap");
+        capTitle(title, "22rem");
+        return;
+      }
+      var low = least;
+      var high = scroll.clientWidth;
+      for (var turn = 0; turn < 8; turn++) {
+        var cap = (low + high) / 2;
+        capTitle(title, cap + "px");
+        if (fits(scroll)) low = cap;
+        else high = cap;
+      }
+      capTitle(title, Math.floor(low) + "px");
       return;
     }
     var most = scroll.clientWidth;
