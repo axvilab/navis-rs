@@ -8,6 +8,14 @@ All notable changes to Navis are written down here. The format follows
 
 ### Added
 
+- **Pages of your own.** `#[navis::page]` on an `async fn(cx: PageContext<User>) ->
+  navis::Result<Page>` adds a page to the panel and its menu (`slug`, `label`, `icon`,
+  `group`, `sort`, and `allowed` for who may open it). A page is built of blocks with no HTML:
+  `Section`, `Grid`, `Row`, `Card`, `Heading`, `Text`, `Button`, `Badge`, `Callout`,
+  `EmptyState` and `Stat` (with a trend and a sparkline drawn on the server), each with its
+  options and the same settings for padding, margin, width, height, columns and screens
+  (`Space`, `Span`, `Size`, `Look`, `Weight`, `Justify`, `Side`). `cx.text`, `cx.money` and
+  `cx.number` write words and amounts in the user's language.
 - **Theme.** `Panel::theme(Theme)` sets one colour for each role of `Color`
   (`.primary("#16a34a")`, `.neutral(..)`, `.success(..)`, `.warning(..)`, `.danger(..)`,
   `.info(..)`; every neutral shade of both themes is worked out from the neutral one), fonts

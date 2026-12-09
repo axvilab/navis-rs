@@ -1,0 +1,156 @@
+mod support;
+
+use laravel::prelude::*;
+use laravel::testing::prelude::*;
+use laravel::view::View;
+use navis::block::{Badge, Block, Button, Callout, Card, EmptyState, Grid, Heading, Row, Section, Stat, Text, Trend};
+use navis::{
+    ButtonContent, Color, Columns, Icon, Justify, Length, Look, Screen, Side, Size, Space, Span, Weight, Width,
+};
+use support::{app_routed, sqlite};
+
+/// Every layout block and the text blocks, nested, with their settings.
+fn tree() -> Block {
+    Grid::new(Columns::Three)
+        .gap(Space::Large)
+        .add(
+            Section::new("Shipping")
+                .description("How orders travel")
+                .icon(Icon::Truck)
+                .collapsible(true)
+                .padding(Space::Small)
+                .span(Span::Columns(2))
+                .add(
+                    Text::new("Within two days <b>")
+                        .weight(Weight::Bold)
+                        .color(Color::Success)
+                        .copy(true),
+                ),
+        )
+        .add(
+            Card::new()
+                .link("/admin/orders")
+                .compact(true)
+                .add(Heading::new("Orders").size(Size::Large)),
+        )
+        .add(
+            Row::new()
+                .justify(Justify::Between)
+                .gap(Space::exact(Length::px(20)))
+                .width(Width::Full)
+                .visible_from(Screen::Tablet)
+                .hidden_on(Screen::Wide)
+                .class("promo")
+                .add(Text::new("Left").mono(true))
+                .add(Text::new("Right").size(Size::Small)),
+        )
+        .into()
+}
+
+async fn blocks() -> laravel::Result<View> {
+    Ok(view("navis::partials.block", serde_json::json!({ "node": tree() })))
+}
+
+#[tokio::test]
+async fn blocks_draw_themselves_with_their_settings() -> laravel::Result<()> {
+    let (app, _, _) = app_routed(
+        sqlite(),
+        |panel| panel,
+        |route| {
+            route.get("/blocks", blocks);
+        },
+    )
+    .await?;
+    let page = app.get("/blocks").await;
+    page.assert_ok()
+        .assert_see("class=\"nv-block nv-grid \"")
+        .assert_see("--nv-grid-columns: 3; gap: var(--nv-space-7);")
+        .assert_see("data-span=\"2\"")
+        .assert_see("<details class=\"nv-section\" style=\"padding: var(--nv-space-4);\" open>")
+        .assert_see("How orders travel")
+        .assert_see("Within two days &lt;b&gt;")
+        .assert_see("data-color=\"success\"")
+        .assert_see("font-weight: 700;")
+        .assert_see("data-copy=\"Within two days &lt;b&gt;\"")
+        .assert_see("<a class=\"nv-card is-link is-compact\" href=\"/admin/orders\">")
+        .assert_see("data-size=\"lg\">Orders</h2>")
+        .assert_see("class=\"nv-block nv-row promo\" data-from=\"md\" data-hide-on=\"wide\"")
+        .assert_see("justify-content: space-between; gap: 20px; width: 100%;")
+        .assert_see("data-mono");
+    // The text a block shows is escaped: it never becomes markup.
+    assert!(!page.text().contains("<b>"));
+    Ok(())
+}
+
+/// The content blocks, each with its options.
+fn content() -> Block {
+    Row::new()
+        .add(
+            Button::link("Export", "/admin/orders/export")
+                .look(Look::Outline)
+                .color(Color::Neutral)
+                .icon(Icon::Download)
+                .icon_side(Side::End)
+                .new_tab(true)
+                .badge("3"),
+        )
+        .add(
+            Button::new("Delete")
+                .color(Color::Danger)
+                .icon(Icon::Trash)
+                .content(ButtonContent::Icon)
+                .confirm("Sure?"),
+        )
+        .add(Badge::new("Paid").color(Color::Success).dot(true).size(Size::Small))
+        .add(
+            Callout::new("Heads up")
+                .description("Stock is low")
+                .color(Color::Warning)
+                .dismissible(true)
+                .actions([Button::link("Restock", "/admin/restock")]),
+        )
+        .add(EmptyState::new("No orders yet").icon(Icon::Inbox).compact(true))
+        .add(
+            Stat::new("Returns", 3)
+                .trend(Trend::up("2"))
+                .description("this week")
+                .color(Color::Danger)
+                .sparkline([1.0, 3.0, 2.0])
+                .link("/admin/returns")
+                .size(Size::Large),
+        )
+        .into()
+}
+
+async fn contents() -> laravel::Result<View> {
+    Ok(view("navis::partials.block", serde_json::json!({ "node": content() })))
+}
+
+#[tokio::test]
+async fn content_blocks_draw_their_options() -> laravel::Result<()> {
+    let (app, _, _) = app_routed(
+        sqlite(),
+        |panel| panel,
+        |route| {
+            route.get("/contents", contents);
+        },
+    )
+    .await?;
+    let page = app.get("/contents").await;
+    page.assert_ok()
+        .assert_see("href=\"/admin/orders/export\" target=\"_blank\" rel=\"noopener noreferrer\"")
+        .assert_see("data-variant=\"outlined\" data-color=\"gray\"")
+        .assert_see("data-confirm=\"Sure?\"")
+        .assert_see("aria-label=\"Delete\"")
+        .assert_see("Paid")
+        .assert_see("Heads up")
+        .assert_see("Stock is low")
+        .assert_see("data-dismissible")
+        .assert_see("/admin/restock")
+        .assert_see("No orders yet")
+        .assert_see("<a class=\"nv-block nv-stat is-link\" href=\"/admin/returns\" data-size=\"lg\"")
+        .assert_see("<div class=\"nv-stat-value\">3</div>")
+        .assert_see("data-color=\"danger\"")
+        .assert_see("d=\"M0.0,22.0 L50.0,2.0 L100.0,12.0\"");
+    Ok(())
+}

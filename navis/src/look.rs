@@ -286,6 +286,174 @@ pub enum ButtonContent {
     IconAndLabel,
 }
 
+/// How big something is for what it is: a button, a badge, a heading, a figure.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Size {
+    /// Smaller than usual.
+    Small,
+    /// The usual size.
+    #[default]
+    Medium,
+    /// Larger than usual.
+    Large,
+}
+
+impl Size {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Small => "sm",
+            Self::Medium => "md",
+            Self::Large => "lg",
+        }
+    }
+}
+
+/// A space: a padding, a margin or the gap between blocks, a step of the panel's spacing
+/// scale, so spaces line up across screens and follow the user's density.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Space {
+    /// No space.
+    None,
+    /// 4 px.
+    ExtraSmall,
+    /// 8 px.
+    Small,
+    /// 12 px.
+    Medium,
+    /// 16 px.
+    Large,
+    /// 24 px.
+    ExtraLarge,
+    /// Exactly this: `Space::exact(Length::px(20))`.
+    Exact(Length),
+}
+
+impl Space {
+    /// Exactly this length.
+    #[must_use]
+    pub const fn exact(length: Length) -> Self {
+        Self::Exact(length)
+    }
+
+    /// The space in CSS.
+    pub(crate) fn css(self) -> Option<String> {
+        match self {
+            Self::None => Some("0".to_owned()),
+            Self::ExtraSmall => Some("var(--nv-space-2)".to_owned()),
+            Self::Small => Some("var(--nv-space-4)".to_owned()),
+            Self::Medium => Some("var(--nv-space-6)".to_owned()),
+            Self::Large => Some("var(--nv-space-7)".to_owned()),
+            Self::ExtraLarge => Some("var(--nv-space-9)".to_owned()),
+            Self::Exact(length) => length.css(),
+        }
+    }
+}
+
+impl From<Length> for Space {
+    fn from(length: Length) -> Self {
+        Self::Exact(length)
+    }
+}
+
+/// How many of a grid's columns a block takes. On a phone every block takes the whole row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Span {
+    /// This many columns.
+    Columns(u8),
+    /// The whole row.
+    Full,
+}
+
+/// How a button or a badge is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Look {
+    /// Filled with its colour: the main thing to do.
+    #[default]
+    Solid,
+    /// A light tint of its colour.
+    Soft,
+    /// A line around it.
+    Outline,
+    /// Text alone, until the pointer rests on it.
+    Plain,
+}
+
+impl Look {
+    /// The variant `navis.css` draws.
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Solid => "solid",
+            Self::Soft => "soft",
+            Self::Outline => "outlined",
+            Self::Plain => "ghost",
+        }
+    }
+}
+
+/// How heavy text is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Weight {
+    /// Normal text.
+    #[default]
+    Regular,
+    /// A little heavier.
+    Medium,
+    /// Bold.
+    Bold,
+}
+
+impl Weight {
+    pub(crate) const fn css(self) -> u16 {
+        match self {
+            Self::Regular => 400,
+            Self::Medium => 550,
+            Self::Bold => 700,
+        }
+    }
+}
+
+/// How blocks are laid along a row.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Justify {
+    /// From the start: left in left-to-right languages.
+    #[default]
+    Start,
+    /// In the middle.
+    Center,
+    /// At the end.
+    End,
+    /// The first at the start, the last at the end, the room shared between them.
+    Between,
+}
+
+impl Justify {
+    pub(crate) const fn css(self) -> &'static str {
+        match self {
+            Self::Start => "flex-start",
+            Self::Center => "center",
+            Self::End => "flex-end",
+            Self::Between => "space-between",
+        }
+    }
+}
+
+/// A side: before or after, in the language's direction.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Side {
+    /// Before: left in left-to-right languages.
+    #[default]
+    Start,
+    /// After.
+    End,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

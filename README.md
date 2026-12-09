@@ -142,7 +142,8 @@ isn't named is a plain field: the input struct's rules decide what it may hold.
 error pages in the panel's look.
 
 The guides in [`docs/`](docs) describe [tables and filters](docs/tables.md), [forms](docs/forms.md),
-[relations](docs/relations.md) and [record pages](docs/record-pages.md).
+[relations](docs/relations.md), [record pages](docs/record-pages.md) and
+[pages of your own](docs/pages.md).
 
 <p>
   <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/form.png" alt="A product's edit page at spacious density: fields, sections and helper texts" width="49%">
@@ -184,6 +185,25 @@ Panel::<User>::new()
 
 If a translation reads wrong or stiff in your language, corrections are welcome: open an issue or
 a pull request against that file.
+
+## Pages of your own
+
+A page of your own is built of blocks in Rust, with no HTML, and lands in the menu:
+
+```rust
+#[navis::page(icon = Icon::ChartColumn, group = "Sales", allowed = admins)]
+async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
+    Ok(Page::new(cx.text("Reports"))
+        .add(Grid::new(Columns::Three)
+            .add(Stat::new(cx.text("Orders"), 155).trend(Trend::up("12%")).color(Color::Success))
+            .add(Stat::new(cx.text("Paid"), cx.money(206179.83, Currency::USD))))
+        .add(Section::new(cx.text("Low stock")).add(Text::new("Braided dock line — 0"))))
+}
+```
+
+Sections, grids, rows, cards, headings, text, buttons, badges, callouts, empty states and
+figures, each with its options and the same settings for spacing, width, columns and screens:
+[the guide](docs/pages.md).
 
 ## Theme
 

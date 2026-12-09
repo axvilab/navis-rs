@@ -3,6 +3,7 @@
 pub mod admin;
 pub mod app;
 pub mod models;
+pub mod reports;
 
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;

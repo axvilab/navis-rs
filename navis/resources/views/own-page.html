@@ -1,0 +1,5 @@
+{#- An application's own page: its blocks, one under the other. -#}
+{% extends "navis::page" %}
+{% block page %}
+<div class="nv-blocks">{% for node in blocks %}{% include "navis::partials.block" %}{% endfor %}</div>
+{% endblock page %}

@@ -592,3 +592,34 @@ fn every_rust_block_of_the_guides_is_in_this_file() {
         missing.join("\n\n")
     );
 }
+
+/// The example of `docs/pages.md`.
+mod pages_guide {
+    use super::support::{Order, User};
+
+    use navis::block::{Button, Grid, Section, Stat, Text, Trend};
+    use navis::{Color, Columns, Currency, Icon, Look, Page, PageContext, Space};
+
+    #[navis::page(icon = Icon::ChartColumn, group = "Sales", allowed = admins)]
+    async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
+        let orders = Order::query().count().await?;
+        Ok(Page::new(cx.text("Reports"))
+            .description(cx.text("How the shop is doing"))
+            .actions([Button::link(cx.text("All orders"), "/admin/orders").look(Look::Outline)])
+            .add(
+                Grid::new(Columns::Three)
+                    .gap(Space::Large)
+                    .add(
+                        Stat::new(cx.text("Orders"), orders)
+                            .trend(Trend::up("12%"))
+                            .color(Color::Success),
+                    )
+                    .add(Stat::new(cx.text("Paid"), cx.money(2061.5, Currency::USD))),
+            )
+            .add(Section::new(cx.text("Low stock")).add(Text::new("Braided dock line — 0"))))
+    }
+
+    fn admins(user: &User) -> bool {
+        user.is_admin
+    }
+}

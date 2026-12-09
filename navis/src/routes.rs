@@ -34,6 +34,8 @@ struct Visit<U> {
     look: shell::Look,
     /// The addresses of the resources the user may see.
     resources: Vec<String>,
+    /// The addresses of the application's pages the user may open.
+    pages: Vec<String>,
     notices: Vec<Notice>,
 }
 
@@ -54,6 +56,7 @@ impl<U: PanelUser> Visit<U> {
             look: self.look,
             user: Some(&self.user),
             resources: &self.resources,
+            pages: &self.pages,
             notices: &self.notices,
         }
     }
@@ -78,8 +81,16 @@ async fn enter<U: PanelUser>(
             resources.push(slug.clone());
         }
     }
+    let pages = state
+        .0
+        .pages
+        .iter()
+        .filter(|(_, page)| page.lets_in(&user as &dyn std::any::Any))
+        .map(|(slug, _)| slug.clone())
+        .collect();
     Ok(Ok(Visit {
         user,
+        pages,
         lang: shell::language(&state.0, request),
         look: shell::look(&state.0, request),
         resources,
@@ -139,6 +150,51 @@ fn to_sign_in(state: &State, request: &Request) -> laravel::Result<Response> {
     // HTMX would follow a redirect inside the request and put the sign-in page into this one;
     // `HX-Redirect` has it load the sign-in page whole instead.
     Ok(().into_response().with_header("HX-Redirect", login))
+}
+
+/// `GET {panel}/{page}`: one of the application's own pages, built of blocks.
+async fn own_page<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    slug: &str,
+    page: &crate::page::PageRegistration,
+    request: &Request,
+) -> laravel::Result<Response> {
+    if !visit.pages.iter().any(|seen| seen == slug) {
+        return Err(laravel::abort(403));
+    }
+    let current = format!("/{slug}");
+    let label = state.0.i18n.get(&visit.lang, page.label, &[]);
+    let mut data = shell::context(
+        &state.0,
+        &visit.visitor(),
+        &Page {
+            title: label,
+            current: &current,
+        },
+    );
+    let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .into_owned()
+        .collect();
+    let context = crate::page::ErasedPage::new(visit.user, visit.lang, query, state.0.i18n.clone());
+    let built = (page.render)(context).await?;
+    data["title"] = Value::from(built.title.clone());
+    data["subheading"] = built.description.clone().map_or(Value::Null, Value::from);
+    data["blocks"] = serde_json::to_value(&built.blocks)?;
+    data["header_widgets"] = Value::Array(Vec::new());
+    data["footer_widgets"] = Value::Array(Vec::new());
+    if !built.actions.is_empty() {
+        let actions = view("navis::partials.blocks", serde_json::json!({ "nodes": built.actions }))
+            .render()?
+            .into_string();
+        data["slots"]["page_actions"] = Value::from(actions);
+    }
+    if let Some(width) = built.width {
+        data["content_width"] = width
+            .css(["64rem", "72rem", "80rem", "100%"])
+            .map_or(Value::Null, Value::from);
+    }
+    Ok(view("navis::own-page", data).into_response())
 }
 
 /// `GET {panel}/`: the dashboard.
@@ -235,6 +291,9 @@ pub(crate) async fn list<U: PanelUser>(
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
+    if let Some(page) = state.0.pages.get(&slug) {
+        return own_page(&state, visit, &slug, page, &request).await;
+    }
     let resource = resource_of(&state, &visit, &slug)?;
     let info = resource.info();
     let (label, plural) = (
@@ -3789,6 +3848,7 @@ pub(crate) async fn show_login<U: PanelUser>(
         look: shell::look(&state.0, &request),
         user: None,
         resources: &[],
+        pages: &[],
         notices: &[],
     };
     Ok(view("navis::auth.login", shell::context(&state.0, &visitor, &page)).into_response())

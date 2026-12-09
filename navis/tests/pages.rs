@@ -1,0 +1,99 @@
+mod support;
+
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use navis::block::{Button, Grid, Stat, Text};
+use navis::{Columns, Currency, Icon, Page, PageContext, Resource, Width};
+use support::{Product, User, app, products, sqlite};
+
+pub struct Products;
+
+#[navis::resource]
+impl Resource for Products {
+    type Model = Product;
+}
+
+/// A page only admins open, in a group of the menu, with blocks that read the database and the
+/// page's address.
+#[navis::page(icon = Icon::ChartBar, group = "Sales", sort = 2, allowed = admins)]
+async fn sales_report(cx: PageContext<User>) -> navis::Result<Page> {
+    let count = Product::query().count().await?;
+    Ok(Page::new(cx.text("Sales report"))
+        .description("This month")
+        .actions([Button::link("Export", "/admin/products/export")])
+        .width(Width::Medium)
+        .add(
+            Grid::new(Columns::Two)
+                .add(Stat::new("Products", count))
+                .add(Stat::new("Month", cx.query("month").unwrap_or("all")))
+                .add(Stat::new("Paid", cx.money(1234.5, Currency::USD))),
+        ))
+}
+
+fn admins(user: &User) -> bool {
+    user.is_admin
+}
+
+/// A page everyone who enters the panel opens, at an address of its own choosing.
+#[navis::page(slug = "help", label = "Help")]
+async fn help_page(cx: PageContext<User>) -> navis::Result<Page> {
+    Ok(Page::new("Help").add(Text::new(format!("Hello, {}", cx.user().name))))
+}
+
+#[tokio::test]
+async fn a_page_is_built_of_blocks_and_found_in_the_menu() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 3).await?;
+
+    let page = app.get("/admin/sales-report?month=2026-12").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("<h1 class=\"nv-page-title\">Sales report</h1>")
+        .assert_see("This month")
+        .assert_see("href=\"/admin/products/export\"")
+        .assert_see("<div class=\"nv-stat-value\">3</div>")
+        .assert_see("<div class=\"nv-stat-value\">2026-12</div>")
+        .assert_see("<div class=\"nv-stat-value\">$1,234.50</div>")
+        .assert_see("style=\"--nv-content: 72rem\"")
+        // The menu: the page in its group, the other page too.
+        .assert_see("Sales")
+        .assert_see("/admin/sales-report")
+        .assert_see("/admin/help");
+    let menu = page.text();
+    let link = menu.find("nv-nav").and_then(|nav| menu[nav..].find("sales-report"));
+    assert!(link.is_some(), "the menu links the page");
+
+    app.get("/admin/help")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Hello, Demo Admin");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_page_lets_in_only_whom_it_allows() -> laravel::Result<()> {
+    let (app, _, customer) = app(sqlite()).await?;
+    let clerk = app
+        .scope(async || {
+            create!(User {
+                name: "Clerk",
+                email: "clerk@example.com",
+                is_clerk: true,
+                password: "demo-password"
+            })
+            .await
+        })
+        .await?;
+    let dashboard = app.get("/admin").acting_as(&clerk).await;
+    dashboard
+        .assert_ok()
+        .assert_dont_see("/admin/sales-report")
+        .assert_see("/admin/help");
+    app.get("/admin/sales-report")
+        .acting_as(&clerk)
+        .await
+        .assert_forbidden();
+    app.get("/admin/sales-report").await.assert_redirect_to("/admin/login");
+    app.get("/admin/help").acting_as(&customer).await.assert_forbidden();
+    Ok(())
+}

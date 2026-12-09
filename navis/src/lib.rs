@@ -14,6 +14,7 @@
 
 pub mod action;
 mod answers;
+pub mod block;
 pub mod csp;
 mod error_page;
 pub mod form;
@@ -24,6 +25,7 @@ mod icon;
 mod language;
 pub mod look;
 mod markdown;
+pub mod page;
 mod panel;
 mod record_view;
 mod relation;
@@ -41,7 +43,10 @@ pub use crate::action::{Action, Actions, Done, Notice, Permission, Shown, Values
 pub use crate::form::{Columns, FileKind, Form, Place};
 pub use crate::icon::Icon;
 pub use crate::language::Language;
-pub use crate::look::{Align, ButtonContent, Color, Height, Length, Screen, Width};
+pub use crate::look::{
+    Align, ButtonContent, Color, Height, Justify, Length, Look, Screen, Side, Size, Space, Span, Weight, Width,
+};
+pub use crate::page::{Page, PageContext};
 pub use crate::panel::{Density, Navigation, Panel};
 pub use crate::record_view::{Empty, LabelPosition, RecordView, ViewStyle};
 pub use crate::relation::{RelatedLayout, Relations};
@@ -49,7 +54,9 @@ pub use crate::resource::Resource;
 #[allow(deprecated)]
 pub use crate::table::ActionLook;
 pub use crate::table::{Direction, PageSize, RowActions, Table, Trigger};
-pub use navis_macros::resource;
+/// What a page and other code of the panel return: the framework's own result.
+pub use laravel::Result;
+pub use navis_macros::{page, resource};
 
 /// What the code written by `#[navis::resource]` uses. Not for applications.
 #[doc(hidden)]
@@ -57,6 +64,7 @@ pub mod __private {
     pub use crate::form::json::AsJson;
     pub use crate::form::probe::{Field, fields};
     pub use crate::form::upload::{StoredPaths, Taken, UploadField, Uploads};
+    pub use crate::page::{ErasedPage, PageRegistration};
     pub use crate::relation::{Probe, RelationSpec, ToMany, ToModel, ToMorph};
     pub use crate::resource::{Access, Checked, Links, Operation, Queries, Registration, Relating, SyncKeys, Writes};
     pub use inventory;

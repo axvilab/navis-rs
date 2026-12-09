@@ -117,5 +117,14 @@
     "Not placed yet": "Ще не оформлено",
     "Payment": "Оплата",
     "What the customer paid, tax included.": "Скільки сплатив клієнт, з податком.",
-    "Charged to the card on file.": "Списано з картки клієнта."
+    "Charged to the card on file.": "Списано з картки клієнта.",
+    "Reports": "Звіти",
+    "How the shop is doing": "Як ідуть справи в магазині",
+    "All orders": "Усі замовлення",
+    "this month": "цього місяця",
+    "Low stock": "Мало на складі",
+    "Products with fewer than ten left": "Товари, яких лишилося менше десяти",
+    "All products": "Усі товари",
+    "Restock before the weekend": "Поповніть запаси до вихідних",
+    "Orders double on Saturdays.": "У суботу замовлень удвічі більше."
 }

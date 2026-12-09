@@ -1,0 +1,901 @@
+//! The blocks a page of the panel is built of, written in Rust: no HTML, no CSS.
+//!
+//! ```
+//! use navis::block::{Grid, Heading, Section, Text};
+//! use navis::{Columns, Space, Weight};
+//!
+//! let body = Grid::new(Columns::Two)
+//!     .gap(Space::Large)
+//!     .add(Section::new("Shipping").add(Text::new("Within two days.")))
+//!     .add(Section::new("Returns").add(Text::new("Thirty days.").weight(Weight::Bold)));
+//! # let _ = Heading::new("Help");
+//! # let _ = body;
+//! ```
+//!
+//! Every block takes the same settings: `padding`, `margin` and their sides, `width`,
+//! `height`, `span`, `align`, `visible_from`, `hidden_on` and `class`.
+
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+use crate::Icon;
+use crate::form::Columns;
+use crate::look::{Align, ButtonContent, Color, Height, Justify, Look, Screen, Side, Size, Space, Span, Weight, Width};
+
+/// One block of a page, as any of its kinds turns into: [`Page::add`](crate::Page) takes
+/// anything that does.
+#[derive(Clone, Debug, Serialize)]
+pub struct Block {
+    kind: &'static str,
+    props: Map<String, Value>,
+    children: Vec<Block>,
+    style: String,
+    class: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hide_on: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    span: Option<String>,
+}
+
+impl Block {
+    fn new(kind: &'static str) -> Self {
+        Self {
+            kind,
+            props: Map::new(),
+            children: Vec::new(),
+            style: String::new(),
+            class: String::new(),
+            from: None,
+            hide_on: None,
+            span: None,
+        }
+    }
+
+    fn set(&mut self, name: &str, value: impl Into<Value>) {
+        self.props.insert(name.to_owned(), value.into());
+    }
+
+    fn css(&mut self, property: &str, value: Option<String>) {
+        if let Some(value) = value {
+            self.style.push_str(&format!("{property}: {value}; "));
+        }
+    }
+}
+
+/// The settings every block takes, written once for each kind.
+macro_rules! settings {
+    ($($kind:ident),* $(,)?) => {$(
+        impl $kind {
+            /// The room inside it, on every side.
+            pub fn padding(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding", space.into().css());
+                self
+            }
+            /// The room inside it, left and right.
+            pub fn padding_x(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding-inline", space.into().css());
+                self
+            }
+            /// The room inside it, above and below.
+            pub fn padding_y(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding-block", space.into().css());
+                self
+            }
+            /// The room inside it, above.
+            pub fn padding_top(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding-block-start", space.into().css());
+                self
+            }
+            /// The room inside it, below.
+            pub fn padding_bottom(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding-block-end", space.into().css());
+                self
+            }
+            /// The room inside it, at the start: left in left-to-right languages.
+            pub fn padding_start(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding-inline-start", space.into().css());
+                self
+            }
+            /// The room inside it, at the end.
+            pub fn padding_end(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding-inline-end", space.into().css());
+                self
+            }
+            /// The room around it, on every side.
+            pub fn margin(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin", space.into().css());
+                self
+            }
+            /// The room around it, left and right.
+            pub fn margin_x(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin-inline", space.into().css());
+                self
+            }
+            /// The room around it, above and below.
+            pub fn margin_y(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin-block", space.into().css());
+                self
+            }
+            /// The room around it, above.
+            pub fn margin_top(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin-block-start", space.into().css());
+                self
+            }
+            /// The room around it, below.
+            pub fn margin_bottom(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin-block-end", space.into().css());
+                self
+            }
+            /// The room around it, at the start.
+            pub fn margin_start(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin-inline-start", space.into().css());
+                self
+            }
+            /// The room around it, at the end.
+            pub fn margin_end(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin-inline-end", space.into().css());
+                self
+            }
+            /// How wide it is: `Narrow` is 20 rem, `Medium` 32, `Wide` 48, `Full` all the
+            /// room; or a [`Length`](crate::Length). A share or `Auto` leaves it as it is.
+            pub fn width(mut self, width: impl Into<Width>) -> Self {
+                self.0.css("width", width.into().css(["20rem", "32rem", "48rem", "100%"]));
+                self
+            }
+            /// How high it is: `Small` is 8 rem, `Medium` 16, `Large` 24; or a
+            /// [`Length`](crate::Length).
+            pub fn height(mut self, height: impl Into<Height>) -> Self {
+                self.0.css("height", height.into().css(["8rem", "16rem", "24rem"]));
+                self
+            }
+            /// How many columns of the grid it is in it takes.
+            pub fn span(mut self, span: Span) -> Self {
+                self.0.span = Some(match span {
+                    Span::Full => "full".to_owned(),
+                    Span::Columns(columns) => columns.max(1).to_string(),
+                });
+                self
+            }
+            /// Where its text sits.
+            pub fn align(mut self, align: Align) -> Self {
+                self.0.css("text-align", Some(align.as_str().to_owned()));
+                self
+            }
+            /// Shown only on this screen and wider ones.
+            pub fn visible_from(mut self, screen: Screen) -> Self {
+                self.0.from = screen.as_str();
+                self
+            }
+            /// Hidden on this screen only.
+            pub fn hidden_on(mut self, screen: Screen) -> Self {
+                self.0.hide_on = Some(screen_range(screen));
+                self
+            }
+            /// A class of the application's own stylesheet, for what the settings don't cover.
+            /// Letters, digits, dashes and underscores; several separated by spaces.
+            pub fn class(mut self, class: &str) -> Self {
+                let clean: String = class
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ' '))
+                    .collect();
+                self.0.class.push_str(&clean);
+                self.0.class.push(' ');
+                self
+            }
+        }
+
+        impl From<$kind> for Block {
+            fn from(block: $kind) -> Self {
+                block.0
+            }
+        }
+    )*};
+}
+
+/// The name `navis.css` gives the screens `screen` covers alone.
+#[allow(deprecated)]
+const fn screen_range(screen: Screen) -> &'static str {
+    match screen {
+        Screen::Phone | Screen::Small => "phone",
+        Screen::Tablet | Screen::Medium => "tablet",
+        Screen::Laptop | Screen::Large => "laptop",
+        Screen::Desktop | Screen::ExtraLarge => "desktop",
+        _ => "wide",
+    }
+}
+
+/// A part of a page with a heading: `Section::new("Shipping").add(..)`.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Section(Block);
+
+impl Section {
+    /// A section under this heading.
+    pub fn new(heading: impl Into<String>) -> Self {
+        let mut block = Block::new("section");
+        block.set("heading", heading.into());
+        Self(block)
+    }
+
+    /// A line under the heading.
+    pub fn description(mut self, text: impl Into<String>) -> Self {
+        self.0.set("description", text.into());
+        self
+    }
+
+    /// An icon before the heading.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.0.set("icon", icon.name());
+        self
+    }
+
+    /// Whether a click on its heading folds it.
+    pub fn collapsible(mut self, collapsible: bool) -> Self {
+        self.0.set("collapsible", collapsible);
+        self
+    }
+
+    /// Whether it starts folded; makes it collapsible.
+    pub fn collapsed(mut self, collapsed: bool) -> Self {
+        self.0.set("collapsed", collapsed);
+        if collapsed {
+            self.0.set("collapsible", true);
+        }
+        self
+    }
+
+    /// Its heading beside its content rather than above it, on a wide screen.
+    pub fn aside(mut self, aside: bool) -> Self {
+        self.0.set("aside", aside);
+        self
+    }
+
+    /// Less room inside it.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.0.set("compact", compact);
+        self
+    }
+
+    /// A quieter background, for something besides the main content.
+    pub fn secondary(mut self, secondary: bool) -> Self {
+        self.0.set("secondary", secondary);
+        self
+    }
+
+    /// Blocks beside the heading, such as buttons.
+    pub fn actions(mut self, blocks: impl IntoIterator<Item = impl Into<Block>>) -> Self {
+        let actions: Vec<Block> = blocks.into_iter().map(Into::into).collect();
+        self.0
+            .props
+            .insert("actions".to_owned(), serde_json::to_value(actions).unwrap_or_default());
+        self
+    }
+
+    /// A block under its content, set apart.
+    pub fn footer(mut self, block: impl Into<Block>) -> Self {
+        self.0.props.insert(
+            "footer".to_owned(),
+            serde_json::to_value(block.into()).unwrap_or_default(),
+        );
+        self
+    }
+
+    /// A block inside it.
+    #[allow(
+        clippy::should_implement_trait,
+        reason = "adds a child block, as the page builder reads"
+    )]
+    pub fn add(mut self, block: impl Into<Block>) -> Self {
+        self.0.children.push(block.into());
+        self
+    }
+}
+
+/// Blocks in columns: `Grid::new(Columns::Three).add(..)`. On a phone they stack.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Grid(Block);
+
+impl Grid {
+    /// A grid of this many columns.
+    pub fn new(columns: Columns) -> Self {
+        let mut block = Block::new("grid");
+        block.css("--nv-grid-columns", Some(columns.count().to_string()));
+        Self(block)
+    }
+
+    /// The room between its blocks; medium by default.
+    pub fn gap(mut self, space: impl Into<Space>) -> Self {
+        self.0.css("gap", space.into().css());
+        self
+    }
+
+    /// A block inside it.
+    #[allow(
+        clippy::should_implement_trait,
+        reason = "adds a child block, as the page builder reads"
+    )]
+    pub fn add(mut self, block: impl Into<Block>) -> Self {
+        self.0.children.push(block.into());
+        self
+    }
+}
+
+/// Blocks side by side: `Row::new().justify(Justify::Between).add(..)`.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Row(Block);
+
+impl Row {
+    /// An empty row.
+    pub fn new() -> Self {
+        Self(Block::new("row"))
+    }
+
+    /// The room between its blocks; small by default.
+    pub fn gap(mut self, space: impl Into<Space>) -> Self {
+        self.0.css("gap", space.into().css());
+        self
+    }
+
+    /// How its blocks are laid along it.
+    pub fn justify(mut self, justify: Justify) -> Self {
+        self.0.css("justify-content", Some(justify.css().to_owned()));
+        self
+    }
+
+    /// Whether its blocks go on to the next line when there isn't room; on by default.
+    pub fn wrap(mut self, wrap: bool) -> Self {
+        self.0
+            .css("flex-wrap", Some(if wrap { "wrap" } else { "nowrap" }.to_owned()));
+        self
+    }
+
+    /// A block inside it.
+    #[allow(
+        clippy::should_implement_trait,
+        reason = "adds a child block, as the page builder reads"
+    )]
+    pub fn add(mut self, block: impl Into<Block>) -> Self {
+        self.0.children.push(block.into());
+        self
+    }
+}
+
+impl Default for Row {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A plain surface for blocks, without a heading.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Card(Block);
+
+impl Card {
+    /// An empty card.
+    pub fn new() -> Self {
+        Self(Block::new("card"))
+    }
+
+    /// Where a click anywhere on it leads.
+    pub fn link(mut self, url: impl Into<String>) -> Self {
+        self.0.set("link", url.into());
+        self
+    }
+
+    /// Less room inside it.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.0.set("compact", compact);
+        self
+    }
+
+    /// A block inside it.
+    #[allow(
+        clippy::should_implement_trait,
+        reason = "adds a child block, as the page builder reads"
+    )]
+    pub fn add(mut self, block: impl Into<Block>) -> Self {
+        self.0.children.push(block.into());
+        self
+    }
+}
+
+impl Default for Card {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A heading inside a page's content.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Heading(Block);
+
+impl Heading {
+    /// A heading of this text.
+    pub fn new(text: impl Into<String>) -> Self {
+        let mut block = Block::new("heading");
+        block.set("text", text.into());
+        block.set("size", Size::Medium.as_str());
+        Self(block)
+    }
+
+    /// How big it is.
+    pub fn size(mut self, size: Size) -> Self {
+        self.0.set("size", size.as_str());
+        self
+    }
+}
+
+/// A line or a paragraph of text.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Text(Block);
+
+impl Text {
+    /// This text.
+    pub fn new(text: impl Into<String>) -> Self {
+        let mut block = Block::new("text");
+        block.set("text", text.into());
+        Self(block)
+    }
+
+    /// How big it is.
+    pub fn size(mut self, size: Size) -> Self {
+        self.0.set("size", size.as_str());
+        self
+    }
+
+    /// How heavy it is.
+    pub fn weight(mut self, weight: Weight) -> Self {
+        self.0.css("font-weight", Some(weight.css().to_string()));
+        self
+    }
+
+    /// Its colour.
+    pub fn color(mut self, color: Color) -> Self {
+        self.0.set("color", color.as_str());
+        self
+    }
+
+    /// In the fixed-width font, as code and numbers to compare are.
+    pub fn mono(mut self, mono: bool) -> Self {
+        self.0.set("mono", mono);
+        self
+    }
+
+    /// An icon before it.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.0.set("icon", icon.name());
+        self
+    }
+
+    /// A button beside it that copies it.
+    pub fn copy(mut self, copy: bool) -> Self {
+        self.0.set("copy", copy);
+        self
+    }
+
+    /// A tip shown where the pointer rests.
+    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+        self.0.set("tooltip", text.into());
+        self
+    }
+}
+
+/// A button: `Button::link("Export", "/admin/orders/export")`.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Button(Block);
+
+impl Button {
+    /// A button with this label that does nothing by itself, for the page's own script.
+    pub fn new(label: impl Into<String>) -> Self {
+        let mut block = Block::new("button");
+        block.set("label", label.into());
+        block.set("look", Look::Solid.as_str());
+        block.set("color", Color::Primary.as_str());
+        Self(block)
+    }
+
+    /// A button with this label that leads to `url`.
+    pub fn link(label: impl Into<String>, url: impl Into<String>) -> Self {
+        let mut button = Self::new(label);
+        button.0.set("href", url.into());
+        button
+    }
+
+    /// How it is drawn.
+    pub fn look(mut self, look: Look) -> Self {
+        self.0.set("look", look.as_str());
+        self
+    }
+
+    /// Its colour.
+    pub fn color(mut self, color: Color) -> Self {
+        self.0.set("color", color.as_str());
+        self
+    }
+
+    /// How big it is.
+    pub fn size(mut self, size: Size) -> Self {
+        self.0.set("size", size.as_str());
+        self
+    }
+
+    /// An icon on it.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.0.set("icon", icon.name());
+        self
+    }
+
+    /// Which side of the label its icon is on; before it by default.
+    pub fn icon_side(mut self, side: Side) -> Self {
+        self.0.set("icon_after", side == Side::End);
+        self
+    }
+
+    /// What it shows: its icon, its label or both; both by default.
+    pub fn content(mut self, content: ButtonContent) -> Self {
+        self.0.set(
+            "content",
+            match content {
+                ButtonContent::Icon => "icon",
+                ButtonContent::Label => "label",
+                _ => "both",
+            },
+        );
+        self
+    }
+
+    /// Whether its link opens in a new tab.
+    pub fn new_tab(mut self, new_tab: bool) -> Self {
+        self.0.set("new_tab", new_tab);
+        self
+    }
+
+    /// A question asked before it goes on.
+    pub fn confirm(mut self, question: impl Into<String>) -> Self {
+        self.0.set("confirm", question.into());
+        self
+    }
+
+    /// Whether it is shown but can't be pressed.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.0.set("disabled", disabled);
+        self
+    }
+
+    /// A tip shown where the pointer rests.
+    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+        self.0.set("tooltip", text.into());
+        self
+    }
+
+    /// A small count on its corner, such as `3`.
+    pub fn badge(mut self, text: impl Into<String>) -> Self {
+        self.0.set("badge", text.into());
+        self
+    }
+}
+
+/// A short label in a colour: a status, a tag.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Badge(Block);
+
+impl Badge {
+    /// A badge of this text, neutral.
+    pub fn new(text: impl Into<String>) -> Self {
+        let mut block = Block::new("badge");
+        block.set("text", text.into());
+        block.set("color", Color::Neutral.as_str());
+        block.set("size", Size::Medium.as_str());
+        Self(block)
+    }
+
+    /// Its colour.
+    pub fn color(mut self, color: Color) -> Self {
+        self.0.set("color", color.as_str());
+        self
+    }
+
+    /// How big it is.
+    pub fn size(mut self, size: Size) -> Self {
+        self.0.set("size", size.as_str());
+        self
+    }
+
+    /// An icon before its text.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.0.set("icon", icon.name());
+        self
+    }
+
+    /// A dot of its colour before its text.
+    pub fn dot(mut self, dot: bool) -> Self {
+        self.0.set("dot", dot);
+        self
+    }
+
+    /// Where a click on it leads.
+    pub fn link(mut self, url: impl Into<String>) -> Self {
+        self.0.set("link", url.into());
+        self
+    }
+
+    /// A tip shown where the pointer rests.
+    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+        self.0.set("tooltip", text.into());
+        self
+    }
+}
+
+/// A message set apart from the page: a note, a warning, an error.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Callout(Block);
+
+impl Callout {
+    /// A callout under this heading, neutral.
+    pub fn new(heading: impl Into<String>) -> Self {
+        let mut block = Block::new("callout");
+        block.set("heading", heading.into());
+        block.set("color", Color::Neutral.as_str());
+        Self(block)
+    }
+
+    /// Text under the heading.
+    pub fn description(mut self, text: impl Into<String>) -> Self {
+        self.0.set("description", text.into());
+        self
+    }
+
+    /// Its colour: its icon follows, unless it has one of its own.
+    pub fn color(mut self, color: Color) -> Self {
+        self.0.set("color", color.as_str());
+        self
+    }
+
+    /// Its icon.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.0.set("icon", icon.name());
+        self
+    }
+
+    /// Blocks under its text, such as buttons.
+    pub fn actions(mut self, blocks: impl IntoIterator<Item = impl Into<Block>>) -> Self {
+        let actions: Vec<Block> = blocks.into_iter().map(Into::into).collect();
+        self.0
+            .props
+            .insert("actions".to_owned(), serde_json::to_value(actions).unwrap_or_default());
+        self
+    }
+
+    /// Whether a button closes it for this page view; without the script too.
+    pub fn dismissible(mut self, dismissible: bool) -> Self {
+        self.0.set("dismissible", dismissible);
+        self
+    }
+}
+
+/// Nothing here yet: an icon, a heading, what to do next.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct EmptyState(Block);
+
+impl EmptyState {
+    /// An empty state under this heading.
+    pub fn new(heading: impl Into<String>) -> Self {
+        let mut block = Block::new("empty");
+        block.set("heading", heading.into());
+        Self(block)
+    }
+
+    /// Text under the heading.
+    pub fn description(mut self, text: impl Into<String>) -> Self {
+        self.0.set("description", text.into());
+        self
+    }
+
+    /// Its icon; an inbox by default.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.0.set("icon", icon.name());
+        self
+    }
+
+    /// Less room around it.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.0.set("compact", compact);
+        self
+    }
+
+    /// Blocks under its text, such as a button that creates the first record.
+    pub fn actions(mut self, blocks: impl IntoIterator<Item = impl Into<Block>>) -> Self {
+        let actions: Vec<Block> = blocks.into_iter().map(Into::into).collect();
+        self.0
+            .props
+            .insert("actions".to_owned(), serde_json::to_value(actions).unwrap_or_default());
+        self
+    }
+}
+
+/// Which way a figure went: `Trend::up("12%")`, `Trend::down("3")`, `Trend::flat()`. Its colour
+/// is the figure's own: more returns going up is bad news, `.color(Color::Danger)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Trend {
+    direction: &'static str,
+    text: String,
+}
+
+impl Trend {
+    /// Up by this much.
+    pub fn up(text: impl Into<String>) -> Self {
+        Self {
+            direction: "trending-up",
+            text: text.into(),
+        }
+    }
+
+    /// Down by this much.
+    pub fn down(text: impl Into<String>) -> Self {
+        Self {
+            direction: "trending-down",
+            text: text.into(),
+        }
+    }
+
+    /// No change.
+    #[must_use]
+    pub fn flat() -> Self {
+        Self {
+            direction: "move-right",
+            text: String::new(),
+        }
+    }
+}
+
+/// A figure: its label, its value, and how it is doing.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Stat(Block);
+
+impl Stat {
+    /// A figure: `Stat::new("Orders", 128)`.
+    pub fn new(label: impl Into<String>, value: impl std::fmt::Display) -> Self {
+        let mut block = Block::new("stat");
+        block.set("label", label.into());
+        block.set("value", value.to_string());
+        Self(block)
+    }
+
+    /// A line under the value.
+    pub fn description(mut self, text: impl Into<String>) -> Self {
+        self.0.set("description", text.into());
+        self
+    }
+
+    /// Which way it went, with an arrow, before the description.
+    pub fn trend(mut self, trend: Trend) -> Self {
+        self.0.set("trend_icon", trend.direction);
+        self.0.set("trend", trend.text);
+        self
+    }
+
+    /// The colour of its trend, description and line: what the change means.
+    pub fn color(mut self, color: Color) -> Self {
+        self.0.set("color", color.as_str());
+        self
+    }
+
+    /// An icon beside its label.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.0.set("icon", icon.name());
+        self
+    }
+
+    /// A small line of its recent values, oldest first, drawn on the server.
+    pub fn sparkline(mut self, values: impl IntoIterator<Item = f64>) -> Self {
+        let values: Vec<f64> = values.into_iter().filter(|value| value.is_finite()).collect();
+        if let Some((line, area)) = sparkline(&values) {
+            self.0.set("line", line);
+            self.0.set("area", area);
+        }
+        self
+    }
+
+    /// Where a click on it leads.
+    pub fn link(mut self, url: impl Into<String>) -> Self {
+        self.0.set("link", url.into());
+        self
+    }
+
+    /// How big its value is.
+    pub fn size(mut self, size: Size) -> Self {
+        self.0.set("size", size.as_str());
+        self
+    }
+}
+
+/// The path of a small chart of `values` in a 100 by 24 box, and the area under it; `None` for
+/// fewer than two values.
+fn sparkline(values: &[f64]) -> Option<(String, String)> {
+    if values.len() < 2 {
+        return None;
+    }
+    let (low, high) = values
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), value| {
+            (low.min(*value), high.max(*value))
+        });
+    let range = if high > low { high - low } else { 1.0 };
+    #[allow(clippy::cast_precision_loss, reason = "a chart of a few dozen points")]
+    let step = 100.0 / (values.len() - 1) as f64;
+    let points: Vec<String> = values
+        .iter()
+        .enumerate()
+        .map(|(at, value)| {
+            #[allow(clippy::cast_precision_loss, reason = "a chart of a few dozen points")]
+            let x = at as f64 * step;
+            let y = 22.0 - (value - low) / range * 20.0;
+            format!("{x:.1},{y:.1}")
+        })
+        .collect();
+    let line = format!("M{}", points.join(" L"));
+    let area = format!("{line} L100,24 L0,24 Z");
+    Some((line, area))
+}
+
+settings!(
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat
+);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::look::Length;
+
+    #[test]
+    fn settings_become_css() {
+        let block: Block = Card::new()
+            .padding(Space::Large)
+            .margin_top(Length::px(20))
+            .width(Width::Medium)
+            .span(Span::Columns(2))
+            .visible_from(Screen::Tablet)
+            .hidden_on(Screen::Wide)
+            .class("promo \"><script>")
+            .into();
+        assert_eq!(
+            block.style,
+            "padding: var(--nv-space-7); margin-block-start: 20px; width: 32rem; "
+        );
+        assert_eq!(block.span.as_deref(), Some("2"));
+        assert_eq!((block.from, block.hide_on), (Some("md"), Some("wide")));
+        assert_eq!(block.class, "promo script ");
+    }
+
+    #[test]
+    fn a_sparkline_fills_its_box() {
+        let (line, area) = sparkline(&[1.0, 3.0, 2.0]).expect("a line");
+        assert_eq!(line, "M0.0,22.0 L50.0,2.0 L100.0,12.0");
+        assert!(area.ends_with("L100,24 L0,24 Z"));
+        assert_eq!(sparkline(&[5.0]), None);
+        assert!(sparkline(&[2.0, 2.0]).is_some());
+    }
+
+    #[test]
+    fn blocks_nest() {
+        let block: Block = Grid::new(Columns::Two)
+            .add(Section::new("Shipping").description("Fast").add(Text::new("Two days")))
+            .into();
+        let json = serde_json::to_value(&block).expect("a block serializes");
+        assert_eq!(json["kind"], "grid");
+        assert_eq!(json["children"][0]["props"]["heading"], "Shipping");
+        assert_eq!(json["children"][0]["children"][0]["props"]["text"], "Two days");
+    }
+}

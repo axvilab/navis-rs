@@ -89,6 +89,7 @@ pub(crate) fn respond<U: PanelUser>(
         look: shell::look(settings, request),
         user: None,
         resources: &[],
+        pages: &[],
         notices: &[],
     };
     let page = Page {
@@ -134,6 +135,7 @@ fn signing_in_later<U: PanelUser>(
         look: shell::look(settings, request),
         user: None,
         resources: &[],
+        pages: &[],
         notices: &[],
     };
     let page = Page {
