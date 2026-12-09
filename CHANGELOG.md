@@ -169,6 +169,7 @@ All notable changes to Navis are written down here. The format follows
 - After the session ended, saving a form, running an action or changing the table's search,
   filters or page opens the sign-in page as a whole page, and signing in comes back to the page
   the user was on. Before, the sign-in page showed inside the current page.
+- The "This page has expired" page no longer shows a large status number above its card.
 
 ### Upgrading from 0.1
 

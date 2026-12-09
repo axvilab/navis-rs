@@ -471,6 +471,7 @@ async fn a_stale_form_says_so_and_a_refusal_stays_one() -> laravel::Result<()> {
             .assert_see("class=\"nv-error-page\"")
             .assert_see("This page has expired")
             .assert_see("Back to the dashboard")
+            .assert_dont_see("nv-error-code")
             .assert_dont_see("No access");
         let policy = sent.header("content-security-policy").unwrap_or_default().to_owned();
         let nonce = nonce_of(&policy);
@@ -483,6 +484,7 @@ async fn a_stale_form_says_so_and_a_refusal_stays_one() -> laravel::Result<()> {
         .await
         .assert_status(403)
         .assert_header_missing("x-csrf-error")
+        .assert_see("<p class=\"nv-error-code\" aria-hidden=\"true\">403</p>")
         .assert_see("No access")
         .assert_dont_see("This page has expired");
 
