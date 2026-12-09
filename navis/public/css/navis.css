@@ -3812,3 +3812,5 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 @media (min-width: 64rem) and (max-width: calc(80rem - 0.02px)) { .nv-block[data-hide-on="laptop"] { display: none; } }
 @media (min-width: 80rem) and (max-width: calc(96rem - 0.02px)) { .nv-block[data-hide-on="desktop"] { display: none; } }
 @media (min-width: 96rem) { .nv-block[data-hide-on="wide"] { display: none; } }
+.nv-stat[data-size="sm"] .nv-stat-value { font-size: calc(var(--fs) * 1.4); }
+.nv-stat[data-size="lg"] .nv-stat-value { font-size: calc(var(--fs) * 2.5); }

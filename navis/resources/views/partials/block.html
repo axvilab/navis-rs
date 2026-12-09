@@ -20,4 +20,30 @@
   {%- if p.icon | default(none) %}{{ svg_icon(name=p.icon | default(none)) }}{% endif %}<span>{{ p.text | default(none) }}</span>
   {%- if p.copy | default(none) %}<button type="button" class="nv-copy" data-copy="{{ p.text | default(none) }}" aria-label="{{ __("Copy") }}" data-tooltip="{{ __("Copy") }}" data-copied="{{ __("Copied") }}" data-copy-failed="{{ __("Could not copy") }}">{{ svg_icon(alias="table.copy") }}</button>{% endif -%}
 </p>
+{%- elif node.kind == "button" %}
+{%- set content = p.content | default("both") %}
+<span class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.button(label=p.label, color=p.color, variant=p.look, size=p.size | default(none), icon=p.icon | default(none) if content != "label" else none, icon_after=p.icon_after | default(false), href=p.href | default(none), target="_blank" if p.new_tab | default(false) else none, disabled=p.disabled | default(false), loading=false, badge=p.badge | default(none), tooltip=p.tooltip | default(none) if content != "icon" else p.label, label_hidden=content == "icon" and p.icon | default(none), confirm=p.confirm | default(none)) }}</span>
+{%- elif node.kind == "badge" %}
+<span class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.badge(label=p.text, color=p.color, size=p.size, icon=p.icon | default(none), dot=p.dot | default(false), href=p.link | default(none), tooltip=p.tooltip | default(none)) }}</span>
+{%- elif node.kind == "callout" %}
+{%- set actions %}{% for child in p.actions | default([]) %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
+<div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.callout(heading=p.heading, description=p.description | default(none), color=p.color, icon=p.icon | default(none), actions=actions if actions else none, dismiss_label=__("Close") if p.dismissible | default(false) else none) }}</div>
+{%- elif node.kind == "empty" %}
+{%- set actions %}{% for child in p.actions | default([]) %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
+<div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.empty_state(heading=p.heading, description=p.description | default(none), icon=p.icon | default("inbox"), compact=p.compact | default(false), actions=actions if actions else none) }}</div>
+{%- elif node.kind == "stat" %}
+{%- set tag = "a" if p.link | default(none) else "div" %}
+<{{ tag }} class="nv-block nv-stat{% if p.link | default(none) %} is-link{% endif %}{% if node.class %} {{ node.class | trim }}{% endif %}"{% if p.link | default(none) %} href="{{ p.link }}"{% endif %}{% if p.size | default(none) %} data-size="{{ p.size }}"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+  <div class="nv-stat-label">{% if p.icon | default(none) %}<span class="nv-stat-icon">{{ svg_icon(name=p.icon) }}</span>{% endif %}<span>{{ p.label }}</span></div>
+  <div class="nv-stat-value">{{ p.value }}</div>
+  {%- if p.trend_icon | default(none) or p.description | default(none) %}
+  <div class="nv-stat-description"{% if p.color | default(none) %} data-color="{{ p.color }}"{% endif %}>
+    {%- if p.trend_icon | default(none) %}{{ svg_icon(name=p.trend_icon) }}{% if p.trend %}<span>{{ p.trend }}</span>{% endif %}{% endif %}
+    {%- if p.description | default(none) %}<span>{{ p.description }}</span>{% endif %}
+  </div>
+  {%- endif %}
+  {%- if p.line | default(none) %}
+  <svg class="nv-stat-chart"{% if p.color | default(none) %} data-color="{{ p.color }}"{% endif %} viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="nv-stat-chart-area" d="{{ p.area }}"/><path class="nv-stat-chart-line" d="{{ p.line }}" vector-effect="non-scaling-stroke"/></svg>
+  {%- endif %}
+</{{ tag }}>
 {%- endif %}

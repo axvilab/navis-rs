@@ -384,7 +384,6 @@ pub enum Look {
 
 impl Look {
     /// The variant `navis.css` draws.
-    #[allow(dead_code, reason = "the Button and Badge blocks draw by it")]
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Solid => "solid",
