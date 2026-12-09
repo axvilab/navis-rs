@@ -118,6 +118,9 @@ All notable changes to Navis are written down here. The format follows
 ### Changed
 
 - Navis needs Laravel Rust 0.3.
+- A form whose page went stale is answered with a 403 marked `X-CSRF-Error: token-mismatch`,
+  as Laravel Rust 0.3 sends it, instead of a 419; the panel still shows its "This page has
+  expired" page, and the script its general notice, not the one for a refusal.
 - Times in tables show to the minute; `.with_seconds()` shows the seconds.
 - An enum column without a badge shows its values in words, translated, with its icons and
   colours, and the table's search finds them by those words.

@@ -664,8 +664,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         let attempts = settings.login_attempts;
         let policy = Arc::new(Policy::new(&self.csp).unwrap_or_else(|error| panic!("Navis: {error}")));
         let (pages, page_policy) = (settings.clone(), policy.clone());
-        app.errors().respond(move |response, _error, request| {
-            crate::error_page::respond::<U>(&pages, &page_policy, response, request)
+        app.errors().respond(move |response, error, request| {
+            crate::error_page::respond::<U>(&pages, &page_policy, response, error, request)
         });
         app.routing().web(move |route| {
             route

@@ -4,6 +4,8 @@
 
 use std::sync::Arc;
 
+use laravel::Error;
+use laravel::http::middleware::TokenMismatch;
 use laravel::http::{IntoResponse, Request, Response, StatusCode};
 use laravel::view::{Html, view};
 use serde_json::json;
@@ -25,6 +27,7 @@ pub(crate) fn respond<U: PanelUser>(
     settings: &Settings,
     policy: &Arc<Policy>,
     mut response: Response,
+    error: &Error,
     request: &Request,
 ) -> Response {
     let status = response.status();
@@ -43,7 +46,7 @@ pub(crate) fn respond<U: PanelUser>(
         return response;
     }
 
-    // An error raised before the panel's own middleware, such as a stale form's 419, has no
+    // An error raised before the panel's own middleware, such as a stale form's, has no
     // nonce yet: give it one, and the policy, here.
     let nonce = match laravel::view::csp_nonce() {
         Some(_) => None,
@@ -62,7 +65,17 @@ pub(crate) fn respond<U: PanelUser>(
     {
         return finish(page, &response, nonce, policy);
     }
+    // A form sent with a token its session doesn't hold: the framework answers 403, like a
+    // refusal, but the page says the form went stale.
+    let expired = error.is::<TokenMismatch>();
     let (icon, heading, description) = match status.as_u16() {
+        _ if expired => (
+            "clock-exclamation-point",
+            text("This page has expired"),
+            text(
+                "It was open for a long time, or you signed in again in another tab. Go back to the page and send it once more.",
+            ),
+        ),
         403 => (
             "shield-x",
             text("No access"),
@@ -72,13 +85,6 @@ pub(crate) fn respond<U: PanelUser>(
             "compass",
             text("Page not found"),
             text("The address may be mistyped, or the page has moved."),
-        ),
-        419 => (
-            "clock-exclamation-point",
-            text("This page has expired"),
-            text(
-                "It was open for a long time, or you signed in again in another tab. Go back to the page and send it once more.",
-            ),
         ),
         _ => (
             "server-crash",
@@ -99,6 +105,7 @@ pub(crate) fn respond<U: PanelUser>(
     };
     let mut data = shell::context(settings, &visitor, &page);
     data["status"] = json!(status.as_u16());
+    data["expired"] = json!(expired);
     data["heading"] = json!(heading);
     data["description"] = json!(description);
     data["error_icon"] = json!(icon);

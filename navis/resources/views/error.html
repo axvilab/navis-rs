@@ -1,5 +1,6 @@
 {% import "navis::components" as nv %}
-{# A page for an error the panel answers itself (401, 403, 404, 419, 500): inside the
+{# A page for an error the panel answers itself (401, 403, 404, 500, and a
+   stale form's 403, `expired`): inside the
    panel's layout for a signed-in user, on its own otherwise. `action` replaces the usual
    button, such as "Sign in" back to the page a stale form was on. #}
 {% extends "navis::layout" %}
@@ -7,13 +8,13 @@
 <div class="nv-error-page">
   <p class="nv-error-code" aria-hidden="true">{{ status }}</p>
   {% set back %}{% if action %}{{ nv.button(label=action.label, href=action.url, icon=action.icon) }}{% elif user %}{{ nv.button(label=__("Back to the dashboard", lang=lang), href=home, icon="house") }}{% else %}{{ nv.button(label=__("Sign in", lang=lang), href=panel ~ "/login", icon="log-in") }}{% endif %}{% endset %}
-  {{ nv.empty_state(heading=heading, description=description, icon=error_icon, icon_color="gray" if status == 404 or status == 401 or status == 419 else "danger", heading_tag="h1", contained=false, actions=back) }}
+  {{ nv.empty_state(heading=heading, description=description, icon=error_icon, icon_color="gray" if status == 404 or status == 401 or expired else "danger", heading_tag="h1", contained=false, actions=back) }}
 </div>
 {% endblock content %}
 {% block body %}{% if user %}{{ super() }}{% else %}<main class="nv-login nv-error-alone" id="content">{{ slots.simple_layout_start | default("") | safe }}
 <div class="nv-error-page">
   <p class="nv-error-code" aria-hidden="true">{{ status }}</p>
   {% set back %}{% if action %}{{ nv.button(label=action.label, href=action.url, icon=action.icon) }}{% else %}{{ nv.button(label=__("Sign in", lang=lang), href=panel ~ "/login", icon="log-in") }}{% endif %}{% endset %}
-  {{ nv.empty_state(heading=heading, description=description, icon=error_icon, icon_color="gray" if status == 404 or status == 401 or status == 419 else "danger", heading_tag="h1", actions=back) }}
+  {{ nv.empty_state(heading=heading, description=description, icon=error_icon, icon_color="gray" if status == 404 or status == 401 or expired else "danger", heading_tag="h1", actions=back) }}
 </div>
 {{ slots.simple_layout_end | default("") | safe }}</main>{% endif %}{% endblock body %}

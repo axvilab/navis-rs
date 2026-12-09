@@ -445,6 +445,58 @@ async fn errors_in_the_panel_are_its_own_pages() -> laravel::Result<()> {
     Ok(())
 }
 
+/// A form sent with a token its session doesn't hold, such as one left open after the session
+/// ended, gets the page that says it went stale, signed in or not, with the script or without:
+/// the framework answers 403 for it, as for a refusal, and marks it with `X-CSRF-Error`. A real
+/// refusal still says so.
+#[tokio::test]
+async fn a_stale_form_says_so_and_a_refusal_stays_one() -> laravel::Result<()> {
+    let (app, admin, customer) = app(sqlite()).await?;
+    products(&app, 1).await?;
+    for (signed_in, script) in [(true, false), (false, false), (true, true), (false, true)] {
+        let case = format!("signed in: {signed_in}, script: {script}");
+        let mut request = app
+            .post("/admin/products/1")
+            .header("sec-fetch-site", "cross-site")
+            .form([("_token", "stale"), ("name", "Rope")]);
+        if signed_in {
+            request = request.acting_as(&admin);
+        }
+        if script {
+            request = request.header("HX-Request", "true");
+        }
+        let sent = request.await;
+        sent.assert_status(403)
+            .assert_header("x-csrf-error", "token-mismatch")
+            .assert_see("class=\"nv-error-page\"")
+            .assert_see("This page has expired")
+            .assert_see("Back to the dashboard")
+            .assert_dont_see("No access");
+        let policy = sent.header("content-security-policy").unwrap_or_default().to_owned();
+        let nonce = nonce_of(&policy);
+        assert!(!nonce.is_empty(), "{case}: no policy with a nonce: {policy}");
+        assert_nonces_are(&case, &sent.text(), &nonce);
+    }
+
+    app.get("/admin")
+        .acting_as(&customer)
+        .await
+        .assert_status(403)
+        .assert_header_missing("x-csrf-error")
+        .assert_see("No access")
+        .assert_dont_see("This page has expired");
+
+    // The script tells the stale form's 403 from a refusal by the header.
+    let script = app.get("/vendor/navis/js/navis.js").await;
+    script.assert_ok();
+    assert!(
+        script
+            .text()
+            .contains(r#"getResponseHeader("X-CSRF-Error") === "token-mismatch""#)
+    );
+    Ok(())
+}
+
 /// HTMX doesn't add its indicator styles as an inline `<style>`, which the policy would block;
 /// the panel's stylesheet holds them.
 #[tokio::test]

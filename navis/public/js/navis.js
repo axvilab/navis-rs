@@ -946,7 +946,11 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   document.addEventListener("htmx:responseError", function (event) {
-    failed(readJson("nv-error-notifications"), event.detail.xhr.status);
+    var xhr = event.detail.xhr;
+    // A form whose page went stale gets a 403 marked by this header; it isn't a refusal, so it
+    // gets the general notice, not the one for a 403.
+    var stale = xhr.getResponseHeader("X-CSRF-Error") === "token-mismatch";
+    failed(readJson("nv-error-notifications"), stale ? null : xhr.status);
   });
 
   document.addEventListener("htmx:sendError", function () {
