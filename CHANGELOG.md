@@ -4,6 +4,28 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [0.2.1] - 2026-12-09
+
+### Fixed
+
+- **Bulk delete is all or none.** The selected records are deleted in one transaction: when the
+  database refuses one of them, none is deleted. Their files are removed after the commit.
+- **Dialogs cover the whole window.** A modal, a slide-over and their backdrop reach the
+  window's edge, and the page behind no longer shifts when they open.
+- **One read per record page.** A record's edit page, edit dialog and own page read the record
+  once, also when the resource offers actions on the record.
+- **A bounded draft.** The form a user leaves to choose a record without the script is kept in
+  the session within 32 KiB; the longest values are left out first.
+- **Pickers of many records without the script** are a compact select with "Choose…" at its end,
+  instead of an empty list box with a button under it.
+- **File sizes** under a kilobyte read "12 bytes", in the language's own plural.
+- **Confirmations** that ask their own question show no generic text under it, and long questions
+  wrap evenly.
+- **Copy buttons** on a record's page show on hover, as in a table; without the script, which
+  copying needs, they aren't shown.
+- A selected row keeps its tint under the pointer, chosen values in the filter menu are no
+  longer in the accent colour, and a line sets Delete apart from the other items of a menu.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added
@@ -263,6 +285,7 @@ The first public release.
 - A strict Content-Security-Policy on every page, a core that works without JavaScript, and
   templates that render under strict undefined checks.
 
+[0.2.1]: https://github.com/axvilab/navis-rs/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/axvilab/navis-rs/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/axvilab/navis-rs/releases/tag/v0.1.2
 [0.1.1]: https://github.com/axvilab/navis-rs/compare/v0.1.0...v0.1.1
