@@ -117,6 +117,7 @@ All notable changes to Navis are written down here. The format follows
 
 ### Changed
 
+- Navis needs Laravel Rust 0.3.
 - Times in tables show to the minute; `.with_seconds()` shows the seconds.
 - An enum column without a badge shows its values in words, translated, with its icons and
   colours, and the table's search finds them by those words.
@@ -164,6 +165,8 @@ All notable changes to Navis are written down here. The format follows
 
 ### Upgrading from 0.1
 
+- Navis needs Laravel Rust 0.3: follow its upgrade guide for the application (migrations take
+  `Transaction`, `laravel::db::sqlx` is gone).
 - A resource's policy needs a `view(user, record)` method too: whether the user may read the
   record on its own page.
 - A row's click, and a related record's title in a table, open the record's own page where the

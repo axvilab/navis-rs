@@ -32,7 +32,7 @@ postgres = ["laravel-rust/database-postgres"]
 mysql = ["laravel-rust/database-mysql"]
 
 [dependencies]
-laravel-rust = { version = "0.2", default-features = false, features = ["database", "minijinja"] }
+laravel-rust = { version = "0.3", default-features = false, features = ["database", "minijinja"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
@@ -55,5 +55,5 @@ iso_currency = "0.7"
 [dev-dependencies]
 # Compile-fail tests of the typed builders: MIT OR Apache-2.0.
 trybuild = "1"
-laravel-rust = { version = "0.2", default-features = false, features = ["database", "database-sqlite", "minijinja"] }
+laravel-rust = { version = "0.3", default-features = false, features = ["database", "database-sqlite", "minijinja"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

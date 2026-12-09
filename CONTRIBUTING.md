@@ -49,7 +49,7 @@ CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=1
 cp -n demo/.env.example demo/.env && CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo run -p demo
 ```
 
-Rust 1.99+ (laravel-rust 0.2 requires it).
+Rust 1.99+ (laravel-rust 0.3 requires it).
 
 ### Icons
 

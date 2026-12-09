@@ -89,7 +89,7 @@ impl Resource for Posts {
 }
 ```
 
-The panel is at `/admin`. Navis needs Rust 1.99 and Laravel Rust 0.2.
+The panel is at `/admin`. Navis needs Rust 1.99 and Laravel Rust 0.3.
 
 ## What it does
 

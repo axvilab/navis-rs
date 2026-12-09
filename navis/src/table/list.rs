@@ -548,15 +548,18 @@ pub(crate) fn ordered<M: Model>(shape: &Shape<'_, M>, state: &ListState, query: 
 /// `query` in `order`; `sort` is what a relation's column sorts by, in place of a column of the
 /// model.
 fn in_order<M: Model>(query: Builder<M>, (name, direction): (&str, Direction), sort: Option<Expr>) -> Builder<M> {
+    // By the table's name too: a relation's rows may come joined with another table that has
+    // a column of the same name, such as `id`.
+    let own = |column: &str| col(format!("{}.{column}", M::META.table));
     let key = M::META.key.name();
     if name == key && sort.is_none() {
-        return query.order_by(by(col(key), direction));
+        return query.order_by(by(own(key), direction));
     }
-    let target = sort.unwrap_or_else(|| col(name));
+    let target = sort.unwrap_or_else(|| own(name));
     query
         .order_by(db::expr(target.clone().is_null()).asc())
         .order_by(by(target, direction))
-        .order_by(col(key).asc())
+        .order_by(own(key).asc())
 }
 
 fn by(target: Expr, direction: Direction) -> db::Order {

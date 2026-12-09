@@ -3,7 +3,7 @@
 
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::config::database::ConnectionConfig;
-use laravel::db::{AnyTransaction, Json};
+use laravel::db::{Json, Transaction};
 use laravel::hash::PasswordHash;
 use laravel::model::{self, create, model};
 use laravel::testing::prelude::*;
@@ -122,7 +122,7 @@ impl AuditEntryPolicy {
     }
 }
 
-pub async fn tables(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn tables(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("users", |table| {
             table.id();
@@ -266,8 +266,8 @@ pub(crate) use on_each_database;
 #[cfg(any(feature = "postgres", feature = "mysql"))]
 pub async fn fresh_database(url: &str, name: &str) -> laravel::Result<ConnectionConfig> {
     use laravel::config::database::Database;
+    use laravel::db::AssertSqlSafe;
     use laravel::db::DatabaseManager;
-    use laravel::db::sqlx::AssertSqlSafe;
 
     let (server, _) = url.rsplit_once('/').expect("the URL names a database");
     let force = if url.starts_with("postgres") {
