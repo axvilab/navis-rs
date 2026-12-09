@@ -69,105 +69,88 @@ macro_rules! settings {
     ($($kind:ident),* $(,)?) => {$(
         impl $kind {
             /// The room inside it, on every side.
-            #[must_use]
             pub fn padding(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("padding", space.into().css());
                 self
             }
             /// The room inside it, left and right.
-            #[must_use]
             pub fn padding_x(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("padding-inline", space.into().css());
                 self
             }
             /// The room inside it, above and below.
-            #[must_use]
             pub fn padding_y(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("padding-block", space.into().css());
                 self
             }
             /// The room inside it, above.
-            #[must_use]
             pub fn padding_top(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("padding-block-start", space.into().css());
                 self
             }
             /// The room inside it, below.
-            #[must_use]
             pub fn padding_bottom(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("padding-block-end", space.into().css());
                 self
             }
             /// The room inside it, at the start: left in left-to-right languages.
-            #[must_use]
             pub fn padding_start(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("padding-inline-start", space.into().css());
                 self
             }
             /// The room inside it, at the end.
-            #[must_use]
             pub fn padding_end(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("padding-inline-end", space.into().css());
                 self
             }
             /// The room around it, on every side.
-            #[must_use]
             pub fn margin(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("margin", space.into().css());
                 self
             }
             /// The room around it, left and right.
-            #[must_use]
             pub fn margin_x(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("margin-inline", space.into().css());
                 self
             }
             /// The room around it, above and below.
-            #[must_use]
             pub fn margin_y(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("margin-block", space.into().css());
                 self
             }
             /// The room around it, above.
-            #[must_use]
             pub fn margin_top(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("margin-block-start", space.into().css());
                 self
             }
             /// The room around it, below.
-            #[must_use]
             pub fn margin_bottom(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("margin-block-end", space.into().css());
                 self
             }
             /// The room around it, at the start.
-            #[must_use]
             pub fn margin_start(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("margin-inline-start", space.into().css());
                 self
             }
             /// The room around it, at the end.
-            #[must_use]
             pub fn margin_end(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("margin-inline-end", space.into().css());
                 self
             }
             /// How wide it is: `Narrow` is 20 rem, `Medium` 32, `Wide` 48, `Full` all the
             /// room; or a [`Length`](crate::Length). A share or `Auto` leaves it as it is.
-            #[must_use]
             pub fn width(mut self, width: impl Into<Width>) -> Self {
                 self.0.css("width", width.into().css(["20rem", "32rem", "48rem", "100%"]));
                 self
             }
             /// How high it is: `Small` is 8 rem, `Medium` 16, `Large` 24; or a
             /// [`Length`](crate::Length).
-            #[must_use]
             pub fn height(mut self, height: impl Into<Height>) -> Self {
                 self.0.css("height", height.into().css(["8rem", "16rem", "24rem"]));
                 self
             }
             /// How many columns of the grid it is in it takes.
-            #[must_use]
             pub fn span(mut self, span: Span) -> Self {
                 self.0.span = Some(match span {
                     Span::Full => "full".to_owned(),
@@ -176,26 +159,22 @@ macro_rules! settings {
                 self
             }
             /// Where its text sits.
-            #[must_use]
             pub fn align(mut self, align: Align) -> Self {
                 self.0.css("text-align", Some(align.as_str().to_owned()));
                 self
             }
             /// Shown only on this screen and wider ones.
-            #[must_use]
             pub fn visible_from(mut self, screen: Screen) -> Self {
                 self.0.from = screen.as_str();
                 self
             }
             /// Hidden on this screen only.
-            #[must_use]
             pub fn hidden_on(mut self, screen: Screen) -> Self {
                 self.0.hide_on = Some(screen_range(screen));
                 self
             }
             /// A class of the application's own stylesheet, for what the settings don't cover.
             /// Letters, digits, dashes and underscores; several separated by spaces.
-            #[must_use]
             pub fn class(mut self, class: &str) -> Self {
                 let clean: String = class
                     .chars()
