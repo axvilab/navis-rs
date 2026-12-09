@@ -2,10 +2,12 @@
 //! sent as CSS variables, with no build step.
 //!
 //! ```
-//! use navis::theme::{ContentWidth, Font, Gray, Mode, Palette, Radius, Rgb, Spacing, Theme};
+//! use navis::theme::{ContentWidth, Font, Greys, Mode, Radius, Rgb, Spacing, Theme};
 //!
 //! let theme = Theme::new()
-//!     .palette(Palette::new().primary(Rgb::hex("#2563eb")).gray(Gray::Neutral))
+//!     .primary("#2563eb")
+//!     .success(Rgb::new(13, 148, 136))
+//!     .greys(Greys::Neutral)
 //!     .font(Font::local("Inter", "/fonts/inter.woff2"))
 //!     .radius(Radius::Round)
 //!     .spacing(Spacing::Airy)
@@ -40,10 +42,45 @@ impl Theme {
         Self::default()
     }
 
-    /// The colours.
+    /// The accent: primary buttons, the current menu item, links. `"#2563eb"`, or an [`Rgb`].
     #[must_use]
-    pub fn palette(mut self, palette: Palette) -> Self {
-        self.palette = palette;
+    pub fn primary(mut self, color: impl Into<Rgb>) -> Self {
+        self.palette.primary = Some(color.into());
+        self
+    }
+
+    /// Good: active, paid, published.
+    #[must_use]
+    pub fn success(mut self, color: impl Into<Rgb>) -> Self {
+        self.palette.success = Some(color.into());
+        self
+    }
+
+    /// Needs attention: pending, low stock.
+    #[must_use]
+    pub fn warning(mut self, color: impl Into<Rgb>) -> Self {
+        self.palette.warning = Some(color.into());
+        self
+    }
+
+    /// Bad, and what can't be undone: failed, delete.
+    #[must_use]
+    pub fn danger(mut self, color: impl Into<Rgb>) -> Self {
+        self.palette.danger = Some(color.into());
+        self
+    }
+
+    /// Informational.
+    #[must_use]
+    pub fn info(mut self, color: impl Into<Rgb>) -> Self {
+        self.palette.info = Some(color.into());
+        self
+    }
+
+    /// The greys of surfaces, lines and quiet text.
+    #[must_use]
+    pub const fn greys(mut self, greys: Greys) -> Self {
+        self.palette.greys = greys;
         self
     }
 
@@ -152,66 +189,18 @@ impl Theme {
     }
 }
 
-/// The panel's colours: its accent, the colours of its tones, and its greys.
+/// The colours a theme sets.
 #[derive(Clone, Debug, Default)]
-pub struct Palette {
+struct Palette {
     primary: Option<Rgb>,
     success: Option<Rgb>,
     warning: Option<Rgb>,
     danger: Option<Rgb>,
     info: Option<Rgb>,
-    gray: Gray,
+    greys: Greys,
 }
 
 impl Palette {
-    /// Navis's own colours.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// The accent: primary buttons, the current menu item, links.
-    #[must_use]
-    pub fn primary(mut self, color: Rgb) -> Self {
-        self.primary = Some(color);
-        self
-    }
-
-    /// Good: active, paid, published.
-    #[must_use]
-    pub fn success(mut self, color: Rgb) -> Self {
-        self.success = Some(color);
-        self
-    }
-
-    /// Needs attention: pending, low stock.
-    #[must_use]
-    pub fn warning(mut self, color: Rgb) -> Self {
-        self.warning = Some(color);
-        self
-    }
-
-    /// Bad, and what can't be undone: failed, delete.
-    #[must_use]
-    pub fn danger(mut self, color: Rgb) -> Self {
-        self.danger = Some(color);
-        self
-    }
-
-    /// Informational.
-    #[must_use]
-    pub fn info(mut self, color: Rgb) -> Self {
-        self.info = Some(color);
-        self
-    }
-
-    /// The greys of surfaces, lines and quiet text.
-    #[must_use]
-    pub const fn gray(mut self, gray: Gray) -> Self {
-        self.gray = gray;
-        self
-    }
-
     fn write(&self, light: &mut String, dark: &mut String) -> Result<(), String> {
         if let Some(primary) = &self.primary {
             let _ = write!(light, "--nv-brand:{};", primary.css()?);
@@ -241,7 +230,7 @@ impl Palette {
                  --nv-{name}-soft:var(--nv-{name}-bg);"
             );
         }
-        if let Some((light_greys, dark_greys)) = self.gray.values() {
+        if let Some((light_greys, dark_greys)) = self.greys.values() {
             write_greys(light, light_greys);
             write_greys(dark, dark_greys);
         }
@@ -249,7 +238,8 @@ impl Palette {
     }
 }
 
-/// A colour: `Rgb::hex("#fc3820")` or `Rgb::new(252, 56, 32)`.
+/// A colour: written `"#fc3820"` where a theme takes one, or `Rgb::new(252, 56, 32)` when
+/// the code works it out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rgb(Result<(u8, u8, u8), String>);
 
@@ -262,8 +252,7 @@ impl Rgb {
 
     /// A colour written `#rgb` or `#rrggbb`. One written otherwise stops the panel at start,
     /// saying which.
-    #[must_use]
-    pub fn hex(hex: &str) -> Self {
+    fn hex(hex: &str) -> Self {
         let digits = hex.strip_prefix('#').unwrap_or(hex);
         let long: String = match digits.len() {
             3 => digits.chars().flat_map(|digit| [digit, digit]).collect(),
@@ -285,10 +274,22 @@ impl Rgb {
     }
 }
 
+impl From<&str> for Rgb {
+    fn from(hex: &str) -> Self {
+        Self::hex(hex)
+    }
+}
+
+impl From<String> for Rgb {
+    fn from(hex: String) -> Self {
+        Self::hex(&hex)
+    }
+}
+
 /// The greys of surfaces, lines and quiet text.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum Gray {
+pub enum Greys {
     /// A cool blue-grey; Navis's own.
     #[default]
     Slate,
@@ -300,10 +301,10 @@ pub enum Gray {
 
 /// The greys, in order: canvas, surface, second surface, ink, muted text, line, strong line,
 /// a grey badge's background and text.
-type Greys = [&'static str; 9];
+type Shades = [&'static str; 9];
 
-impl Gray {
-    const fn values(self) -> Option<(Greys, Greys)> {
+impl Greys {
+    const fn values(self) -> Option<(Shades, Shades)> {
         match self {
             Self::Slate => None,
             Self::Neutral => Some((
@@ -326,7 +327,7 @@ impl Gray {
     }
 }
 
-fn write_greys(css: &mut String, greys: Greys) {
+fn write_greys(css: &mut String, greys: Shades) {
     let names = [
         "canvas",
         "surface",
@@ -570,12 +571,9 @@ mod tests {
     #[test]
     fn a_theme_sets_its_variables() {
         let css = Theme::new()
-            .palette(
-                Palette::new()
-                    .primary(Rgb::new(37, 99, 235))
-                    .danger(Rgb::hex("#c00"))
-                    .gray(Gray::Neutral),
-            )
+            .primary(Rgb::new(37, 99, 235))
+            .danger("#c00")
+            .greys(Greys::Neutral)
             .font(Font::local("Inter", "/fonts/inter.woff2"))
             .radius(Radius::Round)
             .spacing(Spacing::Airy)
@@ -605,7 +603,7 @@ mod tests {
         assert!(url.is_err());
         let sheet = Theme::new().stylesheet("/a.css\" onload=\"x").css();
         assert!(sheet.is_err());
-        let colour = Theme::new().palette(Palette::new().info(Rgb::hex("nope"))).css();
+        let colour = Theme::new().info("nope").css();
         assert_eq!(
             colour,
             Err("the colour `nope` isn't written `#rgb` or `#rrggbb`".to_owned())

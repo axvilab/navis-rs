@@ -310,12 +310,12 @@ async fn the_tab_shows_the_logo_until_the_application_sets_a_mark() -> laravel::
 /// stylesheet after Navis's, its logo and tab icon, and the theme a user starts in.
 #[tokio::test]
 async fn the_theme_reaches_every_page() -> laravel::Result<()> {
-    use navis::theme::{Logo, Mode, Palette, Rgb, Theme};
+    use navis::theme::{Logo, Mode, Theme};
     let (app, admin, _) = app_with(sqlite(), |panel| {
         panel
             .theme(
                 Theme::new()
-                    .palette(Palette::new().primary(Rgb::hex("#2563eb")))
+                    .primary("#2563eb")
                     .default_mode(Mode::Dark)
                     .stylesheet("/css/admin.css"),
             )
