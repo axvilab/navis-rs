@@ -131,6 +131,8 @@ pub(crate) struct Settings {
     pub favicon: Option<String>,
     /// The application's resources, by the part of the address that names them.
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
+    /// The application's own pages, by their address.
+    pub pages: BTreeMap<String, &'static crate::page::PageRegistration>,
     /// Which tables' unique columns, which title records, have been read from the database.
     pub titles: crate::title::Learning,
 }
@@ -660,6 +662,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         if let Some(favicon) = &self.favicon {
             crate::theme::safe_url(favicon).unwrap_or_else(|error| panic!("Navis: {error}"));
         }
+        let slugs: Vec<String> = resources.keys().cloned().collect();
+        let pages = crate::page::all::<U>(&slugs);
         let settings = Arc::new(Settings {
             path: self.path.clone(),
             brand: self.brand.clone(),
@@ -694,6 +698,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             logo,
             favicon: self.favicon.clone(),
             resources,
+            pages,
             titles: crate::title::Learning::default(),
         });
 

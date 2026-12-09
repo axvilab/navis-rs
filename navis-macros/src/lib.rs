@@ -572,3 +572,131 @@ fn access(resource: &Type, model: &Type, policy: Option<&Path>) -> proc_macro2::
         }
     }
 }
+
+/// An application's own page of the panel: `#[navis::page(icon = Icon::ChartBar, group =
+/// "Sales", allowed = can_see_reports)]` on `async fn reports(cx: PageContext<User>) ->
+/// navis::Result<Page>`. `slug` and `label` default to the function's name; `sort` orders the
+/// pages of a group.
+#[proc_macro_attribute]
+pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
+    let function = parse_macro_input!(item as syn::ItemFn);
+    let mut slug: Option<syn::LitStr> = None;
+    let mut label: Option<syn::LitStr> = None;
+    let mut icon: Option<syn::Expr> = None;
+    let mut group: Option<syn::LitStr> = None;
+    let mut sort: Option<syn::LitInt> = None;
+    let mut allowed: Option<Path> = None;
+    let parser = syn::meta::parser(|meta| {
+        if meta.path.is_ident("slug") {
+            slug = Some(meta.value()?.parse()?);
+        } else if meta.path.is_ident("label") {
+            label = Some(meta.value()?.parse()?);
+        } else if meta.path.is_ident("icon") {
+            icon = Some(meta.value()?.parse()?);
+        } else if meta.path.is_ident("group") {
+            group = Some(meta.value()?.parse()?);
+        } else if meta.path.is_ident("sort") {
+            sort = Some(meta.value()?.parse()?);
+        } else if meta.path.is_ident("allowed") {
+            allowed = Some(meta.value()?.parse()?);
+        } else {
+            return Err(meta.error("a page takes slug, label, icon, group, sort and allowed"));
+        }
+        Ok(())
+    });
+    parse_macro_input!(arguments with parser);
+
+    let name = &function.sig.ident;
+    if function.sig.asyncness.is_none() {
+        return syn::Error::new(function.sig.span(), "a page is an `async fn`")
+            .to_compile_error()
+            .into();
+    }
+    let Some(user) = page_user(&function) else {
+        return syn::Error::new(
+            function.sig.inputs.span(),
+            "a page takes one argument, `cx: PageContext<YourUser>`",
+        )
+        .to_compile_error()
+        .into();
+    };
+    let words = name.to_string();
+    let slug = slug.map_or_else(|| words.replace('_', "-"), |slug| slug.value());
+    let label = label.map_or_else(
+        || {
+            let spaced = words.replace('_', " ");
+            let mut chars = spaced.chars();
+            chars
+                .next()
+                .map(|first| first.to_uppercase().chain(chars).collect())
+                .unwrap_or_default()
+        },
+        |label| label.value(),
+    );
+    let icon = icon.map_or_else(|| quote!(None), |icon| quote!(Some(#icon)));
+    let group = group.map_or_else(|| quote!(None), |group| quote!(Some(#group)));
+    let sort = sort.map_or_else(|| quote!(0), |sort| quote!(#sort));
+    let allowed = allowed.map_or_else(
+        || quote!(None),
+        |allowed| {
+            quote!(Some({
+                fn __navis_allowed(user: &dyn ::std::any::Any) -> bool {
+                    user.downcast_ref::<#user>().is_some_and(|user| #allowed(user))
+                }
+                __navis_allowed
+            }))
+        },
+    );
+    let page_name = name.to_string();
+    quote! {
+        #function
+
+        const _: () = {
+            fn __navis_render(
+                cx: ::navis::__private::ErasedPage,
+            ) -> ::std::pin::Pin<
+                ::std::boxed::Box<
+                    dyn ::std::future::Future<Output = ::navis::__private::Result<::navis::Page>> + Send,
+                >,
+            > {
+                ::std::boxed::Box::pin(async move { #name(cx.typed::<#user>()?).await })
+            }
+            ::navis::__private::inventory::submit! {
+                ::navis::__private::PageRegistration {
+                    name: #page_name,
+                    slug: #slug,
+                    label: #label,
+                    icon: #icon,
+                    group: #group,
+                    sort: #sort,
+                    user: ::std::any::TypeId::of::<#user>,
+                    allowed: #allowed,
+                    render: __navis_render,
+                }
+            }
+        };
+    }
+    .into()
+}
+
+/// `User` of a page's `cx: PageContext<User>`.
+fn page_user(function: &syn::ItemFn) -> Option<Type> {
+    let mut inputs = function.sig.inputs.iter();
+    let (Some(syn::FnArg::Typed(argument)), None) = (inputs.next(), inputs.next()) else {
+        return None;
+    };
+    let Type::Path(path) = argument.ty.as_ref() else {
+        return None;
+    };
+    let last = path.path.segments.last()?;
+    if last.ident != "PageContext" {
+        return None;
+    }
+    let syn::PathArguments::AngleBracketed(generics) = &last.arguments else {
+        return None;
+    };
+    match generics.args.first()? {
+        syn::GenericArgument::Type(user) => Some(user.clone()),
+        _ => None,
+    }
+}

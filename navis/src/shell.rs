@@ -121,6 +121,8 @@ pub(crate) struct Visitor<'a, U> {
     pub user: Option<&'a U>,
     /// The addresses of the resources the user may see, for the menu.
     pub resources: &'a [String],
+    /// The addresses of the application's pages the user may open, for the menu.
+    pub pages: &'a [String],
     pub notices: &'a [Notice],
 }
 
@@ -164,7 +166,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
     let url = |path: &str| settings.url(path);
     let home = url("/");
 
-    let navigation = navigation(settings, lang, visitor.resources, &text("Dashboard"), page.current);
+    let navigation = navigation(settings, lang, visitor, &text("Dashboard"), page.current);
     let notices: Vec<Value> = visitor.notices.iter().map(Notice::view).collect();
 
     let sign_out = json!({
@@ -293,7 +295,8 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
 
 /// The menu: the dashboard and the resources the user may see, those without a group first, then each group under its
 /// heading, in the order the groups first appear.
-fn navigation(settings: &Settings, lang: &str, visible: &[String], dashboard: &str, current: &str) -> Value {
+fn navigation<U>(settings: &Settings, lang: &str, visitor: &Visitor<'_, U>, dashboard: &str, current: &str) -> Value {
+    let visible = visitor.resources;
     let item = |path: &str, label: &str, icon: Icon| {
         json!({
             "url": settings.url(path),
@@ -320,6 +323,24 @@ fn navigation(settings: &Settings, lang: &str, visible: &[String], dashboard: &s
         match groups.iter_mut().find(|(group, _)| *group == info.group) {
             Some((_, items)) => items.push(entry),
             None => groups.push((info.group, vec![entry])),
+        }
+    }
+    // The application's pages, after the resources of their group, by their `sort`.
+    let mut pages: Vec<_> = settings
+        .pages
+        .iter()
+        .filter(|(slug, _)| visitor.pages.contains(slug))
+        .collect();
+    pages.sort_by_key(|(slug, page)| (page.sort, slug.as_str()));
+    for (slug, page) in pages {
+        let entry = item(
+            &format!("/{slug}"),
+            &settings.i18n.get(lang, page.label, &[]),
+            page.icon.unwrap_or(Icon::File),
+        );
+        match groups.iter_mut().find(|(group, _)| *group == page.group) {
+            Some((_, items)) => items.push(entry),
+            None => groups.push((page.group, vec![entry])),
         }
     }
     groups
