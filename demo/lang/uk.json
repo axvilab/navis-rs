@@ -126,5 +126,9 @@
     "Products with fewer than ten left": "Товари, яких лишилося менше десяти",
     "All products": "Усі товари",
     "Restock before the weekend": "Поповніть запаси до вихідних",
-    "Orders double on Saturdays.": "У суботу замовлень удвічі більше."
+    "Orders double on Saturdays.": "У суботу замовлень удвічі більше.",
+    "Waiting for payment.": "Чекає на оплату.",
+    "Paid: pack and ship it.": "Оплачено: запакуйте й відправте.",
+    "On its way to the customer.": "Їде до клієнта.",
+    "Cancelled: nothing to do.": "Скасовано: нічого робити не треба."
 }

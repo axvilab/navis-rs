@@ -5,9 +5,10 @@ use laravel::http::UploadedFile;
 use laravel::model::joined;
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
+use navis::block::{Button, Callout, Grid, Stat};
 use navis::{
     Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Form, Icon, Notice, Place, RecordView,
-    Relations, Resource, RowActions, Screen, Table, Values,
+    Relations, Resource, RowActions, Screen, Screens, Table, Values,
 };
 
 use std::collections::BTreeMap;
@@ -463,6 +464,55 @@ impl Resource for Orders {
     type Model = Order;
     const ICON: Icon = Icon::Receipt;
     const GROUP: Option<&'static str> = Some("Sales");
+
+    /// Figures over the list, a link to the reports in its header, and what an order's status
+    /// means beside its page.
+    fn screens(screens: Screens<Order>) -> Screens<Order> {
+        screens
+            .list(|list| {
+                list.header(
+                    Button::link("Reports", "/admin/reports")
+                        .look(navis::Look::Outline)
+                        .color(Color::Neutral)
+                        .icon(Icon::ChartColumn),
+                )
+                .above_using(async |cx| {
+                    let orders = Order::query().get().await?;
+                    let count = |status: OrderStatus| orders.iter().filter(|order| order.status == status).count();
+                    Ok(vec![
+                        Grid::new(Columns::Four)
+                            .add(Stat::new(cx.text("Placed"), count(OrderStatus::Placed)).icon(Icon::Clock))
+                            .add(Stat::new(cx.text("Paid"), count(OrderStatus::Paid)).icon(Icon::Wallet))
+                            .add(Stat::new(cx.text("Shipped"), count(OrderStatus::Shipped)).icon(Icon::Truck))
+                            .add(
+                                Stat::new(cx.text("Cancelled"), count(OrderStatus::Cancelled))
+                                    .icon(Icon::CircleX)
+                                    .color(Color::Danger),
+                            )
+                            .into(),
+                    ])
+                })
+            })
+            .record(|record| {
+                record.aside_using(async |cx| {
+                    let Some(order) = cx.record() else {
+                        return Ok(Vec::new());
+                    };
+                    let (color, text) = match order.status {
+                        OrderStatus::Placed => (Color::Warning, "Waiting for payment."),
+                        OrderStatus::Paid => (Color::Info, "Paid: pack and ship it."),
+                        OrderStatus::Shipped => (Color::Success, "On its way to the customer."),
+                        OrderStatus::Cancelled => (Color::Danger, "Cancelled: nothing to do."),
+                    };
+                    Ok(vec![
+                        Callout::new(cx.text("Status"))
+                            .description(cx.text(text))
+                            .color(color)
+                            .into(),
+                    ])
+                })
+            })
+    }
 
     fn table(table: Table<Order>) -> Table<Order> {
         table

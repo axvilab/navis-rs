@@ -31,6 +31,7 @@ mod record_view;
 mod relation;
 mod resource;
 mod routes;
+pub mod screen;
 mod shell;
 pub mod table;
 pub mod theme;
@@ -51,6 +52,7 @@ pub use crate::panel::{Density, Navigation, Panel};
 pub use crate::record_view::{Empty, LabelPosition, RecordView, ViewStyle};
 pub use crate::relation::{RelatedLayout, Relations};
 pub use crate::resource::Resource;
+pub use crate::screen::{Places, ScreenContext, Screens};
 #[allow(deprecated)]
 pub use crate::table::ActionLook;
 pub use crate::table::{Direction, PageSize, RowActions, Table, Trigger};

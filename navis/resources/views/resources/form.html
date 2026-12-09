@@ -2,6 +2,9 @@
 {#- A resource's form on a page of its own. -#}
 {% block content %}
 {% include "navis::partials.page-header" %}
+{%- set main %}
 {% include "navis::resources._form" %}
 {{ related_lists | default("") }}
+{%- endset %}
+{% include "navis::partials.screen" %}
 {% endblock content %}
