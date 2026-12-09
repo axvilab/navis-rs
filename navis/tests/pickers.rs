@@ -686,6 +686,24 @@ async fn the_draft_keeps_no_secrets_and_not_for_long(connection: ConnectionConfi
         .with_cookies_from(&chose)
         .await
         .assert_see("value=\"guest@example.com\"");
+    // A value too long for the session is left out of the draft; the rest is kept.
+    let essay = "word ".repeat(10_000);
+    let long = app
+        .post("/admin/invites/fields/user_id/pick")
+        .acting_as(&admin)
+        .form([
+            ("email", "guest@example.com"),
+            ("user_id", ""),
+            ("note", essay.as_str()),
+        ])
+        .await;
+    long.assert_redirect();
+    let draft = long.session("navis.draft").expect("a draft").to_string();
+    assert!(
+        draft.contains("guest@example.com") && !draft.contains("word word"),
+        "{}",
+        draft.len()
+    );
     // A draft left for hours is gone.
     let chose = choose().await;
     app.travel(std::time::Duration::from_secs(2 * 60 * 60));

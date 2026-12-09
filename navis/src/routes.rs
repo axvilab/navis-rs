@@ -2485,6 +2485,28 @@ const DRAFT_KEY: &str = "navis.draft";
 /// pick.
 const DRAFT_SECONDS: i64 = 60 * 60;
 
+/// The most a form's draft takes in the session, in bytes of JSON: a session may live in a
+/// cookie or a small row.
+const DRAFT_BYTES: usize = 32 * 1024;
+
+/// Leaves out the draft's longest values until it fits in [`DRAFT_BYTES`]: the user finds those
+/// fields empty when they come back, the others as they left them.
+fn trim_draft(input: &mut serde_json::Map<String, Value>) {
+    let size = |value: &Value| serde_json::to_string(value).map_or(0, |json| json.len());
+    let mut total = size(&Value::Object(input.clone()));
+    while total > DRAFT_BYTES {
+        let Some((name, bytes)) = input
+            .iter()
+            .map(|(name, value)| (name.clone(), size(value)))
+            .max_by_key(|(_, bytes)| *bytes)
+        else {
+            return;
+        };
+        input.remove(&name);
+        total = total.saturating_sub(bytes);
+    }
+}
+
 /// Everything a form sent, as its input struct will read it.
 async fn sent_values(request: &mut Request) -> laravel::Result<serde_json::Map<String, Value>> {
     let kept = Arc::new(Mutex::new(serde_json::Map::new()));
@@ -2676,6 +2698,7 @@ async fn choose_for<U: PanelUser>(
         input.remove(unkept);
     }
     let sent = input.get(&field).and_then(sent_text).filter(|value| !value.is_empty());
+    trim_draft(&mut input);
     let at = laravel::now().timestamp().as_second();
     request
         .session()?
