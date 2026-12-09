@@ -452,6 +452,63 @@ async fn an_ended_session_comes_back_to_the_page_a_form_was_on() -> laravel::Res
     Ok(())
 }
 
+/// The script's own requests (the column manager's choice, a picker's search, a markdown
+/// preview) say they come from a script as HTMX does, and after the session ended get the same
+/// `HX-Redirect`, not the sign-in page as their answer; signing in comes back to the page they
+/// were sent from, or the page of the drawer they were sent from.
+#[tokio::test]
+async fn an_ended_session_sends_the_scripts_requests_to_the_sign_in_page() -> laravel::Result<()> {
+    let (app, _, _) = shop(support::sqlite()).await?;
+    let columns = app
+        .post("/admin/columns/orders")
+        .header("hx-request", "true")
+        .header("hx-current-url", "http://localhost/admin/orders?sort=reference")
+        .form([("choices", r#"{"hidden":["reference"]}"#)])
+        .await;
+    columns
+        .assert_ok()
+        .assert_header("HX-Redirect", "/admin/login")
+        .assert_header_missing("location")
+        .assert_cookie_missing("navis_columns_orders");
+    assert_eq!(columns.text(), "");
+    app.post("/admin/login")
+        .with_cookies_from(&columns)
+        .form([("email", "demo@example.com"), ("password", "demo-password")])
+        .await
+        .assert_redirect_to("/admin/orders?sort=reference");
+
+    let (app, _, _) = shop(support::sqlite()).await?;
+    let picked = app
+        .get("/admin/pick/desk/reference?search=ORD")
+        .header("hx-request", "true")
+        .header("hx-current-url", "http://localhost/admin/desk")
+        .header("navis-page", "/admin/desk/1/edit")
+        .await;
+    picked.assert_ok().assert_header("HX-Redirect", "/admin/login");
+    assert_eq!(picked.text(), "");
+    app.post("/admin/login")
+        .with_cookies_from(&picked)
+        .form([("email", "demo@example.com"), ("password", "demo-password")])
+        .await
+        .assert_redirect_to("/admin/desk/1/edit");
+
+    let (app, _, _) = shop(support::sqlite()).await?;
+    let preview = app
+        .post("/admin/markdown")
+        .header("hx-request", "true")
+        .header("hx-current-url", "http://localhost/admin/orders/1/edit")
+        .form([("text", "**bold**")])
+        .await;
+    preview.assert_ok().assert_header("HX-Redirect", "/admin/login");
+    assert_eq!(preview.text(), "");
+    app.post("/admin/login")
+        .with_cookies_from(&preview)
+        .form([("email", "demo@example.com"), ("password", "demo-password")])
+        .await
+        .assert_redirect_to("/admin/orders/1/edit");
+    Ok(())
+}
+
 /// With `require_policies`, the application doesn't start while a resource names no policy.
 #[tokio::test]
 #[should_panic(expected = "these resources name none: Products")]

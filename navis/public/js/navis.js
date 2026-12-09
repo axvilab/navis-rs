@@ -23,6 +23,30 @@ document.addEventListener("DOMContentLoaded", function () {
 
   var root = document.documentElement;
 
+  // A request of the script's own that needs the user signed in. It says what HTMX says of its
+  // requests: that it comes from a script, the page it was sent from, and, inside a dialog or a
+  // drawer, the page of its own that what the dialog shows has. After the session ended the
+  // panel answers it as it answers HTMX, with `HX-Redirect` to the sign-in page, and the whole
+  // page goes there; the promise then never settles, so the caller shows no failure meanwhile.
+  function panelFetch(from, url, options) {
+    var headers = { "HX-Request": "true", "HX-Current-URL": location.href };
+    var dialog = from && from.closest("dialog[hx-headers]");
+    if (dialog) {
+      try {
+        var page = JSON.parse(dialog.getAttribute("hx-headers"))["Navis-Page"];
+        if (page) headers["Navis-Page"] = page;
+      } catch (error) {}
+    }
+    options.credentials = "same-origin";
+    options.headers = Object.assign(headers, options.headers);
+    return fetch(url, options).then(function (response) {
+      var signIn = response.headers.get("HX-Redirect");
+      if (!signIn) return response;
+      location.href = signIn;
+      return new Promise(function () {});
+    });
+  }
+
   // Theme: light, dark or following the system; density: compact, comfortable or spacious.
   // Each is a form of the user menu the server answers with a cookie; here a pick shows at
   // once and the form is sent in the background.
@@ -430,10 +454,9 @@ document.addEventListener("DOMContentLoaded", function () {
     var body = new URLSearchParams();
     body.set("_token", document.body.dataset.csrf || "");
     if (kept) body.set("choices", kept);
-    fetch(manager.dataset.save, {
+    panelFetch(manager, manager.dataset.save, {
       method: "POST",
       body: body,
-      credentials: "same-origin",
       headers: { "X-Requested-With": "XMLHttpRequest" },
     }).catch(function () {});
   }
@@ -2100,7 +2123,7 @@ document.addEventListener("DOMContentLoaded", function () {
       firstUrl: function (query) { return pickPage(query); },
       load: function (query, callback) {
         var self = this;
-        fetch(self.getUrl(query), { credentials: "same-origin", headers: { "HX-Request": "true" } })
+        panelFetch(select, self.getUrl(query), {})
           .then(function (response) {
             if (!response.ok) return "";
             var next = response.headers.get("Navis-Pick-Next");
@@ -2831,9 +2854,8 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     output.classList.remove("is-empty");
     output.setAttribute("aria-busy", "true");
-    fetch(document.body.dataset.panel + "/markdown", {
+    panelFetch(box, document.body.dataset.panel + "/markdown", {
       method: "POST",
-      credentials: "same-origin",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
         "Accept": "text/html",
