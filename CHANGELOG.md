@@ -184,6 +184,9 @@ All notable changes to Navis are written down here. The format follows
   the page was opened from. So does an action that takes the record out of the user's sight.
   Before, the user landed on "Page not found" for the record just deleted. A record's page
   reached again after one of its actions still leads back to its table, not to itself.
+- The policy is asked each question about a record once per request. Before, a table asked
+  the same `update` for the row's edit link and for each of its actions, so a policy that
+  queries the database ran several queries per row.
 
 ### Upgrading from 0.1
 

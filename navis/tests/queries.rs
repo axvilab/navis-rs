@@ -60,6 +60,71 @@ impl Resource for Products {
     }
 }
 
+/// The same products under a policy that asks the database each time, with several actions
+/// that ask it the same questions about each row.
+pub struct Guarded;
+
+#[navis::resource(input = StoreProduct, policy = GuardedPolicy)]
+impl Resource for Guarded {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("guarded");
+
+    fn table(table: Table<Product>) -> Table<Product> {
+        table.column(Product::name)
+    }
+
+    fn actions(actions: Actions<Product>) -> Actions<Product> {
+        actions
+            .row(
+                Action::new("Raise")
+                    .on_record(true)
+                    .run(async |_product: Product| Ok(Done::notice("Raised"))),
+            )
+            .row(
+                Action::new("Lower")
+                    .on_record(true)
+                    .run(async |_product: Product| Ok(Done::notice("Lowered"))),
+            )
+            .row(
+                Action::new("Ship")
+                    .policy(GuardedPolicy::ship)
+                    .on_record(true)
+                    .run(async |_product: Product| Ok(Done::notice("Shipped"))),
+            )
+            .bulk(Action::new("Raise all").run_many(async |_products: Vec<Product>| Ok(Done::notice("Raised"))))
+    }
+}
+
+/// Each answer about a record costs a query, as a policy that looks at the user's team would.
+pub struct GuardedPolicy;
+
+#[laravel::auth::policy]
+impl GuardedPolicy {
+    pub fn view_any(_user: &User) -> bool {
+        true
+    }
+    pub fn create(_user: &User) -> bool {
+        true
+    }
+    pub async fn view(_user: &User, product: &Product) -> laravel::Result<bool> {
+        still_there(product).await
+    }
+    pub async fn update(_user: &User, product: &Product) -> laravel::Result<bool> {
+        still_there(product).await
+    }
+    pub async fn delete(_user: &User, product: &Product) -> laravel::Result<bool> {
+        still_there(product).await
+    }
+    pub async fn ship(_user: &User, product: &Product) -> laravel::Result<bool> {
+        still_there(product).await
+    }
+}
+
+/// One query.
+async fn still_there(product: &Product) -> laravel::Result<bool> {
+    Ok(Product::query().filter(Product::id.eq(product.id)).count().await? > 0)
+}
+
 /// The panel's first look at the table, once per application: what its first row says about
 /// the columns, which no later request asks again.
 async fn warm_up(app: &Application, admin: &User) {
@@ -195,8 +260,8 @@ const BUDGETS: [(&str, usize); 11] = [
     ("a bulk action on every row", 2),
     // One chunk of rows.
     ("the CSV file", 1),
-    // One count for each resource, and this panel has one.
-    ("the dashboard", 1),
+    // One count for each resource, and this panel has two.
+    ("the dashboard", 2),
 ];
 
 async fn no_page_reads_row_by_row(connection: ConnectionConfig) -> laravel::Result<()> {
@@ -233,7 +298,33 @@ async fn the_file_costs_one_query_a_chunk(connection: ConnectionConfig) -> larav
     Ok(())
 }
 
+/// The policy is asked each of its questions once about each record, however many actions ask
+/// it the same: a row costs one query for each policy method, not one for each action.
+async fn the_policy_answers_once_per_record(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let log = QueryLog::listen(&app).await;
+    products(&app, 3).await?;
+    app.get("/admin/guarded").acting_as(&admin).await.assert_ok();
+    let (_, few) = log.count(app.get("/admin/guarded").acting_as(&admin)).await;
+    let (_, page) = log.count(app.get("/admin/guarded/1").acting_as(&admin)).await;
+    more_products(&app, 4, 50).await?;
+    let (list, many) = log.count(app.get("/admin/guarded").acting_as(&admin)).await;
+    assert_eq!(list.text().matches("<tr data-key=").count(), 25);
+    // View, update, delete and ship for each of the 22 rows more.
+    assert_eq!(
+        many.len() - few.len(),
+        22 * 4,
+        "three rows:\n{}\n\n25 rows:\n{}",
+        few.join("\n"),
+        many.join("\n")
+    );
+    // The record's page: the record, read again for its actions, and the four answers.
+    assert!(page.len() <= 6, "the record's page:\n{}", page.join("\n"));
+    Ok(())
+}
+
 on_each_database! {
     no_page_reads_row_by_row => "navis_queries_1",
     the_file_costs_one_query_a_chunk => "navis_queries_2",
+    the_policy_answers_once_per_record => "navis_queries_3",
 }

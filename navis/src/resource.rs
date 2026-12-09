@@ -171,6 +171,19 @@ pub trait Access: Resource {
     ) -> impl Future<Output = laravel::Result<bool>> + Send;
 }
 
+/// The policy's answer about `operation`, asked once a request for each record.
+async fn policy_allows<R: Access>(request: &Request, operation: Operation<'_, R::Model>) -> laravel::Result<bool> {
+    let (name, key) = match &operation {
+        Operation::ViewAny => ("view_any", String::new()),
+        Operation::View(record) => ("view", list::key_of(*record)),
+        Operation::Create => ("create", String::new()),
+        Operation::Update(record) => ("update", list::key_of(*record)),
+        Operation::Delete(record) => ("delete", list::key_of(*record)),
+    };
+    let question = format!("{}::{name}", std::any::type_name::<R>());
+    crate::answers::answer(request, &question, key, R::allows(request, operation)).await
+}
+
 /// The record a form saved, or what was wrong with the form's input.
 #[doc(hidden)]
 pub type Checked<M> = Result<M, InvalidInput>;
@@ -1177,8 +1190,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 }
             }
             rights.push(RowRights {
-                edit: limits.edit && self.form.is_some() && R::allows(request, Operation::Update(row)).await?,
-                view: self.actions.view && R::allows(request, Operation::View(row)).await?,
+                edit: limits.edit && self.form.is_some() && policy_allows::<R>(request, Operation::Update(row)).await?,
+                view: self.actions.view && policy_allows::<R>(request, Operation::View(row)).await?,
                 title,
                 actions,
                 selectable,
@@ -1219,9 +1232,13 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             return Ok(false);
         }
         match &spec.gate {
-            Gate::Permission(Permission::Update) => R::allows(request, Operation::Update(record)).await,
-            Gate::Permission(Permission::Delete) => R::allows(request, Operation::Delete(record)).await,
-            Gate::Policy(asks) => asks(request, record).await,
+            Gate::Permission(Permission::Update) => policy_allows::<R>(request, Operation::Update(record)).await,
+            Gate::Permission(Permission::Delete) => policy_allows::<R>(request, Operation::Delete(record)).await,
+            Gate::Policy(asks) => {
+                // The action's own policy method, one per action.
+                let question = format!("{:p}", Arc::as_ptr(asks).cast::<()>());
+                crate::answers::answer(request, &question, list::key_of(record), asks(request, record)).await
+            }
         }
     }
 
@@ -1243,7 +1260,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             (_, Some(asks)) => Some(asks),
             (Gate::Permission(_), None) => None,
         };
-        if !R::allows(request, Operation::Create).await? {
+        if !policy_allows::<R>(request, Operation::Create).await? {
             return Ok(false);
         }
         match own {
@@ -1364,7 +1381,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let Some(record) = self.find(request, key).await? else {
             return Ok(None);
         };
-        if !R::allows(request, Operation::Update(&record)).await? {
+        if !policy_allows::<R>(request, Operation::Update(&record)).await? {
             return Err(laravel::abort(403));
         }
         Ok(Some(record))
@@ -1684,7 +1701,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         editable: bool,
     ) -> laravel::Result<Offered> {
         let mut offered = offered::<R>(record, owner, title);
-        if editable && self.form.is_some() && R::allows(request, Operation::Update(record)).await? {
+        if editable && self.form.is_some() && policy_allows::<R>(request, Operation::Update(record)).await? {
             offered.edit = Some(list::key_of(record));
         }
         Ok(offered)
@@ -1829,12 +1846,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let Some(record) = page.rows.first() else {
             return Ok(None);
         };
-        if !R::allows(request, Operation::View(record)).await? {
+        if !policy_allows::<R>(request, Operation::View(record)).await? {
             return Err(laravel::abort(403));
         }
         let title = R::title(record);
-        let editable = self.form.is_some() && R::allows(request, Operation::Update(record)).await?;
-        let deletable = self.actions.delete && R::allows(request, Operation::Delete(record)).await?;
+        let editable = self.form.is_some() && policy_allows::<R>(request, Operation::Update(record)).await?;
+        let deletable = self.actions.delete && policy_allows::<R>(request, Operation::Delete(record)).await?;
         let lists = self.bases(record, &cx.panel.resources);
 
         // The edit form, every control disabled, in place of the values, when asked for.
@@ -2051,7 +2068,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     }
 
     fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
-        Box::pin(R::allows(request, Operation::ViewAny))
+        Box::pin(policy_allows::<R>(request, Operation::ViewAny))
     }
 
     fn count<'a>(&'a self, request: &'a Request) -> Boxed<'a, u64> {
@@ -2128,8 +2145,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let Some(record) = self.find(request, key).await? else {
                 return Ok(None);
             };
-            let viewable = self.actions.view && R::allows(request, Operation::View(&record)).await?;
-            let editable = self.form.is_some() && R::allows(request, Operation::Update(&record)).await?;
+            let viewable = self.actions.view && policy_allows::<R>(request, Operation::View(&record)).await?;
+            let editable = self.form.is_some() && policy_allows::<R>(request, Operation::Update(&record)).await?;
             if !viewable && !editable {
                 return Err(laravel::abort(403));
             }
@@ -2241,8 +2258,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let mut records = HashMap::with_capacity(rows.len());
             for row in &rows {
                 // A policy call for each record, no query: the cell leads only where the user may go.
-                let edit = self.form.is_some() && R::allows(request, Operation::Update(row)).await?;
-                let view = self.actions.view && R::allows(request, Operation::View(row)).await?;
+                let edit = self.form.is_some() && policy_allows::<R>(request, Operation::Update(row)).await?;
+                let view = self.actions.view && policy_allows::<R>(request, Operation::View(row)).await?;
                 records.insert(value_of(row, Some(by)), titled::<R>(row, shows, edit, view));
             }
             Ok(records)
@@ -2409,7 +2426,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     }
 
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
-        Box::pin(async move { Ok(self.form.is_some() && R::allows(request, Operation::Create).await?) })
+        Box::pin(async move { Ok(self.form.is_some() && policy_allows::<R>(request, Operation::Create).await?) })
     }
 
     fn record_actions<'a>(
@@ -2447,7 +2464,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Ok(false);
             }
             match self.find(request, key).await? {
-                Some(record) => R::allows(request, Operation::Update(&record)).await,
+                Some(record) => policy_allows::<R>(request, Operation::Update(&record)).await,
                 None => Ok(false),
             }
         })
@@ -2594,8 +2611,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             Ok(Some(EditForm {
                 title: R::title(&record),
                 sections,
-                deletable: self.actions.delete && R::allows(request, Operation::Delete(&record)).await?,
-                viewable: self.actions.view && R::allows(request, Operation::View(&record)).await?,
+                deletable: self.actions.delete && policy_allows::<R>(request, Operation::Delete(&record)).await?,
+                viewable: self.actions.view && policy_allows::<R>(request, Operation::View(&record)).await?,
                 lists: self.bases(&record, &reader.panel.resources),
             }))
         })
