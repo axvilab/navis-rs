@@ -5,7 +5,7 @@ mod support;
 use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use navis::{Currency, Form, Resource};
+use navis::{Action, Currency, Done, Form, Resource, Values};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -64,6 +64,26 @@ pub struct Bundles;
 #[navis::resource(input = StoreBundle, json(tags, finishes, parts, specs))]
 impl Resource for Bundles {
     type Model = Bundle;
+}
+
+/// Bundles again, whose name a field action tidies while the form holds words.
+pub struct Kits;
+
+#[navis::resource(input = StoreBundle, json(tags, finishes, parts, specs))]
+impl Resource for Kits {
+    type Model = Bundle;
+    const SLUG: Option<&'static str> = Some("kits");
+
+    fn form(form: Form<Bundle>) -> Form<Bundle> {
+        form.field(Bundle::name)
+            .suffix_action(
+                Action::new("Shout").run_form(async |_: Option<Bundle>, form: Values<Bundle>| {
+                    let name = form.text(Bundle::name).unwrap_or_default();
+                    Ok(Done::set(Bundle::name, name.to_uppercase()))
+                }),
+            )
+            .field(Bundle::tags)
+    }
 }
 
 async fn bundle(app: &Application, id: i64) -> laravel::Result<Bundle> {
@@ -366,6 +386,45 @@ async fn markdown_is_written_with_marks_and_previewed_safely(connection: Connect
     Ok(())
 }
 
+/// A field action brings the form back without the empty word its typing box sent, and the
+/// record saved after it keeps no empty word.
+async fn a_field_action_keeps_no_empty_word(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let form = app
+        .post("/admin/kits/fields/name/shout")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Target", "nv-page-form")
+        .form([("name", "kit"), ("tags[]", "rope"), ("tags[]", "")])
+        .await;
+    form.assert_ok()
+        .assert_see("value=\"KIT\"")
+        .assert_see("name=\"tags[]\" value=\"rope\"")
+        .assert_dont_see("name=\"tags[]\" value=\"\"")
+        .assert_dont_see("Remove None");
+    // Without the script, the form's page shows what it holds now.
+    let back = app
+        .post("/admin/kits/fields/name/shout")
+        .acting_as(&admin)
+        .form([("name", "kit"), ("tags[]", "rope"), ("tags[]", "")])
+        .await;
+    app.get("/admin/kits/create")
+        .acting_as(&admin)
+        .with_cookies_from(&back)
+        .await
+        .assert_ok()
+        .assert_see("name=\"tags[]\" value=\"rope\"")
+        .assert_dont_see("name=\"tags[]\" value=\"\"")
+        .assert_dont_see("Remove None");
+    app.post("/admin/kits")
+        .acting_as(&admin)
+        .form([("name", "KIT"), ("tags[]", "rope"), ("tags[]", "")])
+        .await
+        .assert_redirect_to("/admin/kits");
+    assert_eq!(bundle(&app, 1).await?.tags.0, vec!["rope"]);
+    Ok(())
+}
+
 on_each_database! {
     markdown_is_written_with_marks_and_previewed_safely => "navis_fields_6",
     a_field_shows_while_another_holds_a_value => "navis_fields_5",
@@ -373,4 +432,5 @@ on_each_database! {
     what_is_wrong_in_a_list_is_shown_where_it_is => "navis_fields_4",
     money_is_typed_in_whole_units_and_kept_in_cents => "navis_fields_1",
     an_amount_that_cant_be_kept_is_refused => "navis_fields_2",
+    a_field_action_keeps_no_empty_word => "navis_fields_7",
 }

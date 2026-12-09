@@ -1874,6 +1874,18 @@ document.addEventListener("DOMContentLoaded", function () {
       chips[chips.length - 1].remove();
     }
   });
+  // The typing box carries the field's name so that, without the script, it adds one more word.
+  // With the script its words are chips, and the box left empty is no word: it isn't sent.
+  document.addEventListener("formdata", function (event) {
+    event.target.querySelectorAll("[data-tags-input]").forEach(function (input) {
+      if (!input.name || input.value.trim() !== "") return;
+      var kept = event.formData.getAll(input.name).filter(function (value) {
+        return typeof value !== "string" || value.trim() !== "";
+      });
+      event.formData.delete(input.name);
+      kept.forEach(function (value) { event.formData.append(input.name, value); });
+    });
+  }, true);
   document.addEventListener("paste", function (event) {
     var input = event.target;
     if (!input.matches || !input.matches("[data-tags-input]")) return;

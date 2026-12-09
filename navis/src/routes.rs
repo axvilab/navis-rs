@@ -2777,6 +2777,8 @@ async fn field_action<U: PanelUser>(
     if !resource.has_form() {
         return Err(laravel::abort(404));
     }
+    // Lists as a save reads them: no empty word from a box of words, whose typing box is sent too.
+    as_lists(&mut request, resource.list_shapes());
     // Everything the form holds, as the user typed it.
     let kept = Arc::new(Mutex::new(serde_json::Map::new()));
     let into = Arc::clone(&kept);

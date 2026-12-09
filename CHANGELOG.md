@@ -192,6 +192,8 @@ All notable changes to Navis are written down here. The format follows
   the answer was an error.
 - An action run from a record's page opened from the table comes back to the page with its
   arrows to the records on either side. Before, the arrows were gone.
+- A field action keeps a field of words as it was. Before, it added an empty word, shown as
+  an empty chip.
 
 ### Upgrading from 0.1
 
