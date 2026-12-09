@@ -33,7 +33,7 @@ use crate::look::Width;
 
 /// What a page knows about the request it answers.
 pub struct PageContext<U> {
-    user: U,
+    user: Arc<U>,
     lang: String,
     query: Vec<(String, String)>,
     i18n: Arc<I18n>,
@@ -41,7 +41,7 @@ pub struct PageContext<U> {
 
 impl<U> PageContext<U> {
     /// The signed-in user.
-    pub const fn user(&self) -> &U {
+    pub fn user(&self) -> &U {
         &self.user
     }
 
@@ -129,21 +129,21 @@ impl Page {
 /// A page's context before it is known whose user it carries.
 #[doc(hidden)]
 pub struct ErasedPage {
-    user: Box<dyn Any + Send + Sync>,
+    user: Arc<dyn Any + Send + Sync>,
     lang: String,
     query: Vec<(String, String)>,
     i18n: Arc<I18n>,
 }
 
 impl ErasedPage {
-    pub(crate) fn new<U: Send + Sync + 'static>(
-        user: U,
+    pub(crate) fn new(
+        user: Arc<dyn Any + Send + Sync>,
         lang: String,
         query: Vec<(String, String)>,
         i18n: Arc<I18n>,
     ) -> Self {
         Self {
-            user: Box::new(user),
+            user,
             lang,
             query,
             i18n,
@@ -155,13 +155,13 @@ impl ErasedPage {
     /// # Errors
     ///
     /// When the panel's users are of another type, which the panel refuses at start.
-    pub fn typed<U: 'static>(self) -> laravel::Result<PageContext<U>> {
+    pub fn typed<U: Send + Sync + 'static>(self) -> laravel::Result<PageContext<U>> {
         let user = self
             .user
             .downcast::<U>()
             .map_err(|_| laravel::Error::msg("Navis: a page was written for another type of user"))?;
         Ok(PageContext {
-            user: *user,
+            user,
             lang: self.lang,
             query: self.query,
             i18n: self.i18n,

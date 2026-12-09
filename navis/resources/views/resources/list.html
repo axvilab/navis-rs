@@ -2,7 +2,10 @@
 {% import "navis::components" as nv %}
 {% block content %}
 {% include "navis::partials.page-header" %}
+{%- set main %}
 {{ slots.list_table_before | default("") | safe }}
 {% include "navis::resources._list" %}
 {{ slots.list_table_after | default("") | safe }}
+{%- endset %}
+{% include "navis::partials.screen" %}
 {% endblock content %}

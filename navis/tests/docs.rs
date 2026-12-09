@@ -623,3 +623,36 @@ mod pages_guide {
         user.is_admin
     }
 }
+
+/// The second example of `docs/pages.md`: blocks on a resource's screens.
+mod screens_guide {
+    use super::support::Order;
+
+    use navis::block::{Button, Callout, Stat};
+    use navis::{Color, Resource, Screens, Width};
+
+    pub struct Orders;
+
+    #[navis::resource]
+    impl Resource for Orders {
+        type Model = Order;
+        const SLUG: Option<&'static str> = Some("guide-orders");
+
+        fn screens(screens: Screens<Order>) -> Screens<Order> {
+            screens
+                .list(|list| {
+                    list.header(Button::link("Reports", "/admin/reports"))
+                        .above_using(async |cx| {
+                            let placed = Order::query().count().await?;
+                            Ok(vec![Stat::new(cx.text("Orders"), placed).into()])
+                        })
+                })
+                .record(|record| {
+                    record.aside_width(Width::Medium).aside_using(async |cx| {
+                        let number = cx.record().map(|order| order.reference.clone()).unwrap_or_default();
+                        Ok(vec![Callout::new(number).color(Color::Info).into()])
+                    })
+                })
+        }
+    }
+}

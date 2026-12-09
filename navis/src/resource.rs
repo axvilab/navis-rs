@@ -125,6 +125,12 @@ pub trait Resource: Send + Sync + 'static {
     fn view(view: RecordView<Self::Model>) -> RecordView<Self::Model> {
         view
     }
+
+    /// Blocks of your own on the resource's screens: in the header, above, below or beside
+    /// the list, the create and edit pages and a record's page. See [`Screens`](crate::Screens).
+    fn screens(screens: crate::Screens<Self::Model>) -> crate::Screens<Self::Model> {
+        screens
+    }
 }
 
 /// The model's own queries, which `#[navis::resource]` writes for each resource.
@@ -532,6 +538,13 @@ pub(crate) trait AnyResource: Send + Sync {
     /// and the policy agrees.
     fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
 
+    /// The resource's own blocks on screen `which` for one visit, `None` when it has none.
+    fn screen<'a>(
+        &'a self,
+        which: crate::screen::Which,
+        seed: ScreenSeed<'a>,
+    ) -> Boxed<'a, Option<crate::screen::Placed>>;
+
     /// The row actions offered on the record's own form that the user of `request` may run on
     /// `record`, as its edit form or page read it, as buttons; Delete is the form's own.
     fn record_actions<'a>(
@@ -903,6 +916,16 @@ pub(crate) struct EditForm {
     pub record: Record,
 }
 
+/// What a screen's blocks are worked out from: the user, the record when there is one, the
+/// language and the page's address.
+pub(crate) struct ScreenSeed<'a> {
+    pub user: Arc<dyn Any + Send + Sync>,
+    pub record: Option<&'a Record>,
+    pub lang: String,
+    pub query: Vec<(String, String)>,
+    pub i18n: Arc<crate::i18n::I18n>,
+}
+
 /// A record of whichever model a resource shows, kept to be asked about again in the same
 /// request instead of being read once more.
 pub(crate) type Record = Box<dyn Any + Send + Sync>;
@@ -1053,6 +1076,8 @@ struct Handle<R: Queries + Access + Writes + Relating> {
     /// and its values, and the table that reads them. Without it the page shows the table's
     /// columns.
     view_layout: Option<ViewLayout<R::Model>>,
+    /// The resource's blocks on its screens.
+    screens: crate::Screens<R::Model>,
 }
 
 /// A record page's columns and values, and the table that reads them.
@@ -1117,6 +1142,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             view_style: view.style_asked(),
             view_empty: view.empty_asked(),
             view_layout,
+            screens: R::screens(crate::Screens::default()),
         }
     }
 
@@ -2437,6 +2463,35 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
         Box::pin(async move { Ok(self.form.is_some() && policy_allows::<R>(request, Operation::Create).await?) })
+    }
+
+    fn screen<'a>(
+        &'a self,
+        which: crate::screen::Which,
+        seed: ScreenSeed<'a>,
+    ) -> Boxed<'a, Option<crate::screen::Placed>> {
+        Box::pin(async move {
+            let screen = self.screens.of(which);
+            if screen.is_empty() {
+                return Ok(None);
+            }
+            let record = seed
+                .record
+                .and_then(|record| record.downcast_ref::<R::Model>())
+                .cloned();
+            let placed = screen
+                .placed(|| {
+                    crate::ScreenContext::new(
+                        seed.user.clone(),
+                        record.clone(),
+                        seed.lang.clone(),
+                        seed.query.clone(),
+                        seed.i18n.clone(),
+                    )
+                })
+                .await?;
+            Ok(Some(placed))
+        })
     }
 
     fn record_actions<'a>(

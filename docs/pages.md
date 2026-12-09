@@ -77,3 +77,36 @@ settings:
 
 Spaces follow the panel's spacing scale and the user's density; a grid stacks on a phone. The
 text of a block is always escaped.
+
+## Blocks on a resource's screens
+
+A resource's standard screens take blocks of your own too, without a template: its list, its
+create and edit pages, and a record's own page. Each has four places: `header`, after the
+screen's own buttons; `above` and `below` its content; and `aside`, beside it on a wide screen
+and under it on a phone.
+
+```rust
+fn screens(screens: Screens<Order>) -> Screens<Order> {
+    screens
+        .list(|list| {
+            list.header(Button::link("Reports", "/admin/reports"))
+                .above_using(async |cx| {
+                    let placed = Order::query().count().await?;
+                    Ok(vec![Stat::new(cx.text("Orders"), placed).into()])
+                })
+        })
+        .record(|record| {
+            record.aside_width(Width::Medium).aside_using(async |cx| {
+                let number = cx.record().map(|order| order.reference.clone()).unwrap_or_default();
+                Ok(vec![Callout::new(number).color(Color::Info).into()])
+            })
+        })
+}
+```
+
+`.above(block)` shows the same block on every visit; `.above_using(async |cx| ..)` works its
+blocks out on each one. The same pair exists for every place: `header` and `header_using`,
+`below` and `below_using`, `aside` and `aside_using`. The context gives `cx.record()` on the
+edit page and the record's page, `cx.user::<User>()`, and `cx.text`, `cx.money`, `cx.number`,
+`cx.query` and `cx.lang` as a page's does. A screen opened in a dialog shows its own content
+only.

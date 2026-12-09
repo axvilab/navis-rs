@@ -1,0 +1,10 @@
+{#- A screen's content (`main`) with the resource's own blocks above, below and beside it. -#}
+{%- set placed = screen | default(none) %}
+{%- if placed and placed.above %}<div class="nv-screen-above">{{ placed.above | safe }}</div>{% endif %}
+{%- if placed and placed.aside %}
+<div class="nv-screen-split" style="--nv-aside-width: {{ placed.aside_width }}">
+  <div class="nv-screen-main">{{ main }}</div>
+  <aside class="nv-screen-aside">{{ placed.aside | safe }}</aside>
+</div>
+{%- else %}{{ main }}{% endif %}
+{%- if placed and placed.below %}<div class="nv-screen-below">{{ placed.below | safe }}</div>{% endif %}

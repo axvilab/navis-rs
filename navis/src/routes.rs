@@ -29,7 +29,7 @@ use laravel::cookie::Cookie;
 
 /// Someone who may enter the panel, with what surrounds every page they see.
 struct Visit<U> {
-    user: U,
+    user: Arc<U>,
     lang: String,
     look: shell::Look,
     /// The addresses of the resources the user may see.
@@ -54,7 +54,7 @@ impl<U: PanelUser> Visit<U> {
         Visitor {
             lang: &self.lang,
             look: self.look,
-            user: Some(&self.user),
+            user: Some(self.user.as_ref()),
             resources: &self.resources,
             pages: &self.pages,
             notices: &self.notices,
@@ -89,7 +89,7 @@ async fn enter<U: PanelUser>(
         .map(|(slug, _)| slug.clone())
         .collect();
     Ok(Ok(Visit {
-        user,
+        user: Arc::new(user),
         pages,
         lang: shell::language(&state.0, request),
         look: shell::look(&state.0, request),
@@ -150,6 +150,49 @@ fn to_sign_in(state: &State, request: &Request) -> laravel::Result<Response> {
     // HTMX would follow a redirect inside the request and put the sign-in page into this one;
     // `HX-Redirect` has it load the sign-in page whole instead.
     Ok(().into_response().with_header("HX-Redirect", login))
+}
+
+/// The resource's own blocks on screen `which` drawn into the page's places: its header, above,
+/// below and beside its content. Nothing when it has none, or the screen is in a dialog.
+async fn place_blocks<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    (which, record): (crate::screen::Which, Option<&crate::resource::Record>),
+    request: &Request,
+    data: &mut Value,
+) -> laravel::Result<()> {
+    let user: Arc<dyn std::any::Any + Send + Sync> = visit.user.clone();
+    let seed = crate::resource::ScreenSeed {
+        user,
+        record,
+        lang: visit.lang.clone(),
+        query: form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+            .into_owned()
+            .collect(),
+        i18n: state.0.i18n.clone(),
+    };
+    let Some(placed) = resource.screen(which, seed).await? else {
+        return Ok(());
+    };
+    let html = |blocks: &[crate::block::Block]| -> laravel::Result<String> {
+        if blocks.is_empty() {
+            return Ok(String::new());
+        }
+        Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": blocks }))
+            .render()?
+            .into_string())
+    };
+    data["screen"] = serde_json::json!({
+        "above": html(&placed.above)?,
+        "below": html(&placed.below)?,
+        "aside": html(&placed.aside)?,
+        "aside_width": placed.aside_width,
+    });
+    if !placed.header.is_empty() {
+        data["slots"]["page_actions"] = Value::from(html(&placed.header)?);
+    }
+    Ok(())
 }
 
 /// `GET {panel}/{page}`: one of the application's own pages, built of blocks.
@@ -358,6 +401,15 @@ pub(crate) async fn list<U: PanelUser>(
     // The address the table is shown at, as the table writes it: a filter's form sends a range
     // as two fields, which the address bar shouldn't keep.
     let here = data["table"]["here_url"].as_str().unwrap_or_default().to_owned();
+    place_blocks(
+        &state,
+        &visit,
+        resource.as_ref(),
+        (crate::screen::Which::List, None),
+        &request,
+        &mut data,
+    )
+    .await?;
     let response = view("navis::resources.list", data).into_response();
     if request.header("hx-request") == Some("true") && !here.is_empty() && !fetches_options(&request) {
         return Ok(response.with_header("HX-Push-Url", here));
@@ -2187,6 +2239,17 @@ pub(crate) async fn create<U: PanelUser>(
             data["back"]["url"] = Value::from(picking.pick_page.clone());
         }
     }
+    if !from_dialog(&request) {
+        place_blocks(
+            &state,
+            &visit,
+            resource.as_ref(),
+            (crate::screen::Which::Create, None),
+            &request,
+            &mut data,
+        )
+        .await?;
+    }
     Ok(view(template, data).into_response())
 }
 
@@ -2289,6 +2352,10 @@ pub(crate) async fn edit<U: PanelUser>(
             data.remove("delete");
         }
         data["record_actions"] = Value::Null;
+    }
+    if !from_dialog(&request) {
+        let place = (crate::screen::Which::Edit, Some(&form.record));
+        place_blocks(&state, &visit, resource.as_ref(), place, &request, &mut data).await?;
     }
     Ok(view(template, data)
         .with_html("related_lists", laravel::view::Html::raw(related))
@@ -2486,6 +2553,10 @@ pub(crate) async fn show<U: PanelUser>(
         };
         cards_and_lists(&state, &visit, &request, shown, page.lists).await?
     };
+    if !dialog {
+        let place = (crate::screen::Which::Record, Some(&page.record));
+        place_blocks(&state, &visit, resource.as_ref(), place, &request, &mut data).await?;
+    }
     let template = if dialog {
         "navis::resources.record-dialog"
     } else {
@@ -2945,12 +3016,16 @@ async fn field_action<U: PanelUser>(
         sent: Some(&picks),
         ..reader(state, &visit)
     };
-    let (sections, editing) = match key {
+    let (sections, editing, record) = match key {
         Some(key) => match resource.edit_form(&request, key, reader).await? {
-            Some(form) => (form.sections, Some((key, form.title, form.deletable))),
+            Some(form) => (
+                form.sections,
+                Some((key, form.title, form.deletable)),
+                Some(form.record),
+            ),
             None => return Err(laravel::abort(404)),
         },
-        None => (resource.new_form(&request, reader).await?, None),
+        None => (resource.new_form(&request, reader).await?, None, None),
     };
     let editing = editing.as_ref().map(|(key, title, deletable)| Editing {
         key,
@@ -2967,6 +3042,22 @@ async fn field_action<U: PanelUser>(
         from_dialog(&request),
     )?;
     data["asking"] = asking;
+    if !from_dialog(&request) {
+        let which = if key.is_some() {
+            crate::screen::Which::Edit
+        } else {
+            crate::screen::Which::Create
+        };
+        place_blocks(
+            state,
+            &visit,
+            resource.as_ref(),
+            (which, record.as_ref()),
+            &request,
+            &mut data,
+        )
+        .await?;
+    }
     let form = view(template, data).with_input(&request);
     if let Some(errors) = invalid {
         return Ok(form
@@ -3370,9 +3461,13 @@ async fn answer<U: PanelUser>(
                 sent: Some(picks),
                 ..reader(state, visit)
             };
-            let (editing, sections) = match key {
+            let (editing, sections, record) = match key {
                 Some(key) => match resource.edit_form(request, key, reader).await? {
-                    Some(form) => (Some((key, form.title, form.deletable)), form.sections),
+                    Some(form) => (
+                        Some((key, form.title, form.deletable)),
+                        form.sections,
+                        Some(form.record),
+                    ),
                     None => return Err(laravel::abort(404)),
                 },
                 None => {
@@ -3380,7 +3475,7 @@ async fn answer<U: PanelUser>(
                     if let Some(via) = via {
                         via.lock(&mut sections);
                     }
-                    (None, sections)
+                    (None, sections, None)
                 }
             };
             let editing = editing.as_ref().map(|(key, title, deletable)| Editing {
@@ -3389,6 +3484,14 @@ async fn answer<U: PanelUser>(
                 deletable: *deletable,
             });
             let (template, mut data) = form_data(state, visit, resource, sections, editing, &back, dialog)?;
+            if !dialog {
+                let which = if key.is_some() {
+                    crate::screen::Which::Edit
+                } else {
+                    crate::screen::Which::Create
+                };
+                place_blocks(state, visit, resource, (which, record.as_ref()), request, &mut data).await?;
+            }
             if let Some(picking) = picking {
                 data["picking"] = picking.view();
             }

@@ -16,6 +16,10 @@ All notable changes to Navis are written down here. The format follows
   options and the same settings for padding, margin, width, height, columns and screens
   (`Space`, `Span`, `Size`, `Look`, `Weight`, `Justify`, `Side`). `cx.text`, `cx.money` and
   `cx.number` write words and amounts in the user's language.
+- **Blocks on a resource's screens.** `fn screens(..)` puts blocks of your own in the header,
+  above, below or beside the list, the create and edit pages and a record's page:
+  `.above(block)` the same every time, `.above_using(async |cx| ..)` worked out on each visit,
+  with `cx.record()` and `cx.user::<User>()`.
 - **Theme.** `Panel::theme(Theme)` sets one colour for each role of `Color`
   (`.primary("#16a34a")`, `.neutral(..)`, `.success(..)`, `.warning(..)`, `.danger(..)`,
   `.info(..)`; every neutral shade of both themes is worked out from the neutral one), fonts

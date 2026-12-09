@@ -3818,3 +3818,10 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 .nv-stat[data-size="lg"] .nv-stat-value { font-size: calc(var(--fs) * 2.5); }
 .nv-blocks { display: flex; flex-direction: column; gap: var(--nv-space-9); }
 .nv-page-header .nv-block { display: inline-flex; }
+/* A resource's own blocks around a screen's content. */
+.nv-screen-above { display: flex; flex-direction: column; gap: var(--nv-space-7); margin-block-end: var(--nv-space-7); }
+.nv-screen-below { display: flex; flex-direction: column; gap: var(--nv-space-7); margin-block-start: var(--nv-space-7); }
+.nv-screen-split { display: grid; grid-template-columns: minmax(0, 1fr) var(--nv-aside-width, 20rem); gap: var(--nv-space-7); align-items: start; }
+.nv-screen-main { min-width: 0; }
+.nv-screen-aside { display: flex; flex-direction: column; gap: var(--nv-space-7); }
+@media (max-width: calc(64rem - 0.02px)) { .nv-screen-split { grid-template-columns: minmax(0, 1fr); } }
