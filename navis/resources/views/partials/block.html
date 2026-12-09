@@ -1,0 +1,23 @@
+{#- One block of a page and, through itself, the blocks inside it. `node` is the block. -#}
+{% import "navis::components" as nv %}
+{%- set common %}{% if node.from | default(none) %} data-from="{{ node.from }}"{% endif %}{% if node.hide_on | default(none) %} data-hide-on="{{ node.hide_on }}"{% endif %}{% if node.span | default(none) %} data-span="{{ node.span }}"{% endif %}{% endset %}
+{%- set body %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
+{%- set p = node.props %}
+{%- if node.kind == "section" %}
+{%- set actions %}{% for child in p.actions | default([]) %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
+{%- set footer %}{% if p.footer | default(none) %}{% with node = p.footer | default(none) %}{% include "navis::partials.block" %}{% endwith %}{% endif %}{% endset %}
+<div class="nv-block"{{ common }}>{{ nv.section(heading=p.heading | default(none), description=p.description | default(none), icon=p.icon | default(none), collapsible=p.collapsible | default(false), collapsed=p.collapsed | default(false), aside=p.aside | default(false), compact=p.compact | default(false), secondary=p.secondary | default(false), actions=actions if actions else none, footer=footer if footer else none, body=body, class=node.class | trim, style=node.style | trim) }}</div>
+{%- elif node.kind == "card" %}
+<div class="nv-block"{{ common }}>{{ nv.card(compact=p.compact | default(false), href=p.link | default(none), body=body, class=node.class | trim, style=node.style | trim) }}</div>
+{%- elif node.kind == "grid" %}
+<div class="nv-block nv-grid {{ node.class | trim }}"{{ common }} style="{{ node.style | trim }}">{{ body }}</div>
+{%- elif node.kind == "row" %}
+<div class="nv-block nv-row {{ node.class | trim }}"{{ common }} style="{{ node.style | trim }}">{{ body }}</div>
+{%- elif node.kind == "heading" %}
+<h2 class="nv-block nv-block-heading {{ node.class | trim }}" data-size="{{ p.size | default(none) }}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ p.text | default(none) }}</h2>
+{%- elif node.kind == "text" %}
+<p class="nv-block nv-block-text {{ node.class | trim }}"{% if p.size | default(none) %} data-size="{{ p.size | default(none) }}"{% endif %}{% if p.color | default(none) %} data-color="{{ p.color | default(none) }}"{% endif %}{% if p.mono | default(none) %} data-mono{% endif %}{% if p.tooltip | default(none) %} data-tooltip="{{ p.tooltip | default(none) }}"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+  {%- if p.icon | default(none) %}{{ svg_icon(name=p.icon | default(none)) }}{% endif %}<span>{{ p.text | default(none) }}</span>
+  {%- if p.copy | default(none) %}<button type="button" class="nv-copy" data-copy="{{ p.text | default(none) }}" aria-label="{{ __("Copy") }}" data-tooltip="{{ __("Copy") }}" data-copied="{{ __("Copied") }}" data-copy-failed="{{ __("Could not copy") }}">{{ svg_icon(alias="table.copy") }}</button>{% endif -%}
+</p>
+{%- endif %}

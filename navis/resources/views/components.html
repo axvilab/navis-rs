@@ -130,13 +130,13 @@
     beside the content (settings pages); `collapsible` lets users fold it (a `<details>`,
     so it folds without the script), remembered in this browser under `persist` when
     given; `secondary` sets it back a little. -#}
-{% macro section(heading=none, description=none, icon=none, icon_color="primary", heading_tag="h2", collapsible=false, collapsed=false, persist=none, compact=false, contained=true, aside=false, secondary=false, actions=none, footer=none, id=none) -%}
+{% macro section(heading=none, description=none, icon=none, icon_color="primary", heading_tag="h2", collapsible=false, collapsed=false, persist=none, compact=false, contained=true, aside=false, secondary=false, actions=none, footer=none, id=none, body=none, class=none, style=none) -%}
 {%- set has_header = heading or description or icon or actions -%}
 {%- set key = "nv-section:" ~ persist if persist else none -%}
 {%- set tag = "details" if collapsible else "section" -%}
 {%- set header_tag = "summary" if collapsible else "header" -%}
-<{{ tag }} class="nv-section{% if not contained %} is-plain{% endif %}{% if compact %} is-compact{% endif %}{% if aside %} is-aside{% endif %}{% if secondary %} is-secondary{% endif %}"
-  {%- if id %} id="{{ id }}"{% endif %}
+<{{ tag }} class="nv-section{% if not contained %} is-plain{% endif %}{% if compact %} is-compact{% endif %}{% if aside %} is-aside{% endif %}{% if secondary %} is-secondary{% endif %}{% if class %} {{ class }}{% endif %}"
+  {%- if id %} id="{{ id }}"{% endif %}{% if style %} style="{{ style }}"{% endif %}
   {%- if collapsible %}{% if key %} data-persist="{{ key }}"{% endif %}{% if not collapsed %} open{% endif %}{% endif %}>
   {%- if has_header %}
   <{{ header_tag }} class="nv-section-header">
@@ -151,17 +151,18 @@
     {%- if actions %}<div class="nv-section-actions">{{ actions | safe }}</div>{% endif %}
   </{{ header_tag }}>
   {%- endif %}
-  <div class="nv-section-body">{{ caller() }}</div>
+  <div class="nv-section-body">{% if body is not none %}{{ body | safe }}{% else %}{{ caller() }}{% endif %}</div>
   {%- if footer %}<footer class="nv-section-footer">{{ footer | safe }}</footer>{% endif %}
 </{{ tag }}>
 {%- endmacro %}
 
 {#- A plain surface for content, without a header. -#}
-{% macro card(compact=false, href=none) -%}
+{% macro card(compact=false, href=none, body=none, class=none, style=none) -%}
+{%- set inner = body | safe if body is not none else caller() -%}
 {%- if href -%}
-<a class="nv-card is-link{% if compact %} is-compact{% endif %}" href="{{ href }}">{{ caller() }}</a>
+<a class="nv-card is-link{% if compact %} is-compact{% endif %}{% if class %} {{ class }}{% endif %}" href="{{ href }}"{% if style %} style="{{ style }}"{% endif %}>{{ inner }}</a>
 {%- else -%}
-<div class="nv-card{% if compact %} is-compact{% endif %}">{{ caller() }}</div>
+<div class="nv-card{% if compact %} is-compact{% endif %}{% if class %} {{ class }}{% endif %}"{% if style %} style="{{ style }}"{% endif %}>{{ inner }}</div>
 {%- endif -%}
 {%- endmacro %}
 
