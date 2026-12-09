@@ -3041,9 +3041,20 @@ fn delete_many<R: Queries + Access + Writes>(shelves: Vec<Shelf>) -> action::Act
         .run_many(move |records: Vec<R::Model>| {
             let shelves = shelves.clone();
             async move {
-                for record in records {
-                    delete_with_files::<R>(record, shelves.clone()).await?;
-                }
+                // All or none: a record the database refuses keeps the others. Files go after
+                // the commit, so a rollback never leaves a record without its files.
+                let files: Vec<_> = records
+                    .iter()
+                    .flat_map(|record| files_of::<R>(record, &shelves))
+                    .collect();
+                laravel::db::transaction(async |_| {
+                    for record in records {
+                        R::delete(record).await?;
+                    }
+                    Ok(())
+                })
+                .await?;
+                forget_files(shelves, files).await;
                 Ok(Done::notice("Deleted"))
             }
         })
@@ -3051,20 +3062,30 @@ fn delete_many<R: Queries + Access + Writes>(shelves: Vec<Shelf>) -> action::Act
 
 /// Deletes a record, and then the files it points at.
 async fn delete_with_files<R: Queries + Access + Writes>(record: R::Model, shelves: Vec<Shelf>) -> laravel::Result<()> {
-    let files: Vec<(&'static str, String)> = shelves
+    let files = files_of::<R>(&record, &shelves);
+    R::delete(record).await?;
+    forget_files(shelves, files).await;
+    Ok(())
+}
+
+/// The files a record points at, by field.
+fn files_of<R: Queries>(record: &R::Model, shelves: &[Shelf]) -> Vec<(&'static str, String)> {
+    shelves
         .iter()
         .flat_map(|shelf| {
             let column = R::Model::META.columns.iter().find(|column| column.name == shelf.field);
-            let value = column.and_then(|column| cell::read((column.value)(&record)).1);
+            let value = column.and_then(|column| cell::read((column.value)(record)).1);
             stored_paths(value).into_iter().map(move |path| (shelf.field, path))
         })
-        .collect();
-    R::delete(record).await?;
+        .collect()
+}
+
+/// Removes the files of deleted records from their disks.
+async fn forget_files(shelves: Vec<Shelf>, files: Vec<(&'static str, String)>) {
     let uploads = Uploads::new(shelves, Vec::new(), Vec::new());
     for (field, path) in files {
         uploads.forget(field, &path).await;
     }
-    Ok(())
 }
 
 /// Where a file column says its files are: one path, or a JSON list of them.
