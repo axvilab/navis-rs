@@ -86,9 +86,14 @@ async fn enter<U: PanelUser>(
     }))
 }
 
+/// The header a request from a dialog or a drawer names the page of its own that what it shows
+/// has, such as a record's form; the `hx-headers` of the dialog sets it.
+const PAGE_HEADER: &str = "navis-page";
+
 /// Sends a guest to the sign-in page, remembering the page to come back to after it: the page
 /// asked for, or, for a request HTMX sent from a page, that page (not the form or the piece of
-/// it the request was for).
+/// it the request was for). A request from a dialog or a drawer names the page of its own that
+/// what it shows has (`Navis-Page`); that one, when it is the panel's, wins over the page behind.
 fn to_sign_in(state: &State, request: &Request) -> laravel::Result<Response> {
     let login = state.0.url("/login");
     let htmx = request.header("hx-request") == Some("true");
@@ -96,7 +101,11 @@ fn to_sign_in(state: &State, request: &Request) -> laravel::Result<Response> {
     let next = if request.method() == Method::GET && (!htmx || boosted) {
         Some(local_part(&request.full_url()).to_owned())
     } else if htmx {
-        request.header("hx-current-url").map(|url| local_part(url).to_owned())
+        request
+            .header(PAGE_HEADER)
+            .filter(|page| inside_panel(page, &state.0.path))
+            .or_else(|| request.header("hx-current-url").map(local_part))
+            .map(str::to_owned)
     } else {
         None
     };
@@ -1537,6 +1546,11 @@ fn form_data<U: PanelUser>(
         None => (info.create_label(&state.0.i18n, &visit.lang), table.clone()),
     };
     let place = resource.place(editing.is_some());
+    // The form's own page, which a dialog showing it names to the requests sent from it.
+    let page = match editing {
+        Some(_) => format!("{action}/edit"),
+        None => format!("{table}/create"),
+    };
 
     let mut data = if dialog {
         serde_json::json!({
@@ -1577,6 +1591,7 @@ fn form_data<U: PanelUser>(
     data["editing"] = Value::from(editing.is_some());
     data["in_dialog"] = Value::from(dialog);
     data["drawer"] = Value::from(place == Place::Drawer);
+    data["page"] = Value::from(page);
     let (click_away, unsaved) = resource.form_guards();
     data["click_away"] = Value::from(click_away.unwrap_or(state.0.close_on_click_away));
     data["warn_unsaved"] = Value::from(unsaved.unwrap_or(state.0.warn_unsaved));
@@ -2069,6 +2084,8 @@ pub(crate) async fn create<U: PanelUser>(
     data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
     if let Some(via) = &via {
         data["via"] = Value::from(via.via.clone());
+        // The form's own page joins the new record to the same list.
+        data["page"] = Value::from(local_part(&request.full_url()));
     }
     if let Some(picking) = &picking {
         data["picking"] = picking.view();

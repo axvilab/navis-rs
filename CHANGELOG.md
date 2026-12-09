@@ -168,7 +168,9 @@ All notable changes to Navis are written down here. The format follows
 - The filter menu keeps its width when a filter in it is set.
 - After the session ended, saving a form, running an action or changing the table's search,
   filters or page opens the sign-in page as a whole page, and signing in comes back to the page
-  the user was on. Before, the sign-in page showed inside the current page.
+  the user was on. Before, the sign-in page showed inside the current page. When the request came
+  from a dialog or a drawer over the table (a record's form or its page), signing in opens that
+  form or page on its own, not the table behind it.
 - The "This page has expired" page no longer shows a large status number above its card.
 
 ### Upgrading from 0.1

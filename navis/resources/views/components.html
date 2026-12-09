@@ -545,8 +545,10 @@
     and closes with Escape. Open it with `data-modal-open="{id}"` on any button,
     `Navis.openModal("{id}")`, or an HTMX response's `HX-Trigger: {"navis:open-modal":
     {"id": "{id}"}}`; close it with `data-modal-close` inside. `width`: `xs`…`7xl` or
-    `screen`; `slide_over` makes it a panel from the side; `alert` a centred warning. -#}
-{% macro modal(id=none, heading=none, description=none, eyebrow=none, icon=none, icon_color="primary", width="md", slide_over=false, slide_from="end", alert=false, close_button=true, close_by_clicking_away=true, close_by_escaping=true, sticky_header=false, sticky_footer=false, footer=none, footer_align="end", header_actions=none, open=false, lang=none) -%}
+    `screen`; `slide_over` makes it a panel from the side; `alert` a centred warning. `page`:
+    the address of the page of its own that what it shows has; every HTMX request from inside
+    sends it (`Navis-Page`), so that signing in again after the session ended comes back there. -#}
+{% macro modal(id=none, heading=none, description=none, eyebrow=none, icon=none, icon_color="primary", width="md", slide_over=false, slide_from="end", alert=false, close_button=true, close_by_clicking_away=true, close_by_escaping=true, sticky_header=false, sticky_footer=false, footer=none, footer_align="end", header_actions=none, open=false, page=none, lang=none) -%}
 <dialog class="nv-modal{% if slide_over %} is-slide-over{% endif %}{% if alert %} is-alert{% endif %}" id="{{ id }}" data-modal data-width="{{ width }}"
   {%- if slide_over %} data-slide-from="{{ slide_from }}"{% endif %}
   {%- if heading %} aria-labelledby="{{ id }}-heading"{% endif %}
@@ -554,7 +556,8 @@
   {%- if alert %} role="alertdialog"{% endif %}
   {%- if close_by_clicking_away %} data-close-on-backdrop{% endif %}
   {%- if not close_by_escaping %} data-keep-on-escape{% endif %}
-  {%- if open %} data-open-on-load{% endif %}>
+  {%- if open %} data-open-on-load{% endif %}
+  {%- if page %} hx-headers='{{ {"Navis-Page": page} | tojson }}'{% endif %}>
   <div class="nv-modal-window" tabindex="-1">
     {%- if heading or icon or close_button %}
     <header class="nv-modal-header{% if sticky_header %} is-sticky{% endif %}">

@@ -3,7 +3,7 @@ mod support;
 use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use navis::Resource;
+use navis::{Form, Place, RecordView, Resource};
 use support::{AuditEntry, AuditEntryPolicy, Order, OrderPolicy, Product, User, app, on_each_database, products};
 
 /// No policy: everyone who may enter the panel may do everything.
@@ -19,6 +19,30 @@ pub struct Orders;
 #[navis::resource(policy = OrderPolicy)]
 impl Resource for Orders {
     type Model = Order;
+}
+
+/// What the desk changes on an order.
+#[laravel::input(fills = Order)]
+#[validate(anyone)]
+pub struct StoreOrder {
+    pub reference: String,
+}
+
+/// Orders again, worked on over their table: created and shown in a window, edited in a drawer.
+pub struct Desk;
+
+#[navis::resource(input = StoreOrder, policy = OrderPolicy)]
+impl Resource for Desk {
+    type Model = Order;
+    const SLUG: Option<&'static str> = Some("desk");
+
+    fn form(form: Form<Order>) -> Form<Order> {
+        form.create_in(Place::Modal).edit_in(Place::Drawer)
+    }
+
+    fn view(view: RecordView<Order>) -> RecordView<Order> {
+        view.open_in(Place::Modal)
+    }
 }
 
 pub struct AuditEntries;
@@ -248,6 +272,113 @@ async fn an_ended_session_sends_htmx_to_the_sign_in_page() -> laravel::Result<()
         .form([("email", "demo@example.com"), ("password", "demo-password")])
         .await
         .assert_redirect_to("/admin/orders/2/edit");
+    Ok(())
+}
+
+/// A dialog or a drawer over the table names the page of its own that what it shows has, and
+/// every request HTMX sends from inside it carries that page.
+#[tokio::test]
+async fn a_dialog_names_its_own_page_to_its_requests() -> laravel::Result<()> {
+    let (app, admin, _) = shop(support::sqlite()).await?;
+    let opened = |url: &'static str| {
+        app.get(url)
+            .acting_as(&admin)
+            .header("hx-request", "true")
+            .header("hx-target", "nv-overlay")
+    };
+    opened("/admin/desk/1/edit")
+        .await
+        .assert_ok()
+        .assert_see("is-slide-over")
+        .assert_see(r#"hx-headers='{"Navis-Page":"/admin/desk/1/edit"}'"#);
+    opened("/admin/desk/create")
+        .await
+        .assert_ok()
+        .assert_see(r#"hx-headers='{"Navis-Page":"/admin/desk/create"}'"#);
+    opened("/admin/desk/1")
+        .await
+        .assert_ok()
+        .assert_see(r#"id="nv-record-dialog""#)
+        .assert_see(r#"hx-headers='{"Navis-Page":"/admin/desk/1"}'"#);
+    // On a page of its own the form needs no such header.
+    app.get("/admin/desk/1/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("Navis-Page");
+    Ok(())
+}
+
+/// After the session ended, a request from a drawer or a dialog over the table leads, after
+/// signing in, to the page of its own that what it showed has, not to the table behind it.
+#[tokio::test]
+async fn an_ended_session_comes_back_to_the_page_of_a_dialog() -> laravel::Result<()> {
+    let (app, admin, _) = shop(support::sqlite()).await?;
+
+    // Saving the form in the drawer.
+    let saved = app
+        .post("/admin/desk/1")
+        .header("hx-request", "true")
+        .header("hx-current-url", "http://localhost/admin/desk?sort=reference")
+        .header("navis-page", "/admin/desk/1/edit")
+        .form([("reference", "ORD-1b")])
+        .await;
+    saved
+        .assert_ok()
+        .assert_header("HX-Redirect", "/admin/login")
+        .assert_dont_see("<html");
+    app.assert_database_has("orders", serde_json::json!({ "id": 1, "reference": "ORD-1" }))
+        .await;
+    app.post("/admin/login")
+        .with_cookies_from(&saved)
+        .form([("email", "demo@example.com"), ("password", "demo-password")])
+        .await
+        .assert_redirect_to("/admin/desk/1/edit")
+        .assert_authenticated_as(&admin);
+
+    // Deleting the record a window shows.
+    let deleted = app
+        .post("/admin/desk/actions/delete")
+        .header("hx-request", "true")
+        .header("hx-current-url", "http://localhost/admin/desk")
+        .header("navis-page", "/admin/desk/1?back=%2Fadmin%2Fdesk")
+        .form([("records[]", "1"), ("_confirmed", "1")])
+        .await;
+    deleted.assert_header("HX-Redirect", "/admin/login");
+    app.post("/admin/login")
+        .with_cookies_from(&deleted)
+        .form([("email", "demo@example.com"), ("password", "demo-password")])
+        .await
+        .assert_redirect_to("/admin/desk/1?back=%2Fadmin%2Fdesk");
+    app.assert_database_count("orders", 3).await;
+    Ok(())
+}
+
+/// A page named by the request that isn't the panel's is not followed: the user comes back to
+/// the page the request was sent from.
+#[tokio::test]
+async fn an_ended_session_ignores_a_page_outside_the_panel() -> laravel::Result<()> {
+    let (app, _, _) = shop(support::sqlite()).await?;
+    for page in [
+        "https://evil.example/",
+        "//evil.example/admin/desk",
+        "/other-app",
+        "/administrator",
+    ] {
+        let saved = app
+            .post("/admin/desk/1")
+            .header("hx-request", "true")
+            .header("hx-current-url", "http://localhost/admin/desk?page=2")
+            .header("navis-page", page)
+            .form([("reference", "ORD-1b")])
+            .await;
+        saved.assert_header("HX-Redirect", "/admin/login");
+        app.post("/admin/login")
+            .with_cookies_from(&saved)
+            .form([("email", "demo@example.com"), ("password", "demo-password")])
+            .await
+            .assert_redirect_to("/admin/desk?page=2");
+    }
     Ok(())
 }
 

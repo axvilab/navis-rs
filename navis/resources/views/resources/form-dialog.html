@@ -2,12 +2,13 @@
 {#- A resource's form in a dialog: a window over the table, or a drawer from the side. The script
     puts it in the page's overlay and opens it. A click beside it closes it as Escape does, unless
     the form or the panel says not to; with changes not saved, it asks first. -#}
-{#- A form that creates a record for another form's picker opens over that one. -#}
+{#- A form that creates a record for another form's picker opens over that one, and leads back
+    to that form's page after signing in again. -#}
 {#- A window wide enough for a section of three or four columns to keep them. -#}
 {%- set ns = namespace(columns=form_columns) %}
 {%- for section in sections %}{% if section.columns and section.columns > ns.columns %}{% set ns.columns = section.columns %}{% endif %}{% endfor %}
 {%- set record_extra = record_actions if record_actions is defined else none %}
 {%- set header_actions %}{% if delete is defined or record_extra %}{{ nv.record_actions(delete=delete if delete is defined else none, actions=record_extra, size="sm", lang=lang) }}{% endif %}{% endset %}
-{% call nv.modal(id="nv-pick-dialog" if picking else "nv-form-dialog", heading=title, header_actions=header_actions, width="xl" if drawer else ("4xl" if ns.columns >= 3 else "2xl"), slide_over=drawer, sticky_header=true, open=true, close_by_clicking_away=click_away | default(true)) %}
+{% call nv.modal(id="nv-pick-dialog" if picking else "nv-form-dialog", heading=title, header_actions=header_actions, width="xl" if drawer else ("4xl" if ns.columns >= 3 else "2xl"), slide_over=drawer, sticky_header=true, open=true, close_by_clicking_away=click_away | default(true), page=picking["for"] if picking else page) %}
 {% include "navis::resources._form" %}
 {% endcall %}
