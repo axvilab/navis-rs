@@ -45,6 +45,14 @@ impl Resource for Desk {
     }
 }
 
+/// A note on an order: an order with notes can't be deleted while they hold it.
+#[laravel::model::model]
+pub struct OrderNote {
+    pub id: i64,
+    pub order_id: i64,
+    pub body: String,
+}
+
 pub struct AuditEntries;
 
 #[navis::resource(policy = AuditEntryPolicy)]
@@ -190,6 +198,37 @@ async fn the_policy_decides_which_rows_may_be_deleted(connection: ConnectionConf
     after
         .assert_see("Deleted")
         .assert_see("One selected record was left out");
+    Ok(())
+}
+
+/// The selected records go together or not at all: when the database refuses one, the others
+/// stay too.
+async fn a_bulk_delete_is_all_or_none(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = shop(connection).await?;
+    app.scope(async || {
+        laravel::db::transaction(async |tx| {
+            tx.schema()
+                .create("order_notes", |table| {
+                    table.id();
+                    table.foreign_id("order_id").constrained();
+                    table.string("body");
+                })
+                .await
+        })
+        .await?;
+        create!(OrderNote {
+            order_id: 3,
+            body: "Call first"
+        })
+        .await
+    })
+    .await?;
+
+    app.post("/admin/orders/bulk/delete")
+        .acting_as(&admin)
+        .form([("_confirmed", "1"), ("records[]", "1"), ("records[]", "3")])
+        .await;
+    app.assert_database_count("orders", 3).await;
     Ok(())
 }
 
@@ -573,4 +612,5 @@ on_each_database! {
     the_policy_decides_who_sees_a_resource => "navis_access_2",
     the_policy_decides_which_rows_may_be_deleted => "navis_access_3",
     a_delete_only_comes_back_to_its_own_table => "navis_access_4",
+    a_bulk_delete_is_all_or_none => "navis_access_13",
 }
