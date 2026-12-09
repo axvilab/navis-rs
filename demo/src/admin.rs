@@ -136,6 +136,7 @@ impl Resource for Products {
             .column(Product::origin)
             .label("Made in")
             .searchable()
+            .visible_from(Screen::Wide)
             .toggleable()
             .column(Product::collections)
             .at_most(2)
