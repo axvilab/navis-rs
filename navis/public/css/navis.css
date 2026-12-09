@@ -442,7 +442,7 @@ details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-9
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 
@@ -1915,6 +1915,13 @@ html:has(dialog.nv-modal[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .nv-modal-header.is-sticky + .nv-modal-body { padding-top: calc(var(--gap) * 1.1); }
 .nv-modal-titles { flex: 1; min-width: 0; }
 .nv-modal-header-actions { display: flex; flex: none; align-items: center; gap: calc(var(--gap) * 0.5); }
+/* On a phone a header with buttons gives its title the first row, beside the close button,
+   and the buttons the next one, so the title isn't squeezed to a few letters. */
+@media (max-width: 39.99rem) {
+  .nv-modal-header:has(.nv-modal-header-actions) { flex-wrap: wrap; }
+  .nv-modal-header:has(.nv-modal-header-actions) .nv-modal-titles { flex-basis: calc(100% - 3rem); }
+  .nv-modal-header-actions { order: 1; }
+}
 .nv-modal-eyebrow { margin: 0 0 0.15rem; color: var(--nv-muted); font-size: calc(var(--fs) * 0.82); font-weight: 600; }
 .nv-modal-heading { margin: 0; font-size: calc(var(--fs) * 1.2); font-weight: 650; letter-spacing: -0.01em; }
 .nv-modal-description { margin: 0.25rem 0 0; color: var(--nv-muted); }

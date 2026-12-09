@@ -656,3 +656,18 @@ async fn an_action_keeps_the_table_its_page_walks() -> laravel::Result<()> {
         .assert_redirect_to(page);
     Ok(())
 }
+
+/// A long title in a window's header keeps whole words and says itself in full on hover.
+#[tokio::test]
+async fn a_windows_title_is_whole_on_hover() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 1).await?;
+    app.get("/admin/catalog/1")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Target", "nv-overlay")
+        .await
+        .assert_ok()
+        .assert_see("title=\"Product 01\">Product 01</h2>");
+    Ok(())
+}

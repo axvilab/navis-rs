@@ -564,7 +564,7 @@
       {%- if icon %}<span class="nv-icon-tile" data-color="{{ icon_color }}">{{ svg_icon(name=icon) }}</span>{% endif %}
       <div class="nv-modal-titles">
         {%- if eyebrow %}<p class="nv-modal-eyebrow">{{ eyebrow }}</p>{% endif %}
-        {%- if heading %}<h2 class="nv-modal-heading" id="{{ id }}-heading">{{ heading }}</h2>{% endif %}
+        {%- if heading %}<h2 class="nv-modal-heading" id="{{ id }}-heading" title="{{ heading }}">{{ heading }}</h2>{% endif %}
         {%- if description %}<p class="nv-modal-description" id="{{ id }}-description">{{ description }}</p>{% endif %}
       </div>
       {%- if header_actions %}<div class="nv-modal-header-actions">{{ header_actions | safe }}</div>{% endif %}

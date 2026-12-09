@@ -194,6 +194,8 @@ All notable changes to Navis are written down here. The format follows
   arrows to the records on either side. Before, the arrows were gone.
 - A field action keeps a field of words as it was. Before, it added an empty word, shown as
   an empty chip.
+- On a phone, a window's header with buttons shows the title on a row of its own, in whole
+  words, and the full title on hover. Before, a long title broke in the middle of a word.
 
 ### Upgrading from 0.1
 
