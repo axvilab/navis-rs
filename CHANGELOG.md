@@ -180,6 +180,10 @@ All notable changes to Navis are written down here. The format follows
 - Saving a form with a file field on its own page opens the table from its top. Before, the
   table showed scrolled as far down as the form had been.
 - The "This page has expired" page no longer shows a large status number above its card.
+- Deleting a record from its page, or from its form opened from its page, leads to the table
+  the page was opened from. So does an action that takes the record out of the user's sight.
+  Before, the user landed on "Page not found" for the record just deleted. A record's page
+  reached again after one of its actions still leads back to its table, not to itself.
 
 ### Upgrading from 0.1
 

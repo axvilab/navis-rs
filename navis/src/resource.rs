@@ -511,6 +511,10 @@ pub(crate) trait AnyResource: Send + Sync {
     /// agrees.
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
 
+    /// Whether the user of `request` sees the record with this key: it exists and is in their
+    /// scope. One query.
+    fn sees<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
+
     /// Whether the user of `request` may change the record with this key: it is theirs to see
     /// and the policy agrees.
     fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
@@ -2431,6 +2435,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             }
             Ok(buttons)
         })
+    }
+
+    fn sees<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool> {
+        Box::pin(async move { Ok(self.find(request, key).await?.is_some()) })
     }
 
     fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool> {

@@ -2,10 +2,12 @@
 //! it; the eye on rows and a click on a row open it; the policy's `view` decides who reads it.
 mod support;
 
+use laravel::db::Builder;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use navis::{
-    Actions, Color, Currency, Empty, Form, Icon, LabelPosition, Place, RecordView, Resource, Table, ViewStyle,
+    Action, Actions, Color, Currency, Done, Empty, Form, Icon, LabelPosition, Place, RecordView, Resource, Table,
+    ViewStyle,
 };
 use support::{Order, OrderPolicy, Product, User, app, app_with, products, sqlite};
 
@@ -154,6 +156,37 @@ impl Resource for Catalog {
 
     fn view(view: RecordView<Product>) -> RecordView<Product> {
         view.style(ViewStyle::DisabledForm)
+    }
+}
+
+/// Active products only, with an action on each product's page that makes it a draft: gone from
+/// the user's view once it ran.
+pub struct Shelf;
+
+#[navis::resource(input = StoreProduct)]
+impl Resource for Shelf {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("shelf");
+
+    fn query(query: Builder<Product>, _user: &User) -> Builder<Product> {
+        query.filter(Product::status.eq("active"))
+    }
+
+    fn form(form: Form<Product>) -> Form<Product> {
+        form.field(Product::name)
+    }
+
+    fn actions(actions: Actions<Product>) -> Actions<Product> {
+        actions
+            .row(Action::new("Shelve").on_record(true).run(async |mut product: Product| {
+                product.update().status("draft".to_owned()).await?;
+                Ok(Done::notice("Shelved"))
+            }))
+            .row(
+                Action::new("Polish")
+                    .on_record(true)
+                    .run(async |_product: Product| Ok(Done::notice("Polished"))),
+            )
     }
 }
 
@@ -508,5 +541,98 @@ async fn a_dialog_leads_to_the_full_page_and_walks() -> laravel::Result<()> {
         .assert_ok()
         .assert_see("href=\"/admin/catalog/2\"")
         .assert_dont_see("Previous record");
+    Ok(())
+}
+
+/// Deleted from its form reached from its own page, or from that page, a record leaves the user
+/// at its table, as the page had it, never at its own page, which is gone.
+#[tokio::test]
+async fn a_record_deleted_from_its_page_goes_back_to_the_table() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 4).await?;
+    let page = "/admin/products/1?back=%2Fadmin%2Fproducts%3Fpage%3D2";
+    app.get("/admin/products/1/edit")
+        .acting_as(&admin)
+        .header("Referer", &format!("http://localhost{page}"))
+        .await
+        .assert_ok()
+        .assert_see(&format!("name=\"back\" value=\"{}\"", page.replace('&', "&amp;")));
+    app.post("/admin/products/actions/delete")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("back", page), ("_confirmed", "1")])
+        .await
+        .assert_redirect_to("/admin/products?page=2");
+    // From the page itself, which came back to itself after an action.
+    app.post("/admin/products/actions/delete")
+        .acting_as(&admin)
+        .form([("records[]", "2"), ("back", "/admin/products/2"), ("_confirmed", "1")])
+        .await
+        .assert_redirect_to("/admin/products");
+    // From its form's own page, with the script.
+    app.post("/admin/products/actions/delete")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .form([
+            ("records[]", "3"),
+            ("back", "/admin/products/3/edit"),
+            ("_confirmed", "1"),
+        ])
+        .await
+        .assert_header_contains("hx-location", "\"path\":\"/admin/products\"");
+    app.assert_database_count("products", 1).await;
+    Ok(())
+}
+
+/// A record's page reached again from itself, such as after one of its actions, still leads
+/// back to the table it was opened from, not to itself.
+#[tokio::test]
+async fn a_page_reached_from_itself_leads_back_to_its_table() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 3).await?;
+    app.get("/admin/products/2")
+        .acting_as(&admin)
+        .header("Referer", "http://localhost/admin/products/2")
+        .await
+        .assert_ok()
+        .assert_dont_see("href=\"/admin/products/2\"")
+        .assert_see("name=\"back\" value=\"/admin/products\"");
+    app.get("/admin/products/2")
+        .acting_as(&admin)
+        .header(
+            "Referer",
+            "http://localhost/admin/products/2?back=%2Fadmin%2Fproducts%3Fsort%3Dname",
+        )
+        .await
+        .assert_ok()
+        .assert_see("href=\"/admin/products?sort=name\"")
+        .assert_see("Previous record");
+    Ok(())
+}
+
+/// An action that takes a record out of the user's sight leaves its page for the table; one
+/// that doesn't comes back to the page.
+#[tokio::test]
+async fn an_action_that_hides_its_record_leaves_its_page() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 2).await?;
+    app.post("/admin/shelf/actions/polish")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("back", "/admin/shelf/1")])
+        .await
+        .assert_redirect_to("/admin/shelf/1");
+    app.post("/admin/shelf/actions/shelve")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("back", "/admin/shelf/1")])
+        .await
+        .assert_redirect_to("/admin/shelf");
+    app.post("/admin/shelf/actions/shelve")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .form([
+            ("records[]", "2"),
+            ("back", "/admin/shelf/2/edit?back=%2Fadmin%2Fshelf%3Fpage%3D1"),
+        ])
+        .await
+        .assert_header_contains("hx-location", "\"path\":\"/admin/shelf?page=1\"");
     Ok(())
 }

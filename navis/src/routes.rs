@@ -393,15 +393,28 @@ fn is_view_page(table: &str, local: &str) -> bool {
 /// Whether `local` is the edit page or the own page of one of the records of the table at
 /// `table`, where its record actions are run from.
 fn is_record_page(table: &str, local: &str) -> bool {
-    let Some(rest) = local.strip_prefix(&format!("{table}/")) else {
-        return false;
-    };
+    record_page_key(table, local).is_some()
+}
+
+/// The key, as an address writes it, of the record whose edit page or own page `local` is, in
+/// the table at `table`.
+fn record_page_key<'a>(table: &str, local: &'a str) -> Option<&'a str> {
+    let rest = local.strip_prefix(&format!("{table}/"))?;
     let path = rest.split(['?', '#']).next().unwrap_or(rest);
     match path.split('/').collect::<Vec<_>>().as_slice() {
-        [key, "edit"] => !key.is_empty(),
-        [key] => !key.is_empty() && !matches!(*key, "create" | "export"),
-        _ => false,
+        [key, "edit"] if !key.is_empty() => Some(key),
+        [key] if !key.is_empty() && !matches!(*key, "create" | "export") => Some(key),
+        _ => None,
     }
+}
+
+/// The address in the `back` of `local`'s own query: the table a record's page was opened from.
+fn back_of(local: &str) -> Option<String> {
+    let query = local.split_once('?')?.1;
+    let query = query.split('#').next().unwrap_or(query);
+    form_urlencoded::parse(query.as_bytes())
+        .find(|(name, _)| name == "back")
+        .map(|(_, value)| value.into_owned())
 }
 
 /// Whether the panel's page at `local` shows a related list of `resource`'s records: another
@@ -2289,7 +2302,17 @@ pub(crate) async fn show<U: PanelUser>(
     let Some(own) = view_url(&state, &slug, &key) else {
         return Err(laravel::abort(404));
     };
-    let source = query.back.as_deref().or_else(|| came_from(&request));
+    // Reached from itself, such as after one of its actions, the page leads back where it was
+    // opened from, never to itself.
+    let source = match query.back.as_deref().or_else(|| came_from(&request)) {
+        Some(source)
+            if record_page_key(&table, local_part(source)) == Some(&crate::table::list::encode_segment(&key)) =>
+        {
+            back_of(local_part(source))
+        }
+        source => source.map(str::to_owned),
+    };
+    let source = source.as_deref();
     let back = back_to(&state, resource.as_ref(), source);
     let dialog = from_dialog(&request);
     // Opened from the table, the page leads to the records on either side of it there, in the
@@ -3492,9 +3515,43 @@ async fn run_action<U: PanelUser>(
                 notices.push(shown_notice(state, &visit.lang, notice));
             }
             notices.extend(left_out(state, &visit.lang, refused, gone));
-            back_with(&request, notices, done.redirect.unwrap_or(back))
+            let next = match done.redirect {
+                Some(next) => next,
+                None => off_gone_record(state, resource.as_ref(), &request, &keys, back).await?,
+            };
+            back_with(&request, notices, next)
         }
     }
+}
+
+/// Where an action goes back to, `back`, unless that is the own page or the edit page of one of
+/// the records it ran on and the user no longer sees that record, as it was deleted or left
+/// their scope: then the table that page was opened from, or the plain table.
+async fn off_gone_record(
+    state: &State,
+    resource: &dyn AnyResource,
+    request: &Request,
+    keys: &[String],
+    back: String,
+) -> laravel::Result<String> {
+    let table = state.0.url(&format!("/{}", resource.info().slug));
+    let Some(page_key) = record_page_key(&table, local_part(&back)) else {
+        return Ok(back);
+    };
+    let Some(key) = keys
+        .iter()
+        .find(|key| crate::table::list::encode_segment(key) == page_key)
+    else {
+        return Ok(back);
+    };
+    if resource.sees(request, key).await? {
+        return Ok(back);
+    }
+    let opened_from = back_to(state, resource, back_of(local_part(&back)).as_deref());
+    if record_page_key(&table, &opened_from) == Some(page_key) {
+        return Ok(table);
+    }
+    Ok(opened_from)
 }
 
 /// An action's notice in the user's language.
