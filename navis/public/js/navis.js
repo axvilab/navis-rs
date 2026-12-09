@@ -1682,7 +1682,7 @@ document.addEventListener("DOMContentLoaded", function () {
         return new Intl.NumberFormat(lang, { style: "unit", unit: units[i][0], maximumFractionDigits: 1 }).format(bytes / units[i][1]);
       }
     }
-    return new Intl.NumberFormat(lang, { style: "unit", unit: "byte" }).format(bytes);
+    return new Intl.NumberFormat(lang, { style: "unit", unit: "byte", unitDisplay: "long" }).format(bytes);
   }
   // A field of several files keeps what was chosen so far: choosing or dropping more adds to it,
   // and each can be taken back. The input always holds the whole list.
