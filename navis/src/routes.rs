@@ -2358,7 +2358,7 @@ pub(crate) async fn show<U: PanelUser>(
             "lang": visit.lang,
             "title": page.title,
             "form_columns": state.0.form_columns.count(),
-            "full_page": full_page,
+            "full_page": &full_page,
         })
     } else {
         let current = format!("/{slug}");
@@ -2403,8 +2403,17 @@ pub(crate) async fn show<U: PanelUser>(
             "question": i18n.get(&visit.lang, "Delete :title?", &[("title", page.title.clone())]),
         });
     }
-    data["record_actions"] =
-        record_actions(&state, &visit, &request, resource.as_ref(), &key, dialog, (&back, &own)).await?;
+    // Run from the page, an action comes back to it still walking the table it was opened from.
+    data["record_actions"] = record_actions(
+        &state,
+        &visit,
+        &request,
+        resource.as_ref(),
+        &key,
+        dialog,
+        (&back, &full_page),
+    )
+    .await?;
     let related = if dialog {
         String::new()
     } else {

@@ -636,3 +636,23 @@ async fn an_action_that_hides_its_record_leaves_its_page() -> laravel::Result<()
         .assert_header_contains("hx-location", "\"path\":\"/admin/shelf?page=1\"");
     Ok(())
 }
+
+/// An action run from a record's page opened from the table comes back to the page still
+/// walking that table.
+#[tokio::test]
+async fn an_action_keeps_the_table_its_page_walks() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 2).await?;
+    let page = "/admin/shelf/1?back=%2Fadmin%2Fshelf%3Fsort%3Dname";
+    app.get(page)
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(&format!("name=\"back\" value=\"{page}\""));
+    app.post("/admin/shelf/actions/polish")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("back", page)])
+        .await
+        .assert_redirect_to(page);
+    Ok(())
+}

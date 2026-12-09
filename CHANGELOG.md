@@ -190,6 +190,8 @@ All notable changes to Navis are written down here. The format follows
 - Saving a record whose title holds a control character, such as DEL pasted from elsewhere,
   from a picker's dialog or with the script answers normally. Before, the record was saved but
   the answer was an error.
+- An action run from a record's page opened from the table comes back to the page with its
+  arrows to the records on either side. Before, the arrows were gone.
 
 ### Upgrading from 0.1
 
