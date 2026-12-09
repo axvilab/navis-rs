@@ -191,6 +191,86 @@ async fn a_delete_only_comes_back_to_its_own_table(connection: ConnectionConfig)
     Ok(())
 }
 
+/// A request HTMX sends after the session ended gets `HX-Redirect` to the sign-in page, not the
+/// sign-in page to put into the one on screen; after signing in the user is back on the page
+/// they were on, whatever the request was for.
+#[tokio::test]
+async fn an_ended_session_sends_htmx_to_the_sign_in_page() -> laravel::Result<()> {
+    let (app, admin, _) = shop(support::sqlite()).await?;
+
+    let saved = app
+        .post("/admin/orders/1")
+        .header("hx-request", "true")
+        .header("hx-current-url", "http://localhost/admin/orders/1/edit")
+        .form([("reference", "ORD-1b")])
+        .await;
+    saved
+        .assert_ok()
+        .assert_header("HX-Redirect", "/admin/login")
+        .assert_header_missing("location")
+        .assert_dont_see("<html");
+    assert_eq!(saved.text(), "");
+    app.assert_database_has("orders", serde_json::json!({ "id": 1, "reference": "ORD-1" }))
+        .await;
+    app.post("/admin/login")
+        .with_cookies_from(&saved)
+        .form([("email", "demo@example.com"), ("password", "demo-password")])
+        .await
+        .assert_redirect_to("/admin/orders/1/edit")
+        .assert_authenticated_as(&admin);
+
+    // A filter or a page of the table: back to the page on screen, not to the piece fetched.
+    let searched = app
+        .get("/admin/orders?search=ORD")
+        .header("hx-request", "true")
+        .header("hx-current-url", "http://localhost/admin/orders?sort=reference")
+        .await;
+    searched
+        .assert_ok()
+        .assert_header("HX-Redirect", "/admin/login")
+        .assert_dont_see("<html");
+    app.post("/admin/login")
+        .with_cookies_from(&searched)
+        .form([("email", "demo@example.com"), ("password", "demo-password")])
+        .await
+        .assert_redirect_to("/admin/orders?sort=reference");
+
+    // A link HTMX follows in place of the browser goes where it led.
+    let followed = app
+        .get("/admin/orders/2/edit")
+        .header("hx-request", "true")
+        .header("hx-boosted", "true")
+        .header("hx-current-url", "http://localhost/admin/orders")
+        .await;
+    followed.assert_header("HX-Redirect", "/admin/login");
+    app.post("/admin/login")
+        .with_cookies_from(&followed)
+        .form([("email", "demo@example.com"), ("password", "demo-password")])
+        .await
+        .assert_redirect_to("/admin/orders/2/edit");
+    Ok(())
+}
+
+/// Without HTMX a guest still gets a plain redirect, and comes back to the page asked for.
+#[tokio::test]
+async fn an_ended_session_redirects_a_page_to_the_sign_in_page() -> laravel::Result<()> {
+    let (app, _, _) = shop(support::sqlite()).await?;
+    let page = app.get("/admin/orders/1/edit").await;
+    page.assert_redirect_to("/admin/login")
+        .assert_header_missing("HX-Redirect");
+    app.post("/admin/login")
+        .with_cookies_from(&page)
+        .form([("email", "demo@example.com"), ("password", "demo-password")])
+        .await
+        .assert_redirect_to("/admin/orders/1/edit");
+
+    let saved = app.post("/admin/orders/1").form([("reference", "ORD-1b")]).await;
+    saved
+        .assert_redirect_to("/admin/login")
+        .assert_header_missing("HX-Redirect");
+    Ok(())
+}
+
 /// With `require_policies`, the application doesn't start while a resource names no policy.
 #[tokio::test]
 #[should_panic(expected = "these resources name none: Products")]

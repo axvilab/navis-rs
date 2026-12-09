@@ -66,10 +66,7 @@ async fn enter<U: PanelUser>(
     request: &Request,
 ) -> laravel::Result<Result<Visit<U>, Response>> {
     let Some(user) = auth.user().await? else {
-        if request.method() == Method::GET {
-            request.session()?.put(NEXT_KEY, local_part(&request.full_url()));
-        }
-        return Ok(Err(Redirect::to(state.0.url("/login")).into_response()));
+        return Ok(Err(to_sign_in(state, request)?));
     };
     if !user.can_access_panel() {
         return Err(laravel::abort(403));
@@ -87,6 +84,31 @@ async fn enter<U: PanelUser>(
         resources,
         notices: request.session()?.pull(NOTICES_KEY).unwrap_or_default(),
     }))
+}
+
+/// Sends a guest to the sign-in page, remembering the page to come back to after it: the page
+/// asked for, or, for a request HTMX sent from a page, that page (not the form or the piece of
+/// it the request was for).
+fn to_sign_in(state: &State, request: &Request) -> laravel::Result<Response> {
+    let login = state.0.url("/login");
+    let htmx = request.header("hx-request") == Some("true");
+    let boosted = request.header("hx-boosted") == Some("true");
+    let next = if request.method() == Method::GET && (!htmx || boosted) {
+        Some(local_part(&request.full_url()).to_owned())
+    } else if htmx {
+        request.header("hx-current-url").map(|url| local_part(url).to_owned())
+    } else {
+        None
+    };
+    if let Some(next) = next {
+        request.session()?.put(NEXT_KEY, next);
+    }
+    if !htmx {
+        return Ok(Redirect::to(login).into_response());
+    }
+    // HTMX would follow a redirect inside the request and put the sign-in page into this one;
+    // `HX-Redirect` has it load the sign-in page whole instead.
+    Ok(().into_response().with_header("HX-Redirect", login))
 }
 
 /// `GET {panel}/`: the dashboard.

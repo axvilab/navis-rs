@@ -166,6 +166,9 @@ All notable changes to Navis are written down here. The format follows
   and the dialog scrolls in one place, not two.
 - A tooltip over a button in a dialog or drawer shows over the dimmed page, not under it.
 - The filter menu keeps its width when a filter in it is set.
+- After the session ended, saving a form, running an action or changing the table's search,
+  filters or page opens the sign-in page as a whole page, and signing in comes back to the page
+  the user was on. Before, the sign-in page showed inside the current page.
 
 ### Upgrading from 0.1
 
