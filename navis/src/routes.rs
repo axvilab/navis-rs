@@ -3207,13 +3207,13 @@ fn on_the_panels_clock(request: &mut Request, fields: Vec<&'static str>, zone: &
     });
 }
 
-/// JSON for a response header, such as htmx's: a header holds ASCII only, so every other
-/// character is written as a JSON escape (`"Створено"` as `"\u0421\u0442…"`), which reads back
-/// as the same text.
+/// JSON for a response header, such as htmx's: a header holds printable ASCII only, so every
+/// other character, a control character such as DEL included, is written as a JSON escape
+/// (`"Створено"` as `"\u0421\u0442…"`), which reads back as the same text.
 fn header_json(value: &Value) -> String {
     let mut out = String::new();
     for ch in value.to_string().chars() {
-        if ch.is_ascii() {
+        if ch.is_ascii() && !ch.is_ascii_control() {
             out.push(ch);
         } else {
             let mut units = [0; 2];
@@ -4012,6 +4012,19 @@ mod tests {
         let value = serde_json::json!({ "title": "Створено 🚢" });
         let header = super::header_json(&value);
         assert!(header.is_ascii(), "{header}");
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&header).unwrap(), value);
+    }
+
+    #[test]
+    fn header_json_escapes_control_characters() {
+        let value = serde_json::json!({ "title": "Acme\u{7f}\u{1}\t\u{1f}\u{85}\u{9f}" });
+        let header = super::header_json(&value);
+        assert!(
+            header.bytes().all(|byte| byte == b' ' || byte.is_ascii_graphic()),
+            "{header}"
+        );
+        assert!(header.contains("\\u007f"), "{header}");
+        assert!(laravel::http::HeaderValue::from_str(&header).is_ok(), "{header}");
         assert_eq!(serde_json::from_str::<serde_json::Value>(&header).unwrap(), value);
     }
 }

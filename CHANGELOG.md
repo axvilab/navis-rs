@@ -187,6 +187,9 @@ All notable changes to Navis are written down here. The format follows
 - The policy is asked each question about a record once per request. Before, a table asked
   the same `update` for the row's edit link and for each of its actions, so a policy that
   queries the database ran several queries per row.
+- Saving a record whose title holds a control character, such as DEL pasted from elsewhere,
+  from a picker's dialog or with the script answers normally. Before, the record was saved but
+  the answer was an error.
 
 ### Upgrading from 0.1
 

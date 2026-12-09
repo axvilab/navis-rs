@@ -296,10 +296,29 @@ async fn the_button_costs_nothing(connection: ConnectionConfig) -> laravel::Resu
     Ok(())
 }
 
+/// A name with control characters, such as DEL pasted from elsewhere, still comes back to the
+/// picker: the header that carries it escapes them.
+async fn a_title_with_control_characters_is_picked(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = desk(connection, 3).await?;
+    let pick_for = [("_pick_for", "/admin/tickets/1/edit"), ("_pick_field", "team_id")];
+    let made = app
+        .post("/admin/teams")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Target", "nv-pick-form")
+        .form([("name", "Acme\u{7f}\u{1}\u{85}\u{9f}Co"), pick_for[0], pick_for[1]])
+        .await;
+    made.assert_ok()
+        .assert_header_contains("hx-trigger", "\"title\":\"Acme\\u007f\\u0001\\u0085\\u009fCo\"");
+    app.assert_database_count("teams", 4).await;
+    Ok(())
+}
+
 on_each_database! {
     the_button_shows_to_those_who_may_create => "navis_pick_create_1",
     with_the_script_the_new_record_is_picked_in_place => "navis_pick_create_2",
     without_the_script_the_form_comes_back_with_the_new_record => "navis_pick_create_3",
     a_target_that_doesnt_pick_is_ignored => "navis_pick_create_4",
     the_button_costs_nothing => "navis_pick_create_5",
+    a_title_with_control_characters_is_picked => "navis_pick_create_6",
 }
