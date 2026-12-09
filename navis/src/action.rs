@@ -561,7 +561,9 @@ impl<M> Values<M> {
     }
 }
 
-/// How a notice looks: good news goes after a while, the rest stays until it is closed.
+/// How a notice looked before notices took a [`Color`] like the rest of the panel.
+#[deprecated(since = "0.3.0", note = "use `Color`: `Notice::new(..).color(Color::Info)`")]
+#[allow(deprecated)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[non_exhaustive]
 pub enum Tone {
@@ -577,17 +579,17 @@ pub enum Tone {
 }
 
 /// A message an action leaves for the user, shown in the corner of the page it goes on to and
-/// translated by the panel's languages. A plain text is a notice of [`Tone::Success`]:
+/// translated by the panel's languages. A plain text is a notice of [`Color::Success`]:
 ///
 /// ```ignore
 /// Ok(Done::notice("Restocked"))
-/// Ok(Done::notice(Notice::new("Archived").tone(Tone::Info).body("Archived products stay out of the shop.")))
+/// Ok(Done::notice(Notice::new("Archived").color(Color::Info).body("Archived products stay out of the shop.")))
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[must_use]
 pub struct Notice {
     pub(crate) title: String,
-    pub(crate) tone: Tone,
+    pub(crate) color: Color,
     pub(crate) body: Option<String>,
 }
 
@@ -596,14 +598,29 @@ impl Notice {
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             title: text.into(),
-            tone: Tone::Success,
+            color: Color::Success,
             body: None,
         }
     }
 
-    /// How it looks: a [`Tone::Warning`] or [`Tone::Danger`] stays until it is closed.
+    /// Its colour: good news, [`Color::Success`], goes after a while, as do
+    /// [`Color::Info`], [`Color::Primary`] and [`Color::Gray`]; [`Color::Warning`] and
+    /// [`Color::Danger`] stay until they are closed.
+    pub const fn color(mut self, color: Color) -> Self {
+        self.color = color;
+        self
+    }
+
+    /// How it looks, as notices said it before they took a [`Color`].
+    #[deprecated(since = "0.3.0", note = "use `.color(Color::..)`")]
+    #[allow(deprecated)]
     pub const fn tone(mut self, tone: Tone) -> Self {
-        self.tone = tone;
+        self.color = match tone {
+            Tone::Success => Color::Success,
+            Tone::Info => Color::Info,
+            Tone::Warning => Color::Warning,
+            Tone::Danger => Color::Danger,
+        };
         self
     }
 

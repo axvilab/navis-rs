@@ -4,9 +4,7 @@ use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::queue;
 use laravel::testing::prelude::*;
-use navis::{
-    Action, ActionLook, Actions, Color, Done, Icon, Notice, Permission, Resource, RowActions, Shown, Table, Tone,
-};
+use navis::{Action, ActionLook, Actions, Color, Done, Icon, Notice, Permission, Resource, RowActions, Shown, Table};
 use support::{Order, Product, User, app, on_each_database, products};
 
 /// What the reprice action asks: a new price, which starts at the product's own.
@@ -54,7 +52,7 @@ impl Resource for Products {
                     .visible(|product: &Product| product.status == "active")
                     .run(async |mut product: Product| {
                         product.update().status("draft".to_owned()).await?;
-                        Ok(Done::notice(Notice::new("Now a draft").tone(Tone::Info)))
+                        Ok(Done::notice(Notice::new("Now a draft").color(Color::Info)))
                     }),
             )
             .row(Action::new("Open the shop").run(async |product: Product| {

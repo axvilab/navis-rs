@@ -1205,6 +1205,8 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer)) .nv-notificati
 }
 .nv-notification-icon { display: inline-grid; flex: none; color: var(--nv-muted); }
 .nv-notification-icon .nv-icon { width: calc(var(--fs) * 1.4); height: calc(var(--fs) * 1.4); }
+.nv-notification[data-status="gray"] .nv-notification-icon { color: var(--nv-gray-fg); }
+.nv-notification[data-status="primary"] .nv-notification-icon { color: var(--nv-primary-fg); }
 .nv-notification[data-status="success"] .nv-notification-icon { color: var(--nv-success-fg); }
 .nv-notification[data-status="info"] .nv-notification-icon { color: var(--nv-info-fg); }
 .nv-notification[data-status="warning"] .nv-notification-icon { color: var(--nv-warning-fg); }

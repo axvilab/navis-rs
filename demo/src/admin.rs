@@ -7,7 +7,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
 use navis::{
     Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Form, Icon, Notice, Place, RecordView,
-    Relations, Resource, RowActions, Screen, Table, Tone, Values,
+    Relations, Resource, RowActions, Screen, Table, Values,
 };
 
 use std::collections::BTreeMap;
@@ -213,7 +213,7 @@ impl Resource for Products {
                         }
                         Ok(Done::notice(
                             Notice::new("Archived")
-                                .tone(Tone::Info)
+                                .color(Color::Info)
                                 .body("Archived products stay out of the shop."),
                         ))
                     }),
