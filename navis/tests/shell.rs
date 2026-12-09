@@ -360,3 +360,16 @@ async fn the_menus_forms_go_back_only_inside_the_panel() -> laravel::Result<()> 
     }
     Ok(())
 }
+
+/// Notifications show at the foot of the window, in its middle: away from the page header's
+/// buttons and from the actions at the end of a table's rows.
+#[tokio::test]
+async fn notifications_keep_clear_of_actions() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    app.get("/admin")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("class=\"nv-notifications\" popover=\"manual\" data-position=\"bottom-center\"");
+    Ok(())
+}

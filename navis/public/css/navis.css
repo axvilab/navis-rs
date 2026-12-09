@@ -1152,8 +1152,9 @@ a.nv-page:hover { background: var(--nv-surface-2); }
   padding: 1rem;
   pointer-events: none;
 }
-/* Under the top bar, so a notification never covers the user's menu. Bottom by default: at the
-   top it would cover the page header's buttons. */
+/* Under the top bar, so a notification never covers the user's menu. At the foot in the middle
+   by default: at the top it would cover the page header's buttons, and in a corner a table
+   row's actions. */
 .nv-notifications[data-position^="top"] { top: calc(var(--h) + var(--gap) * 1.5); }
 [data-no-topbar] .nv-notifications[data-position^="top"] { top: 0; }
 .nv-notifications[data-position^="bottom"] { bottom: 0; align-content: end; }

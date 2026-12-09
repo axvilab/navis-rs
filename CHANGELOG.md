@@ -196,6 +196,8 @@ All notable changes to Navis are written down here. The format follows
   an empty chip.
 - On a phone, a window's header with buttons shows the title on a row of its own, in whole
   words, and the full title on hover. Before, a long title broke in the middle of a word.
+- Notifications show at the foot of the window in its middle. Before, in the corner, they
+  covered the actions of a table's last visible row.
 
 ### Upgrading from 0.1
 
