@@ -67,6 +67,8 @@
   --nv-danger-bg: #fde4eb;  --nv-danger-fg: #a1123a;
   --nv-info-bg: #e2eefb;    --nv-info-fg: #1f5a99;
   --nv-primary-bg: var(--nv-brand-soft); --nv-primary-fg: var(--nv-brand-ink);
+  /* Each tone at full strength: solid buttons and their icons. A theme's palette sets them. */
+  --nv-success-solid: #1f7a4d; --nv-warning-solid: #a86207; --nv-danger-solid: #be123c; --nv-info-solid: #1f5a99;
 
   --nv-sidebar: 15rem;
   /* How far items inside a menu group sit to the right of the group's header. */
@@ -139,10 +141,10 @@
    and icons read. A panel's own colours add a rule of the same shape. */
 [data-color="gray"] { --nv-c-bg: var(--nv-gray-bg); --nv-c-fg: var(--nv-gray-fg); --nv-c-solid: #3d4b56; }
 [data-color="primary"] { --nv-c-bg: var(--nv-primary-bg); --nv-c-fg: var(--nv-primary-fg); --nv-c-solid: var(--nv-brand-ink); }
-[data-color="success"] { --nv-c-bg: var(--nv-success-bg); --nv-c-fg: var(--nv-success-fg); --nv-c-solid: #1f7a4d; }
-[data-color="warning"] { --nv-c-bg: var(--nv-warning-bg); --nv-c-fg: var(--nv-warning-fg); --nv-c-solid: #a86207; }
-[data-color="danger"] { --nv-c-bg: var(--nv-danger-bg); --nv-c-fg: var(--nv-danger-fg); --nv-c-solid: #be123c; }
-[data-color="info"] { --nv-c-bg: var(--nv-info-bg); --nv-c-fg: var(--nv-info-fg); --nv-c-solid: #1f5a99; }
+[data-color="success"] { --nv-c-bg: var(--nv-success-bg); --nv-c-fg: var(--nv-success-fg); --nv-c-solid: var(--nv-success-solid); }
+[data-color="warning"] { --nv-c-bg: var(--nv-warning-bg); --nv-c-fg: var(--nv-warning-fg); --nv-c-solid: var(--nv-warning-solid); }
+[data-color="danger"] { --nv-c-bg: var(--nv-danger-bg); --nv-c-fg: var(--nv-danger-fg); --nv-c-solid: var(--nv-danger-solid); }
+[data-color="info"] { --nv-c-bg: var(--nv-info-bg); --nv-c-fg: var(--nv-info-fg); --nv-c-solid: var(--nv-info-solid); }
 
 /* ---- Base -------------------------------------------------------------------- */
 

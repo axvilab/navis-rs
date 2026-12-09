@@ -30,6 +30,7 @@ mod resource;
 mod routes;
 mod shell;
 pub mod table;
+pub mod theme;
 mod title;
 mod user;
 

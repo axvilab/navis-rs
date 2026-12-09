@@ -4,6 +4,18 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [Unreleased]
+
+### Added
+
+- **Theme.** `Panel::theme(Theme)` sets the panel's colours (the accent, each tone, and three
+  sets of greys), local fonts, corners, spacing, content width, the theme a user starts in, and
+  stylesheets of the application's own, all as CSS variables, with no build step.
+  `Panel::logo(Logo)` puts a logo, with its dark version, in place of the mark and name, and
+  `Panel::favicon(..)` sets the tab's icon.
+- **One spacing scale.** Every gap, padding and margin is a step of `--nv-space-1` to
+  `--nv-space-10`, which a stylesheet may change.
+
 ## [0.2.1] - 2026-12-09
 
 ### Fixed

@@ -63,7 +63,11 @@ pub(crate) fn look(settings: &Settings, request: &Request) -> Look {
     let theme = picked(THEME_COOKIE)
         .filter(|_| settings.theme_switch)
         .and_then(|name| Theme::parse(&name))
-        .unwrap_or_default();
+        .unwrap_or(match settings.default_mode {
+            crate::theme::Mode::Light => Theme::Light,
+            crate::theme::Mode::Dark => Theme::Dark,
+            _ => Theme::System,
+        });
     let density = picked(DENSITY_COOKIE)
         .filter(|_| settings.density_switch)
         .and_then(|name| Density::parse(&name))
@@ -186,7 +190,14 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
     let mark_url = format!("data:image/svg+xml,{}", data_url(&settings.mark));
     // The application's own mark is the tab's icon too; until it sets one, the layout links
     // Navis's logo.
-    let favicon = (settings.mark != crate::panel::DEFAULT_MARK).then(|| mark_url.clone());
+    let favicon = settings
+        .favicon
+        .clone()
+        .or_else(|| (settings.mark != crate::panel::DEFAULT_MARK).then(|| mark_url.clone()));
+    let (logo_url, dark_logo, logo_height) = match &settings.logo {
+        Some((url, dark, height)) => (Some(url.clone()), dark.clone(), height.clone()),
+        None => (None, None, "1.9rem".to_owned()),
+    };
 
     let languages: Vec<Value> = settings
         .i18n
@@ -214,8 +225,8 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "sidebar_mode": "rail",
         "theme": {
             "choice": visitor.look.theme.as_str(),
-            "css": "",
-            "stylesheets": [],
+            "css": settings.theme_css,
+            "stylesheets": settings.stylesheets,
             "scripts": [],
             "switcher": settings.theme_switch,
         },
@@ -232,10 +243,11 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
             "url": null,
             "favicon": favicon,
             "mark": mark_url,
-            "logo_html": logo,
-            "logo": null,
-            "dark_logo": null,
-            "logo_height": "1.9rem",
+            // A logo of the application's own takes the place of the mark and the name.
+            "logo_html": if logo_url.is_some() { None } else { Some(logo) },
+            "logo": logo_url,
+            "dark_logo": dark_logo,
+            "logo_height": logo_height,
         },
         "brand_initial": settings.brand.chars().next().map(|c| c.to_uppercase().to_string()),
         "user_density_switch": settings.density_switch,

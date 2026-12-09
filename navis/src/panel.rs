@@ -120,6 +120,15 @@ pub(crate) struct Settings {
     pub view_empty: crate::record_view::Empty,
     /// Whether pickers create and change related records, unless a form or a field says.
     pub pickers: crate::form::PickerDefaults,
+    /// The theme's CSS, empty for Navis's own look, and the application's stylesheets.
+    pub theme_css: String,
+    pub stylesheets: Vec<String>,
+    /// The theme a user sees until they pick one.
+    pub default_mode: crate::theme::Mode,
+    /// The logo's image, its dark version and its height, in place of the mark and the name.
+    pub logo: Option<(String, Option<String>, String)>,
+    /// The tab's icon, in place of the mark.
+    pub favicon: Option<String>,
     /// The application's resources, by the part of the address that names them.
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
     /// Which tables' unique columns, which title records, have been read from the database.
@@ -174,6 +183,9 @@ pub struct Panel<U> {
     pickers: crate::form::PickerDefaults,
     require_policies: bool,
     csp: Csp,
+    theme: crate::theme::Theme,
+    logo: Option<crate::theme::Logo>,
+    favicon: Option<String>,
     user: PhantomData<fn() -> U>,
 }
 
@@ -217,6 +229,9 @@ impl<U: PanelUser> Panel<U> {
             pickers: crate::form::PickerDefaults::default(),
             require_policies: false,
             csp: Csp::new(),
+            theme: crate::theme::Theme::new(),
+            logo: None,
+            favicon: None,
             user: PhantomData,
         }
     }
@@ -566,6 +581,44 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// The panel's look: colours, fonts, corners, spacing, width, the theme a user starts in and
+    /// stylesheets of the application's own. See [`theme`](crate::theme).
+    ///
+    /// # Panics
+    ///
+    /// At start, when a colour isn't `#rgb` or `#rrggbb`, a font's name holds more than letters,
+    /// digits, spaces and dashes, or an address holds a quote, a space or a bracket.
+    #[must_use]
+    pub fn theme(mut self, theme: crate::theme::Theme) -> Self {
+        self.theme = theme;
+        self
+    }
+
+    /// A logo in place of the brand's mark and name in the sidebar and on the sign-in page:
+    /// `.logo(Logo::new("/img/logo.svg").dark("/img/logo-dark.svg").height(2.0))`. The mark
+    /// stays for the folded sidebar.
+    ///
+    /// # Panics
+    ///
+    /// At start, when an address holds a quote, a space or a bracket, or the height isn't a
+    /// positive number.
+    #[must_use]
+    pub fn logo(mut self, logo: crate::theme::Logo) -> Self {
+        self.logo = Some(logo);
+        self
+    }
+
+    /// The tab's icon, such as `/favicon.svg`; the brand's mark by default.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the address holds a quote, a space or a bracket.
+    #[must_use]
+    pub fn favicon(mut self, url: impl Into<String>) -> Self {
+        self.favicon = Some(url.into());
+        self
+    }
+
     /// How many sign-in attempts one address may make a minute. 5 by default.
     #[must_use]
     pub fn login_attempts(mut self, per_minute: u32) -> Self {
@@ -599,6 +652,14 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                 open.join(", ")
             );
         }
+        let theme_css = self.theme.css().unwrap_or_else(|error| panic!("Navis: {error}"));
+        let logo = self
+            .logo
+            .as_ref()
+            .map(|logo| logo.checked().unwrap_or_else(|error| panic!("Navis: {error}")));
+        if let Some(favicon) = &self.favicon {
+            crate::theme::safe_url(favicon).unwrap_or_else(|error| panic!("Navis: {error}"));
+        }
         let settings = Arc::new(Settings {
             path: self.path.clone(),
             brand: self.brand.clone(),
@@ -627,6 +688,11 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             view_style: self.view_style,
             view_empty: self.view_empty,
             pickers: self.pickers,
+            theme_css,
+            stylesheets: self.theme.stylesheets().to_vec(),
+            default_mode: self.theme.mode(),
+            logo,
+            favicon: self.favicon.clone(),
             resources,
             titles: crate::title::Learning::default(),
         });
