@@ -155,8 +155,9 @@ impl<M> Read<M> {
     }
 }
 
-/// A colour from the panel's palette.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// What a colour means, wherever the panel shows one: a badge, a button, an icon, a notice. The
+/// theme decides which colour each is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[non_exhaustive]
 pub enum Color {
     /// Neutral.

@@ -1,0 +1,5 @@
+error[E0599]: no method named `color` found for struct `navis::Done` in the current scope
+ --> tests/compile-fail/done_color_without_notice.rs:5:37
+  |
+5 |     let _ = Done::redirect("/shop").color(Color::Info);
+  |                                     ^^^^^ method not found in `navis::Done`

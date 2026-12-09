@@ -8,7 +8,7 @@ use crate::i18n;
 use crate::icon::alias;
 use crate::panel::{Navigation, Settings};
 use crate::user::PanelUser;
-use crate::{Density, Icon, Language};
+use crate::{Color, Density, Icon, Language};
 
 /// The session key of the language a user picked.
 pub(crate) const LANGUAGE_KEY: &str = "navis.language";
@@ -76,28 +76,29 @@ pub(crate) fn look(settings: &Settings, request: &Request) -> Look {
 pub(crate) struct Notice {
     pub title: String,
     pub body: Option<String>,
-    pub tone: Tone,
+    /// Read from `tone` too: notices kept in a session before colours had one name.
+    #[serde(alias = "tone")]
+    pub color: Color,
 }
 
-pub(crate) use crate::action::Tone;
-
 impl Notice {
-    pub(crate) fn new(tone: Tone, title: String) -> Self {
+    pub(crate) fn new(color: Color, title: String) -> Self {
         Self {
             title,
             body: None,
-            tone,
+            color,
         }
     }
 
     /// The notice as the page's script shows it. Bad news stays until it is closed.
     pub(crate) fn view(&self) -> Value {
-        let (status, icon, duration) = match self.tone {
-            Tone::Success => ("success", Icon::CircleCheck, Some(6000)),
-            Tone::Info => ("info", Icon::Info, Some(6000)),
-            Tone::Warning => ("warning", Icon::TriangleExclamationPoint, None),
-            Tone::Danger => ("danger", Icon::CircleX, None),
+        let (icon, duration) = match self.color {
+            Color::Success => (Icon::CircleCheck, Some(6000)),
+            Color::Warning => (Icon::TriangleExclamationPoint, None),
+            Color::Danger => (Icon::CircleX, None),
+            _ => (Icon::Info, Some(6000)),
         };
+        let status = self.color.as_str();
         json!({
             "title": self.title,
             "body": self.body,
