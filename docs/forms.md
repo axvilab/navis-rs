@@ -64,6 +64,16 @@ A field spanning more columns than its section has stops the application at star
 drawer, or on a narrow window, has fewer columns: two below about 48rem, one below 30rem. The
 forms of actions follow the same settings.
 
+A block (see the pages guide) may sit among the fields, before the field named next, the whole
+row wide unless it says otherwise:
+
+```rust
+form.field(Product::name)
+    .block(Callout::new("Prices include tax"))
+    .field(Product::price_cents)
+```
+
+
 ## Dialogs and changes not saved
 
 A form that opens in a dialog or a drawer (`.create_in(Place::Modal)`, `.edit_in(Place::Drawer)`)

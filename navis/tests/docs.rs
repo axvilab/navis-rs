@@ -593,6 +593,21 @@ fn every_rust_block_of_the_guides_is_in_this_file() {
     );
 }
 
+/// The block among a form's fields, from `docs/forms.md`.
+mod form_block {
+    use navis::Form;
+    use navis::block::Callout;
+
+    use super::shop::Product;
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn form(form: Form<Product>) -> Form<Product> {
+        form.field(Product::name)
+            .block(Callout::new("Prices include tax"))
+            .field(Product::price_cents)
+    }
+}
+
 /// The example of `docs/pages.md`.
 mod pages_guide {
     use super::support::{Order, User};

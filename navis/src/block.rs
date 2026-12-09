@@ -985,6 +985,54 @@ pub(crate) fn record_blocks(sections: &[crate::record_view::EntrySection], colum
         .collect()
 }
 
+/// A form's sections as blocks: each a grid of its fields, with the blocks the form put among
+/// them; a block takes the grid's whole width unless it says otherwise.
+pub(crate) fn form_blocks(sections: &[crate::form::SectionView], columns: u8) -> Vec<Block> {
+    sections
+        .iter()
+        .map(|section| {
+            let mut grid = Block::new("form-grid");
+            grid.set("columns", section.columns.unwrap_or(columns));
+            let mut placed = section.blocks.iter().peekable();
+            for (at, field) in section.fields.iter().enumerate() {
+                while let Some((_, block)) = placed.next_if(|(before, _)| *before == at) {
+                    grid.children.push(among_fields(block));
+                }
+                let mut block = Block::new("field");
+                block
+                    .props
+                    .insert("field".to_owned(), serde_json::to_value(field).unwrap_or_default());
+                grid.children.push(block);
+            }
+            for (_, block) in placed {
+                grid.children.push(among_fields(block));
+            }
+            if section.heading.is_none() && section.description.is_none() {
+                return grid;
+            }
+            let mut wrapper = Block::new("section");
+            if let Some(heading) = &section.heading {
+                wrapper.set("heading", heading.clone());
+            }
+            if let Some(description) = &section.description {
+                wrapper.set("description", description.clone());
+            }
+            wrapper.children.push(grid);
+            wrapper
+        })
+        .collect()
+}
+
+/// A block among a form's fields: the whole row, unless it takes columns of its own.
+fn among_fields(block: &Block) -> Block {
+    let mut block = block.clone();
+    if block.span.is_none() {
+        block.span = Some("full".to_owned());
+    }
+    block.class.push_str("nv-form-item ");
+    block
+}
+
 settings!(
     Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail
 );

@@ -3,6 +3,7 @@
 mod support;
 
 use laravel::testing::prelude::*;
+use navis::block::{Callout, Text};
 use navis::{Action, Actions, Columns, Done, Form, Place, Resource};
 use support::{Order, Product, app, app_with, products, sqlite};
 
@@ -39,10 +40,12 @@ impl Resource for Products {
             .span(Columns::Two)
             .section("Stock")
             .columns(Columns::Four)
+            .block(Callout::new("Prices include tax"))
             .field(Product::price_cents)
             .section("Notes")
             .field(Product::notes)
             .wide()
+            .block(Text::new("Saved for the whole team"))
     }
 
     fn actions(actions: Actions<Product>) -> Actions<Product> {
@@ -159,5 +162,26 @@ async fn a_dialog_widens_for_three_columns() -> laravel::Result<()> {
             .await?
             .contains("id=\"nv-form-dialog\" data-modal data-width=\"4xl\"")
     );
+    Ok(())
+}
+
+/// A block among the fields sits where the form names it, the whole row wide.
+#[tokio::test]
+async fn a_block_sits_among_the_fields() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    app.get("/admin/products/create")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&[
+            "name=\"name\"",
+            "Stock",
+            "data-span=\"full\"",
+            "Prices include tax",
+            "name=\"price_cents\"",
+            "name=\"notes\"",
+            "Saved for the whole team",
+            "nv-form-actions",
+        ]);
     Ok(())
 }

@@ -93,6 +93,8 @@ impl Place {
 /// How one field of a form is shown.
 struct FieldSpec {
     field: Field,
+    /// Blocks the form put just before this field.
+    blocks: Vec<crate::block::Block>,
     label: Option<String>,
     helper: Option<String>,
     placeholder: Option<String>,
@@ -328,6 +330,8 @@ impl FileKind {
 /// The definition of a resource's form. See the [module](self) for how it is written.
 pub struct Form<M: Model> {
     fields: Vec<FieldSpec>,
+    /// Blocks waiting for the field named next; at the form's end when none follows.
+    blocks: Vec<crate::block::Block>,
     /// The field being described: the last one named.
     current: Option<usize>,
     /// A section announced with [`section`](Self::section), waiting for its first field.
@@ -433,6 +437,7 @@ impl<M: Model> Form<M> {
                 wide: false,
                 span: None,
                 section: None,
+                blocks: Vec::new(),
                 disk: "public".into(),
                 directory: None,
                 accept: Vec::new(),
@@ -449,6 +454,7 @@ impl<M: Model> Form<M> {
             .collect();
         Self {
             fields,
+            blocks: Vec::new(),
             current: None,
             pending_section: None,
             columns: None,
@@ -777,6 +783,7 @@ impl<M: Model> Form<M> {
         if let Some(section) = self.pending_section.take() {
             self.fields[at].section = Some(section);
         }
+        self.fields[at].blocks.append(&mut self.blocks);
         self.current = Some(at);
         self
     }
@@ -1106,6 +1113,16 @@ impl<M: Model> Form<M> {
             .map(|spec| spec.field.name)
     }
 
+    /// A block among the fields, before the field named next, in its section; at the form's
+    /// end when none follows: `.field(Product::price).block(Callout::new("Prices include
+    /// tax")).field(Product::stock)`. A field's settings name a field first.
+    #[must_use]
+    pub fn block(mut self, block: impl Into<crate::block::Block>) -> Self {
+        self.blocks.push(block.into());
+        self.current = None;
+        self
+    }
+
     /// Starts a section at the field named next; it runs to the next section or the form's end.
     #[must_use]
     pub fn section(mut self, heading: impl Into<String>) -> Self {
@@ -1403,6 +1420,9 @@ pub(crate) struct SectionView {
     /// panel's otherwise.
     pub columns: Option<u8>,
     pub fields: Vec<FieldView>,
+    /// Blocks among its fields, each before the field at its index, or at its end.
+    #[serde(skip)]
+    pub blocks: Vec<(usize, crate::block::Block)>,
 }
 
 /// The form for `record`, or for a new record when there is none. Fields the form can't draw
@@ -1419,7 +1439,16 @@ pub(crate) fn view<M: Model>(
         description: None,
         columns: form_columns,
         fields: Vec::new(),
+        blocks: Vec::new(),
     }];
+    let place = |sections: &mut Vec<SectionView>, blocks: &[crate::block::Block]| {
+        if let Some(section) = sections.last_mut() {
+            let before = section.fields.len();
+            section
+                .blocks
+                .extend(blocks.iter().map(|block| (before, block.clone())));
+        }
+    };
     for spec in &form.fields {
         if let Some((heading, description, columns)) = &spec.section {
             let text = |text: &str| names.text(text);
@@ -1428,8 +1457,10 @@ pub(crate) fn view<M: Model>(
                 description: description.as_deref().map(text),
                 columns: columns.map(Columns::count).or(form_columns),
                 fields: Vec::new(),
+                blocks: Vec::new(),
             });
         }
+        place(&mut sections, &spec.blocks);
         if control(&spec.field).is_none() {
             continue;
         }
@@ -1437,7 +1468,8 @@ pub(crate) fn view<M: Model>(
             section.fields.push(field_view(spec, record, names, zone));
         }
     }
-    sections.retain(|section| !section.fields.is_empty());
+    place(&mut sections, &form.blocks);
+    sections.retain(|section| !section.fields.is_empty() || !section.blocks.is_empty());
     // A field shown while another holds a value starts from that field's value in the record.
     let values: std::collections::HashMap<&str, String> = sections
         .iter()
