@@ -1,5 +1,6 @@
 //! The panel's own pages: signing in and out, the language, the dashboard.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use laravel::auth::Auth;
@@ -37,6 +38,8 @@ struct Visit<U> {
     /// The addresses of the application's pages the user may open.
     pages: Vec<String>,
     notices: Vec<Notice>,
+    /// The menu's badges, by address; none for a request that draws no menu.
+    badges: BTreeMap<String, Value>,
 }
 
 impl<U> Visit<U> {
@@ -58,6 +61,7 @@ impl<U: PanelUser> Visit<U> {
             resources: &self.resources,
             pages: &self.pages,
             notices: &self.notices,
+            badges: &self.badges,
         }
     }
 }
@@ -81,21 +85,70 @@ async fn enter<U: PanelUser>(
             resources.push(slug.clone());
         }
     }
-    let pages = state
+    let pages: Vec<String> = state
         .0
         .pages
         .iter()
         .filter(|(_, page)| page.lets_in(&user as &dyn std::any::Any))
         .map(|(slug, _)| slug.clone())
         .collect();
+    let user = Arc::new(user);
+    let lang = shell::language(&state.0, request);
+    // A piece of a page that HTMX asked for doesn't draw the menu, so it needs no badges.
+    let badges = if request.header("hx-request") == Some("true") {
+        BTreeMap::new()
+    } else {
+        badges(state, request, &user, &lang, (&resources, &pages)).await?
+    };
     Ok(Ok(Visit {
-        user: Arc::new(user),
+        user,
         pages,
-        lang: shell::language(&state.0, request),
+        lang,
         look: shell::look(&state.0, request),
         resources,
         notices: request.session()?.pull(NOTICES_KEY).unwrap_or_default(),
+        badges,
     }))
+}
+
+/// The badges the resources and pages the user sees put beside themselves in the menu.
+async fn badges<U: PanelUser>(
+    state: &State,
+    request: &Request,
+    user: &Arc<U>,
+    lang: &str,
+    (resources, pages): (&[String], &[String]),
+) -> laravel::Result<BTreeMap<String, Value>> {
+    let query: Vec<(String, String)> = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .into_owned()
+        .collect();
+    let erased: Arc<dyn std::any::Any + Send + Sync> = user.clone();
+    let mut badges = BTreeMap::new();
+    for slug in resources {
+        let Some(resource) = state.0.resources.get(slug) else {
+            continue;
+        };
+        let seed = crate::resource::ScreenSeed {
+            user: erased.clone(),
+            record: None,
+            lang: lang.to_owned(),
+            query: query.clone(),
+            i18n: state.0.i18n.clone(),
+        };
+        if let Some(badge) = resource.badge(seed).await? {
+            badges.insert(format!("/{slug}"), badge.menu());
+        }
+    }
+    for slug in pages {
+        let Some(badge_of) = state.0.pages.get(slug).and_then(|page| page.badge) else {
+            continue;
+        };
+        let cx = crate::page::ErasedPage::new(erased.clone(), lang.to_owned(), query.clone(), state.0.i18n.clone());
+        if let Some(badge) = badge_of(cx).await? {
+            badges.insert(format!("/{slug}"), badge.menu());
+        }
+    }
+    Ok(badges)
 }
 
 /// The header a request from a dialog or a drawer names the page of its own that what it shows
@@ -3960,6 +4013,7 @@ pub(crate) async fn show_login<U: PanelUser>(
         resources: &[],
         pages: &[],
         notices: &[],
+        badges: &BTreeMap::new(),
     };
     Ok(view("navis::auth.login", shell::context(&state.0, &visitor, &page)).into_response())
 }

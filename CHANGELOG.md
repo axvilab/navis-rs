@@ -16,6 +16,8 @@ All notable changes to Navis are written down here. The format follows
   options and the same settings for padding, margin, width, height, columns and screens
   (`Space`, `Span`, `Size`, `Look`, `Weight`, `Justify`, `Side`). `cx.text`, `cx.money` and
   `cx.number` write words and amounts in the user's language.
+- **Badges in the menu**: a page's `badge = fn` and a resource's `fn badge` put a `Badge`
+  beside them, such as how many records wait.
 - **`Form::block(..)`** puts a block among a form's fields. A form is now built of the same blocks.
 - **`Detail`**, a name and its value as a record's page shows them, for pages of your own; text
   is taken wherever a block is. A record's page is now built of the same blocks.
@@ -52,6 +54,11 @@ All notable changes to Navis are written down here. The format follows
   still work in 0.3.
 - **One spacing scale.** Every gap, padding and margin is a step of `--nv-space-1` to
   `--nv-space-10`, which a stylesheet may change.
+
+### Fixed
+
+- A request that fails before its session starts, under the panel's path, gets the panel's
+  error page instead of a bare one.
 
 ## [0.2.1] - 2026-12-09
 

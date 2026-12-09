@@ -10,12 +10,12 @@
       {% for item in group.items %}
         {% if item.url %}<a class="nv-dd-item" role="menuitem" tabindex="-1" data-color="gray" href="{{ item.url }}"{% if item.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}{% if item.active %} aria-current="page"{% endif %}>{% else %}<span class="nv-dd-item is-heading">{% endif %}
           {{ item.icon | safe }}<span class="nv-dd-label">{{ item.label }}</span>
-          {% if item.badge %}<span class="nv-badge" data-color="{{ item.badge.color }}" data-size="xs"{% if item.badge.tooltip %} data-tooltip="{{ item.badge.tooltip }}"{% endif %}>{{ item.badge.text }}{% if item.badge.tooltip %}<span class="nv-visually-hidden"> ({{ item.badge.tooltip }})</span>{% endif %}</span>{% endif %}
+          {% if item.badge %}<span class="nv-badge{% if item.badge.dot %} has-dot{% endif %}" data-color="{{ item.badge.color }}" data-size="xs"{% if item.badge.tooltip %} data-tooltip="{{ item.badge.tooltip }}"{% endif %}>{% if item.badge.icon %}{{ svg_icon(name=item.badge.icon) }}{% endif %}{{ item.badge.text }}{% if item.badge.tooltip %}<span class="nv-visually-hidden"> ({{ item.badge.tooltip }})</span>{% endif %}</span>{% endif %}
         {% if item.url %}</a>{% else %}</span>{% endif %}
         {% for child in item.children %}
         <a class="nv-dd-item is-child" role="menuitem" tabindex="-1" data-color="gray" href="{{ child.url }}"{% if child.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}{% if child.active %} aria-current="page"{% endif %}>
           {{ child.icon | safe }}<span class="nv-dd-label">{{ child.label }}</span>
-          {% if child.badge %}<span class="nv-badge" data-color="{{ child.badge.color }}" data-size="xs"{% if child.badge.tooltip %} data-tooltip="{{ child.badge.tooltip }}"{% endif %}>{{ child.badge.text }}{% if child.badge.tooltip %}<span class="nv-visually-hidden"> ({{ child.badge.tooltip }})</span>{% endif %}</span>{% endif %}
+          {% if child.badge %}<span class="nv-badge{% if child.badge.dot %} has-dot{% endif %}" data-color="{{ child.badge.color }}" data-size="xs"{% if child.badge.tooltip %} data-tooltip="{{ child.badge.tooltip }}"{% endif %}>{% if child.badge.icon %}{{ svg_icon(name=child.badge.icon) }}{% endif %}{{ child.badge.text }}{% if child.badge.tooltip %}<span class="nv-visually-hidden"> ({{ child.badge.tooltip }})</span>{% endif %}</span>{% endif %}
         </a>
         {% endfor %}
       {% endfor %}
@@ -25,7 +25,7 @@
       {% for item in group.items %}{% if item.url %}
       <a class="nv-top-nav-item" href="{{ item.url }}"{% if item.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}{% if item.active %} aria-current="page"{% endif %}>
         {{ item.icon | safe }}<span>{{ item.label }}</span>
-        {% if item.badge %}<span class="nv-badge nv-nav-badge" data-color="{{ item.badge.color }}"{% if item.badge.tooltip %} data-tooltip="{{ item.badge.tooltip }}"{% endif %}>{{ item.badge.text }}{% if item.badge.tooltip %}<span class="nv-visually-hidden"> ({{ item.badge.tooltip }})</span>{% endif %}</span>{% endif %}
+        {% if item.badge %}<span class="nv-badge nv-nav-badge{% if item.badge.dot %} has-dot{% endif %}" data-color="{{ item.badge.color }}"{% if item.badge.tooltip %} data-tooltip="{{ item.badge.tooltip }}"{% endif %}>{% if item.badge.icon %}{{ svg_icon(name=item.badge.icon) }}{% endif %}{{ item.badge.text }}{% if item.badge.tooltip %}<span class="nv-visually-hidden"> ({{ item.badge.tooltip }})</span>{% endif %}</span>{% endif %}
       </a>
       {% endif %}{% endfor %}
     {% endif %}

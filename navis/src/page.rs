@@ -27,7 +27,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use crate::Icon;
-use crate::block::Block;
+use crate::block::{Badge, Block};
 use crate::i18n::I18n;
 use crate::look::Width;
 
@@ -173,6 +173,10 @@ impl ErasedPage {
 #[doc(hidden)]
 pub type Render = fn(ErasedPage) -> Pin<Box<dyn Future<Output = laravel::Result<Page>> + Send>>;
 
+/// How `#[navis::page]` works out a page's badge in the menu.
+#[doc(hidden)]
+pub type BadgeOf = fn(ErasedPage) -> Pin<Box<dyn Future<Output = laravel::Result<Option<Badge>>> + Send>>;
+
 /// What `#[navis::page]` writes down about a page.
 #[doc(hidden)]
 pub struct PageRegistration {
@@ -185,6 +189,7 @@ pub struct PageRegistration {
     pub user: fn() -> TypeId,
     pub allowed: Option<fn(&dyn Any) -> bool>,
     pub render: Render,
+    pub badge: Option<BadgeOf>,
 }
 
 inventory::collect!(PageRegistration);
