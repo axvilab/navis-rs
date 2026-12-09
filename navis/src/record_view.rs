@@ -74,7 +74,7 @@ pub enum ViewStyle {
     DisabledForm,
 }
 
-/// The layout of a resource's record page. See the [module](self) for how it is written.
+/// The layout of a resource's record page; `docs/record-pages.md` in the repository is the guide.
 pub struct RecordView<M: Model> {
     entries: Vec<EntrySpec>,
     /// The entry being described: the last one named.
