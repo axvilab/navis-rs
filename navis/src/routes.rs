@@ -90,6 +90,10 @@ async fn enter<U: PanelUser>(
 /// has, such as a record's form; the `hx-headers` of the dialog sets it.
 const PAGE_HEADER: &str = "navis-page";
 
+/// The same for a plain form in a dialog, which sends no header: the query parameter on its
+/// address that names the dialog's own page.
+const FROM_PARAM: &str = "from";
+
 /// Sends a guest to the sign-in page, remembering the page to come back to after it: the page
 /// asked for, or, for a request HTMX sent from a page, that page (not the form or the piece of
 /// it the request was for). A request from a dialog or a drawer names the page of its own that
@@ -109,12 +113,21 @@ fn to_sign_in(state: &State, request: &Request) -> laravel::Result<Response> {
             .or_else(|| request.header("hx-current-url").map(local_part))
             .map(str::to_owned)
     } else {
+        // A form in a dialog names the dialog's own page in `from`, as the page it was sent
+        // from is the table behind the dialog; any other form comes back to its page.
+        let from = request
+            .uri()
+            .query()
+            .and_then(|query| form_urlencoded::parse(query.as_bytes()).find(|(name, _)| name == FROM_PARAM))
+            .map(|(_, page)| page.into_owned());
         let origin = request.origin();
-        request
+        let referer = request
             .header("referer")
             .and_then(|referer| referer.strip_prefix(origin.as_str()))
-            .filter(|local| inside_panel(local, &state.0.path))
-            .map(str::to_owned)
+            .map(str::to_owned);
+        from.into_iter()
+            .chain(referer)
+            .find(|local| inside_panel(local, &state.0.path))
     };
     if let Some(next) = next {
         request.session()?.put(NEXT_KEY, next);

@@ -58,7 +58,7 @@
 {%- if delete is defined %}
 {#- The record's own delete form follows this one, as forms can't hold forms; its button sits in
     the page's or the dialog's header, with the record's other actions. -#}
-<form method="post" action="{{ delete.url }}" id="nv-delete-record" hidden>
+<form method="post" action="{{ delete.url }}{% if dialog_page is defined and dialog_page %}?from={{ dialog_page | urlencode }}{% endif %}" id="nv-delete-record" hidden>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
   <input type="hidden" name="records[]" value="{{ delete.key }}">
   <input type="hidden" name="back" value="{{ back_url }}">

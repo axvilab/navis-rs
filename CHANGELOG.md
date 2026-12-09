@@ -172,8 +172,8 @@ All notable changes to Navis are written down here. The format follows
   from a dialog or a drawer over the table (a record's form or its page), signing in opens that
   form or page on its own, not the table behind it.
 - A form the browser sends without the script after the session ended, such as a record's
-  delete, comes back after signing in to the page it was sent from. Before, signing in led to
-  the dashboard.
+  delete, comes back after signing in to the page it was sent from; from a record's window
+  over the table, to that record's page. Before, signing in led to the dashboard.
 - After the session ended, saving the column manager's choice, searching in a picker and
   previewing markdown open the sign-in page too, and signing in comes back to the page. Before,
   they failed without a word, and the preview showed the sign-in page in its place.

@@ -15,6 +15,8 @@
 {%- if delete is defined or record_extra %}{{ nv.record_actions(delete=delete if delete is defined else none, actions=record_extra, size="sm", lang=lang) }}{% endif %}
 {%- endset %}
 {% call nv.modal(id="nv-record-dialog", heading=title, header_actions=header_actions, width="xl" if drawer else ("4xl" if ns.columns >= 3 else "2xl"), slide_over=drawer, sticky_header=true, open=true, page=full_page) %}
+{#- The dialog's own page, for the plain delete form, which sends no header. -#}
+{%- set dialog_page = full_page %}
 {% if form_sections is defined %}{% include "navis::resources._record-form" %}{% else %}{% include "navis::resources._record" %}{% endif %}
 {% include "navis::resources._record-forms" %}
 {% endcall %}

@@ -299,7 +299,15 @@ async fn a_dialog_names_its_own_page_to_its_requests() -> laravel::Result<()> {
         .await
         .assert_ok()
         .assert_see(r#"id="nv-record-dialog""#)
-        .assert_see(r#"hx-headers='{"Navis-Page":"/admin/desk/1"}'"#);
+        .assert_see(r#"hx-headers='{"Navis-Page":"/admin/desk/1"}'"#)
+        // Its delete is a plain form, which sends no header: its address names the page.
+        .assert_see(r#"delete?from=/admin/desk/1" id="nv-delete-record""#);
+    app.get("/admin/desk/1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(r#"delete" id="nv-delete-record""#)
+        .assert_dont_see("?from=");
     // On a page of its own the form needs no such header.
     app.get("/admin/desk/1/edit")
         .acting_as(&admin)
@@ -423,6 +431,34 @@ async fn an_ended_session_comes_back_to_the_page_a_form_was_on() -> laravel::Res
         .await
         .assert_redirect_to("/admin/orders/1?back=%2Fadmin%2Forders")
         .assert_authenticated_as(&admin);
+
+    // A plain form in a dialog over the table names the dialog's page in `from`: it wins
+    // over the table the browser sends as the referer, and only while it is the panel's own.
+    for (from, back) in [
+        ("%2Fadmin%2Forders%2F2", "/admin/orders/2"),
+        (
+            "https%3A%2F%2Fevil.example%2Fadmin%2Forders%2F2",
+            "/admin/orders?sort=reference",
+        ),
+        (
+            "%2F%2Fevil.example%2Fadmin%2Forders%2F2",
+            "/admin/orders?sort=reference",
+        ),
+    ] {
+        let (app, _, _) = shop(support::sqlite()).await?;
+        let deleted = app
+            .post(format!("/admin/orders/actions/delete?from={from}"))
+            .header("referer", "http://localhost/admin/orders?sort=reference")
+            .form([("records[]", "2"), ("_confirmed", "1")])
+            .await;
+        deleted.assert_redirect_to("/admin/login");
+        app.assert_database_count("orders", 3).await;
+        app.post("/admin/login")
+            .with_cookies_from(&deleted)
+            .form([("email", "demo@example.com"), ("password", "demo-password")])
+            .await
+            .assert_redirect_to(back);
+    }
 
     for referer in [
         Some("https://evil.example/admin/orders/1"),
