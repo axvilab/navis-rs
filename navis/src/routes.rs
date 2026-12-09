@@ -3800,10 +3800,13 @@ fn local_part(url: &str) -> &str {
     }
 }
 
-/// Whether `local`, a path with an optional query, is a page of the panel at `path`.
+/// Whether `local`, a path with an optional query, is a page of the panel at `path`. Never one
+/// with a backslash or a control character: browsers read `/\host` as `//host`, another site.
 fn inside_panel(local: &str, path: &str) -> bool {
     !local.contains("://")
         && !local.starts_with("//")
+        && !local.contains('\\')
+        && !local.chars().any(char::is_control)
         && (local == path || local.starts_with(&format!("{path}/")) || local.starts_with(&format!("{path}?")))
 }
 
@@ -4005,6 +4008,11 @@ mod tests {
         assert!(inside_panel("/", ""));
         assert!(!inside_panel("//evil.example/x", ""));
         assert!(!inside_panel("https://evil.example/x", ""));
+        // Browsers read `/\` as `//`.
+        assert!(!inside_panel("/\\evil.example", ""));
+        assert!(!inside_panel("/\\/evil.example", ""));
+        assert!(!inside_panel("/admin/\\evil", "/admin"));
+        assert!(!inside_panel("/\tevil.example", ""));
     }
 
     #[test]
