@@ -1226,27 +1226,6 @@ document.addEventListener("DOMContentLoaded", function () {
   document.addEventListener("htmx:afterSettle", function () { syncAllBulk(document); });
   syncAllBulk(document);
 
-  // A click anywhere on a row with a link opens the record, as its cells' links do;
-  // not on its own controls (actions, checkbox, copy, links of its own). With Ctrl or
-  // Cmd, or the middle button, in a new tab.
-  function rowClick(event) {
-    var row = event.target.closest && event.target.closest("tr[data-row-url]");
-    if (!row || event.defaultPrevented) return;
-    if (event.target.closest("a, button, input, select, textarea, label, summary, [data-dropdown-panel], .nv-select-cell, .nv-actions-cell")) return;
-    if (window.getSelection && String(window.getSelection()).length) return;
-    var url = row.dataset.rowUrl;
-    var link = row.querySelector("a.is-row-link");
-    if (event.ctrlKey || event.metaKey || event.button === 1) {
-      window.open(url, "_blank", "noopener");
-    } else if (link) {
-      link.click();
-    } else {
-      location.href = url;
-    }
-  }
-  document.addEventListener("click", rowClick);
-  document.addEventListener("auxclick", function (event) { if (event.button === 1) rowClick(event); });
-
   // HTMX never runs code from attributes (`hx-on`, `js:` values, trigger filters):
   // markup that slipped into a page cannot turn into script through it.
   if (window.htmx) window.htmx.config.allowEval = false;
