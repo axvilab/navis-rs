@@ -35,11 +35,11 @@ fit a tablet:
 
 ```rust
 .column(Customer::city)
-.visible_from(Screen::Large)
+.visible_from(Screen::Laptop)
 ```
 
-`Screen::Small` (640 px), `Medium` (768 px), `Large` (1024 px), `ExtraLarge` (1280 px) and
-`Wide` (1536 px).
+`Screen::Tablet` (768 px and wider), `Laptop` (1024 px), `Desktop` (1280 px) and `Wide`
+(1536 px); `Screen::Phone` is every window.
 
 ## Widths
 
@@ -54,13 +54,14 @@ scrolls. A column can say otherwise:
 .sortable()
 .width(Width::Fr(2))
 .column(Customer::email)
-.max_width(Width::Rem(20))
+.max_width(Length::rem(20.0))
 ```
 
-`Width::Fr(n)` takes n shares of the room to spare (a column of text takes one),
-`Width::Rem(n)` is a fixed width, `Width::Percent(n)` a share of the table's width and
-`Width::Auto` a share whatever the column shows. `.min_width(..)` and `.max_width(..)` take
-`Width::Rem(..)`; past the most, a value ends in an ellipsis. `.wrap(true)` lets a long value go
+`Width::Fr(n)` takes n shares of the room to spare (a column of text takes one), `Width::Auto`
+a share whatever the column shows, and `Width::Narrow`, `Medium` and `Wide` a fixed 6, 12 and
+20 rem. An exact width is a `Length`: `.width(Length::px(160))`, `Length::rem(12.0)`, or
+`Length::percent(25)` of the table. `.min_width(..)` and `.max_width(..)` take a named width or
+a length in px or rem; past the most, a value ends in an ellipsis. `.wrap(true)` lets a long value go
 on over more lines instead.
 
 ## Row actions
@@ -72,7 +73,7 @@ the table says:
 
 ```rust
 .row_actions(RowActions::FirstInline(1))
-.row_action_look(ActionLook::IconAndLabel)
+.row_action_look(ButtonContent::IconAndLabel)
 ```
 
 ```rust
@@ -85,8 +86,9 @@ Action::new("Resend the receipt")
 `RowActions::FirstInline(n)` the first n, in the order the resource lists them. Delete is
 always the last, in the danger colour. An action keeps its place on every row: a row whose
 action is hidden leaves its place empty, and the next action doesn't move up, so the buttons
-line up down the table. `ActionLook::Icon`, the default, shows a button's icon
-with its label in a tooltip; `ActionLook::IconAndLabel` shows both. On a phone, where a row is a
+line up down the table. `ButtonContent::Icon`, the default, shows a button's icon
+with its label in a tooltip; `ButtonContent::IconAndLabel` shows both, and
+`ButtonContent::Label` the label alone. On a phone, where a row is a
 card, more than one button folds into the menu. `Panel::row_actions(..)` and
 `Panel::row_action_look(..)` set them for every table.
 

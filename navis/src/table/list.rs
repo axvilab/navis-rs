@@ -13,7 +13,7 @@ use super::cell::{self, Cell, CellContext, Kind};
 use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::filter::{self, Chosen, FilterKind, FilterSpec, Units};
 use super::{
-    ActionLook, ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, RowActions, Screen, Show, Table, Titled,
+    ButtonContent, ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, RowActions, Screen, Show, Table, Titled,
     Width,
 };
 use crate::format::Formats;
@@ -814,7 +814,7 @@ fn widths<M>(
         .map(|(at, column)| {
             let mut style = Vec::new();
             let width = match column.width {
-                Some(width) => width.css(),
+                Some(width) => width.css(super::COLUMN_WIDTHS),
                 None => None,
             };
             if let Some(width) = width {
@@ -823,13 +823,13 @@ fn widths<M>(
                 let percent = f64::from(share(at)) * 100.0 / f64::from(shares.max(1));
                 style.push(format!("--nv-col-width: {percent:.2}%"));
             }
-            if let Some(least) = column.min_width.and_then(Width::css) {
+            if let Some(least) = column.min_width.and_then(|width| width.css(super::COLUMN_WIDTHS)) {
                 style.push(format!("--nv-col-min: {least}"));
             }
             let cap = column
                 .max_width
-                .or(column.width.filter(|width| matches!(width, Width::Rem(_))))
-                .and_then(Width::css);
+                .or(column.width.filter(|width| fixed_width(*width)))
+                .and_then(|width| width.css(super::COLUMN_WIDTHS));
             if let Some(cap) = &cap {
                 style.push(format!("--nv-col-max: {cap}"));
             }
@@ -1341,6 +1341,8 @@ pub(crate) struct TableView {
     pub first_inline: u8,
     /// The rows' action buttons show their labels beside their icons.
     pub labelled: bool,
+    /// The row's buttons show their labels without their icons.
+    pub label_only: bool,
     pub empty: Option<Empty>,
     pub pagination: Option<Pagination>,
 }
@@ -1436,7 +1438,7 @@ pub(crate) fn view<M: Model>(
                 name: column.name.to_string(),
                 label: names.field(&column.name, column.label.as_deref()),
                 align: cell::align_of(column, shape.kind(column)).as_str(),
-                visible_from: column.visible_from.map(Screen::as_str),
+                visible_from: column.visible_from.and_then(Screen::as_str),
                 sort_url: shape.is_sorted(column).then(|| {
                     ListState {
                         sort: next,
@@ -1576,6 +1578,7 @@ pub(crate) fn view<M: Model>(
         })
         .collect();
 
+    let content = shape.table.action_look.unwrap_or(cx.panel.action_look);
     TableView {
         columns: headers,
         groups: arranged.group_row(&names),
@@ -1615,7 +1618,8 @@ pub(crate) fn view<M: Model>(
             Some(RowActions::FirstInline(first)) => first,
             _ => 0,
         },
-        labelled: shape.table.action_look.unwrap_or(cx.panel.action_look) == ActionLook::IconAndLabel,
+        labelled: content != ButtonContent::Icon,
+        label_only: content == ButtonContent::Label,
         empty,
         pagination: (!rows.is_empty() || page.number > 1).then(|| pagination(shape.table, page, state, cx, &formats)),
         rows,
@@ -1952,6 +1956,12 @@ pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
     table["row_menu"] = serde_json::Value::Bool(any_menu);
     table["row_edit"] = serde_json::Value::Bool(any_edit);
     table["row_view"] = serde_json::Value::Bool(any_view);
+}
+
+/// Whether a column's own width also caps it: a named width or a length in px or rem.
+fn fixed_width(width: Width) -> bool {
+    matches!(width, Width::Narrow | Width::Medium | Width::Wide)
+        || width.length().is_some_and(|length| !length.is_percent())
 }
 
 #[cfg(test)]

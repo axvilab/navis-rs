@@ -2,7 +2,7 @@ mod support;
 
 use laravel::config::database::ConnectionConfig;
 use laravel::testing::prelude::*;
-use navis::{Currency, Icon, Resource, Screen, Table, Width};
+use navis::{Currency, Icon, Length, Resource, Screen, Table, Width};
 use support::{Product, app, on_each_database, products};
 
 /// A table whose cells say more than their values.
@@ -25,7 +25,7 @@ impl Resource for Products {
             .icon_for("draft", Icon::Pencil)
             .column(Product::sku)
             .icon(Icon::Barcode)
-            .visible_from(Screen::Large)
+            .visible_from(Screen::Laptop)
             .computed("doubled", |product: &Product| product.price_cents * 2)
             .label("Twice the price, in dollars")
             .money_minor(Currency::USD)
@@ -34,8 +34,8 @@ impl Resource for Products {
             .wrap(true)
             .column(Product::created_at)
             .with_seconds()
-            .width(Width::Rem(12))
-            .min_width(Width::Rem(10))
+            .width(Width::exact(Length::rem(12.0)))
+            .min_width(Length::rem(10.0))
             .column(Product::updated_at)
             .label("Last changed on")
             .row_url(|product: &Product| format!("/shop/{}", product.sku))

@@ -52,7 +52,12 @@ use laravel::model::{Column, Eager, JoinItem, ManyToMany, Model, Numeric, Ordere
 use crate::Currency;
 use crate::form::ByColumn;
 use crate::icon::Icon;
+pub use crate::look::{Align, ButtonContent, Color, Screen, Width};
 use crate::relation::{Related, RelationKind, RelationSpec};
+
+/// The old name of [`ButtonContent`].
+#[deprecated(since = "0.3.0", note = "use `ButtonContent`")]
+pub type ActionLook = ButtonContent;
 
 /// A related record as a relation's column shows it: its title, the values of the columns
 /// [`Table::show`] names, its key, which its page's address holds, and whether the user may
@@ -155,118 +160,6 @@ impl<M> Read<M> {
     }
 }
 
-/// What a colour means, wherever the panel shows one: a badge, a button, an icon, a notice. The
-/// theme decides which colour each is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[non_exhaustive]
-pub enum Color {
-    /// Neutral.
-    #[default]
-    Gray,
-    /// The panel's accent colour.
-    Primary,
-    /// Good: active, paid, published.
-    Success,
-    /// Needs attention: pending, low stock.
-    Warning,
-    /// Bad: failed, cancelled, out of stock.
-    Danger,
-    /// Informational.
-    Info,
-}
-
-impl Color {
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Gray => "gray",
-            Self::Primary => "primary",
-            Self::Success => "success",
-            Self::Warning => "warning",
-            Self::Danger => "danger",
-            Self::Info => "info",
-        }
-    }
-}
-
-/// Where a column's text sits in its cell.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Align {
-    /// Left in left-to-right languages.
-    Start,
-    /// Centred.
-    Center,
-    /// Right in left-to-right languages. Numbers and money sit here unless told otherwise.
-    End,
-}
-
-impl Align {
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Start => "start",
-            Self::Center => "center",
-            Self::End => "end",
-        }
-    }
-}
-
-/// A window width from which a column is shown, for
-/// [`visible_from`](Table::visible_from).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Screen {
-    /// 40rem (640 px) and wider: past a phone.
-    Small,
-    /// 48rem (768 px) and wider: a tablet held upright.
-    Medium,
-    /// 64rem (1024 px) and wider: a tablet on its side, a small laptop.
-    Large,
-    /// 80rem (1280 px) and wider.
-    ExtraLarge,
-    /// 96rem (1536 px) and wider.
-    Wide,
-}
-
-impl Screen {
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::Small => "sm",
-            Self::Medium => "md",
-            Self::Large => "lg",
-            Self::ExtraLarge => "xl",
-            Self::Wide => "2xl",
-        }
-    }
-}
-
-/// How wide a column is: `.width(Width::Rem(12))`. Without one, a column of text shares the
-/// room the table has to spare with the other text columns, and every other column keeps to
-/// its values' width.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Width {
-    /// As wide as its values, and a share of the room to spare, whatever it shows.
-    Auto,
-    /// A share of the room to spare among the columns that take one: `Fr(2)` takes twice what
-    /// a column of text, or `Fr(1)`, does.
-    Fr(u8),
-    /// This many rem; a longer value ends in an ellipsis.
-    Rem(u16),
-    /// This share of the table's width.
-    Percent(u8),
-}
-
-impl Width {
-    /// The width in CSS, for a length.
-    pub(crate) fn css(self) -> Option<String> {
-        match self {
-            Self::Rem(rem) => Some(format!("{rem}rem")),
-            Self::Percent(percent) => Some(format!("{percent}%")),
-            Self::Auto | Self::Fr(_) => None,
-        }
-    }
-}
-
 /// Where a row's actions show, besides edit, which is always a button: in the row's "⋯" menu,
 /// as buttons beside edit, or the first few as buttons and the rest in the menu.
 /// [`Table::row_actions`], [`Panel::row_actions`](crate::Panel::row_actions). Without one a
@@ -279,18 +172,6 @@ pub enum RowActions {
     Inline,
     /// This many as buttons, in the order the resource lists them, the rest in the menu.
     FirstInline(u8),
-}
-
-/// How a row's action buttons look: [`Table::row_action_look`],
-/// [`Panel::row_action_look`](crate::Panel::row_action_look).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum ActionLook {
-    /// The icon alone, its label in a tooltip and for screen readers; the label for an action
-    /// without an icon.
-    #[default]
-    Icon,
-    IconAndLabel,
 }
 
 /// A size a user may pick for a table's pages: [`Table::page_sizes`],
@@ -1012,7 +893,7 @@ pub struct Table<M: Model> {
     pub(crate) export: bool,
     /// Where the rows' actions show and how they look; the panel's when not set.
     pub(crate) row_actions: Option<RowActions>,
-    pub(crate) action_look: Option<ActionLook>,
+    pub(crate) action_look: Option<ButtonContent>,
     /// The relations the resource lists, which [`column`](Self::column) may name.
     relations: Vec<RelationSpec>,
 }
@@ -1673,67 +1554,77 @@ impl<M: Model> Table<M> {
     }
 
     /// Shows the column only in a window at least as wide as `screen`, leaving room for the
-    /// others on a narrower one: `.visible_from(Screen::Large)`.
+    /// others on a narrower one: `.visible_from(Screen::Laptop)`.
     #[must_use]
     pub fn visible_from(mut self, screen: Screen) -> Self {
         self.last().visible_from = Some(screen);
         self
     }
 
-    /// How wide the column is: `.width(Width::Rem(12))`, `.width(Width::Fr(2))`. Without it a
+    /// How wide the column is: `.width(Width::Fr(2))`, `.width(Width::Medium)` (`Narrow` is
+    /// 6 rem, `Medium` 12, `Wide` 20) or `.width(Width::exact(Length::px(160)))`. Without it a
     /// column of text shares the room to spare and the others keep to their values' width.
     ///
     /// # Panics
     ///
-    /// At start, for `Width::Fr(0)`, `Width::Rem(0)` or a share outside 1 to 100 percent.
+    /// At start, for `Width::Fr(0)`, `Width::Full`, or a length of nothing or past 100 percent.
     #[must_use]
     #[track_caller]
-    pub fn width(mut self, width: Width) -> Self {
+    pub fn width(mut self, width: impl Into<Width>) -> Self {
+        let width = width.into();
         let model = M::META.name;
         let column = self.last();
+        let fits = match width {
+            Width::Fr(share) => share > 0,
+            Width::Full => false,
+            Width::Auto | Width::Narrow | Width::Medium | Width::Wide => true,
+            _ => width.length().and_then(crate::look::Length::css).is_some(),
+        };
         assert!(
-            !matches!(width, Width::Fr(0) | Width::Rem(0) | Width::Percent(0))
-                && !matches!(width, Width::Percent(101..)),
-            "Navis: the table of `{model}` gives `{}` the width {width:?}; use a share of 1 or more, at least 1 rem, or 1 to 100 percent",
+            fits,
+            "Navis: the table of `{model}` gives `{}` the width {width:?}; use a share of 1 or more, a named width, or a length",
             column.name
         );
         column.width = Some(width);
         self
     }
 
-    /// The narrowest the column gets, in rem: `.min_width(Width::Rem(8))`.
+    /// The narrowest the column gets: `.min_width(Width::Narrow)` or
+    /// `.min_width(Length::rem(8.0))`.
     ///
     /// # Panics
     ///
-    /// At start, for anything but `Width::Rem(..)`.
+    /// At start, for a share, `Auto`, `Full`, a percent, or a length of nothing.
     #[must_use]
     #[track_caller]
-    pub fn min_width(mut self, width: Width) -> Self {
+    pub fn min_width(mut self, width: impl Into<Width>) -> Self {
+        let width = width.into();
         let model = M::META.name;
         let column = self.last();
         assert!(
-            matches!(width, Width::Rem(1..)),
-            "Navis: the table of `{model}` gives `{}` the least width {width:?}; name it in rem: `Width::Rem(8)`",
+            fixed(width),
+            "Navis: the table of `{model}` gives `{}` the least width {width:?}; use a named width or a length in px or rem",
             column.name
         );
         column.min_width = Some(width);
         self
     }
 
-    /// The widest the column gets, in rem: a longer value ends in an ellipsis, its whole text
-    /// where the pointer rests. `.max_width(Width::Rem(20))`.
+    /// The widest the column gets: a longer value ends in an ellipsis, its whole text where the
+    /// pointer rests. `.max_width(Width::Wide)` or `.max_width(Length::rem(20.0))`.
     ///
     /// # Panics
     ///
-    /// At start, for anything but `Width::Rem(..)`.
+    /// At start, for a share, `Auto`, `Full`, a percent, or a length of nothing.
     #[must_use]
     #[track_caller]
-    pub fn max_width(mut self, width: Width) -> Self {
+    pub fn max_width(mut self, width: impl Into<Width>) -> Self {
+        let width = width.into();
         let model = M::META.name;
         let column = self.last();
         assert!(
-            matches!(width, Width::Rem(1..)),
-            "Navis: the table of `{model}` gives `{}` the most width {width:?}; name it in rem: `Width::Rem(20)`",
+            fixed(width),
+            "Navis: the table of `{model}` gives `{}` the most width {width:?}; use a named width or a length in px or rem",
             column.name
         );
         column.max_width = Some(width);
@@ -1992,7 +1883,7 @@ impl<M: Model> Table<M> {
 
     /// How the rows' action buttons look: the icon alone (by default) or with its label.
     #[must_use]
-    pub const fn row_action_look(mut self, look: ActionLook) -> Self {
+    pub const fn row_action_look(mut self, look: ButtonContent) -> Self {
         self.action_look = Some(look);
         self
     }
@@ -2166,5 +2057,18 @@ pub(crate) fn pages_checked(owner: &str, whose: &str, sizes: &[PageSize], first:
             sizes.iter().any(|size| size.rows() == first),
             "Navis: the {whose} of `{owner}` starts with pages of {first} rows, which isn't one of its page sizes {sizes:?}"
         );
+    }
+}
+
+/// What the named widths mean for a column: narrow, medium, wide; a column is never full.
+pub(crate) const COLUMN_WIDTHS: [&str; 4] = ["6rem", "12rem", "20rem", "100%"];
+
+/// Whether `width` is a fixed width: named, or a length in px or rem.
+fn fixed(width: Width) -> bool {
+    match width {
+        Width::Narrow | Width::Medium | Width::Wide => true,
+        _ => width
+            .length()
+            .is_some_and(|length| !length.is_percent() && length.css().is_some()),
     }
 }

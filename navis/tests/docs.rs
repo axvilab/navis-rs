@@ -16,8 +16,8 @@ mod shop {
     use laravel::time::Timestamp;
     use laravel::time::civil::Date;
     use navis::{
-        Action, ActionLook, Actions, Columns, Currency, Done, Form, Icon, PageSize, Place, RecordView, Relations,
-        Resource, RowActions, Screen, Shown, Table, Values, Width,
+        Action, Actions, ButtonContent, Columns, Currency, Done, Form, Icon, Length, PageSize, Place, RecordView,
+        Relations, Resource, RowActions, Screen, Shown, Table, Values, Width,
     };
     use serde::{Deserialize, Serialize};
 
@@ -176,9 +176,9 @@ mod shop {
                 .sortable()
                 .width(Width::Fr(2))
                 .column(Customer::email)
-                .max_width(Width::Rem(20))
+                .max_width(Length::rem(20.0))
                 .column(Customer::city)
-                .visible_from(Screen::Large)
+                .visible_from(Screen::Laptop)
                 .column(Customer::orders)
                 .count()
                 .label("Orders")
@@ -244,7 +244,7 @@ mod shop {
                 .count()
                 .label("Lines")
                 .row_actions(RowActions::FirstInline(1))
-                .row_action_look(ActionLook::IconAndLabel)
+                .row_action_look(ButtonContent::IconAndLabel)
                 .filter(Order::customer)
                 .filter(Order::lines)
         }

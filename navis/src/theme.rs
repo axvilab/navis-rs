@@ -2,16 +2,16 @@
 //! sent as CSS variables, with no build step.
 //!
 //! ```
-//! use navis::theme::{ContentWidth, Font, Mode, Radius, Rgb, Spacing, Theme};
+//! use navis::Width;
+//! use navis::theme::{Font, Mode, Radius, Rgb, Theme};
 //!
 //! let theme = Theme::new()
 //!     .primary("#2563eb")
 //!     .success(Rgb::new(13, 148, 136))
-//!     .gray("#71717a")
-//!     .font(Font::local("Inter", "/fonts/inter.woff2"))
+//!     .neutral("#71717a")
+//!     .font(Font::file("Inter", "/fonts/inter.woff2"))
 //!     .radius(Radius::Round)
-//!     .spacing(Spacing::Airy)
-//!     .content_width(ContentWidth::Medium)
+//!     .content_width(Width::Medium)
 //!     .default_mode(Mode::Dark)
 //!     .stylesheet("/css/admin.css");
 //! # let _ = theme;
@@ -22,6 +22,8 @@
 
 use std::fmt::Write as _;
 
+use crate::look::{Height, Width};
+
 /// The look of a panel: [`Panel::theme`](crate::Panel::theme).
 #[derive(Clone, Debug, Default)]
 pub struct Theme {
@@ -29,8 +31,7 @@ pub struct Theme {
     font: Option<Font>,
     mono: Option<Font>,
     radius: Radius,
-    spacing: Spacing,
-    width: ContentWidth,
+    width: Option<Width>,
     mode: Mode,
     stylesheets: Vec<String>,
 }
@@ -80,7 +81,7 @@ impl Theme {
     /// Neutral: the page, cards, lines, quiet text and plain badges, every shade worked out
     /// from this one grey for both themes. A cool blue-grey by default.
     #[must_use]
-    pub fn gray(mut self, color: impl Into<Rgb>) -> Self {
+    pub fn neutral(mut self, color: impl Into<Rgb>) -> Self {
         self.palette.gray = Some(color.into());
         self
     }
@@ -106,17 +107,10 @@ impl Theme {
         self
     }
 
-    /// How much room every gap, padding and margin takes.
-    #[must_use]
-    pub const fn spacing(mut self, spacing: Spacing) -> Self {
-        self.spacing = spacing;
-        self
-    }
-
     /// How wide a page's content grows on a wide screen.
     #[must_use]
-    pub const fn content_width(mut self, width: ContentWidth) -> Self {
-        self.width = width;
+    pub fn content_width(mut self, width: impl Into<Width>) -> Self {
+        self.width = Some(width.into());
         self
     }
 
@@ -155,7 +149,7 @@ impl Theme {
         let mut faces = String::new();
         self.palette.write(&mut light, &mut dark)?;
         for (font, variable, fallback) in [(&self.font, "--nv-font", SANS), (&self.mono, "--nv-mono", MONO)] {
-            if let Some(Font::Local { family, url }) = font {
+            if let Some(Font::File { family, url }) = font {
                 safe_family(family)?;
                 safe_url(url)?;
                 let _ = write!(
@@ -171,13 +165,13 @@ impl Theme {
                 "--nv-r-sm:{small}rem;--nv-r-md:{medium}rem;--nv-r-lg:{large}rem;"
             );
         }
-        if let Some(factor) = self.spacing.factor() {
-            for (step, rem) in SPACE.iter().enumerate() {
-                let _ = write!(light, "--nv-space-{}:{}rem;", step + 1, round(rem * factor));
-            }
-        }
-        if let Some(width) = self.width.css() {
-            let _ = write!(light, "--nv-content:{width};");
+        if let Some(width) = self.width {
+            let css = match width {
+                Width::Auto | Width::Fr(_) => None,
+                _ => width.css(["64rem", "72rem", "80rem", "100%"]),
+            };
+            let css = css.ok_or_else(|| format!("the content width {width:?} isn't a named width or a length"))?;
+            let _ = write!(light, "--nv-content:{css};");
         }
         let mut css = faces;
         if !light.is_empty() {
@@ -333,7 +327,7 @@ pub enum Font {
     System,
     /// A font file the application serves itself, such as a variable `woff2` with every
     /// weight: the page asks no other host for it.
-    Local {
+    File {
         /// Its name.
         family: String,
         /// Its file's address.
@@ -342,10 +336,10 @@ pub enum Font {
 }
 
 impl Font {
-    /// A font file the application serves itself: `Font::local("Inter", "/fonts/inter.woff2")`.
+    /// A font file the application serves itself: `Font::file("Inter", "/fonts/inter.woff2")`.
     #[must_use]
-    pub fn local(family: impl Into<String>, url: impl Into<String>) -> Self {
-        Self::Local {
+    pub fn file(family: impl Into<String>, url: impl Into<String>) -> Self {
+        Self::File {
             family: family.into(),
             url: url.into(),
         }
@@ -376,55 +370,6 @@ impl Radius {
     }
 }
 
-/// How much room every gap, padding and margin takes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Spacing {
-    /// Closer together.
-    Tight,
-    /// Navis's own.
-    #[default]
-    Normal,
-    /// More room.
-    Airy,
-}
-
-impl Spacing {
-    const fn factor(self) -> Option<f32> {
-        match self {
-            Self::Tight => Some(0.85),
-            Self::Normal => None,
-            Self::Airy => Some(1.2),
-        }
-    }
-}
-
-/// How wide a page's content grows on a wide screen.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum ContentWidth {
-    /// 64 rem.
-    Narrow,
-    /// 72 rem.
-    Medium,
-    /// 80 rem; Navis's own.
-    #[default]
-    Wide,
-    /// The whole window.
-    Full,
-}
-
-impl ContentWidth {
-    const fn css(self) -> Option<&'static str> {
-        match self {
-            Self::Narrow => Some("64rem"),
-            Self::Medium => Some("72rem"),
-            Self::Wide => None,
-            Self::Full => Some("100%"),
-        }
-    }
-}
-
 /// Light or dark.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
@@ -443,17 +388,17 @@ pub enum Mode {
 pub struct Logo {
     url: String,
     dark: Option<String>,
-    height: f32,
+    height: Height,
 }
 
 impl Logo {
-    /// The logo's image, such as `/img/logo.svg`, 1.9 rem high.
+    /// The logo's image, such as `/img/logo.svg`, of a medium height.
     #[must_use]
     pub fn new(url: impl Into<String>) -> Self {
         Self {
             url: url.into(),
             dark: None,
-            height: 1.9,
+            height: Height::Medium,
         }
     }
 
@@ -464,10 +409,11 @@ impl Logo {
         self
     }
 
-    /// How high it is, in rem.
+    /// How high it is: `Height::Small`, `Medium` or `Large`, or exactly
+    /// `.height(Length::px(32))`.
     #[must_use]
-    pub const fn height(mut self, rem: f32) -> Self {
-        self.height = rem;
+    pub fn height(mut self, height: impl Into<Height>) -> Self {
+        self.height = height.into();
         self
     }
 
@@ -477,30 +423,18 @@ impl Logo {
         if let Some(dark) = &self.dark {
             safe_url(dark)?;
         }
-        if !(self.height.is_finite() && self.height > 0.0) {
-            return Err(format!(
-                "the logo's height `{}` isn't a positive number of rem",
-                self.height
-            ));
-        }
-        Ok((
-            self.url.clone(),
-            self.dark.clone(),
-            format!("{}rem", round(self.height)),
-        ))
+        let height = self
+            .height
+            .css(["1.5rem", "1.9rem", "2.5rem"])
+            .filter(|_| !matches!(self.height, Height::Exact(length) if length.is_percent()))
+            .ok_or_else(|| format!("the logo's height {:?} isn't a length in px or rem", self.height))?;
+        Ok((self.url.clone(), self.dark.clone(), height))
     }
 }
-
-/// The spacing scale of `navis.css`, in rem.
-const SPACE: [f32; 10] = [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 1.0, 1.25, 1.5, 2.0];
 
 /// The system fonts behind a local one, as `navis.css` names them.
 const SANS: &str = "ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",Arial,sans-serif";
 const MONO: &str = "ui-monospace,\"SFMono-Regular\",Menlo,Consolas,monospace";
-
-fn round(rem: f32) -> f32 {
-    (rem * 1000.0).round() / 1000.0
-}
 
 /// A URL that can sit inside `url("…")` and `href="…"`: no quotes, brackets, spaces or
 /// backslashes.
@@ -554,11 +488,10 @@ mod tests {
         let css = Theme::new()
             .primary(Rgb::new(37, 99, 235))
             .danger("#c00")
-            .gray("#71717a")
-            .font(Font::local("Inter", "/fonts/inter.woff2"))
+            .neutral("#71717a")
+            .font(Font::file("Inter", "/fonts/inter.woff2"))
             .radius(Radius::Round)
-            .spacing(Spacing::Airy)
-            .content_width(ContentWidth::Full)
+            .content_width(Width::Full)
             .css()
             .expect("a valid theme");
         for part in [
@@ -567,7 +500,6 @@ mod tests {
             "--nv-danger-solid:#cc0000;",
             "--nv-font:\"Inter\",ui-sans-serif",
             "--nv-r-md:0.75rem;",
-            "--nv-space-7:1.2rem;",
             "--nv-content:100%;",
             "--nv-canvas:color-mix(in oklab,#71717a 7%,white);",
             ":root[data-theme=\"dark\"]{",
@@ -578,9 +510,9 @@ mod tests {
 
     #[test]
     fn nothing_can_break_out_of_the_css() {
-        let family = Theme::new().font(Font::local("x\";}</style>", "/f.woff2")).css();
+        let family = Theme::new().font(Font::file("x\";}</style>", "/f.woff2")).css();
         assert!(family.is_err());
-        let url = Theme::new().font(Font::local("Inter", "/f.woff2\")}")).css();
+        let url = Theme::new().font(Font::file("Inter", "/f.woff2\")}")).css();
         assert!(url.is_err());
         let sheet = Theme::new().stylesheet("/a.css\" onload=\"x").css();
         assert!(sheet.is_err());

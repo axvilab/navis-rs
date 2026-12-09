@@ -4,7 +4,9 @@ use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::queue;
 use laravel::testing::prelude::*;
-use navis::{Action, ActionLook, Actions, Color, Done, Icon, Notice, Permission, Resource, RowActions, Shown, Table};
+use navis::{
+    Action, Actions, ButtonContent, Color, Done, Icon, Notice, Permission, Resource, RowActions, Shown, Table,
+};
 use support::{Order, Product, User, app, on_each_database, products};
 
 /// What the reprice action asks: a new price, which starts at the product's own.
@@ -146,7 +148,7 @@ impl Resource for Ledger {
         table
             .column(Order::reference)
             .row_actions(RowActions::FirstInline(1))
-            .row_action_look(ActionLook::IconAndLabel)
+            .row_action_look(ButtonContent::IconAndLabel)
     }
 
     fn actions(actions: Actions<Order>) -> Actions<Order> {

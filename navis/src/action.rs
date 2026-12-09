@@ -298,7 +298,7 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
             spec: Spec {
                 label: label.into(),
                 icon: None,
-                color: Color::Gray,
+                color: Color::Neutral,
                 confirm: None,
                 explain: None,
                 form: None,
@@ -604,7 +604,7 @@ impl Notice {
     }
 
     /// Its colour: good news, [`Color::Success`], goes after a while, as do
-    /// [`Color::Info`], [`Color::Primary`] and [`Color::Gray`]; [`Color::Warning`] and
+    /// [`Color::Info`], [`Color::Primary`] and [`Color::Neutral`]; [`Color::Warning`] and
     /// [`Color::Danger`] stay until they are closed.
     pub const fn color(mut self, color: Color) -> Self {
         self.color = color;
