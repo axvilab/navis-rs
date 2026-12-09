@@ -3825,3 +3825,5 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 .nv-screen-main { min-width: 0; }
 .nv-screen-aside { display: flex; flex-direction: column; gap: var(--nv-space-7); }
 @media (max-width: calc(64rem - 0.02px)) { .nv-screen-split { grid-template-columns: minmax(0, 1fr); } }
+/* A value with its name is a list of its own, without a list's margins. */
+.nv-entry { margin: 0; }

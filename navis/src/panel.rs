@@ -226,7 +226,7 @@ impl<U: PanelUser> Panel<U> {
             close_on_click_away: true,
             warn_unsaved: true,
             view_in: crate::form::Place::Page,
-            view_style: crate::record_view::ViewStyle::Entries,
+            view_style: crate::record_view::ViewStyle::Details,
             view_empty: crate::record_view::Empty::Placeholder,
             pickers: crate::form::PickerDefaults::default(),
             require_policies: false,

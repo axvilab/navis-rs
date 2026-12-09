@@ -1,6 +1,17 @@
 {% import "navis::components" as nv %}
-{#- A record's values, read only, the same on its own page and in a dialog: each value as the
-    table shows it, or as its form field's kind asks, laid out like the form. -#}
+{#- How the panel shows a value: as a table's cell shows it (`cell_value`), or as a form field's
+    kind asks on a record's page (`entry_value`). Part of the component library. -#}
+{#- A record's stored files: pictures as pictures, other files as links with their kind. -#}
+{%- macro files_value(files) -%}
+<span class="nv-entry-files">
+  {%- for file in files %}
+  {%- if file.image and file.url %}<a class="nv-entry-picture" href="{{ file.url }}" target="_blank" rel="noopener noreferrer"><img src="{{ file.url }}" alt="{{ file.name }}" loading="lazy"></a>
+  {%- elif file.url %}<a class="nv-entry-file" href="{{ file.url }}" target="_blank" rel="noopener noreferrer"><span class="nv-badge" data-color="gray" data-size="xs">{{ file.extension | upper }}</span><span>{{ file.name }}</span></a>
+  {%- else %}<span class="nv-entry-file"><span class="nv-badge" data-color="gray" data-size="xs">{{ file.extension | upper }}</span><span>{{ file.name }}</span></span>
+  {%- endif %}
+  {%- endfor %}
+</span>
+{%- endmacro -%}
 {%- macro cell_value(cell) -%}
 {%- set lead %}{% if cell.lead %}<span class="nv-cell-text-icon"{% if cell.color %} data-color="{{ cell.color }}"{% endif %}>{{ cell.lead | safe }}</span>{% endif %}{% endset %}
 {%- if cell.placeholder %}<span class="nv-cell-text is-placeholder">{{ cell.text }}</span>
@@ -57,29 +68,7 @@
     </tbody>
   </table>
 </div>
-{%- elif entry.kind == "file" %}{% set files = [field.file] %}{% include "navis::resources._record-files" %}
-{%- elif entry.kind == "files" %}{% set files = field.files %}{% include "navis::resources._record-files" %}
+{%- elif entry.kind == "file" %}{{ files_value([field.file]) }}
+{%- elif entry.kind == "files" %}{{ files_value(field.files) }}
 {%- endif %}
 {%- endmacro -%}
-<div class="nv-record">
-{%- for section in sections %}
-{%- set grid %}
-<dl class="nv-form-grid nv-entries" data-columns="{{ section.columns or form_columns }}">
-  {%- for entry in section.entries %}
-  <div class="nv-form-item nv-entry" data-span="{{ entry.span }}" data-kind="{{ entry.kind }}"{% if entry.label_position != "above" %} data-label="{{ entry.label_position }}"{% endif %}>
-    <dt{% if entry.label_position == "hidden" %} class="nv-visually-hidden"{% endif %}>{{ entry.label }}{% if entry.hint %}<span class="nv-entry-hint">{{ entry.hint }}</span>{% endif %}</dt>
-    <dd{% if entry.color %} data-color="{{ entry.color }}"{% endif %}>
-      {%- if entry.prefix or entry.suffix %}<span class="nv-entry-value">{% if entry.prefix %}<span class="nv-entry-affix">{{ entry.prefix }}</span>{% endif %}{{ entry_value(entry) }}{% if entry.suffix %}<span class="nv-entry-affix">{{ entry.suffix }}</span>{% endif %}</span>
-      {%- else %}{{ entry_value(entry) }}{% endif %}
-      {%- if entry.helper %}<p class="nv-entry-helper">{{ entry.helper }}</p>{% endif -%}
-    </dd>
-  </div>
-  {%- endfor %}
-</dl>
-{%- endset %}
-{#- Values before the first heading lie on the window as a form's fields do, not in a card. -#}
-{%- if section.heading or section.description %}
-{% call nv.section(heading=section.heading, description=section.description, collapsible=section.collapsible, collapsed=section.collapsed, aside=section.aside) %}{{ grid }}{% endcall %}
-{%- else %}{{ grid }}{% endif %}
-{%- endfor %}
-</div>

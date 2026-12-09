@@ -86,8 +86,8 @@ impl Resource for Ledger {
     fn view(view: RecordView<Order>) -> RecordView<Order> {
         view.open_in(Place::Drawer)
             .section("Paid")
-            .entry(Order::is_paid)
-            .entry(Order::reference)
+            .detail(Order::is_paid)
+            .detail(Order::reference)
             .label("Number")
     }
 }
@@ -102,7 +102,7 @@ impl Resource for Journal {
 
     fn view(view: RecordView<Order>) -> RecordView<Order> {
         view.labels(LabelPosition::Inline)
-            .entry(Order::reference)
+            .detail(Order::reference)
             .label("Number")
             .label_position(LabelPosition::Above)
             .prefix("No.")
@@ -118,9 +118,9 @@ impl Resource for Journal {
             .section("Shipping")
             .collapsed()
             .aside()
-            .entry(Order::ships_at)
+            .detail(Order::ships_at)
             .placeholder("Not yet")
-            .entry(Order::is_paid)
+            .detail(Order::is_paid)
             .label_position(LabelPosition::Hidden)
     }
 }
@@ -135,9 +135,9 @@ impl Resource for Tally {
 
     fn view(view: RecordView<Order>) -> RecordView<Order> {
         view.empty(Empty::Hide)
-            .entry(Order::reference)
-            .entry(Order::ships_at)
-            .entry(Order::is_paid)
+            .detail(Order::reference)
+            .detail(Order::ships_at)
+            .detail(Order::is_paid)
             .empty(Empty::Placeholder)
     }
 }
