@@ -1080,7 +1080,9 @@ summary.nv-filter-item::marker { content: ""; }
   cursor: pointer;
   opacity: 0;
 }
-.nv-table tr:hover .nv-copy, .nv-copy:focus-visible { opacity: 1; }
+.nv-table tr:hover .nv-copy, .nv-entry:hover .nv-copy, .nv-copy:focus-visible { opacity: 1; }
+/* Copying needs the script; without it the button would do nothing. */
+:root:not([data-script]) .nv-copy { display: none; }
 /* Touch screens have no hover: the button is always there, a little quieter. */
 @media (hover: none) { .nv-copy { opacity: 0.7; } }
 .nv-copy svg { width: calc(var(--fs) * 1.05); }
