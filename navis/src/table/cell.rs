@@ -306,7 +306,7 @@ fn shown<M>(
                 .colors
                 .iter()
                 .find(|(text, _)| *text == plain)
-                .map_or(Color::Gray, |(_, color)| *color);
+                .map_or(Color::Neutral, |(_, color)| *color);
             cell.kind = "badge";
             cell.color = Some(color.as_str());
             // The colour follows the stored value; the text is the value in words, translated.
@@ -377,7 +377,7 @@ fn boolean(cell: &mut Cell, flag: bool, cx: &CellContext<'_>) {
     let (icon, color, label) = if flag {
         (alias::TABLE_BOOLEAN_TRUE, Color::Success, "Yes")
     } else {
-        (alias::TABLE_BOOLEAN_FALSE, Color::Gray, "No")
+        (alias::TABLE_BOOLEAN_FALSE, Color::Neutral, "No")
     };
     cell.kind = "icon";
     cell.icon = cx.icons.get(icon).map(|icon| icon.svg("nv-icon"));

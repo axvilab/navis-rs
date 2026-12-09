@@ -1,6 +1,6 @@
 // What the compile-fail cases get wrong, written right.
 use laravel::model::model;
-use navis::{Action, Done, Notice, Tone};
+use navis::{Action, Color, Done, Notice};
 
 #[model]
 pub struct Product {
@@ -20,5 +20,5 @@ fn main() {
         .input::<Restock>()
         .form(|form| form)
         .run(async |_product: Product, _restock: Restock| Ok(Done::notice("Restocked")));
-    let _ = Done::redirect("/shop").and_notice(Notice::new("Opened").tone(Tone::Info).body("In a new tab."));
+    let _ = Done::redirect("/shop").and_notice(Notice::new("Opened").color(Color::Info).body("In a new tab."));
 }

@@ -5,7 +5,7 @@ use laravel::model::create;
 use laravel::queue;
 use laravel::testing::prelude::*;
 use navis::{
-    Action, ActionLook, Actions, Color, Done, Icon, Notice, Permission, Resource, RowActions, Shown, Table, Tone,
+    Action, Actions, ButtonContent, Color, Done, Icon, Notice, Permission, Resource, RowActions, Shown, Table,
 };
 use support::{Order, Product, User, app, on_each_database, products};
 
@@ -54,7 +54,7 @@ impl Resource for Products {
                     .visible(|product: &Product| product.status == "active")
                     .run(async |mut product: Product| {
                         product.update().status("draft".to_owned()).await?;
-                        Ok(Done::notice(Notice::new("Now a draft").tone(Tone::Info)))
+                        Ok(Done::notice(Notice::new("Now a draft").color(Color::Info)))
                     }),
             )
             .row(Action::new("Open the shop").run(async |product: Product| {
@@ -148,7 +148,7 @@ impl Resource for Ledger {
         table
             .column(Order::reference)
             .row_actions(RowActions::FirstInline(1))
-            .row_action_look(ActionLook::IconAndLabel)
+            .row_action_look(ButtonContent::IconAndLabel)
     }
 
     fn actions(actions: Actions<Order>) -> Actions<Order> {

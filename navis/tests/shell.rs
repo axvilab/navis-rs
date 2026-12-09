@@ -306,6 +306,50 @@ async fn the_tab_shows_the_logo_until_the_application_sets_a_mark() -> laravel::
     Ok(())
 }
 
+/// A theme reaches every page: its variables under the page's nonce, the application's
+/// stylesheet after Navis's, its logo and tab icon, and the theme a user starts in.
+#[tokio::test]
+async fn the_theme_reaches_every_page() -> laravel::Result<()> {
+    use navis::Length;
+    use navis::theme::{Logo, Mode, Theme};
+    let (app, admin, _) = app_with(sqlite(), |panel| {
+        panel
+            .theme(
+                Theme::new()
+                    .primary("#2563eb")
+                    .default_mode(Mode::Dark)
+                    .stylesheet("/css/admin.css"),
+            )
+            .logo(
+                Logo::new("/img/logo.svg")
+                    .dark("/img/logo-dark.svg")
+                    .height(Length::rem(2.0)),
+            )
+            .favicon("/favicon.svg")
+    })
+    .await?;
+    for page in [app.get("/admin/login").await, app.get("/admin").acting_as(&admin).await] {
+        page.assert_ok()
+            .assert_see("<style nonce=\"")
+            .assert_see(":root{--nv-brand:#2563eb;}")
+            .assert_see("<link rel=\"stylesheet\" href=\"/css/admin.css\">")
+            .assert_see("src=\"/img/logo.svg\"")
+            .assert_see("src=\"/img/logo-dark.svg\"")
+            .assert_see("height: 2rem")
+            .assert_see("<link rel=\"icon\" href=\"/favicon.svg\">")
+            .assert_see("data-theme=\"dark\" data-user-theme=\"dark\"");
+    }
+
+    // Navis's own look sends no style of its own.
+    let (plain, _, _) = support::app(sqlite()).await?;
+    plain
+        .get("/admin/login")
+        .await
+        .assert_ok()
+        .assert_dont_see("<style nonce");
+    Ok(())
+}
+
 /// Every component renders: the gallery uses each of them, in debug builds.
 #[tokio::test]
 async fn the_component_gallery_renders() -> laravel::Result<()> {

@@ -185,6 +185,37 @@ Panel::<User>::new()
 If a translation reads wrong or stiff in your language, corrections are welcome: open an issue or
 a pull request against that file.
 
+## Theme
+
+The panel's look is set in Rust, with nothing to build: colours, fonts, corners and width
+become CSS variables on every page.
+
+```rust
+use navis::{Height, Width};
+use navis::theme::{Font, Logo, Mode, Radius, Theme};
+
+Panel::<User>::new()
+    .logo(Logo::new("/img/logo.svg").dark("/img/logo-dark.svg").height(Height::Large))
+    .favicon("/favicon.svg")
+    .theme(Theme::new()
+        .primary("#16a34a")                                // one colour per role of `Color`:
+        .neutral("#71717a")                                // primary, neutral, success,
+        .success("#0d9488")                                // warning, danger, info
+        .font(Font::file("Inter", "/fonts/inter.woff2"))   // served by your app, no other host
+        .radius(Radius::Round)
+        .content_width(Width::Medium)
+        .default_mode(Mode::System)
+        .stylesheet("/css/admin.css"))
+```
+
+Sizes are said the same way everywhere: a named step first, `Width::Medium` or
+`Height::Large`, and an exact length only when it must be, `Width::exact(Length::px(480))`
+or `Length::rem(2.0)` wherever a width or a height is taken.
+
+Every gap, padding and margin of the panel is a step of one scale, `--nv-space-1` to
+`--nv-space-10`, and every colour a `--nv-*` variable, so your own stylesheet can change any
+of them.
+
 ## Content-Security-Policy
 
 The panel's pages are sent with a strict Content-Security-Policy: scripts, styles and pictures

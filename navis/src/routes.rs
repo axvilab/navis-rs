@@ -19,8 +19,9 @@ use crate::panel::State;
 use crate::relation::RelatedLayout;
 use crate::resource::{ActionInfo, ActionPage, AnyResource, FieldRan, Kind, Limits, ListBase, Ran, Saved};
 use crate::shell::{
-    self, DENSITY_COOKIE, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, THEME_COOKIE, Theme, Tone, Visitor,
+    self, DENSITY_COOKIE, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, THEME_COOKIE, Theme, Visitor,
 };
+use crate::table::Color;
 use crate::table::columns::{self, Choices};
 use crate::table::list::{ListParams, ListState, ViewContext};
 use crate::user::PanelUser;
@@ -1252,10 +1253,10 @@ pub(crate) async fn attach<U: PanelUser>(
     })
     .await?;
     let notice = if attached {
-        Notice::new(Tone::Success, text("Attached"))
+        Notice::new(Color::Success, text("Attached"))
     } else {
         Notice::new(
-            Tone::Warning,
+            Color::Warning,
             text("Nothing was attached: choose among the records offered."),
         )
     };
@@ -1296,10 +1297,10 @@ pub(crate) async fn detach<U: PanelUser>(
     })
     .await?;
     let notice = if detached {
-        Notice::new(Tone::Success, text("Detached"))
+        Notice::new(Color::Success, text("Detached"))
     } else {
         Notice::new(
-            Tone::Warning,
+            Color::Warning,
             text("Nothing was detached: choose among the list's records."),
         )
     };
@@ -3344,7 +3345,7 @@ async fn answer<U: PanelUser>(
         (Saved::Invalid(errors), _) => Err(ValidationError::Invalid(errors).into()),
         (Saved::Done(Some(picked)), Some(picking)) => {
             let message = if key.is_some() { "Saved" } else { "Created" };
-            let notice = Notice::new(Tone::Success, state.0.i18n.get(&visit.lang, message, &[]));
+            let notice = Notice::new(Color::Success, state.0.i18n.get(&visit.lang, message, &[]));
             if script {
                 // The form under the dialog picks the record, as it is now; the dialog closes.
                 let trigger = serde_json::json!({
@@ -3362,7 +3363,7 @@ async fn answer<U: PanelUser>(
         }
         (Saved::Done(_), _) => {
             let message = if key.is_some() { "Saved" } else { "Created" };
-            let notice = Notice::new(Tone::Success, state.0.i18n.get(&visit.lang, message, &[]));
+            let notice = Notice::new(Color::Success, state.0.i18n.get(&visit.lang, message, &[]));
             let another = key.is_none() && sent.another.is_some();
             if another && dialog {
                 // The empty form in place of the one sent, and the notice right away.
@@ -3477,7 +3478,7 @@ async fn run_action<U: PanelUser>(
     if keys.len() > limit {
         let count = i64::try_from(limit).unwrap_or(i64::MAX);
         let notice = Notice::new(
-            Tone::Warning,
+            Color::Warning,
             state.0.i18n.choice(
                 &visit.lang,
                 "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.",
@@ -3591,7 +3592,7 @@ async fn off_gone_record(
 /// An action's notice in the user's language.
 fn shown_notice(state: &State, lang: &str, notice: &crate::Notice) -> Notice {
     let text = |key: &str| state.0.i18n.get(lang, key, &[]);
-    let mut shown = Notice::new(notice.tone, text(&notice.title));
+    let mut shown = Notice::new(notice.color, text(&notice.title));
     shown.body = notice.body.as_deref().map(text);
     shown
 }
@@ -3601,7 +3602,7 @@ fn shown_notice(state: &State, lang: &str, notice: &crate::Notice) -> Notice {
 fn left_out(state: &State, lang: &str, refused: u64, gone: u64) -> Vec<Notice> {
     let warning = |text: &str, count: u64| {
         let count = i64::try_from(count).unwrap_or(i64::MAX);
-        Notice::new(Tone::Warning, state.0.i18n.choice(lang, text, count, &[]))
+        Notice::new(Color::Warning, state.0.i18n.choice(lang, text, count, &[]))
     };
     let mut notices = Vec::new();
     if refused > 0 {

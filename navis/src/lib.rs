@@ -22,6 +22,7 @@ mod html;
 mod i18n;
 mod icon;
 mod language;
+pub mod look;
 mod markdown;
 mod panel;
 mod record_view;
@@ -30,18 +31,24 @@ mod resource;
 mod routes;
 mod shell;
 pub mod table;
+pub mod theme;
 mod title;
 mod user;
 
-pub use crate::action::{Action, Actions, Done, Notice, Permission, Shown, Tone, Values};
+#[allow(deprecated)]
+pub use crate::action::Tone;
+pub use crate::action::{Action, Actions, Done, Notice, Permission, Shown, Values};
 pub use crate::form::{Columns, FileKind, Form, Place};
 pub use crate::icon::Icon;
 pub use crate::language::Language;
+pub use crate::look::{Align, ButtonContent, Color, Height, Length, Screen, Width};
 pub use crate::panel::{Density, Navigation, Panel};
 pub use crate::record_view::{Empty, LabelPosition, RecordView, ViewStyle};
 pub use crate::relation::{RelatedLayout, Relations};
 pub use crate::resource::Resource;
-pub use crate::table::{ActionLook, Align, Color, Direction, PageSize, RowActions, Screen, Table, Trigger, Width};
+#[allow(deprecated)]
+pub use crate::table::ActionLook;
+pub use crate::table::{Direction, PageSize, RowActions, Table, Trigger};
 pub use navis_macros::resource;
 
 /// What the code written by `#[navis::resource]` uses. Not for applications.

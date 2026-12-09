@@ -4,6 +4,38 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [Unreleased]
+
+### Added
+
+- **Theme.** `Panel::theme(Theme)` sets one colour for each role of `Color`
+  (`.primary("#16a34a")`, `.neutral(..)`, `.success(..)`, `.warning(..)`, `.danger(..)`,
+  `.info(..)`; every neutral shade of both themes is worked out from the neutral one), fonts
+  the application serves (`Font::file(..)`), corners, content width, the theme a user starts
+  in, and stylesheets of the application's own, all as CSS variables, with no build step.
+  `Panel::logo(Logo)` puts a logo, with its dark version, in place of the mark and name, and
+  `Panel::favicon(..)` sets the tab's icon.
+- **One way to say a size.** `Width` (`Narrow`, `Medium`, `Wide`, `Full`, `Auto`, `Fr(n)`),
+  `Height` (`Small`, `Medium`, `Large`) and, for an exact size, `Length::px(..)`,
+  `Length::rem(..)` and `Length::percent(..)`, taken wherever a width or a height is: a
+  column's `.width(Width::Medium)`, `.min_width(Length::rem(8.0))`, the theme's content
+  width, the logo's height.
+- **Buttons with labels only.** `ButtonContent::Label` shows a row's action buttons by their
+  labels, without their icons.
+
+### Changed
+
+- `Color::Gray` is now `Color::Neutral`, and notices take a `Color` too:
+  `Notice::new(..).color(Color::Info)`. `Color::Gray`, `Notice::tone` and `Tone` still work
+  in 0.3, with a hint to the new names.
+- `Screen` is named by device: `Phone`, `Tablet`, `Laptop`, `Desktop`, `Wide`. The old names
+  still work in 0.3.
+- `ActionLook` is now `ButtonContent`; `Width::Rem(n)` and `Width::Percent(n)` are
+  `Width::exact(Length::rem(..))` and `Width::exact(Length::percent(..))`. The old names
+  still work in 0.3.
+- **One spacing scale.** Every gap, padding and margin is a step of `--nv-space-1` to
+  `--nv-space-10`, which a stylesheet may change.
+
 ## [0.2.1] - 2026-12-09
 
 ### Fixed
