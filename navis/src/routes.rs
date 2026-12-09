@@ -94,6 +94,8 @@ const PAGE_HEADER: &str = "navis-page";
 /// asked for, or, for a request HTMX sent from a page, that page (not the form or the piece of
 /// it the request was for). A request from a dialog or a drawer names the page of its own that
 /// what it shows has (`Navis-Page`); that one, when it is the panel's, wins over the page behind.
+/// A form the browser sends itself comes back to the page it was on, by the `Referer`, when that
+/// is a page of the panel on this site.
 fn to_sign_in(state: &State, request: &Request) -> laravel::Result<Response> {
     let login = state.0.url("/login");
     let htmx = request.header("hx-request") == Some("true");
@@ -107,7 +109,12 @@ fn to_sign_in(state: &State, request: &Request) -> laravel::Result<Response> {
             .or_else(|| request.header("hx-current-url").map(local_part))
             .map(str::to_owned)
     } else {
-        None
+        let origin = request.origin();
+        request
+            .header("referer")
+            .and_then(|referer| referer.strip_prefix(origin.as_str()))
+            .filter(|local| inside_panel(local, &state.0.path))
+            .map(str::to_owned)
     };
     if let Some(next) = next {
         request.session()?.put(NEXT_KEY, next);

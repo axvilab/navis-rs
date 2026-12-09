@@ -171,6 +171,9 @@ All notable changes to Navis are written down here. The format follows
   the user was on. Before, the sign-in page showed inside the current page. When the request came
   from a dialog or a drawer over the table (a record's form or its page), signing in opens that
   form or page on its own, not the table behind it.
+- A form the browser sends without the script after the session ended, such as a record's
+  delete, comes back after signing in to the page it was sent from. Before, signing in led to
+  the dashboard.
 - The "This page has expired" page no longer shows a large status number above its card.
 
 ### Upgrading from 0.1

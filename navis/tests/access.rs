@@ -402,6 +402,56 @@ async fn an_ended_session_redirects_a_page_to_the_sign_in_page() -> laravel::Res
     Ok(())
 }
 
+/// A form the browser sends itself after the session ended, such as a record's delete, comes
+/// back after signing in to the page it was on, as the browser names it; a page of another site
+/// or outside the panel is not followed.
+#[tokio::test]
+async fn an_ended_session_comes_back_to_the_page_a_form_was_on() -> laravel::Result<()> {
+    let (app, admin, _) = shop(support::sqlite()).await?;
+    let deleted = app
+        .post("/admin/orders/actions/delete")
+        .header("referer", "http://localhost/admin/orders/1?back=%2Fadmin%2Forders")
+        .form([("records[]", "1"), ("_confirmed", "1")])
+        .await;
+    deleted
+        .assert_redirect_to("/admin/login")
+        .assert_header_missing("HX-Redirect");
+    app.assert_database_count("orders", 3).await;
+    app.post("/admin/login")
+        .with_cookies_from(&deleted)
+        .form([("email", "demo@example.com"), ("password", "demo-password")])
+        .await
+        .assert_redirect_to("/admin/orders/1?back=%2Fadmin%2Forders")
+        .assert_authenticated_as(&admin);
+
+    for referer in [
+        Some("https://evil.example/admin/orders/1"),
+        Some("http://localhost.evil.example/admin/orders/1"),
+        Some("http://localhost:8080/admin/orders/1"),
+        Some("https://localhost/admin/orders/1"),
+        Some("//evil.example/admin/orders/1"),
+        Some("/admin/orders/1"),
+        Some("http://localhost/other-app"),
+        Some("http://localhost/administrator"),
+        None,
+    ] {
+        // An application each: signing in is limited to five attempts a minute.
+        let (app, _, _) = shop(support::sqlite()).await?;
+        let mut sent = app.post("/admin/orders/1");
+        if let Some(referer) = referer {
+            sent = sent.header("referer", referer);
+        }
+        let saved = sent.form([("reference", "ORD-1b")]).await;
+        saved.assert_redirect_to("/admin/login");
+        app.post("/admin/login")
+            .with_cookies_from(&saved)
+            .form([("email", "demo@example.com"), ("password", "demo-password")])
+            .await
+            .assert_redirect_to("/admin/");
+    }
+    Ok(())
+}
+
 /// With `require_policies`, the application doesn't start while a resource names no policy.
 #[tokio::test]
 #[should_panic(expected = "these resources name none: Products")]
