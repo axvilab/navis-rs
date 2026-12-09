@@ -16,6 +16,8 @@ All notable changes to Navis are written down here. The format follows
   options and the same settings for padding, margin, width, height, columns and screens
   (`Space`, `Span`, `Size`, `Look`, `Weight`, `Justify`, `Side`). `cx.text`, `cx.money` and
   `cx.number` write words and amounts in the user's language.
+- **`Entry`**, a name and its value as a record's page shows them, for pages of your own; text
+  is taken wherever a block is. A record's page is now built of the same blocks.
 - **Blocks on a resource's screens.** `fn screens(..)` puts blocks of your own in the header,
   above, below or beside the list, the create and edit pages and a record's page:
   `.above(block)` the same every time, `.above_using(async |cx| ..)` worked out on each visit,

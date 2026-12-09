@@ -2506,6 +2506,11 @@ pub(crate) async fn show<U: PanelUser>(
     };
     data["neighbours"] = neighbours;
     data["sections"] = serde_json::to_value(&page.sections)?;
+    // The page itself, built of blocks: its sections, each a grid of its values.
+    data["record_blocks"] = serde_json::to_value(crate::block::record_blocks(
+        &page.sections,
+        state.0.form_columns.count(),
+    ))?;
     if let Some(form) = &page.form {
         // The edit form shown disabled: what its fields need to draw.
         data["form_sections"] = serde_json::to_value(form)?;

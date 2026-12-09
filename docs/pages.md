@@ -61,7 +61,10 @@ header, `.add(block)` one under another, `.width(Width::Medium)` for its content
 ## Blocks
 
 Layout: `Section`, `Grid`, `Row`, `Card`. Content: `Heading`, `Text`, `Button`, `Badge`,
-`Callout`, `EmptyState`, `Stat`. Each has its own options, and every block takes the same
+`Callout`, `EmptyState`, `Stat`, and `Entry`, a name and its value as a record's page shows
+them: `Entry::new("Status", Badge::new("Paid").color(Color::Success)).hint("..")`, with
+`.label_position(..)`, `.description(..)`, `.copy(true)`, `.link(..)` and `.placeholder(..)`.
+Text is a block where a block is taken: `Entry::new("Email", "olena@example.com")`. Each has its own options, and every block takes the same
 settings:
 
 | Setting | Takes |

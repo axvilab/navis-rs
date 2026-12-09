@@ -21,6 +21,7 @@ use serde_json::{Map, Value};
 use crate::Icon;
 use crate::form::Columns;
 use crate::look::{Align, ButtonContent, Color, Height, Justify, Look, Screen, Side, Size, Space, Span, Weight, Width};
+use crate::record_view::LabelPosition;
 
 /// One block of a page, as any of its kinds turns into: [`Page::add`](crate::Page) takes
 /// anything that does.
@@ -850,8 +851,142 @@ fn sparkline(values: &[f64]) -> Option<(String, String)> {
     Some((line, area))
 }
 
+/// A name and its value, as a record's page shows them: `Entry::new("Email", "olena@example.com")`
+/// or `Entry::new("Status", Badge::new("Paid").color(Color::Success))`.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Entry(Block);
+
+impl Entry {
+    /// The value `value` under the name `label`; text or any block.
+    pub fn new(label: impl Into<String>, value: impl Into<Block>) -> Self {
+        let mut block = Block::new("entry");
+        block.set("label", label.into());
+        block.set("label_position", "above");
+        block.children.push(value.into());
+        Self(block)
+    }
+
+    /// Where its name sits: above its value, beside it, or hidden from the eye.
+    pub fn label_position(mut self, position: LabelPosition) -> Self {
+        self.0.set("label_position", position.as_str());
+        self
+    }
+
+    /// A small note beside its name.
+    pub fn hint(mut self, text: impl Into<String>) -> Self {
+        self.0.set("hint", text.into());
+        self
+    }
+
+    /// A line under its value.
+    pub fn description(mut self, text: impl Into<String>) -> Self {
+        self.0.set("helper", text.into());
+        self
+    }
+
+    /// A button beside it that copies its text, when its value is text.
+    pub fn copy(mut self, copy: bool) -> Self {
+        if copy && let Some(text) = self.text() {
+            self.0.set("copy", text);
+        }
+        self
+    }
+
+    /// Where a click on its value leads.
+    pub fn link(mut self, url: impl Into<String>) -> Self {
+        self.0.set("link", url.into());
+        self
+    }
+
+    /// What it shows when its value is empty text; a dash by default.
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
+        self.0.set("placeholder", text.into());
+        self
+    }
+
+    /// The text of its value, when its value is text.
+    fn text(&self) -> Option<String> {
+        let value = self.0.children.first()?;
+        (value.kind == "text").then(|| {
+            value
+                .props
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        })
+    }
+}
+
+impl From<&str> for Block {
+    fn from(text: &str) -> Self {
+        Text::new(text).into()
+    }
+}
+
+impl From<String> for Block {
+    fn from(text: String) -> Self {
+        Text::new(text).into()
+    }
+}
+
+/// A record's page, as blocks: its sections, each a grid of its values drawn as the table and
+/// the form draw them.
+pub(crate) fn record_blocks(sections: &[crate::record_view::EntrySection], columns: u8) -> Vec<Block> {
+    sections
+        .iter()
+        .map(|section| {
+            let mut grid = Block::new("entries");
+            grid.set("columns", section.columns.unwrap_or(columns));
+            for entry in &section.entries {
+                let mut block = Block::new("entry");
+                block.set("label", entry.label.clone());
+                block.set("label_position", entry.label_position);
+                block.set("kind", entry.kind);
+                let notes = [
+                    ("hint", &entry.hint),
+                    ("helper", &entry.helper),
+                    ("prefix", &entry.prefix),
+                    ("suffix", &entry.suffix),
+                ];
+                for (name, text) in notes {
+                    if let Some(text) = text {
+                        block.set(name, text.clone());
+                    }
+                }
+                if let Some(color) = entry.color {
+                    block.set("color", color);
+                }
+                block.span = Some(entry.span.to_owned());
+                let mut value = Block::new("value");
+                value
+                    .props
+                    .insert("entry".to_owned(), serde_json::to_value(entry).unwrap_or_default());
+                block.children.push(value);
+                grid.children.push(block);
+            }
+            if section.heading.is_none() && section.description.is_none() {
+                return grid;
+            }
+            let mut wrapper = Block::new("section");
+            if let Some(heading) = &section.heading {
+                wrapper.set("heading", heading.clone());
+            }
+            if let Some(description) = &section.description {
+                wrapper.set("description", description.clone());
+            }
+            wrapper.set("collapsible", section.collapsible);
+            wrapper.set("collapsed", section.collapsed);
+            wrapper.set("aside", section.aside);
+            wrapper.children.push(grid);
+            wrapper
+        })
+        .collect()
+}
+
 settings!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Entry
 );
 
 #[cfg(test)]

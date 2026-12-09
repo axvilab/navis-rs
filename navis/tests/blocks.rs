@@ -3,9 +3,12 @@ mod support;
 use laravel::prelude::*;
 use laravel::testing::prelude::*;
 use laravel::view::View;
-use navis::block::{Badge, Block, Button, Callout, Card, EmptyState, Grid, Heading, Row, Section, Stat, Text, Trend};
+use navis::block::{
+    Badge, Block, Button, Callout, Card, EmptyState, Entry, Grid, Heading, Row, Section, Stat, Text, Trend,
+};
 use navis::{
-    ButtonContent, Color, Columns, Icon, Justify, Length, Look, Screen, Side, Size, Space, Span, Weight, Width,
+    ButtonContent, Color, Columns, Icon, Justify, LabelPosition, Length, Look, Screen, Side, Size, Space, Span, Weight,
+    Width,
 };
 use support::{app_routed, sqlite};
 
@@ -152,5 +155,52 @@ async fn content_blocks_draw_their_options() -> laravel::Result<()> {
         .assert_see("<div class=\"nv-stat-value\">3</div>")
         .assert_see("data-color=\"danger\"")
         .assert_see("d=\"M0.0,22.0 L50.0,2.0 L100.0,12.0\"");
+    Ok(())
+}
+
+/// Names and values, as a record's page shows them, on a page of one's own.
+fn entries() -> Block {
+    Grid::new(Columns::Two)
+        .add(
+            Entry::new("Email", "olena@example.com")
+                .hint("Work")
+                .copy(true)
+                .link("mailto:olena@example.com"),
+        )
+        .add(Entry::new("Status", Badge::new("Paid").color(Color::Success)).description("Charged to the card"))
+        .add(
+            Entry::new("Phone", "")
+                .placeholder("Not given")
+                .label_position(LabelPosition::Inline),
+        )
+        .add(Entry::new("Secret", "kept").label_position(LabelPosition::Hidden))
+        .into()
+}
+
+async fn entry_page() -> laravel::Result<View> {
+    Ok(view("navis::partials.block", serde_json::json!({ "node": entries() })))
+}
+
+#[tokio::test]
+async fn an_entry_shows_a_name_and_its_value() -> laravel::Result<()> {
+    let (app, _, _) = app_routed(
+        sqlite(),
+        |panel| panel,
+        |route| {
+            route.get("/entries", entry_page);
+        },
+    )
+    .await?;
+    app.get("/entries")
+        .await
+        .assert_ok()
+        .assert_see("<dt>Email<span class=\"nv-entry-hint\">Work</span></dt>")
+        .assert_see("<a class=\"nv-cell-link\" href=\"mailto:olena@example.com\">")
+        .assert_see("data-copy=\"olena@example.com\"")
+        .assert_see("Paid")
+        .assert_see("<p class=\"nv-entry-helper\">Charged to the card</p>")
+        .assert_see("data-label=\"inline\"")
+        .assert_see("<span class=\"nv-cell-text is-placeholder\">Not given</span>")
+        .assert_see("<dt class=\"nv-visually-hidden\">Secret</dt>");
     Ok(())
 }

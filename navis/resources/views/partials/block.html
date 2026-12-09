@@ -1,5 +1,6 @@
 {#- One block of a page and, through itself, the blocks inside it. `node` is the block. -#}
 {% import "navis::components" as nv %}
+{% import "navis::values" as values %}
 {%- set common %}{% if node.from | default(none) %} data-from="{{ node.from }}"{% endif %}{% if node.hide_on | default(none) %} data-hide-on="{{ node.hide_on }}"{% endif %}{% if node.span | default(none) %} data-span="{{ node.span }}"{% endif %}{% endset %}
 {%- set body %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
 {%- set p = node.props %}
@@ -31,6 +32,23 @@
 {%- elif node.kind == "empty" %}
 {%- set actions %}{% for child in p.actions | default([]) %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
 <div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.empty_state(heading=p.heading, description=p.description | default(none), icon=p.icon | default("inbox"), compact=p.compact | default(false), actions=actions if actions else none) }}</div>
+{%- elif node.kind == "entries" %}
+<div class="nv-block nv-form-grid nv-entries{% if node.class %} {{ node.class | trim }}{% endif %}" data-columns="{{ p.columns }}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ body }}</div>
+{%- elif node.kind == "entry" %}
+{%- set position = p.label_position | default("above") %}
+{%- set first = node.children[0] if node.children else none %}
+{%- set blank = first and first.kind == "text" and not first.props.text %}
+{%- set value %}{% if blank %}<span class="nv-cell-text is-placeholder">{{ p.placeholder | default("—") }}</span>{% elif p.link | default(none) %}<a class="nv-cell-link" href="{{ p.link }}">{{ body }}</a>{% else %}{{ body }}{% endif %}{% endset %}
+<dl class="nv-block nv-form-item nv-entry{% if node.class %} {{ node.class | trim }}{% endif %}"{% if p.kind | default(none) %} data-kind="{{ p.kind }}"{% endif %}{% if position != "above" %} data-label="{{ position }}"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+  <dt{% if position == "hidden" %} class="nv-visually-hidden"{% endif %}>{{ p.label }}{% if p.hint | default(none) %}<span class="nv-entry-hint">{{ p.hint }}</span>{% endif %}</dt>
+  <dd{% if p.color | default(none) %} data-color="{{ p.color }}"{% endif %}>
+    {%- if p.prefix | default(none) or p.suffix | default(none) %}<span class="nv-entry-value">{% if p.prefix | default(none) %}<span class="nv-entry-affix">{{ p.prefix }}</span>{% endif %}{{ value }}{% if p.suffix | default(none) %}<span class="nv-entry-affix">{{ p.suffix }}</span>{% endif %}</span>
+    {%- else %}{{ value }}{% endif %}
+    {%- if p.copy | default(none) %}<button type="button" class="nv-copy" data-copy="{{ p.copy }}" aria-label="{{ __("Copy") }}" data-tooltip="{{ __("Copy") }}" data-copied="{{ __("Copied") }}" data-copy-failed="{{ __("Could not copy") }}">{{ svg_icon(alias="table.copy") }}</button>{% endif %}
+    {%- if p.helper | default(none) %}<p class="nv-entry-helper">{{ p.helper }}</p>{% endif -%}
+  </dd>
+</dl>
+{%- elif node.kind == "value" %}{{ values.entry_value(p.entry) }}
 {%- elif node.kind == "stat" %}
 {%- set tag = "a" if p.link | default(none) else "div" %}
 <{{ tag }} class="nv-block nv-stat{% if p.link | default(none) %} is-link{% endif %}{% if node.class %} {{ node.class | trim }}{% endif %}"{% if p.link | default(none) %} href="{{ p.link }}"{% endif %}{% if p.size | default(none) %} data-size="{{ p.size }}"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
