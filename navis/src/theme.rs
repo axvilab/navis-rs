@@ -2,12 +2,12 @@
 //! sent as CSS variables, with no build step.
 //!
 //! ```
-//! use navis::theme::{ContentWidth, Font, Greys, Mode, Radius, Rgb, Spacing, Theme};
+//! use navis::theme::{ContentWidth, Font, Mode, Radius, Rgb, Spacing, Theme};
 //!
 //! let theme = Theme::new()
 //!     .primary("#2563eb")
 //!     .success(Rgb::new(13, 148, 136))
-//!     .greys(Greys::Neutral)
+//!     .gray("#71717a")
 //!     .font(Font::local("Inter", "/fonts/inter.woff2"))
 //!     .radius(Radius::Round)
 //!     .spacing(Spacing::Airy)
@@ -77,10 +77,11 @@ impl Theme {
         self
     }
 
-    /// The greys of surfaces, lines and quiet text.
+    /// Neutral: the page, cards, lines, quiet text and plain badges, every shade worked out
+    /// from this one grey for both themes. A cool blue-grey by default.
     #[must_use]
-    pub const fn greys(mut self, greys: Greys) -> Self {
-        self.palette.greys = greys;
+    pub fn gray(mut self, color: impl Into<Rgb>) -> Self {
+        self.palette.gray = Some(color.into());
         self
     }
 
@@ -197,7 +198,7 @@ struct Palette {
     warning: Option<Rgb>,
     danger: Option<Rgb>,
     info: Option<Rgb>,
-    greys: Greys,
+    gray: Option<Rgb>,
 }
 
 impl Palette {
@@ -230,9 +231,14 @@ impl Palette {
                  --nv-{name}-soft:var(--nv-{name}-bg);"
             );
         }
-        if let Some((light_greys, dark_greys)) = self.greys.values() {
-            write_greys(light, light_greys);
-            write_greys(dark, dark_greys);
+        if let Some(gray) = &self.gray {
+            let gray = gray.css()?;
+            for (name, mix) in GRAY_LIGHT {
+                let _ = write!(light, "--nv-{name}:{};", shade(&gray, mix));
+            }
+            for (name, mix) in GRAY_DARK {
+                let _ = write!(dark, "--nv-{name}:{};", shade(&gray, mix));
+            }
         }
         Ok(())
     }
@@ -286,62 +292,37 @@ impl From<String> for Rgb {
     }
 }
 
-/// The greys of surfaces, lines and quiet text.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Greys {
-    /// A cool blue-grey; Navis's own.
-    #[default]
-    Slate,
-    /// Grey with no tint.
-    Neutral,
-    /// A warm grey, a little toward brown.
-    Stone,
-}
+/// How much of the grey goes into each neutral shade, and into what: white or black.
+const GRAY_LIGHT: [(&str, (u8, &str)); 10] = [
+    ("canvas", (7, "white")),
+    ("surface", (0, "white")),
+    ("surface-2", (3, "white")),
+    ("ink", (22, "black")),
+    ("muted", (88, "black")),
+    ("line", (17, "white")),
+    ("line-strong", (30, "white")),
+    ("gray-bg", (11, "white")),
+    ("gray-fg", (70, "black")),
+    ("gray-solid", (62, "black")),
+];
+const GRAY_DARK: [(&str, (u8, &str)); 9] = [
+    ("canvas", (31, "black")),
+    ("surface", (39, "black")),
+    ("surface-2", (44, "black")),
+    ("ink", (8, "white")),
+    ("muted", (62, "white")),
+    ("line", (54, "black")),
+    ("line-strong", (64, "black")),
+    ("gray-bg", (52, "black")),
+    ("gray-fg", (42, "white")),
+];
 
-/// The greys, in order: canvas, surface, second surface, ink, muted text, line, strong line,
-/// a grey badge's background and text.
-type Shades = [&'static str; 9];
-
-impl Greys {
-    const fn values(self) -> Option<(Shades, Shades)> {
-        match self {
-            Self::Slate => None,
-            Self::Neutral => Some((
-                [
-                    "#f4f4f5", "#ffffff", "#fafafa", "#18181b", "#62626b", "#e4e4e7", "#cfcfd4", "#efeff1", "#48484f",
-                ],
-                [
-                    "#121214", "#1a1a1d", "#202024", "#ececee", "#a1a1a9", "#2c2c31", "#3b3b42", "#2a2a2f", "#c5c5cc",
-                ],
-            )),
-            Self::Stone => Some((
-                [
-                    "#f5f4f2", "#ffffff", "#faf9f7", "#1c1917", "#6a625b", "#e7e3df", "#d3cdc7", "#f1eeea", "#4f473f",
-                ],
-                [
-                    "#171412", "#1f1b18", "#25211d", "#eeeae6", "#a9a098", "#332d28", "#443c36", "#2e2823", "#cec5bc",
-                ],
-            )),
-        }
+/// A shade of `gray`: this much of it mixed into white or black.
+fn shade(gray: &str, (percent, into): (u8, &str)) -> String {
+    if percent == 0 {
+        return into.to_owned();
     }
-}
-
-fn write_greys(css: &mut String, greys: Shades) {
-    let names = [
-        "canvas",
-        "surface",
-        "surface-2",
-        "ink",
-        "muted",
-        "line",
-        "line-strong",
-        "gray-bg",
-        "gray-fg",
-    ];
-    for (name, value) in names.iter().zip(greys) {
-        let _ = write!(css, "--nv-{name}:{value};");
-    }
+    format!("color-mix(in oklab,{gray} {percent}%,{into})")
 }
 
 /// A font.
@@ -573,7 +554,7 @@ mod tests {
         let css = Theme::new()
             .primary(Rgb::new(37, 99, 235))
             .danger("#c00")
-            .greys(Greys::Neutral)
+            .gray("#71717a")
             .font(Font::local("Inter", "/fonts/inter.woff2"))
             .radius(Radius::Round)
             .spacing(Spacing::Airy)
@@ -588,7 +569,7 @@ mod tests {
             "--nv-r-md:0.75rem;",
             "--nv-space-7:1.2rem;",
             "--nv-content:100%;",
-            "--nv-canvas:#f4f4f5;",
+            "--nv-canvas:color-mix(in oklab,#71717a 7%,white);",
             ":root[data-theme=\"dark\"]{",
         ] {
             assert!(css.contains(part), "{part} in {css}");

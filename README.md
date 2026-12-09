@@ -191,7 +191,7 @@ The panel's look is set in Rust, with nothing to build: colours, fonts, corners,
 width become CSS variables on every page.
 
 ```rust
-use navis::theme::{ContentWidth, Font, Greys, Logo, Mode, Radius, Spacing, Theme};
+use navis::theme::{ContentWidth, Font, Logo, Mode, Radius, Spacing, Theme};
 
 Panel::<User>::new()
     .logo(Logo::new("/img/logo.svg").dark("/img/logo-dark.svg").height(2.0))
@@ -199,7 +199,7 @@ Panel::<User>::new()
     .theme(Theme::new()
         .primary("#2563eb")
         .success("#0d9488")
-        .greys(Greys::Neutral)
+        .gray("#71717a")
         .font(Font::local("Inter", "/fonts/inter.woff2")) // served by your app, no other host
         .radius(Radius::Round)
         .spacing(Spacing::Airy)

@@ -8,8 +8,9 @@ All notable changes to Navis are written down here. The format follows
 
 ### Added
 
-- **Theme.** `Panel::theme(Theme)` sets the panel's colours (the accent, each tone, and three
-  sets of greys), local fonts, corners, spacing, content width, the theme a user starts in, and
+- **Theme.** `Panel::theme(Theme)` sets the panel's colours, one for each of `Color`'s roles
+  (`.primary("#2563eb")`, `.gray(..)`, `.success(..)`, `.warning(..)`, `.danger(..)`,
+  `.info(..)`; every neutral shade is worked out from the grey), local fonts, corners, spacing, content width, the theme a user starts in, and
   stylesheets of the application's own, all as CSS variables, with no build step.
   `Panel::logo(Logo)` puts a logo, with its dark version, in place of the mark and name, and
   `Panel::favicon(..)` sets the tab's icon.
