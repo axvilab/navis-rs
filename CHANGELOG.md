@@ -177,6 +177,8 @@ All notable changes to Navis are written down here. The format follows
 - After the session ended, saving the column manager's choice, searching in a picker and
   previewing markdown open the sign-in page too, and signing in comes back to the page. Before,
   they failed without a word, and the preview showed the sign-in page in its place.
+- Saving a form with a file field on its own page opens the table from its top. Before, the
+  table showed scrolled as far down as the form had been.
 - The "This page has expired" page no longer shows a large status number above its card.
 
 ### Upgrading from 0.1

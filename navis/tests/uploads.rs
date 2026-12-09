@@ -336,7 +336,8 @@ async fn a_page_form_with_a_file_is_sent_by_the_script(connection: ConnectionCon
         .assert_see("id=\"nv-field-name-error\"");
     app.assert_database_count("products", 0).await;
 
-    // A saved one says where to go.
+    // A saved one says where to go, and that the table opens from its top, as a page the
+    // browser opens does, not scrolled as far down as the form was.
     app.post("/admin/products")
         .acting_as(&admin)
         .header("hx-request", "true")
@@ -344,7 +345,8 @@ async fn a_page_form_with_a_file_is_sent_by_the_script(connection: ConnectionCon
         .form(FIELDS)
         .attach("photo", Attachment::fake_image("rope.png", 10, 10))
         .await
-        .assert_header_contains("hx-location", "\"path\":\"/admin/products\"");
+        .assert_header_contains("hx-location", "\"path\":\"/admin/products\"")
+        .assert_header_contains("hx-location", "\"swap\":\"morph:innerHTML show:window:top\"");
     app.assert_database_count("products", 1).await;
     Ok(())
 }

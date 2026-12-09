@@ -3309,7 +3309,15 @@ async fn answer<U: PanelUser>(
                 back
             };
             if script {
-                let location = serde_json::json!({ "path": next, "target": "body", "swap": "morph:innerHTML" });
+                // A drawer or a window leaves the table under it where it was; a form on its own
+                // page opens the table from its top, as the browser opens a page, not scrolled as
+                // far down as the form was.
+                let swap = if dialog {
+                    "morph:innerHTML"
+                } else {
+                    "morph:innerHTML show:window:top"
+                };
+                let location = serde_json::json!({ "path": next, "target": "body", "swap": swap });
                 return Ok(().into_response().with_header("hx-location", header_json(&location)));
             }
             Ok(Redirect::to(next).into_response())

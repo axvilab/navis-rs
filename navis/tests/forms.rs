@@ -539,7 +539,9 @@ async fn a_saved_dialog_brings_back_the_table_it_came_from(connection: Connectio
     saved
         .assert_ok()
         .assert_header_contains("hx-location", "\"path\":\"/admin/orders?sort=reference&page=2\"")
-        .assert_header_contains("hx-location", "\"target\":\"body\"");
+        .assert_header_contains("hx-location", "\"target\":\"body\"")
+        // The table under the dialog stays where it was scrolled to.
+        .assert_header_contains("hx-location", "\"swap\":\"morph:innerHTML\"");
     app.assert_database_has("orders", json!({ "reference": "ORD-9" })).await;
     app.get("/admin/orders")
         .acting_as(&admin)
