@@ -41,11 +41,16 @@ impl Resource for Products {
 
     fn actions(actions: Actions<Product>) -> Actions<Product> {
         actions
-            .row(Action::new("Raise the price").run(async |mut product: Product| {
-                let price = product.price_cents + 100;
-                product.update().price_cents(price).await?;
-                Ok(Done::notice("Raised"))
-            }))
+            // Offered on the record's form and page too, which read the record once for both.
+            .row(
+                Action::new("Raise the price")
+                    .on_record(true)
+                    .run(async |mut product: Product| {
+                        let price = product.price_cents + 100;
+                        product.update().price_cents(price).await?;
+                        Ok(Done::notice("Raised"))
+                    }),
+            )
             .bulk(
                 Action::new("Raise all prices").run_many(async |products: Vec<Product>| {
                     let ids: Vec<i64> = products.iter().map(|product| product.id).collect();
@@ -170,7 +175,7 @@ async fn pages(app: &Application, admin: &User, log: &QueryLog) -> (Vec<(&'stati
     counted.push(("the list", queries));
 
     let (page, queries) = log.count(app.get("/admin/products/1/edit").acting_as(admin)).await;
-    page.assert_ok();
+    page.assert_ok().assert_see("/admin/products/actions/raise-the-price");
     counted.push(("the edit page", queries));
 
     let (page, queries) = log
@@ -185,7 +190,7 @@ async fn pages(app: &Application, admin: &User, log: &QueryLog) -> (Vec<(&'stati
     counted.push(("the edit form in a dialog", queries));
 
     let (page, queries) = log.count(app.get("/admin/products/1").acting_as(admin)).await;
-    page.assert_ok();
+    page.assert_ok().assert_see("/admin/products/actions/raise-the-price");
     counted.push(("the record's page", queries));
 
     let (page, queries) = log

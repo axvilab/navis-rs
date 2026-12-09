@@ -2175,7 +2175,7 @@ pub(crate) async fn edit<U: PanelUser>(
         &visit,
         &request,
         resource.as_ref(),
-        &key,
+        (&key, &form.record),
         dialog,
         (&back, &page),
     )
@@ -2409,7 +2409,7 @@ pub(crate) async fn show<U: PanelUser>(
         &visit,
         &request,
         resource.as_ref(),
-        &key,
+        (&key, &page.record),
         dialog,
         (&back, &full_page),
     )
@@ -2443,7 +2443,7 @@ async fn record_actions<U>(
     visit: &Visit<U>,
     request: &Request,
     resource: &dyn AnyResource,
-    key: &str,
+    (key, record): (&str, &crate::resource::Record),
     dialog: bool,
     (back, page): (&str, &str),
 ) -> laravel::Result<Value> {
@@ -2465,7 +2465,7 @@ async fn record_actions<U>(
         panel: &state.0,
         visible: &visit.resources,
     };
-    let buttons = resource.record_actions(request, key, &cx).await?;
+    let buttons = resource.record_actions(request, record, &cx).await?;
     if buttons.is_empty() {
         return Ok(Value::Null);
     }

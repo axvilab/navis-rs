@@ -533,12 +533,11 @@ pub(crate) trait AnyResource: Send + Sync {
     fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
 
     /// The row actions offered on the record's own form that the user of `request` may run on
-    /// the record with this key, as buttons; Delete is the form's own. No query when the
-    /// resource has no such action.
+    /// `record`, as its edit form or page read it, as buttons; Delete is the form's own.
     fn record_actions<'a>(
         &'a self,
         request: &'a Request,
-        key: &'a str,
+        record: &'a Record,
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Vec<ActionButton>>;
 
@@ -900,7 +899,13 @@ pub(crate) struct EditForm {
     pub viewable: bool,
     /// The related lists under the form.
     pub lists: Vec<ListBase>,
+    /// The record itself, for the actions offered on it.
+    pub record: Record,
 }
+
+/// A record of whichever model a resource shows, kept to be asked about again in the same
+/// request instead of being read once more.
+pub(crate) type Record = Box<dyn Any + Send + Sync>;
 
 /// A record's own page.
 pub(crate) struct RecordPage {
@@ -914,6 +919,8 @@ pub(crate) struct RecordPage {
     pub lists: Vec<ListBase>,
     /// Its edit form, to show disabled in place of its values.
     pub form: Option<Vec<SectionView>>,
+    /// The record itself, for the actions offered on it.
+    pub record: Record,
 }
 
 /// What saving a form did.
@@ -1879,6 +1886,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 deletable,
                 lists,
                 form: Some(sections),
+                record: Box::new(record.clone()),
             }));
         }
 
@@ -1932,6 +1940,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 deletable,
                 lists,
                 form: None,
+                record: Box::new(record.clone()),
             }));
         };
 
@@ -2019,6 +2028,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             deletable,
             lists,
             form: None,
+            record: Box::new(record.clone()),
         }))
     }
 
@@ -2432,21 +2442,18 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn record_actions<'a>(
         &'a self,
         request: &'a Request,
-        key: &'a str,
+        record: &'a Record,
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Vec<ActionButton>> {
         Box::pin(async move {
             let offered = |spec: &&Spec<R::Model>| spec.on_record && !is_delete(spec);
-            if !self.actions.row.iter().any(|spec| offered(&spec)) {
-                return Ok(Vec::new());
-            }
-            let Some(record) = self.find(request, key).await? else {
+            let Some(record) = record.downcast_ref::<R::Model>() else {
                 return Ok(Vec::new());
             };
-            let title = R::title(&record);
+            let title = R::title(record);
             let mut buttons = Vec::new();
             for spec in self.actions.row.iter().filter(offered) {
-                if self.may_run(request, spec, &record).await? {
+                if self.may_run(request, spec, record).await? {
                     buttons.push(self.button(Kind::Row, spec, Some(&title), cx));
                 }
             }
@@ -2614,6 +2621,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 deletable: self.actions.delete && policy_allows::<R>(request, Operation::Delete(&record)).await?,
                 viewable: self.actions.view && policy_allows::<R>(request, Operation::View(&record)).await?,
                 lists: self.bases(&record, &reader.panel.resources),
+                record: Box::new(record),
             }))
         })
     }
