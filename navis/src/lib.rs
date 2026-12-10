@@ -49,7 +49,7 @@ pub use crate::look::{
     Align, ButtonContent, Color, Height, Justify, Length, Look, Screen, Side, Size, Space, Span, Weight, Width,
 };
 pub use crate::page::{Page, PageContext, RecordContext};
-pub use crate::panel::{Density, Navigation, NotificationPosition, Panel};
+pub use crate::panel::{Density, Navigation, NoticePosition, Panel};
 pub use crate::record_view::{Empty, LabelPosition, RecordView, ViewStyle};
 pub use crate::relation::{RelatedLayout, Relations};
 pub use crate::resource::Resource;

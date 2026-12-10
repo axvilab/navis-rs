@@ -84,6 +84,21 @@ pub(crate) struct Notice {
     /// Read from `tone` too: notices kept in a session before colours had one name.
     #[serde(alias = "tone")]
     pub color: Color,
+    /// An icon's name, in place of the colour's.
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// Closes by itself after this many milliseconds, in place of its colour's habit.
+    #[serde(default)]
+    pub closes_after: Option<u64>,
+    /// Stays until it is closed.
+    #[serde(default)]
+    pub stays_open: bool,
+    /// A link inside it: its text and where it leads.
+    #[serde(default)]
+    pub link: Option<(String, String)>,
+    /// `sm`, `md` or `lg`.
+    #[serde(default)]
+    pub size: Option<String>,
 }
 
 impl Notice {
@@ -92,16 +107,28 @@ impl Notice {
             title,
             body: None,
             color,
+            icon: None,
+            closes_after: None,
+            stays_open: false,
+            link: None,
+            size: None,
         }
     }
 
-    /// The notice as the page's script shows it. Bad news stays until it is closed.
-    pub(crate) fn view(&self) -> Value {
-        let (icon, duration) = match self.color {
-            Color::Success => (Icon::CircleCheck, Some(6000)),
+    /// The notice as the page's script shows it: good news closes after `close_after`
+    /// milliseconds, bad news stays until it is closed, unless the notice says otherwise.
+    pub(crate) fn view(&self, close_after: u64) -> Value {
+        let (icon, habit) = match self.color {
             Color::Warning => (Icon::TriangleExclamationPoint, None),
             Color::Danger => (Icon::CircleX, None),
-            _ => (Icon::Info, Some(6000)),
+            Color::Success => (Icon::CircleCheck, Some(close_after)),
+            _ => (Icon::Info, Some(close_after)),
+        };
+        let icon = self.icon.as_deref().and_then(Icon::from_name).unwrap_or(icon);
+        let duration = if self.stays_open {
+            None
+        } else {
+            self.closes_after.or(habit)
         };
         let status = self.color.as_str();
         json!({
@@ -110,8 +137,35 @@ impl Notice {
             "status": status,
             "icon": icon.svg("nv-icon"),
             "duration": duration,
+            "link": self.link.as_ref().map(|(label, url)| json!({ "label": label, "url": url })),
+            "size": self.size,
         })
     }
+}
+
+/// A notice with its texts in the user's language.
+pub(crate) fn translated(settings: &Settings, lang: &str, mut notice: Notice) -> Notice {
+    let text = |key: &str| settings.i18n.get(lang, key, &[]);
+    notice.title = text(&notice.title);
+    notice.body = notice.body.as_deref().map(text);
+    notice.link = notice.link.map(|(label, url)| (text(&label), url));
+    notice
+}
+
+/// How long good news stays, in milliseconds, as the panel says.
+pub(crate) fn close_after(settings: &Settings) -> u64 {
+    u64::try_from(settings.notices_close_after.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// The notices sent with `Notice::send` while this page was drawn, as its script shows them:
+/// what the layout asks for last, once the page's own code has run.
+pub(crate) fn sent_views(settings: &Settings, lang: &str) -> String {
+    let views: Vec<Value> = crate::action::take_sent()
+        .into_iter()
+        .map(|notice| translated(settings, lang, notice).view(close_after(settings)))
+        .collect();
+    // Inside a <script>: "</" would end it early.
+    Value::from(views).to_string().replace("</", "<\\/")
 }
 
 /// Who is looking at the panel, and what surrounds every page they see.
@@ -170,7 +224,11 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
     let home = url("/");
 
     let navigation = navigation(settings, lang, visitor, &text("Dashboard"), page.current);
-    let notices: Vec<Value> = visitor.notices.iter().map(Notice::view).collect();
+    let notices: Vec<Value> = visitor
+        .notices
+        .iter()
+        .map(|notice| notice.view(close_after(settings)))
+        .collect();
 
     let sign_out = json!({
         "label": text("Sign out"),
@@ -270,7 +328,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "user_avatar_hue": hue_of(&email),
         "user_initials": initials,
         "languages": languages,
-        "notification_position": settings.notification_position.as_str(),
+        "notice_position": settings.notice_position.as_str(),
         // Inside a <script>: "</" would end it early.
         "flashed_notifications": Value::from(notices).to_string().replace("</", "<\\/"),
         // What a failed request in the page says, by status, else "default". Inside a <script>.

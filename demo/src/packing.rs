@@ -1,7 +1,7 @@
 //! A page of one order, beside its own page and its form: what goes in the box.
 
 use navis::block::{Callout, Detail, Grid, Section, Step, Steps, Text};
-use navis::{Color, Columns, Currency, Done, Icon, InputForm, Page, RecordContext};
+use navis::{Color, Columns, Currency, Done, Icon, InputForm, Notice, Page, RecordContext};
 
 use crate::admin::{Customers, Orders};
 use crate::models::{Customer, Order, OrderLine, OrderStatus, Product, User};
@@ -75,6 +75,11 @@ async fn delivery(cx: RecordContext<User, Order>) -> navis::Result<Page> {
     });
     if moving {
         steps = steps.moving(Icon::Ship);
+        Notice::new(cx.text("At sea"))
+            .body(cx.text("The ship left Odesa"))
+            .color(Color::Info)
+            .icon(Icon::Ship)
+            .send();
     }
     let mut page = Page::new(format!("{} {}", cx.text("Delivery"), order.number))
         .description(cx.text("Where the order is now"))

@@ -24,7 +24,12 @@ All notable changes to Navis are written down here. The format follows
   icon on its way to the next, such as a ship; one under another on a phone. `Step` gives a step
   an icon, a colour or a link of its own.
 
-- **`Panel::notification_position(..)`**: where notices pop up, the top end corner by default.
+- **Notices from anywhere.** `Notice::new(..).send()` shows a notice from a page, a form's
+  `submit`, a screen's blocks or code they call, on the page being drawn or on the next one. A
+  notice takes `.icon(..)`, `.closes_after(..)` or `.stays_open()`, `.link(label, url)` and
+  `.size(Size::Large)`.
+- **`Panel::notice_position(..)`** and **`Panel::notices_close_after(..)`**: where notices pop up,
+  the top end corner by default, and how long good news stays.
 
 ### Changed
 

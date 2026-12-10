@@ -417,7 +417,7 @@ async fn notices_pop_up_where_the_panel_says() -> laravel::Result<()> {
         .assert_see("class=\"nv-notifications\" popover=\"manual\" data-position=\"top-end\"");
 
     let (app, admin, _) = app_with(sqlite(), |panel| {
-        panel.notification_position(navis::NotificationPosition::BottomCenter)
+        panel.notice_position(navis::NoticePosition::BottomCenter)
     })
     .await?;
     app.get("/admin")

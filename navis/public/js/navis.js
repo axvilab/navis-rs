@@ -880,6 +880,7 @@ document.addEventListener("DOMContentLoaded", function () {
     var item = document.createElement("div");
     item.className = "nv-notification";
     if (notification.status) item.dataset.status = notification.status;
+    if (notification.size) item.dataset.size = notification.size;
     // The server sends an icon; a notification made here takes its status's icon from the page.
     var icons = document.getElementById("nv-status-icons");
     var statusIcon = icons && notification.status && icons.content.querySelector('[data-status="' + notification.status + '"]');
@@ -901,6 +902,14 @@ document.addEventListener("DOMContentLoaded", function () {
       body.className = "nv-notification-body";
       body.textContent = notification.body;
       text.appendChild(body);
+    }
+    // A link the notice leads to.
+    if (notification.link && notification.link.url) {
+      var link = document.createElement("a");
+      link.className = "nv-notification-action";
+      link.href = notification.link.url;
+      link.textContent = notification.link.label;
+      text.appendChild(link);
     }
     // A button that does something.
     if (notification.action) {
@@ -3308,6 +3317,7 @@ document.addEventListener("DOMContentLoaded", function () {
     setUpSelects();
     setUpCalendars();
     (readJson("nv-flashed-notifications") || []).forEach(notify);
+    (readJson("nv-sent-notifications") || []).forEach(notify);
   }
 
   pageReady();

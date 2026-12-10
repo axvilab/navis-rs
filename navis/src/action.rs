@@ -591,6 +591,11 @@ pub struct Notice {
     pub(crate) title: String,
     pub(crate) color: Color,
     pub(crate) body: Option<String>,
+    pub(crate) icon: Option<crate::Icon>,
+    pub(crate) closes_after: Option<std::time::Duration>,
+    pub(crate) stays_open: bool,
+    pub(crate) link: Option<(String, String)>,
+    pub(crate) size: Option<crate::Size>,
 }
 
 impl Notice {
@@ -600,6 +605,11 @@ impl Notice {
             title: text.into(),
             color: Color::Success,
             body: None,
+            icon: None,
+            closes_after: None,
+            stays_open: false,
+            link: None,
+            size: None,
         }
     }
 
@@ -629,6 +639,75 @@ impl Notice {
         self.body = Some(text.into());
         self
     }
+
+    /// An icon of its own, in place of its colour's.
+    pub const fn icon(mut self, icon: crate::Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Closes by itself after this long, whatever its colour.
+    pub const fn closes_after(mut self, after: std::time::Duration) -> Self {
+        self.closes_after = Some(after);
+        self.stays_open = false;
+        self
+    }
+
+    /// Stays until it is closed, whatever its colour.
+    pub const fn stays_open(mut self) -> Self {
+        self.stays_open = true;
+        self.closes_after = None;
+        self
+    }
+
+    /// A link inside it, such as "Open the order".
+    pub fn link(mut self, label: impl Into<String>, url: impl Into<String>) -> Self {
+        self.link = Some((label.into(), url.into()));
+        self
+    }
+
+    /// How big it is: [`Size::Large`](crate::Size) for a notice that must be read.
+    pub const fn size(mut self, size: crate::Size) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    /// Shows it to whoever this request is for: on the page it draws, or, when it goes back
+    /// somewhere, on the next one. Works from anywhere in a request of the panel: a page, a
+    /// form's `submit`, the blocks of a screen, or code they call.
+    pub fn send(self) {
+        let mut sent: Vec<crate::shell::Notice> = laravel::context::get_hidden(SENT_KEY).unwrap_or_default();
+        sent.push(self.stored());
+        laravel::context::add_hidden(SENT_KEY, sent);
+    }
+
+    /// The notice as a session or a request keeps it, its texts not yet translated.
+    pub(crate) fn stored(&self) -> crate::shell::Notice {
+        crate::shell::Notice {
+            title: self.title.clone(),
+            body: self.body.clone(),
+            color: self.color,
+            icon: self.icon.and_then(|icon| icon.name().map(str::to_owned)),
+            closes_after: self
+                .closes_after
+                .map(|after| u64::try_from(after.as_millis()).unwrap_or(u64::MAX)),
+            stays_open: self.stays_open,
+            link: self.link.clone(),
+            size: self.size.map(|size| size.as_str().to_owned()),
+        }
+    }
+}
+
+/// Where a request keeps the notices sent during it.
+pub(crate) const SENT_KEY: &str = "navis.notices";
+
+/// The notices sent during this request, taken: each is shown once.
+pub(crate) fn take_sent() -> Vec<crate::shell::Notice> {
+    let sent: Vec<crate::shell::Notice> = laravel::context::get_hidden(SENT_KEY).unwrap_or_default();
+    if !sent.is_empty() {
+        laravel::context::forget_hidden(SENT_KEY);
+    }
+    sent
 }
 
 impl From<&str> for Notice {

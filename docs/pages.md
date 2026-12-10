@@ -142,6 +142,29 @@ async fn save_settings(_cx: PageContext<User>, input: SiteSettings) -> navis::Re
 `.columns(..)` and `.submit_label(..)` change its layout and its button. A page of a resource or
 of a record takes a form the same way, its `submit` getting the same context as the page.
 
+## Notices
+
+A notice pops up in a corner and goes. Send one from anywhere in a request of the panel: a page,
+a form's `submit`, the blocks of a screen, or code they call. It shows on the page being drawn,
+or on the next one when the request goes back somewhere. An action answers with
+`Done::notice(..)` instead.
+
+```rust
+Notice::new("Ship delayed")
+    .body("Storm in the bay")
+    .color(Color::Warning)
+    .icon(Icon::Ship)
+    .closes_after(Duration::from_secs(10))
+    .link("Track it", "/admin/orders/3/delivery")
+    .size(Size::Large)
+    .send();
+```
+
+Good news closes after six seconds and bad news stays until it is closed, unless the notice
+says `.closes_after(..)` or `.stays_open()`. The panel sets where notices pop up and how long
+good news stays: `.notice_position(NoticePosition::TopEnd)` and
+`.notices_close_after(Duration::from_secs(5))`.
+
 ## Blocks on a resource's screens
 
 A resource's standard screens take blocks of your own too, without a template: its list, its

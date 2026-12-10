@@ -155,7 +155,7 @@
     it, over that one. -#}
 <div id="nv-overlay"></div>
 <div id="nv-overlay-pick"></div>
-<div class="nv-notifications" popover="manual" data-position="{{ notification_position }}" role="status" aria-live="polite" aria-atomic="false"
+<div class="nv-notifications" popover="manual" data-position="{{ notice_position }}" role="status" aria-live="polite" aria-atomic="false"
      data-close-label="{{ __("Close", lang=lang) }}"></div>
 {#- The icon of each kind of notification, for those the script makes itself. -#}
 <template id="nv-status-icons">
@@ -188,6 +188,7 @@
   "close": __("Close", lang=lang)
 } | tojson }}</script>
 <script type="application/json" id="nv-flashed-notifications">{{ flashed_notifications | safe }}</script>
+<script type="application/json" id="nv-sent-notifications">{{ navis_sent_notices(lang) | safe }}</script>
 <script type="application/json" id="nv-error-notifications">{{ error_notifications | safe }}</script>
 {#- The one dialog that asks before an action marked with `confirm`; navis.js fills in
     the question and the button's colour from the element that asked. #}

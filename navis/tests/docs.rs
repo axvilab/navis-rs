@@ -608,6 +608,25 @@ mod form_block {
     }
 }
 
+/// A notice, from `docs/pages.md`.
+mod notice_guide {
+    use std::time::Duration;
+
+    use navis::{Color, Icon, Notice, Size};
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn tell() {
+        Notice::new("Ship delayed")
+            .body("Storm in the bay")
+            .color(Color::Warning)
+            .icon(Icon::Ship)
+            .closes_after(Duration::from_secs(10))
+            .link("Track it", "/admin/orders/3/delivery")
+            .size(Size::Large)
+            .send();
+    }
+}
+
 /// The form on a page, from `docs/pages.md`.
 mod page_form_guide {
     use laravel::model::model;

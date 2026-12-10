@@ -474,7 +474,7 @@ async fn page_submit<U: PanelUser>(
         .map(|notice| shown_notice(state, &visit.lang, notice))
         .collect();
     let next = done.redirect.unwrap_or_else(|| request.path().to_owned());
-    back_with(request, notices, next)
+    back_with(&state.0, request, notices, next)
 }
 
 /// The record a page of a resource is about, allowed for the user, or why not.
@@ -1654,7 +1654,7 @@ pub(crate) async fn attach<U: PanelUser>(
             text("Nothing was attached: choose among the records offered."),
         )
     };
-    back_with(&request, vec![notice], back)
+    back_with(&state.0, &request, vec![notice], back)
 }
 
 /// `POST {panel}/related/{resource}/{key}/{relation}/detach`: unlinks the selected records from
@@ -1698,7 +1698,7 @@ pub(crate) async fn detach<U: PanelUser>(
             text("Nothing was detached: choose among the list's records."),
         )
     };
-    back_with(&request, vec![notice], back)
+    back_with(&state.0, &request, vec![notice], back)
 }
 
 /// `POST {panel}/related/{resource}/{key}/{relation}/link/{child}`: switches a column of the join
@@ -1737,7 +1737,7 @@ pub(crate) async fn link<U: PanelUser>(
     if !changed {
         return Err(laravel::abort(404));
     }
-    back_with(&request, Vec::new(), back)
+    back_with(&state.0, &request, Vec::new(), back)
 }
 
 /// What the page that picks records to link asks: words to search, a page.
@@ -3364,7 +3364,8 @@ async fn field_action<U: PanelUser>(
     }
     let response = form.into_response();
     if !notices.is_empty() {
-        let views: Vec<Value> = notices.iter().map(Notice::view).collect();
+        let close_after = shell::close_after(&state.0);
+        let views: Vec<Value> = notices.iter().map(|notice| notice.view(close_after)).collect();
         let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
         return Ok(response.with_header("hx-trigger", header_json(&trigger)));
     }
@@ -3821,7 +3822,7 @@ async fn answer<U: PanelUser>(
                 // The form under the dialog picks the record, as it is now; the dialog closes.
                 let trigger = serde_json::json!({
                     "navis:picked": { "field": picking.field, "value": picked.key, "title": picked.title, "edit": picked.edit },
-                    "navis:notify": { "notifications": [notice.view()] },
+                    "navis:notify": { "notifications": [notice.view(shell::close_after(&state.0))] },
                 });
                 return Ok(
                     ().into_response()
@@ -3840,7 +3841,7 @@ async fn answer<U: PanelUser>(
                 // The empty form in place of the one sent, and the notice right away.
                 let sections = resource.new_form(request, reader(state, visit)).await?;
                 let form = form_view(state, visit, resource, sections, None, &back, true)?;
-                let trigger = serde_json::json!({ "navis:notify": { "notifications": [notice.view()] } });
+                let trigger = serde_json::json!({ "navis:notify": { "notifications": [notice.view(shell::close_after(&state.0))] } });
                 return Ok(form.into_response().with_header("hx-trigger", header_json(&trigger)));
             }
             request.session()?.flash(NOTICES_KEY, vec![notice]);
@@ -3957,7 +3958,7 @@ async fn run_action<U: PanelUser>(
                 &[],
             ),
         );
-        return back_with(&request, vec![notice], back);
+        return back_with(&state.0, &request, vec![notice], back);
     }
     let shown = ShownAction {
         kind,
@@ -3983,7 +3984,12 @@ async fn run_action<U: PanelUser>(
             if kind == Kind::Row {
                 return Err(laravel::abort(if page.gone > 0 { 404 } else { 403 }));
             }
-            return back_with(&request, left_out(state, &visit.lang, page.refused, page.gone), back);
+            return back_with(
+                &state.0,
+                &request,
+                left_out(state, &visit.lang, page.refused, page.gone),
+                back,
+            );
         }
         let view = action_view(state, &visit, resource.as_ref(), &shown, page, &request)?;
         return Ok(into_overlay(view.into_response(), &request));
@@ -4025,7 +4031,7 @@ async fn run_action<U: PanelUser>(
                 Some(next) => next,
                 None => off_gone_record(state, resource.as_ref(), &request, &keys, back).await?,
             };
-            back_with(&request, notices, next)
+            back_with(&state.0, &request, notices, next)
         }
     }
 }
@@ -4062,10 +4068,7 @@ async fn off_gone_record(
 
 /// An action's notice in the user's language.
 fn shown_notice(state: &State, lang: &str, notice: &crate::Notice) -> Notice {
-    let text = |key: &str| state.0.i18n.get(lang, key, &[]);
-    let mut shown = Notice::new(notice.color, text(&notice.title));
-    shown.body = notice.body.as_deref().map(text);
-    shown
+    crate::shell::translated(&state.0, lang, notice.stored())
 }
 
 /// What a bulk action says about the selected records it didn't run on: those the user may not
@@ -4096,7 +4099,20 @@ fn left_out(state: &State, lang: &str, refused: u64, gone: u64) -> Vec<Notice> {
 /// of a related list under a record's form, which names its list (`Navis-List`), brings back
 /// that list alone, so the form above it keeps what is typed, and its notices come with the
 /// answer.
-fn back_with(request: &Request, notices: Vec<Notice>, next: String) -> laravel::Result<Response> {
+fn back_with(
+    settings: &crate::panel::Settings,
+    request: &Request,
+    mut notices: Vec<Notice>,
+    next: String,
+) -> laravel::Result<Response> {
+    // Notices sent with `Notice::send` during the request go along.
+    let lang = shell::language(settings, request);
+    notices.extend(
+        crate::action::take_sent()
+            .into_iter()
+            .map(|notice| shell::translated(settings, &lang, notice)),
+    );
+    let close_after = shell::close_after(settings);
     if request.header("hx-request") != Some("true") {
         request.session()?.flash(NOTICES_KEY, notices);
         return Ok(Redirect::to(next).into_response());
@@ -4108,7 +4124,7 @@ fn back_with(request: &Request, notices: Vec<Notice>, next: String) -> laravel::
         if notices.is_empty() {
             return Ok(response);
         }
-        let views: Vec<Value> = notices.iter().map(Notice::view).collect();
+        let views: Vec<Value> = notices.iter().map(|notice| notice.view(close_after)).collect();
         let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
         return Ok(response.with_header("hx-trigger", header_json(&trigger)));
     }

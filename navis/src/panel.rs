@@ -26,11 +26,11 @@ use crate::user::PanelUser;
 /// Where notices pop up on the screen.
 ///
 /// ```ignore
-/// Panel::<User>::new().notification_position(NotificationPosition::BottomCenter)
+/// Panel::<User>::new().notice_position(NoticePosition::BottomCenter)
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum NotificationPosition {
+pub enum NoticePosition {
     /// The top corner on the start side.
     TopStart,
     /// The top, in the middle.
@@ -46,7 +46,7 @@ pub enum NotificationPosition {
     BottomEnd,
 }
 
-impl NotificationPosition {
+impl NoticePosition {
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::TopStart => "top-start",
@@ -119,7 +119,8 @@ pub(crate) struct Settings {
     pub mark: String,
     pub density: Density,
     pub navigation: Navigation,
-    pub notification_position: NotificationPosition,
+    pub notice_position: NoticePosition,
+    pub notices_close_after: std::time::Duration,
     pub density_switch: bool,
     pub theme_switch: bool,
     pub i18n: Arc<I18n>,
@@ -200,7 +201,8 @@ pub struct Panel<U> {
     mark: String,
     density: Density,
     navigation: Navigation,
-    notification_position: NotificationPosition,
+    notice_position: NoticePosition,
+    notices_close_after: std::time::Duration,
     density_switch: bool,
     theme_switch: bool,
     languages: Vec<Language>,
@@ -247,7 +249,8 @@ impl<U: PanelUser> Panel<U> {
             mark: DEFAULT_MARK.into(),
             density: Density::default(),
             navigation: Navigation::default(),
-            notification_position: NotificationPosition::default(),
+            notice_position: NoticePosition::default(),
+            notices_close_after: std::time::Duration::from_secs(6),
             density_switch: true,
             theme_switch: true,
             languages: Vec::new(),
@@ -332,11 +335,19 @@ impl<U: PanelUser> Panel<U> {
     /// Where notices pop up: the top end corner by default, as most panels show them.
     ///
     /// ```ignore
-    /// Panel::<User>::new().notification_position(NotificationPosition::BottomCenter)
+    /// Panel::<User>::new().notice_position(NoticePosition::BottomCenter)
     /// ```
     #[must_use]
-    pub fn notification_position(mut self, position: NotificationPosition) -> Self {
-        self.notification_position = position;
+    pub fn notice_position(mut self, position: NoticePosition) -> Self {
+        self.notice_position = position;
+        self
+    }
+
+    /// How long good news stays before it closes by itself, unless a notice says; six seconds by
+    /// default. Warnings and errors stay until they are closed.
+    #[must_use]
+    pub fn notices_close_after(mut self, after: std::time::Duration) -> Self {
+        self.notices_close_after = after;
         self
     }
 
@@ -730,7 +741,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             mark: self.mark.clone(),
             density: self.density,
             navigation: self.navigation,
-            notification_position: self.notification_position,
+            notice_position: self.notice_position,
+            notices_close_after: self.notices_close_after,
             density_switch: self.density_switch,
             theme_switch: self.theme_switch,
             i18n: Arc::new(i18n),
@@ -767,7 +779,13 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         app.views().namespace("navis", laravel::embed!("resources/views"));
         app.routing().assets("navis", laravel::embed!("public"));
         let (icons, texts, choices) = (settings.icons.clone(), settings.i18n.clone(), settings.i18n.clone());
+        let notices = settings.clone();
         app.views().minijinja(move |environment| {
+            // The notices sent with `Notice::send` while the page was drawn.
+            let notices = notices.clone();
+            environment.add_function("navis_sent_notices", move |lang: &str| {
+                crate::shell::sent_views(&notices, lang)
+            });
             let icons = icons.clone();
             environment.add_function("svg_icon", move |kwargs: Kwargs| icon::icon_function(&icons, &kwargs));
             // `__` and `trans_choice`, as the framework's coming translations name them.

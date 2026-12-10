@@ -3862,3 +3862,8 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 .nv-step[data-color] .nv-step-dot { border-color: var(--nv-c-solid); color: var(--nv-c-solid); }
 .nv-step.is-reached[data-color] .nv-step-dot { background: var(--nv-c-solid); color: white; }
 .nv-step-label a { color: inherit; }
+/* A large notice: wider, a bigger title, for what must be read. */
+.nv-notification[data-size="lg"] { width: min(32rem, calc(100vw - var(--gap) * 2)); padding: var(--nv-space-7); }
+.nv-notification[data-size="lg"] .nv-notification-title { font-size: calc(var(--fs) * 1.15); }
+.nv-notification[data-size="lg"] .nv-notification-icon svg { width: 1.5rem; height: 1.5rem; }
+a.nv-notification-action { display: inline-block; text-decoration: none; }
