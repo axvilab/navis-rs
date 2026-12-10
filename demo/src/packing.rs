@@ -93,6 +93,7 @@ async fn delivery(cx: RecordContext<User, Order>) -> navis::Result<Page> {
 /// A message to the customer: a form on a page of the customer's own.
 #[laravel::input]
 #[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct Message {
     #[validate(required, max_length(120))]
     pub subject: String,
@@ -108,7 +109,15 @@ async fn message(cx: RecordContext<User, Customer>) -> navis::Result<Page> {
         .add(
             Section::new(cx.text("New message"))
                 .add(Text::new(cx.text("It goes out from the shop's address.")))
-                .add(InputForm::<Message>::new().submit_label(cx.text("Send"))),
+                .add(
+                    InputForm::<Message>::new()
+                        .field(Message::subject)
+                        .wide()
+                        .field(Message::body)
+                        .textarea()
+                        .wide()
+                        .submit_label(cx.text("Send")),
+                ),
         ))
 }
 

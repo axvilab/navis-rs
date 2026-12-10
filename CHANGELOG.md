@@ -20,6 +20,9 @@ All notable changes to Navis are written down here. The format follows
   page, `.fill(..)` from a model or any struct; `#[navis::page(submit = save)]` takes what it
   sends, checked by `T`'s rules first, with what is wrong under each field and no script
   needed, and answers with `Done`. On pages of a resource or a record too.
+- **A page form's fields** take the options of a resource form's: `.field(Message::body)` with
+  `.label`, `.helper`, `.placeholder`, `.textarea()`, `.wide()`, `.span(..)` and sections;
+  `#[derive(navis::Fields)]` names an input struct's fields, so a misspelled one doesn't compile.
 - **`Steps`**, a route of steps: the ones reached marked, the way travelled in a colour, and an
   icon on its way to the next, such as a ship; one under another on a phone. `Step` gives a step
   an icon, a colour or a link of its own.

@@ -1,0 +1,13 @@
+error[E0599]: no associated function or constant named `bdy` found for struct `Message` in the current scope
+  --> tests/compile-fail/input_field_misspelled.rs:10:56
+   |
+ 5 | pub struct Message {
+   | ------------------ associated function or constant `bdy` not found for this struct
+...
+10 |     let _ = InputForm::<Message>::new().field(Message::bdy);
+   |                                                        ^^^ associated function or constant not found in `Message`
+   |
+help: there is an associated constant `body` with a similar name
+   |
+10 |     let _ = InputForm::<Message>::new().field(Message::body);
+   |                                                         +

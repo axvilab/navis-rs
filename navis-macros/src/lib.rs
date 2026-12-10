@@ -799,3 +799,51 @@ fn page_user(function: &syn::ItemFn) -> Option<(Type, Option<Type>)> {
         _ => None,
     }
 }
+
+/// Gives an input struct's fields typed names for `InputForm::field`: `Message::body` is the
+/// field `body` of `Message`, so a mistyped or removed field doesn't compile.
+///
+/// ```ignore
+/// #[laravel::input]
+/// #[derive(navis::Fields)]
+/// pub struct Message {
+///     pub subject: String,
+///     pub body: String,
+/// }
+///
+/// InputForm::<Message>::new().field(Message::body).textarea()
+/// ```
+#[proc_macro_derive(Fields)]
+pub fn fields(item: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(item as syn::DeriveInput);
+    let name = &input.ident;
+    let syn::Data::Struct(syn::DataStruct {
+        fields: syn::Fields::Named(fields),
+        ..
+    }) = &input.data
+    else {
+        return syn::Error::new(
+            name.span(),
+            "`navis::Fields` names the fields of a struct with named fields",
+        )
+        .to_compile_error()
+        .into();
+    };
+    let (impl_generics, type_generics, where_clause) = input.generics.split_for_impl();
+    let consts = fields.named.iter().filter_map(|field| {
+        let ident = field.ident.as_ref()?;
+        let kind = &field.ty;
+        let text = ident.to_string();
+        let text = text.strip_prefix("r#").unwrap_or(&text).to_owned();
+        Some(quote! {
+            #[allow(non_upper_case_globals, missing_docs)]
+            pub const #ident: ::navis::InputField<Self, #kind> = ::navis::InputField::new(#text);
+        })
+    });
+    quote! {
+        impl #impl_generics #name #type_generics #where_clause {
+            #(#consts)*
+        }
+    }
+    .into()
+}

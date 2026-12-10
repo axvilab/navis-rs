@@ -150,3 +150,52 @@ async fn a_records_page_has_a_form_too() -> laravel::Result<()> {
         .assert_not_found();
     Ok(())
 }
+
+/// A message, its fields named for the form.
+#[laravel::input]
+#[validate(anyone)]
+#[derive(navis::Fields)]
+pub struct Message {
+    #[validate(required)]
+    pub subject: String,
+    pub body: String,
+    pub urgent: bool,
+}
+
+#[navis::page(slug = "write")]
+async fn write(_cx: PageContext<User>) -> navis::Result<Page> {
+    Ok(Page::new("Write").add(
+        InputForm::<Message>::new()
+            .field(Message::subject)
+            .label("Title")
+            .placeholder("What it is about")
+            .field(Message::body)
+            .textarea()
+            .wide()
+            .helper("Plain text")
+            .section("Options")
+            .section_description("How it goes out")
+            .field(Message::urgent),
+    ))
+}
+
+#[tokio::test]
+async fn a_page_form_describes_its_fields() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    app.get("/admin/write")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&[
+            "Title",
+            "placeholder=\"What it is about\"",
+            "<textarea",
+            "name=\"body\"",
+            "Plain text",
+            "Options",
+            "How it goes out",
+            "name=\"urgent\"",
+        ])
+        .assert_see("data-span=\"full\"");
+    Ok(())
+}

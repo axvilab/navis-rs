@@ -608,6 +608,33 @@ mod form_block {
     }
 }
 
+/// A page form's fields, from `docs/pages.md`.
+mod input_fields_guide {
+    use navis::InputForm;
+
+    #[laravel::input]
+    #[validate(anyone)]
+    #[derive(navis::Fields)]
+    pub struct Message {
+        #[validate(required)]
+        pub subject: String,
+        pub body: String,
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn form() -> InputForm<Message> {
+        InputForm::<Message>::new()
+            .field(Message::subject)
+            .label("Title")
+            .placeholder("What it is about")
+            .section("Text")
+            .field(Message::body)
+            .textarea()
+            .wide()
+            .helper("Plain text")
+    }
+}
+
 /// A notice, from `docs/pages.md`.
 mod notice_guide {
     use std::time::Duration;

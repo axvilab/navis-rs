@@ -41,7 +41,7 @@ mod user;
 #[allow(deprecated)]
 pub use crate::action::Tone;
 pub use crate::action::{Action, Actions, Done, Notice, Permission, Shown, Values};
-pub use crate::block::InputForm;
+pub use crate::block::{InputField, InputForm};
 pub use crate::form::{Columns, FileKind, Form, Place};
 pub use crate::icon::Icon;
 pub use crate::language::Language;
@@ -59,7 +59,7 @@ pub use crate::table::ActionLook;
 pub use crate::table::{Direction, PageSize, RowActions, Table, Trigger};
 /// What a page and other code of the panel return: the framework's own result.
 pub use laravel::Result;
-pub use navis_macros::{page, resource};
+pub use navis_macros::{Fields, page, resource};
 
 /// What the code written by `#[navis::resource]` uses. Not for applications.
 #[doc(hidden)]

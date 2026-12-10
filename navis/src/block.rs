@@ -1005,6 +1005,89 @@ impl<T: serde::de::DeserializeOwned> InputForm<T> {
     }
 }
 
+impl<T: serde::de::DeserializeOwned> InputForm<T> {
+    /// Names the field the options after it describe: `.field(Message::body).textarea()`.
+    /// `#[derive(navis::Fields)]` on the input struct gives its fields these names.
+    pub fn field<V>(mut self, field: InputField<T, V>) -> Self {
+        self.form.select(field.name, std::any::type_name::<T>());
+        self
+    }
+
+    /// The field's label, in place of its name in words.
+    pub fn label(mut self, text: impl Into<String>) -> Self {
+        self.form.label(text.into());
+        self
+    }
+
+    /// A line of help under the field.
+    pub fn helper(mut self, text: impl Into<String>) -> Self {
+        self.form.helper(text.into());
+        self
+    }
+
+    /// What the empty field shows.
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
+        self.form.placeholder(text.into());
+        self
+    }
+
+    /// Edits the text in a box of several lines.
+    pub fn textarea(mut self) -> Self {
+        self.form.textarea();
+        self
+    }
+
+    /// The field takes the form's whole width.
+    pub fn wide(mut self) -> Self {
+        self.form.wide();
+        self
+    }
+
+    /// The field takes this many of its section's columns.
+    pub fn span(mut self, columns: crate::Columns) -> Self {
+        self.form.span(columns);
+        self
+    }
+
+    /// Starts a section at the field named next, under this heading.
+    pub fn section(mut self, heading: impl Into<String>) -> Self {
+        self.form.section(heading.into());
+        self
+    }
+
+    /// A line under the heading of the section just started.
+    pub fn section_description(mut self, text: impl Into<String>) -> Self {
+        self.form.section_description(text.into());
+        self
+    }
+}
+
+/// A field of an input struct `T`, holding a `V`, by its name: what `#[derive(navis::Fields)]`
+/// gives the struct, as `Message::body`, for [`InputForm::field`].
+pub struct InputField<T, V> {
+    name: &'static str,
+    of: std::marker::PhantomData<fn() -> (T, V)>,
+}
+
+impl<T, V> InputField<T, V> {
+    /// The field named `name`; what `#[derive(navis::Fields)]` writes.
+    #[doc(hidden)]
+    pub const fn new(name: &'static str) -> Self {
+        Self {
+            name,
+            of: std::marker::PhantomData,
+        }
+    }
+}
+
+impl<T, V> Clone for InputField<T, V> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T, V> Copy for InputField<T, V> {}
+
 impl<T: serde::de::DeserializeOwned> Default for InputForm<T> {
     fn default() -> Self {
         Self::new()

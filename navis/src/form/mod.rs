@@ -440,6 +440,10 @@ pub(crate) struct PageForm {
     pub values: serde_json::Map<String, serde_json::Value>,
     pub columns: Option<Columns>,
     pub submit: Option<String>,
+    /// The field being described: the last one named.
+    current: Option<usize>,
+    /// A section announced, waiting for the field named next.
+    pending_section: Option<(String, Option<String>, Option<Columns>)>,
 }
 
 impl PageForm {
@@ -453,6 +457,66 @@ impl PageForm {
             values: serde_json::Map::new(),
             columns: None,
             submit: None,
+            current: None,
+            pending_section: None,
+        }
+    }
+
+    /// Names the field described next; it takes a section announced before it.
+    ///
+    /// # Panics
+    ///
+    /// When the input struct has no field of that name, as `#[derive(navis::Fields)]` can't let
+    /// happen.
+    pub(crate) fn select(&mut self, name: &str, input: &str) {
+        let Some(at) = self.fields.iter().position(|spec| spec.field.name == name) else {
+            panic!("Navis: the form of `{input}` names the field `{name}`, which it doesn't have");
+        };
+        if let Some(section) = self.pending_section.take() {
+            self.fields[at].section = Some(section);
+        }
+        self.current = Some(at);
+    }
+
+    fn last(&mut self) -> &mut FieldSpec {
+        let at = self
+            .current
+            .unwrap_or_else(|| panic!("Navis: a page's form sets a field option before naming a field"));
+        &mut self.fields[at]
+    }
+
+    pub(crate) fn label(&mut self, text: String) {
+        self.last().label = Some(text);
+    }
+
+    pub(crate) fn helper(&mut self, text: String) {
+        self.last().helper = Some(text);
+    }
+
+    pub(crate) fn placeholder(&mut self, text: String) {
+        self.last().placeholder = Some(text);
+    }
+
+    pub(crate) fn textarea(&mut self) {
+        self.last().rows = Some(4);
+    }
+
+    pub(crate) fn wide(&mut self) {
+        self.last().wide = true;
+    }
+
+    pub(crate) fn span(&mut self, columns: Columns) {
+        self.last().span = Some(columns);
+    }
+
+    pub(crate) fn section(&mut self, heading: String) {
+        self.pending_section = Some((heading, None, None));
+    }
+
+    pub(crate) fn section_description(&mut self, text: String) {
+        match self.pending_section.as_mut() {
+            Some(section) => section.1 = Some(text),
+            None => panic!("Navis: a page's form gives a section a description before `.section(..)`"),
         }
     }
 

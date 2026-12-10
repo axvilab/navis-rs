@@ -139,7 +139,30 @@ async fn save_settings(_cx: PageContext<User>, input: SiteSettings) -> navis::Re
 ```
 
 `.fill(..)` starts the form from anything with fields of the same names, such as a model;
-`.columns(..)` and `.submit_label(..)` change its layout and its button. A page of a resource or
+`.columns(..)` and `.submit_label(..)` change its layout and its button. Its fields take the
+options a resource's form gives them, named with `#[derive(navis::Fields)]` on the input struct,
+so a misspelled field doesn't compile:
+
+```rust
+#[laravel::input]
+#[validate(anyone)]
+#[derive(navis::Fields)]
+pub struct Message {
+    #[validate(required)]
+    pub subject: String,
+    pub body: String,
+}
+```
+
+```rust
+InputForm::<Message>::new()
+    .field(Message::subject).label("Title").placeholder("What it is about")
+    .section("Text")
+    .field(Message::body).textarea().wide().helper("Plain text")
+```
+
+`.label`, `.helper`, `.placeholder`, `.textarea()`, `.wide()`, `.span(..)`, `.section(..)` and
+`.section_description(..)` work as on a resource's form. A page of a resource or
 of a record takes a form the same way, its `submit` getting the same context as the page.
 
 ## Notices
