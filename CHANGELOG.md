@@ -80,6 +80,13 @@ All notable changes to Navis are written down here. The format follows
   `run_form`'s closures of before still compile.
 - `Action::input::<T>()` is deprecated: the input struct is the closure's last argument.
   `Action::visible(..)` is deprecated for `.allowed(..)`, which also gets the user's context.
+- **One translation rule.** Every caption you write is translated as the panel draws it, as
+  column and action labels already were: a page's title and description, button labels,
+  section, callout and empty-state headings and descriptions, `Heading`, `Stat` labels, `Detail`
+  names, `Steps` names and notes, on your pages, on a resource's screens and among a form's
+  fields. Values and free text are not, as they may be data: a `Text`'s content, a detail's
+  value, a badge, and now a notice's body too, which was translated before; `cx.text(..)`
+  translates those. `cx.text(..)` around a caption is no longer needed and does no harm.
 
 ### Deprecated
 

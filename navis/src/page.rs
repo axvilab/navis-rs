@@ -7,8 +7,8 @@
 //! #[navis::page(icon = Icon::ChartBar, group = "Sales", allowed = can_see_reports)]
 //! async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
 //!     let orders = Order::query().count().await?;
-//!     Ok(Page::new(cx.text("Reports"))
-//!         .add(Grid::new(Columns::Three).add(Stat::new(cx.text("Orders"), orders))))
+//!     Ok(Page::new("Reports")
+//!         .add(Grid::new(Columns::Three).add(Stat::new("Orders", orders))))
 //! }
 //!
 //! fn can_see_reports(user: &User) -> bool {
@@ -19,6 +19,11 @@
 //! The page is at `/admin/reports`, in the menu under its group, after the group's resources,
 //! for the users `allowed` lets in; anyone else gets a 403. Its address and its name in the
 //! menu come from the function's name unless `slug` and `label` say otherwise.
+//!
+//! Captions are translated by the panel's languages as the page is drawn: its title and
+//! description, and the headings, labels and descriptions of its blocks. Values and free text,
+//! such as a `Text`'s content or a detail's value, are shown as they are written: `cx.text(..)`
+//! translates them.
 
 use std::any::{Any, TypeId};
 use std::collections::BTreeMap;
@@ -68,7 +73,8 @@ impl<U> PageContext<U> {
     }
 
     /// `text` in the user's language, from the application's translations, as the panel
-    /// translates its resources' words.
+    /// translates its resources' words and the captions of pages: for free text, such as a
+    /// `Text`'s content, and for a caption put together with a value.
     pub fn text(&self, text: &str) -> String {
         self.i18n.get(&self.lang, text, &[])
     }
@@ -160,7 +166,7 @@ pub struct Page {
 }
 
 impl Page {
-    /// A page with this title.
+    /// A page with this title, translated as it is drawn.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),

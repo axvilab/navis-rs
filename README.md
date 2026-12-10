@@ -194,11 +194,11 @@ A page of your own is built of blocks in Rust, with no HTML, and lands in the me
 ```rust
 #[navis::page(icon = Icon::ChartColumn, group = "Sales", allowed = admins)]
 async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
-    Ok(Page::new(cx.text("Reports"))
+    Ok(Page::new("Reports")
         .add(Grid::new(Columns::Three)
-            .add(Stat::new(cx.text("Orders"), 155).trend(Trend::up("12%")).color(Color::Success))
-            .add(Stat::new(cx.text("Paid"), cx.money(206179.83, Currency::USD))))
-        .add(Section::new(cx.text("Low stock")).add(Text::new("Braided dock line — 0"))))
+            .add(Stat::new("Orders", 155).trend(Trend::up("12%")).color(Color::Success))
+            .add(Stat::new("Paid", cx.money(206179.83, Currency::USD))))
+        .add(Section::new("Low stock").add(Text::new("Braided dock line — 0"))))
 }
 ```
 

@@ -143,11 +143,11 @@ impl Notice {
     }
 }
 
-/// A notice with its texts in the user's language.
+/// A notice with its captions, its title and its link's text, in the user's language. Its body
+/// is free text, which may be data, and stays as it was written.
 pub(crate) fn translated(settings: &Settings, lang: &str, mut notice: Notice) -> Notice {
     let text = |key: &str| settings.i18n.get(lang, key, &[]);
     notice.title = text(&notice.title);
-    notice.body = notice.body.as_deref().map(text);
     notice.link = notice.link.map(|(label, url)| (text(&label), url));
     notice
 }

@@ -259,11 +259,17 @@ async fn place_blocks<U: PanelUser>(
     let Some(placed) = resource.screen(which, seed).await? else {
         return Ok(());
     };
+    let names = crate::i18n::Names {
+        i18n: &state.0.i18n,
+        lang: &visit.lang,
+    };
     let html = |blocks: &[crate::block::Block]| -> laravel::Result<String> {
         if blocks.is_empty() {
             return Ok(String::new());
         }
-        Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": blocks }))
+        let mut nodes = serde_json::to_value(blocks)?;
+        crate::block::translate_captions(&mut nodes, &names);
+        Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes }))
             .render()?
             .into_string())
     };
@@ -409,21 +415,30 @@ async fn page_of_blocks<U: PanelUser>(
         data["errors"] = forms.get("default").cloned().unwrap_or_else(|| serde_json::json!({}));
         data["form_errors"] = forms;
     }
-    data["title"] = Value::from(built.title.clone());
-    data["heading"] = Value::from(built.title.clone());
+    // The page's captions, as the developer wrote them in English, in the reader's language.
+    let title = names.text(&built.title);
+    data["title"] = Value::from(title.clone());
+    data["heading"] = Value::from(title.clone());
     data["record_tabs"] = tabs;
     if let Value::Array(mut crumbs) = crumbs {
         let back = crumbs.last().cloned().unwrap_or(Value::Null);
-        crumbs.push(serde_json::json!({ "label": built.title, "url": null }));
+        crumbs.push(serde_json::json!({ "label": title, "url": null }));
         data["breadcrumbs"] = Value::Array(crumbs);
         data["back"] = back;
     }
-    data["subheading"] = built.description.clone().map_or(Value::Null, Value::from);
-    data["blocks"] = serde_json::to_value(&built.blocks)?;
+    data["subheading"] = built
+        .description
+        .as_deref()
+        .map_or(Value::Null, |description| Value::from(names.text(description)));
+    let mut blocks = serde_json::to_value(&built.blocks)?;
+    crate::block::translate_captions(&mut blocks, &names);
+    data["blocks"] = blocks;
     data["header_widgets"] = Value::Array(Vec::new());
     data["footer_widgets"] = Value::Array(Vec::new());
     if !built.actions.is_empty() {
-        let actions = view("navis::partials.blocks", serde_json::json!({ "nodes": built.actions }))
+        let mut actions = serde_json::to_value(&built.actions)?;
+        crate::block::translate_captions(&mut actions, &names);
+        let actions = view("navis::partials.blocks", serde_json::json!({ "nodes": actions }))
             .render()?
             .into_string();
         data["slots"]["page_actions"] = Value::from(actions);
@@ -2122,7 +2137,13 @@ fn form_data<U: PanelUser>(
         .flat_map(|section| &section.fields)
         .any(|field| matches!(field.control, "file" | "files"));
     data["multipart"] = Value::from(multipart);
-    data["form_blocks"] = serde_json::to_value(crate::block::form_blocks(&sections, state.0.form_columns.count()))?;
+    let mut form_blocks = serde_json::to_value(crate::block::form_blocks(&sections, state.0.form_columns.count()))?;
+    let names = crate::i18n::Names {
+        i18n: &state.0.i18n,
+        lang: &visit.lang,
+    };
+    crate::block::translate_captions(&mut form_blocks, &names);
+    data["form_blocks"] = form_blocks;
     data["sections"] = serde_json::to_value(sections)?;
     data["action"] = Value::from(action);
     data["back_url"] = Value::from(back);
@@ -2914,7 +2935,13 @@ pub(crate) async fn show<U: PanelUser>(
     if let Some(form) = &page.form {
         // The edit form shown disabled: what its fields need to draw.
         data["form_sections"] = serde_json::to_value(form)?;
-        data["disabled_blocks"] = serde_json::to_value(crate::block::form_blocks(form, state.0.form_columns.count()))?;
+        let mut blocks = serde_json::to_value(crate::block::form_blocks(form, state.0.form_columns.count()))?;
+        let names = crate::i18n::Names {
+            i18n: &state.0.i18n,
+            lang: &visit.lang,
+        };
+        crate::block::translate_captions(&mut blocks, &names);
+        data["disabled_blocks"] = blocks;
         data["action"] = Value::from(edit_url(&state, &slug, &key));
         data["first_day"] = Value::from(shell::first_day(&state.0, &visit.lang));
         data["time_zone"] = Value::from(shell::time_zone(&state.0));

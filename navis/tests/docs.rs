@@ -690,9 +690,9 @@ mod page_form_guide {
     }
 
     #[navis::page(slug = "settings")]
-    async fn settings(cx: PageContext<User>) -> navis::Result<Page> {
+    async fn settings(_cx: PageContext<User>) -> navis::Result<Page> {
         let current = Settings::find(1).await?;
-        Ok(Page::new(cx.text("Settings")).add(InputForm::new().run(save_settings).fill(current)))
+        Ok(Page::new("Settings").add(InputForm::new().run(save_settings).fill(current)))
     }
 
     async fn save_settings(_cx: PageContext<User>, input: SiteSettings) -> navis::Result<Done> {
@@ -733,8 +733,8 @@ mod page_forms_guide {
     }
 
     #[navis::page(resource = Customers, slug = "message")]
-    async fn message(cx: RecordContext<User, Customer>) -> navis::Result<Page> {
-        Ok(Page::new(cx.text("Message"))
+    async fn message(_cx: RecordContext<User, Customer>) -> navis::Result<Page> {
+        Ok(Page::new("Message")
             .add(
                 InputForm::new()
                     .run(send_message)
@@ -742,7 +742,7 @@ mod page_forms_guide {
                     .textarea()
                     .wide(),
             )
-            .add(InputForm::new().run(change_email).submit_label(cx.text("Change"))))
+            .add(InputForm::new().run(change_email).submit_label("Change")))
     }
 
     async fn send_message(
@@ -751,7 +751,7 @@ mod page_forms_guide {
         input: CustomerMessage,
     ) -> navis::Result<Done> {
         mailer.send(&cx.record().email, &input.body);
-        Ok(Done::notice(cx.text("Sent")))
+        Ok(Done::notice("Sent"))
     }
 
     async fn change_email(cx: RecordContext<User, Customer>, input: ChangeEmail) -> navis::Result<Done> {
@@ -790,20 +790,20 @@ mod pages_guide {
     #[navis::page(icon = Icon::ChartColumn, group = "Sales", allowed = admins)]
     async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
         let orders = Order::query().count().await?;
-        Ok(Page::new(cx.text("Reports"))
-            .description(cx.text("How the shop is doing"))
-            .actions([Button::link(cx.text("All orders"), "/admin/orders").look(Look::Outline)])
+        Ok(Page::new("Reports")
+            .description("How the shop is doing")
+            .actions([Button::link("All orders", "/admin/orders").look(Look::Outline)])
             .add(
                 Grid::new(Columns::Three)
                     .gap(Space::Large)
                     .add(
-                        Stat::new(cx.text("Orders"), orders)
+                        Stat::new("Orders", orders)
                             .trend(Trend::up("12%"))
                             .color(Color::Success),
                     )
-                    .add(Stat::new(cx.text("Paid"), cx.money(2061.5, Currency::USD))),
+                    .add(Stat::new("Paid", cx.money(2061.5, Currency::USD))),
             )
-            .add(Section::new(cx.text("Low stock")).add(Text::new("Braided dock line — 0"))))
+            .add(Section::new("Low stock").add(Text::new("Braided dock line — 0"))))
     }
 
     fn admins(user: &User) -> bool {
@@ -828,8 +828,8 @@ mod extractors_guide {
     }
 
     #[navis::page(slug = "mailing")]
-    async fn mailing(cx: PageContext<User>, mailer: Inject<Mailer>) -> navis::Result<Page> {
-        Ok(Page::new(cx.text("Mailing")).add(Stat::new(cx.text("Waiting"), mailer.waiting())))
+    async fn mailing(_cx: PageContext<User>, mailer: Inject<Mailer>) -> navis::Result<Page> {
+        Ok(Page::new("Mailing").add(Stat::new("Waiting", mailer.waiting())))
     }
 }
 
@@ -851,9 +851,9 @@ mod screens_guide {
             screens
                 .list(|list| {
                     list.header(Button::link("Reports", "/admin/reports"))
-                        .above_using(async |cx| {
+                        .above_using(async |_cx| {
                             let placed = Order::query().count().await?;
-                            Ok(vec![Stat::new(cx.text("Orders"), placed).into()])
+                            Ok(vec![Stat::new("Orders", placed).into()])
                         })
                 })
                 .record(|record| {
