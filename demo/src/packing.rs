@@ -94,14 +94,14 @@ async fn delivery(cx: RecordContext<User, Order>) -> navis::Result<Page> {
 #[laravel::input]
 #[validate(anyone)]
 #[derive(navis::Fields)]
-pub struct Message {
+pub struct CustomerMessage {
     #[validate(required, max_length(120))]
     pub subject: String,
     #[validate(required)]
     pub body: String,
 }
 
-#[navis::page(resource = Customers, slug = "message", label = "Message", submit = send_message)]
+#[navis::page(resource = Customers, slug = "message", label = "Message")]
 async fn message(cx: RecordContext<User, Customer>) -> navis::Result<Page> {
     let customer = cx.record();
     Ok(Page::new(format!("{} {}", cx.text("Message to"), customer.name))
@@ -110,10 +110,11 @@ async fn message(cx: RecordContext<User, Customer>) -> navis::Result<Page> {
             Section::new(cx.text("New message"))
                 .add(Text::new(cx.text("It goes out from the shop's address.")))
                 .add(
-                    InputForm::<Message>::new()
-                        .field(Message::subject)
+                    InputForm::new()
+                        .run(send_message)
+                        .field(CustomerMessage::subject)
                         .wide()
-                        .field(Message::body)
+                        .field(CustomerMessage::body)
                         .textarea()
                         .wide()
                         .submit_label(cx.text("Send")),
@@ -121,7 +122,7 @@ async fn message(cx: RecordContext<User, Customer>) -> navis::Result<Page> {
         ))
 }
 
-async fn send_message(cx: RecordContext<User, Customer>, message: Message) -> navis::Result<Done> {
+async fn send_message(cx: RecordContext<User, Customer>, message: CustomerMessage) -> navis::Result<Done> {
     let _ = (&message.subject, &message.body);
     Ok(Done::notice(format!(
         "{} {}",
