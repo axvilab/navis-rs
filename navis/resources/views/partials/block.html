@@ -51,7 +51,13 @@
 {%- elif node.kind == "value" %}{{ values.entry_value(p.entry) }}
 {%- elif node.kind == "form-grid" %}
 <div class="nv-form-grid" data-columns="{{ p.columns }}">{{ body }}</div>
-{%- elif node.kind == "field" %}{% with field = p.field %}{% include "navis::partials.form-field" %}{% endwith %}
+{%- elif node.kind == "field" %}{% with field = p.field, in_dialog = in_dialog | default(false), action = action | default("") %}{% include "navis::partials.form-field" %}{% endwith %}
+{%- elif node.kind == "input-form" %}
+<form method="post" action="{{ p.action }}" class="nv-block nv-form{% if node.class %} {{ node.class | trim }}{% endif %}" novalidate{% if p.multipart %} enctype="multipart/form-data"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  {{ body }}
+  <div class="nv-form-actions">{{ nv.button(label=p.submit, type="submit", keys="mod+s") }}</div>
+</form>
 {%- elif node.kind == "steps" %}
 <div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.steps(steps=p.steps, reached=p.reached, moving=p.moving | default(none), color=p.color, vertical=p.vertical | default(false)) }}</div>
 {%- elif node.kind == "stat" %}

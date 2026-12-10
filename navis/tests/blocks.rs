@@ -4,7 +4,8 @@ use laravel::prelude::*;
 use laravel::testing::prelude::*;
 use laravel::view::View;
 use navis::block::{
-    Badge, Block, Button, Callout, Card, Detail, EmptyState, Grid, Heading, Row, Section, Stat, Steps, Text, Trend,
+    Badge, Block, Button, Callout, Card, Detail, EmptyState, Grid, Heading, Row, Section, Stat, Step, Steps, Text,
+    Trend,
 };
 use navis::{
     ButtonContent, Color, Columns, Icon, Justify, LabelPosition, Length, Look, Screen, Side, Size, Space, Span, Weight,
@@ -210,7 +211,13 @@ async fn steps_page() -> laravel::Result<View> {
         .step("Placed", "Feb 2")
         .step("Paid", "")
         .step("Shipped", "Odesa")
-        .step("Delivered", "")
+        .add(
+            Step::new("Delivered")
+                .note("Feb 9")
+                .icon(Icon::House)
+                .color(Color::Info)
+                .link("/track"),
+        )
         .reached(3)
         .moving(Icon::Ship)
         .color(Color::Success);
@@ -242,7 +249,8 @@ async fn steps_mark_the_way_travelled_and_what_is_on_its_way() -> laravel::Resul
             "nv-step-mover",
             "Delivered",
         ])
-        .assert_see("<li class=\"nv-step\" aria-current=\"step\">");
+        .assert_see("<li class=\"nv-step\" data-color=\"info\" aria-current=\"step\">")
+        .assert_see("<a href=\"/track\">Delivered</a>");
     assert_eq!(
         page.text().matches("nv-step is-reached").count(),
         3,

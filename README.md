@@ -208,7 +208,8 @@ header of a resource's list, form and record page, among a form's fields
 (`form.block(Callout::new(".."))`), and a page or a resource puts a badge beside itself in the
 menu. The panel builds its own record pages and forms from them too. A page may also belong to
 a resource, `/admin/orders/import`, or to one record, `/admin/orders/{id}/packing`, where it
-shows as a tab beside the record's page and form.
+shows as a tab beside the record's page and form, and any page may hold a form of your input
+struct whose `submit` takes what it sends.
 
 ## Theme
 

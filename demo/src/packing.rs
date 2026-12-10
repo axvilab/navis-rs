@@ -1,10 +1,10 @@
 //! A page of one order, beside its own page and its form: what goes in the box.
 
-use navis::block::{Callout, Detail, Grid, Section, Steps};
-use navis::{Color, Columns, Currency, Icon, Page, RecordContext};
+use navis::block::{Callout, Detail, Grid, Section, Step, Steps, Text};
+use navis::{Color, Columns, Currency, Done, Icon, InputForm, Page, RecordContext};
 
-use crate::admin::Orders;
-use crate::models::{Order, OrderLine, OrderStatus, Product, User};
+use crate::admin::{Customers, Orders};
+use crate::models::{Customer, Order, OrderLine, OrderStatus, Product, User};
 
 /// The order's packing list, for orders that are paid or on their way.
 #[navis::page(resource = Orders, slug = "packing", label = "Packing", allowed = packable)]
@@ -59,12 +59,20 @@ async fn delivery(cx: RecordContext<User, Order>) -> navis::Result<Page> {
         OrderStatus::Shipped => (3, true),
         OrderStatus::Cancelled => (1, false),
     };
-    let mut steps = Steps::new()
-        .step(cx.text("Placed"), placed)
-        .step(cx.text("Paid"), "")
-        .step(cx.text("At sea"), cx.text("Harbor Supplies, Odesa"))
-        .step(cx.text("Delivered"), "")
-        .reached(reached);
+    let mut steps = Steps::new().step(cx.text("Placed"), placed);
+    steps = if order.status == OrderStatus::Cancelled {
+        steps.add(Step::new(cx.text("Cancelled")).icon(Icon::X).color(Color::Danger))
+    } else {
+        steps
+            .step(cx.text("Paid"), "")
+            .step(cx.text("At sea"), cx.text("Harbor Supplies, Odesa"))
+            .step(cx.text("Delivered"), "")
+    };
+    steps = steps.reached(if order.status == OrderStatus::Cancelled {
+        2
+    } else {
+        reached
+    });
     if moving {
         steps = steps.moving(Icon::Ship);
     }
@@ -75,4 +83,35 @@ async fn delivery(cx: RecordContext<User, Order>) -> navis::Result<Page> {
         page = page.add(Callout::new(cx.text("This order was cancelled")).color(Color::Danger));
     }
     Ok(page)
+}
+
+/// A message to the customer: a form on a page of the customer's own.
+#[laravel::input]
+#[validate(anyone)]
+pub struct Message {
+    #[validate(required, max_length(120))]
+    pub subject: String,
+    #[validate(required)]
+    pub body: String,
+}
+
+#[navis::page(resource = Customers, slug = "message", label = "Message", submit = send_message)]
+async fn message(cx: RecordContext<User, Customer>) -> navis::Result<Page> {
+    let customer = cx.record();
+    Ok(Page::new(format!("{} {}", cx.text("Message to"), customer.name))
+        .description(customer.email.clone())
+        .add(
+            Section::new(cx.text("New message"))
+                .add(Text::new(cx.text("It goes out from the shop's address.")))
+                .add(InputForm::<Message>::new().submit_label(cx.text("Send"))),
+        ))
+}
+
+async fn send_message(cx: RecordContext<User, Customer>, message: Message) -> navis::Result<Done> {
+    let _ = (&message.subject, &message.body);
+    Ok(Done::notice(format!(
+        "{} {}",
+        cx.text("Message sent to"),
+        cx.record().email
+    )))
 }

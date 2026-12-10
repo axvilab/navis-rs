@@ -38,6 +38,9 @@ pub struct Block {
     hide_on: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     span: Option<String>,
+    /// A page's form, whose fields are drawn when the page is.
+    #[serde(skip)]
+    form: Option<std::sync::Arc<crate::form::PageForm>>,
 }
 
 impl Block {
@@ -51,6 +54,32 @@ impl Block {
             from: None,
             hide_on: None,
             span: None,
+            form: None,
+        }
+    }
+
+    /// Draws the fields of every page form in `blocks` and points it at `action`, the page's
+    /// address, where the page's `submit` takes what it sends.
+    pub(crate) fn draw_forms(
+        blocks: &mut [Self],
+        action: &str,
+        names: &crate::i18n::Names<'_>,
+        zone: &laravel::time::tz::TimeZone,
+        columns: u8,
+    ) {
+        for block in blocks {
+            if let Some(form) = block.form.clone() {
+                let sections = form.view(names, zone);
+                block.children = form_blocks(&sections, columns);
+                block.set("action", action);
+                block.set("submit", names.text(form.submit.as_deref().unwrap_or("Save")));
+                let multipart = sections
+                    .iter()
+                    .flat_map(|section| &section.fields)
+                    .any(|field| matches!(field.control, "file" | "files"));
+                block.set("multipart", multipart);
+            }
+            Self::draw_forms(&mut block.children, action, names, zone, columns);
         }
     }
 
@@ -928,6 +957,68 @@ impl Detail {
     }
 }
 
+/// A form of the page's own, of the fields of the input struct `T`: what it sends goes to the
+/// page's `submit`, checked by `T`'s rules first, with what is wrong shown under its fields.
+///
+/// `InputForm::<SiteSettings>::new().fill(&settings)` starts from the values of anything with
+/// fields of the same names, such as a model.
+#[must_use]
+pub struct InputForm<T> {
+    form: crate::form::PageForm,
+    settings: Block,
+    input: std::marker::PhantomData<fn() -> T>,
+}
+
+impl<T: serde::de::DeserializeOwned> InputForm<T> {
+    /// The form of `T`'s fields, empty.
+    pub fn new() -> Self {
+        Self {
+            form: crate::form::PageForm::of::<T>(),
+            settings: Block::new("input-form"),
+            input: std::marker::PhantomData,
+        }
+    }
+
+    /// The values it starts from, by field name: a model, an input struct or a map.
+    ///
+    /// # Panics
+    ///
+    /// When `values` doesn't serialize to a map of fields.
+    pub fn fill(mut self, values: impl serde::Serialize) -> Self {
+        match serde_json::to_value(values) {
+            Ok(Value::Object(values)) => self.form.values = values,
+            _ => panic!("Navis: a form is filled from something with fields, such as a struct"),
+        }
+        self
+    }
+
+    /// How many columns its fields are laid out in; the panel's otherwise.
+    pub fn columns(mut self, columns: crate::Columns) -> Self {
+        self.form.columns = Some(columns);
+        self
+    }
+
+    /// The text of its button, `Save` by default.
+    pub fn submit_label(mut self, text: impl Into<String>) -> Self {
+        self.form.submit = Some(text.into());
+        self
+    }
+}
+
+impl<T: serde::de::DeserializeOwned> Default for InputForm<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T> From<InputForm<T>> for Block {
+    fn from(form: InputForm<T>) -> Self {
+        let mut block = form.settings;
+        block.form = Some(std::sync::Arc::new(form.form));
+        block
+    }
+}
+
 /// A route of steps, the ones reached marked, and an icon on its way to the next:
 /// `Steps::new().step("Paid", "Feb 2").step("Shipped", "").reached(1).moving(Icon::Ship)`.
 #[derive(Clone, Debug)]
@@ -959,6 +1050,15 @@ impl Steps {
         self
     }
 
+    /// A step with options of its own: `Step::new("Cancelled").color(Color::Danger)`.
+    #[allow(clippy::should_implement_trait, reason = "adds a step, as the builder reads")]
+    pub fn add(mut self, step: Step) -> Self {
+        if let Some(Value::Array(steps)) = self.0.props.get_mut("steps") {
+            steps.push(Value::Object(step.0));
+        }
+        self
+    }
+
     /// How many steps, from the first, are reached.
     pub fn reached(mut self, count: usize) -> Self {
         self.0.set("reached", count);
@@ -980,6 +1080,45 @@ impl Steps {
     /// One step under another, on every screen; a phone shows them so anyway.
     pub fn vertical(mut self, vertical: bool) -> Self {
         self.0.set("vertical", vertical);
+        self
+    }
+}
+
+/// One step of [`Steps`], with options of its own.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Step(Map<String, Value>);
+
+impl Step {
+    /// A step of this name.
+    pub fn new(label: impl Into<String>) -> Self {
+        let mut step = Map::new();
+        step.insert("label".into(), Value::from(label.into()));
+        step.insert("note".into(), Value::from(""));
+        Self(step)
+    }
+
+    /// A line under its name, such as a date.
+    pub fn note(mut self, text: impl Into<String>) -> Self {
+        self.0.insert("note".into(), Value::from(text.into()));
+        self
+    }
+
+    /// An icon in its dot, in place of the check mark or nothing.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.0.insert("icon".into(), Value::from(icon.name()));
+        self
+    }
+
+    /// Its own colour, such as `Danger` for a step that went wrong.
+    pub fn color(mut self, color: Color) -> Self {
+        self.0.insert("color".into(), Value::from(color.as_str()));
+        self
+    }
+
+    /// Where a click on its name leads.
+    pub fn link(mut self, url: impl Into<String>) -> Self {
+        self.0.insert("link".into(), Value::from(url.into()));
         self
     }
 }

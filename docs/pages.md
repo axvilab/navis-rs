@@ -74,7 +74,8 @@ them: `Detail::new("Status", Badge::new("Paid").color(Color::Success)).hint(".."
 Text is a block where a block is taken: `Detail::new("Email", "olena@example.com")`. `Steps`
 is a route of steps, the ones reached marked and an icon on its way to the next:
 `Steps::new().step("Paid", "Feb 2").step("Delivered", "").reached(1).moving(Icon::Ship)`, with
-`.color(..)` and `.vertical(true)`; a phone shows the steps one under another. Each has its own
+`.color(..)` and `.vertical(true)`, and `.add(Step::new("Cancelled").color(Color::Danger))` for a
+step with an icon, a colour or a link of its own; a phone shows the steps one under another. Each has its own
 options, and every block takes the same settings:
 
 | Setting | Takes |
@@ -111,10 +112,35 @@ fn packable(_user: &User, order: &Order) -> bool {
 
 The record is read through the resource's scope and allowed by its policy's `view`; `allowed`
 then takes the user and the record. Once a resource has pages of a record, the record's own
-page, its form and those pages show as tabs above them, each tab for those who may open it. A
+page, as "Overview", and those pages show as tabs above them, each tab for those who may open
+it; editing stays the header's button. A
 page of the resource itself takes a `PageContext` and is at `/admin/orders/import`. A resource's
 pages aren't in the menu, so they take no `group`, `sort` or `badge`; `create`, `export` and
 `edit` are the panel's own addresses.
+
+## A form on a page
+
+`InputForm::<T>` is a form of the fields of your `#[laravel::input]` struct `T`; the page's
+`submit` takes what it sends, checked by `T`'s rules first. What breaks them goes back to the
+page with what is wrong under each field; what keeps them reaches your function, whose `Done`
+answers with a notice, or `Done::redirect(..)`:
+
+```rust
+#[navis::page(slug = "settings", submit = save_settings)]
+async fn settings(cx: PageContext<User>) -> navis::Result<Page> {
+    let current = Settings::find(1).await?;
+    Ok(Page::new(cx.text("Settings")).add(InputForm::<SiteSettings>::new().fill(current)))
+}
+
+async fn save_settings(_cx: PageContext<User>, input: SiteSettings) -> navis::Result<Done> {
+    input.save().await?;
+    Ok(Done::notice("Saved"))
+}
+```
+
+`.fill(..)` starts the form from anything with fields of the same names, such as a model;
+`.columns(..)` and `.submit_label(..)` change its layout and its button. A page of a resource or
+of a record takes a form the same way, its `submit` getting the same context as the page.
 
 ## Blocks on a resource's screens
 

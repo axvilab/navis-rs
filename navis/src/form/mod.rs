@@ -91,7 +91,7 @@ impl Place {
 }
 
 /// How one field of a form is shown.
-struct FieldSpec {
+pub(crate) struct FieldSpec {
     field: Field,
     /// Blocks the form put just before this field.
     blocks: Vec<crate::block::Block>,
@@ -404,6 +404,87 @@ pub(crate) struct Affix<M: Model> {
     pub spec: Spec<M>,
 }
 
+impl FieldSpec {
+    /// A field shown as its kind asks, under `label` or its name in words.
+    fn of(field: Field, label: Option<String>) -> Self {
+        FieldSpec {
+            label,
+            field,
+            helper: None,
+            placeholder: None,
+            rows: None,
+            wide: false,
+            span: None,
+            section: None,
+            blocks: Vec::new(),
+            disk: "public".into(),
+            directory: None,
+            accept: Vec::new(),
+            money: None,
+            when: None,
+            markdown: false,
+            searchable: false,
+            marks: Marks::default(),
+            options: None,
+            record_title: None,
+            creatable: None,
+            editable: None,
+        }
+    }
+}
+
+/// A form of a page of the application's own: the fields of its input struct, the values it
+/// starts from, its columns and its button.
+pub(crate) struct PageForm {
+    pub fields: Vec<FieldSpec>,
+    pub values: serde_json::Map<String, serde_json::Value>,
+    pub columns: Option<Columns>,
+    pub submit: Option<String>,
+}
+
+impl PageForm {
+    /// The form of `T`'s fields, empty.
+    pub(crate) fn of<T: serde::de::DeserializeOwned>() -> Self {
+        Self {
+            fields: probe::fields::<T>()
+                .into_iter()
+                .map(|field| FieldSpec::of(field, None))
+                .collect(),
+            values: serde_json::Map::new(),
+            columns: None,
+            submit: None,
+        }
+    }
+
+    /// Its sections, as the panel's forms draw them.
+    pub(crate) fn view(&self, names: &Names<'_>, zone: &TimeZone) -> Vec<SectionView> {
+        let read = |spec: &FieldSpec| self.values.get(spec.field.name).and_then(json_scalar);
+        sections_of(&self.fields, &[], self.columns, &read, names, zone)
+    }
+}
+
+impl std::fmt::Debug for PageForm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PageForm")
+            .field("fields", &self.fields.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// A value of the JSON a page fills its form from, as a record's column would hold it.
+fn json_scalar(value: &serde_json::Value) -> Option<Scalar> {
+    Some(match value {
+        serde_json::Value::Null => return None,
+        serde_json::Value::Bool(flag) => Scalar::Boolean(*flag),
+        serde_json::Value::Number(number) => match number.as_i64() {
+            Some(whole) => Scalar::Integer(whole.into()),
+            None => Scalar::Number(number.as_f64()?),
+        },
+        serde_json::Value::String(text) => Scalar::Text(text.clone()),
+        other => Scalar::Json(other.clone()),
+    })
+}
+
 /// A field's action, as the form template draws its button.
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct AffixView {
@@ -428,28 +509,9 @@ impl<M: Model> Form<M> {
         };
         let fields = fields
             .into_iter()
-            .map(|field| FieldSpec {
-                label: relation_label(field.name),
-                field,
-                helper: None,
-                placeholder: None,
-                rows: None,
-                wide: false,
-                span: None,
-                section: None,
-                blocks: Vec::new(),
-                disk: "public".into(),
-                directory: None,
-                accept: Vec::new(),
-                money: None,
-                when: None,
-                markdown: false,
-                searchable: false,
-                marks: Marks::default(),
-                options: None,
-                record_title: None,
-                creatable: None,
-                editable: None,
+            .map(|field| {
+                let label = relation_label(field.name);
+                FieldSpec::of(field, label)
             })
             .collect();
         Self {
@@ -1433,7 +1495,24 @@ pub(crate) fn view<M: Model>(
     names: &Names<'_>,
     zone: &TimeZone,
 ) -> Vec<SectionView> {
-    let form_columns = form.columns.map(Columns::count);
+    let read = |spec: &FieldSpec| {
+        let column = M::META.columns.iter().find(|column| column.name == spec.field.name)?;
+        record.and_then(|record| cell::read((column.value)(record)).1)
+    };
+    sections_of(&form.fields, &form.blocks, form.columns, &read, names, zone)
+}
+
+/// The sections of a form of `fields`, with `blocks` at its end, each field's value as `read`
+/// gives it.
+fn sections_of(
+    fields: &[FieldSpec],
+    blocks: &[crate::block::Block],
+    columns: Option<Columns>,
+    read: &dyn Fn(&FieldSpec) -> Option<Scalar>,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> Vec<SectionView> {
+    let form_columns = columns.map(Columns::count);
     let mut sections = vec![SectionView {
         heading: None,
         description: None,
@@ -1449,7 +1528,7 @@ pub(crate) fn view<M: Model>(
                 .extend(blocks.iter().map(|block| (before, block.clone())));
         }
     };
-    for spec in &form.fields {
+    for spec in fields {
         if let Some((heading, description, columns)) = &spec.section {
             let text = |text: &str| names.text(text);
             sections.push(SectionView {
@@ -1465,10 +1544,10 @@ pub(crate) fn view<M: Model>(
             continue;
         }
         if let Some(section) = sections.last_mut() {
-            section.fields.push(field_view(spec, record, names, zone));
+            section.fields.push(field_view(spec, read(spec), names, zone));
         }
     }
-    place(&mut sections, &form.blocks);
+    place(&mut sections, blocks);
     sections.retain(|section| !section.fields.is_empty() || !section.blocks.is_empty());
     // A field shown while another holds a value starts from that field's value in the record.
     let values: std::collections::HashMap<&str, String> = sections
@@ -1476,8 +1555,7 @@ pub(crate) fn view<M: Model>(
         .flat_map(|section| &section.fields)
         .map(|field| (field.name, field.value.clone()))
         .collect();
-    let whens: std::collections::HashMap<&str, &(&'static str, Vec<String>)> = form
-        .fields
+    let whens: std::collections::HashMap<&str, &(&'static str, Vec<String>)> = fields
         .iter()
         .filter_map(|spec| Some((spec.field.name, spec.when.as_ref()?)))
         .collect();
@@ -1493,13 +1571,8 @@ pub(crate) fn view<M: Model>(
     sections
 }
 
-fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>, zone: &TimeZone) -> FieldView {
+fn field_view(spec: &FieldSpec, read: Option<Scalar>, names: &Names<'_>, zone: &TimeZone) -> FieldView {
     let field = &spec.field;
-    // The column of the same name says what the model holds there.
-    let column = M::META.columns.iter().find(|column| column.name == field.name);
-    let read = record
-        .zip(column)
-        .map(|(record, column)| cell::read((column.value)(record)));
     let control = if spec.markdown {
         "markdown"
     } else if spec.money.is_some() {
@@ -1515,7 +1588,6 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         .as_ref()
         .map(|money| formats.currency_affixes(money.currency.code()));
     let minor_money = spec.money.as_ref().filter(|money| money.minor);
-    let read = read.and_then(|(_, value)| value);
     // A list or map, as the template walks it.
     let items = match (&read, &field.kind) {
         (Some(Scalar::Json(json)), FieldKind::List(_) | FieldKind::Map(_)) => json.clone(),

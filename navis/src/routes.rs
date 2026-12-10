@@ -337,11 +337,24 @@ async fn page_of_blocks<U: PanelUser>(
     let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
         .into_owned()
         .collect();
+    let lang = visit.lang.clone();
     let mut context = crate::page::ErasedPage::new(visit.user, visit.lang, query, state.0.i18n.clone());
     if let Some(record) = record {
         context = context.about(record);
     }
-    let built = (page.render)(context).await?;
+    let mut built = (page.render)(context).await?;
+    let names = crate::i18n::Names {
+        i18n: &state.0.i18n,
+        lang: &lang,
+    };
+    let action = request.path().to_owned();
+    crate::block::Block::draw_forms(
+        &mut built.blocks,
+        &action,
+        &names,
+        &state.0.timezone,
+        state.0.form_columns.count(),
+    );
     data["title"] = Value::from(built.title.clone());
     data["heading"] = Value::from(built.title.clone());
     data["record_tabs"] = tabs;
@@ -370,7 +383,8 @@ async fn page_of_blocks<U: PanelUser>(
 }
 
 /// The tabs of a record whose resource has pages of a record the application wrote: its own
-/// page, its form and those pages the user may open, `current` marked; `null` without such pages.
+/// page, as "Overview", and those pages the user may open, `current` marked; `null` without such
+/// pages. Its form is the header's Edit button, not a tab.
 async fn record_tabs<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
@@ -397,11 +411,9 @@ async fn record_tabs<U: PanelUser>(
     let text = |text: &str| state.0.i18n.get(&visit.lang, text, &[]);
     let tab = |label: String, path: String, name: &str| serde_json::json!({ "label": label, "url": state.0.url(&path), "active": name == current });
     let mut tabs = Vec::new();
+    // Editing is the header's button, not a part of the record.
     if resource.view_place().is_some() {
-        tabs.push(tab(text("View"), base.clone(), "view"));
-    }
-    if resource.may_update(request, key).await? {
-        tabs.push(tab(text("Edit"), format!("{base}/edit"), "edit"));
+        tabs.push(tab(text("Overview"), base.clone(), "view"));
     }
     let user: &dyn std::any::Any = visit.user.as_ref();
     let record: &dyn std::any::Any = record.as_ref();
@@ -434,6 +446,81 @@ pub(crate) async fn record_page<U: PanelUser>(
         return Err(laravel::abort(404));
     };
     resource_page(&state, visit, resource.as_ref(), page, Some(&key), &request).await
+}
+
+/// What a page's form sent, given to the page's `submit`, then back to the page with its notice,
+/// or where the answer leads. A page without a `submit` takes nothing.
+async fn page_submit<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    page: &crate::page::PageRegistration,
+    record: Option<crate::resource::Record>,
+    request: &Request,
+) -> laravel::Result<Response> {
+    let Some(submit) = page.submit else {
+        return Err(laravel::abort(405));
+    };
+    let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .into_owned()
+        .collect();
+    let mut context = crate::page::ErasedPage::new(visit.user.clone(), visit.lang.clone(), query, state.0.i18n.clone());
+    if let Some(record) = record {
+        context = context.about(record);
+    }
+    let done = submit(context, request).await?;
+    let notices = done
+        .notice
+        .iter()
+        .map(|notice| shown_notice(state, &visit.lang, notice))
+        .collect();
+    let next = done.redirect.unwrap_or_else(|| request.path().to_owned());
+    back_with(request, notices, next)
+}
+
+/// The record a page of a resource is about, allowed for the user, or why not.
+async fn page_record<U: PanelUser>(
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    page: &crate::page::PageRegistration,
+    key: Option<&str>,
+    request: &Request,
+) -> laravel::Result<Option<crate::resource::Record>> {
+    let record = match key {
+        Some(key) => match resource.record_for_page(request, key).await? {
+            Some((record, _)) => Some(record),
+            None => return Err(laravel::abort(404)),
+        },
+        None => None,
+    };
+    let user: &dyn std::any::Any = visit.user.as_ref();
+    if !page.lets_in(user, record.as_deref().map(|record| record as &dyn std::any::Any)) {
+        return Err(laravel::abort(403));
+    }
+    Ok(record)
+}
+
+/// `POST {panel}/{resource}/{key}/{page}`: what a record's page's form sent.
+pub(crate) async fn record_page_submit<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key, name)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let Some(page) = state
+        .0
+        .resource_pages
+        .get(&(slug.clone(), name))
+        .filter(|page| page.record.is_some())
+    else {
+        return Err(laravel::abort(404));
+    };
+    let record = page_record(&visit, resource.as_ref(), page, Some(&key), &request).await?;
+    page_submit(&state, visit, page, record, &request).await
 }
 
 /// `GET {panel}/`: the dashboard.
@@ -2512,9 +2599,6 @@ pub(crate) async fn edit<U: PanelUser>(
             { "label": edit, "url": null },
         ]);
     }
-    if !dialog {
-        data["record_tabs"] = record_tabs(&state, &visit, resource.as_ref(), &key, &request, "edit").await?;
-    }
     // The related lists under a form on its page, at their first page; a dialog has none.
     let related = if dialog {
         String::new()
@@ -3348,6 +3432,12 @@ pub(crate) async fn store<U: PanelUser>(
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
+    if let Some(page) = state.0.pages.get(&slug) {
+        if !visit.pages.iter().any(|seen| seen == &slug) {
+            return Err(laravel::abort(403));
+        }
+        return page_submit(&state, visit, page, None, &request).await;
+    }
     let resource = resource_of(&state, &visit, &slug)?;
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
     let sent: Sent = request.validate().await?;
@@ -3426,6 +3516,12 @@ pub(crate) async fn update<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
+    if let Some(page) = state.0.resource_pages.get(&(slug.clone(), key.clone()))
+        && page.record.is_none()
+    {
+        page_record(&visit, resource.as_ref(), page, None, &request).await?;
+        return page_submit(&state, visit, page, None, &request).await;
+    }
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
     let sent: Sent = request.validate().await?;
     let picking = pick_target(

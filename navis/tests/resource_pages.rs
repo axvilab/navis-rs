@@ -75,19 +75,22 @@ async fn a_record_has_pages_of_its_own_behind_its_tabs() -> laravel::Result<()> 
         .assert_see_in_order(&[
             "nv-record-tabs",
             "/admin/products/2\"",
-            "/admin/products/2/edit",
+            "Overview",
             "/admin/products/2/stock",
         ])
         .assert_see("aria-current=\"page\"");
 
-    // The record's own page and its form lead there too.
-    for path in ["/admin/products/2", "/admin/products/2/edit"] {
-        app.get(path)
-            .acting_as(&admin)
-            .await
-            .assert_ok()
-            .assert_see_in_order(&["nv-record-tabs", "/admin/products/2/stock"]);
-    }
+    // The record's own page leads there too; its form, a mode of the record, has no tabs.
+    app.get("/admin/products/2")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&["nv-record-tabs", "/admin/products/2/stock"]);
+    app.get("/admin/products/2/edit")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("nv-record-tabs");
 
     // Product 1 isn't in stock: its page is refused, and its tabs leave it out.
     app.get("/admin/products/1/stock")

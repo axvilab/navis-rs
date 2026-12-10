@@ -613,9 +613,9 @@
   {%- for step in steps %}
   {%- set done = loop.index <= reached %}
   {%- set last_done = loop.index == reached and not loop.last %}
-  <li class="nv-step{% if done %} is-reached{% endif %}{% if last_done %} is-leaving{% endif %}"{% if loop.index == reached + 1 %} aria-current="step"{% endif %}>
-    <span class="nv-step-dot">{% if done %}{{ svg_icon(name="check") }}{% endif %}</span>
-    <span class="nv-step-text"><span class="nv-step-label">{{ step.label }}{% if done %}<span class="nv-visually-hidden"> ({{ __("done") }})</span>{% endif %}</span>
+  <li class="nv-step{% if done %} is-reached{% endif %}{% if last_done %} is-leaving{% endif %}"{% if step.color | default(none) %} data-color="{{ step.color }}"{% endif %}{% if loop.index == reached + 1 %} aria-current="step"{% endif %}>
+    <span class="nv-step-dot">{% if step.icon | default(none) %}{{ svg_icon(name=step.icon) }}{% elif done %}{{ svg_icon(name="check") }}{% endif %}</span>
+    <span class="nv-step-text"><span class="nv-step-label">{% if step.link | default(none) %}<a href="{{ step.link }}">{{ step.label }}</a>{% else %}{{ step.label }}{% endif %}{% if done %}<span class="nv-visually-hidden"> ({{ __("done") }})</span>{% endif %}</span>
     {%- if step.note %}<span class="nv-step-note">{{ step.note }}</span>{% endif %}</span>
     {%- if last_done and moving %}<span class="nv-step-mover" aria-hidden="true">{{ svg_icon(name=moving) }}</span>{% endif %}
   </li>

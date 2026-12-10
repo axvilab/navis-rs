@@ -23,7 +23,43 @@ use crate::resource::{self, AnyResource};
 use crate::routes;
 use crate::user::PanelUser;
 
-/// Where the panel's menu is.
+/// Where notices pop up on the screen.
+///
+/// ```ignore
+/// Panel::<User>::new().notification_position(NotificationPosition::BottomCenter)
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum NotificationPosition {
+    /// The top corner on the start side.
+    TopStart,
+    /// The top, in the middle.
+    TopCenter,
+    /// The top corner on the end side: on the right, in a language written left to right.
+    #[default]
+    TopEnd,
+    /// The bottom corner on the start side.
+    BottomStart,
+    /// The bottom, in the middle.
+    BottomCenter,
+    /// The bottom corner on the end side.
+    BottomEnd,
+}
+
+impl NotificationPosition {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::TopStart => "top-start",
+            Self::TopCenter => "top-center",
+            Self::TopEnd => "top-end",
+            Self::BottomStart => "bottom-start",
+            Self::BottomCenter => "bottom-center",
+            Self::BottomEnd => "bottom-end",
+        }
+    }
+}
+
+/// Where the panel's menu is: a sidebar, or a row in the top bar.
 ///
 /// ```ignore
 /// Panel::<User>::new().navigation(Navigation::Top)
@@ -83,6 +119,7 @@ pub(crate) struct Settings {
     pub mark: String,
     pub density: Density,
     pub navigation: Navigation,
+    pub notification_position: NotificationPosition,
     pub density_switch: bool,
     pub theme_switch: bool,
     pub i18n: Arc<I18n>,
@@ -163,6 +200,7 @@ pub struct Panel<U> {
     mark: String,
     density: Density,
     navigation: Navigation,
+    notification_position: NotificationPosition,
     density_switch: bool,
     theme_switch: bool,
     languages: Vec<Language>,
@@ -209,6 +247,7 @@ impl<U: PanelUser> Panel<U> {
             mark: DEFAULT_MARK.into(),
             density: Density::default(),
             navigation: Navigation::default(),
+            notification_position: NotificationPosition::default(),
             density_switch: true,
             theme_switch: true,
             languages: Vec::new(),
@@ -287,6 +326,17 @@ impl<U: PanelUser> Panel<U> {
     #[must_use]
     pub fn navigation(mut self, navigation: Navigation) -> Self {
         self.navigation = navigation;
+        self
+    }
+
+    /// Where notices pop up: the top end corner by default, as most panels show them.
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().notification_position(NotificationPosition::BottomCenter)
+    /// ```
+    #[must_use]
+    pub fn notification_position(mut self, position: NotificationPosition) -> Self {
+        self.notification_position = position;
         self
     }
 
@@ -680,6 +730,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             mark: self.mark.clone(),
             density: self.density,
             navigation: self.navigation,
+            notification_position: self.notification_position,
             density_switch: self.density_switch,
             theme_switch: self.theme_switch,
             i18n: Arc::new(i18n),
@@ -795,6 +846,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.post("/{resource}", routes::store::<U>);
                     route.get("/{resource}/{key}/edit", routes::edit::<U>);
                     route.get("/{resource}/{key}/{page}", routes::record_page::<U>);
+                    route.post("/{resource}/{key}/{page}", routes::record_page_submit::<U>);
                     route.get("/{resource}/{key}", routes::show::<U>);
                     route.post("/{resource}/{key}", routes::update::<U>);
                     // An address under the panel's path that no route takes is a 404 of the

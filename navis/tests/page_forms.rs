@@ -1,0 +1,152 @@
+//! Forms on pages of the application's own: the fields of an input struct, what is wrong under
+//! them, and the page's `submit` taking what they send.
+
+mod support;
+
+use std::sync::Mutex;
+
+use laravel::testing::prelude::*;
+use navis::block::Text;
+use navis::{Done, InputForm, Page, PageContext, RecordContext, Resource};
+use serde::Serialize;
+use support::{Product, User, app, products, sqlite};
+
+#[laravel::input(fills = Product)]
+#[validate(anyone)]
+pub struct StoreProduct {
+    #[validate(required)]
+    pub name: String,
+    pub sku: String,
+    pub price_cents: i64,
+    pub status: String,
+    pub in_stock: bool,
+}
+
+pub struct Products;
+
+#[navis::resource(input = StoreProduct)]
+impl Resource for Products {
+    type Model = Product;
+}
+
+/// The shop's settings, kept here.
+static SITE_NAME: Mutex<String> = Mutex::new(String::new());
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct SiteSettings {
+    #[validate(required, max_length(20))]
+    pub site_name: String,
+}
+
+#[derive(Serialize)]
+struct Current {
+    site_name: String,
+}
+
+#[navis::page(slug = "settings", submit = save_settings)]
+async fn settings(cx: PageContext<User>) -> navis::Result<Page> {
+    let current = Current {
+        site_name: SITE_NAME.lock().expect("the settings").clone(),
+    };
+    Ok(Page::new(cx.text("Settings"))
+        .add(Text::new("What the shop is called"))
+        .add(
+            InputForm::<SiteSettings>::new()
+                .fill(current)
+                .submit_label("Save settings"),
+        ))
+}
+
+async fn save_settings(_cx: PageContext<User>, input: SiteSettings) -> navis::Result<Done> {
+    *SITE_NAME.lock().expect("the settings") = input.site_name;
+    Ok(Done::notice("Settings saved"))
+}
+
+/// A product renamed on a page of its own.
+#[laravel::input]
+#[validate(anyone)]
+pub struct Rename {
+    #[validate(required)]
+    pub name: String,
+}
+
+#[navis::page(resource = Products, slug = "rename", submit = rename_product)]
+async fn rename(cx: RecordContext<User, Product>) -> navis::Result<Page> {
+    Ok(Page::new("Rename").add(InputForm::<Rename>::new().fill(cx.record())))
+}
+
+async fn rename_product(cx: RecordContext<User, Product>, input: Rename) -> navis::Result<Done> {
+    let mut product = cx.record().clone();
+    product.update().name(input.name).await?;
+    Ok(Done::notice("Renamed"))
+}
+
+#[tokio::test]
+async fn a_page_has_a_form_of_its_input_struct() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    *SITE_NAME.lock().expect("the settings") = "Harbor".into();
+
+    app.get("/admin/settings")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("action=\"/admin/settings\"")
+        .assert_see("name=\"site_name\"")
+        .assert_see("value=\"Harbor\"")
+        .assert_see("Save settings");
+
+    // What breaks the rules goes back, with what is wrong under the field.
+    app.post("/admin/settings")
+        .acting_as(&admin)
+        .header("referer", "http://localhost/admin/settings")
+        .form([("site_name", "")])
+        .await
+        .assert_redirect_back()
+        .assert_invalid(&["site_name"]);
+    assert_eq!(*SITE_NAME.lock().expect("the settings"), "Harbor");
+
+    // What keeps them is saved, and the page says so.
+    let saved = app
+        .post("/admin/settings")
+        .acting_as(&admin)
+        .form([("site_name", "Harbor Supplies")])
+        .await;
+    saved.assert_redirect_to("/admin/settings");
+    assert_eq!(*SITE_NAME.lock().expect("the settings"), "Harbor Supplies");
+    app.get("/admin/settings")
+        .acting_as(&admin)
+        .with_cookies_from(&saved)
+        .await
+        .assert_see("Settings saved")
+        .assert_see("value=\"Harbor Supplies\"");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_records_page_has_a_form_too() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 1).await?;
+
+    app.get("/admin/products/1/rename")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("action=\"/admin/products/1/rename\"")
+        .assert_see("value=\"Product 01\"");
+    app.post("/admin/products/1/rename")
+        .acting_as(&admin)
+        .form([("name", "Brass compass")])
+        .await
+        .assert_redirect_to("/admin/products/1/rename");
+    app.assert_database_has("products", serde_json::json!({ "id": 1, "name": "Brass compass" }))
+        .await;
+
+    // A page without a submit takes nothing.
+    app.post("/admin/products/1/stock")
+        .acting_as(&admin)
+        .form([("x", "1")])
+        .await
+        .assert_not_found();
+    Ok(())
+}

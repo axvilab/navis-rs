@@ -405,15 +405,24 @@ async fn the_menus_forms_go_back_only_inside_the_panel() -> laravel::Result<()> 
     Ok(())
 }
 
-/// Notifications show at the foot of the window, in its middle: away from the page header's
-/// buttons and from the actions at the end of a table's rows.
+/// Notices pop up in the top end corner, as most panels show them, unless the panel puts them
+/// elsewhere.
 #[tokio::test]
-async fn notifications_keep_clear_of_actions() -> laravel::Result<()> {
+async fn notices_pop_up_where_the_panel_says() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;
     app.get("/admin")
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("class=\"nv-notifications\" popover=\"manual\" data-position=\"bottom-center\"");
+        .assert_see("class=\"nv-notifications\" popover=\"manual\" data-position=\"top-end\"");
+
+    let (app, admin, _) = app_with(sqlite(), |panel| {
+        panel.notification_position(navis::NotificationPosition::BottomCenter)
+    })
+    .await?;
+    app.get("/admin")
+        .acting_as(&admin)
+        .await
+        .assert_see("data-position=\"bottom-center\"");
     Ok(())
 }

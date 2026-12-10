@@ -3859,3 +3859,6 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
   .nv-steps .nv-step.is-leaving::after { background: linear-gradient(to bottom, var(--nv-c-solid) 50%, var(--nv-line) 50%); }
   .nv-steps .nv-step-mover { top: calc(var(--nv-step-dot) + (100% - var(--nv-step-dot) + var(--nv-step-gap)) / 2 - 1.25rem); left: calc(var(--nv-step-dot) / 2); }
 }
+.nv-step[data-color] .nv-step-dot { border-color: var(--nv-c-solid); color: var(--nv-c-solid); }
+.nv-step.is-reached[data-color] .nv-step-dot { background: var(--nv-c-solid); color: white; }
+.nv-step-label a { color: inherit; }

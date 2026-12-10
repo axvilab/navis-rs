@@ -13,10 +13,22 @@ All notable changes to Navis are written down here. The format follows
   `RecordContext<User, Order>`, `/admin/orders/{id}/packing`, the record read through the
   resource's scope and policy, `cx.record()`, and `allowed` taking the user and the record. Both
   sit under the resource's breadcrumbs.
-- **A record's tabs.** Once a resource has pages of a record, its own page, its form and those
-  pages show as tabs above them, each for those who may open it.
+- **A record's tabs.** Once a resource has pages of a record, its own page, as "Overview", and
+  those pages show as tabs above them, each for those who may open it; editing stays the
+  header's button.
+- **Forms on pages.** `InputForm::<T>` draws the fields of your `#[laravel::input]` struct on a
+  page, `.fill(..)` from a model or any struct; `#[navis::page(submit = save)]` takes what it
+  sends, checked by `T`'s rules first, with what is wrong under each field and no script
+  needed, and answers with `Done`. On pages of a resource or a record too.
 - **`Steps`**, a route of steps: the ones reached marked, the way travelled in a colour, and an
-  icon on its way to the next, such as a ship; one under another on a phone.
+  icon on its way to the next, such as a ship; one under another on a phone. `Step` gives a step
+  an icon, a colour or a link of its own.
+
+- **`Panel::notification_position(..)`**: where notices pop up, the top end corner by default.
+
+### Changed
+
+- Notices pop up in the top end corner, as most panels show them, instead of the bottom middle.
 
 ### Fixed
 

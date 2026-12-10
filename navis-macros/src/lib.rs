@@ -588,6 +588,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let mut allowed: Option<Path> = None;
     let mut badge: Option<Path> = None;
     let mut resource: Option<Path> = None;
+    let mut submit: Option<Path> = None;
     let parser = syn::meta::parser(|meta| {
         if meta.path.is_ident("slug") {
             slug = Some(meta.value()?.parse()?);
@@ -605,8 +606,10 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             badge = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("resource") {
             resource = Some(meta.value()?.parse()?);
+        } else if meta.path.is_ident("submit") {
+            submit = Some(meta.value()?.parse()?);
         } else {
-            return Err(meta.error("a page takes slug, label, icon, group, sort, allowed, badge and resource"));
+            return Err(meta.error("a page takes slug, label, icon, group, sort, allowed, badge, resource and submit"));
         }
         Ok(())
     });
@@ -713,6 +716,24 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         || quote!(None),
         |record| quote!(Some(::std::any::TypeId::of::<#record>)),
     );
+    let submit = submit.as_ref().map_or_else(
+        || quote!(None),
+        |submit| {
+            quote!(Some({
+                fn __navis_submit<'a>(
+                    cx: ::navis::__private::ErasedPage,
+                    request: &'a ::navis::__private::Request,
+                ) -> ::std::pin::Pin<
+                    ::std::boxed::Box<
+                        dyn ::std::future::Future<Output = ::navis::__private::Result<::navis::Done>> + Send + 'a,
+                    >,
+                > {
+                    ::std::boxed::Box::pin(async move { ::navis::__private::submit(#typed, request, #submit).await })
+                }
+                __navis_submit
+            }))
+        },
+    );
     let page_name = name.to_string();
     quote! {
         #function
@@ -741,6 +762,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
                     badge: #badge,
                     resource: #resource_id,
                     record: #record_id,
+                    submit: #submit,
                 }
             }
         };

@@ -608,6 +608,45 @@ mod form_block {
     }
 }
 
+/// The form on a page, from `docs/pages.md`.
+mod page_form_guide {
+    use laravel::model::model;
+    use navis::{Done, InputForm, Page, PageContext};
+
+    use crate::support::User;
+
+    #[model]
+    pub struct Settings {
+        pub id: i64,
+        pub site_name: String,
+    }
+
+    #[laravel::input]
+    #[validate(anyone)]
+    pub struct SiteSettings {
+        #[validate(required)]
+        pub site_name: String,
+    }
+
+    impl SiteSettings {
+        async fn save(self) -> navis::Result<()> {
+            let _ = self.site_name;
+            Ok(())
+        }
+    }
+
+    #[navis::page(slug = "settings", submit = save_settings)]
+    async fn settings(cx: PageContext<User>) -> navis::Result<Page> {
+        let current = Settings::find(1).await?;
+        Ok(Page::new(cx.text("Settings")).add(InputForm::<SiteSettings>::new().fill(current)))
+    }
+
+    async fn save_settings(_cx: PageContext<User>, input: SiteSettings) -> navis::Result<Done> {
+        input.save().await?;
+        Ok(Done::notice("Saved"))
+    }
+}
+
 /// The page of a record, from `docs/pages.md`.
 mod record_page_guide {
     use navis::block::Detail;

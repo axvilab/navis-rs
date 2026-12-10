@@ -227,6 +227,31 @@ pub type Render = fn(ErasedPage) -> Pin<Box<dyn Future<Output = laravel::Result<
 #[doc(hidden)]
 pub type BadgeOf = fn(ErasedPage) -> Pin<Box<dyn Future<Output = laravel::Result<Option<Badge>>> + Send>>;
 
+/// How `#[navis::page]` hands what the page's form sent to its `submit`.
+#[doc(hidden)]
+pub type Submit = for<'a> fn(
+    ErasedPage,
+    &'a laravel::http::Request,
+) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>;
+
+/// What the page's form sent, checked by the input struct's rules, given to `run`: what a
+/// page's `submit` is called with. A request whose input breaks the rules goes back to the page
+/// with what is wrong under its fields.
+///
+/// # Errors
+///
+/// When the input breaks its rules, or `run` fails.
+#[doc(hidden)]
+pub async fn submit<C, T, F, Fut>(cx: C, request: &laravel::http::Request, run: F) -> laravel::Result<crate::Done>
+where
+    T: serde::de::DeserializeOwned + laravel::validation::ValidatesRequest + Send,
+    F: FnOnce(C, T) -> Fut,
+    Fut: Future<Output = laravel::Result<crate::Done>>,
+{
+    let input: T = request.validate::<T>().await?;
+    run(cx, input).await
+}
+
 /// Who may open a page: the user, and the record on a record's page.
 #[doc(hidden)]
 pub type Allowed = fn(&dyn Any, Option<&dyn Any>) -> bool;
@@ -248,6 +273,8 @@ pub struct PageRegistration {
     /// The resource it belongs to, and on a record's page the model it takes.
     pub resource: Option<fn() -> TypeId>,
     pub record: Option<fn() -> TypeId>,
+    /// What takes what the page's form sends.
+    pub submit: Option<Submit>,
 }
 
 inventory::collect!(PageRegistration);

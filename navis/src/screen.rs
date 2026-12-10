@@ -95,7 +95,7 @@ type Live<M> =
 
 /// A block of a place: the same every time, or worked out on each visit.
 enum Fill<M> {
-    Fixed(Block),
+    Fixed(Box<Block>),
     Live(Live<M>),
 }
 
@@ -136,7 +136,7 @@ macro_rules! places {
     ($($place:ident, $using:ident, $what:literal;)*) => {$(
         #[doc = concat!("A block ", $what, ", the same every time.")]
         pub fn $place(mut self, block: impl Into<Block>) -> Self {
-            self.$place.push(Fill::Fixed(block.into()));
+            self.$place.push(Fill::Fixed(Box::new(block.into())));
             self
         }
 
@@ -192,7 +192,7 @@ async fn fill<M>(fills: &[Fill<M>], cx: &impl Fn() -> ScreenContext<M>) -> larav
     let mut blocks = Vec::new();
     for fill in fills {
         match fill {
-            Fill::Fixed(block) => blocks.push(block.clone()),
+            Fill::Fixed(block) => blocks.push((**block).clone()),
             Fill::Live(live) => blocks.extend(live(cx()).await?),
         }
     }

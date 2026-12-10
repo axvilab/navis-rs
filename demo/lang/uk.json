@@ -141,5 +141,13 @@
     "Delivered": "Доставлено",
     "Where the order is now": "Де зараз замовлення",
     "On its way": "У дорозі",
-    "This order was cancelled": "Замовлення скасовано"
+    "This order was cancelled": "Замовлення скасовано",
+    "Message": "Написати",
+    "Message to": "Лист для",
+    "New message": "Новий лист",
+    "It goes out from the shop's address.": "Лист піде з адреси магазину.",
+    "Send": "Надіслати",
+    "Message sent to": "Лист надіслано на",
+    "Subject": "Тема",
+    "Body": "Текст"
 }

@@ -470,12 +470,15 @@ impl Resource for Orders {
     fn screens(screens: Screens<Order>) -> Screens<Order> {
         screens
             .list(|list| {
-                list.header(
-                    Button::link("Reports", "/admin/reports")
-                        .look(navis::Look::Outline)
-                        .color(Color::Neutral)
-                        .icon(Icon::ChartColumn),
-                )
+                list.header_using(async |cx| {
+                    Ok(vec![
+                        Button::link(cx.text("Reports"), "/admin/reports")
+                            .look(navis::Look::Outline)
+                            .color(Color::Neutral)
+                            .icon(Icon::ChartColumn)
+                            .into(),
+                    ])
+                })
                 .above_using(async |cx| {
                     let orders = Order::query().get().await?;
                     let count = |status: OrderStatus| orders.iter().filter(|order| order.status == status).count();
