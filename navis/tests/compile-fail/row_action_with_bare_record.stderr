@@ -1,0 +1,25 @@
+error[E0284]: type annotations needed
+  --> tests/compile-fail/row_action_with_bare_record.rs:13:47
+   |
+13 |     let _ = Action::<Product>::new("Archive").run(async |_product: Product| Ok(Done::notice("Archived")));
+   |                                               ^^^ cannot infer type of the type parameter `H` declared on the method `run`
+   |
+   = note: cannot satisfy `<{async closure@$DIR/tests/compile-fail/row_action_with_bare_record.rs:13:51: 13:76} as navis::action::RunHandler<Product, _>>::Asks == _`
+   = note: multiple `impl`s satisfying `{async closure@$DIR/tests/compile-fail/row_action_with_bare_record.rs:13:51: 13:76}: navis::action::RunHandler<Product, _>` found in the `navis` crate:
+           - impl<F, Fut, M, A1> navis::action::RunHandler<M, (navis::action::ByExtractors, A1)> for F
+             where <F as FnOnce<(A1,)>>::Output == Fut, <Fut as Future>::Output == Result<navis::Done, laravel::Error>, F: Fn(A1), F: std::marker::Send, F: std::marker::Sync, F: 'static, Fut: Future, Fut: std::marker::Send, Fut: 'static, M: std::marker::Send, M: std::marker::Sync, M: 'static, A1: FromRequestParts<()>, A1: std::marker::Send, A1: 'static, <A1 as FromRequestParts<()>>::Rejection: Into<laravel::Error>, <A1 as FromRequestParts<()>>::Rejection: ?Sized;
+           - impl<F, Fut, M> navis::action::RunHandler<M, (navis::action::ByRecord,)> for F
+             where <F as FnOnce<(M,)>>::Output == Fut, <Fut as Future>::Output == Result<navis::Done, laravel::Error>, F: Fn(M), F: std::marker::Send, F: std::marker::Sync, F: 'static, Fut: Future, Fut: std::marker::Send, Fut: 'static, M: std::marker::Send, M: 'static;
+note: required by a bound in `navis::Action::<M, I>::run`
+  --> src/action.rs
+   |
+   | impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
+...
+   |     pub fn run<H, Args>(self, run: H) -> Action<M, H::Asks>
+   |     where
+   |         H: RunHandler<M, Args>,
+   |            ^^^^^^^^^^^^^^^^^^^ required by this bound in `Action::<M, I>::run`
+help: consider specifying the generic arguments
+   |
+13 |     let _ = Action::<Product>::new("Archive").run::<{async closure@$DIR/tests/compile-fail/row_action_with_bare_record.rs:13:51: 13:76}, Args>(async |_product: Product| Ok(Done::notice("Archived")));
+   |                                                  ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

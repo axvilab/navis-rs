@@ -18,6 +18,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 
+use laravel::axum::http::request::Parts;
 use laravel::db::Builder;
 use laravel::http::{Download, Request};
 use laravel::model::Model;
@@ -697,10 +698,11 @@ pub(crate) trait AnyResource: Send + Sync {
     ) -> Boxed<'a, Option<ActionPage>>;
 
     /// Runs the action at `slug` of the form's field `field`, for the record with this key or
-    /// for a new one, on what the form holds now.
+    /// for a new one, on what the form holds now; its closure's arguments are extracted from
+    /// `parts`, the visit's context in their extensions.
     fn field_action<'a>(
         &'a self,
-        request: &'a Request,
+        sent: (&'a Request, Parts),
         key: Option<&'a str>,
         field: &'a str,
         slug: &'a str,
@@ -711,8 +713,15 @@ pub(crate) trait AnyResource: Send + Sync {
     fn bulk_limit(&self) -> usize;
 
     /// Runs the action on the records with these keys that exist and that the user may run it
-    /// on, with what its form sent.
-    fn run_action<'a>(&'a self, request: &'a Request, kind: Kind, slug: &'a str, keys: &'a [String]) -> Boxed<'a, Ran>;
+    /// on, with what its form sent; its closure's arguments are extracted from `parts`, the
+    /// visit's context in their extensions.
+    fn run_action<'a>(
+        &'a self,
+        sent: (&'a Request, Parts),
+        kind: Kind,
+        slug: &'a str,
+        keys: &'a [String],
+    ) -> Boxed<'a, Ran>;
 }
 
 /// A related list under a record, ready to be read.
@@ -1279,10 +1288,10 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         specs.iter().find(|spec| spec.slug() == slug)
     }
 
-    /// Whether the user of `request` may run `spec` on `record`: it shows for the record and the
-    /// policy allows it.
+    /// Whether the user of `request` may run `spec` on `record`: its `allowed` and the policy
+    /// allow it.
     async fn may_run(&self, request: &Request, spec: &Spec<R::Model>, record: &R::Model) -> laravel::Result<bool> {
-        if !spec.shows(Some(record)) {
+        if !spec.allows(request, record)? {
             return Ok(false);
         }
         match &spec.gate {
@@ -2950,7 +2959,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn field_action<'a>(
         &'a self,
-        request: &'a Request,
+        (request, parts): (&'a Request, Parts),
         key: Option<&'a str>,
         field: &'a str,
         slug: &'a str,
@@ -2982,7 +2991,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let Run::Form(run) = &spec.run else {
                 return Err(laravel::abort(404));
             };
-            Ok(FieldRan::Done(run(record, action::Values::new(sent.values)).await?))
+            Ok(FieldRan::Done(
+                run(parts, record, action::Values::new(sent.values)).await?,
+            ))
         })
     }
 
@@ -2990,7 +3001,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.actions.bulk_limit
     }
 
-    fn run_action<'a>(&'a self, request: &'a Request, kind: Kind, slug: &'a str, keys: &'a [String]) -> Boxed<'a, Ran> {
+    fn run_action<'a>(
+        &'a self,
+        (request, parts): (&'a Request, Parts),
+        kind: Kind,
+        slug: &'a str,
+        keys: &'a [String],
+    ) -> Boxed<'a, Ran> {
         Box::pin(async move {
             let Some(spec) = self.spec(kind, slug) else {
                 return Err(laravel::abort(404));
@@ -3024,11 +3041,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                     let mut allowed = allowed;
                     allowed.truncate(1);
                     match allowed.pop() {
-                        Some(record) => run(record, input).await?,
+                        Some(record) => run(parts, record, input).await?,
                         None => Done::default(),
                     }
                 }
-                Run::Many(run) => run(allowed, input).await?,
+                Run::Many(run) => run(parts, allowed, input).await?,
                 Run::Missing | Run::Form(_) => return Err(laravel::abort(404)),
             };
             Ok(Ran::Done {

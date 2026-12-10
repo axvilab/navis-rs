@@ -9,7 +9,7 @@ use laravel::db::Builder;
 use laravel::model::{BelongsToMany, create, join_row, joined, model};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use navis::{Action, Actions, Done, Icon, Relations, Resource, Table};
+use navis::{Action, Actions, Done, Icon, PageContext, RecordContext, Relations, Resource, Table};
 use support::{QueryLog, User, app, assert_queries, on_each_database};
 
 #[model]
@@ -104,8 +104,8 @@ impl Resource for Books {
         actions.row(
             Action::new("Reread")
                 .icon(Icon::BookOpen)
-                .visible(|book: &Book| book.title == "Linked one")
-                .run(async |_book: Book| Ok(Done::notice("Reread"))),
+                .allowed(|_: &PageContext<User>, book: &Book| book.title == "Linked one")
+                .run(async |_: RecordContext<User, Book>| Ok(Done::notice("Reread"))),
         )
     }
 
