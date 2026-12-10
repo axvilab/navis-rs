@@ -831,6 +831,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                 .middleware(csp::content_security_policy(policy))
                 .middleware(crate::title::learn_titles(settings.clone()))
                 .middleware(crate::answers::remember_answers)
+                .middleware(crate::page::remember_visit)
                 .group(|route| {
                     route.get("/login", routes::show_login::<U>);
                     route

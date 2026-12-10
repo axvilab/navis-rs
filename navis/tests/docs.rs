@@ -16,8 +16,8 @@ mod shop {
     use laravel::time::Timestamp;
     use laravel::time::civil::Date;
     use navis::{
-        Action, Actions, ButtonContent, Columns, Currency, Done, Form, Icon, Length, PageSize, Place, RecordView,
-        Relations, Resource, RowActions, Screen, Shown, Table, Values, Width,
+        Action, Actions, ButtonContent, Columns, Currency, Done, Form, Icon, Length, PageSize, Place, RecordContext,
+        RecordView, Relations, Resource, RowActions, Screen, Shown, Table, Values, Width,
     };
     use serde::{Deserialize, Serialize};
 
@@ -254,13 +254,13 @@ mod shop {
                 .row(
                     Action::new("Print")
                         .icon(Icon::Printer)
-                        .run(async |_order: Order| Ok(Done::notice("Sent to the printer"))),
+                        .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Sent to the printer"))),
                 )
                 .row(
                     Action::new("Resend the receipt")
                         .icon(Icon::Mail)
                         .shown(Shown::Menu)
-                        .run(async |_order: Order| Ok(Done::notice("Sent"))),
+                        .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Sent"))),
                 )
         }
 
@@ -863,5 +863,109 @@ mod screens_guide {
                     })
                 })
         }
+    }
+}
+
+/// The actions of `docs/actions.md`.
+mod actions_guide {
+    use laravel::model::model;
+    use laravel::prelude::Inject;
+    use laravel::queue;
+    use navis::{Action, Actions, Color, Done, Icon, PageContext, RecordContext, Values};
+
+    use super::shop::{Product, Status};
+    use crate::support::User;
+
+    /// The stock the restock action adds to.
+    pub struct Stock;
+
+    impl Stock {
+        async fn add(&self, _product: &Product, _amount: i64) -> laravel::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[derive(laravel::queue::Queueable)]
+    pub struct SendCatalogue {
+        pub to: i64,
+        pub products: Vec<i64>,
+    }
+
+    #[queue::job]
+    impl SendCatalogue {
+        async fn handle(self) {}
+    }
+
+    #[laravel::input]
+    #[validate(anyone)]
+    pub struct Restock {
+        #[validate(min_value(1))]
+        pub amount: i64,
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn actions(actions: Actions<Product>) -> Actions<Product> {
+        actions
+            .row(
+                Action::new("Restock")
+                    .icon(Icon::PackagePlus)
+                    .confirm("How many :title came in?")
+                    .run(
+                        async |cx: RecordContext<User, Product>, stock: Inject<Stock>, input: Restock| {
+                            stock.add(cx.record(), input.amount).await?;
+                            Ok(Done::notice(cx.text("Restocked")))
+                        },
+                    )
+                    .form(|form| form.field_named("amount").label("Boxes")),
+            )
+            .row(
+                Action::new("Archive")
+                    .color(Color::Danger)
+                    .allowed(|cx: &PageContext<User>, product: &Product| {
+                        cx.user().is_admin || product.status == Status::Draft
+                    })
+                    .run(async |cx: RecordContext<User, Product>| {
+                        let mut product = cx.record().clone();
+                        product.update().status(Status::Archived).await?;
+                        Ok(Done::notice("Archived"))
+                    }),
+            )
+            .bulk(
+                Action::new("Send the catalogue").run_many(async |cx: PageContext<User>, products: Vec<Product>| {
+                    let ids = products.iter().map(|product| product.id).collect();
+                    SendCatalogue {
+                        to: cx.user().id,
+                        products: ids,
+                    }
+                    .dispatch()
+                    .await?;
+                    Ok(Done::notice("The catalogue is on its way"))
+                }),
+            )
+    }
+
+    #[model]
+    pub struct Post {
+        pub id: i64,
+        pub author_id: i64,
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn publish() -> Action<Post> {
+        Action::new("Publish").allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn generate() -> Action<Product> {
+        Action::new("Generate a SKU").run_form(
+            async |cx: PageContext<User>, product: Option<Product>, form: Values<Product>| {
+                let letters: String = form.text(Product::name).unwrap_or_default().chars().take(3).collect();
+                let number = product.map_or(cx.user().id, |product| product.id);
+                Ok(Done::set(
+                    Product::sku,
+                    format!("{}-{number:03}", letters.to_uppercase()),
+                ))
+            },
+        )
     }
 }

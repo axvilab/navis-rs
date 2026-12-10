@@ -10,12 +10,10 @@
 //!         .row(
 //!             Action::new("Restock")
 //!                 .icon(Icon::PackagePlus)
-//!                 .input::<Restock>()
-//!                 .visible(|product: &Product| product.status != Status::Archived)
-//!                 .run(async |mut product: Product, restock: Restock| {
-//!                     let stock = product.stock + restock.quantity;
-//!                     product.update().stock(stock).await?;
-//!                     Ok(Done::notice("Restocked"))
+//!                 .allowed(|_: &PageContext<User>, product: &Product| product.status != Status::Archived)
+//!                 .run(async |cx: RecordContext<User, Product>, stock: Inject<Stock>, restock: Restock| {
+//!                     stock.add(cx.record(), restock.quantity).await?;
+//!                     Ok(Done::notice(cx.text("Restocked")))
 //!                 }),
 //!         )
 //!         .bulk(
@@ -32,15 +30,21 @@
 //! }
 //! ```
 //!
-//! An action is allowed where the resource's policy allows changing the record (`update`);
-//! [`Action::policy`] names another method of a policy, and [`Action::permission`] asks the
-//! resource's policy for deleting instead. A user who may not run an action doesn't see it, and
-//! the server asks again when it is sent. Delete is an action like any other, built in: see
-//! [`Actions::without_delete`].
+//! An action's closure is a handler, as a route's: it takes any of the framework's extractors
+//! and the panel's contexts, in any order, then what the panel prepared for it by position (the
+//! selected records of a bulk action, the record and the form of a field's action), and last,
+//! when the action asks something, the application's `#[laravel::input]` struct. A row action's
+//! record is in its `RecordContext`.
 //!
-//! An action that asks something names the application's own `#[laravel::input]` struct with
-//! [`Action::input`]; its form is generated from the struct like a resource's, with the same
-//! validation and errors. An action that takes long dispatches a queued job and answers at once:
+//! An action is allowed where the resource's policy allows changing the record (`update`);
+//! [`Action::policy`] names another method of a policy, [`Action::permission`] asks the
+//! resource's policy for deleting instead, and [`Action::allowed`] narrows it for the user and
+//! the record. A user who may not run an action doesn't see it, and the server asks again when it
+//! is sent. Delete is an action like any other, built in: see [`Actions::without_delete`].
+//!
+//! An action whose closure takes an input struct last asks for it first: its form is generated
+//! from the struct like a resource's, with the same validation and errors. An action that takes
+//! long dispatches a queued job and answers at once:
 //!
 //! ```ignore
 //! Action::new("Send the catalogue")
@@ -51,23 +55,29 @@
 //!     })
 //! ```
 
-use std::any::Any;
+use std::any::{Any, TypeId};
 use std::future::Future;
 use std::marker::PhantomData;
 use std::pin::Pin;
 use std::sync::Arc;
 
 use laravel::auth::{Ability, Authenticatable};
+use laravel::axum::http::request::Parts;
 use laravel::http::Request;
 use laravel::model::{Column, Model};
-use laravel::validation::{InvalidInput, ValidatesRequest, ValidationError};
+use laravel::validation::{InvalidInput, ValidatesRequest};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::form::Form;
 use crate::icon::Icon;
+use crate::page::PageContext;
 use crate::table::Color;
+
+mod handler;
+
+pub use handler::{Asked, ByExtractors, ByInput, ByRecord, FormHandler, ManyHandler, RunHandler};
 
 pub(crate) type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -82,15 +92,18 @@ pub(crate) type Asks<M> = Arc<dyn for<'a> Fn(&'a Request, &'a M) -> Boxed<'a, la
 /// A policy's answer without a record, about the form for a new one.
 pub(crate) type AsksNew = Arc<dyn for<'a> Fn(&'a Request) -> Boxed<'a, laravel::Result<bool>> + Send + Sync>;
 
-/// What an action does when it runs, on one record or on several, with what it asked.
-pub(crate) type RunOne<M> = Arc<dyn Fn(M, Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> + Send + Sync>;
+/// What an action does when it runs, on one record or on several, with what it asked: its
+/// closure, its arguments extracted from the request's parts.
+pub(crate) type RunOne<M> =
+    Arc<dyn Fn(Parts, M, Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> + Send + Sync>;
 pub(crate) type RunMany<M> =
-    Arc<dyn Fn(Vec<M>, Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> + Send + Sync>;
+    Arc<dyn Fn(Parts, Vec<M>, Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> + Send + Sync>;
 
-pub(crate) type RunForm<M> = Arc<dyn Fn(Option<M>, Values<M>) -> Boxed<'static, laravel::Result<Done>> + Send + Sync>;
+pub(crate) type RunForm<M> =
+    Arc<dyn Fn(Parts, Option<M>, Values<M>) -> Boxed<'static, laravel::Result<Done>> + Send + Sync>;
 
-/// Whether an action shows for a record.
-pub(crate) type Shows<M> = Arc<dyn Fn(&M) -> bool + Send + Sync>;
+/// Whether the user of a request may run an action on a record.
+pub(crate) type Allows<M> = Arc<dyn Fn(&Request, &M) -> laravel::Result<bool> + Send + Sync>;
 
 /// The actions of a resource: its row actions and its bulk actions. Delete is built in.
 pub struct Actions<M: Model> {
@@ -204,7 +217,9 @@ pub(crate) struct Spec<M: Model> {
     /// The form of what the action asks, generated from its input struct.
     pub form: Option<Form<M>>,
     pub read: Read,
-    pub visible: Option<Shows<M>>,
+    /// The input struct its closure takes, by type and name.
+    pub input: Option<(TypeId, &'static str)>,
+    pub allowed: Option<Allows<M>>,
     pub gate: Gate<M>,
     /// What allows a field's action in the form for a new record, besides the policy's `create`.
     pub gate_new: Option<AsksNew>,
@@ -254,12 +269,40 @@ impl<M: Model> Spec<M> {
         }
     }
 
-    /// Whether the action shows for `record`.
-    pub(crate) fn shows(&self, record: Option<&M>) -> bool {
-        match (&self.visible, record) {
-            (Some(visible), Some(record)) => visible(record),
-            _ => true,
+    /// Whether the user of `request` may run the action on `record`, as its `allowed` says.
+    pub(crate) fn allows(&self, request: &Request, record: &M) -> laravel::Result<bool> {
+        self.allowed
+            .as_ref()
+            .map_or(Ok(true), |allowed| allowed(request, record))
+    }
+
+    /// The same action, asking what its closure takes last, `asked`: a form generated from the
+    /// input struct, unless `.input::<T>()` named the same one before.
+    ///
+    /// # Panics
+    ///
+    /// At start, when `.input::<T>()` named another input struct than the closure takes.
+    fn asking(mut self, asked: Option<Asked>, run: &str) -> Self {
+        match (self.input, asked) {
+            (None, None) => {}
+            (None, Some(asked)) => {
+                self.form = Some(Form::generated(asked.fields, None));
+                self.read = asked.read;
+                self.input = Some((asked.id, asked.name));
+            }
+            (Some((named, _)), Some(asked)) if named == asked.id => {}
+            (Some((_, named)), Some(asked)) => panic!(
+                "Navis: the action `{}` names `{named}` with `.input::<T>()`, but its {run} takes `{}`; leave \
+                 `.input::<T>()` out: the input struct is the closure's last argument",
+                self.label, asked.name
+            ),
+            (Some((_, named)), None) => panic!(
+                "Navis: the action `{}` names `{named}` with `.input::<T>()`, but its {run} takes no input \
+                 struct; take it as the closure's last argument",
+                self.label
+            ),
         }
+        self
     }
 
     /// What `run` is called in messages at start.
@@ -275,16 +318,14 @@ impl<M: Model> Spec<M> {
 
 /// Something a user runs: on a record ([`Actions::row`]), on the selected records
 /// ([`Actions::bulk`]), or from a form's field ([`Form::suffix_action`]). `I` is what it asks:
-/// `()` for nothing, so it runs with the records alone, or [`WithInput<T>`] after
-/// [`input::<T>()`](Action::input), so it runs with the records and a `T`.
+/// `()` for nothing, or [`WithInput<T>`] once its closure takes the input struct `T` last.
 #[must_use = "an action does nothing until a resource lists it"]
 pub struct Action<M: Model, I = ()> {
     spec: Spec<M>,
     input: PhantomData<fn() -> I>,
 }
 
-/// What an [`Action`] asks once it names the application's input struct `T` with
-/// [`Action::input`]: it runs with a `T` beside the records.
+/// What an [`Action`] asks once its closure takes the application's input struct `T` last.
 pub struct WithInput<T>(PhantomData<fn() -> T>);
 
 fn nothing_asked<'a>(_: &'a Request) -> Boxed<'a, laravel::Result<Result<Box<dyn Any + Send>, InvalidInput>>> {
@@ -303,7 +344,8 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
                 explain: None,
                 form: None,
                 read: Arc::new(nothing_asked),
-                visible: None,
+                input: None,
+                allowed: None,
                 gate: Gate::Permission(Permission::Update),
                 gate_new: None,
                 run: Run::Missing,
@@ -314,14 +356,16 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
         }
     }
 
-    /// Asks for the application's `#[laravel::input]` struct `T` before running: a form
-    /// generated from its fields, like a resource's, with its validation and errors. A field
-    /// named like one of the model's columns starts with the record's value. Name it before
-    /// [`run`](Action::run), which then receives a `T` beside the record.
+    /// Asks for the application's `#[laravel::input]` struct `T` before running, as the closure
+    /// given to [`run`](Action::run) does now when it takes a `T` last.
     ///
     /// # Panics
     ///
     /// At start, when the action already runs: `.input::<T>()` comes before `.run(..)`.
+    #[deprecated(
+        since = "0.4.0",
+        note = "leave it out: the input struct is read from the last argument of `.run(..)`'s closure"
+    )]
     pub fn input<T>(self) -> Action<M, WithInput<T>>
     where
         T: DeserializeOwned + ValidatesRequest + Send + 'static,
@@ -332,50 +376,10 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
             self.spec.label,
             self.spec.run_kind()
         );
-        let fields = crate::form::probe::fields::<T>();
         Action {
-            spec: Spec {
-                form: Some(Form::generated(fields, None)),
-                read: Arc::new(|request: &Request| {
-                    Box::pin(async move {
-                        match request.validate::<T>().await {
-                            Ok(input) => Ok(Ok(Box::new(input) as Box<dyn Any + Send>)),
-                            Err(ValidationError::Invalid(errors)) => Ok(Err(errors)),
-                            Err(ValidationError::Failed(error)) => Err(error),
-                        }
-                    })
-                }),
-                ..self.spec
-            },
+            spec: self.spec.asking(Some(Asked::of::<T>()), "`.input::<T>()`"),
             input: PhantomData,
         }
-    }
-
-    /// Runs on one record. For a row action.
-    ///
-    /// ```ignore
-    /// Action::new("Archive").run(async |mut product: Product| {
-    ///     product.update().status(Status::Archived).await?;
-    ///     Ok(Done::notice("Archived"))
-    /// })
-    /// ```
-    pub fn run<F, Fut>(mut self, run: F) -> Self
-    where
-        F: Fn(M) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
-    {
-        self.spec.run = Run::One(Arc::new(move |record, _| Box::pin(run(record))));
-        self
-    }
-
-    /// Runs once on all the selected records the user may run it on. For a bulk action.
-    pub fn run_many<F, Fut>(mut self, run: F) -> Self
-    where
-        F: Fn(Vec<M>) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
-    {
-        self.spec.run = Run::Many(Arc::new(move |records, _| Box::pin(run(records))));
-        self
     }
 
     /// Allows a field's action in the form for a new record where this policy method, which
@@ -392,70 +396,107 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
         self
     }
 
-    /// Runs from a form's field ([`Form::suffix_action`]), with the record being edited (none in
-    /// the form for a new record) and what the form holds now. What it returns may set fields
-    /// of the form, `Done::set(Product::sku, sku)`, which the user then saves or not.
-    pub fn run_form<F, Fut>(mut self, run: F) -> Self
+    /// Runs from a form's field ([`Form::suffix_action`]). Its closure is a handler, as a
+    /// route's: it takes any extractors, such as `PageContext<User>` or `Inject<Mailer>`, then
+    /// the record being edited (none in the form for a new record) and what the form holds now.
+    /// What it returns may set fields of the form, `Done::set(Product::sku, sku)`, which the user
+    /// then saves or not.
+    ///
+    /// ```ignore
+    /// Action::new("Generate a SKU").run_form(
+    ///     async |cx: PageContext<User>, product: Option<Product>, form: Values<Product>| {
+    ///         let prefix = form.text(Product::category).unwrap_or("SKU");
+    ///         Ok(Done::set(Product::sku, format!("{prefix}-{}", cx.user().id)))
+    ///     },
+    /// )
+    /// ```
+    pub fn run_form<H, Args>(mut self, run: H) -> Self
     where
-        F: Fn(Option<M>, Values<M>) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
+        H: FormHandler<M, Args>,
     {
-        self.spec.run = Run::Form(Arc::new(move |record, values| Box::pin(run(record, values))));
+        let run = Arc::new(run);
+        self.spec.run = Run::Form(Arc::new(move |parts, record, values| {
+            Arc::clone(&run).call(parts, record, values)
+        }));
         self
     }
 }
 
 impl<M: Model + Send + Sync + 'static, T: Send + 'static> Action<M, WithInput<T>> {
     /// Changes the form of what the action asks: labels, help, sections, as a resource's form.
+    /// It comes after [`run`](Action::run), whose closure's last argument the form is generated
+    /// from.
     pub fn form(mut self, change: impl FnOnce(Form<M>) -> Form<M>) -> Self {
         if let Some(form) = self.spec.form.take() {
             self.spec.form = Some(change(form).checked());
         }
         self
     }
-
-    /// Runs on one record with what the action asked. For a row action.
-    ///
-    /// ```ignore
-    /// Action::new("Restock")
-    ///     .input::<Restock>()
-    ///     .run(async |mut product: Product, restock: Restock| {
-    ///         product.update().stock(product.stock + restock.quantity).await?;
-    ///         Ok(Done::notice("Restocked"))
-    ///     })
-    /// ```
-    pub fn run<F, Fut>(mut self, run: F) -> Self
-    where
-        F: Fn(M, T) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
-    {
-        self.spec.run = Run::One(Arc::new(move |record, input: Box<dyn Any + Send>| {
-            match input.downcast::<T>() {
-                Ok(input) => Box::pin(run(record, *input)),
-                Err(_) => Box::pin(async { Err(laravel::abort(500)) }),
-            }
-        }));
-        self
-    }
-
-    /// Runs once on all the selected records the user may run it on, with what the action
-    /// asked. For a bulk action.
-    pub fn run_many<F, Fut>(mut self, run: F) -> Self
-    where
-        F: Fn(Vec<M>, T) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
-    {
-        self.spec.run = Run::Many(Arc::new(move |records, input: Box<dyn Any + Send>| {
-            match input.downcast::<T>() {
-                Ok(input) => Box::pin(run(records, *input)),
-                Err(_) => Box::pin(async { Err(laravel::abort(500)) }),
-            }
-        }));
-        self
-    }
 }
 
 impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
+    /// Runs on one record. For a row action. Its closure is a handler, as a route's: it takes
+    /// any extractors, in any order, such as `RecordContext<User, Product>`, which holds the
+    /// record, the signed-in user and their language, or `Inject<Stock>`; and last, when the
+    /// action asks something, the application's `#[laravel::input]` struct, whose form is
+    /// generated from its fields like a resource's, with the same validation and errors. A field
+    /// named like one of the model's columns starts with the record's value.
+    ///
+    /// ```ignore
+    /// Action::new("Restock").run(async |cx: RecordContext<User, Product>, stock: Inject<Stock>, input: Restock| {
+    ///     stock.add(cx.record(), input.amount).await?;
+    ///     Ok(Done::notice(cx.text("Restocked")))
+    /// })
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// At start, when the deprecated `.input::<T>()` named another input struct than the
+    /// closure takes.
+    pub fn run<H, Args>(self, run: H) -> Action<M, H::Asks>
+    where
+        H: RunHandler<M, Args>,
+    {
+        let mut spec = self.spec.asking(H::asks(), "`.run(..)`");
+        let run = Arc::new(run);
+        spec.run = Run::One(Arc::new(move |parts, record, input| {
+            Arc::clone(&run).call(parts, record, input)
+        }));
+        Action {
+            spec,
+            input: PhantomData,
+        }
+    }
+
+    /// Runs once on all the selected records the user may run it on. For a bulk action. Its
+    /// closure takes any extractors, such as `PageContext<User>`, then the records, and last,
+    /// when the action asks something, the input struct, as [`run`](Action::run)'s does.
+    ///
+    /// ```ignore
+    /// Action::new("Export").run_many(async |cx: PageContext<User>, products: Vec<Product>| {
+    ///     Ok(Done::notice(format!("{} products for {}", products.len(), cx.user().name)))
+    /// })
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// At start, when the deprecated `.input::<T>()` named another input struct than the
+    /// closure takes.
+    pub fn run_many<H, Args>(self, run: H) -> Action<M, H::Asks>
+    where
+        H: ManyHandler<M, Args>,
+    {
+        let mut spec = self.spec.asking(H::asks(), "`.run_many(..)`");
+        let run = Arc::new(run);
+        spec.run = Run::Many(Arc::new(move |parts, records, input| {
+            Arc::clone(&run).call(parts, records, input)
+        }));
+        Action {
+            spec,
+            input: PhantomData,
+        }
+    }
+
     /// The icon beside the label, or alone where there is no room for the label.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.spec.icon = Some(icon);
@@ -502,10 +543,29 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
         self
     }
 
+    /// Allows the action only on the records this says yes to, for the user of the context:
+    /// it shows only for them, and the server refuses it otherwise with a 403. The same word
+    /// as a page's and a resource's `allowed`; a policy, if any, must allow it too.
+    ///
+    /// ```ignore
+    /// Action::new("Publish").allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
+    /// ```
+    pub fn allowed<U>(mut self, allowed: impl Fn(&PageContext<U>, &M) -> bool + Send + Sync + 'static) -> Self
+    where
+        U: Send + Sync + 'static,
+    {
+        self.spec.allowed = Some(Arc::new(move |request: &Request, record: &M| {
+            let cx = crate::page::ErasedPage::current(request)?.typed::<U>()?;
+            Ok(allowed(&cx, record))
+        }));
+        self
+    }
+
     /// Shows the action only for the records this says yes to. The server asks again when it
     /// runs.
+    #[deprecated(since = "0.4.0", note = "use `.allowed(..)`")]
     pub fn visible(mut self, visible: impl Fn(&M) -> bool + Send + Sync + 'static) -> Self {
-        self.spec.visible = Some(Arc::new(visible));
+        self.spec.allowed = Some(Arc::new(move |_: &Request, record: &M| Ok(visible(record))));
         self
     }
 

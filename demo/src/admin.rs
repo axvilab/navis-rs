@@ -7,8 +7,8 @@ use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
 use navis::block::{Button, Callout, Grid, Stat};
 use navis::{
-    Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Form, Icon, Notice, Place, RecordView,
-    Relations, Resource, RowActions, Screen, Screens, Table, Values,
+    Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Form, Icon, Notice, PageContext,
+    Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Screens, Table, Values,
 };
 
 use std::collections::BTreeMap;
@@ -166,20 +166,20 @@ impl Resource for Products {
                 Action::new("Restock")
                     .icon(Icon::PackagePlus)
                     .color(Color::Success)
-                    .input::<Restock>()
                     .confirm("How many :title came in?")
+                    .allowed(|_: &PageContext<User>, product: &Product| product.status != Status::Archived)
+                    .on_record(true)
+                    .run(async |cx: RecordContext<User, Product>, restock: Restock| {
+                        let mut product = cx.record().clone();
+                        let stock = product.stock.saturating_add(restock.quantity);
+                        product.update().stock(stock).await?;
+                        Ok(Done::notice("Restocked"))
+                    })
                     .form(|form| {
                         form.field_named("arrived")
                             .label("Arrived at")
                             .field_named("note")
                             .helper("Kept with the delivery, not shown in the shop.")
-                    })
-                    .visible(|product: &Product| product.status != Status::Archived)
-                    .on_record(true)
-                    .run(async |mut product: Product, restock: Restock| {
-                        let stock = product.stock.saturating_add(restock.quantity);
-                        product.update().stock(stock).await?;
-                        Ok(Done::notice("Restocked"))
                     }),
             )
             .row(
@@ -187,9 +187,12 @@ impl Resource for Products {
                     .icon(Icon::Star)
                     .color(Color::Warning)
                     .confirm("Show :title on the shop's front page?")
-                    .visible(|product: &Product| !product.is_featured && product.status == Status::Active)
+                    .allowed(|_: &PageContext<User>, product: &Product| {
+                        !product.is_featured && product.status == Status::Active
+                    })
                     .on_record(true)
-                    .run(async |mut product: Product| {
+                    .run(async |cx: RecordContext<User, Product>| {
+                        let mut product = cx.record().clone();
                         product.update().is_featured(true).await?;
                         Ok(Done::notice("Featured"))
                     }),

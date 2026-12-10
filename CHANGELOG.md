@@ -28,6 +28,14 @@ All notable changes to Navis are written down here. The format follows
 - **Pages are handlers.** `PageContext` and `RecordContext` are extractors, so a page's
   function, and its form's handler before the input, takes any of the framework's extractors
   beside them, in any order: `Inject<Mailer>`, `Authenticated<User>`, `Section<..>`.
+- **Actions are handlers.** An action's closure takes any of the framework's extractors and
+  the panel's contexts, in any order, as a page does: `.run(async |cx: RecordContext<User,
+  Product>, stock: Inject<Stock>, input: Restock| ..)` knows who runs it and takes a service.
+  `run_many` takes the selected records after its extractors, `run_form` the record and the
+  form's values. The input struct is read from the closure's last argument, and its form changed
+  with `.form(..)` after `.run(..)`. See `docs/actions.md`.
+- **`Action::allowed(..)`**, `|cx: &PageContext<User>, record: &M| -> bool`: the button shows only
+  where it says yes, and the server refuses the action elsewhere with a 403.
 - **A page form's fields** take the options of a resource form's: `.field(Message::body)` with
   `.label`, `.helper`, `.placeholder`, `.textarea()`, `.wide()`, `.span(..)` and sections;
   `#[derive(navis::Fields)]` names an input struct's fields, so a misspelled one doesn't compile.
@@ -52,6 +60,12 @@ All notable changes to Navis are written down here. The format follows
   `Detail` (was `copy(true)`), `.link(..)` and `.new_tab()` on table columns and `RecordView` (were
   `url` and `open_in_new_tab`), and `row_action_content(..)` on `Panel` and `Table` (was
   `row_action_look`). The old names still work in 0.4, with a deprecation hint.
+- A row action takes its record through `RecordContext<User, M>`: `.run(async |cx: RecordContext<User,
+  Product>| ..)`, `cx.record()`. A closure of the bare record, `async |product: Product|`, no
+  longer compiles for an application's model, which is an extractor of its own. `run_many`'s and
+  `run_form`'s closures of before still compile.
+- `Action::input::<T>()` is deprecated: the input struct is the closure's last argument.
+  `Action::visible(..)` is deprecated for `.allowed(..)`, which also gets the user's context.
 
 ### Deprecated
 

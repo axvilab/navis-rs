@@ -7,7 +7,7 @@ use laravel::db::Builder;
 use laravel::model::{create, model};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
-use navis::{Action, Actions, Done, Form, Resource, Table, Values};
+use navis::{Action, Actions, Done, Form, RecordContext, Resource, Table, Values};
 use support::{User, app, on_each_database};
 
 #[model]
@@ -56,7 +56,8 @@ impl Resource for Tickets {
 
     fn actions(actions: Actions<Ticket>) -> Actions<Ticket> {
         actions
-            .row(Action::new("Close").run(async |mut ticket: Ticket| {
+            .row(Action::new("Close").run(async |cx: RecordContext<User, Ticket>| {
+                let mut ticket = cx.record().clone();
                 let subject = format!("{} (closed)", ticket.subject);
                 ticket.update().subject(subject).await?;
                 Ok(Done::notice("Closed"))

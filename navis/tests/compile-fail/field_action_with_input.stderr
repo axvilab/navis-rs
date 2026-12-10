@@ -1,14 +1,19 @@
-error[E0599]: no method named `run_form` found for struct `navis::Action<_, WithInput<Prefix>>` in the current scope
-  --> tests/compile-fail/field_action_with_input.rs:27:18
+error[E0277]: `{async closure@$DIR/tests/compile-fail/field_action_with_input.rs:19:19: 19:76}` can't run as an action of a form's field of `Product`
+  --> tests/compile-fail/field_action_with_input.rs:19:19
    |
-25 |             Action::new("Generate")
-   |             ----------------------- method `run_form` is available on `navis::Action<_>`
-26 |                 .input::<Prefix>()
-27 |                 .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::name, "x"))),
-   |                  ^^^^^^^^
+19 |         .run_form(async |_: Option<Product>, _: Values<Product>, _: Prefix| Ok(Done::set(Product::name, "x")));
+   |          -------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not an action's `run_form`
+   |          |
+   |          required by a bound introduced by this call
    |
-help: there is a method `form` with a similar name
+   = help: the trait `navis::action::FormHandler<Product, _>` is not implemented for `{async closure@$DIR/tests/compile-fail/field_action_with_input.rs:19:19: 19:76}`
+   = note: an action's `run_form` is an async closure returning `navis::Result<Done>`, whose arguments are extractors, such as `PageContext<User>` or `Inject<Mailer>`, in any order, then the record being edited, `Option<Product>`, and what the form holds, `Values<Product>`
+note: required by a bound in `navis::Action::<M>::run_form`
+  --> src/action.rs
    |
-27 -                 .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::name, "x"))),
-27 +                 .form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::name, "x"))),
-   |
+   | impl<M: Model + Send + Sync + 'static> Action<M, ()> {
+...
+   |     pub fn run_form<H, Args>(mut self, run: H) -> Self
+   |     where
+   |         H: FormHandler<M, Args>,
+   |            ^^^^^^^^^^^^^^^^^^^^ required by this bound in `Action::<M>::run_form`

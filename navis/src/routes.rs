@@ -105,6 +105,17 @@ async fn enter<U: PanelUser>(
         .collect();
     let user = Arc::new(user);
     let lang = shell::language(&state.0, request);
+    // The visit's context, for what is asked about it beside a page, such as an action's `allowed`.
+    let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .into_owned()
+        .collect();
+    crate::page::ErasedPage::new(
+        user.clone(),
+        lang.clone(),
+        query,
+        (state.0.i18n.clone(), state.0.timezone.clone()),
+    )
+    .remember(request);
     // A piece of a page that HTMX asked for doesn't draw the menu, so it needs no badges.
     let badges = if request.header("hx-request") == Some("true") {
         BTreeMap::new()
@@ -3289,9 +3300,9 @@ pub(crate) async fn new_field_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, field, action)): Params<(String, String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
-    field_action(&auth, &state, &slug, None, &field, &action, request).await
+    field_action(&auth, &state, &slug, None, (&field, &action), split(raw).await?).await
 }
 
 /// `POST {panel}/{resource}/{key}/fields/{field}/{action}`: a field's action in a record's form.
@@ -3299,28 +3310,29 @@ pub(crate) async fn record_field_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, key, field, action)): Params<(String, String, String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
-    field_action(&auth, &state, &slug, Some(&key), &field, &action, request).await
+    field_action(&auth, &state, &slug, Some(&key), (&field, &action), split(raw).await?).await
 }
 
 /// A field's action, sent from its button with everything the form holds. It runs on that, and
 /// the form comes back with the values the action set and what the user typed: with the script
 /// in place, without it as the form's page. Nothing is saved. An action with a question asks it
-/// in the form first when the script didn't, with a button that answers it.
+/// in the form first when the script didn't, with a button that answers it. The action's closure
+/// takes its arguments from `parts`, the visit's context in their extensions.
 async fn field_action<U: PanelUser>(
     auth: &Auth<U>,
     state: &State,
     slug: &str,
     key: Option<&str>,
-    field: &str,
-    action: &str,
-    mut request: Request,
+    (field, action): (&str, &str),
+    (mut parts, mut request): (Parts, Request),
 ) -> laravel::Result<Response> {
     let visit = match enter(auth, state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
+    parts.extensions.insert(crate::page::ErasedPage::current(&request)?);
     let resource = resource_of(state, &visit, slug)?;
     if !resource.has_form() {
         return Err(laravel::abort(404));
@@ -3339,7 +3351,9 @@ async fn field_action<U: PanelUser>(
         values,
         confirmed: sent.confirmed.is_some(),
     };
-    let ran = resource.field_action(&request, key, field, action, sent_to).await?;
+    let ran = resource
+        .field_action((&request, parts), key, field, action, sent_to)
+        .await?;
     let back = back_to(state, resource.as_ref(), sent.back.as_deref());
     let script = request.header("hx-request") == Some("true");
     let i18n = &state.0.i18n;
@@ -3988,9 +4002,9 @@ pub(crate) async fn row_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, action)): Params<(String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
-    run_action(&auth, &state, &slug, &action, Kind::Row, request).await
+    run_action(&auth, &state, (&slug, &action), Kind::Row, split(raw).await?).await
 }
 
 /// `POST {panel}/{resource}/bulk/{action}`: a bulk action on the selected records.
@@ -3998,9 +4012,9 @@ pub(crate) async fn bulk_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, action)): Params<(String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
-    run_action(&auth, &state, &slug, &action, Kind::Bulk, request).await
+    run_action(&auth, &state, (&slug, &action), Kind::Bulk, split(raw).await?).await
 }
 
 /// An action sent from a row, the bar of the selected rows or its own form:
@@ -4011,18 +4025,20 @@ pub(crate) async fn bulk_action<U: PanelUser>(
 /// - Else it runs on the records the user may run it on, and goes back to the table, or where
 ///   it says, with its notice; the records left out are counted in a warning. A row action on a
 ///   record the user may not run it on is a 403.
+///
+/// The action's closure takes its arguments from `parts`, the visit's context in their extensions.
 async fn run_action<U: PanelUser>(
     auth: &Auth<U>,
     state: &State,
-    slug: &str,
-    action: &str,
+    (slug, action): (&str, &str),
     kind: Kind,
-    mut request: Request,
+    (mut parts, mut request): (Parts, Request),
 ) -> laravel::Result<Response> {
     let visit = match enter(auth, state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
+    parts.extensions.insert(crate::page::ErasedPage::current(&request)?);
     let resource = resource_of(state, &visit, slug)?;
     let Some(info) = resource.action(kind, action) else {
         return Err(laravel::abort(404));
@@ -4093,7 +4109,7 @@ async fn run_action<U: PanelUser>(
         let view = action_view(state, &visit, resource.as_ref(), &shown, page, &request)?;
         return Ok(into_overlay(view.into_response(), &request));
     }
-    match resource.run_action(&request, kind, action, &keys).await? {
+    match resource.run_action((&request, parts), kind, action, &keys).await? {
         Ran::Invalid(errors) => {
             typed.put_back(&mut request);
             let page = resource

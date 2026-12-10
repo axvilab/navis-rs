@@ -234,6 +234,29 @@ impl ErasedPage {
         self
     }
 
+    /// The same context in `parts`, about `record`: what an action's closure takes it from.
+    pub(crate) fn put_record<M: Send + Sync + 'static>(parts: &mut Parts, record: M) -> laravel::Result<()> {
+        let page = Self::of(parts)?;
+        parts.extensions.insert(page.about(Box::new(record)));
+        Ok(())
+    }
+
+    /// The context of the visit `request` belongs to, as the panel remembered it on letting the
+    /// user in: what an action's `allowed` is asked with.
+    pub(crate) fn current(request: &laravel::http::Request) -> laravel::Result<Self> {
+        request
+            .extension::<Arc<Visiting>>()
+            .and_then(|visiting| visiting.0.lock().unwrap_or_else(PoisonError::into_inner).clone())
+            .ok_or_else(|| laravel::Error::msg("Navis: an action's `allowed` is asked only in a request of the panel"))
+    }
+
+    /// Remembers this context as the one of the visit `request` belongs to.
+    pub(crate) fn remember(self, request: &laravel::http::Request) {
+        if let Some(visiting) = request.extension::<Arc<Visiting>>() {
+            *visiting.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(self);
+        }
+    }
+
     /// The context the panel put into the request's extensions.
     fn of(parts: &Parts) -> laravel::Result<Self> {
         parts.extensions.get::<Self>().cloned().ok_or_else(|| {
@@ -281,6 +304,20 @@ impl ErasedPage {
             record: *record,
         })
     }
+}
+
+/// The context of the visit a request of the panel belongs to, once the user is let in.
+#[derive(Default)]
+pub(crate) struct Visiting(Mutex<Option<ErasedPage>>);
+
+/// Gives the request a place for the visit's context.
+#[laravel::http::middleware]
+pub(crate) async fn remember_visit(
+    mut request: laravel::http::Request,
+    next: laravel::http::Next,
+) -> laravel::http::Response {
+    request.extensions_mut().insert(Arc::new(Visiting::default()));
+    next.run(request).await
 }
 
 /// How `#[navis::page]` builds a page from the request's parts, the page's context in their
