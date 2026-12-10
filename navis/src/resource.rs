@@ -159,20 +159,30 @@ pub trait Queries: Resource {
     fn scoped(request: &Request) -> impl Future<Output = laravel::Result<Builder<Self::Model>>> + Send {
         Self::scoped_from(request, Self::query())
     }
-    fn delete(model: Self::Model) -> impl Future<Output = laravel::Result<()>> + Send;
     /// A record's key from the text it has in an address or a form.
     fn parse_key(text: &str) -> Option<<Self::Model as Model>::Key>;
 }
 
-/// Something a user does with a resource, as its policy is asked about it.
-#[doc(hidden)]
+/// Something a user does with a resource, as its policy or its `allowed` is asked about it:
+///
+/// ```ignore
+/// async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>) -> bool {
+///     match operation {
+///         Operation::Update(post) | Operation::Delete(post) => post.author_id == cx.user().id,
+///         Operation::ViewAny | Operation::View(_) | Operation::Create => true,
+///     }
+/// }
+/// ```
 pub enum Operation<'a, M> {
     /// Seeing the resource at all: its place in the menu and its table.
     ViewAny,
     /// Reading one record on its page.
     View(&'a M),
+    /// Creating a record: the create button, the form and saving it.
     Create,
+    /// Changing a record: its edit button, the form and saving it.
     Update(&'a M),
+    /// Deleting a record: its delete button, alone or among the selected rows.
     Delete(&'a M),
 }
 
@@ -205,11 +215,14 @@ async fn policy_allows<R: Access>(request: &Request, operation: Operation<'_, R:
 pub type Checked<M> = Result<M, InvalidInput>;
 
 /// Saving a record from a form, which `#[navis::resource]` writes: through the input struct the
-/// resource names, with that struct's validation.
+/// resource names or its handlers take, with that struct's validation, then through the
+/// resource's own `store`, `update` and `destroy` when it has them.
 #[doc(hidden)]
 pub trait Writes: Resource {
-    /// The form's fields, or `None` when the resource names no input struct.
+    /// The fields of the form for a new record, or `None` when the resource creates none.
     fn fields() -> Option<Vec<Field>>;
+    /// The fields of the form for a record, or `None` when the resource edits none.
+    fn update_fields() -> Option<Vec<Field>>;
     /// The file fields the attribute names in `files(..)`.
     fn files() -> &'static [&'static str];
     /// The lists and maps the attribute names in `json(..)`.
@@ -228,6 +241,66 @@ pub trait Writes: Resource {
         uploads: &Uploads,
         links: &Links,
     ) -> impl Future<Output = laravel::Result<Checked<Self::Model>>> + Send;
+    /// Deletes `record`: through the resource's `destroy`, with `parts`, or the model's delete.
+    fn destroy(parts: Option<Parts>, record: Self::Model) -> impl Future<Output = laravel::Result<()>> + Send;
+}
+
+/// What a resource's `store` takes last: the model's create builder, filled from the input,
+/// as the framework's `CreateBuilder<Post>` or the model's own `PostCreate`.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "a resource's `store` takes the model's create builder last, not `{Self}`",
+    label = "not a create builder of the resource's model",
+    note = "write `create: CreateBuilder<Post>` (`laravel::model::CreateBuilder`) or the model's own `PostCreate`"
+)]
+pub trait CreateArgument<M: Model>: Sized {
+    fn from_create(create: laravel::model::CreateBuilder<M>) -> Self;
+}
+
+impl<M: Model, T: From<laravel::model::CreateBuilder<M>>> CreateArgument<M> for T {
+    fn from_create(create: laravel::model::CreateBuilder<M>) -> Self {
+        Self::from(create)
+    }
+}
+
+/// What a resource's `update` takes last: the record's update builder, filled from the input.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "a resource's `update` takes the record's update builder last, not `{Self}`",
+    label = "not an update builder of the resource's model",
+    note = "write `update: UpdateBuilder<'_, Post>` (`laravel::model::UpdateBuilder`)"
+)]
+pub trait UpdateArgument<'a, M: Model>: Sized {
+    fn from_update(update: laravel::model::UpdateBuilder<'a, M>) -> Self;
+}
+
+impl<'a, M: Model> UpdateArgument<'a, M> for laravel::model::UpdateBuilder<'a, M> {
+    fn from_update(update: laravel::model::UpdateBuilder<'a, M>) -> Self {
+        update
+    }
+}
+
+/// What a resource's `allowed` answers: `bool`, or `navis::Result<bool>` when it asks
+/// something that may fail, such as a policy.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "a resource's `allowed` answers `bool` or `navis::Result<bool>`, not `{Self}`",
+    label = "not an answer of `allowed`"
+)]
+pub trait Allowance {
+    fn answer(self) -> laravel::Result<bool>;
+}
+
+impl Allowance for bool {
+    fn answer(self) -> laravel::Result<bool> {
+        Ok(self)
+    }
+}
+
+impl Allowance for laravel::Result<bool> {
+    fn answer(self) -> laravel::Result<bool> {
+        self
+    }
 }
 
 /// The keys of the related records a form's input links each relation in `sync(..)` to, as
@@ -653,6 +726,9 @@ pub(crate) trait AnyResource: Send + Sync {
     fn file_lists(&self) -> Vec<&'static str>;
     /// The fields a form's draft never keeps: passwords, secrets and files.
     fn unkept_fields(&self) -> Vec<&'static str>;
+    /// The password fields of the form for a record, which a browser sends empty when nobody
+    /// typed a new password.
+    fn password_fields(&self) -> Vec<&'static str>;
 
     /// Creates a record from the request's input when the user may.
     ///
@@ -1081,8 +1157,13 @@ fn only<'a>(infos: impl Iterator<Item = &'a Info>, wanted: impl Fn(&Info) -> boo
 struct Handle<R: Queries + Access + Writes + Relating> {
     info: Info,
     table: Table<R::Model>,
-    /// The form, when the resource names an input struct.
+    /// The form, when the resource names an input struct: for a new record and for a record,
+    /// each field shown in the forms of the input structs that have it.
     form: Option<Form<R::Model>>,
+    /// Whether the resource creates records, and whether it edits them: whether it has an
+    /// input struct for each.
+    creates: bool,
+    edits: bool,
     /// The actions on a record and on the selected records, with delete.
     actions: Actions<R::Model>,
     /// What the first row seen told about the columns.
@@ -1117,7 +1198,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let name = short_name(std::any::type_name::<R>());
         let slug = R::SLUG.map_or_else(|| words(name).to_lowercase().replace(' ', "-"), str::to_owned);
         let relations = R::declared();
-        let fields = R::fields();
+        let (created, edited) = (R::fields(), R::update_fields());
+        let (creates, edits) = (created.is_some(), edited.is_some());
+        let (fields, apart) = joined(created, edited);
         let choices: Vec<(&str, Vec<&'static str>)> = fields
             .iter()
             .flatten()
@@ -1129,7 +1212,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let table = R::table(Table::generated(relations.clone()))
             .checked()
             .mark_choices(&choices);
-        let form = fields.map(|fields| checked_form::<R>(fields, &relations).borrow_marks(table.columns()));
+        let form = fields.map(|fields| checked_form::<R>(fields, apart, &relations).borrow_marks(table.columns()));
         let shelves = form.as_ref().map(|form| form.shelves(&slug)).unwrap_or_default();
         let named = R::relations(Relations::generated(relations.clone()));
         let related_layout = named.layout_asked();
@@ -1162,6 +1245,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             },
             table,
             form,
+            creates,
+            edits,
             actions: checked_actions::<R>(R::actions(Actions::new()), &shelves),
             facts: OnceLock::new(),
             relations,
@@ -1253,7 +1338,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 }
             }
             rights.push(RowRights {
-                edit: limits.edit && self.form.is_some() && policy_allows::<R>(request, Operation::Update(row)).await?,
+                edit: limits.edit && self.edits && policy_allows::<R>(request, Operation::Update(row)).await?,
                 view: self.actions.view && policy_allows::<R>(request, Operation::View(row)).await?,
                 title,
                 actions,
@@ -1438,7 +1523,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     /// The record with this key when the user may change it: `None` when there is no such record
     /// or no form, a 403 when the policy refuses.
     async fn editable(&self, request: &Request, key: &str) -> laravel::Result<Option<R::Model>> {
-        if self.form.is_none() {
+        if !self.edits {
             return Ok(None);
         }
         let Some(record) = self.find(request, key).await? else {
@@ -1764,7 +1849,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         editable: bool,
     ) -> laravel::Result<Offered> {
         let mut offered = offered::<R>(record, owner, title);
-        if editable && self.form.is_some() && policy_allows::<R>(request, Operation::Update(record)).await? {
+        if editable && self.edits && policy_allows::<R>(request, Operation::Update(record)).await? {
             offered.edit = Some(list::key_of(record));
         }
         Ok(offered)
@@ -1913,7 +1998,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             return Err(laravel::abort(403));
         }
         let title = R::title(record);
-        let editable = self.form.is_some() && policy_allows::<R>(request, Operation::Update(record)).await?;
+        let editable = self.edits && policy_allows::<R>(request, Operation::Update(record)).await?;
         let deletable = self.actions.delete && policy_allows::<R>(request, Operation::Delete(record)).await?;
         let lists = self.bases(record, &cx.panel.resources);
 
@@ -2212,7 +2297,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Ok(None);
             };
             let viewable = self.actions.view && policy_allows::<R>(request, Operation::View(&record)).await?;
-            let editable = self.form.is_some() && policy_allows::<R>(request, Operation::Update(&record)).await?;
+            let editable = self.edits && policy_allows::<R>(request, Operation::Update(&record)).await?;
             if !viewable && !editable {
                 return Err(laravel::abort(403));
             }
@@ -2324,7 +2409,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let mut records = HashMap::with_capacity(rows.len());
             for row in &rows {
                 // A policy call for each record, no query: the cell leads only where the user may go.
-                let edit = self.form.is_some() && policy_allows::<R>(request, Operation::Update(row)).await?;
+                let edit = self.edits && policy_allows::<R>(request, Operation::Update(row)).await?;
                 let view = self.actions.view && policy_allows::<R>(request, Operation::View(row)).await?;
                 records.insert(value_of(row, Some(by)), titled::<R>(row, shows, edit, view));
             }
@@ -2492,7 +2577,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     }
 
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
-        Box::pin(async move { Ok(self.form.is_some() && policy_allows::<R>(request, Operation::Create).await?) })
+        Box::pin(async move { Ok(self.creates && policy_allows::<R>(request, Operation::Create).await?) })
     }
 
     fn screen<'a>(
@@ -2575,7 +2660,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool> {
         Box::pin(async move {
-            if self.form.is_none() {
+            if !self.edits {
                 return Ok(false);
             }
             match self.find(request, key).await? {
@@ -2788,6 +2873,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(Form::unkept_fields).unwrap_or_default()
     }
 
+    fn password_fields(&self) -> Vec<&'static str> {
+        self.form.as_ref().map(Form::password_fields).unwrap_or_default()
+    }
+
     fn store<'a>(
         &'a self,
         request: &'a Request,
@@ -2796,7 +2885,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         via: Option<Via>,
     ) -> Boxed<'a, Saved> {
         Box::pin(async move {
-            if !self.has_form() {
+            if !self.creates {
                 return Err(laravel::abort(404));
             }
             if !self.may_create(request).await? {
@@ -2844,6 +2933,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 Ok(Err(errors)) => Ok(Saved::Invalid(errors)),
                 Err(error) => {
                     uploads.undo().await;
+                    if let Some(errors) = error.downcast_ref::<InvalidInput>() {
+                        return Ok(Saved::Invalid(errors.clone()));
+                    }
                     if outside.load(std::sync::atomic::Ordering::Relaxed) {
                         tracing::debug!(
                             resource = %self.info.plural,
@@ -2891,7 +2983,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 Ok(Err(errors)) => Ok(Saved::Invalid(errors)),
                 Err(error) => {
                     uploads.undo().await;
-                    Err(error)
+                    // What the resource's `update` found wrong, as its validation would say it.
+                    match error.downcast_ref::<InvalidInput>() {
+                        Some(errors) => Ok(Saved::Invalid(errors.clone())),
+                        None => Err(error),
+                    }
                 }
             }
         })
@@ -3103,10 +3199,8 @@ fn checked_actions<R: Queries + Access + Writes>(
         "Navis: `{resource}`'s `bulk_limit` is 0, so no bulk action could run; give it at least 1"
     );
     if actions.delete {
-        actions
-            .row
-            .push(delete::<R>(shelves.to_vec(), "Delete :title?").into_spec());
-        actions.bulk.push(delete_many::<R>(shelves.to_vec()).into_spec());
+        actions.row.push(delete::<R>(shelves.to_vec(), "Delete :title?"));
+        actions.bulk.push(delete_many::<R>(shelves.to_vec()));
     }
     for (kind, specs, run) in [
         ("row", &actions.row, "`.run(..)`"),
@@ -3137,57 +3231,87 @@ fn checked_actions<R: Queries + Access + Writes>(
     actions
 }
 
-/// The built-in delete of one record, through the same API as an application's actions.
-fn delete<R: Queries + Access + Writes>(shelves: Vec<Shelf>, question: &str) -> action::Action<R::Model> {
-    action::Action::new("Delete")
+/// The built-in delete of one record, through the same API as an application's actions: the
+/// resource's `destroy`, or the model's delete, and then the record's files.
+fn delete<R: Queries + Access + Writes>(shelves: Vec<Shelf>, question: &str) -> Spec<R::Model> {
+    let mut spec = action::Action::new("Delete")
         .icon(Icon::Trash)
         .color(Color::Danger)
         .confirm(question)
         .explain("This record will be deleted permanently.")
         .permission(Permission::Delete)
-        .run(move |record: R::Model| {
+        .into_spec();
+    spec.run = Run::One(Arc::new(
+        move |parts: Parts, record: R::Model, _: Box<dyn Any + Send>| {
             let shelves = shelves.clone();
-            async move {
-                delete_with_files::<R>(record, shelves).await?;
+            Box::pin(async move {
+                let parts = Some(parts);
+                let gone = files_of::<R>(&record, &shelves);
+                let key = list::key_of(&record);
+                laravel::db::transaction(async |_| R::destroy(parts, record).await).await?;
+                forget_files_of_gone::<R>(shelves, vec![(key, gone)]).await?;
                 Ok(Done::notice("Deleted"))
-            }
-        })
+            })
+        },
+    ));
+    spec
 }
 
-/// The built-in delete of the selected records.
-fn delete_many<R: Queries + Access + Writes>(shelves: Vec<Shelf>) -> action::Action<R::Model> {
-    action::Action::new("Delete")
+/// The built-in delete of the selected records: the resource's `destroy` for each, or the
+/// model's delete.
+fn delete_many<R: Queries + Access + Writes>(shelves: Vec<Shelf>) -> Spec<R::Model> {
+    let mut spec = action::Action::new("Delete")
         .icon(Icon::Trash)
         .color(Color::Danger)
         .confirm("Delete selected :plural")
         .explain("The selected records will be deleted permanently.")
         .permission(Permission::Delete)
-        .run_many(move |records: Vec<R::Model>| {
+        .into_spec();
+    spec.run = Run::Many(Arc::new(
+        move |parts: Parts, records: Vec<R::Model>, _: Box<dyn Any + Send>| {
             let shelves = shelves.clone();
-            async move {
+            Box::pin(async move {
+                let parts = Some(parts);
                 // All or none: a record the database refuses keeps the others. Files go after
                 // the commit, so a rollback never leaves a record without its files.
                 let files: Vec<_> = records
                     .iter()
-                    .flat_map(|record| files_of::<R>(record, &shelves))
+                    .map(|record| (list::key_of(record), files_of::<R>(record, &shelves)))
                     .collect();
                 laravel::db::transaction(async |_| {
                     for record in records {
-                        R::delete(record).await?;
+                        R::destroy(parts.clone(), record).await?;
                     }
                     Ok(())
                 })
                 .await?;
-                forget_files(shelves, files).await;
+                forget_files_of_gone::<R>(shelves, files).await?;
                 Ok(Done::notice("Deleted"))
-            }
-        })
+            })
+        },
+    ));
+    spec
 }
 
-/// Deletes a record, and then the files it points at.
-async fn delete_with_files<R: Queries + Access + Writes>(record: R::Model, shelves: Vec<Shelf>) -> laravel::Result<()> {
-    let files = files_of::<R>(&record, &shelves);
-    R::delete(record).await?;
+/// Removes the files of the records `destroy` took away: those no longer there, by key. A
+/// record a resource's `destroy` keeps, such as one it only archives, keeps its files.
+async fn forget_files_of_gone<R: Queries>(
+    shelves: Vec<Shelf>,
+    records: Vec<(String, Vec<(&'static str, String)>)>,
+) -> laravel::Result<()> {
+    let name = <R::Model as Model>::META.key.name();
+    let mut files = Vec::new();
+    for (key, of_record) in records {
+        if of_record.is_empty() {
+            continue;
+        }
+        let Some(key) = R::parse_key(&key) else {
+            continue;
+        };
+        if R::query().filter(laravel::db::col(name).eq(key)).count().await? == 0 {
+            files.extend(of_record);
+        }
+    }
     forget_files(shelves, files).await;
     Ok(())
 }
@@ -3230,8 +3354,13 @@ fn stored_paths(value: Option<cell::Scalar>) -> Vec<String> {
 
 /// The resource's form, checked. A column the model requires and the form doesn't fill can't be
 /// told from one the application fills itself, so it is only reported, once, at start.
-fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>, relations: &[RelationSpec]) -> Form<R::Model> {
-    let form = R::form(Form::generated(fields, Some(relations.to_vec()))).checked();
+fn checked_form<R: Queries + Access + Writes>(
+    fields: Vec<Field>,
+    (create_only, edit_only): Apart,
+    relations: &[RelationSpec],
+) -> Form<R::Model> {
+    let generated = Form::generated(fields, Some(relations.to_vec())).apart(create_only, edit_only);
+    let form = R::form(generated).checked();
     let resource = short_name(std::any::type_name::<R>());
     // A file field the attribute doesn't name would be dropped without a word, and a name that
     // isn't a file field can't be stored.
@@ -3287,6 +3416,32 @@ fn checked_form<R: Queries + Access + Writes>(fields: Vec<Field>, relations: &[R
         );
     }
     form
+}
+
+/// The names of the fields only the form for a new record has, and of those only the form for
+/// a record has.
+type Apart = (Vec<&'static str>, Vec<&'static str>);
+
+/// The fields of the forms for a new record and for a record as one form's: those of both input
+/// structs, the first's first, with the names only the first has and only the second has.
+fn joined(created: Option<Vec<Field>>, edited: Option<Vec<Field>>) -> (Option<Vec<Field>>, Apart) {
+    let (Some(mut fields), Some(edited)) = (created.clone(), edited.clone()) else {
+        return (created.or(edited), (Vec::new(), Vec::new()));
+    };
+    let names = |fields: &[Field]| fields.iter().map(|field| field.name).collect::<Vec<_>>();
+    let (create_names, edit_names) = (names(&fields), names(&edited));
+    let create_only = create_names
+        .iter()
+        .copied()
+        .filter(|name| !edit_names.contains(name))
+        .collect();
+    let edit_only: Vec<&'static str> = edit_names
+        .iter()
+        .copied()
+        .filter(|name| !create_names.contains(name))
+        .collect();
+    fields.extend(edited.into_iter().filter(|field| edit_only.contains(&field.name)));
+    (Some(fields), (create_only, edit_only))
 }
 
 /// A record as a picker offers it: its value (the key, or the column `owner`) and its title, as

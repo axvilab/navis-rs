@@ -25,7 +25,8 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 /// - `input = StoreProduct` names the struct a form of the resource fills the model from, the
 ///   application's own `#[laravel::input(fills = Product)]`. The resource then has pages to
 ///   create and edit records, with a field for each field of the struct and the struct's
-///   validation. Without it the resource only shows and deletes.
+///   validation. Without it, or a `store` or `update` of its own (below), the resource only
+///   shows and deletes.
 /// - `files(photo, manual)` names the input struct's file fields (`UploadedFile` with
 ///   `#[fill(skip)]`). The panel stores each file and writes where it went into the model's
 ///   column of the same name, an `Option<String>`; a new file replaces the old one.
@@ -47,8 +48,25 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 ///   together or not at all. `sync(tags(join = PostTag))` names its join row, whose columns
 ///   take their defaults on a new link.
 /// - `policy = ProductPolicy` asks the model's policy who may do what. Without it, everyone who
-///   may enter the panel may do everything with the resource. The policy needs `view_any(user)`,
-///   `view(user, record)`, `create(user)`, `update(user, record)` and `delete(user, record)`.
+///   may enter the panel may do everything with the resource, unless the `impl` has its own
+///   `allowed` (below; not both). The policy needs `view_any(user)`, `view(user, record)`,
+///   `create(user)`, `update(user, record)` and `delete(user, record)`.
+///
+/// In the `impl` a resource may write its own controller, each part optional, taken out of the
+/// trait's `impl` as `fn query` is. Each takes any of the framework's extractors and exactly one
+/// context, then what Navis prepared:
+///
+/// ```ignore
+/// async fn store(cx: PageContext<User>, input: &StorePost, create: CreateBuilder<Post>) -> navis::Result<Post>;
+/// async fn update(cx: RecordContext<User, Post>, input: &UpdatePost, update: UpdateBuilder<'_, Post>) -> navis::Result<()>;
+/// async fn destroy(cx: RecordContext<User, Post>, post: Post) -> navis::Result<()>;
+/// async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>) -> bool;
+/// ```
+///
+/// `store` and `update` name their input struct, in place of `input = ..` for their form; the
+/// input is checked, its files stored and the builder filled before the handler runs, and the
+/// whole save, the links of `sync(..)` with it, is one transaction. `destroy` deletes for the
+/// delete button and bulk delete. `allowed` answers for every operation in place of a policy.
 ///
 /// In the `impl`, besides the trait's own items, a resource may write which records a user sees
 /// at all, from the model's whole table and the signed-in user, of the application's own type:
@@ -74,6 +92,10 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         Ok(scope) => scope,
         Err(error) => return error.to_compile_error().into(),
     };
+    let handlers = match Handlers::take(&mut item) {
+        Ok(handlers) => handlers,
+        Err(error) => return error.to_compile_error().into(),
+    };
     let resource = &item.self_ty;
     let model = item.items.iter().find_map(|item| match item {
         ImplItem::Type(alias) if alias.ident == "Model" => Some(&alias.ty),
@@ -84,8 +106,16 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
             .to_compile_error()
             .into();
     };
+    if let (Some(_), Some(allowed)) = (&settings.policy, &handlers.allowed) {
+        return syn::Error::new(
+            allowed.function.sig.ident.span(),
+            "a resource says who may in one place: `policy = ..` in the attribute or `fn allowed` here, not both; `allowed` may still ask the policy",
+        )
+        .to_compile_error()
+        .into();
+    }
 
-    let access = access(resource, model, settings.policy.as_ref());
+    let access = access(resource, model, settings.policy.as_ref(), handlers.allowed.as_ref());
     // `fn query` always gets the model's whole table; any other query, such as a relation's,
     // keeps to what it returns by key, so a scope that starts a query of its own can't replace
     // the relation.
@@ -132,11 +162,12 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
             quote! {},
         ),
     };
-    let writes = match writes(resource, model, &settings) {
+    let writes = match writes(resource, model, &settings, &handlers) {
         Ok(writes) => writes,
         Err(error) => return error.to_compile_error().into(),
     };
     let relations = relations(resource, model, &settings.relations);
+    let handler_impl = handlers.functions(resource, model);
 
     quote! {
         #item
@@ -149,16 +180,14 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
 
         #scope_impl
 
+        #handler_impl
+
         impl ::navis::__private::Queries for #resource {
             fn query() -> ::navis::__private::Builder<#model> {
                 <#model>::query()
             }
 
             #scoped
-
-            fn delete(model: #model) -> impl ::std::future::Future<Output = ::navis::__private::Result<()>> + Send {
-                model.delete()
-            }
 
             fn parse_key(text: &str) -> ::std::option::Option<<#model as ::navis::__private::Model>::Key> {
                 // Only a key as the panel writes it: `05` or `+5` would name record 5 here and
@@ -201,6 +230,271 @@ fn take_scope(item: &mut ItemImpl) -> syn::Result<Option<(syn::ImplItemFn, Type)
         _ => return Err(syn::Error::new_spanned(&function.sig, shape)),
     };
     Ok(Some((function, user)))
+}
+
+/// The resource's own controller: the handlers written in its `impl`, each optional, which the
+/// attribute takes out of the trait's `impl` as it does `fn query`.
+#[derive(Default)]
+struct Handlers {
+    store: Option<Handler>,
+    update: Option<Handler>,
+    destroy: Option<Handler>,
+    allowed: Option<Allowed>,
+}
+
+/// A resource's `store`, `update` or `destroy`.
+struct Handler {
+    function: syn::ImplItemFn,
+    /// The panel's user type, from the handler's context.
+    user: Type,
+    /// The types of the arguments extracted from the request, in order, the context among them.
+    extracted: Vec<Type>,
+    /// The input struct `store` and `update` take by reference: `input: &StorePost`.
+    input: Option<Type>,
+    /// The model of a `RecordContext<User, Post>`, which must be the resource's.
+    record: Option<Type>,
+    /// Where its last argument's type is written: the builder, or the record.
+    last: proc_macro2::Span,
+}
+
+/// A resource's `allowed`, with the panel's user type from its `&PageContext<User>`.
+struct Allowed {
+    function: syn::ImplItemFn,
+    user: Type,
+}
+
+/// Which handler, and what its shape is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Action {
+    Store,
+    Update,
+    Destroy,
+}
+
+impl Action {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Store => "store",
+            Self::Update => "update",
+            Self::Destroy => "destroy",
+        }
+    }
+
+    /// The handler's shape, as its errors say it.
+    const fn shape(self) -> &'static str {
+        match self {
+            Self::Store => {
+                "a resource's `store` is `async fn store(cx: PageContext<User>, input: &StorePost, create: CreateBuilder<Post>) -> navis::Result<Post>`, any other extractor before the input"
+            }
+            Self::Update => {
+                "a resource's `update` is `async fn update(cx: RecordContext<User, Post>, input: &UpdatePost, update: UpdateBuilder<'_, Post>) -> navis::Result<()>`, any other extractor before the input"
+            }
+            Self::Destroy => {
+                "a resource's `destroy` is `async fn destroy(cx: RecordContext<User, Post>, post: Post) -> navis::Result<()>`, any other extractor before the record"
+            }
+        }
+    }
+
+    /// How many of its last arguments Navis prepares itself: the input and the builder, or the
+    /// record.
+    const fn prepared(self) -> usize {
+        match self {
+            Self::Store | Self::Update => 2,
+            Self::Destroy => 1,
+        }
+    }
+}
+
+impl Handlers {
+    /// Takes the resource's handlers out of the trait's `impl`.
+    fn take(item: &mut ItemImpl) -> syn::Result<Self> {
+        let mut handlers = Self::default();
+        let mut kept = Vec::with_capacity(item.items.len());
+        for entry in std::mem::take(&mut item.items) {
+            let ImplItem::Fn(function) = entry else {
+                kept.push(entry);
+                continue;
+            };
+            let name = function.sig.ident.to_string();
+            match name.as_str() {
+                "store" => handlers.store = Some(Handler::parse(function, Action::Store)?),
+                "update" => handlers.update = Some(Handler::parse(function, Action::Update)?),
+                "destroy" => handlers.destroy = Some(Handler::parse(function, Action::Destroy)?),
+                "allowed" => handlers.allowed = Some(Allowed::parse(function)?),
+                _ => kept.push(ImplItem::Fn(function)),
+            }
+        }
+        item.items = kept;
+        Ok(handlers)
+    }
+
+    /// The handlers as the resource's own functions, with a check that a record context names
+    /// the resource's model.
+    fn functions(&self, resource: &Type, model: &Type) -> proc_macro2::TokenStream {
+        let handlers = [&self.store, &self.update, &self.destroy];
+        let functions = handlers
+            .iter()
+            .filter_map(|handler| handler.as_ref())
+            .map(|handler| &handler.function)
+            .chain(self.allowed.as_ref().map(|allowed| &allowed.function));
+        let records = handlers
+            .iter()
+            .filter_map(|handler| handler.as_ref()?.record.as_ref())
+            .map(|record| {
+                quote_spanned! {record.span()=>
+                    let _: ::std::marker::PhantomData<#model> = ::std::marker::PhantomData::<#record>;
+                }
+            });
+        if self.store.is_none() && self.update.is_none() && self.destroy.is_none() && self.allowed.is_none() {
+            return quote! {};
+        }
+        quote! {
+            impl #resource {
+                #(#functions)*
+            }
+
+            const _: fn() = || {
+                #(#records)*
+            };
+        }
+    }
+}
+
+impl Handler {
+    fn parse(function: syn::ImplItemFn, action: Action) -> syn::Result<Self> {
+        let shape = action.shape();
+        if function.sig.asyncness.is_none() {
+            return Err(syn::Error::new(function.sig.fn_token.span, shape));
+        }
+        let mut arguments = Vec::with_capacity(function.sig.inputs.len());
+        for input in &function.sig.inputs {
+            match input {
+                syn::FnArg::Typed(argument) => arguments.push(argument),
+                syn::FnArg::Receiver(receiver) => return Err(syn::Error::new(receiver.span(), shape)),
+            }
+        }
+        let prepared = action.prepared();
+        if arguments.len() <= prepared {
+            return Err(syn::Error::new(function.sig.paren_token.span.join(), shape));
+        }
+        let (extracted, last) = arguments.split_at(arguments.len() - prepared);
+        let input = match action {
+            Action::Store | Action::Update => match last.first().map(|argument| argument.ty.as_ref()) {
+                Some(Type::Reference(reference)) if reference.mutability.is_none() => Some((*reference.elem).clone()),
+                _ => {
+                    return Err(syn::Error::new(
+                        last.first()
+                            .map_or_else(|| function.sig.span(), |argument| argument.span()),
+                        format!("the input struct comes second to last, by reference: `input: &YourInput`; {shape}"),
+                    ));
+                }
+            },
+            Action::Destroy => None,
+        };
+        let mut context = None;
+        for argument in extracted {
+            let Some(found) = context_of(&argument.ty) else {
+                continue;
+            };
+            if context.is_some() {
+                return Err(syn::Error::new(
+                    argument.span(),
+                    format!("a resource's `{}` takes one context, not two", action.name()),
+                ));
+            }
+            context = Some((found, argument.span()));
+        }
+        let Some(((user, record), span)) = context else {
+            let wanted = if action == Action::Store {
+                "`cx: PageContext<YourUser>`"
+            } else {
+                "`cx: RecordContext<YourUser, YourModel>`"
+            };
+            return Err(syn::Error::new(
+                function.sig.paren_token.span.join(),
+                format!(
+                    "a resource's `{}` takes a context, {wanted}, beside any other extractor",
+                    action.name()
+                ),
+            ));
+        };
+        match (action, &record) {
+            (Action::Store, Some(_)) => {
+                return Err(syn::Error::new(
+                    span,
+                    "a new record has no record yet: `store` takes `cx: PageContext<YourUser>`",
+                ));
+            }
+            (Action::Update | Action::Destroy, None) => {
+                return Err(syn::Error::new(
+                    span,
+                    format!(
+                        "`{}` is about one record: it takes `cx: RecordContext<YourUser, YourModel>`",
+                        action.name()
+                    ),
+                ));
+            }
+            _ => {}
+        }
+        let extracted = extracted.iter().map(|argument| (*argument.ty).clone()).collect();
+        let last = last
+            .last()
+            .map_or_else(|| function.sig.span(), |argument| argument.ty.span());
+        Ok(Self {
+            function,
+            user,
+            extracted,
+            input,
+            record,
+            last,
+        })
+    }
+
+    /// Names for the extracted arguments, and the code that extracts them from `parts`.
+    fn extracts(&self) -> (Vec<syn::Ident>, Vec<proc_macro2::TokenStream>) {
+        let names: Vec<syn::Ident> = (0..self.extracted.len())
+            .map(|index| quote::format_ident!("__navis_argument_{index}"))
+            .collect();
+        let extracts = self
+            .extracted
+            .iter()
+            .zip(&names)
+            .map(|(kind, name)| {
+                quote_spanned! {kind.span()=>
+                    let #name = ::navis::__private::extract::<#kind>(&mut parts).await?;
+                }
+            })
+            .collect();
+        (names, extracts)
+    }
+
+    /// Where its answer's type is written, for a wrong one to be reported there.
+    fn output_span(&self) -> proc_macro2::Span {
+        match &self.function.sig.output {
+            syn::ReturnType::Type(_, kind) => kind.span(),
+            syn::ReturnType::Default => self.function.sig.paren_token.span.join(),
+        }
+    }
+}
+
+impl Allowed {
+    fn parse(function: syn::ImplItemFn) -> syn::Result<Self> {
+        let shape = "a resource's `allowed` is `async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>) -> bool`";
+        if function.sig.asyncness.is_none() || function.sig.inputs.len() != 2 {
+            return Err(syn::Error::new(function.sig.ident.span(), shape));
+        }
+        let user = match function.sig.inputs.first() {
+            Some(syn::FnArg::Typed(argument)) => match argument.ty.as_ref() {
+                Type::Reference(reference) => match context_of(&reference.elem) {
+                    Some((user, None)) => user,
+                    _ => return Err(syn::Error::new(argument.span(), shape)),
+                },
+                _ => return Err(syn::Error::new(argument.span(), shape)),
+            },
+            _ => return Err(syn::Error::new(function.sig.ident.span(), shape)),
+        };
+        Ok(Self { function, user })
+    }
 }
 
 /// What `#[navis::resource(..)]` was given.
@@ -311,10 +605,17 @@ impl Settings {
     }
 }
 
-/// Saving a record from a form: through the input struct, or not at all without one. Each file
-/// field is taken out of the struct before it fills the model, stored, and its path written into
-/// the column of the same name.
-fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<proc_macro2::TokenStream> {
+/// Saving a record from a form: through the input structs, those the resource's `store` and
+/// `update` take or the one `input = ..` names, or not at all without one. Each file field is
+/// taken out of the struct before it fills the model, stored, and its path written into the
+/// column of the same name. A resource's own `store` and `update` get the builder filled so,
+/// and its `destroy` deletes.
+fn writes(
+    resource: &Type,
+    model: &Type,
+    settings: &Settings,
+    handlers: &Handlers,
+) -> syn::Result<proc_macro2::TokenStream> {
     let files = &settings.files;
     let json = &settings.json;
     let synced: Vec<&syn::Ident> = settings
@@ -323,7 +624,37 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
         .filter(|relation| relation.sync)
         .map(|relation| &relation.name)
         .collect();
-    let Some(input) = settings.input.as_ref() else {
+    let store_input = handlers
+        .store
+        .as_ref()
+        .and_then(|handler| handler.input.clone())
+        .or_else(|| settings.input.clone());
+    let update_input = handlers
+        .update
+        .as_ref()
+        .and_then(|handler| handler.input.clone())
+        .or_else(|| settings.input.clone());
+    let destroy = destroys(resource, model, handlers.destroy.as_ref());
+    let not_found_create = quote! {
+        async fn create(
+            _request: &::navis::__private::Request,
+            _uploads: &::navis::__private::Uploads,
+            _links: &::navis::__private::Links,
+        ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
+            ::std::result::Result::Err(::navis::__private::not_found())
+        }
+    };
+    let not_found_update = quote! {
+        async fn update(
+            _request: &::navis::__private::Request,
+            _record: #model,
+            _uploads: &::navis::__private::Uploads,
+            _links: &::navis::__private::Links,
+        ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
+            ::std::result::Result::Err(::navis::__private::not_found())
+        }
+    };
+    if store_input.is_none() && update_input.is_none() {
         if let Some(field) = files.first().or(json.first()) {
             return Err(syn::Error::new_spanned(
                 field,
@@ -342,6 +673,10 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
                     ::std::option::Option::None
                 }
 
+                fn update_fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
+                    ::std::option::Option::None
+                }
+
                 fn files() -> &'static [&'static str] {
                     &[]
                 }
@@ -350,36 +685,27 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
                     &[]
                 }
 
-                async fn create(
-                    _request: &::navis::__private::Request,
-                    _uploads: &::navis::__private::Uploads,
-                    _links: &::navis::__private::Links,
-                ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
-                    ::std::result::Result::Err(::navis::__private::not_found())
-                }
+                #not_found_create
 
-                async fn update(
-                    _request: &::navis::__private::Request,
-                    _record: #model,
-                    _uploads: &::navis::__private::Uploads,
-                    _links: &::navis::__private::Links,
-                ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
-                    ::std::result::Result::Err(::navis::__private::not_found())
-                }
+                #not_found_update
+
+                #destroy
             }
         });
-    };
+    }
 
-    let validate = quote! {
-        let mut input: #input = match request.validate().await {
-            ::std::result::Result::Ok(input) => input,
-            ::std::result::Result::Err(::navis::__private::ValidationError::Invalid(errors)) => {
-                return ::std::result::Result::Ok(::std::result::Result::Err(errors));
-            }
-            ::std::result::Result::Err(::navis::__private::ValidationError::Failed(error)) => {
-                return ::std::result::Result::Err(error);
-            }
-        };
+    let validate = |input: &Type| {
+        quote! {
+            let mut input: #input = match request.validate().await {
+                ::std::result::Result::Ok(input) => input,
+                ::std::result::Result::Err(::navis::__private::ValidationError::Invalid(errors)) => {
+                    return ::std::result::Result::Ok(::std::result::Result::Err(errors));
+                }
+                ::std::result::Result::Err(::navis::__private::ValidationError::Failed(error)) => {
+                    return ::std::result::Result::Err(error);
+                }
+            };
+        }
     };
     let names: Vec<String> = files.iter().map(ToString::to_string).collect();
     let taken: Vec<syn::Ident> = files
@@ -407,6 +733,10 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
     let write_json = quote! {
         #( write = write.#json(::navis::__private::AsJson::into_json(#json_taken)); )*
     };
+    // The same through the framework's builders, which a resource's handlers take.
+    let set_json = quote! {
+        #( write = write.set(<#model>::#json, ::navis::__private::AsJson::into_json(#json_taken)); )*
+    };
     let olds: Vec<syn::Ident> = files
         .iter()
         .map(|file| quote::format_ident!("__navis_old_{}", file))
@@ -422,10 +752,186 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
             }
         )*
     };
+    let set_new = quote! {
+        #(
+            if let ::std::option::Option::Some(value) = #taken.write(uploads, #names, &[]).await? {
+                write = write.set(<#model>::#files, value);
+            }
+        )*
+    };
+    let create = match (&store_input, &handlers.store) {
+        (None, _) => not_found_create,
+        (Some(input), None) => {
+            let validate = validate(input);
+            quote! {
+                #[allow(unused_mut, unused_variables)]
+                async fn create(
+                    request: &::navis::__private::Request,
+                    uploads: &::navis::__private::Uploads,
+                    links: &::navis::__private::Links,
+                ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
+                    #validate
+                    #take
+                    // Files stored for a record that then isn't saved are deleted again.
+                    let saved = async {
+                        let mut write = <#model>::create().fill(input);
+                        #write_json
+                        #store_new
+                        write.await
+                    }
+                    .await;
+                    match saved {
+                        ::std::result::Result::Ok(record) => ::std::result::Result::Ok(::std::result::Result::Ok(record)),
+                        ::std::result::Result::Err(error) => {
+                            uploads.undo().await;
+                            ::std::result::Result::Err(error)
+                        }
+                    }
+                }
+            }
+        }
+        (Some(input), Some(handler)) => {
+            let validate = validate(input);
+            let user = &handler.user;
+            let (arguments, extracts) = handler.extracts();
+            let fill = quote_spanned! {input.span()=> .fill(&input) };
+            let answer = quote_spanned! {handler.output_span()=> ::navis::__private::Result<#model> };
+            let builder = quote_spanned! {handler.last=> ::navis::__private::CreateArgument::from_create(write) };
+            quote! {
+                #[allow(unused_mut, unused_variables)]
+                async fn create(
+                    request: &::navis::__private::Request,
+                    uploads: &::navis::__private::Uploads,
+                    links: &::navis::__private::Links,
+                ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
+                    #validate
+                    #take
+                    let mut parts = ::navis::__private::handler_parts::<#user>(request).await?;
+                    #(#extracts)*
+                    // Files stored for a record that then isn't saved are deleted again.
+                    let saved = async {
+                        let mut write = ::navis::__private::CreateBuilder::<#model>::new() #fill;
+                        #set_json
+                        #set_new
+                        ::std::convert::identity::<#answer>(#resource::store(#(#arguments,)* &input, #builder).await)
+                    }
+                    .await;
+                    match saved {
+                        ::std::result::Result::Ok(record) => ::std::result::Result::Ok(::std::result::Result::Ok(record)),
+                        ::std::result::Result::Err(error) => {
+                            uploads.undo().await;
+                            ::std::result::Result::Err(error)
+                        }
+                    }
+                }
+            }
+        }
+    };
+    // The files the record points at now, and those it stops pointing at, deleted once the
+    // whole save is done.
+    let old_files = quote! {
+        #(
+            let #olds = ::navis::__private::StoredPaths::stored_paths(&record.#files);
+            let #gones = #taken.gone(uploads, #names, &#olds);
+        )*
+    };
+    let after_update = quote! {
+        if let ::std::result::Result::Err(error) = saved {
+            // The record still points at its old files; the new ones go.
+            uploads.undo().await;
+            return ::std::result::Result::Err(error);
+        }
+        #(
+            for path in &#gones {
+                uploads.forget_later(#names, path);
+            }
+        )*
+        ::std::result::Result::Ok(::std::result::Result::Ok(record))
+    };
+    let update = match (&update_input, &handlers.update) {
+        (None, _) => not_found_update,
+        (Some(input), None) => {
+            let validate = validate(input);
+            quote! {
+                #[allow(unused_mut, unused_variables)]
+                async fn update(
+                    request: &::navis::__private::Request,
+                    mut record: #model,
+                    uploads: &::navis::__private::Uploads,
+                    links: &::navis::__private::Links,
+                ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
+                    #validate
+                    #take
+                    #old_files
+                    let saved = async {
+                        let mut write = record.update().fill(input);
+                        #write_json
+                        #(
+                            if let ::std::option::Option::Some(value) = #taken.write(uploads, #names, &#olds).await? {
+                                write = write.#files(value);
+                            }
+                        )*
+                        write.await
+                    }
+                    .await;
+                    #after_update
+                }
+            }
+        }
+        (Some(input), Some(handler)) => {
+            let validate = validate(input);
+            let user = &handler.user;
+            let (arguments, extracts) = handler.extracts();
+            let fill = quote_spanned! {input.span()=> .fill(&input) };
+            let answer = quote_spanned! {handler.output_span()=> ::navis::__private::Result<()> };
+            let builder = quote_spanned! {handler.last=> ::navis::__private::UpdateArgument::from_update(write) };
+            quote! {
+                #[allow(unused_mut, unused_variables)]
+                async fn update(
+                    request: &::navis::__private::Request,
+                    mut record: #model,
+                    uploads: &::navis::__private::Uploads,
+                    links: &::navis::__private::Links,
+                ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
+                    #validate
+                    #take
+                    #old_files
+                    let mut parts = ::navis::__private::handler_parts::<#user>(request).await?;
+                    ::navis::__private::with_record(
+                        &mut parts,
+                        ::std::boxed::Box::new(::std::clone::Clone::clone(&record)),
+                    );
+                    #(#extracts)*
+                    let saved = async {
+                        let mut write = ::navis::__private::UpdateBuilder::<#model>::new(&mut record) #fill;
+                        #set_json
+                        #(
+                            if let ::std::option::Option::Some(value) = #taken.write(uploads, #names, &#olds).await? {
+                                write = write.set(<#model>::#files, value);
+                            }
+                        )*
+                        ::std::convert::identity::<#answer>(#resource::update(#(#arguments,)* &input, #builder).await)
+                    }
+                    .await;
+                    #after_update
+                }
+            }
+        }
+    };
+    let fields_of = |input: Option<&Type>| match input {
+        Some(input) => quote!(::std::option::Option::Some(::navis::__private::fields::<#input>())),
+        None => quote!(::std::option::Option::None),
+    };
+    let store_fields = fields_of(store_input.as_ref());
+    let update_fields = fields_of(update_input.as_ref());
     Ok(quote! {
         impl ::navis::__private::Writes for #resource {
             fn fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
-                ::std::option::Option::Some(::navis::__private::fields::<#input>())
+                #store_fields
+            }
+
+            fn update_fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
+                #update_fields
             }
 
             fn files() -> &'static [&'static str] {
@@ -436,71 +942,45 @@ fn writes(resource: &Type, model: &Type, settings: &Settings) -> syn::Result<pro
                 &[#(#json_names),*]
             }
 
-            #[allow(unused_mut, unused_variables)]
-            async fn create(
-                request: &::navis::__private::Request,
-                uploads: &::navis::__private::Uploads,
-                links: &::navis::__private::Links,
-            ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
-                #validate
-                #take
-                // Files stored for a record that then isn't saved are deleted again.
-                let saved = async {
-                    let mut write = <#model>::create().fill(input);
-                    #write_json
-                    #store_new
-                    write.await
-                }
-                .await;
-                match saved {
-                    ::std::result::Result::Ok(record) => ::std::result::Result::Ok(::std::result::Result::Ok(record)),
-                    ::std::result::Result::Err(error) => {
-                        uploads.undo().await;
-                        ::std::result::Result::Err(error)
-                    }
-                }
-            }
+            #create
 
-            #[allow(unused_mut, unused_variables)]
-            async fn update(
-                request: &::navis::__private::Request,
-                mut record: #model,
-                uploads: &::navis::__private::Uploads,
-                links: &::navis::__private::Links,
-            ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
-                #validate
-                #take
-                // The files the record points at now, and those it stops pointing at, deleted
-                // once the whole save is done.
-                #(
-                    let #olds = ::navis::__private::StoredPaths::stored_paths(&record.#files);
-                    let #gones = #taken.gone(uploads, #names, &#olds);
-                )*
-                let saved = async {
-                    let mut write = record.update().fill(input);
-                    #write_json
-                    #(
-                        if let ::std::option::Option::Some(value) = #taken.write(uploads, #names, &#olds).await? {
-                            write = write.#files(value);
-                        }
-                    )*
-                    write.await
-                }
-                .await;
-                if let ::std::result::Result::Err(error) = saved {
-                    // The record still points at its old files; the new ones go.
-                    uploads.undo().await;
-                    return ::std::result::Result::Err(error);
-                }
-                #(
-                    for path in &#gones {
-                        uploads.forget_later(#names, path);
-                    }
-                )*
-                ::std::result::Result::Ok(::std::result::Result::Ok(record))
-            }
+            #update
+
+            #destroy
         }
     })
+}
+
+/// Deleting a record: through the resource's `destroy`, with its arguments extracted from the
+/// delete action's request, or the model's own delete.
+fn destroys(resource: &Type, model: &Type, handler: Option<&Handler>) -> proc_macro2::TokenStream {
+    let Some(handler) = handler else {
+        return quote! {
+            #[allow(unused_variables)]
+            async fn destroy(
+                parts: ::std::option::Option<::navis::__private::Parts>,
+                record: #model,
+            ) -> ::navis::__private::Result<()> {
+                record.delete().await
+            }
+        };
+    };
+    let (arguments, extracts) = handler.extracts();
+    let answer = quote_spanned! {handler.output_span()=> ::navis::__private::Result<()> };
+    let record = quote_spanned! {handler.last=> record };
+    quote! {
+        async fn destroy(
+            parts: ::std::option::Option<::navis::__private::Parts>,
+            record: #model,
+        ) -> ::navis::__private::Result<()> {
+            let ::std::option::Option::Some(mut parts) = parts else {
+                return ::std::result::Result::Err(::navis::__private::no_parts());
+            };
+            ::navis::__private::with_record(&mut parts, ::std::boxed::Box::new(::std::clone::Clone::clone(&record)));
+            #(#extracts)*
+            ::std::convert::identity::<#answer>(#resource::destroy(#(#arguments,)* #record).await)
+        }
+    }
 }
 
 /// The relations the attribute names, each through the model's own method, so a name that isn't
@@ -541,10 +1021,23 @@ fn relations(resource: &Type, model: &Type, relations: &[Relation]) -> proc_macr
     }
 }
 
-/// Who may do what: the policy's answer, or "yes" when the resource names no policy.
-fn access(resource: &Type, model: &Type, policy: Option<&Path>) -> proc_macro2::TokenStream {
-    let (has_policy, answer) = match policy {
-        Some(policy) => (
+/// Who may do what: the policy's answer, the resource's `allowed`, or "yes" when the resource
+/// has neither.
+fn access(resource: &Type, model: &Type, policy: Option<&Path>, allowed: Option<&Allowed>) -> proc_macro2::TokenStream {
+    let (has_policy, answer) = match (policy, allowed) {
+        (_, Some(allowed)) => {
+            let user = &allowed.user;
+            (
+                true,
+                quote! {
+                    let ::std::option::Option::Some(cx) = ::navis::__private::page_context::<#user>(request).await? else {
+                        return ::std::result::Result::Ok(false);
+                    };
+                    ::navis::__private::Allowance::answer(#resource::allowed(&cx, operation).await)
+                },
+            )
+        }
+        (Some(policy), None) => (
             true,
             quote! {
                 match operation {
@@ -556,7 +1049,7 @@ fn access(resource: &Type, model: &Type, policy: Option<&Path>) -> proc_macro2::
                 }
             },
         ),
-        None => (false, quote! { ::std::result::Result::Ok(true) }),
+        (None, None) => (false, quote! { ::std::result::Result::Ok(true) }),
     };
     quote! {
         impl ::navis::__private::Access for #resource {

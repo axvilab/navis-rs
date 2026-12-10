@@ -1,0 +1,38 @@
+// A resource's `update` takes the record's update builder last.
+use laravel::model::{CreateBuilder, model};
+use navis::{RecordContext, Resource};
+
+#[model]
+#[derive(laravel::auth::Authenticatable)]
+pub struct User {
+    pub id: i64,
+    #[serde(skip)]
+    pub password: laravel::hash::PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<laravel::auth::RememberToken>,
+}
+
+#[model]
+pub struct Post {
+    pub id: i64,
+    pub title: String,
+}
+
+#[laravel::input(fills = Post)]
+#[validate(anyone)]
+pub struct UpdatePost {
+    pub title: String,
+}
+
+pub struct Posts;
+
+#[navis::resource]
+impl Resource for Posts {
+    type Model = Post;
+
+    async fn update(cx: RecordContext<User, Post>, input: &UpdatePost, update: CreateBuilder<Post>) -> navis::Result<()> {
+        Ok(())
+    }
+}
+
+fn main() {}

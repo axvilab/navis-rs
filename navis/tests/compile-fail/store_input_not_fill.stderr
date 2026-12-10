@@ -1,0 +1,44 @@
+error[E0277]: `&Search` can't fill a `Post`
+  --> tests/compile-fail/store_input_not_fill.rs:33:51
+   |
+33 |     async fn store(cx: PageContext<User>, input: &Search, create: CreateBuilder<Post>) -> navis::Result<Post> {
+   |                                                   ^^^^^^ expected a struct that derives `Fill`
+   |
+help: the trait `laravel::model::FillRef<Post>` is not implemented for `Search`
+  --> tests/compile-fail/store_input_not_fill.rs:23:1
+   |
+23 | pub struct Search {
+   | ^^^^^^^^^^^^^^^^^
+   = note: derive `Fill` with `#[fills(Post)]`
+help: the following other types implement trait `Fill<M>`
+  --> $CARGO/laravel-rust-database-$VERSION/src/model/write.rs
+   |
+   | impl<M: FillTarget, T: FillRef<M> + Sync> Fill<M> for &T {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&T`
+   |
+  ::: $CARGO/laravel-rust-database-$VERSION/src/model/create.rs
+   |
+   | impl<M: Model> Fill<M> for Replica<'_, M> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Replica<'_, M>`
+   = note: required for `&Search` to implement `Fill<Post>`
+note: required by a bound in `laravel::model::CreateBuilder::<M>::fill`
+  --> $CARGO/laravel-rust-database-$VERSION/src/model/create.rs
+   |
+   | impl<M: Model> CreateBuilder<M> {
+...
+   |     pub fn fill(mut self, input: impl Fill<M>) -> Self {
+   |                                       ^^^^^^^ required by this bound in `CreateBuilder::<M>::fill`
+
+warning: unused variable: `cx`
+  --> tests/compile-fail/store_input_not_fill.rs:33:20
+   |
+33 |     async fn store(cx: PageContext<User>, input: &Search, create: CreateBuilder<Post>) -> navis::Result<Post> {
+   |                    ^^ help: if this is intentional, prefix it with an underscore: `_cx`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `input`
+  --> tests/compile-fail/store_input_not_fill.rs:33:43
+   |
+33 |     async fn store(cx: PageContext<User>, input: &Search, create: CreateBuilder<Post>) -> navis::Result<Post> {
+   |                                           ^^^^^ help: if this is intentional, prefix it with an underscore: `_input`

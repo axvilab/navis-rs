@@ -1,0 +1,28 @@
+error[E0277]: a resource's `update` takes the record's update builder last, not `laravel::model::CreateBuilder<Post>`
+  --> tests/compile-fail/update_with_create_builder.rs:33:80
+   |
+33 |     async fn update(cx: RecordContext<User, Post>, input: &UpdatePost, update: CreateBuilder<Post>) -> navis::Result<()> {
+   |                                                                                ^^^^^^^^^^^^^ not an update builder of the resource's model
+   |
+   = help: the trait `navis::__private::UpdateArgument<'_, Post>` is not implemented for `laravel::model::CreateBuilder<Post>`
+   = note: write `update: UpdateBuilder<'_, Post>` (`laravel::model::UpdateBuilder`)
+
+warning: unused variable: `cx`
+  --> tests/compile-fail/update_with_create_builder.rs:33:21
+   |
+33 |     async fn update(cx: RecordContext<User, Post>, input: &UpdatePost, update: CreateBuilder<Post>) -> navis::Result<()> {
+   |                     ^^ help: if this is intentional, prefix it with an underscore: `_cx`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `input`
+  --> tests/compile-fail/update_with_create_builder.rs:33:52
+   |
+33 |     async fn update(cx: RecordContext<User, Post>, input: &UpdatePost, update: CreateBuilder<Post>) -> navis::Result<()> {
+   |                                                    ^^^^^ help: if this is intentional, prefix it with an underscore: `_input`
+
+warning: unused variable: `update`
+  --> tests/compile-fail/update_with_create_builder.rs:33:72
+   |
+33 |     async fn update(cx: RecordContext<User, Post>, input: &UpdatePost, update: CreateBuilder<Post>) -> navis::Result<()> {
+   |                                                                        ^^^^^^ help: if this is intentional, prefix it with an underscore: `_update`

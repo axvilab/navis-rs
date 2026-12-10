@@ -141,6 +141,82 @@ with the record (none in a new record's form) and what the form holds as typed:
 
 In the example above, the SKU generator asks for a category before it runs.
 
+## Your own code when saving
+
+The framework already has a place for most code that runs on a write. A rule that holds for
+every write from anywhere, such as a slug made from the title or a locked record that can't
+change, is a [model hook](https://docs.rs/laravel-rust/latest/laravel/model/trait.Hooks.html)
+(`#[model(hooks)]`: `creating`, `updating`, `deleting`). A side effect, such as a mail, the
+search index or an audit log, is a listener of the model's
+[events](https://docs.rs/laravel-rust/latest/laravel/model/struct.Created.html) (`Created<Post>`,
+`Updated<Post>`, `Deleted<Post>`). Navis writes through the model's builders, so hooks run and
+events fire, after the save is committed. What depends on the request, such as the signed-in
+user as the author, goes into the resource's own handlers, named as the framework's resource
+controller's actions:
+
+```rust
+#[navis::resource(sync(tags))]
+impl Resource for Posts {
+    type Model = Post;
+
+    async fn store(cx: PageContext<User>, input: &StorePost, create: CreateBuilder<Post>) -> navis::Result<Post> {
+        create.set(Post::author_id, cx.user().id).await
+    }
+
+    async fn update(
+        cx: RecordContext<User, Post>,
+        input: &UpdatePost,
+        update: UpdateBuilder<'_, Post>,
+    ) -> navis::Result<()> {
+        update.await
+    }
+
+    async fn destroy(cx: RecordContext<User, Post>, post: Post) -> navis::Result<()> {
+        post.delete().await
+    }
+}
+```
+
+- Each is optional; without one Navis saves as before. `input = PostInput` still names one struct
+  for both forms.
+- The input struct is the one the handler takes, as a route handler's `Valid<StorePost>`: the
+  form for a new record has the fields of `store`'s, the edit form those of `update`'s, and a
+  field only one of them has shows only in its form. With `store` alone the edit form is
+  `input = ..`'s, and without that there is no edit form. A field named in `files(..)`,
+  `json(..)` or `sync(..)` is a field of each.
+- Navis checks the input by its rules, stores its files, writes its JSON fields into the builder
+  and fills the builder from it, then calls the handler; the links of `sync(..)` are written
+  after it. All of it is one transaction: when the handler fails, nothing is saved and the files
+  it stored are deleted again. `invalid!(title => "..")` in a handler shows under the field, as
+  a rule's message does.
+- A handler takes any extractor before what Navis prepared, as a page does, and exactly one
+  context: `PageContext` for `store`, `RecordContext` for `update` and `destroy`. `store`'s
+  builder is the framework's `CreateBuilder<Post>` or the model's own `PostCreate`, with a
+  setter for each column; `update`'s is `UpdateBuilder<'_, Post>`.
+- A password field left empty on the edit form isn't sent to the input, so a
+  `Sometimes<String>` keeps the password. The edit form's record is the route parameter `key`:
+  `unique(Post::slug, ignore = route("key"))`.
+- `destroy` is the delete button and bulk delete, called for each record, in a transaction. The
+  files of a record that is gone after it are deleted; a record it keeps, such as one it only
+  archives, keeps its files.
+
+Who may do what is the resource's policy, `policy = PostPolicy`, or, without one, its own
+`allowed`, over every operation, so a case left out doesn't compile:
+
+```rust
+async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>) -> bool {
+    match operation {
+        Operation::Update(post) | Operation::Delete(post) => post.author_id == cx.user().id,
+        Operation::ViewAny | Operation::View(_) | Operation::Create => true,
+    }
+}
+```
+
+It hides the buttons a user may not use and refuses their routes with a 403. It answers `bool`,
+or `navis::Result<bool>` when it asks something that may fail, such as a policy:
+`cx.user().can(PostPolicy::publish, post).await`. A resource with both `policy` and `allowed`
+doesn't compile.
+
 ## Relations
 
 A belongs-to's field is a picker of the related records, and a many-to-many's a field that picks

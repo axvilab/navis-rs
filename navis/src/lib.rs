@@ -52,7 +52,7 @@ pub use crate::page::{Page, PageContext, RecordContext};
 pub use crate::panel::{Density, Navigation, NoticePosition, Panel};
 pub use crate::record_view::{Empty, LabelPosition, RecordView, ViewStyle};
 pub use crate::relation::{RelatedLayout, Relations};
-pub use crate::resource::Resource;
+pub use crate::resource::{Operation, Resource};
 pub use crate::screen::{Places, ScreenContext, Screens};
 #[allow(deprecated)]
 pub use crate::table::ActionLook;
@@ -69,15 +69,20 @@ pub mod __private {
     pub use crate::form::upload::{StoredPaths, Taken, UploadField, Uploads};
     #[allow(deprecated)]
     pub use crate::page::submit_key;
-    pub use crate::page::{ErasedPage, PageRegistration, SubmitHandler, extract, submit};
+    pub use crate::page::{
+        ErasedPage, PageRegistration, SubmitHandler, extract, handler_parts, page_context, submit, with_record,
+    };
     pub use crate::relation::{Probe, RelationSpec, ToMany, ToModel, ToMorph};
-    pub use crate::resource::{Access, Checked, Links, Operation, Queries, Registration, Relating, SyncKeys, Writes};
+    pub use crate::resource::{
+        Access, Allowance, Checked, CreateArgument, Links, Operation, Queries, Registration, Relating, SyncKeys,
+        UpdateArgument, Writes,
+    };
     pub use inventory;
     pub use laravel::Result;
     pub use laravel::axum::http::request::Parts;
     pub use laravel::db::Builder;
     pub use laravel::http::Request;
-    pub use laravel::model::Model;
+    pub use laravel::model::{CreateBuilder, Model, UpdateBuilder};
     pub use laravel::validation::ValidationError;
 
     /// The answer of a resource without a form to a request to save one.
@@ -91,6 +96,11 @@ pub mod __private {
         let key = M::META.key.name();
         // Named with its table: a relation's query may join another that has the column.
         base.filter(laravel::db::col(format!("{}.{key}", M::META.table)).is_in(scoped.select_column(key)))
+    }
+
+    /// The error of a resource's `destroy` called without what it takes its arguments from.
+    pub fn no_parts() -> laravel::Error {
+        laravel::Error::msg("Navis: a resource's `destroy` runs only from the panel's delete")
     }
 
     /// The answer when no user of the resource's query's type is signed in.
