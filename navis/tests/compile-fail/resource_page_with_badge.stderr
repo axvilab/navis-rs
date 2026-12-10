@@ -1,0 +1,13 @@
+error: a resource's page isn't in the menu, so it takes no `badge`, `group` or `sort`
+  --> tests/compile-fail/resource_page_with_badge.rs:24:10
+   |
+24 | async fn import(_cx: PageContext<User>) -> navis::Result<Page> {
+   |          ^^^^^^
+
+warning: unused import: `Page`
+ --> tests/compile-fail/resource_page_with_badge.rs:4:13
+  |
+4 | use navis::{Page, PageContext, Resource};
+  |             ^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

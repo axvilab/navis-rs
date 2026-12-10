@@ -606,6 +606,23 @@
 {#- A row of tabs. Tabs with `href` lead to pages (server-side tabs); tabs with
     `panel` show the `nv.tab_panel` with that id in place. `contained` puts them in a
     pill; `vertical` stacks them. -#}
+{#- A route of steps: `steps` of `{label, note}`, the first `reached` marked done, and `moving`,
+    an icon, on its way from the last one reached to the next. -#}
+{% macro steps(steps=[], reached=0, moving=none, color="primary", vertical=false, class="", attrs="") -%}
+<ol class="nv-steps{% if vertical %} is-vertical{% endif %}{% if class %} {{ class | trim }}{% endif %}" data-color="{{ color }}"{{ attrs }}>
+  {%- for step in steps %}
+  {%- set done = loop.index <= reached %}
+  {%- set last_done = loop.index == reached and not loop.last %}
+  <li class="nv-step{% if done %} is-reached{% endif %}{% if last_done %} is-leaving{% endif %}"{% if loop.index == reached + 1 %} aria-current="step"{% endif %}>
+    <span class="nv-step-dot">{% if done %}{{ svg_icon(name="check") }}{% endif %}</span>
+    <span class="nv-step-text"><span class="nv-step-label">{{ step.label }}{% if done %}<span class="nv-visually-hidden"> ({{ __("done") }})</span>{% endif %}</span>
+    {%- if step.note %}<span class="nv-step-note">{{ step.note }}</span>{% endif %}</span>
+    {%- if last_done and moving %}<span class="nv-step-mover" aria-hidden="true">{{ svg_icon(name=moving) }}</span>{% endif %}
+  </li>
+  {%- endfor %}
+</ol>
+{%- endmacro %}
+
 {% macro tabs(label=none, contained=false, vertical=false) -%}
 <div class="nv-tabs{% if contained %} is-contained{% endif %}{% if vertical %} is-vertical{% endif %}" role="tablist" aria-label="{{ label }}"{% if vertical %} aria-orientation="vertical"{% endif %} data-tabs>{{ caller() }}</div>
 {%- endmacro %}

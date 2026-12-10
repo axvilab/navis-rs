@@ -608,6 +608,25 @@ mod form_block {
     }
 }
 
+/// The page of a record, from `docs/pages.md`.
+mod record_page_guide {
+    use navis::block::Detail;
+    use navis::{Page, RecordContext};
+
+    use super::shop::{Order, OrderStatus, Orders};
+    use crate::support::User;
+
+    #[navis::page(resource = Orders, slug = "packing", label = "Packing", allowed = packable)]
+    async fn packing(cx: RecordContext<User, Order>) -> navis::Result<Page> {
+        let order = cx.record();
+        Ok(Page::new(format!("Packing {}", order.number)).add(Detail::new("Lines", order.number.clone())))
+    }
+
+    fn packable(_user: &User, order: &Order) -> bool {
+        order.status == OrderStatus::Paid
+    }
+}
+
 /// The example of `docs/pages.md`.
 mod pages_guide {
     use super::support::{Order, User};

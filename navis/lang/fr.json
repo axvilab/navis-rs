@@ -299,5 +299,7 @@
     "Records": "Enregistrements",
     "Previous record": "Enregistrement précédent",
     "Open full page": "Ouvrir la page entière",
-    "Next record": "Enregistrement suivant"
+    "Next record": "Enregistrement suivant",
+    "Record": "Enregistrement",
+    "done": "fait"
 }

@@ -133,6 +133,8 @@ pub(crate) struct Settings {
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
     /// The application's own pages, by their address.
     pub pages: BTreeMap<String, &'static crate::page::PageRegistration>,
+    /// The resources' own pages, by the resource's address and the page's.
+    pub resource_pages: crate::page::ResourcePages,
     /// Which tables' unique columns, which title records, have been read from the database.
     pub titles: crate::title::Learning,
 }
@@ -664,6 +666,14 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         }
         let slugs: Vec<String> = resources.keys().cloned().collect();
         let pages = crate::page::all::<U>(&slugs);
+        let owners: Vec<_> = resources
+            .values()
+            .map(|resource| {
+                let info = resource.info();
+                (info.resource, info.model, info.slug.clone())
+            })
+            .collect();
+        let resource_pages = crate::page::of_resources::<U>(&owners);
         let settings = Arc::new(Settings {
             path: self.path.clone(),
             brand: self.brand.clone(),
@@ -699,6 +709,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             favicon: self.favicon.clone(),
             resources,
             pages,
+            resource_pages,
             titles: crate::title::Learning::default(),
         });
 
@@ -783,6 +794,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.get("/{resource}/export", routes::export::<U>);
                     route.post("/{resource}", routes::store::<U>);
                     route.get("/{resource}/{key}/edit", routes::edit::<U>);
+                    route.get("/{resource}/{key}/{page}", routes::record_page::<U>);
                     route.get("/{resource}/{key}", routes::show::<U>);
                     route.post("/{resource}/{key}", routes::update::<U>);
                     // An address under the panel's path that no route takes is a 404 of the

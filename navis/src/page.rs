@@ -76,6 +76,28 @@ impl<U> PageContext<U> {
     }
 }
 
+/// What a page of one record knows: the page's context, and the record, read through its
+/// resource's scope and allowed by its policy's `view`.
+pub struct RecordContext<U, M> {
+    page: PageContext<U>,
+    record: M,
+}
+
+impl<U, M> RecordContext<U, M> {
+    /// The record the page is about.
+    pub fn record(&self) -> &M {
+        &self.record
+    }
+}
+
+impl<U, M> std::ops::Deref for RecordContext<U, M> {
+    type Target = PageContext<U>;
+
+    fn deref(&self) -> &PageContext<U> {
+        &self.page
+    }
+}
+
 /// A page: its title, a line under it, buttons in its header and its blocks.
 #[derive(Clone, Debug)]
 #[must_use]
@@ -133,6 +155,7 @@ pub struct ErasedPage {
     lang: String,
     query: Vec<(String, String)>,
     i18n: Arc<I18n>,
+    record: Option<Box<dyn Any + Send + Sync>>,
 }
 
 impl ErasedPage {
@@ -147,7 +170,14 @@ impl ErasedPage {
             lang,
             query,
             i18n,
+            record: None,
         }
+    }
+
+    /// The same context, about `record`.
+    pub(crate) fn about(mut self, record: Box<dyn Any + Send + Sync>) -> Self {
+        self.record = Some(record);
+        self
     }
 
     /// The context of a page written for users of type `U`.
@@ -167,6 +197,26 @@ impl ErasedPage {
             i18n: self.i18n,
         })
     }
+
+    /// The context of a page of one record of type `M`, written for users of type `U`.
+    ///
+    /// # Errors
+    ///
+    /// When the panel's users or the resource's records are of another type, which the panel
+    /// refuses at start.
+    pub fn typed_record<U: Send + Sync + 'static, M: Send + Sync + 'static>(
+        mut self,
+    ) -> laravel::Result<RecordContext<U, M>> {
+        let record = self
+            .record
+            .take()
+            .and_then(|record| record.downcast::<M>().ok())
+            .ok_or_else(|| laravel::Error::msg("Navis: a record page got no record of its resource's model"))?;
+        Ok(RecordContext {
+            page: self.typed::<U>()?,
+            record: *record,
+        })
+    }
 }
 
 /// How `#[navis::page]` builds a page from its context.
@@ -176,6 +226,10 @@ pub type Render = fn(ErasedPage) -> Pin<Box<dyn Future<Output = laravel::Result<
 /// How `#[navis::page]` works out a page's badge in the menu.
 #[doc(hidden)]
 pub type BadgeOf = fn(ErasedPage) -> Pin<Box<dyn Future<Output = laravel::Result<Option<Badge>>> + Send>>;
+
+/// Who may open a page: the user, and the record on a record's page.
+#[doc(hidden)]
+pub type Allowed = fn(&dyn Any, Option<&dyn Any>) -> bool;
 
 /// What `#[navis::page]` writes down about a page.
 #[doc(hidden)]
@@ -187,18 +241,86 @@ pub struct PageRegistration {
     pub group: Option<&'static str>,
     pub sort: i32,
     pub user: fn() -> TypeId,
-    pub allowed: Option<fn(&dyn Any) -> bool>,
+    /// Who may open it: the user, and the record on a record's page.
+    pub allowed: Option<Allowed>,
     pub render: Render,
     pub badge: Option<BadgeOf>,
+    /// The resource it belongs to, and on a record's page the model it takes.
+    pub resource: Option<fn() -> TypeId>,
+    pub record: Option<fn() -> TypeId>,
 }
 
 inventory::collect!(PageRegistration);
 
 impl PageRegistration {
-    /// Whether `user` may open the page.
-    pub(crate) fn lets_in(&self, user: &dyn Any) -> bool {
-        self.allowed.is_none_or(|allowed| allowed(user))
+    /// Whether `user` may open the page, of `record` on a record's page.
+    pub(crate) fn lets_in(&self, user: &dyn Any, record: Option<&dyn Any>) -> bool {
+        self.allowed.is_none_or(|allowed| allowed(user, record))
     }
+}
+
+/// A resource's own pages, by its address and the page's: `(orders, import)`.
+pub(crate) type ResourcePages = BTreeMap<(String, String), &'static PageRegistration>;
+
+/// The addresses under a resource the panel takes itself.
+const TAKEN: [&str; 6] = ["create", "export", "edit", "actions", "bulk", "fields"];
+
+/// Every page the application wrote for a resource, checked against the resources the panel
+/// has: `resources` are each resource's type, its model's type and its address.
+///
+/// # Panics
+///
+/// At start, when a page names a resource the panel doesn't have, takes a record of another
+/// model than its resource's, shares an address with another page of the resource or with one
+/// the panel takes itself (`create`, `export`, `edit`), or was written for another type of user.
+pub(crate) fn of_resources<U: 'static>(resources: &[(TypeId, TypeId, String)]) -> ResourcePages {
+    let mut pages = BTreeMap::new();
+    for page in inventory::iter::<PageRegistration> {
+        let Some(resource) = page.resource else {
+            continue;
+        };
+        assert!(
+            (page.user)() == TypeId::of::<U>(),
+            "Navis: the page `{}` takes a context of another type of user than the panel's",
+            page.name
+        );
+        assert!(
+            !page.slug.is_empty()
+                && page
+                    .slug
+                    .chars()
+                    .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' || ch == '_'),
+            "Navis: the page `{}` has the address `{}`; a `slug` is lower-case letters, digits, `-` and `_`",
+            page.name,
+            page.slug
+        );
+        let Some((_, model, slug)) = resources.iter().find(|(id, _, _)| *id == resource()) else {
+            panic!(
+                "Navis: the page `{}` belongs to a resource the panel doesn't list; add it with `.resource::<..>()`",
+                page.name
+            );
+        };
+        if let Some(record) = page.record {
+            assert!(
+                record() == *model,
+                "Navis: the record page `{}` takes a record of another model than its resource's",
+                page.name
+            );
+        }
+        assert!(
+            !TAKEN.contains(&page.slug),
+            "Navis: the page `{}` has the address `{}`, which the panel takes itself; give it another `slug`",
+            page.name,
+            page.slug
+        );
+        let before = pages.insert((slug.clone(), page.slug.to_owned()), page);
+        assert!(
+            before.is_none(),
+            "Navis: two pages of the resource `{slug}` have the address `{}`; give one of them another `slug`",
+            page.slug
+        );
+    }
+    pages
 }
 
 /// Every page the application wrote, by its address, checked against the panel's user type and
@@ -212,6 +334,9 @@ pub(crate) fn all<U: 'static>(resources: &[String]) -> BTreeMap<String, &'static
     let mut pages = BTreeMap::new();
     for page in inventory::iter::<PageRegistration> {
         let slug = page.slug;
+        if page.resource.is_some() {
+            continue;
+        }
         assert!(
             !slug.is_empty()
                 && slug

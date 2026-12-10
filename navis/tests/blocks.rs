@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::testing::prelude::*;
 use laravel::view::View;
 use navis::block::{
-    Badge, Block, Button, Callout, Card, Detail, EmptyState, Grid, Heading, Row, Section, Stat, Text, Trend,
+    Badge, Block, Button, Callout, Card, Detail, EmptyState, Grid, Heading, Row, Section, Stat, Steps, Text, Trend,
 };
 use navis::{
     ButtonContent, Color, Columns, Icon, Justify, LabelPosition, Length, Look, Screen, Side, Size, Space, Span, Weight,
@@ -202,5 +202,56 @@ async fn a_detail_shows_a_name_and_its_value() -> laravel::Result<()> {
         .assert_see("data-label=\"inline\"")
         .assert_see("<span class=\"nv-cell-text is-placeholder\">Not given</span>")
         .assert_see("<dt class=\"nv-visually-hidden\">Secret</dt>");
+    Ok(())
+}
+
+async fn steps_page() -> laravel::Result<View> {
+    let steps = Steps::new()
+        .step("Placed", "Feb 2")
+        .step("Paid", "")
+        .step("Shipped", "Odesa")
+        .step("Delivered", "")
+        .reached(3)
+        .moving(Icon::Ship)
+        .color(Color::Success);
+    Ok(view(
+        "navis::partials.block",
+        serde_json::json!({ "node": Block::from(steps) }),
+    ))
+}
+
+#[tokio::test]
+async fn steps_mark_the_way_travelled_and_what_is_on_its_way() -> laravel::Result<()> {
+    let (app, _, _) = app_routed(
+        sqlite(),
+        |panel| panel,
+        |route| {
+            route.get("/steps", steps_page);
+        },
+    )
+    .await?;
+    let page = app.get("/steps").await;
+    page.assert_ok()
+        .assert_see("<ol class=\"nv-steps\" data-color=\"success\">")
+        .assert_see_in_order(&[
+            "Placed",
+            "Feb 2",
+            "Paid",
+            "Shipped",
+            "Odesa",
+            "nv-step-mover",
+            "Delivered",
+        ])
+        .assert_see("<li class=\"nv-step\" aria-current=\"step\">");
+    assert_eq!(
+        page.text().matches("nv-step is-reached").count(),
+        3,
+        "three steps reached"
+    );
+    assert_eq!(
+        page.text().matches("nv-step-mover").count(),
+        1,
+        "one ship, after the last step reached"
+    );
     Ok(())
 }

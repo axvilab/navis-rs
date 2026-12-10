@@ -342,6 +342,8 @@ pub(crate) struct Info {
     /// The model it shows, by its type, its name and the name a polymorphic relation's type
     /// column stores for it.
     pub model: TypeId,
+    /// The resource's own type, as `#[navis::page(resource = ..)]` names it.
+    pub resource: TypeId,
     pub model_name: &'static str,
     pub morph: &'static str,
 }
@@ -542,6 +544,10 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Whether the user of `request` sees the record with this key: it exists and is in their
     /// scope. One query.
     fn sees<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
+
+    /// The record with this key and its title, for a page of its own the application wrote:
+    /// `None` when the user doesn't see it, a 403 when the policy doesn't let them read it.
+    fn record_for_page<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<(Record, String)>>;
 
     /// Whether the user of `request` may change the record with this key: it is theirs to see
     /// and the policy agrees.
@@ -1138,6 +1144,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 icon: R::ICON,
                 group: R::GROUP,
                 in_menu: R::IN_MENU,
+                resource: TypeId::of::<R>(),
                 model: TypeId::of::<R::Model>(),
                 model_name: <R::Model as Model>::META.name,
                 morph: <R::Model as Model>::META.morph,
@@ -2538,6 +2545,19 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         Box::pin(async move { Ok(self.find(request, key).await?.is_some()) })
     }
 
+    fn record_for_page<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<(Record, String)>> {
+        Box::pin(async move {
+            let Some(record) = self.find(request, key).await? else {
+                return Ok(None);
+            };
+            if !policy_allows::<R>(request, Operation::View(&record)).await? {
+                return Err(laravel::abort(403));
+            }
+            let title = R::title(&record);
+            Ok(Some((Box::new(record) as Record, title)))
+        })
+    }
+
     fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool> {
         Box::pin(async move {
             if self.form.is_none() {
@@ -3784,6 +3804,7 @@ mod tests {
             group: None,
             in_menu: true,
             model: TypeId::of::<M>(),
+            resource: TypeId::of::<M>(),
             model_name,
             morph,
         }

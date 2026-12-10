@@ -4,6 +4,24 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [0.4.0] - 2026-12-10
+
+### Added
+
+- **Pages of a resource and of a record.** `#[navis::page(resource = Orders)]` puts a page under
+  the resource: `/admin/orders/import` with a `PageContext`, or, with a
+  `RecordContext<User, Order>`, `/admin/orders/{id}/packing`, the record read through the
+  resource's scope and policy, `cx.record()`, and `allowed` taking the user and the record. Both
+  sit under the resource's breadcrumbs.
+- **A record's tabs.** Once a resource has pages of a record, its own page, its form and those
+  pages show as tabs above them, each for those who may open it.
+- **`Steps`**, a route of steps: the ones reached marked, the way travelled in a colour, and an
+  icon on its way to the next, such as a ship; one under another on a phone.
+
+### Fixed
+
+- An own page's heading is the title the page gives, not its name in the menu.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added
@@ -341,6 +359,7 @@ The first public release.
 - A strict Content-Security-Policy on every page, a core that works without JavaScript, and
   templates that render under strict undefined checks.
 
+[0.4.0]: https://github.com/axvilab/navis-rs/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/axvilab/navis-rs/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/axvilab/navis-rs/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/axvilab/navis-rs/compare/v0.1.2...v0.2.0

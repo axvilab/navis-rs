@@ -3827,3 +3827,35 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 @media (max-width: calc(64rem - 0.02px)) { .nv-screen-split { grid-template-columns: minmax(0, 1fr); } }
 /* A value with its name is a list of its own, without a list's margins. */
 .nv-entry { margin: 0; }
+/* A record's tabs, above its page. */
+.nv-record-tabs { margin-bottom: var(--nv-space-7); }
+
+/* Steps: a route of steps, the way travelled in the block's colour, an icon on its way. */
+.nv-steps { --nv-step-dot: 1.75rem; --nv-step-line: 3px; display: flex; margin: 0; padding: 0; list-style: none; }
+.nv-step { position: relative; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; gap: var(--nv-space-3); min-width: 0; text-align: center; }
+.nv-step:not(:last-child)::after { content: ""; position: absolute; top: calc(var(--nv-step-dot) / 2 - var(--nv-step-line) / 2); left: calc(50% + var(--nv-step-dot) / 2 + var(--nv-space-2)); right: calc(-50% + var(--nv-step-dot) / 2 + var(--nv-space-2)); height: var(--nv-step-line); border-radius: var(--nv-step-line); background: var(--nv-line); }
+.nv-step.is-reached:not(.is-leaving)::after { background: var(--nv-c-solid); }
+.nv-step.is-leaving::after { background: linear-gradient(to right, var(--nv-c-solid) 50%, var(--nv-line) 50%); }
+.nv-step-dot { position: relative; z-index: 1; display: grid; place-items: center; width: var(--nv-step-dot); height: var(--nv-step-dot); border: 2px solid var(--nv-line); border-radius: 50%; background: var(--nv-surface, var(--nv-bg)); color: white; }
+.nv-step-dot svg { width: 1rem; height: 1rem; }
+.nv-step.is-reached .nv-step-dot { border-color: var(--nv-c-solid); background: var(--nv-c-solid); }
+.nv-step[aria-current="step"] .nv-step-dot { border-color: var(--nv-c-solid); }
+.nv-step-text { display: flex; flex-direction: column; gap: var(--nv-space-1); max-width: 100%; }
+.nv-step-label { font-weight: 600; overflow-wrap: anywhere; }
+.nv-step-note { color: var(--nv-muted); font-size: calc(var(--fs) * 0.88); }
+.nv-step-mover { position: absolute; z-index: 2; top: calc(var(--nv-step-dot) / 2 - 1.25rem); left: 100%; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; margin-left: -1.25rem; border-radius: 50%; background: linear-gradient(var(--nv-c-bg), var(--nv-c-bg)), var(--nv-surface, var(--nv-bg)); color: var(--nv-c-solid); box-shadow: 0 0 0 4px var(--nv-surface, var(--nv-bg)); animation: nv-step-sail 2.4s ease-in-out infinite; }
+.nv-step-mover svg { width: 1.35rem; height: 1.35rem; }
+@keyframes nv-step-sail { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-3px) rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) { .nv-step-mover { animation: none; } }
+.nv-steps.is-vertical { --nv-step-gap: calc(2.5rem + var(--nv-space-4)); flex-direction: column; gap: var(--nv-step-gap); }
+.nv-steps.is-vertical .nv-step { flex-direction: row; align-items: flex-start; gap: var(--nv-space-5); text-align: start; }
+.nv-steps.is-vertical .nv-step:not(:last-child)::after { top: calc(var(--nv-step-dot) + var(--nv-space-2)); bottom: calc(-1 * var(--nv-step-gap) + var(--nv-space-2)); left: calc(var(--nv-step-dot) / 2 - var(--nv-step-line) / 2); right: auto; width: var(--nv-step-line); height: auto; }
+.nv-steps.is-vertical .nv-step.is-leaving::after { background: linear-gradient(to bottom, var(--nv-c-solid) 50%, var(--nv-line) 50%); }
+.nv-steps.is-vertical .nv-step-mover { top: calc(var(--nv-step-dot) + (100% - var(--nv-step-dot) + var(--nv-step-gap)) / 2 - 1.25rem); left: calc(var(--nv-step-dot) / 2); }
+@media (max-width: 40rem) {
+  .nv-steps { --nv-step-gap: calc(2.5rem + var(--nv-space-4)); flex-direction: column; gap: var(--nv-step-gap); }
+  .nv-steps .nv-step { flex-direction: row; align-items: flex-start; gap: var(--nv-space-5); text-align: start; }
+  .nv-steps .nv-step:not(:last-child)::after { top: calc(var(--nv-step-dot) + var(--nv-space-2)); bottom: calc(-1 * var(--nv-step-gap) + var(--nv-space-2)); left: calc(var(--nv-step-dot) / 2 - var(--nv-step-line) / 2); right: auto; width: var(--nv-step-line); height: auto; }
+  .nv-steps .nv-step.is-leaving::after { background: linear-gradient(to bottom, var(--nv-c-solid) 50%, var(--nv-line) 50%); }
+  .nv-steps .nv-step-mover { top: calc(var(--nv-step-dot) + (100% - var(--nv-step-dot) + var(--nv-step-gap)) / 2 - 1.25rem); left: calc(var(--nv-step-dot) / 2); }
+}

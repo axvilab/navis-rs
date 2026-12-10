@@ -1,4 +1,5 @@
 {#- A screen's content (`main`) with the resource's own blocks above, below and beside it. -#}
+{%- include "navis::partials.record-tabs" %}
 {%- set placed = screen | default(none) %}
 {%- if placed and placed.above %}<div class="nv-screen-above">{{ placed.above | safe }}</div>{% endif %}
 {%- if placed and placed.aside %}

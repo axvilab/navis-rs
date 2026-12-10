@@ -89,7 +89,7 @@ async fn enter<U: PanelUser>(
         .0
         .pages
         .iter()
-        .filter(|(_, page)| page.lets_in(&user as &dyn std::any::Any))
+        .filter(|(_, page)| page.lets_in(&user as &dyn std::any::Any, None))
         .map(|(slug, _)| slug.clone())
         .collect();
     let user = Arc::new(user);
@@ -259,22 +259,98 @@ async fn own_page<U: PanelUser>(
     if !visit.pages.iter().any(|seen| seen == slug) {
         return Err(laravel::abort(403));
     }
-    let current = format!("/{slug}");
+    page_of_blocks(
+        state,
+        visit,
+        &format!("/{slug}"),
+        page,
+        (None, Value::Null),
+        Value::Null,
+        request,
+    )
+    .await
+}
+
+/// `GET {panel}/{resource}/{page}` and `GET {panel}/{resource}/{key}/{page}`: a page the
+/// application wrote for a resource, or for one of its records, under the resource's breadcrumbs.
+async fn resource_page<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    resource: &dyn AnyResource,
+    page: &crate::page::PageRegistration,
+    key: Option<&str>,
+    request: &Request,
+) -> laravel::Result<Response> {
+    let info = resource.info();
+    let table = state.0.url(&format!("/{}", info.slug));
+    let mut crumbs = vec![serde_json::json!({ "label": info.plural(&state.0.i18n, &visit.lang), "url": table })];
+    let record = match key {
+        Some(key) => {
+            let Some((record, title)) = resource.record_for_page(request, key).await? else {
+                return Err(laravel::abort(404));
+            };
+            let url = resource.view_place().map(|_| {
+                state
+                    .0
+                    .url(&format!("/{}/{}", info.slug, crate::table::list::encode_segment(key)))
+            });
+            crumbs.push(serde_json::json!({ "label": title, "url": url }));
+            Some(record)
+        }
+        None => None,
+    };
+    let user: &dyn std::any::Any = visit.user.as_ref();
+    if !page.lets_in(user, record.as_deref().map(|record| record as &dyn std::any::Any)) {
+        return Err(laravel::abort(403));
+    }
+    let current = format!("/{}", info.slug);
+    let tabs = match key {
+        Some(key) => record_tabs(state, &visit, resource, key, request, page.slug).await?,
+        None => Value::Null,
+    };
+    page_of_blocks(
+        state,
+        visit,
+        &current,
+        page,
+        (record, Value::Array(crumbs)),
+        tabs,
+        request,
+    )
+    .await
+}
+
+/// A page of blocks the application wrote, in the panel's layout: `current` is the address the
+/// menu marks, `about` the record it is about and the breadcrumbs above its own name.
+async fn page_of_blocks<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    current: &str,
+    page: &crate::page::PageRegistration,
+    about: (Option<crate::resource::Record>, Value),
+    tabs: Value,
+    request: &Request,
+) -> laravel::Result<Response> {
+    let (record, crumbs) = about;
     let label = state.0.i18n.get(&visit.lang, page.label, &[]);
-    let mut data = shell::context(
-        &state.0,
-        &visit.visitor(),
-        &Page {
-            title: label,
-            current: &current,
-        },
-    );
+    let mut data = shell::context(&state.0, &visit.visitor(), &Page { title: label, current });
     let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
         .into_owned()
         .collect();
-    let context = crate::page::ErasedPage::new(visit.user, visit.lang, query, state.0.i18n.clone());
+    let mut context = crate::page::ErasedPage::new(visit.user, visit.lang, query, state.0.i18n.clone());
+    if let Some(record) = record {
+        context = context.about(record);
+    }
     let built = (page.render)(context).await?;
     data["title"] = Value::from(built.title.clone());
+    data["heading"] = Value::from(built.title.clone());
+    data["record_tabs"] = tabs;
+    if let Value::Array(mut crumbs) = crumbs {
+        let back = crumbs.last().cloned().unwrap_or(Value::Null);
+        crumbs.push(serde_json::json!({ "label": built.title, "url": null }));
+        data["breadcrumbs"] = Value::Array(crumbs);
+        data["back"] = back;
+    }
     data["subheading"] = built.description.clone().map_or(Value::Null, Value::from);
     data["blocks"] = serde_json::to_value(&built.blocks)?;
     data["header_widgets"] = Value::Array(Vec::new());
@@ -291,6 +367,73 @@ async fn own_page<U: PanelUser>(
             .map_or(Value::Null, Value::from);
     }
     Ok(view("navis::own-page", data).into_response())
+}
+
+/// The tabs of a record whose resource has pages of a record the application wrote: its own
+/// page, its form and those pages the user may open, `current` marked; `null` without such pages.
+async fn record_tabs<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    key: &str,
+    request: &Request,
+    current: &str,
+) -> laravel::Result<Value> {
+    let info = resource.info();
+    let pages: Vec<_> = state
+        .0
+        .resource_pages
+        .iter()
+        .filter(|((owner, _), page)| *owner == info.slug && page.record.is_some())
+        .map(|(_, page)| *page)
+        .collect();
+    if pages.is_empty() {
+        return Ok(Value::Null);
+    }
+    let Some((record, _)) = resource.record_for_page(request, key).await? else {
+        return Ok(Value::Null);
+    };
+    let base = format!("/{}/{}", info.slug, crate::table::list::encode_segment(key));
+    let text = |text: &str| state.0.i18n.get(&visit.lang, text, &[]);
+    let tab = |label: String, path: String, name: &str| serde_json::json!({ "label": label, "url": state.0.url(&path), "active": name == current });
+    let mut tabs = Vec::new();
+    if resource.view_place().is_some() {
+        tabs.push(tab(text("View"), base.clone(), "view"));
+    }
+    if resource.may_update(request, key).await? {
+        tabs.push(tab(text("Edit"), format!("{base}/edit"), "edit"));
+    }
+    let user: &dyn std::any::Any = visit.user.as_ref();
+    let record: &dyn std::any::Any = record.as_ref();
+    for page in pages {
+        if page.lets_in(user, Some(record)) {
+            tabs.push(tab(text(page.label), format!("{base}/{}", page.slug), page.slug));
+        }
+    }
+    Ok(Value::Array(tabs))
+}
+
+/// `GET {panel}/{resource}/{key}/{page}`: a page the application wrote for one record.
+pub(crate) async fn record_page<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key, name)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let Some(page) = state
+        .0
+        .resource_pages
+        .get(&(slug.clone(), name))
+        .filter(|page| page.record.is_some())
+    else {
+        return Err(laravel::abort(404));
+    };
+    resource_page(&state, visit, resource.as_ref(), page, Some(&key), &request).await
 }
 
 /// `GET {panel}/`: the dashboard.
@@ -2369,6 +2512,9 @@ pub(crate) async fn edit<U: PanelUser>(
             { "label": edit, "url": null },
         ]);
     }
+    if !dialog {
+        data["record_tabs"] = record_tabs(&state, &visit, resource.as_ref(), &key, &request, "edit").await?;
+    }
     // The related lists under a form on its page, at their first page; a dialog has none.
     let related = if dialog {
         String::new()
@@ -2458,6 +2604,12 @@ pub(crate) async fn show<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
+    // A page the application wrote for the resource takes its address before a record's key.
+    if let Some(page) = state.0.resource_pages.get(&(slug.clone(), key.clone()))
+        && page.record.is_none()
+    {
+        return resource_page(&state, visit, resource.as_ref(), page, None, &request).await;
+    }
     let info = resource.info();
     let i18n = &state.0.i18n;
     let table = state.0.url(&format!("/{slug}"));
@@ -2616,6 +2768,7 @@ pub(crate) async fn show<U: PanelUser>(
     if !dialog {
         let place = (crate::screen::Which::Record, Some(&page.record));
         place_blocks(&state, &visit, resource.as_ref(), place, &request, &mut data).await?;
+        data["record_tabs"] = record_tabs(&state, &visit, resource.as_ref(), &key, &request, "view").await?;
     }
     let template = if dialog {
         "navis::resources.record-dialog"

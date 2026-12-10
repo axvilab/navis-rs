@@ -130,5 +130,16 @@
     "Waiting for payment.": "Чекає на оплату.",
     "Paid: pack and ship it.": "Оплачено: запакуйте й відправте.",
     "On its way to the customer.": "Їде до клієнта.",
-    "Cancelled: nothing to do.": "Скасовано: нічого робити не треба."
+    "Cancelled: nothing to do.": "Скасовано: нічого робити не треба.",
+    "Packing": "Пакування",
+    "What goes in the box": "Що кладемо в коробку",
+    "In the box": "У коробці",
+    "This order has shipped": "Це замовлення вже відвантажено",
+    "Delivery": "Доставка",
+    "At sea": "У морі",
+    "Harbor Supplies, Odesa": "Harbor Supplies, Одеса",
+    "Delivered": "Доставлено",
+    "Where the order is now": "Де зараз замовлення",
+    "On its way": "У дорозі",
+    "This order was cancelled": "Замовлення скасовано"
 }

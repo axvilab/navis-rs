@@ -928,6 +928,62 @@ impl Detail {
     }
 }
 
+/// A route of steps, the ones reached marked, and an icon on its way to the next:
+/// `Steps::new().step("Paid", "Feb 2").step("Shipped", "").reached(1).moving(Icon::Ship)`.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Steps(Block);
+
+impl Default for Steps {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Steps {
+    /// A route with no steps yet, none reached.
+    pub fn new() -> Self {
+        let mut block = Block::new("steps");
+        block.set("steps", Value::Array(Vec::new()));
+        block.set("reached", 0);
+        block.set("color", Color::Primary.as_str());
+        Self(block)
+    }
+
+    /// A step: its name, and a line under it, such as a date; `""` for none.
+    pub fn step(mut self, label: impl Into<String>, note: impl Into<String>) -> Self {
+        let step = serde_json::json!({ "label": label.into(), "note": note.into() });
+        if let Some(Value::Array(steps)) = self.0.props.get_mut("steps") {
+            steps.push(step);
+        }
+        self
+    }
+
+    /// How many steps, from the first, are reached.
+    pub fn reached(mut self, count: usize) -> Self {
+        self.0.set("reached", count);
+        self
+    }
+
+    /// An icon on its way from the last step reached to the next, such as `Icon::Ship`.
+    pub fn moving(mut self, icon: Icon) -> Self {
+        self.0.set("moving", icon.name());
+        self
+    }
+
+    /// The colour of the way travelled.
+    pub fn color(mut self, color: Color) -> Self {
+        self.0.set("color", color.as_str());
+        self
+    }
+
+    /// One step under another, on every screen; a phone shows them so anyway.
+    pub fn vertical(mut self, vertical: bool) -> Self {
+        self.0.set("vertical", vertical);
+        self
+    }
+}
+
 impl From<&str> for Block {
     fn from(text: &str) -> Self {
         Text::new(text).into()
@@ -1043,7 +1099,7 @@ fn among_fields(block: &Block) -> Block {
 }
 
 settings!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps
 );
 
 #[cfg(test)]

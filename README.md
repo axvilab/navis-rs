@@ -32,7 +32,7 @@ front end: server-rendered pages, htmx, and one small script.
 
 ```toml
 [dependencies]
-navis = { version = "0.3", features = ["sqlite"] } # or "postgres", "mysql"
+navis = { version = "0.4", features = ["sqlite"] } # or "postgres", "mysql"
 ```
 
 Add the panel in `src/app.rs` and say who may enter it:
@@ -206,7 +206,9 @@ figures and details, each with its options and the same settings for spacing, wi
 and screens: [the guide](docs/pages.md). The same blocks go above, below, beside or in the
 header of a resource's list, form and record page, among a form's fields
 (`form.block(Callout::new(".."))`), and a page or a resource puts a badge beside itself in the
-menu. The panel builds its own record pages and forms from them too.
+menu. The panel builds its own record pages and forms from them too. A page may also belong to
+a resource, `/admin/orders/import`, or to one record, `/admin/orders/{id}/packing`, where it
+shows as a tab beside the record's page and form.
 
 ## Theme
 

@@ -71,8 +71,11 @@ Layout: `Section`, `Grid`, `Row`, `Card`. Content: `Heading`, `Text`, `Button`, 
 `Callout`, `EmptyState`, `Stat`, and `Detail`, a name and its value as a record's page shows
 them: `Detail::new("Status", Badge::new("Paid").color(Color::Success)).hint("..")`, with
 `.label_position(..)`, `.description(..)`, `.copy(true)`, `.link(..)` and `.placeholder(..)`.
-Text is a block where a block is taken: `Detail::new("Email", "olena@example.com")`. Each has its own options, and every block takes the same
-settings:
+Text is a block where a block is taken: `Detail::new("Email", "olena@example.com")`. `Steps`
+is a route of steps, the ones reached marked and an icon on its way to the next:
+`Steps::new().step("Paid", "Feb 2").step("Delivered", "").reached(1).moving(Icon::Ship)`, with
+`.color(..)` and `.vertical(true)`; a phone shows the steps one under another. Each has its own
+options, and every block takes the same settings:
 
 | Setting | Takes |
 |---|---|
@@ -87,6 +90,31 @@ settings:
 
 Spaces follow the panel's spacing scale and the user's density; a grid stacks on a phone. The
 text of a block is always escaped.
+
+## Pages of a resource and of a record
+
+A page may belong to a resource: `resource = Orders` puts it under the resource's address and
+breadcrumbs, and only the users who see the resource may open it. Its context names the record
+when the page is about one, and the page is at `/admin/orders/{id}/packing`:
+
+```rust
+#[navis::page(resource = Orders, slug = "packing", label = "Packing", allowed = packable)]
+async fn packing(cx: RecordContext<User, Order>) -> navis::Result<Page> {
+    let order = cx.record();
+    Ok(Page::new(format!("Packing {}", order.number)).add(Detail::new("Lines", order.number.clone())))
+}
+
+fn packable(_user: &User, order: &Order) -> bool {
+    order.status == OrderStatus::Paid
+}
+```
+
+The record is read through the resource's scope and allowed by its policy's `view`; `allowed`
+then takes the user and the record. Once a resource has pages of a record, the record's own
+page, its form and those pages show as tabs above them, each tab for those who may open it. A
+page of the resource itself takes a `PageContext` and is at `/admin/orders/import`. A resource's
+pages aren't in the menu, so they take no `group`, `sort` or `badge`; `create`, `export` and
+`edit` are the panel's own addresses.
 
 ## Blocks on a resource's screens
 

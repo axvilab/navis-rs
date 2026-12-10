@@ -587,6 +587,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let mut sort: Option<syn::LitInt> = None;
     let mut allowed: Option<Path> = None;
     let mut badge: Option<Path> = None;
+    let mut resource: Option<Path> = None;
     let parser = syn::meta::parser(|meta| {
         if meta.path.is_ident("slug") {
             slug = Some(meta.value()?.parse()?);
@@ -602,8 +603,10 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             allowed = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("badge") {
             badge = Some(meta.value()?.parse()?);
+        } else if meta.path.is_ident("resource") {
+            resource = Some(meta.value()?.parse()?);
         } else {
-            return Err(meta.error("a page takes slug, label, icon, group, sort, allowed and badge"));
+            return Err(meta.error("a page takes slug, label, icon, group, sort, allowed, badge and resource"));
         }
         Ok(())
     });
@@ -615,14 +618,30 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             .to_compile_error()
             .into();
     }
-    let Some(user) = page_user(&function) else {
+    let Some((user, record)) = page_user(&function) else {
         return syn::Error::new(
             function.sig.inputs.span(),
-            "a page takes one argument, `cx: PageContext<YourUser>`",
+            "a page takes one argument, `cx: PageContext<YourUser>`, or `cx: RecordContext<YourUser, Model>` on a resource",
         )
         .to_compile_error()
         .into();
     };
+    if record.is_some() && resource.is_none() {
+        return syn::Error::new(
+            function.sig.inputs.span(),
+            "a page of one record belongs to a resource: add `resource = YourResource`",
+        )
+        .to_compile_error()
+        .into();
+    }
+    if resource.is_some() && (badge.is_some() || group.is_some() || sort.is_some()) {
+        return syn::Error::new(
+            function.sig.ident.span(),
+            "a resource's page isn't in the menu, so it takes no `badge`, `group` or `sort`",
+        )
+        .to_compile_error()
+        .into();
+    }
     let words = name.to_string();
     let slug = slug.map_or_else(|| words.replace('_', "-"), |slug| slug.value());
     let label = label.map_or_else(
@@ -642,9 +661,22 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let allowed = allowed.map_or_else(
         || quote!(None),
         |allowed| {
+            let check = match &record {
+                Some(record) => quote! {
+                    match (user.downcast_ref::<#user>(), record.and_then(|record| record.downcast_ref::<#record>())) {
+                        (Some(user), Some(record)) => #allowed(user, record),
+                        _ => false,
+                    }
+                },
+                None => quote!(user.downcast_ref::<#user>().is_some_and(|user| #allowed(user))),
+            };
             quote!(Some({
-                fn __navis_allowed(user: &dyn ::std::any::Any) -> bool {
-                    user.downcast_ref::<#user>().is_some_and(|user| #allowed(user))
+                fn __navis_allowed(
+                    user: &dyn ::std::any::Any,
+                    record: ::std::option::Option<&dyn ::std::any::Any>,
+                ) -> bool {
+                    let _ = &record;
+                    #check
                 }
                 __navis_allowed
             }))
@@ -669,6 +701,18 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             }))
         },
     );
+    let typed = match &record {
+        Some(record) => quote!(cx.typed_record::<#user, #record>()?),
+        None => quote!(cx.typed::<#user>()?),
+    };
+    let resource_id = resource.as_ref().map_or_else(
+        || quote!(None),
+        |resource| quote!(Some(::std::any::TypeId::of::<#resource>)),
+    );
+    let record_id = record.as_ref().map_or_else(
+        || quote!(None),
+        |record| quote!(Some(::std::any::TypeId::of::<#record>)),
+    );
     let page_name = name.to_string();
     quote! {
         #function
@@ -681,7 +725,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
                     dyn ::std::future::Future<Output = ::navis::__private::Result<::navis::Page>> + Send,
                 >,
             > {
-                ::std::boxed::Box::pin(async move { #name(cx.typed::<#user>()?).await })
+                ::std::boxed::Box::pin(async move { #name(#typed).await })
             }
             ::navis::__private::inventory::submit! {
                 ::navis::__private::PageRegistration {
@@ -695,6 +739,8 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
                     allowed: #allowed,
                     render: __navis_render,
                     badge: #badge,
+                    resource: #resource_id,
+                    record: #record_id,
                 }
             }
         };
@@ -703,7 +749,8 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// `User` of a page's `cx: PageContext<User>`.
-fn page_user(function: &syn::ItemFn) -> Option<Type> {
+/// The page's user type, and its record type when it takes a `RecordContext<User, Model>`.
+fn page_user(function: &syn::ItemFn) -> Option<(Type, Option<Type>)> {
     let mut inputs = function.sig.inputs.iter();
     let (Some(syn::FnArg::Typed(argument)), None) = (inputs.next(), inputs.next()) else {
         return None;
@@ -712,14 +759,21 @@ fn page_user(function: &syn::ItemFn) -> Option<Type> {
         return None;
     };
     let last = path.path.segments.last()?;
-    if last.ident != "PageContext" {
-        return None;
-    }
     let syn::PathArguments::AngleBracketed(generics) = &last.arguments else {
         return None;
     };
-    match generics.args.first()? {
-        syn::GenericArgument::Type(user) => Some(user.clone()),
+    let mut types = generics.args.iter().filter_map(|argument| match argument {
+        syn::GenericArgument::Type(kind) => Some(kind.clone()),
+        _ => None,
+    });
+    match (
+        last.ident.to_string().as_str(),
+        types.next(),
+        types.next(),
+        types.next(),
+    ) {
+        ("PageContext", Some(user), None, None) => Some((user, None)),
+        ("RecordContext", Some(user), Some(record), None) => Some((user, Some(record))),
         _ => None,
     }
 }
