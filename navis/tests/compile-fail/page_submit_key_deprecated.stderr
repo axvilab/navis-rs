@@ -1,0 +1,11 @@
+error: use of deprecated function `navis::page::submit_key`: give the form its handler instead: `InputForm::new().run(save)`, and drop `submit = ..` from `#[navis::page]`
+  --> tests/compile-fail/page_submit_key_deprecated.rs:17:34
+   |
+17 | #[navis::page(slug = "settings", submit = save)]
+   |                                  ^^^^^^
+   |
+note: the lint level is defined here
+  --> tests/compile-fail/page_submit_key_deprecated.rs:2:9
+   |
+ 2 | #![deny(deprecated)]
+   |         ^^^^^^^^^^
