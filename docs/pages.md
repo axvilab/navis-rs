@@ -60,6 +60,22 @@ the page's address, `cx.text("Reports")` a text in their language from your tran
 `cx.money(2061.5, Currency::USD)` and `cx.number(12480.0, 0)` amounts as their language writes
 them. A condition is plain Rust: `if cx.user().is_admin { page = page.add(..) }`.
 
+## Anything a handler takes
+
+A page is a handler as the framework's routes are: beside its context it takes any extractor,
+such as `Inject<..>` for a service, `Authenticated<User>`, `Section<..>` for a part of the
+configuration or `Session`, in any order. A form's `submit` does too, its input last.
+
+```rust
+#[navis::page(slug = "mailing")]
+async fn mailing(cx: PageContext<User>, mailer: Inject<Mailer>) -> navis::Result<Page> {
+    Ok(Page::new(cx.text("Mailing")).add(Stat::new(cx.text("Waiting"), mailer.waiting())))
+}
+```
+
+A page takes exactly one context, a `PageContext` or a `RecordContext`; it says whose user the
+page is for. An argument that isn't an extractor doesn't compile.
+
 ## The page
 
 `Page::new(title)`, `.description(..)` under the title, `.actions([..])` at the end of its

@@ -743,6 +743,28 @@ mod pages_guide {
     }
 }
 
+/// A page taking a service beside its context, from `docs/pages.md`.
+mod extractors_guide {
+    use laravel::prelude::Inject;
+    use navis::block::Stat;
+    use navis::{Page, PageContext};
+
+    use crate::support::User;
+
+    pub struct Mailer;
+
+    impl Mailer {
+        fn waiting(&self) -> usize {
+            0
+        }
+    }
+
+    #[navis::page(slug = "mailing")]
+    async fn mailing(cx: PageContext<User>, mailer: Inject<Mailer>) -> navis::Result<Page> {
+        Ok(Page::new(cx.text("Mailing")).add(Stat::new(cx.text("Waiting"), mailer.waiting())))
+    }
+}
+
 /// The second example of `docs/pages.md`: blocks on a resource's screens.
 mod screens_guide {
     use super::support::Order;
