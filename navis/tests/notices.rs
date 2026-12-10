@@ -28,10 +28,10 @@ pub struct Note {
     pub text: String,
 }
 
-/// A page whose form tells something from code its `submit` calls.
-#[navis::page(slug = "notes", submit = keep_note)]
+/// A page whose form tells something from code its handler calls.
+#[navis::page(slug = "notes")]
 async fn notes(_cx: PageContext<User>) -> navis::Result<Page> {
-    Ok(Page::new("Notes").add(InputForm::<Note>::new()))
+    Ok(Page::new("Notes").add(InputForm::new().run(keep_note)))
 }
 
 async fn keep_note(_cx: PageContext<User>, note: Note) -> navis::Result<Done> {
@@ -68,7 +68,7 @@ async fn a_notice_sent_while_a_form_is_handled_shows_on_the_next_page() -> larav
     let sent = app
         .post("/admin/notes")
         .acting_as(&admin)
-        .form([("text", "low tide")])
+        .form([("_form", "form-1"), ("text", "low tide")])
         .await;
     sent.assert_redirect_to("/admin/notes");
     app.get("/admin/notes")
@@ -87,7 +87,11 @@ async fn a_notice_sent_while_a_form_is_handled_shows_on_the_next_page() -> larav
 #[tokio::test]
 async fn good_news_closes_after_the_panels_time() -> laravel::Result<()> {
     let (app, admin, _) = app_with(sqlite(), |panel| panel.notices_close_after(Duration::from_secs(3))).await?;
-    let sent = app.post("/admin/notes").acting_as(&admin).form([("text", "x")]).await;
+    let sent = app
+        .post("/admin/notes")
+        .acting_as(&admin)
+        .form([("_form", "form-1"), ("text", "x")])
+        .await;
     app.get("/admin/notes")
         .acting_as(&admin)
         .with_cookies_from(&sent)

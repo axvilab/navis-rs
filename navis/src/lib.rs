@@ -67,6 +67,8 @@ pub mod __private {
     pub use crate::form::json::AsJson;
     pub use crate::form::probe::{Field, fields};
     pub use crate::form::upload::{StoredPaths, Taken, UploadField, Uploads};
+    #[allow(deprecated)]
+    pub use crate::page::submit_key;
     pub use crate::page::{ErasedPage, PageRegistration, SubmitHandler, extract, submit};
     pub use crate::relation::{Probe, RelationSpec, ToMany, ToModel, ToMorph};
     pub use crate::resource::{Access, Checked, Links, Operation, Queries, Registration, Relating, SyncKeys, Writes};

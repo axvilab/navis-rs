@@ -2,7 +2,9 @@
 {% import "navis::components" as nv %}
 {% import "navis::values" as values %}
 {%- set common %}{% if node.from | default(none) %} data-from="{{ node.from }}"{% endif %}{% if node.hide_on | default(none) %} data-hide-on="{{ node.hide_on }}"{% endif %}{% if node.span | default(none) %} data-span="{{ node.span }}"{% endif %}{% endset %}
-{%- set body %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
+{#- A page's form draws its fields with its own errors, and with what was typed only when it was
+    the form sent back: two forms may have fields of the same name. -#}
+{%- set body %}{% if node.kind == "input-form" %}{% with errors = node.props.errors, fresh = node.props.fresh %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endwith %}{% else %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endif %}{% endset %}
 {%- set p = node.props %}
 {%- if node.kind == "section" %}
 {%- set actions %}{% for child in p.actions | default([]) %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
@@ -55,6 +57,9 @@
 {%- elif node.kind == "input-form" %}
 <form method="post" action="{{ p.action }}" class="nv-block nv-form{% if node.class %} {{ node.class | trim }}{% endif %}" novalidate{% if p.multipart %} enctype="multipart/form-data"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  {%- if p.name | default(none) %}
+  <input type="hidden" name="_form" value="{{ p.name }}">
+  {%- endif %}
   {{ body }}
   <div class="nv-form-actions">{{ nv.button(label=p.submit, type="submit", keys="mod+s") }}</div>
 </form>

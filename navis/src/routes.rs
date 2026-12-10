@@ -372,17 +372,25 @@ async fn page_of_blocks<U: PanelUser>(
         lang: &lang,
     };
     let action = request.path().to_owned();
+    // What was wrong with what a form of the page sent, and which form sent it: each form shows
+    // its own.
+    let session = request.session()?;
+    let flashed = crate::block::Flashed {
+        errors: session.get::<Value>("errors"),
+        sent: session.old::<String>("_form"),
+    };
     let labels = crate::block::Block::draw_forms(
         &mut built.blocks,
         &action,
         &names,
         &state.0.timezone,
         state.0.form_columns.count(),
+        &flashed,
     );
     // What was wrong with what the page's form sent, said of each field by its label, in the
     // reader's language, in place of the framework's English the session flashed.
     if !labels.is_empty()
-        && let Some(flashed) = request.session()?.get::<Value>("errors")
+        && let Some(flashed) = flashed.errors
     {
         let forms = crate::i18n::relabel_flashed(flashed, &labels, &state.0.i18n, &lang);
         data["errors"] = forms.get("default").cloned().unwrap_or_else(|| serde_json::json!({}));
@@ -483,31 +491,70 @@ pub(crate) async fn record_page<U: PanelUser>(
 }
 
 /// What a page's form sent, given to the page's `submit`, then back to the page with its notice,
-/// or where the answer leads. A page without a `submit` takes nothing.
+/// or where the answer leads. A page without a `submit` takes nothing but what its forms with a
+/// handler send.
 async fn page_submit<U: PanelUser>(
     state: &State,
     visit: Visit<U>,
     page: &crate::page::PageRegistration,
     record: Option<crate::resource::Record>,
+    sent: (Parts, &Request),
+) -> laravel::Result<Response> {
+    page_form_submit(state, visit, page, (record, None), sent).await
+}
+
+/// Which of a page's forms sent the request: the `_form` of a form with a handler.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct SentForm {
+    #[serde(default, rename = "_form")]
+    form: Option<String>,
+}
+
+/// What a page's form sent, given to its handler: the page's function runs again to build its
+/// forms, and the form the request names takes it. A form without a handler sends to the page's
+/// `submit`. Then back to the page with its notice, or where the answer leads. `records` is the
+/// record of a record's page, read twice: for the page's function and for the form's handler.
+async fn page_form_submit<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    page: &crate::page::PageRegistration,
+    records: (Option<crate::resource::Record>, Option<crate::resource::Record>),
     (mut parts, request): (Parts, &Request),
 ) -> laravel::Result<Response> {
-    let Some(submit) = page.submit else {
-        return Err(laravel::abort(405));
-    };
     let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
         .into_owned()
         .collect();
-    let mut context = crate::page::ErasedPage::new(
+    let context = crate::page::ErasedPage::new(
         visit.user.clone(),
         visit.lang.clone(),
         query,
         (state.0.i18n.clone(), state.0.timezone.clone()),
     );
-    if let Some(record) = record {
-        context = context.about(record);
-    }
-    parts.extensions.insert(context);
-    let done = submit(parts, request).await?;
+    let about = |context: crate::page::ErasedPage, record: Option<crate::resource::Record>| match record {
+        Some(record) => context.about(record),
+        None => context,
+    };
+    let (record, again) = records;
+    let done = match request.validate::<SentForm>().await?.form {
+        Some(name) => {
+            let mut built_from = parts.clone();
+            built_from.extensions.insert(about(context.clone(), again));
+            let built = (page.render)(built_from).await?;
+            let Some(run) = crate::block::Block::form_run(&built.blocks, &name) else {
+                return Err(laravel::abort(404));
+            };
+            parts.extensions.insert(about(context, record));
+            run(parts, request).await?
+        }
+        None => {
+            let Some(submit) = page.submit else {
+                return Err(laravel::abort(405));
+            };
+            parts.extensions.insert(about(context, record));
+            submit(parts, request).await?
+        }
+    };
     let notices = done
         .notice
         .iter()
@@ -561,7 +608,14 @@ pub(crate) async fn record_page_submit<U: PanelUser>(
         return Err(laravel::abort(404));
     };
     let record = page_record(&visit, resource.as_ref(), page, Some(&key), &request).await?;
-    page_submit(&state, visit, page, record, (parts, &request)).await
+    // A form with a handler is found by running the page's function again, which takes a
+    // record of its own.
+    let again = if request.validate::<SentForm>().await?.form.is_some() {
+        page_record(&visit, resource.as_ref(), page, Some(&key), &request).await?
+    } else {
+        None
+    };
+    page_form_submit(&state, visit, page, (record, again), (parts, &request)).await
 }
 
 /// `GET {panel}/`: the dashboard.

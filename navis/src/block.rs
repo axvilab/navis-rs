@@ -59,30 +59,90 @@ impl Block {
     }
 
     /// Draws the fields of every page form in `blocks` and points it at `action`, the page's
-    /// address, where the page's `submit` takes what it sends. Gives back each field's name and
-    /// its label, which the messages under the fields name it by.
+    /// address. A form with a handler is named by its place among the page's forms, `form-2`,
+    /// which it sends as `_form`; one without sends to the page's `submit`. Each form shows only
+    /// its own errors of those `flashed`, and what was typed only when it was the one sent back.
+    /// Gives back each field's name and its label, which the messages under the fields name it
+    /// by.
     pub(crate) fn draw_forms(
         blocks: &mut [Self],
         action: &str,
         names: &crate::i18n::Names<'_>,
         zone: &laravel::time::tz::TimeZone,
         columns: u8,
+        flashed: &Flashed,
     ) -> Vec<(&'static str, String)> {
         let mut labels = Vec::new();
+        let mut drawn = 0;
+        let drawing = Drawing {
+            action,
+            names,
+            zone,
+            columns,
+            flashed,
+        };
+        Self::draw_forms_in(blocks, &drawing, &mut drawn, &mut labels);
+        labels
+    }
+
+    fn draw_forms_in(
+        blocks: &mut [Self],
+        drawing: &Drawing<'_>,
+        drawn: &mut usize,
+        labels: &mut Vec<(&'static str, String)>,
+    ) {
         for block in blocks {
             if let Some(form) = block.form.clone() {
-                let sections = form.view(names, zone);
-                block.children = form_blocks(&sections, columns);
-                block.set("action", action);
-                block.set("submit", names.text(form.submit.as_deref().unwrap_or("Save")));
+                *drawn += 1;
+                let name = form.run.is_some().then(|| form_name(*drawn));
+                let mut sections = form.view(drawing.names, drawing.zone);
+                if let Some(name) = &name {
+                    // Two forms may have fields of the same name; their boxes keep apart.
+                    for field in sections.iter_mut().flat_map(|section| &mut section.fields) {
+                        field.id = format!("{}-{name}", field.id);
+                    }
+                }
+                block.children = form_blocks(&sections, drawing.columns);
+                block.set("action", drawing.action);
+                block.set("submit", drawing.names.text(form.submit.as_deref().unwrap_or("Save")));
                 let fields = sections.iter().flat_map(|section| &section.fields);
                 let multipart = fields.clone().any(|field| matches!(field.control, "file" | "files"));
                 block.set("multipart", multipart);
-                labels.extend(fields.map(|field| (field.name, field.label.clone())));
+                let own: Vec<_> = fields.map(|field| (field.name, field.label.clone())).collect();
+                block.set(
+                    "errors",
+                    drawing.flashed.errors_of(name.as_deref(), &own, drawing.names),
+                );
+                block.set("fresh", drawing.flashed.sent.as_deref() != name.as_deref());
+                if let Some(name) = name {
+                    block.set("name", name);
+                }
+                labels.extend(own);
             }
-            labels.extend(Self::draw_forms(&mut block.children, action, names, zone, columns));
+            Self::draw_forms_in(&mut block.children, drawing, drawn, labels);
         }
-        labels
+    }
+
+    /// The handler of the page's form named `name`, as [`draw_forms`](Self::draw_forms) names
+    /// them; none when no form of that name has one.
+    pub(crate) fn form_run(blocks: &[Self], name: &str) -> Option<crate::page::Run> {
+        let mut seen = 0;
+        Self::form_run_in(blocks, name, &mut seen)
+    }
+
+    fn form_run_in(blocks: &[Self], name: &str, seen: &mut usize) -> Option<crate::page::Run> {
+        for block in blocks {
+            if let Some(form) = &block.form {
+                *seen += 1;
+                if form_name(*seen) == name {
+                    return form.run.clone();
+                }
+            }
+            if let Some(run) = Self::form_run_in(&block.children, name, seen) {
+                return Some(run);
+            }
+        }
+        None
     }
 
     fn set(&mut self, name: &str, value: impl Into<Value>) {
@@ -94,6 +154,46 @@ impl Block {
             self.style.push_str(&format!("{property}: {value}; "));
         }
     }
+}
+
+/// The name a page's form with a handler sends as `_form`: its place among the page's forms,
+/// from 1.
+fn form_name(place: usize) -> String {
+    format!("form-{place}")
+}
+
+/// What the session flashed for a page's forms when one was sent back with what is wrong.
+#[derive(Default)]
+pub(crate) struct Flashed {
+    /// The errors of every form: `{form: {field: [message]}}`.
+    pub errors: Option<Value>,
+    /// The `_form` of the form sent back; none for a form without a handler.
+    pub sent: Option<String>,
+}
+
+impl Flashed {
+    /// The errors of the form named `name`, or of a form without a handler, each field named by
+    /// its label in `labels`, in the reader's language.
+    fn errors_of(&self, name: Option<&str>, labels: &[(&str, String)], names: &crate::i18n::Names<'_>) -> Value {
+        let bag = name.unwrap_or("default");
+        let Some(errors) = self.errors.as_ref().and_then(|forms| forms.get(bag)) else {
+            return Value::Object(Map::new());
+        };
+        let forms = Value::Object(Map::from_iter([(bag.to_owned(), errors.clone())]));
+        crate::i18n::relabel_flashed(forms, labels, names.i18n, names.lang)
+            .get(bag)
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Map::new()))
+    }
+}
+
+/// What every form of a page is drawn with.
+struct Drawing<'a> {
+    action: &'a str,
+    names: &'a crate::i18n::Names<'a>,
+    zone: &'a laravel::time::tz::TimeZone,
+    columns: u8,
+    flashed: &'a Flashed,
 }
 
 /// The settings every block takes, written once for each kind.
@@ -977,11 +1077,15 @@ impl Detail {
     }
 }
 
-/// A form of the page's own, of the fields of the input struct `T`: what it sends goes to the
-/// page's `submit`, checked by `T`'s rules first, with what is wrong shown under its fields.
+/// A form of the page's own, of the fields of the input struct `T`, and the handler that takes
+/// what it sends, checked by `T`'s rules first, with what is wrong shown under its fields:
 ///
-/// `InputForm::<SiteSettings>::new().fill(&settings)` starts from the values of anything with
-/// fields of the same names, such as a model.
+/// ```ignore
+/// InputForm::new().run(send_message).field(CustomerMessage::body).textarea()
+/// ```
+///
+/// `T` is the handler's last argument, so the form doesn't name it. `.fill(&settings)` starts
+/// from the values of anything with fields of the same names, such as a model.
 #[must_use]
 pub struct InputForm<T> {
     form: crate::form::PageForm,
@@ -990,13 +1094,32 @@ pub struct InputForm<T> {
 }
 
 impl<T: serde::de::DeserializeOwned> InputForm<T> {
-    /// The form of `T`'s fields, empty.
+    /// The form of `T`'s fields, empty; `.run(handler)` gives it its handler and `T`.
+    ///
+    /// `InputForm::<T>::new()` without `.run(..)` sends to the page's `submit`, which is
+    /// deprecated: give the form its handler with `.run(..)`.
     pub fn new() -> Self {
         Self {
             form: crate::form::PageForm::of::<T>(),
             settings: Block::new("input-form"),
             input: std::marker::PhantomData,
         }
+    }
+
+    /// The handler that takes what the form sends: an `async fn` whose arguments are
+    /// extractors, such as `RecordContext<User, Customer>` or `Inject<Mailer>`, and last the
+    /// input struct `T`, returning `navis::Result<Done>`. The form's fields are `T`'s.
+    ///
+    /// A page may have several forms, each with its handler: a form sends its place among the
+    /// page's forms, and only its own fields show what is wrong with what it sent.
+    pub fn run<F, Args>(mut self, handler: F) -> Self
+    where
+        F: crate::page::SubmitHandler<Args, Input = T> + Clone + Sync,
+    {
+        self.form.run = Some(std::sync::Arc::new(move |parts, request| {
+            handler.clone().call(parts, request)
+        }));
+        self
     }
 
     /// The values it starts from, by field name: a model, an input struct or a map.

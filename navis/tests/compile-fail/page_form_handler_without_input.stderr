@@ -1,0 +1,19 @@
+error[E0277]: `fn(PageContext<User>) -> impl Future<Output = Result<navis::Done, laravel::Error>> {save}` can't take what a page's form sends
+  --> tests/compile-fail/page_form_handler_without_input.rs:12:64
+   |
+12 |     Ok(Page::new(cx.text("Settings")).add(InputForm::new().run(save)))
+   |                                                            --- ^^^^ not a page form's handler
+   |                                                            |
+   |                                                            required by a bound introduced by this call
+   |
+   = help: the trait `SubmitHandler<_>` is not implemented for fn item `fn(PageContext<User>) -> impl Future<Output = Result<navis::Done, laravel::Error>> {save}`
+   = note: a page form's handler is an `async fn` returning `navis::Result<Done>`, whose arguments are extractors, such as `PageContext<User>` or `Inject<Mailer>`, and last the form's `#[laravel::input]` struct
+note: required by a bound in `InputForm::<T>::run`
+  --> src/block.rs
+   |
+   | impl<T: serde::de::DeserializeOwned> InputForm<T> {
+...
+   |     pub fn run<F, Args>(mut self, handler: F) -> Self
+   |     where
+   |         F: crate::page::SubmitHandler<Args, Input = T> + Clone + Sync,
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `InputForm::<T>::run`

@@ -1,5 +1,5 @@
 //! A page's function is a handler as the framework's: beside its context it takes any of the
-//! framework's extractors, in any order, and so does its form's `submit`.
+//! framework's extractors, in any order, and so does its form's handler.
 mod support;
 
 use std::sync::Mutex;
@@ -23,12 +23,12 @@ impl Resource for Products {
 }
 
 /// A page taking the signed-in user, its context and a service, in an order of its own.
-#[navis::page(slug = "greeting", submit = save_note)]
+#[navis::page(slug = "greeting")]
 async fn greeting(user: Authenticated<User>, cx: PageContext<User>, greeter: Inject<Greeter>) -> navis::Result<Page> {
     Ok(Page::new(cx.text("Greeting"))
         .add(Text::new(format!("{}, {}", greeter.word, user.name)))
         .add(Stat::new("Language", cx.lang()))
-        .add(InputForm::<Note>::new()))
+        .add(InputForm::new().run(save_note)))
 }
 
 /// What the greeting page's form sends.
@@ -100,12 +100,12 @@ async fn a_record_page_takes_extractors_beside_its_context() -> laravel::Result<
 }
 
 #[tokio::test]
-async fn a_page_submit_takes_extractors_before_its_input() -> laravel::Result<()> {
+async fn a_page_forms_handler_takes_extractors_before_its_input() -> laravel::Result<()> {
     let (app, admin, _) = app().await?;
 
     app.post("/admin/greeting")
         .acting_as(&admin)
-        .form([("text", "hello")])
+        .form([("_form", "form-1"), ("text", "hello")])
         .await
         .assert_redirect_to("/admin/greeting");
     assert!(

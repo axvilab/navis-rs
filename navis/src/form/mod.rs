@@ -440,6 +440,8 @@ pub(crate) struct PageForm {
     pub values: serde_json::Map<String, serde_json::Value>,
     pub columns: Option<Columns>,
     pub submit: Option<String>,
+    /// The handler that takes what it sends; without one, the page's `submit` does.
+    pub run: Option<crate::page::Run>,
     /// The field being described: the last one named.
     current: Option<usize>,
     /// A section announced, waiting for the field named next.
@@ -457,6 +459,7 @@ impl PageForm {
             values: serde_json::Map::new(),
             columns: None,
             submit: None,
+            run: None,
             current: None,
             pending_section: None,
         }

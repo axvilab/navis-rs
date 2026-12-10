@@ -300,6 +300,25 @@ pub type Submit = for<'a> fn(
     &'a laravel::http::Request,
 ) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>;
 
+/// A page form's handler, its input type forgotten: what [`InputForm::run`](crate::InputForm::run)
+/// keeps, called as a page's `submit` is.
+pub(crate) type Run = std::sync::Arc<
+    dyn for<'a> Fn(
+            Parts,
+            &'a laravel::http::Request,
+        ) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>
+        + Send
+        + Sync,
+>;
+
+/// What `#[navis::page(submit = ..)]` calls, for the compiler to say the key is deprecated.
+#[doc(hidden)]
+#[deprecated(
+    since = "0.4.0",
+    note = "give the form its handler instead: `InputForm::new().run(save)`, and drop `submit = ..` from `#[navis::page]`"
+)]
+pub const fn submit_key() {}
+
 /// One argument of a page's function, extracted from the request's parts as the framework
 /// extracts a route handler's.
 ///
@@ -334,16 +353,20 @@ where
     run.call(parts, request)
 }
 
-/// A page's `submit`: an `async fn` whose arguments are extractors, such as `PageContext<User>`
-/// or `Inject<Mailer>`, and last the input struct its form sends, as a route handler's are.
-#[doc(hidden)]
+/// A page form's handler: an `async fn` whose arguments are extractors, such as
+/// `PageContext<User>` or `Inject<Mailer>`, and last the input struct its form sends, as a route
+/// handler's are. [`InputForm::run`](crate::InputForm::run) takes one.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't take what a page's form sends",
-    label = "not a page's `submit`",
-    note = "a page's `submit` is an `async fn` returning `navis::Result<Done>`, whose arguments are \
-            extractors, such as `PageContext<User>` or `Inject<Mailer>`, and last the form's input struct"
+    label = "not a page form's handler",
+    note = "a page form's handler is an `async fn` returning `navis::Result<Done>`, whose arguments are \
+            extractors, such as `PageContext<User>` or `Inject<Mailer>`, and last the form's \
+            `#[laravel::input]` struct"
 )]
 pub trait SubmitHandler<Args>: Send + 'static {
+    /// The input struct the form sends: the handler's last argument.
+    type Input;
+
     /// Extracts the arguments, checks the input and runs the handler.
     fn call<'a>(
         self,
@@ -363,6 +386,8 @@ macro_rules! submit_handler {
             T: serde::de::DeserializeOwned + laravel::validation::ValidatesRequest + Send + 'static,
             $($kind: FromRequestParts<()> + Send + 'static, <$kind as FromRequestParts<()>>::Rejection: Into<laravel::Error>,)*
         {
+            type Input = T;
+
             #[allow(unused_mut, unused_variables, reason = "a handler of the input alone extracts nothing")]
             fn call<'a>(
                 self,

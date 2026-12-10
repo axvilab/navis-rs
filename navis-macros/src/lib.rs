@@ -589,6 +589,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let mut badge: Option<Path> = None;
     let mut resource: Option<Path> = None;
     let mut submit: Option<Path> = None;
+    let mut submit_key: Option<proc_macro2::Span> = None;
     let parser = syn::meta::parser(|meta| {
         if meta.path.is_ident("slug") {
             slug = Some(meta.value()?.parse()?);
@@ -607,6 +608,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         } else if meta.path.is_ident("resource") {
             resource = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("submit") {
+            submit_key = Some(meta.path.span());
             submit = Some(meta.value()?.parse()?);
         } else {
             return Err(meta.error("a page takes slug, label, icon, group, sort, allowed, badge, resource and submit"));
@@ -721,6 +723,12 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         || quote!(None),
         |record| quote!(Some(::std::any::TypeId::of::<#record>)),
     );
+    // `submit = ..` is deprecated; an attribute's key can't say so, so a call does, at the key.
+    let deprecated = submit_key.map(|key| {
+        quote_spanned! {key=>
+            ::navis::__private::submit_key();
+        }
+    });
     let submit = submit.as_ref().map_or_else(
         || quote!(None),
         |submit| {
@@ -733,6 +741,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
                         dyn ::std::future::Future<Output = ::navis::__private::Result<::navis::Done>> + Send + 'a,
                     >,
                 > {
+                    #deprecated
                     ::navis::__private::submit(parts, request, #submit)
                 }
                 __navis_submit
@@ -740,9 +749,16 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         },
     );
     let page_name = name.to_string();
+    // The function's `allow`s reach the code written for it: `#[allow(deprecated)]` quiets
+    // `submit = ..`.
+    let allows = function
+        .attrs
+        .iter()
+        .filter(|attribute| attribute.path().is_ident("allow"));
     quote! {
         #function
 
+        #(#allows)*
         const _: () = {
             fn __navis_render(
                 mut parts: ::navis::__private::Parts,
@@ -844,7 +860,7 @@ fn context_of(kind: &Type) -> Option<(Type, Option<Type>)> {
 ///     pub body: String,
 /// }
 ///
-/// InputForm::<Message>::new().field(Message::body).textarea()
+/// InputForm::new().run(send_message).field(Message::body).textarea()
 /// ```
 #[proc_macro_derive(Fields)]
 pub fn fields(item: TokenStream) -> TokenStream {
