@@ -352,15 +352,16 @@ async fn a_failing_handler_saves_nothing(connection: ConnectionConfig) -> larave
     app.assert_database_count("posts", 0).await;
     app.assert_database_count("post_tag", 0).await;
 
-    post(&app, "First", "first").await?;
-    app.post("/admin/posts/1")
+    // The failed insert above used up an id on PostgreSQL and MySQL: take the record's own.
+    let first = post(&app, "First", "first").await?;
+    app.post(&format!("/admin/posts/{}", first.id))
         .acting_as(&admin)
         .form([("title", "Fail"), ("slug", "changed"), ("tags[]", "1")])
         .await
         .assert_status(500);
     app.assert_database_has(
         "posts",
-        serde_json::json!({ "id": 1, "title": "First", "slug": "first" }),
+        serde_json::json!({ "id": first.id, "title": "First", "slug": "first" }),
     )
     .await;
     app.assert_database_count("post_tag", 0).await;
