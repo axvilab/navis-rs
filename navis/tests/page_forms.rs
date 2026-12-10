@@ -123,6 +123,43 @@ async fn a_page_has_a_form_of_its_input_struct() -> laravel::Result<()> {
     Ok(())
 }
 
+/// The framework words its messages in English and names a field by its name; the page says
+/// them in the reader's language, naming the field by the label its form shows.
+#[tokio::test]
+async fn what_is_wrong_is_said_in_the_readers_language() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+
+    let sent = app
+        .post("/admin/settings")
+        .acting_as(&admin)
+        .header("referer", "http://localhost/admin/settings")
+        .header("accept-language", "uk")
+        .form([("site_name", "")])
+        .await;
+    sent.assert_redirect_back();
+    app.get("/admin/settings")
+        .acting_as(&admin)
+        .header("accept-language", "uk")
+        .with_cookies_from(&sent)
+        .await
+        .assert_ok()
+        .assert_see("Поле «Site name» обов’язкове.")
+        .assert_dont_see("field is required");
+
+    let sent = app
+        .post("/admin/settings")
+        .acting_as(&admin)
+        .header("referer", "http://localhost/admin/settings")
+        .form([("site_name", "A name far too long for it")])
+        .await;
+    app.get("/admin/settings")
+        .acting_as(&admin)
+        .with_cookies_from(&sent)
+        .await
+        .assert_see("The Site name field must not be greater than 20 characters.");
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_records_page_has_a_form_too() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;

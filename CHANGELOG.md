@@ -41,6 +41,9 @@ All notable changes to Navis are written down here. The format follows
 ### Fixed
 
 - An own page's heading is the title the page gives, not its name in the menu.
+- What is wrong under a page form's fields is said in the user's language and names each field
+  by its label, as on a resource's forms; the panel also knows more of the framework's messages
+  (letters only, digits, greater or less than, dates around today, files, and others).
 
 ## [0.3.0] - 2026-12-10
 

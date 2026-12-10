@@ -360,13 +360,22 @@ async fn page_of_blocks<U: PanelUser>(
         lang: &lang,
     };
     let action = request.path().to_owned();
-    crate::block::Block::draw_forms(
+    let labels = crate::block::Block::draw_forms(
         &mut built.blocks,
         &action,
         &names,
         &state.0.timezone,
         state.0.form_columns.count(),
     );
+    // What was wrong with what the page's form sent, said of each field by its label, in the
+    // reader's language, in place of the framework's English the session flashed.
+    if !labels.is_empty()
+        && let Some(flashed) = request.session()?.get::<Value>("errors")
+    {
+        let forms = crate::i18n::relabel_flashed(flashed, &labels, &state.0.i18n, &lang);
+        data["errors"] = forms.get("default").cloned().unwrap_or_else(|| serde_json::json!({}));
+        data["form_errors"] = forms;
+    }
     data["title"] = Value::from(built.title.clone());
     data["heading"] = Value::from(built.title.clone());
     data["record_tabs"] = tabs;
