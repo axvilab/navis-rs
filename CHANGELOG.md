@@ -16,12 +16,17 @@ All notable changes to Navis are written down here. The format follows
 - **A record's tabs.** Once a resource has pages of a record, its own page, as "Overview", and
   those pages show as tabs above them, each for those who may open it; editing stays the
   header's button.
-- **Forms on pages.** `InputForm::<T>` draws the fields of your `#[laravel::input]` struct on a
-  page, `.fill(..)` from a model or any struct; `#[navis::page(submit = save)]` takes what it
-  sends, checked by `T`'s rules first, with what is wrong under each field and no script
+- **Forms on pages.** `InputForm::new().run(save)` draws the fields of your `#[laravel::input]`
+  struct on a page, `.fill(..)` from a model or any struct, and `save` takes what it sends,
+  checked by the struct's rules first, with what is wrong under each field and no script
   needed, and answers with `Done`. On pages of a resource or a record too.
+- **A form carries its handler.** The input struct is the handler's last argument, so the form
+  doesn't name it again: no `InputForm::<T>`.
+- **Several forms on a page**, each with its handler. A form sends its place among the page's
+  forms as `_form`; what is wrong and what was typed come back to that form only, even when two
+  forms have a field of the same name.
 - **Pages are handlers.** `PageContext` and `RecordContext` are extractors, so a page's
-  function, and its form's `submit` before the input, takes any of the framework's extractors
+  function, and its form's handler before the input, takes any of the framework's extractors
   beside them, in any order: `Inject<Mailer>`, `Authenticated<User>`, `Section<..>`.
 - **A page form's fields** take the options of a resource form's: `.field(Message::body)` with
   `.label`, `.helper`, `.placeholder`, `.textarea()`, `.wide()`, `.span(..)` and sections;
@@ -31,7 +36,7 @@ All notable changes to Navis are written down here. The format follows
   an icon, a colour or a link of its own.
 
 - **Notices from anywhere.** `Notice::new(..).send()` shows a notice from a page, a form's
-  `submit`, a screen's blocks or code they call, on the page being drawn or on the next one. A
+  handler, a screen's blocks or code they call, on the page being drawn or on the next one. A
   notice takes `.icon(..)`, `.closes_after(..)` or `.stays_open()`, `.link(label, url)` and
   `.size(Size::Large)`.
 - **`cx.date(..)` and `cx.date_time(..)`** on a page's and a screen's context write a date and a
@@ -47,6 +52,12 @@ All notable changes to Navis are written down here. The format follows
   `Detail` (was `copy(true)`), `.link(..)` and `.new_tab()` on table columns and `RecordView` (were
   `url` and `open_in_new_tab`), and `row_action_content(..)` on `Panel` and `Table` (was
   `row_action_look`). The old names still work in 0.4, with a deprecation hint.
+
+### Deprecated
+
+- `#[navis::page(submit = save)]` with `InputForm::<T>::new()`: give the form its handler,
+  `InputForm::new().run(save)`. The key still works in 0.4; the compiler warns where it is
+  written.
 
 ### Fixed
 

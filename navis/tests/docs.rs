@@ -610,7 +610,9 @@ mod form_block {
 
 /// A page form's fields, from `docs/pages.md`.
 mod input_fields_guide {
-    use navis::InputForm;
+    use navis::{Done, InputForm, PageContext};
+
+    use crate::support::User;
 
     #[laravel::input]
     #[validate(anyone)]
@@ -621,9 +623,15 @@ mod input_fields_guide {
         pub body: String,
     }
 
+    async fn send_message(_cx: PageContext<User>, message: Message) -> navis::Result<Done> {
+        let _ = (message.subject, message.body);
+        Ok(Done::notice("Sent"))
+    }
+
     #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
     fn form() -> InputForm<Message> {
-        InputForm::<Message>::new()
+        InputForm::new()
+            .run(send_message)
             .field(Message::subject)
             .label("Title")
             .placeholder("What it is about")
@@ -681,15 +689,75 @@ mod page_form_guide {
         }
     }
 
-    #[navis::page(slug = "settings", submit = save_settings)]
+    #[navis::page(slug = "settings")]
     async fn settings(cx: PageContext<User>) -> navis::Result<Page> {
         let current = Settings::find(1).await?;
-        Ok(Page::new(cx.text("Settings")).add(InputForm::<SiteSettings>::new().fill(current)))
+        Ok(Page::new(cx.text("Settings")).add(InputForm::new().run(save_settings).fill(current)))
     }
 
     async fn save_settings(_cx: PageContext<User>, input: SiteSettings) -> navis::Result<Done> {
         input.save().await?;
         Ok(Done::notice("Saved"))
+    }
+}
+
+/// Two forms on a record's page, each with its handler, from `docs/pages.md`.
+mod page_forms_guide {
+    use laravel::prelude::Inject;
+    use navis::{Done, InputForm, Page, RecordContext};
+
+    use super::shop::{Customer, Customers};
+    use crate::support::User;
+
+    pub struct Mailer;
+
+    impl Mailer {
+        fn send(&self, to: &str, body: &str) {
+            let _ = (to, body);
+        }
+    }
+
+    #[laravel::input]
+    #[validate(anyone)]
+    #[derive(navis::Fields)]
+    pub struct CustomerMessage {
+        #[validate(required)]
+        pub body: String,
+    }
+
+    #[laravel::input]
+    #[validate(anyone)]
+    pub struct ChangeEmail {
+        #[validate(required, email)]
+        pub email: String,
+    }
+
+    #[navis::page(resource = Customers, slug = "message")]
+    async fn message(cx: RecordContext<User, Customer>) -> navis::Result<Page> {
+        Ok(Page::new(cx.text("Message"))
+            .add(
+                InputForm::new()
+                    .run(send_message)
+                    .field(CustomerMessage::body)
+                    .textarea()
+                    .wide(),
+            )
+            .add(InputForm::new().run(change_email).submit_label(cx.text("Change"))))
+    }
+
+    async fn send_message(
+        cx: RecordContext<User, Customer>,
+        mailer: Inject<Mailer>,
+        input: CustomerMessage,
+    ) -> navis::Result<Done> {
+        mailer.send(&cx.record().email, &input.body);
+        Ok(Done::notice(cx.text("Sent")))
+    }
+
+    async fn change_email(cx: RecordContext<User, Customer>, input: ChangeEmail) -> navis::Result<Done> {
+        let mut customer = cx.record().clone();
+        customer.update().email(input.email).await?;
+        Ok(Done::notice(cx.text("Changed")))
     }
 }
 

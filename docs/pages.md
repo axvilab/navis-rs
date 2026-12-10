@@ -64,7 +64,7 @@ them. A condition is plain Rust: `if cx.user().is_admin { page = page.add(..) }`
 
 A page is a handler as the framework's routes are: beside its context it takes any extractor,
 such as `Inject<..>` for a service, `Authenticated<User>`, `Section<..>` for a part of the
-configuration or `Session`, in any order. A form's `submit` does too, its input last.
+configuration or `Session`, in any order. A form's handler does too, its input last.
 
 ```rust
 #[navis::page(slug = "mailing")]
@@ -136,16 +136,18 @@ pages aren't in the menu, so they take no `group`, `sort` or `badge`; `create`, 
 
 ## A form on a page
 
-`InputForm::<T>` is a form of the fields of your `#[laravel::input]` struct `T`; the page's
-`submit` takes what it sends, checked by `T`'s rules first. What breaks them goes back to the
-page with what is wrong under each field; what keeps them reaches your function, whose `Done`
+`InputForm::new().run(handler)` is a form of the fields of your `#[laravel::input]` struct, and
+the handler that takes what it sends. The handler is an `async fn` as a page is: beside the
+page's context it takes any extractor, and last the input struct, which is how the form knows
+its fields. What it sends is checked by the struct's rules first: what breaks them goes back to
+the page with what is wrong under each field; what keeps them reaches the handler, whose `Done`
 answers with a notice, or `Done::redirect(..)`:
 
 ```rust
-#[navis::page(slug = "settings", submit = save_settings)]
+#[navis::page(slug = "settings")]
 async fn settings(cx: PageContext<User>) -> navis::Result<Page> {
     let current = Settings::find(1).await?;
-    Ok(Page::new(cx.text("Settings")).add(InputForm::<SiteSettings>::new().fill(current)))
+    Ok(Page::new(cx.text("Settings")).add(InputForm::new().run(save_settings).fill(current)))
 }
 
 async fn save_settings(_cx: PageContext<User>, input: SiteSettings) -> navis::Result<Done> {
@@ -171,20 +173,61 @@ pub struct Message {
 ```
 
 ```rust
-InputForm::<Message>::new()
+InputForm::new()
+    .run(send_message)
     .field(Message::subject).label("Title").placeholder("What it is about")
     .section("Text")
     .field(Message::body).textarea().wide().helper("Plain text")
 ```
 
 `.label`, `.helper`, `.placeholder`, `.textarea()`, `.wide()`, `.span(..)`, `.section(..)` and
-`.section_description(..)` work as on a resource's form. A page of a resource or
-of a record takes a form the same way, its `submit` getting the same context as the page.
+`.section_description(..)` work as on a resource's form, on the field named last. `.run(..)` and
+`.field(..)` may come in either order: both tell the form its input struct. A page of a resource
+or of a record takes a form the same way, its handler taking the same context as the page:
+
+```rust
+#[navis::page(resource = Customers, slug = "message")]
+async fn message(cx: RecordContext<User, Customer>) -> navis::Result<Page> {
+    Ok(Page::new(cx.text("Message"))
+        .add(
+            InputForm::new()
+                .run(send_message)
+                .field(CustomerMessage::body)
+                .textarea()
+                .wide(),
+        )
+        .add(InputForm::new().run(change_email).submit_label(cx.text("Change"))))
+}
+
+async fn send_message(
+    cx: RecordContext<User, Customer>,
+    mailer: Inject<Mailer>,
+    input: CustomerMessage,
+) -> navis::Result<Done> {
+    mailer.send(&cx.record().email, &input.body);
+    Ok(Done::notice(cx.text("Sent")))
+}
+```
+
+### Several forms on a page
+
+A page may hold several forms, each with its handler, as above. Each form sends to the page's
+own address with a hidden `_form` naming its place among the page's forms (`form-1`,
+`form-2`); the panel runs the page's function again to find that form and hands what it sent
+to its handler. What is wrong and what was typed come back to that form only, even when
+another form has a field of the same name. Since the page's function runs again for each
+form sent, keep it free of side effects such as sending mail.
+
+### Before `.run`
+
+`#[navis::page(submit = save)]` with `InputForm::<T>::new()` still works in 0.4: the page's
+`submit` takes what a form without `.run(..)` sends. The key is deprecated, and the compiler says
+so where it is written; give the form its handler with `.run(save)` instead.
 
 ## Notices
 
 A notice pops up in a corner and goes. Send one from anywhere in a request of the panel: a page,
-a form's `submit`, the blocks of a screen, or code they call. It shows on the page being drawn,
+a form's handler, the blocks of a screen, or code they call. It shows on the page being drawn,
 or on the next one when the request goes back somewhere. An action answers with
 `Done::notice(..)` instead.
 
