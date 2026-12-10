@@ -910,16 +910,16 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-column-search-row td { padding-block: calc(var(--px) * 0.4); background: var(--nv-surface); }
 .nv-group-row > * { border-bottom: 1px solid var(--nv-line); background: var(--nv-surface-2); }
 .nv-group-row th { position: relative; color: var(--nv-ink); border-inline: 1px solid var(--nv-line); }
-/* A bracket under the group's name, as wide as the columns it covers. It stays inside its
-   cell, so the row actions' column covers it when the table scrolls under that column. */
+/* A plain line under the group's name, exactly as wide as the columns it covers, in the
+   lines' colour so it isn't taken for a tab. It stays inside its cell, so the row actions'
+   column covers it when the table scrolls under that column. */
 .nv-group-row th::after {
   content: "";
   position: absolute;
-  inset-inline: 0.75rem;
-  bottom: 0;
+  inset-inline: 0;
+  bottom: -1px;
   height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: color-mix(in oklab, var(--nv-brand) 55%, transparent);
+  background: var(--nv-line-strong);
 }
 .nv-group-row th:first-child { border-inline-start: 0; }
 .nv-group-row th:last-child { border-inline-end: 0; }
@@ -1213,7 +1213,17 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer)) .nv-notificati
 .nv-notification[data-status="danger"] .nv-notification-icon { color: var(--nv-danger-fg); }
 .nv-notification-text { flex: 1; min-width: 0; }
 .nv-notification-title { margin: 0; font-weight: 600; }
-.nv-notification-body { margin: var(--nv-space-1) 0 0; color: var(--nv-muted); }
+.nv-notification-body { margin: var(--nv-space-1) 0 0; color: var(--nv-muted); font-weight: 400; }
+/* A long word, such as an email address, breaks rather than widening the notice. */
+.nv-notification-text { overflow-wrap: break-word; }
+/* On a phone a notice is compact and as wide as the screen less a small margin, so it covers
+   as little of the header as it can. */
+@media (max-width: 39.99rem) {
+  .nv-notifications { width: 100vw; padding: var(--nv-space-4); gap: var(--nv-space-4); }
+  .nv-notifications[data-position^="top"] { top: calc(var(--h) + var(--nv-space-4)); }
+  .nv-notification { gap: var(--nv-space-5); padding: var(--nv-space-5) var(--nv-space-6); font-size: calc(var(--fs) * 0.94); }
+  .nv-notification-icon .nv-icon { width: calc(var(--fs) * 1.2); height: calc(var(--fs) * 1.2); }
+}
 .nv-notification-close {
   display: inline-grid;
   flex: none;
@@ -1627,6 +1637,9 @@ summary.nv-section-header::-webkit-details-marker { display: none; }
 details.nv-section:not([open]) > .nv-section-header .nv-section-chevron { transform: rotate(-90deg); }
 details.nv-section:not([open]) > .nv-section-header { border-bottom-color: transparent; }
 .nv-section-body { padding: calc(var(--gap) * 1.4); }
+/* Blocks one under another in a section or a card keep apart, as the page's own do: a text
+   above a form doesn't touch its first field's label. A block's own margin still wins. */
+:is(.nv-section-body, .nv-card) > .nv-block + .nv-block { margin-block-start: var(--nv-space-8); }
 .nv-section.is-plain .nv-section-body { padding-inline: 0; }
 .nv-section.is-compact .nv-section-header { padding: calc(var(--gap) * 0.7) var(--gap); }
 .nv-section.is-compact .nv-section-body { padding: var(--gap); }
@@ -3298,16 +3311,19 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
    stay as the links that sort. */
 @media (max-width: 39.99rem) {
   .nv-table, .nv-table thead, .nv-table tbody { display: block; }
+  /* The headings that sort keep to one line, scrolled sideways when they don't fit. */
   .nv-table thead tr:last-child {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
     align-items: center;
-    gap: var(--nv-space-2) var(--nv-space-6);
+    gap: var(--nv-space-6);
     padding: calc(var(--px) * 0.5) var(--px);
     border-bottom: 1px solid var(--nv-line);
     background: var(--nv-surface-2);
   }
-  .nv-table thead tr:last-child th { width: auto; padding: 0; border: 0; background: none; }
+  .nv-table thead tr:last-child th { flex: none; width: auto; padding: 0; border: 0; background: none; }
   .nv-table thead tr:last-child th:not(.nv-select-cell):not(:has(.nv-sort)),
   .nv-table thead tr:last-child th[data-trailing],
   .nv-column-search-row { display: none; }
@@ -3789,6 +3805,9 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 @media (max-width: calc(48rem - 0.02px)) {
   .nv-grid { grid-template-columns: minmax(0, 1fr); }
   .nv-grid > [data-span] { grid-column: auto; }
+  /* A grid of figures only keeps two a row: a card each would fill the screen with a number. */
+  .nv-grid:has(> .nv-stat):not(:has(> :not(.nv-stat))) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nv-space-5); }
+  .nv-grid > .nv-stat .nv-stat-value { font-size: calc(var(--fs) * 1.5); overflow-wrap: anywhere; }
 }
 .nv-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nv-space-4); }
 .nv-block-heading { margin: 0; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; }
@@ -3843,7 +3862,9 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 .nv-step-text { display: flex; flex-direction: column; gap: var(--nv-space-1); max-width: 100%; }
 .nv-step-label { font-weight: 600; overflow-wrap: anywhere; }
 .nv-step-note { color: var(--nv-muted); font-size: calc(var(--fs) * 0.88); }
-.nv-step-mover { position: absolute; z-index: 2; top: calc(var(--nv-step-dot) / 2 - 1.25rem); left: 100%; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; margin-left: -1.25rem; border-radius: 50%; background: linear-gradient(var(--nv-c-bg), var(--nv-c-bg)), var(--nv-surface, var(--nv-bg)); color: var(--nv-c-solid); box-shadow: 0 0 0 4px var(--nv-surface, var(--nv-bg)); animation: nv-step-sail 2.4s ease-in-out infinite; }
+/* The marker on its way: filled in the step's colour with a white icon, as a reached step's dot,
+   so it reads on a light and a dark surface alike. */
+.nv-step-mover { position: absolute; z-index: 2; top: calc(var(--nv-step-dot) / 2 - 1.25rem); left: 100%; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; margin-left: -1.25rem; border-radius: 50%; background: var(--nv-c-solid); color: white; box-shadow: 0 0 0 4px var(--nv-surface, var(--nv-bg)), 0 2px 6px rgb(0 0 0 / 0.25); animation: nv-step-sail 2.4s ease-in-out infinite; }
 .nv-step-mover svg { width: 1.35rem; height: 1.35rem; }
 @keyframes nv-step-sail { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-3px) rotate(4deg); } }
 @media (prefers-reduced-motion: reduce) { .nv-step-mover { animation: none; } }

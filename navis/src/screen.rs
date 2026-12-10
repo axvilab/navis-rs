@@ -19,6 +19,10 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use laravel::time::Timestamp;
+use laravel::time::civil::Date;
+use laravel::time::tz::TimeZone;
+
 use crate::block::Block;
 use crate::i18n::I18n;
 use crate::look::Width;
@@ -31,6 +35,7 @@ pub struct ScreenContext<M> {
     lang: String,
     query: Vec<(String, String)>,
     i18n: Arc<I18n>,
+    zone: TimeZone,
 }
 
 impl<M> ScreenContext<M> {
@@ -39,7 +44,7 @@ impl<M> ScreenContext<M> {
         record: Option<M>,
         lang: String,
         query: Vec<(String, String)>,
-        i18n: Arc<I18n>,
+        (i18n, zone): (Arc<I18n>, TimeZone),
     ) -> Self {
         Self {
             user,
@@ -47,6 +52,7 @@ impl<M> ScreenContext<M> {
             lang,
             query,
             i18n,
+            zone,
         }
     }
 
@@ -87,6 +93,17 @@ impl<M> ScreenContext<M> {
     /// A number as the user's language writes it, with this many decimals: `12,480`.
     pub fn number(&self, value: f64, decimals: u8) -> String {
         crate::format::Formats::new(&self.lang).number(value, decimals)
+    }
+
+    /// A date as the user's language writes it: `Jan 5, 2026`.
+    pub fn date(&self, date: Date) -> String {
+        crate::format::Formats::new(&self.lang).date(date)
+    }
+
+    /// A moment as the user's language writes it, to the minute, on the panel's time zone's
+    /// clock: `Jan 5, 2026, 4:09 PM`.
+    pub fn date_time(&self, moment: Timestamp) -> String {
+        crate::format::Formats::new(&self.lang).date_time(self.zone.to_datetime(moment), false)
     }
 }
 

@@ -942,6 +942,8 @@ pub(crate) struct ScreenSeed<'a> {
     pub lang: String,
     pub query: Vec<(String, String)>,
     pub i18n: Arc<crate::i18n::I18n>,
+    /// The panel's time zone, whose clock moments are shown by.
+    pub zone: laravel::time::tz::TimeZone,
 }
 
 /// A record of whichever model a resource shows, kept to be asked about again in the same
@@ -2505,7 +2507,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                         record.clone(),
                         seed.lang.clone(),
                         seed.query.clone(),
-                        seed.i18n.clone(),
+                        (seed.i18n.clone(), seed.zone.clone()),
                     )
                 })
                 .await?;
@@ -2515,7 +2517,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn badge<'a>(&'a self, seed: ScreenSeed<'a>) -> Boxed<'a, Option<crate::block::Badge>> {
         Box::pin(R::badge(crate::ScreenContext::new(
-            seed.user, None, seed.lang, seed.query, seed.i18n,
+            seed.user,
+            None,
+            seed.lang,
+            seed.query,
+            (seed.i18n, seed.zone),
         )))
     }
 

@@ -134,6 +134,7 @@ async fn badges<U: PanelUser>(
             lang: lang.to_owned(),
             query: query.clone(),
             i18n: state.0.i18n.clone(),
+            zone: state.0.timezone.clone(),
         };
         if let Some(badge) = resource.badge(seed).await? {
             badges.insert(format!("/{slug}"), badge.menu());
@@ -143,7 +144,12 @@ async fn badges<U: PanelUser>(
         let Some(badge_of) = state.0.pages.get(slug).and_then(|page| page.badge) else {
             continue;
         };
-        let cx = crate::page::ErasedPage::new(erased.clone(), lang.to_owned(), query.clone(), state.0.i18n.clone());
+        let cx = crate::page::ErasedPage::new(
+            erased.clone(),
+            lang.to_owned(),
+            query.clone(),
+            (state.0.i18n.clone(), state.0.timezone.clone()),
+        );
         if let Some(badge) = badge_of(cx).await? {
             badges.insert(format!("/{slug}"), badge.menu());
         }
@@ -224,6 +230,7 @@ async fn place_blocks<U: PanelUser>(
             .into_owned()
             .collect(),
         i18n: state.0.i18n.clone(),
+        zone: state.0.timezone.clone(),
     };
     let Some(placed) = resource.screen(which, seed).await? else {
         return Ok(());
@@ -338,7 +345,12 @@ async fn page_of_blocks<U: PanelUser>(
         .into_owned()
         .collect();
     let lang = visit.lang.clone();
-    let mut context = crate::page::ErasedPage::new(visit.user, visit.lang, query, state.0.i18n.clone());
+    let mut context = crate::page::ErasedPage::new(
+        visit.user,
+        visit.lang,
+        query,
+        (state.0.i18n.clone(), state.0.timezone.clone()),
+    );
     if let Some(record) = record {
         context = context.about(record);
     }
@@ -348,13 +360,22 @@ async fn page_of_blocks<U: PanelUser>(
         lang: &lang,
     };
     let action = request.path().to_owned();
-    crate::block::Block::draw_forms(
+    let labels = crate::block::Block::draw_forms(
         &mut built.blocks,
         &action,
         &names,
         &state.0.timezone,
         state.0.form_columns.count(),
     );
+    // What was wrong with what the page's form sent, said of each field by its label, in the
+    // reader's language, in place of the framework's English the session flashed.
+    if !labels.is_empty()
+        && let Some(flashed) = request.session()?.get::<Value>("errors")
+    {
+        let forms = crate::i18n::relabel_flashed(flashed, &labels, &state.0.i18n, &lang);
+        data["errors"] = forms.get("default").cloned().unwrap_or_else(|| serde_json::json!({}));
+        data["form_errors"] = forms;
+    }
     data["title"] = Value::from(built.title.clone());
     data["heading"] = Value::from(built.title.clone());
     data["record_tabs"] = tabs;
@@ -463,7 +484,12 @@ async fn page_submit<U: PanelUser>(
     let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
         .into_owned()
         .collect();
-    let mut context = crate::page::ErasedPage::new(visit.user.clone(), visit.lang.clone(), query, state.0.i18n.clone());
+    let mut context = crate::page::ErasedPage::new(
+        visit.user.clone(),
+        visit.lang.clone(),
+        query,
+        (state.0.i18n.clone(), state.0.timezone.clone()),
+    );
     if let Some(record) = record {
         context = context.about(record);
     }

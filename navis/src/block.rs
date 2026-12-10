@@ -59,28 +59,30 @@ impl Block {
     }
 
     /// Draws the fields of every page form in `blocks` and points it at `action`, the page's
-    /// address, where the page's `submit` takes what it sends.
+    /// address, where the page's `submit` takes what it sends. Gives back each field's name and
+    /// its label, which the messages under the fields name it by.
     pub(crate) fn draw_forms(
         blocks: &mut [Self],
         action: &str,
         names: &crate::i18n::Names<'_>,
         zone: &laravel::time::tz::TimeZone,
         columns: u8,
-    ) {
+    ) -> Vec<(&'static str, String)> {
+        let mut labels = Vec::new();
         for block in blocks {
             if let Some(form) = block.form.clone() {
                 let sections = form.view(names, zone);
                 block.children = form_blocks(&sections, columns);
                 block.set("action", action);
                 block.set("submit", names.text(form.submit.as_deref().unwrap_or("Save")));
-                let multipart = sections
-                    .iter()
-                    .flat_map(|section| &section.fields)
-                    .any(|field| matches!(field.control, "file" | "files"));
+                let fields = sections.iter().flat_map(|section| &section.fields);
+                let multipart = fields.clone().any(|field| matches!(field.control, "file" | "files"));
                 block.set("multipart", multipart);
+                labels.extend(fields.map(|field| (field.name, field.label.clone())));
             }
-            Self::draw_forms(&mut block.children, action, names, zone, columns);
+            labels.extend(Self::draw_forms(&mut block.children, action, names, zone, columns));
         }
+        labels
     }
 
     fn set(&mut self, name: &str, value: impl Into<Value>) {

@@ -26,6 +26,10 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use laravel::time::Timestamp;
+use laravel::time::civil::Date;
+use laravel::time::tz::TimeZone;
+
 use crate::Icon;
 use crate::block::{Badge, Block};
 use crate::i18n::I18n;
@@ -37,6 +41,7 @@ pub struct PageContext<U> {
     lang: String,
     query: Vec<(String, String)>,
     i18n: Arc<I18n>,
+    zone: TimeZone,
 }
 
 impl<U> PageContext<U> {
@@ -73,6 +78,18 @@ impl<U> PageContext<U> {
     /// A number as the user's language writes it, with this many decimals: `12,480`.
     pub fn number(&self, value: f64, decimals: u8) -> String {
         crate::format::Formats::new(&self.lang).number(value, decimals)
+    }
+
+    /// A date as the user's language writes it, as a table's date columns show it:
+    /// `cx.date(date(2026, 1, 5))` is `Jan 5, 2026`.
+    pub fn date(&self, date: Date) -> String {
+        crate::format::Formats::new(&self.lang).date(date)
+    }
+
+    /// A moment as the user's language writes it, to the minute, on the panel's time zone's
+    /// clock, as a table's date-time columns show it: `Jan 5, 2026, 4:09 PM`.
+    pub fn date_time(&self, moment: Timestamp) -> String {
+        crate::format::Formats::new(&self.lang).date_time(self.zone.to_datetime(moment), false)
     }
 }
 
@@ -155,6 +172,7 @@ pub struct ErasedPage {
     lang: String,
     query: Vec<(String, String)>,
     i18n: Arc<I18n>,
+    zone: TimeZone,
     record: Option<Box<dyn Any + Send + Sync>>,
 }
 
@@ -163,13 +181,14 @@ impl ErasedPage {
         user: Arc<dyn Any + Send + Sync>,
         lang: String,
         query: Vec<(String, String)>,
-        i18n: Arc<I18n>,
+        (i18n, zone): (Arc<I18n>, TimeZone),
     ) -> Self {
         Self {
             user,
             lang,
             query,
             i18n,
+            zone,
             record: None,
         }
     }
@@ -195,6 +214,7 @@ impl ErasedPage {
             lang: self.lang,
             query: self.query,
             i18n: self.i18n,
+            zone: self.zone,
         })
     }
 

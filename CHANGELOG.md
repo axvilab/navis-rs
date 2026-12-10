@@ -31,6 +31,9 @@ All notable changes to Navis are written down here. The format follows
   `submit`, a screen's blocks or code they call, on the page being drawn or on the next one. A
   notice takes `.icon(..)`, `.closes_after(..)` or `.stays_open()`, `.link(label, url)` and
   `.size(Size::Large)`.
+- **`cx.date(..)` and `cx.date_time(..)`** on a page's and a screen's context write a date and a
+  moment in the user's language, moments on the panel's clock, as a table's date columns show
+  them.
 - **`Panel::notice_position(..)`** and **`Panel::notices_close_after(..)`**: where notices pop up,
   the top end corner by default, and how long good news stays.
 
@@ -45,6 +48,19 @@ All notable changes to Navis are written down here. The format follows
 ### Fixed
 
 - An own page's heading is the title the page gives, not its name in the menu.
+- What is wrong under a page form's fields is said in the user's language and names each field
+  by its label, as on a resource's forms; the panel also knows more of the framework's messages
+  (letters only, digits, greater or less than, dates around today, files, and others).
+- `Steps`' marker on its way is filled in its colour with a white icon, clear in the dark theme
+  too.
+- Blocks one under another in a `Section` or a `Card` keep apart: a text above a form no longer
+  touches its first field's label.
+- On a phone notices are compact and nearly as wide as the screen, long words such as email
+  addresses wrap, and only the title is bold.
+- On a phone a `Grid` of `Stat`s shows two a row instead of one card each.
+- On a phone a table's sort headings keep to one line and scroll sideways.
+- A column group's line under its name is a plain line exactly as wide as its columns, no longer
+  a coloured mark that looked like a tab.
 
 ## [0.3.0] - 2026-12-10
 
