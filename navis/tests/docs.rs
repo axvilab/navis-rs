@@ -244,7 +244,7 @@ mod shop {
                 .count()
                 .label("Lines")
                 .row_actions(RowActions::FirstInline(1))
-                .row_action_look(ButtonContent::IconAndLabel)
+                .row_action_content(ButtonContent::IconAndLabel)
                 .filter(Order::customer)
                 .filter(Order::lines)
         }

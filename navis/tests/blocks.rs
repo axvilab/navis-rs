@@ -28,7 +28,7 @@ fn tree() -> Block {
                     Text::new("Within two days <b>")
                         .weight(Weight::Bold)
                         .color(Color::Success)
-                        .copy(true),
+                        .copyable(),
                 ),
         )
         .add(
@@ -165,10 +165,10 @@ fn entries() -> Block {
         .add(
             Detail::new("Email", "olena@example.com")
                 .hint("Work")
-                .copy(true)
+                .copyable()
                 .link("mailto:olena@example.com"),
         )
-        .add(Detail::new("Status", Badge::new("Paid").color(Color::Success)).description("Charged to the card"))
+        .add(Detail::new("Status", Badge::new("Paid").color(Color::Success)).helper("Charged to the card"))
         .add(
             Detail::new("Phone", "")
                 .placeholder("Not given")

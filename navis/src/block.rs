@@ -505,9 +505,15 @@ impl Text {
     }
 
     /// A button beside it that copies it.
-    pub fn copy(mut self, copy: bool) -> Self {
-        self.0.set("copy", copy);
+    pub fn copyable(mut self) -> Self {
+        self.0.set("copy", true);
         self
+    }
+
+    /// A button beside it that copies it, when `copy` is true.
+    #[deprecated(since = "0.4.0", note = "use `.copyable()`")]
+    pub fn copy(self, copy: bool) -> Self {
+        if copy { self.copyable() } else { self }
     }
 
     /// A tip shown where the pointer rests.
@@ -918,17 +924,29 @@ impl Detail {
     }
 
     /// A line under its value.
-    pub fn description(mut self, text: impl Into<String>) -> Self {
+    pub fn helper(mut self, text: impl Into<String>) -> Self {
         self.0.set("helper", text.into());
         self
     }
 
+    /// A line under its value.
+    #[deprecated(since = "0.4.0", note = "use `.helper(..)`")]
+    pub fn description(self, text: impl Into<String>) -> Self {
+        self.helper(text)
+    }
+
     /// A button beside it that copies its text, when its value is text.
-    pub fn copy(mut self, copy: bool) -> Self {
-        if copy && let Some(text) = self.text() {
+    pub fn copyable(mut self) -> Self {
+        if let Some(text) = self.text() {
             self.0.set("copy", text);
         }
         self
+    }
+
+    /// A button beside it that copies its text, when `copy` is true and its value is text.
+    #[deprecated(since = "0.4.0", note = "use `.copyable()`")]
+    pub fn copy(self, copy: bool) -> Self {
+        if copy { self.copyable() } else { self }
     }
 
     /// Where a click on its value leads.

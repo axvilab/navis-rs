@@ -148,7 +148,7 @@ impl Resource for Ledger {
         table
             .column(Order::reference)
             .row_actions(RowActions::FirstInline(1))
-            .row_action_look(ButtonContent::IconAndLabel)
+            .row_action_content(ButtonContent::IconAndLabel)
     }
 
     fn actions(actions: Actions<Order>) -> Actions<Order> {

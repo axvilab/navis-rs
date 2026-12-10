@@ -37,6 +37,10 @@ All notable changes to Navis are written down here. The format follows
 ### Changed
 
 - Notices pop up in the top end corner, as most panels show them, instead of the bottom middle.
+- One name for one thing: `Detail::helper(..)` (was `description`), `.copyable()` on `Text` and
+  `Detail` (was `copy(true)`), `.link(..)` and `.new_tab()` on table columns and `RecordView` (were
+  `url` and `open_in_new_tab`), and `row_action_content(..)` on `Panel` and `Table` (was
+  `row_action_look`). The old names still work in 0.4, with a deprecation hint.
 
 ### Fixed
 

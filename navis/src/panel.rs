@@ -140,7 +140,7 @@ pub(crate) struct Settings {
     pub related_layout: crate::relation::RelatedLayout,
     /// Where a table's row actions show, and how they look, unless the table says.
     pub row_actions: Option<crate::table::RowActions>,
-    pub action_look: crate::look::ButtonContent,
+    pub action_content: crate::look::ButtonContent,
     /// The page sizes a table offers and starts with, and whether its pages link to the
     /// first and the last, unless the table says.
     pub page_sizes: Vec<crate::table::PageSize>,
@@ -215,7 +215,7 @@ pub struct Panel<U> {
     form_columns: Columns,
     related_layout: crate::relation::RelatedLayout,
     row_actions: Option<crate::table::RowActions>,
-    action_look: crate::look::ButtonContent,
+    action_content: crate::look::ButtonContent,
     page_sizes: Vec<crate::table::PageSize>,
     per_page: u64,
     extreme_page_links: bool,
@@ -263,7 +263,7 @@ impl<U: PanelUser> Panel<U> {
             form_columns: Columns::Two,
             related_layout: crate::relation::RelatedLayout::Tabs,
             row_actions: None,
-            action_look: crate::look::ButtonContent::Icon,
+            action_content: crate::look::ButtonContent::Icon,
             page_sizes: [10, 25, 50, 100].map(crate::table::PageSize::Rows).to_vec(),
             per_page: 25,
             extreme_page_links: false,
@@ -511,9 +511,16 @@ impl<U: PanelUser> Panel<U> {
     /// How every table's row action buttons look, unless a table says: the icon alone by
     /// default, or `ButtonContent::IconAndLabel` or `ButtonContent::Label`.
     #[must_use]
-    pub const fn row_action_look(mut self, look: crate::look::ButtonContent) -> Self {
-        self.action_look = look;
+    pub const fn row_action_content(mut self, content: crate::look::ButtonContent) -> Self {
+        self.action_content = content;
         self
+    }
+
+    /// How every table's row action buttons look.
+    #[deprecated(since = "0.4.0", note = "use `.row_action_content(..)`")]
+    #[must_use]
+    pub const fn row_action_look(self, content: crate::look::ButtonContent) -> Self {
+        self.row_action_content(content)
     }
 
     /// Whether a click on the dimmed page beside a dialog or a drawer closes it, as Escape does:
@@ -755,7 +762,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             form_columns: self.form_columns,
             related_layout: self.related_layout,
             row_actions: self.row_actions,
-            action_look: self.action_look,
+            action_content: self.action_content,
             page_sizes: self.page_sizes.clone(),
             per_page: self.per_page,
             extreme_page_links: self.extreme_page_links,

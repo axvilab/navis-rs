@@ -70,7 +70,7 @@ header, `.add(block)` one under another, `.width(Width::Medium)` for its content
 Layout: `Section`, `Grid`, `Row`, `Card`. Content: `Heading`, `Text`, `Button`, `Badge`,
 `Callout`, `EmptyState`, `Stat`, and `Detail`, a name and its value as a record's page shows
 them: `Detail::new("Status", Badge::new("Paid").color(Color::Success)).hint("..")`, with
-`.label_position(..)`, `.description(..)`, `.copy(true)`, `.link(..)` and `.placeholder(..)`.
+`.label_position(..)`, `.helper(..)`, `.copyable()`, `.link(..)` and `.placeholder(..)`.
 Text is a block where a block is taken: `Detail::new("Email", "olena@example.com")`. `Steps`
 is a route of steps, the ones reached marked and an icon on its way to the next:
 `Steps::new().step("Paid", "Feb 2").step("Delivered", "").reached(1).moving(Icon::Ship)`, with
