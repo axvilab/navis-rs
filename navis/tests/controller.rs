@@ -354,7 +354,7 @@ async fn a_failing_handler_saves_nothing(connection: ConnectionConfig) -> larave
 
     // The failed insert above used up an id on PostgreSQL and MySQL: take the record's own.
     let first = post(&app, "First", "first").await?;
-    app.post(&format!("/admin/posts/{}", first.id))
+    app.post(format!("/admin/posts/{}", first.id))
         .acting_as(&admin)
         .form([("title", "Fail"), ("slug", "changed"), ("tags[]", "1")])
         .await
