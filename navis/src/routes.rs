@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use laravel::auth::Auth;
+use laravel::axum::extract::FromRequest;
+use laravel::axum::http::request::Parts;
 use laravel::hash::Password;
 use laravel::http::Method;
 use laravel::prelude::*;
@@ -27,6 +29,15 @@ use crate::table::columns::{self, Choices};
 use crate::table::list::{ListParams, ListState, ViewContext};
 use crate::user::PanelUser;
 use laravel::cookie::Cookie;
+
+/// The request's parts, kept for a page's arguments to be extracted from as the framework
+/// extracts a route handler's, and the request read from it.
+async fn split(raw: laravel::axum::extract::Request) -> laravel::Result<(Parts, Request)> {
+    let (parts, body) = raw.into_parts();
+    let kept = parts.clone();
+    let request = Request::from_request(laravel::axum::http::Request::from_parts(parts, body), &()).await?;
+    Ok((kept, request))
+}
 
 /// Someone who may enter the panel, with what surrounds every page they see.
 struct Visit<U> {
@@ -261,7 +272,7 @@ async fn own_page<U: PanelUser>(
     visit: Visit<U>,
     slug: &str,
     page: &crate::page::PageRegistration,
-    request: &Request,
+    (parts, request): (Parts, &Request),
 ) -> laravel::Result<Response> {
     if !visit.pages.iter().any(|seen| seen == slug) {
         return Err(laravel::abort(403));
@@ -273,7 +284,7 @@ async fn own_page<U: PanelUser>(
         page,
         (None, Value::Null),
         Value::Null,
-        request,
+        (parts, request),
     )
     .await
 }
@@ -286,7 +297,7 @@ async fn resource_page<U: PanelUser>(
     resource: &dyn AnyResource,
     page: &crate::page::PageRegistration,
     key: Option<&str>,
-    request: &Request,
+    (parts, request): (Parts, &Request),
 ) -> laravel::Result<Response> {
     let info = resource.info();
     let table = state.0.url(&format!("/{}", info.slug));
@@ -322,7 +333,7 @@ async fn resource_page<U: PanelUser>(
         page,
         (record, Value::Array(crumbs)),
         tabs,
-        request,
+        (parts, request),
     )
     .await
 }
@@ -336,7 +347,7 @@ async fn page_of_blocks<U: PanelUser>(
     page: &crate::page::PageRegistration,
     about: (Option<crate::resource::Record>, Value),
     tabs: Value,
-    request: &Request,
+    (mut parts, request): (Parts, &Request),
 ) -> laravel::Result<Response> {
     let (record, crumbs) = about;
     let label = state.0.i18n.get(&visit.lang, page.label, &[]);
@@ -354,7 +365,8 @@ async fn page_of_blocks<U: PanelUser>(
     if let Some(record) = record {
         context = context.about(record);
     }
-    let mut built = (page.render)(context).await?;
+    parts.extensions.insert(context);
+    let mut built = (page.render)(parts).await?;
     let names = crate::i18n::Names {
         i18n: &state.0.i18n,
         lang: &lang,
@@ -451,8 +463,9 @@ pub(crate) async fn record_page<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, key, name)): Params<(String, String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (parts, request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
@@ -466,7 +479,7 @@ pub(crate) async fn record_page<U: PanelUser>(
     else {
         return Err(laravel::abort(404));
     };
-    resource_page(&state, visit, resource.as_ref(), page, Some(&key), &request).await
+    resource_page(&state, visit, resource.as_ref(), page, Some(&key), (parts, &request)).await
 }
 
 /// What a page's form sent, given to the page's `submit`, then back to the page with its notice,
@@ -476,7 +489,7 @@ async fn page_submit<U: PanelUser>(
     visit: Visit<U>,
     page: &crate::page::PageRegistration,
     record: Option<crate::resource::Record>,
-    request: &Request,
+    (mut parts, request): (Parts, &Request),
 ) -> laravel::Result<Response> {
     let Some(submit) = page.submit else {
         return Err(laravel::abort(405));
@@ -493,7 +506,8 @@ async fn page_submit<U: PanelUser>(
     if let Some(record) = record {
         context = context.about(record);
     }
-    let done = submit(context, request).await?;
+    parts.extensions.insert(context);
+    let done = submit(parts, request).await?;
     let notices = done
         .notice
         .iter()
@@ -530,8 +544,9 @@ pub(crate) async fn record_page_submit<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, key, name)): Params<(String, String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (parts, request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
@@ -546,7 +561,7 @@ pub(crate) async fn record_page_submit<U: PanelUser>(
         return Err(laravel::abort(404));
     };
     let record = page_record(&visit, resource.as_ref(), page, Some(&key), &request).await?;
-    page_submit(&state, visit, page, record, &request).await
+    page_submit(&state, visit, page, record, (parts, &request)).await
 }
 
 /// `GET {panel}/`: the dashboard.
@@ -637,14 +652,15 @@ pub(crate) async fn list<U: PanelUser>(
     state: Inject<State>,
     Params(slug): Params<String>,
     Query(params): Query<ListParams>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (parts, request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
     if let Some(page) = state.0.pages.get(&slug) {
-        return own_page(&state, visit, &slug, page, &request).await;
+        return own_page(&state, visit, &slug, page, (parts, &request)).await;
     }
     let resource = resource_of(&state, &visit, &slug)?;
     let info = resource.info();
@@ -2707,8 +2723,9 @@ pub(crate) async fn show<U: PanelUser>(
     state: Inject<State>,
     Params((slug, key)): Params<(String, String)>,
     Query(query): Query<BackQuery>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (parts, request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
@@ -2718,7 +2735,7 @@ pub(crate) async fn show<U: PanelUser>(
     if let Some(page) = state.0.resource_pages.get(&(slug.clone(), key.clone()))
         && page.record.is_none()
     {
-        return resource_page(&state, visit, resource.as_ref(), page, None, &request).await;
+        return resource_page(&state, visit, resource.as_ref(), page, None, (parts, &request)).await;
     }
     let info = resource.info();
     let i18n = &state.0.i18n;
@@ -3453,8 +3470,9 @@ pub(crate) async fn store<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params(slug): Params<String>,
-    mut request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (parts, mut request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
@@ -3463,7 +3481,7 @@ pub(crate) async fn store<U: PanelUser>(
         if !visit.pages.iter().any(|seen| seen == &slug) {
             return Err(laravel::abort(403));
         }
-        return page_submit(&state, visit, page, None, &request).await;
+        return page_submit(&state, visit, page, None, (parts, &request)).await;
     }
     let resource = resource_of(&state, &visit, &slug)?;
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
@@ -3536,8 +3554,9 @@ pub(crate) async fn update<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, key)): Params<(String, String)>,
-    mut request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (parts, mut request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
@@ -3547,7 +3566,7 @@ pub(crate) async fn update<U: PanelUser>(
         && page.record.is_none()
     {
         page_record(&visit, resource.as_ref(), page, None, &request).await?;
-        return page_submit(&state, visit, page, None, &request).await;
+        return page_submit(&state, visit, page, None, (parts, &request)).await;
     }
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
     let sent: Sent = request.validate().await?;

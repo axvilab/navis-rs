@@ -621,17 +621,13 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             .to_compile_error()
             .into();
     }
-    let Some((user, record)) = page_user(&function) else {
-        return syn::Error::new(
-            function.sig.inputs.span(),
-            "a page takes one argument, `cx: PageContext<YourUser>`, or `cx: RecordContext<YourUser, Model>` on a resource",
-        )
-        .to_compile_error()
-        .into();
+    let (user, record, context) = match page_user(&function) {
+        Ok(found) => found,
+        Err(error) => return error.to_compile_error().into(),
     };
     if record.is_some() && resource.is_none() {
         return syn::Error::new(
-            function.sig.inputs.span(),
+            context,
             "a page of one record belongs to a resource: add `resource = YourResource`",
         )
         .to_compile_error()
@@ -704,10 +700,19 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             }))
         },
     );
-    let typed = match &record {
-        Some(record) => quote!(cx.typed_record::<#user, #record>()?),
-        None => quote!(cx.typed::<#user>()?),
-    };
+    // Each argument extracted as the framework extracts a route handler's, in the order written.
+    let arguments: Vec<_> = (0..function.sig.inputs.len())
+        .map(|index| quote::format_ident!("__navis_argument_{index}"))
+        .collect();
+    let extracts = function.sig.inputs.iter().zip(&arguments).map(|(input, argument)| {
+        let kind = match input {
+            syn::FnArg::Typed(typed) => &typed.ty,
+            syn::FnArg::Receiver(receiver) => &receiver.ty,
+        };
+        quote_spanned! {kind.span()=>
+            let #argument = ::navis::__private::extract::<#kind>(&mut parts).await?;
+        }
+    });
     let resource_id = resource.as_ref().map_or_else(
         || quote!(None),
         |resource| quote!(Some(::std::any::TypeId::of::<#resource>)),
@@ -721,14 +726,14 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         |submit| {
             quote!(Some({
                 fn __navis_submit<'a>(
-                    cx: ::navis::__private::ErasedPage,
+                    parts: ::navis::__private::Parts,
                     request: &'a ::navis::__private::Request,
                 ) -> ::std::pin::Pin<
                     ::std::boxed::Box<
                         dyn ::std::future::Future<Output = ::navis::__private::Result<::navis::Done>> + Send + 'a,
                     >,
                 > {
-                    ::std::boxed::Box::pin(async move { ::navis::__private::submit(#typed, request, #submit).await })
+                    ::navis::__private::submit(parts, request, #submit)
                 }
                 __navis_submit
             }))
@@ -740,13 +745,16 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
 
         const _: () = {
             fn __navis_render(
-                cx: ::navis::__private::ErasedPage,
+                mut parts: ::navis::__private::Parts,
             ) -> ::std::pin::Pin<
                 ::std::boxed::Box<
                     dyn ::std::future::Future<Output = ::navis::__private::Result<::navis::Page>> + Send,
                 >,
             > {
-                ::std::boxed::Box::pin(async move { #name(#typed).await })
+                ::std::boxed::Box::pin(async move {
+                    #(#extracts)*
+                    #name(#(#arguments),*).await
+                })
             }
             ::navis::__private::inventory::submit! {
                 ::navis::__private::PageRegistration {
@@ -770,14 +778,39 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// `User` of a page's `cx: PageContext<User>`.
-/// The page's user type, and its record type when it takes a `RecordContext<User, Model>`.
-fn page_user(function: &syn::ItemFn) -> Option<(Type, Option<Type>)> {
-    let mut inputs = function.sig.inputs.iter();
-    let (Some(syn::FnArg::Typed(argument)), None) = (inputs.next(), inputs.next()) else {
-        return None;
-    };
-    let Type::Path(path) = argument.ty.as_ref() else {
+/// The page's user type, its record type when it takes a `RecordContext<User, Model>`, and
+/// where its context argument is: a page takes exactly one context beside any other extractor.
+fn page_user(function: &syn::ItemFn) -> syn::Result<(Type, Option<Type>, proc_macro2::Span)> {
+    let mut found = None;
+    for input in &function.sig.inputs {
+        let syn::FnArg::Typed(argument) = input else {
+            return Err(syn::Error::new(
+                input.span(),
+                "a page is a free `async fn`, without `self`",
+            ));
+        };
+        let Some((user, record)) = context_of(&argument.ty) else {
+            continue;
+        };
+        if found.is_some() {
+            return Err(syn::Error::new(
+                argument.span(),
+                "a page takes one context: a `PageContext<YourUser>` or a `RecordContext<YourUser, Model>`, not two",
+            ));
+        }
+        found = Some((user, record, argument.span()));
+    }
+    found.ok_or_else(|| {
+        syn::Error::new(
+            function.sig.paren_token.span.join(),
+            "a page takes a context, `cx: PageContext<YourUser>`, or `cx: RecordContext<YourUser, Model>` on a resource, beside any other extractor",
+        )
+    })
+}
+
+/// The user type of `PageContext<User>`, and the record type too of `RecordContext<User, Model>`.
+fn context_of(kind: &Type) -> Option<(Type, Option<Type>)> {
+    let Type::Path(path) = kind else {
         return None;
     };
     let last = path.path.segments.last()?;

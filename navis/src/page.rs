@@ -24,7 +24,10 @@ use std::any::{Any, TypeId};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use laravel::axum::extract::FromRequestParts;
+use laravel::axum::http::request::Parts;
 
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
@@ -115,6 +118,35 @@ impl<U, M> std::ops::Deref for RecordContext<U, M> {
     }
 }
 
+/// A page's context is an extractor, as the framework's own: a page's function may take any
+/// other beside it, such as `Inject<Mailer>` or `Authenticated<User>`.
+impl<U, S> FromRequestParts<S> for PageContext<U>
+where
+    U: Send + Sync + 'static,
+    S: Send + Sync,
+{
+    type Rejection = laravel::Error;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> laravel::Result<Self> {
+        ErasedPage::of(parts)?.typed::<U>()
+    }
+}
+
+/// A record's page's context is an extractor, as the framework's own. A page takes it once: the
+/// record goes to the first that asks.
+impl<U, M, S> FromRequestParts<S> for RecordContext<U, M>
+where
+    U: Send + Sync + 'static,
+    M: Send + Sync + 'static,
+    S: Send + Sync,
+{
+    type Rejection = laravel::Error;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> laravel::Result<Self> {
+        ErasedPage::of(parts)?.typed_record::<U, M>()
+    }
+}
+
 /// A page: its title, a line under it, buttons in its header and its blocks.
 #[derive(Clone, Debug)]
 #[must_use]
@@ -165,15 +197,18 @@ impl Page {
     }
 }
 
-/// A page's context before it is known whose user it carries.
+/// A page's context before it is known whose user it carries: what the panel puts into the
+/// request's extensions for a page's extractors to read.
 #[doc(hidden)]
+#[derive(Clone)]
 pub struct ErasedPage {
     user: Arc<dyn Any + Send + Sync>,
     lang: String,
     query: Vec<(String, String)>,
     i18n: Arc<I18n>,
     zone: TimeZone,
-    record: Option<Box<dyn Any + Send + Sync>>,
+    /// The record of a record's page, taken by the first `RecordContext` that asks.
+    record: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>,
 }
 
 impl ErasedPage {
@@ -189,14 +224,23 @@ impl ErasedPage {
             query,
             i18n,
             zone,
-            record: None,
+            record: Arc::new(Mutex::new(None)),
         }
     }
 
     /// The same context, about `record`.
     pub(crate) fn about(mut self, record: Box<dyn Any + Send + Sync>) -> Self {
-        self.record = Some(record);
+        self.record = Arc::new(Mutex::new(Some(record)));
         self
+    }
+
+    /// The context the panel put into the request's extensions.
+    fn of(parts: &Parts) -> laravel::Result<Self> {
+        parts.extensions.get::<Self>().cloned().ok_or_else(|| {
+            laravel::Error::msg(
+                "Navis: a `PageContext` or `RecordContext` is taken only by a page of the panel, `#[navis::page]`",
+            )
+        })
     }
 
     /// The context of a page written for users of type `U`.
@@ -224,11 +268,11 @@ impl ErasedPage {
     ///
     /// When the panel's users or the resource's records are of another type, which the panel
     /// refuses at start.
-    pub fn typed_record<U: Send + Sync + 'static, M: Send + Sync + 'static>(
-        mut self,
-    ) -> laravel::Result<RecordContext<U, M>> {
+    fn typed_record<U: Send + Sync + 'static, M: Send + Sync + 'static>(self) -> laravel::Result<RecordContext<U, M>> {
         let record = self
             .record
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
             .take()
             .and_then(|record| record.downcast::<M>().ok())
             .ok_or_else(|| laravel::Error::msg("Navis: a record page got no record of its resource's model"))?;
@@ -239,38 +283,111 @@ impl ErasedPage {
     }
 }
 
-/// How `#[navis::page]` builds a page from its context.
+/// How `#[navis::page]` builds a page from the request's parts, the page's context in their
+/// extensions.
 #[doc(hidden)]
-pub type Render = fn(ErasedPage) -> Pin<Box<dyn Future<Output = laravel::Result<Page>> + Send>>;
+pub type Render = fn(Parts) -> Pin<Box<dyn Future<Output = laravel::Result<Page>> + Send>>;
 
 /// How `#[navis::page]` works out a page's badge in the menu.
 #[doc(hidden)]
 pub type BadgeOf = fn(ErasedPage) -> Pin<Box<dyn Future<Output = laravel::Result<Option<Badge>>> + Send>>;
 
-/// How `#[navis::page]` hands what the page's form sent to its `submit`.
+/// How `#[navis::page]` hands what the page's form sent to its `submit`, from the request's
+/// parts, the page's context in their extensions, and the request with what was sent.
 #[doc(hidden)]
 pub type Submit = for<'a> fn(
-    ErasedPage,
+    Parts,
     &'a laravel::http::Request,
 ) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>;
 
-/// What the page's form sent, checked by the input struct's rules, given to `run`: what a
-/// page's `submit` is called with. A request whose input breaks the rules goes back to the page
-/// with what is wrong under its fields.
+/// One argument of a page's function, extracted from the request's parts as the framework
+/// extracts a route handler's.
 ///
 /// # Errors
 ///
-/// When the input breaks its rules, or `run` fails.
+/// When the extractor rejects the request, such as `Authenticated<User>` a guest.
 #[doc(hidden)]
-pub async fn submit<C, T, F, Fut>(cx: C, request: &laravel::http::Request, run: F) -> laravel::Result<crate::Done>
+pub async fn extract<T>(parts: &mut Parts) -> laravel::Result<T>
 where
-    T: serde::de::DeserializeOwned + laravel::validation::ValidatesRequest + Send,
-    F: FnOnce(C, T) -> Fut,
-    Fut: Future<Output = laravel::Result<crate::Done>>,
+    T: FromRequestParts<()>,
+    T::Rejection: Into<laravel::Error>,
 {
-    let input: T = request.validate::<T>().await?;
-    run(cx, input).await
+    T::from_request_parts(parts, &()).await.map_err(Into::into)
 }
+
+/// What the page's form sent, checked by the input struct's rules, given to `run` after its
+/// other arguments, extracted from `parts`: what a page's `submit` is called with. A request
+/// whose input breaks the rules goes back to the page with what is wrong under its fields.
+///
+/// # Errors
+///
+/// When an extractor rejects the request, the input breaks its rules, or `run` fails.
+#[doc(hidden)]
+pub fn submit<'a, F, Args>(
+    parts: Parts,
+    request: &'a laravel::http::Request,
+    run: F,
+) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>
+where
+    F: SubmitHandler<Args>,
+{
+    run.call(parts, request)
+}
+
+/// A page's `submit`: an `async fn` whose arguments are extractors, such as `PageContext<User>`
+/// or `Inject<Mailer>`, and last the input struct its form sends, as a route handler's are.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` can't take what a page's form sends",
+    label = "not a page's `submit`",
+    note = "a page's `submit` is an `async fn` returning `navis::Result<Done>`, whose arguments are \
+            extractors, such as `PageContext<User>` or `Inject<Mailer>`, and last the form's input struct"
+)]
+pub trait SubmitHandler<Args>: Send + 'static {
+    /// Extracts the arguments, checks the input and runs the handler.
+    fn call<'a>(
+        self,
+        parts: Parts,
+        request: &'a laravel::http::Request,
+    ) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>;
+}
+
+/// `SubmitHandler` for functions of so many extractors before the input, as the framework's
+/// own `Handler` is written for each number of arguments.
+macro_rules! submit_handler {
+    ($($kind:ident $name:ident),*) => {
+        impl<F, Fut, T, $($kind,)*> SubmitHandler<($($kind,)* T,)> for F
+        where
+            F: FnOnce($($kind,)* T) -> Fut + Send + 'static,
+            Fut: Future<Output = laravel::Result<crate::Done>> + Send + 'static,
+            T: serde::de::DeserializeOwned + laravel::validation::ValidatesRequest + Send + 'static,
+            $($kind: FromRequestParts<()> + Send + 'static, <$kind as FromRequestParts<()>>::Rejection: Into<laravel::Error>,)*
+        {
+            #[allow(unused_mut, unused_variables, reason = "a handler of the input alone extracts nothing")]
+            fn call<'a>(
+                self,
+                mut parts: Parts,
+                request: &'a laravel::http::Request,
+            ) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>> {
+                Box::pin(async move {
+                    $(let $name = extract::<$kind>(&mut parts).await?;)*
+                    let input: T = request.validate::<T>().await?;
+                    self($($name,)* input).await
+                })
+            }
+        }
+    };
+}
+
+submit_handler!();
+submit_handler!(A1 a1);
+submit_handler!(A1 a1, A2 a2);
+submit_handler!(A1 a1, A2 a2, A3 a3);
+submit_handler!(A1 a1, A2 a2, A3 a3, A4 a4);
+submit_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5);
+submit_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6);
+submit_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6, A7 a7);
+submit_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6, A7 a7, A8 a8);
 
 /// Who may open a page: the user, and the record on a record's page.
 #[doc(hidden)]

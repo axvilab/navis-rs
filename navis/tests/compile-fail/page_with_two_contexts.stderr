@@ -1,0 +1,13 @@
+error: a page takes one context: a `PageContext<YourUser>` or a `RecordContext<YourUser, Model>`, not two
+  --> tests/compile-fail/page_with_two_contexts.rs:11:40
+   |
+11 | async fn report(cx: PageContext<User>, again: PageContext<User>) -> navis::Result<Page> {
+   |                                        ^^^^^
+
+warning: unused imports: `PageContext` and `Page`
+ --> tests/compile-fail/page_with_two_contexts.rs:3:13
+  |
+3 | use navis::{Page, PageContext};
+  |             ^^^^  ^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
