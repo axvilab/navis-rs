@@ -2,6 +2,8 @@ mod support;
 
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
+use laravel::time::civil::date;
 use navis::block::{Badge, Button, Grid, Stat, Text};
 use navis::{Color, Columns, Currency, Icon, Page, PageContext, Resource, ScreenContext, Width};
 use support::{Product, User, app, products, sqlite};
@@ -47,7 +49,11 @@ fn admins(user: &User) -> bool {
 /// A page everyone who enters the panel opens, at an address of its own choosing.
 #[navis::page(slug = "help", label = "Help", badge = help_badge)]
 async fn help_page(cx: PageContext<User>) -> navis::Result<Page> {
-    Ok(Page::new("Help").add(Text::new(format!("Hello, {}", cx.user().name))))
+    let paid_at: Timestamp = "2026-01-05T14:09:35Z".parse()?;
+    Ok(Page::new("Help")
+        .add(Text::new(format!("Hello, {}", cx.user().name)))
+        .add(Stat::new("Shipped", cx.date(date(2026, 1, 5))))
+        .add(Stat::new("Paid at", cx.date_time(paid_at))))
 }
 
 #[tokio::test]
@@ -106,6 +112,37 @@ async fn a_page_lets_in_only_whom_it_allows() -> laravel::Result<()> {
     app.get("/admin/sales-report").await.assert_redirect_to("/admin/login");
     app.get("/admin/help").acting_as(&customer).await.assert_forbidden();
     Ok(())
+}
+
+/// A page writes dates and moments as the user's language does, moments on the panel's clock
+/// (Kyiv's, two hours ahead in winter), as a table's date columns show them.
+#[tokio::test]
+async fn a_page_writes_dates_in_the_users_language() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+
+    let en = app.get("/admin/help").acting_as(&admin).await;
+    assert_eq!(
+        stats(&en.assert_ok().text()),
+        ["Jan 5, 2026", "Jan 5, 2026, 4:09\u{202f}PM"]
+    );
+    let uk = app
+        .get("/admin/help")
+        .acting_as(&admin)
+        .header("accept-language", "uk")
+        .await;
+    assert_eq!(
+        stats(&uk.assert_ok().text()),
+        ["5 січ. 2026\u{202f}р.", "5 січ. 2026\u{202f}р., 16:09"]
+    );
+    Ok(())
+}
+
+/// The values of a page's stats, in order.
+fn stats(html: &str) -> Vec<&str> {
+    html.split("<div class=\"nv-stat-value\">")
+        .skip(1)
+        .filter_map(|rest| rest.split("</div>").next())
+        .collect()
 }
 
 /// A resource and a page put a badge beside themselves in the menu; a piece of a page HTMX asks

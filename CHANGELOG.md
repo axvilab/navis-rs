@@ -28,6 +28,9 @@ All notable changes to Navis are written down here. The format follows
   `submit`, a screen's blocks or code they call, on the page being drawn or on the next one. A
   notice takes `.icon(..)`, `.closes_after(..)` or `.stays_open()`, `.link(label, url)` and
   `.size(Size::Large)`.
+- **`cx.date(..)` and `cx.date_time(..)`** on a page's and a screen's context write a date and a
+  moment in the user's language, moments on the panel's clock, as a table's date columns show
+  them.
 - **`Panel::notice_position(..)`** and **`Panel::notices_close_after(..)`**: where notices pop up,
   the top end corner by default, and how long good news stays.
 

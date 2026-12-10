@@ -134,6 +134,7 @@ async fn badges<U: PanelUser>(
             lang: lang.to_owned(),
             query: query.clone(),
             i18n: state.0.i18n.clone(),
+            zone: state.0.timezone.clone(),
         };
         if let Some(badge) = resource.badge(seed).await? {
             badges.insert(format!("/{slug}"), badge.menu());
@@ -143,7 +144,12 @@ async fn badges<U: PanelUser>(
         let Some(badge_of) = state.0.pages.get(slug).and_then(|page| page.badge) else {
             continue;
         };
-        let cx = crate::page::ErasedPage::new(erased.clone(), lang.to_owned(), query.clone(), state.0.i18n.clone());
+        let cx = crate::page::ErasedPage::new(
+            erased.clone(),
+            lang.to_owned(),
+            query.clone(),
+            (state.0.i18n.clone(), state.0.timezone.clone()),
+        );
         if let Some(badge) = badge_of(cx).await? {
             badges.insert(format!("/{slug}"), badge.menu());
         }
@@ -224,6 +230,7 @@ async fn place_blocks<U: PanelUser>(
             .into_owned()
             .collect(),
         i18n: state.0.i18n.clone(),
+        zone: state.0.timezone.clone(),
     };
     let Some(placed) = resource.screen(which, seed).await? else {
         return Ok(());
@@ -338,7 +345,12 @@ async fn page_of_blocks<U: PanelUser>(
         .into_owned()
         .collect();
     let lang = visit.lang.clone();
-    let mut context = crate::page::ErasedPage::new(visit.user, visit.lang, query, state.0.i18n.clone());
+    let mut context = crate::page::ErasedPage::new(
+        visit.user,
+        visit.lang,
+        query,
+        (state.0.i18n.clone(), state.0.timezone.clone()),
+    );
     if let Some(record) = record {
         context = context.about(record);
     }
@@ -463,7 +475,12 @@ async fn page_submit<U: PanelUser>(
     let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
         .into_owned()
         .collect();
-    let mut context = crate::page::ErasedPage::new(visit.user.clone(), visit.lang.clone(), query, state.0.i18n.clone());
+    let mut context = crate::page::ErasedPage::new(
+        visit.user.clone(),
+        visit.lang.clone(),
+        query,
+        (state.0.i18n.clone(), state.0.timezone.clone()),
+    );
     if let Some(record) = record {
         context = context.about(record);
     }
