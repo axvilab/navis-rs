@@ -36,36 +36,36 @@ async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
         .filter(|product| product.stock < 10)
         .collect();
 
-    let mut low_stock = Section::new(cx.text("Low stock"))
-        .description(cx.text("Products with fewer than ten left"))
+    let mut low_stock = Section::new("Low stock")
+        .description("Products with fewer than ten left")
         .icon(Icon::PackageOpen)
-        .actions([Button::link(cx.text("All products"), "/admin/products")
+        .actions([Button::link("All products", "/admin/products")
             .look(Look::Plain)
             .size(Size::Small)]);
     for product in low.iter().take(5) {
         low_stock = low_stock.add(Text::new(format!("{} — {}", product.name, product.stock)));
     }
 
-    Ok(Page::new(cx.text("Reports"))
-        .description(cx.text("How the shop is doing"))
-        .actions([Button::link(cx.text("All orders"), "/admin/orders")
+    Ok(Page::new("Reports")
+        .description("How the shop is doing")
+        .actions([Button::link("All orders", "/admin/orders")
             .look(Look::Outline)
             .color(Color::Neutral)])
         .add(
             Grid::new(Columns::Three)
                 .gap(Space::Large)
                 .add(
-                    Stat::new(cx.text("Orders"), orders.len())
+                    Stat::new("Orders", orders.len())
                         .icon(Icon::ShoppingCart)
                         .trend(Trend::up("12%"))
-                        .description(cx.text("this month"))
+                        .description("this month")
                         .color(Color::Success)
                         .sparkline(recent)
                         .link("/admin/orders"),
                 )
-                .add(Stat::new(cx.text("Paid"), cx.money(paid, Currency::USD)).icon(Icon::Wallet))
+                .add(Stat::new("Paid", cx.money(paid, Currency::USD)).icon(Icon::Wallet))
                 .add(
-                    Stat::new(cx.text("Cancelled"), cancelled)
+                    Stat::new("Cancelled", cancelled)
                         .icon(Icon::CircleX)
                         .trend(Trend::down("2"))
                         .color(Color::Danger),
@@ -73,8 +73,8 @@ async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
         )
         .add(
             Grid::new(Columns::Two).add(low_stock).add(
-                Callout::new(cx.text("Restock before the weekend"))
-                    .description(cx.text("Orders double on Saturdays."))
+                Callout::new("Restock before the weekend")
+                    .description("Orders double on Saturdays.")
                     .color(Color::Warning)
                     .dismissible(true),
             ),

@@ -211,14 +211,14 @@ impl Resource for Products {
                 Action::new("Archive")
                     .icon(Icon::Archive)
                     .confirm("Archive the selected product?|Archive :count selected products?")
-                    .run_many(async |products: Vec<Product>| {
+                    .run_many(async |cx: PageContext<User>, products: Vec<Product>| {
                         for mut product in products {
                             product.update().status(Status::Archived).is_featured(false).await?;
                         }
                         Ok(Done::notice(
                             Notice::new("Archived")
                                 .color(Color::Info)
-                                .body("Archived products stay out of the shop."),
+                                .body(cx.text("Archived products stay out of the shop.")),
                         ))
                     }),
             )
@@ -473,25 +473,22 @@ impl Resource for Orders {
     fn screens(screens: Screens<Order>) -> Screens<Order> {
         screens
             .list(|list| {
-                list.header_using(async |cx| {
-                    Ok(vec![
-                        Button::link(cx.text("Reports"), "/admin/reports")
-                            .look(navis::Look::Outline)
-                            .color(Color::Neutral)
-                            .icon(Icon::ChartColumn)
-                            .into(),
-                    ])
-                })
-                .above_using(async |cx| {
+                list.header(
+                    Button::link("Reports", "/admin/reports")
+                        .look(navis::Look::Outline)
+                        .color(Color::Neutral)
+                        .icon(Icon::ChartColumn),
+                )
+                .above_using(async |_cx| {
                     let orders = Order::query().get().await?;
                     let count = |status: OrderStatus| orders.iter().filter(|order| order.status == status).count();
                     Ok(vec![
                         Grid::new(Columns::Four)
-                            .add(Stat::new(cx.text("Placed"), count(OrderStatus::Placed)).icon(Icon::Clock))
-                            .add(Stat::new(cx.text("Paid"), count(OrderStatus::Paid)).icon(Icon::Wallet))
-                            .add(Stat::new(cx.text("Shipped"), count(OrderStatus::Shipped)).icon(Icon::Truck))
+                            .add(Stat::new("Placed", count(OrderStatus::Placed)).icon(Icon::Clock))
+                            .add(Stat::new("Paid", count(OrderStatus::Paid)).icon(Icon::Wallet))
+                            .add(Stat::new("Shipped", count(OrderStatus::Shipped)).icon(Icon::Truck))
                             .add(
-                                Stat::new(cx.text("Cancelled"), count(OrderStatus::Cancelled))
+                                Stat::new("Cancelled", count(OrderStatus::Cancelled))
                                     .icon(Icon::CircleX)
                                     .color(Color::Danger),
                             )
@@ -510,12 +507,7 @@ impl Resource for Orders {
                         OrderStatus::Shipped => (Color::Success, "On its way to the customer."),
                         OrderStatus::Cancelled => (Color::Danger, "Cancelled: nothing to do."),
                     };
-                    Ok(vec![
-                        Callout::new(cx.text("Status"))
-                            .description(cx.text(text))
-                            .color(color)
-                            .into(),
-                    ])
+                    Ok(vec![Callout::new("Status").description(text).color(color).into()])
                 })
             })
     }

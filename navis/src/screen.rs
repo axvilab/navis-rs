@@ -6,13 +6,14 @@
 //!     screens
 //!         .list(|list| list
 //!             .header(Button::link("Import", "/admin/orders/import"))
-//!             .above_using(async |cx| Ok(vec![Stat::new(cx.text("Today"), today().await?).into()])))
+//!             .above_using(async |cx| Ok(vec![Stat::new("Today", today().await?).into()])))
 //!         .record(|record| record.aside(Callout::new("Ships within two days")))
 //! }
 //! ```
 //!
 //! `.above(block)` shows the same block every time; `.above_using(async |cx| ..)` works its
 //! blocks out on every visit, from the database or the record.
+//! The captions of the blocks are translated as the screen is drawn, as on a page of your own.
 
 use std::any::Any;
 use std::future::Future;
@@ -80,7 +81,8 @@ impl<M> ScreenContext<M> {
             .map(|(_, value)| value.as_str())
     }
 
-    /// `text` in the user's language, from the application's translations.
+    /// `text` in the user's language, from the application's translations, for free text:
+    /// the captions of the blocks are translated as the screen is drawn anyway.
     pub fn text(&self, text: &str) -> String {
         self.i18n.get(&self.lang, text, &[])
     }

@@ -14,6 +14,11 @@
 //!
 //! Every block takes the same settings: `padding`, `margin` and their sides, `width`,
 //! `height`, `span`, `align`, `visible_from`, `hidden_on` and `class`.
+//!
+//! The captions of a block are translated by the panel's languages as it is drawn: headings,
+//! labels, descriptions, tooltips, a button's question, a step's name and note. What it shows
+//! as a value is not, as it may be data: a `Text`'s content, a badge, a stat's figure, a
+//! detail's value. `cx.text(..)` translates those.
 
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -1451,6 +1456,79 @@ pub(crate) fn form_blocks(sections: &[crate::form::SectionView], columns: u8) ->
             wrapper
         })
         .collect()
+}
+
+/// The texts of each kind of block a developer writes as captions, which the panel translates
+/// as it translates a column's label: headings, labels, descriptions, notes. Values and free
+/// text (a `Text`'s content, a badge, a stat's figure, a detail's value) are left as they are:
+/// they may be data.
+const CAPTIONS: &[(&str, &[&str])] = &[
+    ("section", &["heading", "description"]),
+    ("callout", &["heading", "description"]),
+    ("empty", &["heading", "description"]),
+    ("heading", &["text"]),
+    ("button", &["label", "tooltip", "confirm"]),
+    ("text", &["tooltip"]),
+    ("badge", &["tooltip"]),
+    ("stat", &["label", "description"]),
+    ("entry", &["label", "hint", "helper", "placeholder"]),
+];
+
+/// Translates the captions of `blocks`, serialized, and of the blocks inside them, into the
+/// reader's language. A text with no translation stays as it is, so a caption the developer
+/// translated already, or a name from the database, comes through unchanged.
+pub(crate) fn translate_captions(blocks: &mut Value, names: &crate::i18n::Names<'_>) {
+    match blocks {
+        Value::Array(blocks) => {
+            for block in blocks {
+                translate_captions(block, names);
+            }
+        }
+        Value::Object(block) => {
+            let kind = block.get("kind").and_then(Value::as_str).unwrap_or_default().to_owned();
+            if let Some(Value::Object(props)) = block.get_mut("props") {
+                translate_props(&kind, props, names);
+            }
+            if let Some(children) = block.get_mut("children") {
+                translate_captions(children, names);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Translates the captions among the `props` of a block of `kind`, and the blocks it holds
+/// among them: a section's actions and footer, a callout's actions.
+fn translate_props(kind: &str, props: &mut Map<String, Value>, names: &crate::i18n::Names<'_>) {
+    let captions = CAPTIONS
+        .iter()
+        .find(|(of, _)| *of == kind)
+        .map_or(&[][..], |(_, captions)| *captions);
+    for caption in captions {
+        translate_text(props.get_mut(*caption), names);
+    }
+    if kind == "steps"
+        && let Some(Value::Array(steps)) = props.get_mut("steps")
+    {
+        for step in steps {
+            translate_text(step.get_mut("label"), names);
+            translate_text(step.get_mut("note"), names);
+        }
+    }
+    for held in ["actions", "footer"] {
+        if let Some(blocks) = props.get_mut(held) {
+            translate_captions(blocks, names);
+        }
+    }
+}
+
+/// `text` in the reader's language, when it is text and not empty.
+fn translate_text(text: Option<&mut Value>, names: &crate::i18n::Names<'_>) {
+    if let Some(Value::String(text)) = text
+        && !text.is_empty()
+    {
+        *text = names.text(text);
+    }
 }
 
 /// A block among a form's fields: the whole row, unless it takes columns of its own.

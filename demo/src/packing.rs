@@ -30,16 +30,16 @@ async fn packing(cx: RecordContext<User, Order>) -> navis::Result<Page> {
         list = list.add(Detail::new(name, format!("× {}", line.quantity)));
     }
     let mut page = Page::new(format!("{} {}", cx.text("Packing"), order.number))
-        .description(cx.text("What goes in the box"))
+        .description("What goes in the box")
         .add(
             Grid::new(Columns::Three)
-                .add(Detail::new(cx.text("Items"), items.to_string()))
-                .add(Detail::new(cx.text("Lines"), lines.len().to_string()))
-                .add(Detail::new(cx.text("Total"), cx.money(total, Currency::USD))),
+                .add(Detail::new("Items", items.to_string()))
+                .add(Detail::new("Lines", lines.len().to_string()))
+                .add(Detail::new("Total", cx.money(total, Currency::USD))),
         )
-        .add(Section::new(cx.text("In the box")).add(list));
+        .add(Section::new("In the box").add(list));
     if order.status == OrderStatus::Shipped {
-        page = page.add(Callout::new(cx.text("This order has shipped")).color(Color::Success));
+        page = page.add(Callout::new("This order has shipped").color(Color::Success));
     }
     Ok(page)
 }
@@ -59,14 +59,14 @@ async fn delivery(cx: RecordContext<User, Order>) -> navis::Result<Page> {
         OrderStatus::Shipped => (3, true),
         OrderStatus::Cancelled => (1, false),
     };
-    let mut steps = Steps::new().step(cx.text("Placed"), placed);
+    let mut steps = Steps::new().step("Placed", placed);
     steps = if order.status == OrderStatus::Cancelled {
-        steps.add(Step::new(cx.text("Cancelled")).icon(Icon::X).color(Color::Danger))
+        steps.add(Step::new("Cancelled").icon(Icon::X).color(Color::Danger))
     } else {
         steps
-            .step(cx.text("Paid"), "")
-            .step(cx.text("At sea"), cx.text("Harbor Supplies, Odesa"))
-            .step(cx.text("Delivered"), "")
+            .step("Paid", "")
+            .step("At sea", "Harbor Supplies, Odesa")
+            .step("Delivered", "")
     };
     steps = steps.reached(if order.status == OrderStatus::Cancelled {
         2
@@ -75,17 +75,17 @@ async fn delivery(cx: RecordContext<User, Order>) -> navis::Result<Page> {
     });
     if moving {
         steps = steps.moving(Icon::Ship);
-        Notice::new(cx.text("At sea"))
+        Notice::new("At sea")
             .body(cx.text("The ship left Odesa"))
             .color(Color::Info)
             .icon(Icon::Ship)
             .send();
     }
     let mut page = Page::new(format!("{} {}", cx.text("Delivery"), order.number))
-        .description(cx.text("Where the order is now"))
-        .add(Section::new(cx.text("On its way")).add(steps));
+        .description("Where the order is now")
+        .add(Section::new("On its way").add(steps));
     if order.status == OrderStatus::Cancelled {
-        page = page.add(Callout::new(cx.text("This order was cancelled")).color(Color::Danger));
+        page = page.add(Callout::new("This order was cancelled").color(Color::Danger));
     }
     Ok(page)
 }
@@ -107,7 +107,7 @@ async fn message(cx: RecordContext<User, Customer>) -> navis::Result<Page> {
     Ok(Page::new(format!("{} {}", cx.text("Message to"), customer.name))
         .description(customer.email.clone())
         .add(
-            Section::new(cx.text("New message"))
+            Section::new("New message")
                 .add(Text::new(cx.text("It goes out from the shop's address.")))
                 .add(
                     InputForm::new()
@@ -117,7 +117,7 @@ async fn message(cx: RecordContext<User, Customer>) -> navis::Result<Page> {
                         .field(CustomerMessage::body)
                         .textarea()
                         .wide()
-                        .submit_label(cx.text("Send")),
+                        .submit_label("Send"),
                 ),
         ))
 }

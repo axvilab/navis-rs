@@ -11,20 +11,20 @@ use navis::{Color, Columns, Currency, Icon, Look, Page, PageContext, Space};
 #[navis::page(icon = Icon::ChartColumn, group = "Sales", allowed = admins)]
 async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
     let orders = Order::query().count().await?;
-    Ok(Page::new(cx.text("Reports"))
-        .description(cx.text("How the shop is doing"))
-        .actions([Button::link(cx.text("All orders"), "/admin/orders").look(Look::Outline)])
+    Ok(Page::new("Reports")
+        .description("How the shop is doing")
+        .actions([Button::link("All orders", "/admin/orders").look(Look::Outline)])
         .add(
             Grid::new(Columns::Three)
                 .gap(Space::Large)
                 .add(
-                    Stat::new(cx.text("Orders"), orders)
+                    Stat::new("Orders", orders)
                         .trend(Trend::up("12%"))
                         .color(Color::Success),
                 )
-                .add(Stat::new(cx.text("Paid"), cx.money(2061.5, Currency::USD))),
+                .add(Stat::new("Paid", cx.money(2061.5, Currency::USD))),
         )
-        .add(Section::new(cx.text("Low stock")).add(Text::new("Braided dock line — 0"))))
+        .add(Section::new("Low stock").add(Text::new("Braided dock line — 0"))))
 }
 
 fn admins(user: &User) -> bool {
@@ -56,7 +56,8 @@ query, or cache it.
 ## The context
 
 `cx.user()` is the signed-in user, `cx.lang()` their language, `cx.query("month")` a value of
-the page's address, `cx.text("Reports")` a text in their language from your translations,
+the page's address, `cx.text("Paid in full")` a text in their language from your translations
+(for free text and values; captions are translated for you, see [Translations](#translations)),
 `cx.money(2061.5, Currency::USD)` and `cx.number(12480.0, 0)` amounts as their language writes
 them. A condition is plain Rust: `if cx.user().is_admin { page = page.add(..) }`.
 
@@ -68,8 +69,8 @@ configuration or `Session`, in any order. A form's handler does too, its input l
 
 ```rust
 #[navis::page(slug = "mailing")]
-async fn mailing(cx: PageContext<User>, mailer: Inject<Mailer>) -> navis::Result<Page> {
-    Ok(Page::new(cx.text("Mailing")).add(Stat::new(cx.text("Waiting"), mailer.waiting())))
+async fn mailing(_cx: PageContext<User>, mailer: Inject<Mailer>) -> navis::Result<Page> {
+    Ok(Page::new("Mailing").add(Stat::new("Waiting", mailer.waiting())))
 }
 ```
 
@@ -108,6 +109,22 @@ options, and every block takes the same settings:
 Spaces follow the panel's spacing scale and the user's density; a grid stacks on a phone. The
 text of a block is always escaped.
 
+## Translations
+
+Every caption you write is translated by the panel as it draws the page, the way a column's or
+an action's label is: the page's title and description, a button's label, tooltip and
+question, the heading and description of a section, a callout and an empty state, a heading, a
+stat's label and description, a detail's name, hint, helper and placeholder, a step's name and
+note, and a notice's title and link. Write them in English and put their translations in your
+`lang/*.json`; a text with no translation is shown as it is written.
+
+Values and free text are not translated, because they may be data: a customer's name, a
+product called "Feature". That is a `Text`'s content, a detail's value, a badge, a stat's
+figure and a notice's body. Translate those yourself with `cx.text(..)` when they are words of
+yours, and do the same for a caption put together with a value:
+`Page::new(format!("{} {}", cx.text("Packing"), order.number))`. A caption already translated
+with `cx.text(..)` comes through unchanged.
+
 ## Pages of a resource and of a record
 
 A page may belong to a resource: `resource = Orders` puts it under the resource's address and
@@ -145,9 +162,9 @@ answers with a notice, or `Done::redirect(..)`:
 
 ```rust
 #[navis::page(slug = "settings")]
-async fn settings(cx: PageContext<User>) -> navis::Result<Page> {
+async fn settings(_cx: PageContext<User>) -> navis::Result<Page> {
     let current = Settings::find(1).await?;
-    Ok(Page::new(cx.text("Settings")).add(InputForm::new().run(save_settings).fill(current)))
+    Ok(Page::new("Settings").add(InputForm::new().run(save_settings).fill(current)))
 }
 
 async fn save_settings(_cx: PageContext<User>, input: SiteSettings) -> navis::Result<Done> {
@@ -187,8 +204,8 @@ or of a record takes a form the same way, its handler taking the same context as
 
 ```rust
 #[navis::page(resource = Customers, slug = "message")]
-async fn message(cx: RecordContext<User, Customer>) -> navis::Result<Page> {
-    Ok(Page::new(cx.text("Message"))
+async fn message(_cx: RecordContext<User, Customer>) -> navis::Result<Page> {
+    Ok(Page::new("Message")
         .add(
             InputForm::new()
                 .run(send_message)
@@ -196,7 +213,7 @@ async fn message(cx: RecordContext<User, Customer>) -> navis::Result<Page> {
                 .textarea()
                 .wide(),
         )
-        .add(InputForm::new().run(change_email).submit_label(cx.text("Change"))))
+        .add(InputForm::new().run(change_email).submit_label("Change")))
 }
 
 async fn send_message(
@@ -205,7 +222,7 @@ async fn send_message(
     input: CustomerMessage,
 ) -> navis::Result<Done> {
     mailer.send(&cx.record().email, &input.body);
-    Ok(Done::notice(cx.text("Sent")))
+    Ok(Done::notice("Sent"))
 }
 ```
 
@@ -242,7 +259,9 @@ Notice::new("Ship delayed")
     .send();
 ```
 
-Good news closes after six seconds and bad news stays until it is closed, unless the notice
+Its title and its link's text are translated; its body is free text, shown as written, so
+`cx.text(..)` translates it when it is words of yours. Good news closes after six seconds and
+bad news stays until it is closed, unless the notice
 says `.closes_after(..)` or `.stays_open()`. The panel sets where notices pop up and how long
 good news stays: `.notice_position(NoticePosition::TopEnd)` and
 `.notices_close_after(Duration::from_secs(5))`.
@@ -259,9 +278,9 @@ fn screens(screens: Screens<Order>) -> Screens<Order> {
     screens
         .list(|list| {
             list.header(Button::link("Reports", "/admin/reports"))
-                .above_using(async |cx| {
+                .above_using(async |_cx| {
                     let placed = Order::query().count().await?;
-                    Ok(vec![Stat::new(cx.text("Orders"), placed).into()])
+                    Ok(vec![Stat::new("Orders", placed).into()])
                 })
         })
         .record(|record| {

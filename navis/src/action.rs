@@ -666,8 +666,9 @@ pub enum Tone {
     Danger,
 }
 
-/// A message an action leaves for the user, shown in the corner of the page it goes on to and
-/// translated by the panel's languages. A plain text is a notice of [`Color::Success`]:
+/// A message an action leaves for the user, shown in the corner of the page it goes on to, its
+/// title and its link's text translated by the panel's languages. A plain text is a notice of
+/// [`Color::Success`]:
 ///
 /// ```ignore
 /// Ok(Done::notice("Restocked"))
@@ -722,7 +723,8 @@ impl Notice {
         self
     }
 
-    /// A second line under it.
+    /// A second line under it. Free text, which may be data, shown as it is written:
+    /// `cx.text(..)` translates it.
     pub fn body(mut self, text: impl Into<String>) -> Self {
         self.body = Some(text.into());
         self
