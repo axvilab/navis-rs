@@ -353,6 +353,10 @@ pub struct Form<M: Model> {
     /// The relations the resource names, which [`field`](Self::field) may name a field by;
     /// `None` for an action's form, which edits no record's relations.
     relations: Option<Vec<RelationSpec>>,
+    /// The fields only the form for a new record has, and those only the form for a record
+    /// has, when the resource saves them through two input structs.
+    create_only: Vec<&'static str>,
+    edit_only: Vec<&'static str>,
     model: PhantomData<fn() -> M>,
 }
 
@@ -523,7 +527,7 @@ impl PageForm {
     /// Its sections, as the panel's forms draw them.
     pub(crate) fn view(&self, names: &Names<'_>, zone: &TimeZone) -> Vec<SectionView> {
         let read = |spec: &FieldSpec| self.values.get(spec.field.name).and_then(json_scalar);
-        sections_of(&self.fields, &[], self.columns, &read, names, zone)
+        sections_of(&self.fields, (&[], &[]), self.columns, &read, names, zone)
     }
 }
 
@@ -592,8 +596,27 @@ impl<M: Model> Form<M> {
             edit_in: Place::Page,
             affixes: Vec::new(),
             relations,
+            create_only: Vec::new(),
+            edit_only: Vec::new(),
             model: PhantomData,
         }
+    }
+
+    /// The same form, whose fields `create_only` show only for a new record and `edit_only`
+    /// only for a record: a resource's two input structs as one form.
+    pub(crate) fn apart(mut self, create_only: Vec<&'static str>, edit_only: Vec<&'static str>) -> Self {
+        self.create_only = create_only;
+        self.edit_only = edit_only;
+        self
+    }
+
+    /// The password fields of the form for a record.
+    pub(crate) fn password_fields(&self) -> Vec<&'static str> {
+        self.fields
+            .iter()
+            .filter(|spec| control(&spec.field) == Some("password") && !self.create_only.contains(&spec.field.name))
+            .map(|spec| spec.field.name)
+            .collect()
     }
 
     /// Where the form for a new record opens. A page by default.
@@ -1563,14 +1586,20 @@ pub(crate) fn view<M: Model>(
         let column = M::META.columns.iter().find(|column| column.name == spec.field.name)?;
         record.and_then(|record| cell::read((column.value)(record)).1)
     };
-    sections_of(&form.fields, &form.blocks, form.columns, &read, names, zone)
+    // A field of only one of the resource's input structs shows in its form alone.
+    let hidden = if record.is_some() {
+        &form.create_only
+    } else {
+        &form.edit_only
+    };
+    sections_of(&form.fields, (&form.blocks, hidden), form.columns, &read, names, zone)
 }
 
-/// The sections of a form of `fields`, with `blocks` at its end, each field's value as `read`
-/// gives it.
+/// The sections of a form of `fields` but those `hidden`, with `blocks` at its end, each field's
+/// value as `read` gives it.
 fn sections_of(
     fields: &[FieldSpec],
-    blocks: &[crate::block::Block],
+    (blocks, hidden): (&[crate::block::Block], &[&'static str]),
     columns: Option<Columns>,
     read: &dyn Fn(&FieldSpec) -> Option<Scalar>,
     names: &Names<'_>,
@@ -1604,7 +1633,7 @@ fn sections_of(
             });
         }
         place(&mut sections, &spec.blocks);
-        if control(&spec.field).is_none() {
+        if control(&spec.field).is_none() || hidden.contains(&spec.field.name) {
             continue;
         }
         if let Some(section) = sections.last_mut() {

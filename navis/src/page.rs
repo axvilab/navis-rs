@@ -26,6 +26,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use laravel::auth::Authenticatable;
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
 
@@ -313,6 +314,79 @@ where
     T::Rejection: Into<laravel::Error>,
 {
     T::from_request_parts(parts, &()).await.map_err(Into::into)
+}
+
+/// The request's parts as the panel's route received them, kept in the request's extensions:
+/// a resource's handlers are called with arguments extracted from them.
+#[derive(Clone)]
+pub(crate) struct KeptParts(pub(crate) Parts);
+
+/// The context of a page for the signed-in user of `request`, as the panel would give it to a
+/// page of its own; `None` for a guest or another type of user.
+async fn context_of<U: Authenticatable + Send + Sync + 'static>(
+    request: &laravel::http::Request,
+) -> laravel::Result<Option<ErasedPage>> {
+    let Some(user) = request.user::<U>().await? else {
+        return Ok(None);
+    };
+    let state = laravel::container::resolve::<crate::panel::State>().await?;
+    let lang = crate::shell::language(&state.0, request);
+    let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .into_owned()
+        .collect();
+    Ok(Some(ErasedPage::new(
+        Arc::new(user),
+        lang,
+        query,
+        (state.0.i18n.clone(), state.0.timezone.clone()),
+    )))
+}
+
+/// The context a resource's `allowed` is asked with, for the signed-in user of `request`;
+/// `None` for a guest.
+///
+/// # Errors
+///
+/// When the user can't be read, such as when the database is down.
+#[doc(hidden)]
+pub async fn page_context<U: Authenticatable + Send + Sync + 'static>(
+    request: &laravel::http::Request,
+) -> laravel::Result<Option<PageContext<U>>> {
+    match context_of::<U>(request).await? {
+        Some(cx) => cx.typed::<U>().map(Some),
+        None => Ok(None),
+    }
+}
+
+/// The request's parts for a resource's handler, with the page's context of its signed-in user
+/// in their extensions, for its arguments to be extracted from as a page's are.
+///
+/// # Errors
+///
+/// A 403 for a guest; an error when the request didn't come through the panel's routes.
+#[doc(hidden)]
+pub async fn handler_parts<U: Authenticatable + Send + Sync + 'static>(
+    request: &laravel::http::Request,
+) -> laravel::Result<Parts> {
+    let Some(KeptParts(parts)) = request.extension::<KeptParts>() else {
+        return Err(laravel::Error::msg(
+            "Navis: a resource's handler runs only from the panel's routes",
+        ));
+    };
+    let mut parts = parts.clone();
+    let Some(cx) = context_of::<U>(request).await? else {
+        return Err(laravel::abort(403));
+    };
+    parts.extensions.insert(cx);
+    Ok(parts)
+}
+
+/// The same parts, their page's context about `record`, for a `RecordContext` to take.
+#[doc(hidden)]
+pub fn with_record(parts: &mut Parts, record: Box<dyn Any + Send + Sync>) {
+    if let Some(cx) = parts.extensions.remove::<ErasedPage>() {
+        parts.extensions.insert(cx.about(record));
+    }
 }
 
 /// What the page's form sent, checked by the input struct's rules, given to `run` after its

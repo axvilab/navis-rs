@@ -31,11 +31,13 @@ use crate::user::PanelUser;
 use laravel::cookie::Cookie;
 
 /// The request's parts, kept for a page's arguments to be extracted from as the framework
-/// extracts a route handler's, and the request read from it.
+/// extracts a route handler's, and the request read from it, which keeps them too for a
+/// resource's handlers.
 async fn split(raw: laravel::axum::extract::Request) -> laravel::Result<(Parts, Request)> {
     let (parts, body) = raw.into_parts();
     let kept = parts.clone();
-    let request = Request::from_request(laravel::axum::http::Request::from_parts(parts, body), &()).await?;
+    let mut request = Request::from_request(laravel::axum::http::Request::from_parts(parts, body), &()).await?;
+    request.extensions_mut().insert(crate::page::KeptParts(kept.clone()));
     Ok((kept, request))
 }
 
@@ -3568,6 +3570,7 @@ pub(crate) async fn update<U: PanelUser>(
         page_record(&visit, resource.as_ref(), page, None, &request).await?;
         return page_submit(&state, visit, page, None, (parts, &request)).await;
     }
+    without_empty_passwords(&mut request, resource.password_fields());
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
     let sent: Sent = request.validate().await?;
     let picking = pick_target(
@@ -3642,6 +3645,24 @@ fn without_new_files(request: &mut Request, fields: Vec<&'static str>) {
             input
                 .entry((*field).to_owned())
                 .or_insert_with(|| Value::Array(Vec::new()));
+        }
+    });
+}
+
+/// A password field the browser sent empty, as it sends one nobody typed in, left out: a
+/// `Sometimes` field then keeps the record's password, and any other is required as before.
+fn without_empty_passwords(request: &mut Request, fields: Vec<&'static str>) {
+    if fields.is_empty() {
+        return;
+    }
+    request.transform_input(move |input| {
+        for field in &fields {
+            if input
+                .get(*field)
+                .is_some_and(|value| value.is_null() || value.as_str() == Some(""))
+            {
+                input.remove(*field);
+            }
         }
     });
 }
@@ -3934,8 +3955,10 @@ pub(crate) async fn row_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, action)): Params<(String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    // The parts kept for the resource's `destroy`, which the delete button calls.
+    let (_, request) = split(raw).await?;
     run_action(&auth, &state, &slug, &action, Kind::Row, request).await
 }
 
@@ -3944,8 +3967,10 @@ pub(crate) async fn bulk_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, action)): Params<(String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    // The parts kept for the resource's `destroy`, which bulk delete calls.
+    let (_, request) = split(raw).await?;
     run_action(&auth, &state, &slug, &action, Kind::Bulk, request).await
 }
 
