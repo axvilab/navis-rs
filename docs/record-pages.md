@@ -73,7 +73,7 @@ After `.detail(..)`, these change that value:
 | `.helper("Charged to the card on file.")` | a line of help under the value |
 | `.prefix("No.")`, `.suffix("kg")` | text before and after the value |
 | `.tooltip(\|order\| ..)` | text where the pointer rests, from the record |
-| `.url(\|order\| ..)`, `.open_in_new_tab()` | a link worked out from the record |
+| `.link(\|order\| ..)`, `.new_tab()` | a link worked out from the record |
 | `.copyable()` | a button that copies the value |
 | `.icon(Icon::Receipt)` | an icon before the value |
 | `.color(Color::Success)` | the value in a colour of the panel's palette |

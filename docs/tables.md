@@ -73,7 +73,7 @@ the table says:
 
 ```rust
 .row_actions(RowActions::FirstInline(1))
-.row_action_look(ButtonContent::IconAndLabel)
+.row_action_content(ButtonContent::IconAndLabel)
 ```
 
 ```rust
@@ -90,7 +90,7 @@ line up down the table. `ButtonContent::Icon`, the default, shows a button's ico
 with its label in a tooltip; `ButtonContent::IconAndLabel` shows both, and
 `ButtonContent::Label` the label alone. On a phone, where a row is a
 card, more than one button folds into the menu. `Panel::row_actions(..)` and
-`Panel::row_action_look(..)` set them for every table.
+`Panel::row_action_content(..)` set them for every table.
 
 `.on_record(true)` offers a row action on the record itself too: in the header of its own page,
 of its edit page and of its edit dialog, beside Delete. With more than one action there, they
