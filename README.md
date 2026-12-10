@@ -80,8 +80,9 @@ impl Resource for Posts {
     fn actions(a: Actions<Post>) -> Actions<Post> {
         a.row(Action::new("Publish").icon(Icon::Send)
             .confirm("Publish :title?")
-            .visible(|post: &Post| post.status == Status::Draft)
-            .run(async |mut post: Post| {
+            .allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
+            .run(async |cx: RecordContext<User, Post>| {
+                let mut post = cx.record().clone();
                 post.update().status(Status::Published).await?;
                 Ok(Done::notice("Published"))
             }))
