@@ -23,6 +23,20 @@ All notable changes to Navis are written down here. The format follows
 - **Pages are handlers.** `PageContext` and `RecordContext` are extractors, so a page's
   function, and its form's `submit` before the input, takes any of the framework's extractors
   beside them, in any order: `Inject<Mailer>`, `Authenticated<User>`, `Section<..>`.
+- **A resource is the framework's resource controller.** In its `impl`, each optional:
+  `async fn store(cx: PageContext<User>, input: &StorePost, create: CreateBuilder<Post>)`,
+  `async fn update(cx: RecordContext<User, Post>, input: &UpdatePost, update: UpdateBuilder<'_, Post>)`
+  and `async fn destroy(cx: RecordContext<User, Post>, post: Post)`, with any of the framework's
+  extractors before what Navis prepared. The input struct is read from the handler, so creating
+  and editing may take different structs, each form with its own fields; Navis validates it,
+  stores its files and JSON fields and fills the builder, and the handler, the links of
+  `sync(..)` and the files are saved in one transaction. `invalid!(..)` in a handler shows under
+  the field. `destroy` is the delete button and bulk delete.
+- **`allowed` in a resource**, in place of a policy: `async fn allowed(cx: &PageContext<User>,
+  operation: Operation<'_, Post>) -> bool` over every `Operation` (`ViewAny`, `View`, `Create`,
+  `Update`, `Delete`) hides the buttons and refuses the routes. Not together with `policy = ..`.
+- **A password left empty on the edit form** isn't sent to the input, so a `Sometimes<String>`
+  keeps the old one.
 - **A page form's fields** take the options of a resource form's: `.field(Message::body)` with
   `.label`, `.helper`, `.placeholder`, `.textarea()`, `.wide()`, `.span(..)` and sections;
   `#[derive(navis::Fields)]` names an input struct's fields, so a misspelled one doesn't compile.

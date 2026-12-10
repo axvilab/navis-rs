@@ -797,3 +797,98 @@ mod screens_guide {
         }
     }
 }
+
+/// A resource's own handlers when saving, from `docs/forms.md`.
+#[allow(unused_variables, reason = "the guide's handlers leave the input to the builder")]
+mod controller_guide {
+    use laravel::model::{BelongsToMany, CreateBuilder, UpdateBuilder, model};
+    use laravel::validation::Sometimes;
+    use navis::{Operation, PageContext, RecordContext, Resource};
+
+    use crate::support::User;
+
+    #[model]
+    pub struct Post {
+        pub id: i64,
+        pub title: String,
+        pub author_id: i64,
+        pub password: Option<String>,
+        #[belongs_to_many]
+        pub tags: BelongsToMany<Tag>,
+    }
+
+    #[model]
+    pub struct Tag {
+        pub id: i64,
+        pub name: String,
+    }
+
+    #[laravel::input(fills = Post)]
+    #[validate(anyone)]
+    pub struct StorePost {
+        #[validate(required)]
+        pub title: String,
+        #[validate(required)]
+        pub password: String,
+        #[fill(skip)]
+        pub tags: Vec<i64>,
+    }
+
+    #[laravel::input(fills = Post)]
+    #[validate(anyone)]
+    pub struct UpdatePost {
+        #[validate(required)]
+        pub title: String,
+        pub password: Sometimes<String>,
+        #[fill(skip)]
+        pub tags: Vec<i64>,
+    }
+
+    pub struct Posts;
+
+    #[navis::resource(sync(tags))]
+    impl Resource for Posts {
+        type Model = Post;
+
+        async fn store(cx: PageContext<User>, input: &StorePost, create: CreateBuilder<Post>) -> navis::Result<Post> {
+            create.set(Post::author_id, cx.user().id).await
+        }
+
+        async fn update(
+            cx: RecordContext<User, Post>,
+            input: &UpdatePost,
+            update: UpdateBuilder<'_, Post>,
+        ) -> navis::Result<()> {
+            update.await
+        }
+
+        async fn destroy(cx: RecordContext<User, Post>, post: Post) -> navis::Result<()> {
+            post.delete().await
+        }
+    }
+
+    pub struct Tags;
+
+    #[navis::resource]
+    impl Resource for Tags {
+        type Model = Tag;
+        const SLUG: Option<&'static str> = Some("guide-tags");
+        const IN_MENU: bool = false;
+    }
+
+    /// Posts again, who may change them said by the resource.
+    pub struct OwnPosts;
+
+    #[navis::resource(input = UpdatePost, sync(tags))]
+    impl Resource for OwnPosts {
+        type Model = Post;
+        const SLUG: Option<&'static str> = Some("own-posts");
+
+        async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>) -> bool {
+            match operation {
+                Operation::Update(post) | Operation::Delete(post) => post.author_id == cx.user().id,
+                Operation::ViewAny | Operation::View(_) | Operation::Create => true,
+            }
+        }
+    }
+}
