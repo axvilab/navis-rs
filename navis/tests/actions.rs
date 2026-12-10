@@ -39,7 +39,7 @@ impl Resource for Products {
         actions
             .row(Action::new("Reprice").icon(Icon::Tag).confirm("Reprice :title?").run(
                 async |cx: RecordContext<User, Product>, reprice: Reprice| {
-                    let mut product = cx.record().clone();
+                    let mut product = cx.into_record();
                     product.update().price_cents(reprice.price_cents).await?;
                     Ok(Done::notice("Repriced"))
                 },
@@ -51,7 +51,7 @@ impl Resource for Products {
                     .confirm("Make :title a draft?")
                     .allowed(|_: &PageContext<User>, product: &Product| product.status == "active")
                     .run(async |cx: RecordContext<User, Product>| {
-                        let mut product = cx.record().clone();
+                        let mut product = cx.into_record();
                         product.update().status("draft".to_owned()).await?;
                         Ok(Done::notice(Notice::new("Now a draft").color(Color::Info)))
                     }),
@@ -119,7 +119,7 @@ impl Resource for Orders {
         actions
             .row(Action::new("Ship").icon(Icon::Truck).policy(OrderPolicy::ship).run(
                 async |cx: RecordContext<User, Order>| {
-                    let mut order = cx.record().clone();
+                    let mut order = cx.into_record();
                     let shipped = format!("{}-SHIPPED", order.reference);
                     order.update().reference(shipped).await?;
                     Ok(Done::notice("Shipped"))

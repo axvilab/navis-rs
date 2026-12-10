@@ -32,7 +32,7 @@ impl Resource for Coupons {
 
     fn actions(actions: Actions<Coupon>) -> Actions<Coupon> {
         actions.row(Action::new("Shout").run(async |cx: RecordContext<User, Coupon>| {
-            let mut coupon = cx.record().clone();
+            let mut coupon = cx.into_record();
             let label = coupon.label.to_uppercase();
             coupon.update().label(label).await?;
             Ok(Done::notice("Shouted"))

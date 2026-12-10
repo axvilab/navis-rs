@@ -182,7 +182,7 @@ impl Resource for Shelf {
                 Action::new("Shelve")
                     .on_record(true)
                     .run(async |cx: RecordContext<User, Product>| {
-                        let mut product = cx.record().clone();
+                        let mut product = cx.into_record();
                         product.update().status("draft".to_owned()).await?;
                         Ok(Done::notice("Shelved"))
                     }),

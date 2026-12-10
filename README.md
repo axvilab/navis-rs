@@ -82,7 +82,7 @@ impl Resource for Posts {
             .confirm("Publish :title?")
             .allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
             .run(async |cx: RecordContext<User, Post>| {
-                let mut post = cx.record().clone();
+                let mut post = cx.into_record();
                 post.update().status(Status::Published).await?;
                 Ok(Done::notice("Published"))
             }))

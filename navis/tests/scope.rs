@@ -57,7 +57,7 @@ impl Resource for Tickets {
     fn actions(actions: Actions<Ticket>) -> Actions<Ticket> {
         actions
             .row(Action::new("Close").run(async |cx: RecordContext<User, Ticket>| {
-                let mut ticket = cx.record().clone();
+                let mut ticket = cx.into_record();
                 let subject = format!("{} (closed)", ticket.subject);
                 ticket.update().subject(subject).await?;
                 Ok(Done::notice("Closed"))

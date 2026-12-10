@@ -81,7 +81,7 @@ async fn rename(cx: RecordContext<User, Product>) -> navis::Result<Page> {
 }
 
 async fn rename_product(cx: RecordContext<User, Product>, input: Rename) -> navis::Result<Done> {
-    let mut product = cx.record().clone();
+    let mut product = cx.into_record();
     product.update().name(input.name).await?;
     Ok(Done::notice("Renamed"))
 }

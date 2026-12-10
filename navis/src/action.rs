@@ -208,6 +208,9 @@ pub(crate) enum Run<M> {
 
 /// An action, whatever it asks: what the panel keeps of an [`Action`].
 pub(crate) struct Spec<M: Model> {
+    /// What the action is called in code and in its address: `restock`, `mark-shipped`.
+    pub name: String,
+    /// What its button says, translated like any text.
     pub label: String,
     pub icon: Option<Icon>,
     pub color: Color,
@@ -250,11 +253,11 @@ impl Shown {
 }
 
 impl<M: Model> Spec<M> {
-    /// The action's part of its address: its label in lower case with dashes, `mark-shipped`.
-    /// Letters outside ASCII are left out; a label of none of them is `action`.
+    /// The action's part of its address: its name in lower case with dashes, `mark-shipped`.
+    /// Letters outside ASCII are left out; `new` refuses a name of none of them.
     pub(crate) fn slug(&self) -> String {
         let mut slug = String::new();
-        for ch in self.label.chars() {
+        for ch in self.name.chars() {
             if ch.is_ascii_alphanumeric() {
                 slug.push(ch.to_ascii_lowercase());
             } else if !slug.is_empty() && !slug.ends_with('-') {
@@ -333,11 +336,30 @@ fn nothing_asked<'a>(_: &'a Request) -> Boxed<'a, laravel::Result<Result<Box<dyn
 }
 
 impl<M: Model + Send + Sync + 'static> Action<M, ()> {
-    /// An action with this label, which the panel's languages translate like any text.
-    pub fn new(label: impl Into<String>) -> Self {
+    /// An action named `name`, in Latin letters, digits and dashes: what it is called in code
+    /// and in its address, unique among the resource's actions of its kind. Its button says the
+    /// name in words, `restock` as "Restock", translated like any text, unless
+    /// [`label`](Action::label) says otherwise.
+    ///
+    /// ```ignore
+    /// Action::new("restock")                    // "Restock"
+    /// Action::new("restock").label("Top up")    // "Top up"
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the name has no Latin letter or digit, which its address is made of: name it in
+    /// them and give the button any words with `.label(..)`.
+    pub fn new(name: impl Into<String>) -> Self {
+        let name = name.into();
+        assert!(
+            name.chars().any(|ch| ch.is_ascii_alphanumeric()),
+            "Navis: the action `{name}` has no Latin letters in its name, which its address is made of; name it in Latin letters, `Action::new(\"restock\")`, and give its button any words with `.label(..)`"
+        );
         Self {
             spec: Spec {
-                label: label.into(),
+                label: caption_of(&name),
+                name,
                 icon: None,
                 color: Color::Neutral,
                 confirm: None,
@@ -495,6 +517,12 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
             spec,
             input: PhantomData,
         }
+    }
+
+    /// What its button says in place of its name in words, translated like any text.
+    pub fn label(mut self, text: impl Into<String>) -> Self {
+        self.spec.label = text.into();
+        self
     }
 
     /// The icon beside the label, or alone where there is no room for the label.
@@ -860,5 +888,22 @@ pub(crate) fn as_typed(value: &Value) -> Value {
         Value::Bool(flag) => Value::String(if *flag { "1" } else { "0" }.to_owned()),
         Value::Number(number) => Value::String(number.to_string()),
         Value::String(_) | Value::Array(_) | Value::Object(_) => value.clone(),
+    }
+}
+
+/// An action's name in words: `mark-shipped` says "Mark shipped". A name written as words
+/// already, as before names and labels were apart, says itself.
+fn caption_of(name: &str) -> String {
+    if !name
+        .chars()
+        .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' || ch == '_')
+    {
+        return name.to_owned();
+    }
+    let words = name.replace(['-', '_'], " ");
+    let mut chars = words.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => words,
     }
 }

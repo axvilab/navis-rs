@@ -3216,7 +3216,7 @@ fn checked_actions<R: Queries + Access + Writes>(
             );
             assert!(
                 slugs.insert(spec.slug()),
-                "Navis: two {kind} actions of `{resource}` have the address `{}`; give one another label",
+                "Navis: two {kind} actions of `{resource}` have the address `{}`; give one another name",
                 spec.slug()
             );
             if let Some(form) = &spec.form {

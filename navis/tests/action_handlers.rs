@@ -42,14 +42,19 @@ impl Resource for Products {
 
     fn actions(actions: Actions<Product>) -> Actions<Product> {
         actions
-            .row(Action::new("Sign").run(async |cx: RecordContext<User, Product>| {
-                let mut product = cx.record().clone();
-                product
-                    .update()
-                    .notes(Some(format!("Signed by {}", cx.user().name)))
-                    .await?;
-                Ok(Done::notice(cx.text("Signed")))
-            }))
+            .row(Action::new("mark-checked").run(async |_: RecordContext<User, Product>| Ok(Done::notice("Checked"))))
+            .row(
+                Action::new("sign")
+                    .label("Sign it")
+                    .run(async |cx: RecordContext<User, Product>| {
+                        let mut product = cx.record().clone();
+                        product
+                            .update()
+                            .notes(Some(format!("Signed by {}", cx.user().name)))
+                            .await?;
+                        Ok(Done::notice(cx.text("Signed")))
+                    }),
+            )
             .row(Action::new("Restock").run(
                 async |cx: RecordContext<User, Product>, stock: Inject<Stock>, input: Restock| {
                     stock.add(cx.record(), input.amount);
@@ -62,7 +67,7 @@ impl Resource for Products {
                         cx.user().is_admin && product.status == "active"
                     })
                     .run(async |user: Authenticated<User>, cx: RecordContext<User, Product>| {
-                        let mut product = cx.record().clone();
+                        let mut product = cx.into_record();
                         product
                             .update()
                             .notes(Some(format!("Stamped by {}", user.name)))
@@ -297,4 +302,31 @@ fn an_input_the_closure_doesnt_take_is_refused() {
     let _ = Action::<Product>::new("Restock")
         .input::<Restock>()
         .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Restocked")));
+}
+
+/// An action's name is its address; its button says the name in words or its own label.
+#[tokio::test]
+async fn an_action_has_a_name_and_a_label() -> laravel::Result<()> {
+    let (app, admin, _) = app().await?;
+    products(&app, 1).await?;
+
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Mark checked")
+        .assert_see("Sign it");
+    app.post("/admin/products/actions/mark-checked")
+        .acting_as(&admin)
+        .form([("records[]", "1")])
+        .await
+        .assert_redirect_to("/admin/products");
+    Ok(())
+}
+
+/// A name of no Latin letters can't make an address: refused where the action is made.
+#[test]
+#[should_panic(expected = "has no Latin letters in its name")]
+fn a_name_without_latin_letters_is_refused() {
+    let _ = Action::<Product>::new("Поповнити");
 }

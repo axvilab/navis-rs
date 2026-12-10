@@ -925,7 +925,7 @@ mod actions_guide {
                         cx.user().is_admin || product.status == Status::Draft
                     })
                     .run(async |cx: RecordContext<User, Product>| {
-                        let mut product = cx.record().clone();
+                        let mut product = cx.into_record();
                         product.update().status(Status::Archived).await?;
                         Ok(Done::notice("Archived"))
                     }),
@@ -948,6 +948,11 @@ mod actions_guide {
     pub struct Post {
         pub id: i64,
         pub author_id: i64,
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn top_up() -> Action<Product> {
+        Action::new("restock").label("Top up")
     }
 
     #[allow(dead_code, reason = "the guide's example, checked by the compiler")]

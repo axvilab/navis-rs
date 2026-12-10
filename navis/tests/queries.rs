@@ -46,7 +46,7 @@ impl Resource for Products {
                 Action::new("Raise the price")
                     .on_record(true)
                     .run(async |cx: RecordContext<User, Product>| {
-                        let mut product = cx.record().clone();
+                        let mut product = cx.into_record();
                         let price = product.price_cents + 100;
                         product.update().price_cents(price).await?;
                         Ok(Done::notice("Raised"))

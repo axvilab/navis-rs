@@ -170,7 +170,7 @@ impl Resource for Products {
                     .allowed(|_: &PageContext<User>, product: &Product| product.status != Status::Archived)
                     .on_record(true)
                     .run(async |cx: RecordContext<User, Product>, restock: Restock| {
-                        let mut product = cx.record().clone();
+                        let mut product = cx.into_record();
                         let stock = product.stock.saturating_add(restock.quantity);
                         product.update().stock(stock).await?;
                         Ok(Done::notice("Restocked"))
@@ -192,7 +192,7 @@ impl Resource for Products {
                     })
                     .on_record(true)
                     .run(async |cx: RecordContext<User, Product>| {
-                        let mut product = cx.record().clone();
+                        let mut product = cx.into_record();
                         product.update().is_featured(true).await?;
                         Ok(Done::notice("Featured"))
                     }),

@@ -31,7 +31,7 @@ fn actions(actions: Actions<Product>) -> Actions<Product> {
                     cx.user().is_admin || product.status == Status::Draft
                 })
                 .run(async |cx: RecordContext<User, Product>| {
-                    let mut product = cx.record().clone();
+                    let mut product = cx.into_record();
                     product.update().status(Status::Archived).await?;
                     Ok(Done::notice("Archived"))
                 }),
@@ -49,6 +49,17 @@ fn actions(actions: Actions<Product>) -> Actions<Product> {
             }),
         )
 }
+```
+
+## Its name and its label
+
+`Action::new("restock")` names the action: the name is its address and must be unique among
+the resource's row actions (and among its bulk actions), in Latin letters, digits and dashes.
+Its button says the name in words, "Restock", translated like any text; `.label(..)` says
+something else:
+
+```rust
+Action::new("restock").label("Top up")
 ```
 
 ## The closure is a handler
@@ -130,6 +141,11 @@ on to another page, `.and_notice(..)` with a notice there. An action that takes 
 queued job, as the bulk action above does, and answers at once.
 
 ## Before 0.4
+
+`Action::new("Mark shipped")`, a caption as the name, still works: the address is
+`mark-shipped` and the button says "Mark shipped". A name of no Latin letters, such as one
+written in Ukrainian, is refused where the action is made: name it in Latin letters and put the
+words in `.label(..)`.
 
 Actions took the record alone, `.run(async |product: Product| ..)`, named their input with
 `.input::<T>()` and were narrowed with `.visible(|product| ..)`. `.input::<T>()` and `.visible(..)`

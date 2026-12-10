@@ -109,6 +109,11 @@ impl<U, M> RecordContext<U, M> {
     pub fn record(&self) -> &M {
         &self.record
     }
+
+    /// The record itself, to change and save it: `cx.into_record().update()..`.
+    pub fn into_record(self) -> M {
+        self.record
+    }
 }
 
 impl<U, M> std::ops::Deref for RecordContext<U, M> {
