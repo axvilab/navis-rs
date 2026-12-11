@@ -68,7 +68,7 @@ async fn a_notice_sent_while_a_form_is_handled_shows_on_the_next_page() -> larav
     let sent = app
         .post("/admin/notes")
         .acting_as(&admin)
-        .form([("_form", "form-1"), ("text", "low tide")])
+        .form([("_form", "keep_note"), ("text", "low tide")])
         .await;
     sent.assert_redirect_to("/admin/notes");
     app.get("/admin/notes")
@@ -90,7 +90,7 @@ async fn good_news_closes_after_the_panels_time() -> laravel::Result<()> {
     let sent = app
         .post("/admin/notes")
         .acting_as(&admin)
-        .form([("_form", "form-1"), ("text", "x")])
+        .form([("_form", "keep_note"), ("text", "x")])
         .await;
     app.get("/admin/notes")
         .acting_as(&admin)

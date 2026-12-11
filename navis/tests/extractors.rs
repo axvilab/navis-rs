@@ -105,7 +105,7 @@ async fn a_page_forms_handler_takes_extractors_before_its_input() -> laravel::Re
 
     app.post("/admin/greeting")
         .acting_as(&admin)
-        .form([("_form", "form-1"), ("text", "hello")])
+        .form([("_form", "save_note"), ("text", "hello")])
         .await
         .assert_redirect_to("/admin/greeting");
     assert!(
