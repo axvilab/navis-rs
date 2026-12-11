@@ -3400,11 +3400,25 @@ async fn field_action<U: PanelUser>(
     let mut notices = Vec::new();
     let mut invalid = None;
     match ran {
-        FieldRan::Asks { question, label, title } => {
-            let title = title.unwrap_or_else(|| resource.info().new_title(i18n, &visit.lang));
+        FieldRan::Asks {
+            question,
+            explain,
+            label,
+            color,
+            title,
+        } => {
+            let info = resource.info();
+            let title = title.unwrap_or_else(|| info.new_title(i18n, &visit.lang));
+            let args = [
+                ("title", title),
+                ("label", info.label(i18n, &visit.lang).to_lowercase()),
+                ("plural", info.plural(i18n, &visit.lang).to_lowercase()),
+            ];
             asking = serde_json::json!({
-                "question": i18n.get(&visit.lang, &question, &[("title", title)]),
+                "question": i18n.get(&visit.lang, &question, &args),
+                "explain": explain.map(|text| i18n.get(&visit.lang, &text, &[])),
                 "label": i18n.get(&visit.lang, &label, &[]),
+                "color": color,
                 "url": request.path(),
             });
         }

@@ -157,6 +157,9 @@ All notable changes to Navis are written down here. The format follows
   a coloured mark that looked like a tab.
 - A lone action in a record's header is drawn in its own colour, as in a row, and so is its
   question: a `Color::Danger` action is no longer a gray button.
+- A field's `suffix_action` and `prefix_action` are drawn in their colour, and so is their
+  question, also on the page that asks it without the script; the question fills `:label` and
+  `:plural` as a row action's does.
 
 ## [0.3.0] - 2026-12-10
 

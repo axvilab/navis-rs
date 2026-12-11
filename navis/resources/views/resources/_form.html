@@ -27,8 +27,9 @@
   {%- endif %}
   {%- if asking is defined and asking %}
   {#- A field's action asks first, without the script: its button answers, keeping the form. -#}
-  {% set answer %}{{ nv.button(label=asking.label, type="submit", size="sm", attrs={"formaction": asking.url, "formnovalidate": "", "name": "_confirmed", "value": "1"}) }}{% endset %}
-  {{ nv.callout(color="warning", heading=asking.question, actions=answer) }}
+  {%- set answer_color = asking.color | default("primary") %}
+  {% set answer %}{{ nv.button(label=asking.label, type="submit", size="sm", color="primary" if answer_color == "gray" else answer_color, attrs={"formaction": asking.url, "formnovalidate": "", "name": "_confirmed", "value": "1"}) }}{% endset %}
+  {{ nv.callout(color="warning", heading=asking.question, description=asking.explain | default(none), actions=answer) }}
   {%- endif %}
   {%- set nodes = form_blocks %}{% include "navis::partials.blocks" %}
   <div class="nv-form-actions">

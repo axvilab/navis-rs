@@ -644,6 +644,8 @@ pub(crate) struct AffixView {
     pub icon: Option<Icon>,
     /// The question asked before it runs.
     pub confirm: Option<String>,
+    /// What running it does, said under the question.
+    pub explain: Option<String>,
     pub color: &'static str,
 }
 

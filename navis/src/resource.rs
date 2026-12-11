@@ -1032,11 +1032,13 @@ pub(crate) struct FieldSent {
 /// What a field's action did.
 pub(crate) enum FieldRan {
     Done(Done),
-    /// It asks first: its question and its label, as the application wrote them, and what the
-    /// record is called (none in the form for a new record).
+    /// It asks first: its question, what running it does and its label, as the application
+    /// wrote them, its colour, and what the record is called (none in the form for a new record).
     Asks {
         question: String,
+        explain: Option<String>,
         label: String,
+        color: &'static str,
         title: Option<String>,
     },
 }
@@ -1498,6 +1500,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         reader: Reader<'_>,
     ) -> laravel::Result<()> {
         let title = record.map_or_else(|| self.info.new_title(reader.i18n, reader.lang), R::title);
+        // The question names the record as a row's does: `:title`, `:label` and `:plural`.
+        let args = [
+            ("title", title),
+            ("label", self.info.label(reader.i18n, reader.lang).to_lowercase()),
+            ("plural", self.info.plural(reader.i18n, reader.lang).to_lowercase()),
+        ];
         for affix in form.affixes() {
             let spec = &affix.spec;
             if !self.may_run_in_form(request, spec, record).await? {
@@ -1510,7 +1518,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 confirm: spec
                     .confirm
                     .as_deref()
-                    .map(|question| reader.i18n.get(reader.lang, question, &[("title", title.clone())])),
+                    .map(|question| reader.i18n.get(reader.lang, question, &args)),
+                explain: spec
+                    .explain
+                    .as_deref()
+                    .filter(|_| spec.confirm.is_some())
+                    .map(|text| reader.i18n.get(reader.lang, text, &[])),
                 color: spec.color.as_str(),
             };
             let field = sections
@@ -3217,7 +3230,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if let Some(question) = spec.confirm.as_deref().filter(|_| !sent.confirmed) {
                 return Ok(FieldRan::Asks {
                     question: question.to_owned(),
+                    explain: spec.explain.clone(),
                     label: spec.label.clone(),
+                    color: spec.color.as_str(),
                     title: record.as_ref().map(R::title),
                 });
             }

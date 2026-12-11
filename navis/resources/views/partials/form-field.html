@@ -4,9 +4,9 @@
     script the form comes back in place; without it, the page does. -#}
 {%- macro field_action(view, url, form) -%}
 {%- if view.confirm %}
-{{- nv.affix_button(label=view.label, icon=view.icon or "wand-sparkles", type="submit", attrs={"formaction": url, "formnovalidate": "", "hx-post": url, "hx-target": "#" ~ form, "hx-select": "#" ~ form, "hx-swap": "morph:outerHTML", "hx-push-url": "false", "data-confirm": view.confirm, "data-confirm-label": view.label, "data-confirm-color": view.color}) -}}
+{{- nv.affix_button(label=view.label, icon=view.icon or "wand-sparkles", type="submit", attrs={"formaction": url, "formnovalidate": "", "hx-post": url, "hx-target": "#" ~ form, "hx-select": "#" ~ form, "hx-swap": "morph:outerHTML", "hx-push-url": "false", "data-confirm": view.confirm, "data-confirm-description": view.explain or "", "data-confirm-label": view.label, "data-confirm-color": view.color}, color=view.color) -}}
 {%- else %}
-{{- nv.affix_button(label=view.label, icon=view.icon or "wand-sparkles", type="submit", attrs={"formaction": url, "formnovalidate": "", "hx-post": url, "hx-target": "#" ~ form, "hx-select": "#" ~ form, "hx-swap": "morph:outerHTML", "hx-push-url": "false"}) -}}
+{{- nv.affix_button(label=view.label, icon=view.icon or "wand-sparkles", type="submit", attrs={"formaction": url, "formnovalidate": "", "hx-post": url, "hx-target": "#" ~ form, "hx-select": "#" ~ form, "hx-swap": "morph:outerHTML", "hx-push-url": "false"}, color=view.color) -}}
 {%- endif %}
 {%- endmacro -%}
 {%- set form_id = "nv-dialog-form" if in_dialog else "nv-page-form" -%}
