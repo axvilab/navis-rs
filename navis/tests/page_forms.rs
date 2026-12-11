@@ -305,7 +305,7 @@ async fn a_form_carries_its_handler() -> laravel::Result<()> {
         .assert_ok()
         .assert_see("action=\"/admin/products/1/print\"")
         .assert_see_in_order(&[
-            "name=\"_form\" value=\"form-1\"",
+            "name=\"_form\" value=\"print_label\"",
             "name=\"copies\"",
             "How many",
             "Print",
@@ -314,13 +314,13 @@ async fn a_form_carries_its_handler() -> laravel::Result<()> {
     app.post("/admin/products/1/print")
         .acting_as(&admin)
         .header("referer", "http://localhost/admin/products/1/print")
-        .form([("_form", "form-1"), ("copies", "")])
+        .form([("_form", "print_label"), ("copies", "")])
         .await
         .assert_redirect_back()
-        .assert_invalid_in("form-1", &["copies"]);
+        .assert_invalid_in("print_label", &["copies"]);
     app.post("/admin/products/1/print")
         .acting_as(&admin)
-        .form([("_form", "form-1"), ("copies", "3")])
+        .form([("_form", "print_label"), ("copies", "3")])
         .await
         .assert_redirect_to("/admin/products/1/print");
     assert!(
@@ -392,7 +392,7 @@ async fn subscribe(input: Subscribe) -> navis::Result<Done> {
 
 /// The part of a page about its first form and the part about its second.
 fn halves(page: &str) -> (String, String) {
-    let (first, second) = page.split_once("value=\"form-2\"").expect("the page's second form");
+    let (first, second) = page.split_once("value=\"subscribe\"").expect("the page's second form");
     (first.to_owned(), second.to_owned())
 }
 
@@ -402,12 +402,12 @@ async fn a_page_has_several_forms_each_with_its_handler() -> laravel::Result<()>
 
     let page = app.get("/admin/people").acting_as(&admin).await;
     page.assert_ok().assert_see_in_order(&[
-        "value=\"form-1\"",
-        "id=\"nv-field-email-form-1\"",
+        "value=\"invite\"",
+        "id=\"nv-field-email-invite\"",
         "Invite",
-        "value=\"form-2\"",
+        "value=\"subscribe\"",
         "Newsletter email",
-        "id=\"nv-field-email-form-2\"",
+        "id=\"nv-field-email-subscribe\"",
         "Subscribe",
     ]);
 
@@ -416,10 +416,10 @@ async fn a_page_has_several_forms_each_with_its_handler() -> laravel::Result<()>
         .post("/admin/people")
         .acting_as(&admin)
         .header("referer", "http://localhost/admin/people")
-        .form([("_form", "form-1"), ("email", "not an address"), ("name", "")])
+        .form([("_form", "invite"), ("email", "not an address"), ("name", "")])
         .await;
     sent.assert_redirect_back()
-        .assert_invalid_in("form-1", &["email", "name"]);
+        .assert_invalid_in("invite", &["email", "name"]);
     let back = app
         .get("/admin/people")
         .acting_as(&admin)
@@ -443,9 +443,9 @@ async fn a_page_has_several_forms_each_with_its_handler() -> laravel::Result<()>
         .post("/admin/people")
         .acting_as(&admin)
         .header("referer", "http://localhost/admin/people")
-        .form([("_form", "form-2"), ("email", "")])
+        .form([("_form", "subscribe"), ("email", "")])
         .await;
-    sent.assert_redirect_back().assert_invalid_in("form-2", &["email"]);
+    sent.assert_redirect_back().assert_invalid_in("subscribe", &["email"]);
     let back = app
         .get("/admin/people")
         .acting_as(&admin)
@@ -458,12 +458,12 @@ async fn a_page_has_several_forms_each_with_its_handler() -> laravel::Result<()>
     // Each form, sent right, reaches its own handler.
     app.post("/admin/people")
         .acting_as(&admin)
-        .form([("_form", "form-1"), ("email", "ann@example.com"), ("name", "Ann")])
+        .form([("_form", "invite"), ("email", "ann@example.com"), ("name", "Ann")])
         .await
         .assert_redirect_to("/admin/people");
     app.post("/admin/people")
         .acting_as(&admin)
-        .form([("_form", "form-2"), ("email", "bob@example.com")])
+        .form([("_form", "subscribe"), ("email", "bob@example.com")])
         .await
         .assert_redirect_to("/admin/people");
     let people = PEOPLE.lock().expect("the people").clone();

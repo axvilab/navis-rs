@@ -229,9 +229,9 @@ async fn send_message(
 ### Several forms on a page
 
 A page may hold several forms, each with its handler, as above. Each form sends to the page's
-own address with a hidden `_form` naming its place among the page's forms (`form-1`,
-`form-2`); the panel runs the page's function again to find that form and hands what it sent
-to its handler. What is wrong and what was typed come back to that form only, even when
+own address with a hidden `_form` naming it by its handler (`send_message`, `change_email`),
+so a form shown only sometimes doesn't mix the others up; the panel runs the page's function
+again to find that form and hands what it sent to its handler. What is wrong and what was typed come back to that form only, even when
 another form has a field of the same name. Since the page's function runs again for each
 form sent, keep it free of side effects such as sending mail.
 

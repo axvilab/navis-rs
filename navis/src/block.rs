@@ -78,7 +78,7 @@ impl Block {
         flashed: &Flashed,
     ) -> Vec<(&'static str, String)> {
         let mut labels = Vec::new();
-        let mut drawn = 0;
+        let mut drawn = std::collections::HashMap::new();
         let drawing = Drawing {
             action,
             names,
@@ -93,13 +93,12 @@ impl Block {
     fn draw_forms_in(
         blocks: &mut [Self],
         drawing: &Drawing<'_>,
-        drawn: &mut usize,
+        drawn: &mut std::collections::HashMap<String, usize>,
         labels: &mut Vec<(&'static str, String)>,
     ) {
         for block in blocks {
             if let Some(form) = block.form.clone() {
-                *drawn += 1;
-                let name = form.run.is_some().then(|| form_name(*drawn));
+                let name = form.key.as_deref().map(|key| form_name(key, drawn));
                 let mut sections = form.view(drawing.names, drawing.zone);
                 if let Some(name) = &name {
                     // Two forms may have fields of the same name; their boxes keep apart.
@@ -131,17 +130,21 @@ impl Block {
     /// The handler of the page's form named `name`, as [`draw_forms`](Self::draw_forms) names
     /// them; none when no form of that name has one.
     pub(crate) fn form_run(blocks: &[Self], name: &str) -> Option<crate::page::Run> {
-        let mut seen = 0;
+        let mut seen = std::collections::HashMap::new();
         Self::form_run_in(blocks, name, &mut seen)
     }
 
-    fn form_run_in(blocks: &[Self], name: &str, seen: &mut usize) -> Option<crate::page::Run> {
+    fn form_run_in(
+        blocks: &[Self],
+        name: &str,
+        seen: &mut std::collections::HashMap<String, usize>,
+    ) -> Option<crate::page::Run> {
         for block in blocks {
-            if let Some(form) = &block.form {
-                *seen += 1;
-                if form_name(*seen) == name {
-                    return form.run.clone();
-                }
+            if let Some(form) = &block.form
+                && let Some(key) = &form.key
+                && form_name(key, seen) == name
+            {
+                return form.run.clone();
             }
             if let Some(run) = Self::form_run_in(&block.children, name, seen) {
                 return Some(run);
@@ -161,10 +164,37 @@ impl Block {
     }
 }
 
-/// The name a page's form with a handler sends as `_form`: its place among the page's forms,
-/// from 1.
-fn form_name(place: usize) -> String {
-    format!("form-{place}")
+/// The name a page's form with a handler sends as `_form`: its handler's name, so a form shown
+/// only sometimes doesn't move the others; a second form with the same handler is `name-2`.
+fn form_name(key: &str, seen: &mut std::collections::HashMap<String, usize>) -> String {
+    let count = seen.entry(key.to_owned()).or_insert(0);
+    *count += 1;
+    if *count == 1 {
+        key.to_owned()
+    } else {
+        format!("{key}-{count}")
+    }
+}
+
+/// A handler's name from its type's: `send_message` for `crate::pages::send_message`; a closure
+/// takes the name of the function it is written in.
+fn handler_key(type_name: &str) -> String {
+    let segment = type_name
+        .split("::")
+        .filter(|segment| !segment.contains('{') && !segment.contains('<'))
+        .last()
+        .unwrap_or("form");
+    let key: String = segment
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '_' {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    if key.is_empty() { "form".to_owned() } else { key }
 }
 
 /// What the session flashed for a page's forms when one was sent back with what is wrong.
@@ -1124,6 +1154,7 @@ impl<T: serde::de::DeserializeOwned> InputForm<T> {
         self.form.run = Some(std::sync::Arc::new(move |parts, request| {
             handler.clone().call(parts, request)
         }));
+        self.form.key = Some(handler_key(std::any::type_name::<F>()));
         self
     }
 
@@ -1547,6 +1578,15 @@ settings!(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_page_form_is_known_by_its_handler() {
+        assert_eq!(super::handler_key("demo::packing::send_message"), "send_message");
+        assert_eq!(super::handler_key("demo::pages::people::{{closure}}"), "people");
+        let mut seen = std::collections::HashMap::new();
+        assert_eq!(super::form_name("invite", &mut seen), "invite");
+        assert_eq!(super::form_name("invite", &mut seen), "invite-2");
+    }
+
     use super::*;
     use crate::look::Length;
 

@@ -22,8 +22,8 @@ All notable changes to Navis are written down here. The format follows
   needed, and answers with `Done`. On pages of a resource or a record too.
 - **A form carries its handler.** The input struct is the handler's last argument, so the form
   doesn't name it again: no `InputForm::<T>`.
-- **Several forms on a page**, each with its handler. A form sends its place among the page's
-  forms as `_form`; what is wrong and what was typed come back to that form only, even when two
+- **Several forms on a page**, each with its handler. A form is known by its handler's name,
+  sent as `_form`, so a form shown only sometimes doesn't mix the others up; what is wrong and what was typed come back to that form only, even when two
   forms have a field of the same name.
 - **Pages are handlers.** `PageContext` and `RecordContext` are extractors, so a page's
   function, and its form's handler before the input, takes any of the framework's extractors
