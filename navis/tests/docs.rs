@@ -599,11 +599,12 @@ fn every_rust_block_of_the_guides_is_in_this_file() {
     );
 }
 
-/// Fields per form and the built-in forms taken away, from `docs/forms.md` and
+/// Fields per form, replicate, and the built-in actions taken away, from `docs/forms.md` and
 /// `docs/actions.md`.
 mod per_form_guide {
     use laravel::model::{BelongsTo, model};
     use laravel::validation::Sometimes;
+    use navis::{Action, Actions};
 
     use crate::support::User;
 
@@ -652,6 +653,11 @@ mod per_form_guide {
                 .field(Post::notes)
                 .only_on_edit()
         }
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn actions(actions: Actions<Post>) -> Actions<Post> {
+        actions.row(Action::replicate().except([Post::slug]).on_record(true))
     }
 
     mod taken_away {

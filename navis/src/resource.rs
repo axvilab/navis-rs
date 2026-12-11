@@ -730,6 +730,17 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The form for a new record.
     fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>>;
 
+    /// The form for a new record filled from the record with this key, by the resource's
+    /// [`Action::replicate`](crate::Action::replicate): a 404 when the resource has no such
+    /// action, creates no records or the user doesn't see the record, a 403 when they may not
+    /// copy it.
+    fn replica_form<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        reader: Reader<'a>,
+    ) -> Boxed<'a, Vec<SectionView>>;
+
     /// The form for the record with this key. `None` when there is no such record; a 403 when
     /// the user may not change it.
     fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str, reader: Reader<'a>) -> Boxed<'a, Option<EditForm>>;
@@ -992,6 +1003,9 @@ pub(crate) struct ActionInfo {
     pub asks: bool,
     /// What its form says of closing on a click beside it and of warning about changes.
     pub guards: (Option<bool>, Option<bool>),
+    /// It is [`Action::replicate`](crate::Action::replicate): it opens the form for a new
+    /// record instead of running.
+    pub replicate: bool,
 }
 
 /// An action's page or dialog: its question and form, and the records it runs on.
@@ -1266,6 +1280,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         if let Some(form) = &form {
             check_unsent::<R>(form, creates, edits);
         }
+        check_replicate::<R>(&actions, creates);
         let named = R::relations(Relations::generated(relations.clone()));
         let related_layout = named.layout_asked();
         let lists = named.lists();
@@ -1434,6 +1449,10 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         match &spec.gate {
             Gate::Permission(Permission::Update) => policy_allows::<R>(request, Operation::Update(record)).await,
             Gate::Permission(Permission::Delete) => policy_allows::<R>(request, Operation::Delete(record)).await,
+            // A copy is a new record, made by someone who sees the record it copies.
+            Gate::Replicate => Ok(self.creates
+                && policy_allows::<R>(request, Operation::Create).await?
+                && policy_allows::<R>(request, Operation::View(record)).await?),
             Gate::Policy(asks) => {
                 // The action's own policy method, one per action.
                 let question = format!("{:p}", Arc::as_ptr(asks).cast::<()>());
@@ -1456,7 +1475,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             return self.may_run(request, spec, record).await;
         }
         let own = match (&spec.gate, &spec.gate_new) {
-            (Gate::Permission(Permission::Delete), _) | (Gate::Policy(_), None) => return Ok(false),
+            (Gate::Permission(Permission::Delete) | Gate::Replicate, _) | (Gate::Policy(_), None) => return Ok(false),
             (_, Some(asks)) => Some(asks),
             (Gate::Permission(_), None) => None,
         };
@@ -1661,11 +1680,14 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
 
     /// The pickers of the form's fields: every record offered when they are few, or the one
     /// picked now; the picked one's title alone when the user doesn't see the related records.
+    /// `copy` is the record the form for a new record copies, with the columns it leaves out: a
+    /// field of many starts with its links.
     async fn fill_pickers(
         &self,
         request: &Request,
         form: &Form<R::Model>,
         record: Option<&R::Model>,
+        copy: Option<(&R::Model, &[&'static str])>,
         sections: &mut [SectionView],
         reader: Reader<'_>,
     ) -> laravel::Result<()> {
@@ -1679,7 +1701,10 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 continue;
             };
             if picker.many {
-                self.fill_links(request, &picker, related.as_ref(), record, field, reader)
+                let copied = copy
+                    .filter(|(_, except)| !except.contains(&field.name))
+                    .map(|(source, _)| source);
+                self.fill_links(request, &picker, related.as_ref(), (record, copied), field, reader)
                     .await?;
                 continue;
             }
@@ -1794,13 +1819,14 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     /// The field of a many-to-many in `sync(..)`: the records picked, which are those sent, else
     /// those `record` links to now, among all the records offered when they are few (a count
     /// and a query), else among those picked alone, the rest asked for as the user types. Who
-    /// doesn't see the related records gets their titles as text.
+    /// doesn't see the related records gets their titles as text. In the form for a new record,
+    /// `copied` is the record it copies, whose links it starts with for a user who sees them.
     async fn fill_links(
         &self,
         request: &Request,
         picker: &form::Picker,
         related: &dyn AnyResource,
-        record: Option<&R::Model>,
+        (record, copied): (Option<&R::Model>, Option<&R::Model>),
         field: &mut form::FieldView,
         reader: Reader<'_>,
     ) -> laravel::Result<()> {
@@ -1813,7 +1839,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         // The links the field shows: those to the records it offers, or, to a user who doesn't
         // see the related records, every one they may know of. The others stay on save.
         let sees = reader.visible.contains(&related.info().slug);
-        let linked = match (record, linker) {
+        let linked_from = record.or(copied.filter(|_| sees));
+        let linked = match (linked_from, linker) {
             (Some(record), Some(linker)) => {
                 let shown = if sees {
                     related.keeps_offered(request, picker).await?
@@ -2068,7 +2095,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 sent: None,
             };
             let mut sections = form::view(form, Some(record), &reader.names(), cx.zone);
-            self.fill_pickers(request, form, Some(record), &mut sections, reader)
+            self.fill_pickers(request, form, Some(record), None, &mut sections, reader)
                 .await?;
             self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
                 .await;
@@ -2863,7 +2890,38 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let start = R::create_values(request).await?;
             let mut sections = form::starting(form, None, start.as_ref(), &names, reader.zone);
             self.affix_buttons(request, form, None, &mut sections, reader).await?;
-            self.fill_pickers(request, form, None, &mut sections, reader).await?;
+            self.fill_pickers(request, form, None, None, &mut sections, reader)
+                .await?;
+            Ok(sections)
+        })
+    }
+
+    fn replica_form<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        reader: Reader<'a>,
+    ) -> Boxed<'a, Vec<SectionView>> {
+        Box::pin(async move {
+            let replicate = self.actions.row.iter().find_map(|spec| match &spec.run {
+                Run::Replicate(except) => Some((spec, except)),
+                _ => None,
+            });
+            let (Some(form), Some((spec, except)), true) = (&self.form, replicate, self.creates) else {
+                return Err(laravel::abort(404));
+            };
+            let Some(source) = self.find(request, key).await? else {
+                return Err(laravel::abort(404));
+            };
+            if !self.may_run(request, spec, &source).await? {
+                return Err(laravel::abort(403));
+            }
+            let names = reader.names();
+            let start = R::create_values(request).await?;
+            let mut sections = form::replica(form, &source, except, start.as_ref(), &names, reader.zone);
+            self.affix_buttons(request, form, None, &mut sections, reader).await?;
+            self.fill_pickers(request, form, None, Some((&source, except)), &mut sections, reader)
+                .await?;
             Ok(sections)
         })
     }
@@ -2878,7 +2936,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let mut sections = form::starting(form, Some(&record), start.as_ref(), &names, reader.zone);
             self.affix_buttons(request, form, Some(&record), &mut sections, reader)
                 .await?;
-            self.fill_pickers(request, form, Some(&record), &mut sections, reader)
+            self.fill_pickers(request, form, Some(&record), None, &mut sections, reader)
                 .await?;
             self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
                 .await;
@@ -3079,6 +3137,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             explain: spec.explain.clone(),
             asks: spec.form.is_some(),
             guards: spec.form.as_ref().map(Form::guards).unwrap_or_default(),
+            replicate: matches!(spec.run, Run::Replicate(_)),
         })
     }
 
@@ -3220,7 +3279,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                     }
                 }
                 Run::Many(run) => run(parts, allowed, input).await?,
-                Run::Missing | Run::Form(_) => return Err(laravel::abort(404)),
+                Run::Missing | Run::Form(_) | Run::Replicate(_) => return Err(laravel::abort(404)),
             };
             Ok(Ran::Done {
                 done,
@@ -3286,8 +3345,9 @@ fn checked_actions<R: Queries + Access + Writes>(
     ] {
         let mut slugs = std::collections::HashSet::new();
         for spec in specs {
+            let replicates = kind == "row" && matches!(spec.run, Run::Replicate(_));
             assert!(
-                spec.run_kind() == run,
+                spec.run_kind() == run || replicates,
                 "Navis: the {kind} action `{}` of `{resource}` runs with {}; a {kind} action runs with {run}",
                 spec.label,
                 spec.run_kind()
@@ -3351,6 +3411,17 @@ fn check_unsent<R: Queries + Access + Writes>(form: &Form<R::Model>, creates: bo
             }
         }
     }
+}
+
+/// Stops at start when the resource lists [`Action::replicate`](crate::Action::replicate) but
+/// creates no records, so the copy would have no form to open.
+fn check_replicate<R: Queries + Access + Writes>(actions: &Actions<R::Model>, creates: bool) {
+    let replicates = actions.row.iter().any(|spec| matches!(spec.run, Run::Replicate(_)));
+    assert!(
+        !replicates || creates,
+        "Navis: `{}` lists `Action::replicate()`, but it creates no records, so a copy has no form to open; give it a `store` or an `input = ..`",
+        short_name(std::any::type_name::<R>())
+    );
 }
 
 /// The built-in delete of one record, through the same API as an application's actions: the

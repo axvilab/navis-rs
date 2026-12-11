@@ -2506,6 +2506,8 @@ pub(crate) struct BackQuery {
     pick_field: Option<String>,
     /// The related list whose tab is open under a record's form, by its relation's name.
     related: Option<String>,
+    /// The record the form for a new record copies: [`crate::Action::replicate`].
+    replicate: Option<String>,
 }
 
 /// A form whose picker a related record is created or changed for.
@@ -2625,7 +2627,10 @@ pub(crate) async fn create<U: PanelUser>(
         Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?.0),
         None => None,
     };
-    let mut sections = resource.new_form(&request, reader(&state, &visit)).await?;
+    let mut sections = match query.replicate.as_deref() {
+        Some(key) => resource.replica_form(&request, key, reader(&state, &visit)).await?,
+        None => resource.new_form(&request, reader(&state, &visit)).await?,
+    };
     let back = match &via {
         // Back to the record whose list the new one joins, unless the list's own page asks.
         Some(via) if query.back.is_none() => via.back.clone(),
@@ -4204,6 +4209,14 @@ async fn run_action<U: PanelUser>(
         let view = action_view(state, &visit, resource.as_ref(), &shown, page, &request)?;
         return Ok(into_overlay(view.into_response(), &request));
     }
+    if let Some(key) = keys.first().filter(|_| info.replicate) {
+        // The form for a new record, filled from the record; it asks again who may.
+        let mut query = form_urlencoded::Serializer::new(String::new());
+        query.append_pair("replicate", key);
+        query.append_pair("back", &back);
+        let form = format!("{table}/create?{}", query.finish());
+        return Ok(open_form(&request, resource.place(false), form));
+    }
     match resource.run_action((&request, parts), kind, action, &keys).await? {
         Ran::Invalid(errors) => {
             typed.put_back(&mut request);
@@ -4244,6 +4257,21 @@ async fn run_action<U: PanelUser>(
             back_with(&state.0, &request, notices, next)
         }
     }
+}
+
+/// Goes on to a resource's form at `url`: its page, or, when the script asked and the form opens
+/// in a dialog, the dialog over the page the request came from.
+fn open_form(request: &Request, place: Place, url: String) -> Response {
+    if request.header("hx-request") != Some("true") {
+        return Redirect::to(url).into_response();
+    }
+    let location = match place {
+        Place::Page => serde_json::json!({ "path": url, "target": "body", "swap": "morph:innerHTML" }),
+        Place::Modal | Place::Drawer => {
+            serde_json::json!({ "path": url, "target": "#nv-overlay", "swap": "innerHTML", "push": "false" })
+        }
+    };
+    ().into_response().with_header("hx-location", header_json(&location))
 }
 
 /// Where an action goes back to, `back`, unless that is the own page or the edit page of one of

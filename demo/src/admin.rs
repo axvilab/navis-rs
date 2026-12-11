@@ -165,6 +165,7 @@ impl Resource for Products {
 
     fn actions(actions: Actions<Product>) -> Actions<Product> {
         actions
+            .row(Action::replicate().except([Product::sku]).on_record(true))
             .row(
                 Action::new("Restock")
                     .icon(Icon::PackagePlus)

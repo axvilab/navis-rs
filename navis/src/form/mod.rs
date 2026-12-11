@@ -1868,6 +1868,32 @@ pub(crate) fn starting<M: Model>(
     drawn(form, record.is_some(), &read, names, zone)
 }
 
+/// The form for a new record filled from `source`, a record to copy: each field that is a
+/// column of the model starts from the source's value, but those `except` names and file
+/// fields, which a copy never shares; any other field from its value in `start`, what the
+/// resource's `create` gave, or empty.
+pub(crate) fn replica<M: Model>(
+    form: &Form<M>,
+    source: &M,
+    except: &[&'static str],
+    start: Option<&serde_json::Map<String, serde_json::Value>>,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> Vec<SectionView> {
+    let read = |spec: &FieldSpec| {
+        let name = spec.field.name;
+        let copied = !except.contains(&name) && !is_file(&spec.field.kind);
+        let column = M::META.columns.iter().any(|column| column.name == name);
+        if copied && column {
+            return column_value(source, name);
+        }
+        start
+            .and_then(|start| start.get(name))
+            .and_then(|value| start_scalar(value, &spec.field.kind))
+    };
+    drawn(form, false, &read, names, zone)
+}
+
 /// The value of `record`'s column `name`, when the model has such a column.
 fn column_value<M: Model>(record: &M, name: &str) -> Option<Scalar> {
     let column = M::META.columns.iter().find(|column| column.name == name)?;
