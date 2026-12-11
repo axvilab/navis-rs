@@ -1,4 +1,5 @@
 //! Macros of the Navis admin panel. Use them through the `navis` crate.
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 use proc_macro::TokenStream;
 use quote::{quote, quote_spanned};

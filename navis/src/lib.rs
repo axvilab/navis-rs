@@ -11,6 +11,7 @@
 //!     fn can_access_panel(&self) -> bool { self.is_admin }
 //! }
 //! ```
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod action;
 mod answers;
