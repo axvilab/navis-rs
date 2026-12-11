@@ -45,7 +45,7 @@ cargo clippy --workspace --tests --features navis/sqlite -- -D warnings
 cargo fmt --all --check
 
 # the demo: http://127.0.0.1:8095/admin
-cp -n demo/.env.example demo/.env && cargo run -p demo
+cd demo && cp -n .env.example .env && cargo run
 ```
 
 Rust 1.99+ (laravel-rust 0.3 requires it). A full build is heavy; on a machine with little
