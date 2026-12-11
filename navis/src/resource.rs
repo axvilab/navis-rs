@@ -661,6 +661,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// `None` when the user doesn't see it, a 403 when the policy doesn't let them read it.
     fn record_for_page<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<(Record, String)>>;
 
+    /// Whether the user of `request` may change `record`, and delete it, as its own page asks.
+    fn record_rights<'a>(&'a self, request: &'a Request, record: &'a Record) -> Boxed<'a, (bool, bool)>;
+
     /// Whether the user of `request` may change the record with this key: it is theirs to see
     /// and the policy agrees.
     fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
@@ -2743,6 +2746,17 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn sees<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool> {
         Box::pin(async move { Ok(self.find(request, key).await?.is_some()) })
+    }
+
+    fn record_rights<'a>(&'a self, request: &'a Request, record: &'a Record) -> Boxed<'a, (bool, bool)> {
+        Box::pin(async move {
+            let Some(record) = record.downcast_ref::<R::Model>() else {
+                return Ok((false, false));
+            };
+            let editable = self.edits && policy_allows::<R>(request, Operation::Update(record)).await?;
+            let deletable = self.actions.delete && policy_allows::<R>(request, Operation::Delete(record)).await?;
+            Ok((editable, deletable))
+        })
     }
 
     fn record_for_page<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<(Record, String)>> {

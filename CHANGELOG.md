@@ -162,6 +162,10 @@ All notable changes to Navis are written down here. The format follows
 - A field's `suffix_action` and `prefix_action` are drawn in their colour, and so is their
   question, also on the page that asks it without the script; the question fills `:label` and
   `:plural` as a row action's does.
+- A record's own pages, the tabs beside its Overview, have the record's header too: Edit, the
+  actions offered on the record, Delete and, opened from the table, the arrows to the same page
+  of the records beside it, then the page's own actions. An action run there comes back to the
+  page, and the tabs keep the table the record was opened from.
 
 ## [0.3.0] - 2026-12-10
 

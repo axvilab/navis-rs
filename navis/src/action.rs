@@ -619,7 +619,8 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
     }
 
     /// Offers a row action on the record itself too: in the header of the record's view page and
-    /// view dialog, and of its edit page and edit dialog, beside Delete, or in
+    /// view dialog, of its edit page and edit dialog, and of the pages the application wrote
+    /// for it, beside Delete, or in
     /// their "⋯" menu when the record has more than one action; [`shown`](Action::shown) puts it
     /// in either place instead. It runs on that record and comes back to the page it was run
     /// from. Only a row action is offered on the record: a bulk action with `.on_record(true)`
