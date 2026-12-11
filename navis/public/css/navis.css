@@ -3225,6 +3225,15 @@ summary.nv-row-action::marker { content: ""; }
 @media (max-width: 39.99rem) {
   .nv-row-actions[data-fold] [data-inline] { display: none; }
 }
+/* A record's header folds its action buttons into its menu on a phone the same way. */
+.nv-record-menu { display: contents; }
+@media (min-width: 40rem) {
+  .nv-record-menu [data-folded],
+  .nv-record-menu[data-folded-only] { display: none; }
+}
+@media (max-width: 39.99rem) {
+  .nv-btn.is-folding { display: none; }
+}
 /* The place of a button this row doesn't offer, so the buttons of every row line up; a phone's
    card has no columns to keep. */
 .nv-row-slot { visibility: hidden; cursor: default; }

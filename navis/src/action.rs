@@ -263,7 +263,7 @@ pub(crate) struct Spec<M: Model> {
     pub on_record: bool,
 }
 
-/// Where a row shows an action's button: [`Action::shown`].
+/// Where a row, and the record's header, show an action's button: [`Action::shown`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Shown {
@@ -610,16 +610,18 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
 
     /// Where a row shows its button, whatever the table's
     /// [`row_actions`](crate::Table::row_actions) say: `.shown(Shown::Inline)` beside edit,
-    /// `.shown(Shown::Menu)` in the row's "⋯" menu. On a phone every button but edit goes in
-    /// the menu.
+    /// `.shown(Shown::Menu)` in the row's "⋯" menu. The record's header does the same with an
+    /// action offered there by [`on_record`](Action::on_record). On a phone every button but
+    /// edit goes in the menu.
     pub fn shown(mut self, shown: Shown) -> Self {
         self.spec.shown = Some(shown);
         self
     }
 
-    /// Offers a row action on the record's own form too: in the header of its edit page and of
-    /// its edit dialog, beside Delete, or in their "⋯" menu when the record has more than one
-    /// action. It runs on that record and comes back to the form's page.
+    /// Offers a row action on the record itself too: in the header of its own page, of its edit
+    /// page and of their dialogs, beside Delete, or in their "⋯" menu when the record has more
+    /// than one action; [`shown`](Action::shown) puts it in either place instead. It runs on that
+    /// record and comes back to the page it was run from.
     pub fn on_record(mut self, on: bool) -> Self {
         self.spec.on_record = on;
         self

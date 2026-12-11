@@ -10,7 +10,7 @@ use laravel::validation::Sometimes;
 use navis::block::{Button, Grid, Stat};
 use navis::{
     Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Form, Icon, Notice, PageContext,
-    Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Screens, Table, Values,
+    Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Screens, Shown, Table, Values,
 };
 
 use std::collections::BTreeMap;
@@ -165,7 +165,12 @@ impl Resource for Products {
 
     fn actions(actions: Actions<Product>) -> Actions<Product> {
         actions
-            .row(Action::replicate().except([Product::sku]).on_record(true))
+            .row(
+                Action::replicate()
+                    .except([Product::sku])
+                    .on_record(true)
+                    .shown(Shown::Inline),
+            )
             .row(
                 Action::new("Restock")
                     .icon(Icon::PackagePlus)

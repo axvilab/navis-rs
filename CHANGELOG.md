@@ -120,6 +120,9 @@ All notable changes to Navis are written down here. The format follows
   fields. Values and free text are not, as they may be data: a `Text`'s content, a detail's
   value, a badge, and now a notice's body too, which was translated before; `cx.text(..)`
   translates those. `cx.text(..)` around a caption is no longer needed and does no harm.
+- `Action::shown(..)` places an action offered with `.on_record(true)` in the record's header too:
+  `Shown::Inline` is a button there, `Shown::Menu` an item of its "⋯" menu. Without it the header
+  still shows a lone action as a button and more than one in the menu.
 
 ### Deprecated
 

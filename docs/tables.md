@@ -94,7 +94,9 @@ card, more than one button folds into the menu. `Panel::row_actions(..)` and
 
 `.on_record(true)` offers a row action on the record itself too: in the header of its own page,
 of its edit page and of its edit dialog, beside Delete. With more than one action there, they
-are the items of a "⋯" menu, Delete last. Its visibility and policy are asked of that record,
+are the items of a "⋯" menu, Delete last. `.shown(Shown::Inline)` makes it a button there
+whatever the others do, and `.shown(Shown::Menu)` an item of the menu; on a phone the buttons
+fold into the menu as a row's do. Its visibility and policy are asked of that record,
 and once run it comes back to the page it was run from; when the record is gone from the user's
 sight, as after Delete, to the table.
 
