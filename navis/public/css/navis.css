@@ -3030,7 +3030,6 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-account-widget-text { flex: 1; min-width: 0; }
 .nv-account-widget-greeting { margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; color: var(--nv-ink); overflow-wrap: anywhere; }
 .nv-account-widget-email { margin: var(--nv-space-1) 0 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.92); overflow-wrap: anywhere; }
-.nv-account-widget-form { margin: 0; flex: none; }
 
 /* A dashboard without widgets: the user's card, then a card per resource with its count. */
 .nv-dashboard { display: grid; gap: calc(var(--gap) * 1.5); }

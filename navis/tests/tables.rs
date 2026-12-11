@@ -78,9 +78,14 @@ impl Resource for Users {
 
 async fn the_menu_lists_the_resources_in_their_groups(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
-    app.get("/admin")
-        .acting_as(&admin)
-        .await
+    let dashboard = app.get("/admin").acting_as(&admin).await;
+    // Signing out is in the user menu only, not on the greeting card as well.
+    assert_eq!(
+        dashboard.text().matches("action=\"/admin/logout\"").count(),
+        1,
+        "one way to sign out"
+    );
+    dashboard
         .assert_ok()
         .assert_see_in_order(&["Dashboard", "href=\"/admin/users\"", "Shop", "href=\"/admin/products\""])
         // A dashboard without widgets greets the user and offers the same places, with their

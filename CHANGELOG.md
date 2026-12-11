@@ -124,6 +124,8 @@ All notable changes to Navis are written down here. The format follows
   half of it, and a figure too long for half the row, such as `206 179,83 US$`, takes the whole
   row rather than breaking inside the number.
 - On a phone a table's sort headings keep to one line and scroll sideways.
+- The dashboard's greeting card no longer has a "Sign out" button of its own: signing out is in
+  the user menu, once.
 - A column group's line under its name is a plain line exactly as wide as its columns, no longer
   a coloured mark that looked like a tab.
 
