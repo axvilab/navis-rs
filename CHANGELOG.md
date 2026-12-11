@@ -155,6 +155,8 @@ All notable changes to Navis are written down here. The format follows
   the user menu, once.
 - A column group's line under its name is a plain line exactly as wide as its columns, no longer
   a coloured mark that looked like a tab.
+- A lone action in a record's header is drawn in its own colour, as in a row, and so is its
+  question: a `Color::Danger` action is no longer a gray button.
 
 ## [0.3.0] - 2026-12-10
 

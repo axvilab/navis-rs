@@ -595,7 +595,7 @@
 {%- set menu_delete = delete and crowded %}
 {%- set fold = ns.menu or menu_delete or ns.buttons | length > 1 %}
 {%- for action in ns.buttons %}
-{{ button(label=action.label, type="submit", color="gray", variant="outlined", size=size, icon=action.icon, class="is-folding" if fold else none, attrs={"form": "nv-record-actions", "formaction": action.url, "name": "records[]", "value": actions.key}, confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label if action.confirm else none) }}
+{{ button(label=action.label, type="submit", color=action.color, variant="outlined", size=size, icon=action.icon, class="is-folding" if fold else none, attrs={"form": "nv-record-actions", "formaction": action.url, "name": "records[]", "value": actions.key, "data-confirm-color": action.color}, confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label if action.confirm else none) }}
 {%- endfor %}
 {%- if fold %}
 {%- set more_label = __("More actions", lang=lang) %}
