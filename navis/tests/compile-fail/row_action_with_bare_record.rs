@@ -9,6 +9,10 @@ pub struct Product {
     pub name: String,
 }
 
+async fn archive(_product: Product) -> navis::Result<Done> {
+    Ok(Done::notice("Archived"))
+}
+
 fn main() {
-    let _ = Action::<Product>::new("Archive").run(async |_product: Product| Ok(Done::notice("Archived")));
+    let _ = Action::<Product>::new("Archive").run(archive);
 }
