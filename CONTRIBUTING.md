@@ -44,8 +44,11 @@ NAVIS_TEST_MYSQL_URL=mysql://root:secret@127.0.0.1:53306/navis \
 cargo clippy --workspace --tests --features navis/sqlite -- -D warnings
 cargo fmt --all --check
 
-# the demo: http://127.0.0.1:8095/admin
-cd demo && cp -n .env.example .env && cargo run
+# the demo: http://127.0.0.1:8095/admin, sign in as demo@example.com / demo
+cd demo
+cp -n .env.example .env && cargo run -- key:generate   # first time only
+mkdir -p storage/app && cargo run -- migrate && cargo run -- db:seed   # first time only
+cargo run
 ```
 
 Rust 1.99+ (laravel-rust 0.3 requires it). A full build is heavy; on a machine with little
