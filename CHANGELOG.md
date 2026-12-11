@@ -88,6 +88,17 @@ All notable changes to Navis are written down here. The format follows
   falls on in the panel's time zone, without the time.
 - **`Panel::notice_position(..)`** and **`Panel::notices_close_after(..)`**: where notices pop up,
   the top end corner by default, and how long good news stays.
+- **Fields per form.** On a resource's form, `.disabled_on_edit()` (filled once, then shown
+  frozen), `.disabled()` (shown, never sent), `.only_on_create()` and `.only_on_edit()`. What a
+  form doesn't send is dropped on the server too, so it can't be changed by hand, and a field a
+  form doesn't send that its input struct requires stops the application at start. See
+  `docs/forms.md`.
+- **Replicate.** `actions.row(Action::replicate().except([Post::slug]))` copies a record: the
+  form for a new record, filled from it but for the columns left out and its files, saved through
+  the store's input and `store` like any new record. Offered to those who may create a record and
+  see this one. See `docs/actions.md`.
+- **`actions.without_create()`** and **`actions.without_edit()`** take one of the forms a single
+  `input = ..` gives away, its buttons and its addresses.
 
 ### Changed
 

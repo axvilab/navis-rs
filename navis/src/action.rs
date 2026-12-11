@@ -112,6 +112,10 @@ pub struct Actions<M: Model> {
     pub(crate) delete: bool,
     /// Whether a record has its own page, read only, with the eye that opens it.
     pub(crate) view: bool,
+    /// Whether the form for a new record and the form for a record are offered, where the
+    /// resource has them.
+    pub(crate) create: bool,
+    pub(crate) edit: bool,
     /// The most records a bulk action runs on at once.
     pub(crate) bulk_limit: usize,
 }
@@ -127,6 +131,8 @@ impl<M: Model> Actions<M> {
             bulk: Vec::new(),
             delete: true,
             view: true,
+            create: true,
+            edit: true,
             bulk_limit: BULK_LIMIT,
         }
     }
@@ -175,6 +181,26 @@ impl<M: Model> Actions<M> {
         self.view = false;
         self
     }
+
+    /// Without creating records: no "New" button, no form for a new record, nowhere else to
+    /// create one from (a related list, a picker, [`Action::replicate`]), and its address answers
+    /// as for a resource that has no such form. For a resource whose one `input = ..` would
+    /// otherwise give it both forms. Who may create is the policy's or `allowed`'s to say.
+    #[must_use]
+    pub const fn without_create(mut self) -> Self {
+        self.create = false;
+        self
+    }
+
+    /// Without changing records: no edit button, no form for a record, and its address answers
+    /// as for a resource that has no such form. For a resource whose one `input = ..` would
+    /// otherwise give it both forms. Who may change a record is the policy's or `allowed`'s to
+    /// say.
+    #[must_use]
+    pub const fn without_edit(mut self) -> Self {
+        self.edit = false;
+        self
+    }
 }
 
 /// Which of the resource's own policy methods allows an action, when it names no policy method
@@ -196,6 +222,8 @@ pub(crate) enum Gate<M> {
     Permission(Permission),
     /// A policy method the action names.
     Policy(Asks<M>),
+    /// Creating a record and viewing the one it copies: [`Action::replicate`].
+    Replicate,
 }
 
 /// How an action runs, type-erased: on one record, on several, or from a form's field.
@@ -204,6 +232,8 @@ pub(crate) enum Run<M> {
     One(RunOne<M>),
     Many(RunMany<M>),
     Form(RunForm<M>),
+    /// Opens the form for a new record filled from the record, but the columns named.
+    Replicate(Vec<&'static str>),
 }
 
 /// An action, whatever it asks: what the panel keeps of an [`Action`].
@@ -315,13 +345,15 @@ impl<M: Model> Spec<M> {
             Run::One(_) => "`.run(..)`",
             Run::Many(_) => "`.run_many(..)`",
             Run::Form(_) => "`.run_form(..)`",
+            Run::Replicate(_) => "`Action::replicate()`",
         }
     }
 }
 
 /// Something a user runs: on a record ([`Actions::row`]), on the selected records
 /// ([`Actions::bulk`]), or from a form's field ([`Form::suffix_action`]). `I` is what it asks:
-/// `()` for nothing, or [`WithInput<T>`] once its closure takes the input struct `T` last.
+/// `()` for nothing, or [`WithInput<T>`] once its closure takes the input struct `T` last;
+/// [`Replicate`] for [`Action::replicate`].
 #[must_use = "an action does nothing until a resource lists it"]
 pub struct Action<M: Model, I = ()> {
     spec: Spec<M>,
@@ -330,6 +362,9 @@ pub struct Action<M: Model, I = ()> {
 
 /// What an [`Action`] asks once its closure takes the application's input struct `T` last.
 pub struct WithInput<T>(PhantomData<fn() -> T>);
+
+/// What [`Action::replicate`] is: it asks nothing itself, the form for a new record does.
+pub struct Replicate(());
 
 fn nothing_asked<'a>(_: &'a Request) -> Boxed<'a, laravel::Result<Result<Box<dyn Any + Send>, InvalidInput>>> {
     Box::pin(async { Ok(Ok(Box::new(()) as Box<dyn Any + Send>)) })
@@ -440,6 +475,48 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
         self.spec.run = Run::Form(Arc::new(move |parts, record, values| {
             Arc::clone(&run).call(parts, record, values)
         }));
+        self
+    }
+}
+
+impl<M: Model + Send + Sync + 'static> Action<M, Replicate> {
+    /// The built-in row action that copies a record, off until a resource lists it:
+    ///
+    /// ```ignore
+    /// actions.row(Action::replicate().except([Post::slug]))
+    /// ```
+    ///
+    /// It opens the form for a new record filled from the record's values in the form's fields,
+    /// and saving it is creating a record like any other: the store's input struct checks it (a
+    /// slug that must be unique says so under its field), the resource's `store` saves it, with
+    /// the links of `sync(..)`, in one transaction. A file field starts empty: a copy never
+    /// shares its source's files. Where the resource's `create` gives the new form values, the
+    /// record's win for the fields it fills, and `create`'s fill the rest.
+    ///
+    /// It is offered where the user may create a record and see this one (the policy's or
+    /// `allowed`'s `Create` and `View`), and [`allowed`](Action::allowed) may narrow it. Its
+    /// button says "Replicate" with a copy icon; [`on_record`](Action::on_record) offers it on
+    /// the record's form too.
+    pub fn replicate() -> Self {
+        let mut spec = Action::<M, ()>::new("replicate").icon(Icon::Copy).into_spec();
+        spec.gate = Gate::Replicate;
+        spec.run = Run::Replicate(Vec::new());
+        Self {
+            spec,
+            input: PhantomData,
+        }
+    }
+
+    /// Leaves these columns out of the copy: their fields start as in the form for a new record.
+    /// The framework's word and shape: columns of one type as an array, of several as a tuple.
+    ///
+    /// ```ignore
+    /// Action::replicate().except((Post::slug, Post::published_at))
+    /// ```
+    pub fn except(mut self, columns: impl laravel::model::Columns<M>) -> Self {
+        if let Run::Replicate(except) = &mut self.spec.run {
+            except.extend(columns.names());
+        }
         self
     }
 }

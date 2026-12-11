@@ -21,6 +21,9 @@
 <div class="nv-form-item" data-span="{{ field.span }}"
   {%- if field.when %} data-visible-when="{{ field.when.field }}" data-visible-values='{{ field.when.values | tojson }}'{% endif %}
   {%- if not shown %} hidden{% endif %}>
+{#- A field shown but never sent: its controls, hidden ones too, are off, so the browser leaves
+    it out, and the server drops it if it comes anyway. #}
+{%- if field.disabled %}<fieldset class="nv-form-disabled" disabled>{% endif %}
 {%- if field.control == "checkbox" %}
   <div class="nv-field{% if problem %} is-invalid{% endif %}">
   {#- An unticked box sends nothing, so "0" goes first. -#}
@@ -93,4 +96,5 @@
   {%- endif %}
   {% endcall %}
 {%- endif %}
+{%- if field.disabled %}</fieldset>{% endif %}
 </div>

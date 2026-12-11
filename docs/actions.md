@@ -134,6 +134,49 @@ Action::new("Generate a SKU").run_form(
 
 See [Forms](forms.md) for where its button goes and how it is allowed.
 
+## Replicate
+
+A built-in row action copies a record. It is off until a resource lists it:
+
+```rust
+fn actions(actions: Actions<Post>) -> Actions<Post> {
+    actions.row(Action::replicate().except([Post::slug]).on_record(true))
+}
+```
+
+- It opens the form for a new record, filled from the record's values in the form's fields; the
+  user changes what should differ and saves. Saving is creating a record like any other: the
+  store's input struct checks it (a slug that must be unique says so under its field), the
+  resource's `store` saves it, with the links of `sync(..)`, in one transaction.
+- `.except(..)` leaves columns out of the copy, as the framework's `post.replicate().except(..)`
+  does: of one type as an array, of several as a tuple. Their fields start as in a new
+  record's form.
+- A file field starts empty: a copy never shares its source's files, which go when either
+  record is deleted.
+- When the resource's `create` gives the new form values, the record's values win for the
+  fields they fill, and `create`'s fill the rest.
+- It is offered where the user may create a record and see this one: the policy's or
+  `allowed`'s `Create` and `View`. `.allowed(..)` narrows it, `.label(..)`, `.icon(..)` and
+  `.shown(..)` change its button ("Replicate", with a copy icon), and `.on_record(true)` offers
+  it on the record's page and form too.
+
+## Taking the built-in ones away
+
+Delete, the record's page, the form for a new record and the form for a record are offered by
+default, wherever the resource's policy or `allowed` lets the user. `fn actions` takes them
+away:
+
+```rust
+fn actions(actions: Actions<Tag>) -> Actions<Tag> {
+    actions.without_delete().without_create().without_edit()
+}
+```
+
+`without_view()` takes the record's page away; `without_create()` and `without_edit()` matter
+for a resource whose one `input = ..` would give it both forms: its buttons go, and their
+addresses answer as for a resource without that form. Who may is still the policy's or
+`allowed`'s to say, not these.
+
 ## What an action answers
 
 `Done::notice(..)` goes back where the action was run with a notice; `Done::redirect(url)` goes

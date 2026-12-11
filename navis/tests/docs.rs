@@ -599,6 +599,78 @@ fn every_rust_block_of_the_guides_is_in_this_file() {
     );
 }
 
+/// Fields per form, replicate, and the built-in actions taken away, from `docs/forms.md` and
+/// `docs/actions.md`.
+mod per_form_guide {
+    use laravel::model::{BelongsTo, model};
+    use laravel::validation::Sometimes;
+    use navis::{Action, Actions};
+
+    use crate::support::User;
+
+    #[model]
+    pub struct Post {
+        pub id: i64,
+        pub title: String,
+        pub slug: String,
+        pub author_id: Option<i64>,
+        pub password: Option<String>,
+        pub notes: Option<String>,
+        #[belongs_to]
+        pub author: BelongsTo<Option<User>>,
+    }
+
+    #[model]
+    pub struct Tag {
+        pub id: i64,
+        pub name: String,
+    }
+
+    #[laravel::input(fills = Post)]
+    #[validate(anyone)]
+    pub struct PostInput {
+        #[validate(required)]
+        pub title: String,
+        #[validate(required)]
+        pub slug: Sometimes<String>,
+        pub author_id: Sometimes<Option<i64>>,
+        pub password: Sometimes<Option<String>>,
+        pub notes: Sometimes<Option<String>>,
+    }
+
+    mod fields {
+        use super::Post;
+        use navis::Form;
+
+        #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+        fn form(form: Form<Post>) -> Form<Post> {
+            form.field(Post::slug)
+                .disabled_on_edit()
+                .field(Post::author)
+                .disabled()
+                .field(Post::password)
+                .only_on_create()
+                .field(Post::notes)
+                .only_on_edit()
+        }
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn actions(actions: Actions<Post>) -> Actions<Post> {
+        actions.row(Action::replicate().except([Post::slug]).on_record(true))
+    }
+
+    mod taken_away {
+        use super::Tag;
+        use navis::Actions;
+
+        #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+        fn actions(actions: Actions<Tag>) -> Actions<Tag> {
+            actions.without_delete().without_create().without_edit()
+        }
+    }
+}
+
 /// The block among a form's fields, from `docs/forms.md`.
 mod form_block {
     use navis::Form;
