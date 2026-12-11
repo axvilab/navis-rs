@@ -243,6 +243,34 @@ pub trait Writes: Resource {
     ) -> impl Future<Output = laravel::Result<Checked<Self::Model>>> + Send;
     /// Deletes `record`: through the resource's `destroy`, with `parts`, or the model's delete.
     fn destroy(parts: Option<Parts>, record: Self::Model) -> impl Future<Output = laravel::Result<()>> + Send;
+    /// What the form for a new record starts with: the resource's `create`, by field name, or
+    /// `None` without one.
+    fn create_values(request: &Request) -> impl Future<Output = laravel::Result<Option<StartValues>>> + Send;
+    /// What the form for `record` starts with: the resource's `edit`, by field name, or `None`
+    /// without one, when the form shows the record.
+    fn edit_values(
+        request: &Request,
+        record: &Self::Model,
+    ) -> impl Future<Output = laravel::Result<Option<StartValues>>> + Send;
+}
+
+/// What a form starts with, by field name.
+#[doc(hidden)]
+pub type StartValues = serde_json::Map<String, serde_json::Value>;
+
+/// What a resource's `create` or `edit` answered, by field name.
+///
+/// # Errors
+///
+/// When the handler failed, or its value isn't one of fields, such as a struct or a map.
+#[doc(hidden)]
+pub fn start_values<T: Serialize>(answer: laravel::Result<T>, handler: &str) -> laravel::Result<Option<StartValues>> {
+    match serde_json::to_value(answer?)? {
+        serde_json::Value::Object(values) => Ok(Some(values)),
+        _ => Err(laravel::Error::msg(format!(
+            "Navis: a resource's `{handler}` answers with something of fields, such as a struct or `json!({{ .. }})`"
+        ))),
+    }
 }
 
 /// What a resource's `store` takes last: the model's create builder, filled from the input,
@@ -611,6 +639,13 @@ pub(crate) trait AnyResource: Send + Sync {
     /// about changes not saved.
     fn form_guards(&self) -> (Option<bool>, Option<bool>);
 
+    /// Where the resource's form goes once saved, when it says: for an existing record when
+    /// `editing`.
+    fn after_save(&self, editing: bool) -> Option<form::AfterSave>;
+
+    /// Whether the resource's form for a new record offers "Create & create another".
+    fn creates_another(&self) -> bool;
+
     /// Whether the user of `request` may create a record: the resource has a form and its policy
     /// agrees.
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
@@ -626,6 +661,10 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Whether the user of `request` may change the record with this key: it is theirs to see
     /// and the policy agrees.
     fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
+
+    /// Whether the user of `request` may open the own page of the record with this key: records
+    /// have one, it is theirs to see and the policy agrees.
+    fn may_view_record<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
 
     /// The resource's own blocks on screen `which` for one visit, `None` when it has none.
     fn screen<'a>(
@@ -1053,8 +1092,9 @@ pub(crate) struct RecordPage {
 
 /// What saving a form did.
 pub(crate) enum Saved {
-    /// Written; a record created for a picker, as that picker offers it.
-    Done(Option<Offered>),
+    /// Written: the record's key, as an address writes it, and a record created for a picker,
+    /// as that picker offers it.
+    Done(String, Option<Offered>),
     /// The input broke the input struct's rules; nothing was written.
     Invalid(InvalidInput),
     /// There is no record with that key.
@@ -1934,10 +1974,11 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         record: &R::Model,
         picking: Option<&form::Picker>,
     ) -> laravel::Result<Saved> {
-        Ok(Saved::Done(match picking {
+        let picked = match picking {
             Some(picker) => Some(self.offered_as(request, record, picker).await?),
             None => None,
-        }))
+        };
+        Ok(Saved::Done(list::key_of(record), picked))
     }
 
     /// The form's file fields for one request.
@@ -2576,6 +2617,14 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(Form::guards).unwrap_or_default()
     }
 
+    fn after_save(&self, editing: bool) -> Option<form::AfterSave> {
+        self.form.as_ref().and_then(|form| form.after_save(editing))
+    }
+
+    fn creates_another(&self) -> bool {
+        self.form.as_ref().is_some_and(Form::creates_another)
+    }
+
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
         Box::pin(async move { Ok(self.creates && policy_allows::<R>(request, Operation::Create).await?) })
     }
@@ -2665,6 +2714,18 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             }
             match self.find(request, key).await? {
                 Some(record) => policy_allows::<R>(request, Operation::Update(&record)).await,
+                None => Ok(false),
+            }
+        })
+    }
+
+    fn may_view_record<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool> {
+        Box::pin(async move {
+            if !self.actions.view {
+                return Ok(false);
+            }
+            match self.find(request, key).await? {
+                Some(record) => policy_allows::<R>(request, Operation::View(&record)).await,
                 None => Ok(false),
             }
         })
@@ -2788,7 +2849,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Ok(Vec::new());
             };
             let names = reader.names();
-            let mut sections = form::view(form, None, &names, reader.zone);
+            let start = R::create_values(request).await?;
+            let mut sections = form::starting(form, None, start.as_ref(), &names, reader.zone);
             self.affix_buttons(request, form, None, &mut sections, reader).await?;
             self.fill_pickers(request, form, None, &mut sections, reader).await?;
             Ok(sections)
@@ -2801,7 +2863,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Ok(None);
             };
             let names = reader.names();
-            let mut sections = form::view(form, Some(&record), &names, reader.zone);
+            let start = R::edit_values(request, &record).await?;
+            let mut sections = form::starting(form, Some(&record), start.as_ref(), &names, reader.zone);
             self.affix_buttons(request, form, Some(&record), &mut sections, reader)
                 .await?;
             self.fill_pickers(request, form, Some(&record), &mut sections, reader)

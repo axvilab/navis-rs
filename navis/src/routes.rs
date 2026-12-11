@@ -15,7 +15,7 @@ use laravel::validation::{InvalidInput, ValidRequest, ValidationError, invalid};
 use laravel::view::View;
 use serde_json::Value;
 
-use crate::form::{self, Money, Place, SectionView, Shapes};
+use crate::form::{self, AfterSave, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
 use crate::panel::Density;
 use crate::panel::State;
@@ -2154,6 +2154,7 @@ fn form_data<U: PanelUser>(
     let (click_away, unsaved) = resource.form_guards();
     data["click_away"] = Value::from(click_away.unwrap_or(state.0.close_on_click_away));
     data["warn_unsaved"] = Value::from(unsaved.unwrap_or(state.0.warn_unsaved));
+    data["create_another"] = Value::from(state.0.create_another && resource.creates_another());
     data["picking"] = Value::Null;
     data["via"] = Value::Null;
     if let Some(editing) = editing.filter(|editing| editing.deletable) {
@@ -2591,8 +2592,10 @@ pub(crate) async fn create<U: PanelUser>(
     state: Inject<State>,
     Params(slug): Params<String>,
     Query(query): Query<BackQuery>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    // Kept for the resource's `create`, which takes its arguments as a handler does.
+    let (_, request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
@@ -2673,8 +2676,10 @@ pub(crate) async fn edit<U: PanelUser>(
     state: Inject<State>,
     Params((slug, key)): Params<(String, String)>,
     Query(query): Query<BackQuery>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    // Kept for the resource's `edit`, which takes its arguments as a handler does.
+    let (_, request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
@@ -3976,7 +3981,7 @@ async fn answer<U: PanelUser>(
                 .into_response())
         }
         (Saved::Invalid(errors), _) => Err(ValidationError::Invalid(errors).into()),
-        (Saved::Done(Some(picked)), Some(picking)) => {
+        (Saved::Done(_, Some(picked)), Some(picking)) => {
             let message = if key.is_some() { "Saved" } else { "Created" };
             let notice = Notice::new(Color::Success, state.0.i18n.get(&visit.lang, message, &[]));
             if script {
@@ -3994,10 +3999,11 @@ async fn answer<U: PanelUser>(
             request.session()?.flash(NOTICES_KEY, vec![notice]);
             Ok(Redirect::to(picking.picked(&picked.key)).into_response())
         }
-        (Saved::Done(_), _) => {
+        (Saved::Done(saved, _), _) => {
             let message = if key.is_some() { "Saved" } else { "Created" };
             let notice = Notice::new(Color::Success, state.0.i18n.get(&visit.lang, message, &[]));
-            let another = key.is_none() && sent.another.is_some();
+            let another =
+                key.is_none() && sent.another.is_some() && state.0.create_another && resource.creates_another();
             if another && dialog {
                 // The empty form in place of the one sent, and the notice right away.
                 let sections = resource.new_form(request, reader(state, visit)).await?;
@@ -4010,7 +4016,9 @@ async fn answer<U: PanelUser>(
                 let table = state.0.url(&format!("/{}", resource.info().slug));
                 format!("{table}/create?back={}", crate::table::list::encode(&back))
             } else {
-                back
+                after_save(state, resource, request, &saved, key.is_some())
+                    .await?
+                    .unwrap_or(back)
             };
             if script {
                 // A drawer or a window leaves the table under it where it was; a form on its own
@@ -4027,6 +4035,29 @@ async fn answer<U: PanelUser>(
             Ok(Redirect::to(next).into_response())
         }
     }
+}
+
+/// Where a form goes once the record with key `saved` is saved, as the form or else the panel
+/// says: `None` for back where it came from, which is also where it goes when the record has no
+/// page of its own the user may open, or the user may not change it.
+async fn after_save(
+    state: &State,
+    resource: &dyn AnyResource,
+    request: &Request,
+    saved: &str,
+    editing: bool,
+) -> laravel::Result<Option<String>> {
+    let panel = if editing {
+        state.0.after_update
+    } else {
+        state.0.after_create
+    };
+    let slug = &resource.info().slug;
+    Ok(match resource.after_save(editing).unwrap_or(panel) {
+        AfterSave::View if resource.may_view_record(request, saved).await? => view_url(state, slug, saved),
+        AfterSave::Edit if resource.may_update(request, saved).await? => Some(edit_url(state, slug, saved)),
+        _ => None,
+    })
 }
 
 /// What an action's button or form sends besides the fields of what it asks: the records, the

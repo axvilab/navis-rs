@@ -217,6 +217,60 @@ or `navis::Result<bool>` when it asks something that may fail, such as a policy:
 `cx.user().can(PostPolicy::publish, post).await`. A resource with both `policy` and `allowed`
 doesn't compile.
 
+## What a form starts with
+
+A new record's form starts empty, and a record's form with the record. The resource's `create`
+and `edit`, named as the framework's resource controller's actions, change that; each is
+optional, in the resource's `impl` beside `store` and `update`:
+
+```rust
+async fn create(cx: PageContext<User>) -> navis::Result<impl Serialize> {
+    Ok(serde_json::json!({ "status": "draft", "author_id": cx.user().id }))
+}
+
+async fn edit(cx: RecordContext<User, Post>) -> navis::Result<impl Serialize> {
+    Ok(cx.into_record())
+}
+```
+
+- What they answer fills the form's fields of the same names, as a page form's `.fill(..)`
+  does: a model, an input struct, a map or `json!({ .. })`. A name the form has no field of is
+  left out. A field the answer doesn't name starts as without the handler: empty on the new
+  form, the record's value on the edit form; a name set to `null` empties its field.
+- A date, a time or a moment may be written as text, as its type writes itself
+  (`"2026-12-11T10:00:00Z"`); a moment shows on the panel's clock.
+- Each takes any of the framework's extractors and exactly one context, as `store` and `update`
+  do: `PageContext` for `create`, `RecordContext` for `edit`.
+- They run whenever the form is drawn: on its page, in a dialog or a drawer, after "Create &
+  create another", and when it comes back with what is wrong. What the user typed then wins over
+  what they answer.
+
+## After saving
+
+Once saved, a form goes back where it was opened from: the table, the record's page, a related
+list. The panel may send every form to the record's own page or its edit form instead, and a
+form may say otherwise for itself:
+
+```rust
+Panel::<User>::new().after_create(AfterSave::Edit).after_update(AfterSave::View)
+```
+
+```rust
+fn form(form: Form<Post>) -> Form<Post> {
+    form.after_create(AfterSave::View).after_update(AfterSave::Back)
+}
+```
+
+`AfterSave::View` goes back, as `AfterSave::Back`, when the resource's records have no page of
+their own or the user may not open this one, and `AfterSave::Edit` when the user may not change
+it. A form in a dialog or a drawer opens that page in the window. A record created for another
+form's picker is picked there, whatever the setting.
+
+The form for a new record has a "Create & create another" button, which saves and opens the
+form again, from `create` when the resource has it. A form takes it away with
+`.without_create_another()`, and the panel, for every form, with
+`Panel::<User>::new().without_create_another()`.
+
 ## Relations
 
 A belongs-to's field is a picker of the related records, and a many-to-many's a field that picks

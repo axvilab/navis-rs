@@ -57,12 +57,17 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 /// context, then what Navis prepared:
 ///
 /// ```ignore
+/// async fn create(cx: PageContext<User>) -> navis::Result<impl Serialize>;
+/// async fn edit(cx: RecordContext<User, Post>) -> navis::Result<impl Serialize>;
 /// async fn store(cx: PageContext<User>, input: &StorePost, create: CreateBuilder<Post>) -> navis::Result<Post>;
 /// async fn update(cx: RecordContext<User, Post>, input: &UpdatePost, update: UpdateBuilder<'_, Post>) -> navis::Result<()>;
 /// async fn destroy(cx: RecordContext<User, Post>, post: Post) -> navis::Result<()>;
 /// async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>) -> bool;
 /// ```
 ///
+/// `create` and `edit` say what the form for a new record and the form for a record start with:
+/// what they answer, a struct or a map, fills the fields of the same names; without `edit` the
+/// form shows the record. What the user typed into a form sent back still wins over them.
 /// `store` and `update` name their input struct, in place of `input = ..` for their form; the
 /// input is checked, its files stored and the builder filled before the handler runs, and the
 /// whole save, the links of `sync(..)` with it, is one transaction. `destroy` deletes for the
@@ -236,13 +241,15 @@ fn take_scope(item: &mut ItemImpl) -> syn::Result<Option<(syn::ImplItemFn, Type)
 /// attribute takes out of the trait's `impl` as it does `fn query`.
 #[derive(Default)]
 struct Handlers {
+    create: Option<Handler>,
+    edit: Option<Handler>,
     store: Option<Handler>,
     update: Option<Handler>,
     destroy: Option<Handler>,
     allowed: Option<Allowed>,
 }
 
-/// A resource's `store`, `update` or `destroy`.
+/// A resource's `create`, `edit`, `store`, `update` or `destroy`.
 struct Handler {
     function: syn::ImplItemFn,
     /// The panel's user type, from the handler's context.
@@ -266,6 +273,8 @@ struct Allowed {
 /// Which handler, and what its shape is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
+    Create,
+    Edit,
     Store,
     Update,
     Destroy,
@@ -274,6 +283,8 @@ enum Action {
 impl Action {
     const fn name(self) -> &'static str {
         match self {
+            Self::Create => "create",
+            Self::Edit => "edit",
             Self::Store => "store",
             Self::Update => "update",
             Self::Destroy => "destroy",
@@ -283,6 +294,12 @@ impl Action {
     /// The handler's shape, as its errors say it.
     const fn shape(self) -> &'static str {
         match self {
+            Self::Create => {
+                "a resource's `create` is `async fn create(cx: PageContext<User>) -> navis::Result<impl Serialize>`, any other extractor beside the context"
+            }
+            Self::Edit => {
+                "a resource's `edit` is `async fn edit(cx: RecordContext<User, Post>) -> navis::Result<impl Serialize>`, any other extractor beside the context"
+            }
             Self::Store => {
                 "a resource's `store` is `async fn store(cx: PageContext<User>, input: &StorePost, create: CreateBuilder<Post>) -> navis::Result<Post>`, any other extractor before the input"
             }
@@ -295,13 +312,19 @@ impl Action {
         }
     }
 
-    /// How many of its last arguments Navis prepares itself: the input and the builder, or the
-    /// record.
+    /// How many of its last arguments Navis prepares itself: the input and the builder, the
+    /// record, or none.
     const fn prepared(self) -> usize {
         match self {
+            Self::Create | Self::Edit => 0,
             Self::Store | Self::Update => 2,
             Self::Destroy => 1,
         }
+    }
+
+    /// Whether it is about a record that is there already, and takes a `RecordContext`.
+    const fn has_record(self) -> bool {
+        matches!(self, Self::Edit | Self::Update | Self::Destroy)
     }
 }
 
@@ -317,6 +340,8 @@ impl Handlers {
             };
             let name = function.sig.ident.to_string();
             match name.as_str() {
+                "create" => handlers.create = Some(Handler::parse(function, Action::Create)?),
+                "edit" => handlers.edit = Some(Handler::parse(function, Action::Edit)?),
                 "store" => handlers.store = Some(Handler::parse(function, Action::Store)?),
                 "update" => handlers.update = Some(Handler::parse(function, Action::Update)?),
                 "destroy" => handlers.destroy = Some(Handler::parse(function, Action::Destroy)?),
@@ -331,7 +356,7 @@ impl Handlers {
     /// The handlers as the resource's own functions, with a check that a record context names
     /// the resource's model.
     fn functions(&self, resource: &Type, model: &Type) -> proc_macro2::TokenStream {
-        let handlers = [&self.store, &self.update, &self.destroy];
+        let handlers = [&self.create, &self.edit, &self.store, &self.update, &self.destroy];
         let functions = handlers
             .iter()
             .filter_map(|handler| handler.as_ref())
@@ -345,7 +370,7 @@ impl Handlers {
                     let _: ::std::marker::PhantomData<#model> = ::std::marker::PhantomData::<#record>;
                 }
             });
-        if self.store.is_none() && self.update.is_none() && self.destroy.is_none() && self.allowed.is_none() {
+        if handlers.iter().all(|handler| handler.is_none()) && self.allowed.is_none() {
             return quote! {};
         }
         quote! {
@@ -379,6 +404,7 @@ impl Handler {
         }
         let (extracted, last) = arguments.split_at(arguments.len() - prepared);
         let input = match action {
+            Action::Create | Action::Edit | Action::Destroy => None,
             Action::Store | Action::Update => match last.first().map(|argument| argument.ty.as_ref()) {
                 Some(Type::Reference(reference)) if reference.mutability.is_none() => Some((*reference.elem).clone()),
                 _ => {
@@ -389,7 +415,6 @@ impl Handler {
                     ));
                 }
             },
-            Action::Destroy => None,
         };
         let mut context = None;
         for argument in extracted {
@@ -405,10 +430,10 @@ impl Handler {
             context = Some((found, argument.span()));
         }
         let Some(((user, record), span)) = context else {
-            let wanted = if action == Action::Store {
-                "`cx: PageContext<YourUser>`"
-            } else {
+            let wanted = if action.has_record() {
                 "`cx: RecordContext<YourUser, YourModel>`"
+            } else {
+                "`cx: PageContext<YourUser>`"
             };
             return Err(syn::Error::new(
                 function.sig.paren_token.span.join(),
@@ -418,14 +443,17 @@ impl Handler {
                 ),
             ));
         };
-        match (action, &record) {
-            (Action::Store, Some(_)) => {
+        match (action.has_record(), &record) {
+            (false, Some(_)) => {
                 return Err(syn::Error::new(
                     span,
-                    "a new record has no record yet: `store` takes `cx: PageContext<YourUser>`",
+                    format!(
+                        "a new record has no record yet: `{}` takes `cx: PageContext<YourUser>`",
+                        action.name()
+                    ),
                 ));
             }
-            (Action::Update | Action::Destroy, None) => {
+            (true, None) => {
                 return Err(syn::Error::new(
                     span,
                     format!(
@@ -635,6 +663,23 @@ fn writes(
         .and_then(|handler| handler.input.clone())
         .or_else(|| settings.input.clone());
     let destroy = destroys(resource, model, handlers.destroy.as_ref());
+    // `create` and `edit` start a form, so the resource has that form.
+    for (handler, input, form) in [
+        (&handlers.create, &store_input, "a new record"),
+        (&handlers.edit, &update_input, "a record"),
+    ] {
+        if let (Some(handler), None) = (handler, input) {
+            return Err(syn::Error::new(
+                handler.function.sig.ident.span(),
+                format!(
+                    "`{}` starts the form for {form}, and the resource has no such form: name its `input = ..` or write its `{}`",
+                    handler.function.sig.ident,
+                    if form == "a record" { "update" } else { "store" },
+                ),
+            ));
+        }
+    }
+    let starts = starts(resource, model, handlers);
     let not_found_create = quote! {
         async fn create(
             _request: &::navis::__private::Request,
@@ -690,6 +735,8 @@ fn writes(
                 #not_found_update
 
                 #destroy
+
+                #starts
             }
         });
     }
@@ -947,8 +994,77 @@ fn writes(
             #update
 
             #destroy
+
+            #starts
         }
     })
+}
+
+/// What a form starts with: what the resource's `create` and `edit` answer, with their
+/// arguments extracted from the form's request, or nothing of their own without them.
+fn starts(resource: &Type, model: &Type, handlers: &Handlers) -> proc_macro2::TokenStream {
+    let create = match &handlers.create {
+        None => quote! {
+            async fn create_values(
+                _request: &::navis::__private::Request,
+            ) -> ::navis::__private::Result<::std::option::Option<::navis::__private::StartValues>> {
+                ::std::result::Result::Ok(::std::option::Option::None)
+            }
+        },
+        Some(handler) => {
+            let user = &handler.user;
+            let (arguments, extracts) = handler.extracts();
+            let answer = quote_spanned! {handler.output_span()=>
+                ::navis::__private::start_values(#resource::create(#(#arguments,)*).await, "create")
+            };
+            quote! {
+                #[allow(unused_mut)]
+                async fn create_values(
+                    request: &::navis::__private::Request,
+                ) -> ::navis::__private::Result<::std::option::Option<::navis::__private::StartValues>> {
+                    let mut parts = ::navis::__private::handler_parts::<#user>(request).await?;
+                    #(#extracts)*
+                    #answer
+                }
+            }
+        }
+    };
+    let edit = match &handlers.edit {
+        None => quote! {
+            async fn edit_values(
+                _request: &::navis::__private::Request,
+                _record: &#model,
+            ) -> ::navis::__private::Result<::std::option::Option<::navis::__private::StartValues>> {
+                ::std::result::Result::Ok(::std::option::Option::None)
+            }
+        },
+        Some(handler) => {
+            let user = &handler.user;
+            let (arguments, extracts) = handler.extracts();
+            let answer = quote_spanned! {handler.output_span()=>
+                ::navis::__private::start_values(#resource::edit(#(#arguments,)*).await, "edit")
+            };
+            quote! {
+                async fn edit_values(
+                    request: &::navis::__private::Request,
+                    record: &#model,
+                ) -> ::navis::__private::Result<::std::option::Option<::navis::__private::StartValues>> {
+                    let mut parts = ::navis::__private::handler_parts::<#user>(request).await?;
+                    ::navis::__private::with_record(
+                        &mut parts,
+                        ::std::boxed::Box::new(::std::clone::Clone::clone(record)),
+                    );
+                    #(#extracts)*
+                    #answer
+                }
+            }
+        }
+    };
+    quote! {
+        #create
+
+        #edit
+    }
 }
 
 /// Deleting a record: through the resource's `destroy`, with its arguments extracted from the

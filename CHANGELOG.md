@@ -52,6 +52,19 @@ All notable changes to Navis are written down here. The format follows
   stores its files and JSON fields and fills the builder, and the handler, the links of
   `sync(..)` and the files are saved in one transaction. `invalid!(..)` in a handler shows under
   the field. `destroy` is the delete button and bulk delete.
+- **What a form starts with.** The resource's `async fn create(cx: PageContext<User>) ->
+  navis::Result<impl Serialize>` and `async fn edit(cx: RecordContext<User, Post>) ->
+  navis::Result<impl Serialize>`, each optional, with any of the framework's extractors: what
+  they answer fills the fields of the same names, on the form's page, in a dialog or a drawer
+  and after "Create & create another". Without `edit` the form shows the record; what the user
+  typed into a form sent back still wins.
+- **Where a form goes once saved.** `AfterSave::Back` (the default), `AfterSave::View` or
+  `AfterSave::Edit`, for every form with `Panel::after_create(..)` and
+  `Panel::after_update(..)`, or for one with `Form::after_create(..)` and
+  `Form::after_update(..)`. A record without a page the user may open, or that the user may not
+  change, goes back instead.
+- **`Form::without_create_another()` and `Panel::without_create_another()`** take "Create &
+  create another" away.
 - **`allowed` in a resource**, in place of a policy: `async fn allowed(cx: &PageContext<User>,
   operation: Operation<'_, Post>) -> bool` over every `Operation` (`ViewAny`, `View`, `Create`,
   `Update`, `Delete`) hides the buttons and refuses the routes. Not together with `policy = ..`.

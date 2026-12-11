@@ -1,0 +1,25 @@
+error: `edit` is about one record: it takes `cx: RecordContext<YourUser, YourModel>`
+  --> tests/compile-fail/edit_without_record_context.rs:29:19
+   |
+29 |     async fn edit(cx: PageContext<User>) -> navis::Result<impl Serialize> {
+   |                   ^^
+
+warning: unused import: `PageContext`
+ --> tests/compile-fail/edit_without_record_context.rs:3:13
+  |
+3 | use navis::{PageContext, Resource};
+  |             ^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `serde::Serialize`
+ --> tests/compile-fail/edit_without_record_context.rs:4:5
+  |
+4 | use serde::Serialize;
+  |     ^^^^^^^^^^^^^^^^
+
+warning: unused import: `Resource`
+ --> tests/compile-fail/edit_without_record_context.rs:3:26
+  |
+3 | use navis::{PageContext, Resource};
+  |                          ^^^^^^^^

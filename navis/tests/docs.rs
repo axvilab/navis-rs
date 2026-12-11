@@ -496,7 +496,7 @@ mod forum {
 /// The panel's settings the guides show.
 mod settings {
     use laravel::time::Weekday;
-    use navis::{Columns, Panel, Place, RelatedLayout};
+    use navis::{AfterSave, Columns, Panel, Place, RelatedLayout};
 
     use crate::support::User;
 
@@ -519,6 +519,12 @@ mod settings {
 
     fn panel_views() -> Panel<User> {
         Panel::<User>::new().view_in(Place::Modal)
+    }
+
+    fn after_saving() -> Panel<User> {
+        Panel::<User>::new()
+            .after_create(AfterSave::Edit)
+            .after_update(AfterSave::View)
     }
 }
 
@@ -1066,6 +1072,53 @@ mod controller_guide {
                 Operation::Update(post) | Operation::Delete(post) => post.author_id == cx.user().id,
                 Operation::ViewAny | Operation::View(_) | Operation::Create => true,
             }
+        }
+    }
+}
+
+/// What a form starts with and where it goes once saved, from `docs/forms.md`.
+mod form_start_guide {
+    use laravel::model::model;
+    use navis::{AfterSave, Form, PageContext, RecordContext, Resource};
+    use serde::Serialize;
+
+    use crate::support::User;
+
+    #[model]
+    pub struct Post {
+        pub id: i64,
+        pub title: String,
+        pub status: String,
+        pub author_id: i64,
+    }
+
+    #[laravel::input(fills = Post)]
+    #[validate(anyone)]
+    pub struct PostInput {
+        #[validate(required)]
+        pub title: String,
+        pub status: String,
+        pub author_id: i64,
+    }
+
+    pub struct Posts;
+
+    #[navis::resource(input = PostInput)]
+    impl Resource for Posts {
+        type Model = Post;
+        const SLUG: Option<&'static str> = Some("started-posts");
+        const IN_MENU: bool = false;
+
+        fn form(form: Form<Post>) -> Form<Post> {
+            form.after_create(AfterSave::View).after_update(AfterSave::Back)
+        }
+
+        async fn create(cx: PageContext<User>) -> navis::Result<impl Serialize> {
+            Ok(serde_json::json!({ "status": "draft", "author_id": cx.user().id }))
+        }
+
+        async fn edit(cx: RecordContext<User, Post>) -> navis::Result<impl Serialize> {
+            Ok(cx.into_record())
         }
     }
 }
