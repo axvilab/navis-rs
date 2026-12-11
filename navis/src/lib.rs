@@ -42,7 +42,7 @@ mod user;
 pub use crate::action::Tone;
 pub use crate::action::{Action, Actions, Done, Notice, Permission, Shown, Values};
 pub use crate::block::{InputField, InputForm};
-pub use crate::form::{Columns, FileKind, Form, Place};
+pub use crate::form::{AfterSave, Columns, FileKind, Form, Place};
 pub use crate::icon::Icon;
 pub use crate::language::Language;
 pub use crate::look::{
@@ -75,8 +75,8 @@ pub mod __private {
     pub use crate::page::{page_allowed, record_allowed};
     pub use crate::relation::{Probe, RelationSpec, ToMany, ToModel, ToMorph};
     pub use crate::resource::{
-        Access, Allowance, Checked, CreateArgument, Links, Operation, Queries, Registration, Relating, SyncKeys,
-        UpdateArgument, Writes,
+        Access, Allowance, Checked, CreateArgument, Links, Operation, Queries, Registration, Relating, StartValues,
+        SyncKeys, UpdateArgument, Writes, start_values,
     };
     pub use inventory;
     pub use laravel::Result;

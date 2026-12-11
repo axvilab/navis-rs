@@ -1,0 +1,25 @@
+error: a new record has no record yet: `create` takes `cx: PageContext<YourUser>`
+  --> tests/compile-fail/create_with_record_context.rs:29:21
+   |
+29 |     async fn create(cx: RecordContext<User, Post>) -> navis::Result<impl Serialize> {
+   |                     ^^
+
+warning: unused import: `RecordContext`
+ --> tests/compile-fail/create_with_record_context.rs:3:13
+  |
+3 | use navis::{RecordContext, Resource};
+  |             ^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `serde::Serialize`
+ --> tests/compile-fail/create_with_record_context.rs:4:5
+  |
+4 | use serde::Serialize;
+  |     ^^^^^^^^^^^^^^^^
+
+warning: unused import: `Resource`
+ --> tests/compile-fail/create_with_record_context.rs:3:28
+  |
+3 | use navis::{RecordContext, Resource};
+  |                            ^^^^^^^^

@@ -55,6 +55,23 @@ pub enum Place {
     Drawer,
 }
 
+/// Where a form goes once it is saved: set for the panel
+/// ([`Panel::after_create`](crate::Panel::after_create),
+/// [`Panel::after_update`](crate::Panel::after_update)) or a form ([`Form::after_create`],
+/// [`Form::after_update`]), the form's winning.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AfterSave {
+    /// Back where the form was opened from: the table, a record's page, a related list.
+    #[default]
+    Back,
+    /// The record's own page; back, as [`AfterSave::Back`], when records have none or the user
+    /// may not see this one there.
+    View,
+    /// The record's edit form; back, as [`AfterSave::Back`], when the user may not change it.
+    Edit,
+}
+
 /// How many columns a form lays its fields out in, and how many a field spans: set for the
 /// panel ([`Panel::form_columns`](crate::Panel::form_columns), two by default), a form
 /// ([`Form::columns`]), a section, or a field ([`Form::span`]), the nearest winning. On a narrow
@@ -348,6 +365,11 @@ pub struct Form<M: Model> {
     unsaved: Option<bool>,
     create_in: Place,
     edit_in: Place,
+    /// Where it goes once saved, when the form says; the panel's otherwise.
+    after_create: Option<AfterSave>,
+    after_update: Option<AfterSave>,
+    /// Whether the form for a new record offers "Create & create another".
+    create_another: bool,
     /// Buttons in fields' boxes that run actions.
     affixes: Vec<Affix<M>>,
     /// The relations the resource names, which [`field`](Self::field) may name a field by;
@@ -545,6 +567,24 @@ impl std::fmt::Debug for PageForm {
     }
 }
 
+/// A value a resource's `create` or `edit` starts a field of `kind` from, as a record's column
+/// would hold it: a date, a time or a moment written as text is read back as one, so the field
+/// shows it as it shows the record's.
+fn start_scalar(value: &serde_json::Value, kind: &FieldKind) -> Option<Scalar> {
+    let scalar = json_scalar(value)?;
+    let Scalar::Text(text) = &scalar else {
+        return Some(scalar);
+    };
+    let read = match kind {
+        FieldKind::Date => text.parse().ok().map(Scalar::Date),
+        FieldKind::Time => text.parse().ok().map(Scalar::Time),
+        FieldKind::DateTime => text.parse().ok().map(Scalar::DateTime),
+        FieldKind::Moment => text.parse().ok().map(Scalar::Moment),
+        _ => None,
+    };
+    Some(read.unwrap_or(scalar))
+}
+
 /// A value of the JSON a page fills its form from, as a record's column would hold it.
 fn json_scalar(value: &serde_json::Value) -> Option<Scalar> {
     Some(match value {
@@ -600,6 +640,9 @@ impl<M: Model> Form<M> {
             unsaved: None,
             create_in: Place::Page,
             edit_in: Place::Page,
+            after_create: None,
+            after_update: None,
+            create_another: true,
             affixes: Vec::new(),
             relations,
             create_only: Vec::new(),
@@ -648,6 +691,44 @@ impl<M: Model> Form<M> {
     /// Where the form opens: for an existing record when `editing`.
     pub(crate) const fn place(&self, editing: bool) -> Place {
         if editing { self.edit_in } else { self.create_in }
+    }
+
+    /// Where the form for a new record goes once the record is created: back where it was
+    /// opened from by default, or as the panel's
+    /// [`after_create`](crate::Panel::after_create) says.
+    ///
+    /// ```ignore
+    /// form.after_create(AfterSave::View).after_update(AfterSave::Back)
+    /// ```
+    #[must_use]
+    pub const fn after_create(mut self, after: AfterSave) -> Self {
+        self.after_create = Some(after);
+        self
+    }
+
+    /// Where the form for a record goes once it is saved: back where it was opened from by
+    /// default, or as the panel's [`after_update`](crate::Panel::after_update) says.
+    #[must_use]
+    pub const fn after_update(mut self, after: AfterSave) -> Self {
+        self.after_update = Some(after);
+        self
+    }
+
+    /// Takes "Create & create another" away from the form for a new record.
+    #[must_use]
+    pub const fn without_create_another(mut self) -> Self {
+        self.create_another = false;
+        self
+    }
+
+    /// Where the form goes once saved, when it says: for an existing record when `editing`.
+    pub(crate) const fn after_save(&self, editing: bool) -> Option<AfterSave> {
+        if editing { self.after_update } else { self.after_create }
+    }
+
+    /// Whether the form for a new record offers "Create & create another".
+    pub(crate) const fn creates_another(&self) -> bool {
+        self.create_another
     }
 
     /// Names the field that fills this column, `.field(Post::title)`, or the foreign key of a
@@ -1588,7 +1669,22 @@ pub(crate) fn view<M: Model>(
     names: &Names<'_>,
     zone: &TimeZone,
 ) -> Vec<SectionView> {
+    starting(form, record, None, names, zone)
+}
+
+/// [`view`], each field starting from its value in `start`, what the resource's `create` or
+/// `edit` gave, when it is there; from the record otherwise, or empty.
+pub(crate) fn starting<M: Model>(
+    form: &Form<M>,
+    record: Option<&M>,
+    start: Option<&serde_json::Map<String, serde_json::Value>>,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> Vec<SectionView> {
     let read = |spec: &FieldSpec| {
+        if let Some(value) = start.and_then(|start| start.get(spec.field.name)) {
+            return start_scalar(value, &spec.field.kind);
+        }
         let column = M::META.columns.iter().find(|column| column.name == spec.field.name)?;
         record.and_then(|record| cell::read((column.value)(record)).1)
     };

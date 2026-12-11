@@ -150,6 +150,11 @@ pub(crate) struct Settings {
     /// first, unless a form says.
     pub close_on_click_away: bool,
     pub warn_unsaved: bool,
+    /// Where a form goes once saved, unless it says.
+    pub after_create: crate::form::AfterSave,
+    pub after_update: crate::form::AfterSave,
+    /// Whether forms for a new record offer "Create & create another", unless one says no.
+    pub create_another: bool,
     /// Where a record's own page opens, unless its resource says.
     pub view_in: crate::form::Place,
     /// How a record's own page shows its values, unless its resource says.
@@ -221,6 +226,9 @@ pub struct Panel<U> {
     extreme_page_links: bool,
     close_on_click_away: bool,
     warn_unsaved: bool,
+    after_create: crate::form::AfterSave,
+    after_update: crate::form::AfterSave,
+    create_another: bool,
     view_in: crate::form::Place,
     view_style: crate::record_view::ViewStyle,
     view_empty: crate::record_view::Empty,
@@ -269,6 +277,9 @@ impl<U: PanelUser> Panel<U> {
             extreme_page_links: false,
             close_on_click_away: true,
             warn_unsaved: true,
+            after_create: crate::form::AfterSave::Back,
+            after_update: crate::form::AfterSave::Back,
+            create_another: true,
             view_in: crate::form::Place::Page,
             view_style: crate::record_view::ViewStyle::Details,
             view_empty: crate::record_view::Empty::Placeholder,
@@ -545,6 +556,36 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// Where every form for a new record goes once the record is created: back where it was
+    /// opened from ([`AfterSave::Back`](crate::AfterSave::Back), the default), the record's own
+    /// page, or its edit form. A form may say otherwise
+    /// ([`Form::after_create`](crate::Form::after_create)).
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().after_create(AfterSave::Edit).after_update(AfterSave::View)
+    /// ```
+    #[must_use]
+    pub const fn after_create(mut self, after: crate::form::AfterSave) -> Self {
+        self.after_create = after;
+        self
+    }
+
+    /// Where every form for a record goes once it is saved: back where it was opened from by
+    /// default. A form may say otherwise ([`Form::after_update`](crate::Form::after_update)).
+    #[must_use]
+    pub const fn after_update(mut self, after: crate::form::AfterSave) -> Self {
+        self.after_update = after;
+        self
+    }
+
+    /// Takes "Create & create another" away from every form for a new record; a form may take
+    /// it away alone ([`Form::without_create_another`](crate::Form::without_create_another)).
+    #[must_use]
+    pub const fn without_create_another(mut self) -> Self {
+        self.create_another = false;
+        self
+    }
+
     /// How every record's own page shows its values: as values, each as the table shows it
     /// (the default), or as its edit form with every control disabled. A resource may say
     /// otherwise with [`RecordView::style`](crate::RecordView::style).
@@ -768,6 +809,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             extreme_page_links: self.extreme_page_links,
             close_on_click_away: self.close_on_click_away,
             warn_unsaved: self.warn_unsaved,
+            after_create: self.after_create,
+            after_update: self.after_update,
+            create_another: self.create_another,
             view_in: self.view_in,
             view_style: self.view_style,
             view_empty: self.view_empty,

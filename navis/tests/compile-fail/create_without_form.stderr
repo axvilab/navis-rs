@@ -1,0 +1,25 @@
+error: `create` starts the form for a new record, and the resource has no such form: name its `input = ..` or write its `store`
+  --> tests/compile-fail/create_without_form.rs:29:14
+   |
+29 |     async fn create(cx: PageContext<User>) -> navis::Result<impl Serialize> {
+   |              ^^^^^^
+
+warning: unused import: `PageContext`
+ --> tests/compile-fail/create_without_form.rs:3:13
+  |
+3 | use navis::{PageContext, Resource};
+  |             ^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `serde::Serialize`
+ --> tests/compile-fail/create_without_form.rs:4:5
+  |
+4 | use serde::Serialize;
+  |     ^^^^^^^^^^^^^^^^
+
+warning: unused import: `Resource`
+ --> tests/compile-fail/create_without_form.rs:3:26
+  |
+3 | use navis::{PageContext, Resource};
+  |                          ^^^^^^^^
