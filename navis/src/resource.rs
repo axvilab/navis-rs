@@ -3340,7 +3340,8 @@ fn is_delete<M: Model>(spec: &Spec<M>) -> bool {
 }
 
 /// The resource's actions, checked, with the built-in delete last. A row action runs on one
-/// record and a bulk action on several, and two of a kind can't share an address.
+/// record and a bulk action on several, two of a kind can't share an address, and only a row
+/// action is offered on the record.
 fn checked_actions<R: Queries + Access + Writes>(
     mut actions: Actions<R::Model>,
     shelves: &[Shelf],
@@ -3371,6 +3372,12 @@ fn checked_actions<R: Queries + Access + Writes>(
                 slugs.insert(spec.slug()),
                 "Navis: two {kind} actions of `{resource}` have the address `{}`; give one another name",
                 spec.slug()
+            );
+            assert!(
+                kind == "row" || !spec.on_record,
+                "Navis: the bulk action `{}` of `{resource}` is offered on the record with `.on_record(true)`, \
+                 which works on row actions only; offer a row action on the record instead",
+                spec.label
             );
             if let Some(form) = &spec.form {
                 assert!(

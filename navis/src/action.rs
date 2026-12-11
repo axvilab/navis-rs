@@ -259,7 +259,7 @@ pub(crate) struct Spec<M: Model> {
     pub run: Run<M>,
     /// Where a row shows its button, when the action says.
     pub shown: Option<Shown>,
-    /// Offered on the record's own form too: [`Action::on_record`].
+    /// Offered in the record's header too: [`Action::on_record`].
     pub on_record: bool,
 }
 
@@ -618,10 +618,12 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
         self
     }
 
-    /// Offers a row action on the record itself too: in the header of its own page, of its edit
-    /// page and of their dialogs, beside Delete, or in their "⋯" menu when the record has more
-    /// than one action; [`shown`](Action::shown) puts it in either place instead. It runs on that
-    /// record and comes back to the page it was run from.
+    /// Offers a row action on the record itself too: in the header of the record's view page and
+    /// view dialog, and of its edit page and edit dialog, beside Delete, or in
+    /// their "⋯" menu when the record has more than one action; [`shown`](Action::shown) puts it
+    /// in either place instead. It runs on that record and comes back to the page it was run
+    /// from. Only a row action is offered on the record: a bulk action with `.on_record(true)`
+    /// stops the panel at start.
     pub fn on_record(mut self, on: bool) -> Self {
         self.spec.on_record = on;
         self

@@ -123,6 +123,8 @@ All notable changes to Navis are written down here. The format follows
 - `Action::shown(..)` places an action offered with `.on_record(true)` in the record's header too:
   `Shown::Inline` is a button there, `Shown::Menu` an item of its "⋯" menu. Without it the header
   still shows a lone action as a button and more than one in the menu.
+- `.on_record(true)` on a bulk action, which did nothing, stops the panel at start with a message
+  naming the resource and the action: only a row action is offered on the record.
 
 ### Deprecated
 
