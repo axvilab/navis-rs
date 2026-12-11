@@ -484,12 +484,8 @@ impl Resource for Orders {
                     Grid::new(Columns::Four)
                         .add(Stat::new("Placed", count(OrderStatus::Placed)).icon(Icon::Clock))
                         .add(Stat::new("Paid", count(OrderStatus::Paid)).icon(Icon::Wallet))
-                        .add(Stat::new("Shipped", count(OrderStatus::Shipped)).icon(Icon::Truck))
-                        .add(
-                            Stat::new("Cancelled", count(OrderStatus::Cancelled))
-                                .icon(Icon::CircleX)
-                                .color(Color::Danger),
-                        )
+                        .add(Stat::new("Shipped", count(OrderStatus::Shipped)).icon(Icon::Ship))
+                        .add(Stat::new("Delivered", count(OrderStatus::Delivered)).icon(Icon::PackageCheck))
                         .into(),
                 ])
             })
@@ -511,6 +507,7 @@ impl Resource for Orders {
             .color(OrderStatus::Placed, Color::Warning)
             .color(OrderStatus::Paid, Color::Success)
             .color(OrderStatus::Shipped, Color::Info)
+            .color(OrderStatus::Delivered, Color::Success)
             .color(OrderStatus::Cancelled, Color::Neutral)
             .column(Order::total_cents)
             .label("Total")

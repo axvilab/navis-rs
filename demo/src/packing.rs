@@ -1,7 +1,7 @@
 //! A page of one order, beside its own page and its form: what goes in the box.
 
 use navis::block::{Callout, Detail, Grid, Section, Step, Steps, Text};
-use navis::{Color, Columns, Currency, Done, Icon, InputForm, Notice, Page, RecordContext};
+use navis::{Color, Columns, Currency, Done, Icon, InputForm, Page, RecordContext};
 
 use crate::admin::{Customers, Orders};
 use crate::models::{Customer, Order, OrderLine, OrderStatus, Product, User};
@@ -48,46 +48,51 @@ fn packable(_user: &User, order: &Order) -> bool {
     matches!(order.status, OrderStatus::Paid | OrderStatus::Shipped)
 }
 
-/// Where the order is: placed, paid, at sea, delivered.
+/// Where the order is: placed, paid, shipped from Odesa, delivered, or cancelled after it was
+/// placed. The marker between two steps says what happens now.
 #[navis::page(resource = Orders, slug = "delivery", label = "Delivery")]
 async fn delivery(cx: RecordContext<User, Order>) -> navis::Result<Page> {
     let order = cx.record();
-    let placed = order.placed_at.strftime("%b %-d").to_string();
-    let (reached, moving) = match order.status {
-        OrderStatus::Placed => (1, false),
-        OrderStatus::Paid => (2, false),
-        OrderStatus::Shipped => (3, true),
-        OrderStatus::Cancelled => (1, false),
+    let placed = Step::new("Placed").note(cx.date_time(order.placed_at));
+    let shipped = Step::new("Shipped");
+    let (about, steps) = match order.status {
+        OrderStatus::Placed => (
+            "Waiting for the customer to pay",
+            route(placed, shipped).reached(1).moving(Icon::Clock),
+        ),
+        OrderStatus::Paid => (
+            "Paid, being packed in Odesa",
+            route(placed, shipped).reached(2).moving(Icon::Package),
+        ),
+        OrderStatus::Shipped => (
+            "On its way to the customer",
+            route(placed, shipped.note("From Odesa")).reached(3).moving(Icon::Ship),
+        ),
+        OrderStatus::Delivered => (
+            "With the customer",
+            route(placed, shipped.note("From Odesa")).reached(4),
+        ),
+        OrderStatus::Cancelled => (
+            "Cancelled, nothing ships",
+            Steps::new()
+                .add(placed)
+                .add(Step::new("Cancelled").icon(Icon::X))
+                .reached(2)
+                .color(Color::Neutral),
+        ),
     };
-    let mut steps = Steps::new().step("Placed", placed);
-    steps = if order.status == OrderStatus::Cancelled {
-        steps.add(Step::new("Cancelled").icon(Icon::X).color(Color::Danger))
-    } else {
-        steps
-            .step("Paid", "")
-            .step("At sea", "Harbor Supplies, Odesa")
-            .step("Delivered", "")
-    };
-    steps = steps.reached(if order.status == OrderStatus::Cancelled {
-        2
-    } else {
-        reached
-    });
-    if moving {
-        steps = steps.moving(Icon::Ship);
-        Notice::new("At sea")
-            .body(cx.text("The ship left Odesa"))
-            .color(Color::Info)
-            .icon(Icon::Ship)
-            .send();
-    }
-    let mut page = Page::new(format!("{} {}", cx.text("Delivery"), order.number))
-        .description("Where the order is now")
-        .add(Section::new("On its way").add(steps));
-    if order.status == OrderStatus::Cancelled {
-        page = page.add(Callout::new("This order was cancelled").color(Color::Danger));
-    }
-    Ok(page)
+    Ok(Page::new(format!("{} {}", cx.text("Delivery"), order.number))
+        .description(about)
+        .add(Section::new("Route").add(steps)))
+}
+
+/// The way of an order that goes ahead.
+fn route(placed: Step, shipped: Step) -> Steps {
+    Steps::new()
+        .add(placed)
+        .step("Paid", "")
+        .add(shipped)
+        .step("Delivered", "")
 }
 
 /// A message to the customer: a form on a page of the customer's own.

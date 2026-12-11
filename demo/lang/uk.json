@@ -132,12 +132,7 @@
     "In the box": "У коробці",
     "This order has shipped": "Це замовлення вже відвантажено",
     "Delivery": "Доставка",
-    "At sea": "У морі",
-    "Harbor Supplies, Odesa": "Harbor Supplies, Одеса",
     "Delivered": "Доставлено",
-    "Where the order is now": "Де зараз замовлення",
-    "On its way": "У дорозі",
-    "This order was cancelled": "Замовлення скасовано",
     "Message": "Написати",
     "Message to": "Лист для",
     "New message": "Новий лист",
@@ -146,5 +141,11 @@
     "Message sent to": "Лист надіслано на",
     "Subject": "Тема",
     "Body": "Текст",
-    "The ship left Odesa": "Корабель вийшов з Одеси"
+    "Route": "Маршрут",
+    "From Odesa": "З Одеси",
+    "Waiting for the customer to pay": "Чекає, поки клієнт оплатить",
+    "Paid, being packed in Odesa": "Оплачено, пакується в Одесі",
+    "On its way to the customer": "Пливе до клієнта",
+    "With the customer": "Уже в клієнта",
+    "Cancelled, nothing ships": "Скасовано, нічого не відправляємо"
 }
