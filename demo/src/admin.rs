@@ -1,8 +1,9 @@
 //! The shop's resources in the panel.
 
 use laravel::auth::policy;
+use laravel::hash::{self, Password};
 use laravel::http::UploadedFile;
-use laravel::model::joined;
+use laravel::model::{CreateBuilder, joined};
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
 use navis::block::{Button, Grid, Stat};
@@ -289,8 +290,22 @@ impl Resource for Products {
     }
 }
 
+/// Who a new account is: an admin adds one with a password of its own.
+#[laravel::input(fills = User)]
+#[validate(anyone)]
+pub struct StoreUser {
+    #[validate(required, max_length(80))]
+    pub name: String,
+    #[validate(required, email, unique(User::email))]
+    pub email: String,
+    pub is_admin: bool,
+    #[fill(skip)]
+    #[validate(required, min_length(8))]
+    pub password: Password,
+}
+
 /// Generated from the model: every column the model shows. Its policy lets admins delete anyone
-/// but themselves.
+/// but themselves; a new account is created in a dialog, and is not edited in the panel.
 pub struct Users;
 
 pub struct UserPolicy;
@@ -318,6 +333,17 @@ impl UserPolicy {
 impl Resource for Users {
     type Model = User;
     const ICON: Icon = Icon::Users;
+
+    /// The password is stored as its hash.
+    async fn store(_cx: PageContext<User>, input: &StoreUser, create: CreateBuilder<User>) -> navis::Result<User> {
+        create
+            .set(User::password, hash::make(input.password.as_str()).await?)
+            .await
+    }
+
+    fn form(form: Form<User>) -> Form<User> {
+        form.create_in(Place::Modal)
+    }
 
     /// A few values: the page opens over the table.
     fn view(view: RecordView<User>) -> RecordView<User> {
