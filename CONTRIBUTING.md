@@ -8,8 +8,8 @@ An admin panel for Laravel Rust. Crate `navis` (+ `navis-macros`), demo app in `
   something else that should change, mention it in the pull request instead of fixing it.
 - Don't rewrite code that works and is not part of the task: no renames, no moving files, no
   "while I'm here" changes.
-- Before adding a dependency or a vendor file, check whether the code base already does it
-  (`navis.js` has its own drag and drop, tooltips, dialogs). Ask before adding any dependency.
+- A new dependency or vendor file needs an issue first: say what it's for and why the code base
+  can't do it already (`navis.js` has its own drag and drop, tooltips and dialogs).
 - Front end: htmx + idiomorph + `navis/public/js/navis.js`. No Alpine or any other JS framework,
   no inline handlers or scripts (CSP with a nonce). The core (sign-in, navigation, the list
   with search, sort, filters and pages, forms, delete, actions) works without `navis.js`;
