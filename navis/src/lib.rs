@@ -100,7 +100,7 @@ pub mod __private {
     }
 
     /// The error of a resource's `destroy` called without what it takes its arguments from.
-    pub fn no_parts() -> laravel::Error {
+    pub fn destroy_outside_the_panel() -> laravel::Error {
         laravel::Error::msg("Navis: a resource's `destroy` runs only from the panel's delete")
     }
 

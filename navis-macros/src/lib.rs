@@ -974,7 +974,7 @@ fn destroys(resource: &Type, model: &Type, handler: Option<&Handler>) -> proc_ma
             record: #model,
         ) -> ::navis::__private::Result<()> {
             let ::std::option::Option::Some(mut parts) = parts else {
-                return ::std::result::Result::Err(::navis::__private::no_parts());
+                return ::std::result::Result::Err(::navis::__private::destroy_outside_the_panel());
             };
             ::navis::__private::with_record(&mut parts, ::std::boxed::Box::new(::std::clone::Clone::clone(&record)));
             #(#extracts)*
