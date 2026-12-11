@@ -3853,7 +3853,7 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 .nv-steps { --nv-step-dot: 1.75rem; --nv-step-line: 3px; display: flex; margin: 0; padding: 0; list-style: none; }
 .nv-step { position: relative; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; gap: var(--nv-space-3); min-width: 0; text-align: center; }
 .nv-step:not(:last-child)::after { content: ""; position: absolute; top: calc(var(--nv-step-dot) / 2 - var(--nv-step-line) / 2); left: calc(50% + var(--nv-step-dot) / 2 + var(--nv-space-2)); right: calc(-50% + var(--nv-step-dot) / 2 + var(--nv-space-2)); height: var(--nv-step-line); border-radius: var(--nv-step-line); background: var(--nv-line); }
-.nv-step.is-reached:not(.is-leaving)::after { background: var(--nv-c-solid); }
+.nv-step.is-travelled::after { background: var(--nv-c-solid); }
 .nv-step.is-leaving::after { background: linear-gradient(to right, var(--nv-c-solid) 50%, var(--nv-line) 50%); }
 .nv-step-dot { position: relative; z-index: 1; display: grid; place-items: center; width: var(--nv-step-dot); height: var(--nv-step-dot); border: 2px solid var(--nv-line); border-radius: 50%; background: var(--nv-surface, var(--nv-bg)); color: white; }
 .nv-step-dot svg { width: 1rem; height: 1rem; }

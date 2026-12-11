@@ -111,6 +111,8 @@ All notable changes to Navis are written down here. The format follows
   (letters only, digits, greater or less than, dates around today, files, and others).
 - `Steps`' marker on its way is filled in its colour with a white icon, clear in the dark theme
   too.
+- `Steps` without a moving icon leave the line after the last step reached empty; only the line
+  the icon is on is half filled.
 - Blocks one under another in a `Section` or a `Card` keep apart: a text above a form no longer
   touches its first field's label.
 - On a phone notices are compact and nearly as wide as the screen, long words such as email

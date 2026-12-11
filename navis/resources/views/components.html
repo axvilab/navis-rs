@@ -607,13 +607,14 @@
     `panel` show the `nv.tab_panel` with that id in place. `contained` puts them in a
     pill; `vertical` stacks them. -#}
 {#- A route of steps: `steps` of `{label, note}`, the first `reached` marked done, and `moving`,
-    an icon, on its way from the last one reached to the next. -#}
+    an icon, on its way from the last one reached to the next. The line after a step is
+    travelled when the next one is reached, half travelled where the icon is, empty otherwise. -#}
 {% macro steps(steps=[], reached=0, moving=none, color="primary", vertical=false, class="", attrs="") -%}
 <ol class="nv-steps{% if vertical %} is-vertical{% endif %}{% if class %} {{ class | trim }}{% endif %}" data-color="{{ color }}"{{ attrs }}>
   {%- for step in steps %}
   {%- set done = loop.index <= reached %}
   {%- set last_done = loop.index == reached and not loop.last %}
-  <li class="nv-step{% if done %} is-reached{% endif %}{% if last_done %} is-leaving{% endif %}"{% if step.color | default(none) %} data-color="{{ step.color }}"{% endif %}{% if loop.index == reached + 1 %} aria-current="step"{% endif %}>
+  <li class="nv-step{% if done %} is-reached{% endif %}{% if loop.index < reached %} is-travelled{% endif %}{% if last_done and moving %} is-leaving{% endif %}"{% if step.color | default(none) %} data-color="{{ step.color }}"{% endif %}{% if loop.index == reached + 1 %} aria-current="step"{% endif %}>
     <span class="nv-step-dot">{% if step.icon | default(none) %}{{ svg_icon(name=step.icon) }}{% elif done %}{{ svg_icon(name="check") }}{% endif %}</span>
     <span class="nv-step-text"><span class="nv-step-label">{% if step.link | default(none) %}<a href="{{ step.link }}">{{ step.label }}</a>{% else %}{{ step.label }}{% endif %}{% if done %}<span class="nv-visually-hidden"> ({{ __("done") }})</span>{% endif %}</span>
     {%- if step.note %}<span class="nv-step-note">{{ step.note }}</span>{% endif %}</span>
