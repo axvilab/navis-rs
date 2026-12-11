@@ -21,12 +21,12 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use laravel::time::Timestamp;
-use laravel::time::civil::Date;
 use laravel::time::tz::TimeZone;
 
 use crate::block::Block;
 use crate::i18n::I18n;
 use crate::look::Width;
+use crate::page::IntoDate;
 
 /// What blocks worked out on a visit know: the user, the record of an edit or a record page,
 /// the language and the page's address.
@@ -97,9 +97,10 @@ impl<M> ScreenContext<M> {
         crate::format::Formats::new(&self.lang).number(value, decimals)
     }
 
-    /// A date as the user's language writes it: `Jan 5, 2026`.
-    pub fn date(&self, date: Date) -> String {
-        crate::format::Formats::new(&self.lang).date(date)
+    /// A date as the user's language writes it: `Jan 5, 2026`. A moment gives its day on the
+    /// panel's time zone's clock: `cx.date(order.placed_at)`.
+    pub fn date(&self, date: impl IntoDate) -> String {
+        crate::format::Formats::new(&self.lang).date(date.into_date(&self.zone))
     }
 
     /// A moment as the user's language writes it, to the minute, on the panel's time zone's

@@ -50,10 +50,13 @@ fn admins(user: &User) -> bool {
 #[navis::page(slug = "help", label = "Help", badge = help_badge)]
 async fn help_page(cx: PageContext<User>) -> navis::Result<Page> {
     let paid_at: Timestamp = "2026-01-05T14:09:35Z".parse()?;
+    // Still the 5th in UTC, already the 6th on Kyiv's clock.
+    let delivered_at: Timestamp = "2026-01-05T23:30:00Z".parse()?;
     Ok(Page::new("Help")
         .add(Text::new(format!("Hello, {}", cx.user().name)))
         .add(Stat::new("Shipped", cx.date(date(2026, 1, 5))))
-        .add(Stat::new("Paid at", cx.date_time(paid_at))))
+        .add(Stat::new("Paid at", cx.date_time(paid_at)))
+        .add(Stat::new("Delivered", cx.date(delivered_at))))
 }
 
 #[tokio::test]
@@ -115,7 +118,8 @@ async fn a_page_lets_in_only_whom_it_allows() -> laravel::Result<()> {
 }
 
 /// A page writes dates and moments as the user's language does, moments on the panel's clock
-/// (Kyiv's, two hours ahead in winter), as a table's date columns show them.
+/// (Kyiv's, two hours ahead in winter), as a table's date columns show them; a moment written as
+/// a date is the day it falls on there.
 #[tokio::test]
 async fn a_page_writes_dates_in_the_users_language() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;
@@ -123,7 +127,7 @@ async fn a_page_writes_dates_in_the_users_language() -> laravel::Result<()> {
     let en = app.get("/admin/help").acting_as(&admin).await;
     assert_eq!(
         stats(&en.assert_ok().text()),
-        ["Jan 5, 2026", "Jan 5, 2026, 4:09\u{202f}PM"]
+        ["Jan 5, 2026", "Jan 5, 2026, 4:09\u{202f}PM", "Jan 6, 2026"]
     );
     let uk = app
         .get("/admin/help")
@@ -132,7 +136,11 @@ async fn a_page_writes_dates_in_the_users_language() -> laravel::Result<()> {
         .await;
     assert_eq!(
         stats(&uk.assert_ok().text()),
-        ["5 січ. 2026\u{202f}р.", "5 січ. 2026\u{202f}р., 16:09"]
+        [
+            "5 січ. 2026\u{202f}р.",
+            "5 січ. 2026\u{202f}р., 16:09",
+            "6 січ. 2026\u{202f}р."
+        ]
     );
     Ok(())
 }

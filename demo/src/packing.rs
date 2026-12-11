@@ -58,7 +58,7 @@ fn packable(_user: &User, order: &Order) -> bool {
 #[navis::page(resource = Orders, slug = "delivery", label = "Delivery")]
 async fn delivery(cx: RecordContext<User, Order>) -> navis::Result<Page> {
     let order = cx.record();
-    let placed = Step::new("Placed").note(cx.date_time(order.placed_at));
+    let placed = Step::new("Placed").note(cx.date(order.placed_at));
     let shipped = Step::new("Shipped");
     let (about, steps) = match order.status {
         OrderStatus::Placed => (

@@ -59,7 +59,9 @@ query, or cache it.
 the page's address, `cx.text("Paid in full")` a text in their language from your translations
 (for free text and values; captions are translated for you, see [Translations](#translations)),
 `cx.money(2061.5, Currency::USD)` and `cx.number(12480.0, 0)` amounts as their language writes
-them. A condition is plain Rust: `if cx.user().is_admin { page = page.add(..) }`.
+them. `cx.date(..)` writes a date, or the day of a moment such as `order.placed_at` on the
+panel's time zone's clock, and `cx.date_time(..)` a moment to the minute, as a table's date
+columns show them. A condition is plain Rust: `if cx.user().is_admin { page = page.add(..) }`.
 
 ## Anything a handler takes
 
@@ -296,5 +298,5 @@ fn screens(screens: Screens<Order>) -> Screens<Order> {
 blocks out on each one. The same pair exists for every place: `header` and `header_using`,
 `below` and `below_using`, `aside` and `aside_using`. The context gives `cx.record()` on the
 edit page and the record's page, `cx.user::<User>()`, and `cx.text`, `cx.money`, `cx.number`,
-`cx.query` and `cx.lang` as a page's does. A screen opened in a dialog shows its own content
+`cx.date`, `cx.date_time`, `cx.query` and `cx.lang` as a page's does. A screen opened in a dialog shows its own content
 only.

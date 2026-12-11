@@ -71,6 +71,8 @@ All notable changes to Navis are written down here. The format follows
 - **`cx.date(..)` and `cx.date_time(..)`** on a page's and a screen's context write a date and a
   moment in the user's language, moments on the panel's clock, as a table's date columns show
   them.
+- **`cx.date(..)` takes a moment too**: `cx.date(order.placed_at)` writes the day a `Timestamp`
+  falls on in the panel's time zone, without the time.
 - **`Panel::notice_position(..)`** and **`Panel::notices_close_after(..)`**: where notices pop up,
   the top end corner by default, and how long good news stays.
 
