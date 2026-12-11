@@ -46,8 +46,9 @@ cargo fmt --all --check
 
 # the demo: http://127.0.0.1:8095/admin, sign in as demo@example.com / demo
 cd demo
-cp -n .env.example .env && cargo run -- key:generate   # first time only
-mkdir -p storage/app && cargo run -- migrate && cargo run -- db:seed   # first time only
+# first time only
+cp -n .env.example .env && mkdir -p storage/app
+cargo run -- key:generate && cargo run -- migrate && cargo run -- db:seed
 cargo run
 ```
 
