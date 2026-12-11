@@ -134,6 +134,23 @@ Action::new("Generate a SKU").run_form(
 
 See [Forms](forms.md) for where its button goes and how it is allowed.
 
+## Taking the built-in ones away
+
+Delete, the record's page, the form for a new record and the form for a record are offered by
+default, wherever the resource's policy or `allowed` lets the user. `fn actions` takes them
+away:
+
+```rust
+fn actions(actions: Actions<Tag>) -> Actions<Tag> {
+    actions.without_delete().without_create().without_edit()
+}
+```
+
+`without_view()` takes the record's page away; `without_create()` and `without_edit()` matter
+for a resource whose one `input = ..` would give it both forms: its buttons go, and their
+addresses answer as for a resource without that form. Who may is still the policy's or
+`allowed`'s to say, not these.
+
 ## What an action answers
 
 `Done::notice(..)` goes back where the action was run with a notice; `Done::redirect(url)` goes

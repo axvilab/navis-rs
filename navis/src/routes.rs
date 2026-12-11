@@ -3587,6 +3587,7 @@ pub(crate) async fn store<U: PanelUser>(
     }
     let resource = resource_of(&state, &visit, &slug)?;
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
+    without_unsent(&mut request, resource.unsent_fields(false));
     let sent: Sent = request.validate().await?;
     let via = match sent.via.as_deref() {
         Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?),
@@ -3672,6 +3673,7 @@ pub(crate) async fn update<U: PanelUser>(
     }
     without_empty_passwords(&mut request, resource.password_fields());
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
+    without_unsent(&mut request, resource.unsent_fields(true));
     let sent: Sent = request.validate().await?;
     let picking = pick_target(
         &state,
@@ -3745,6 +3747,20 @@ fn without_new_files(request: &mut Request, fields: Vec<&'static str>) {
             input
                 .entry((*field).to_owned())
                 .or_insert_with(|| Value::Array(Vec::new()));
+        }
+    });
+}
+
+/// The fields the form doesn't send, shown disabled or not at all, left out of what came: a
+/// value someone sent for one anyway never reaches the input struct. Added after the other
+/// rewrites, which may put a field back, such as an empty list.
+fn without_unsent(request: &mut Request, fields: Vec<&'static str>) {
+    if fields.is_empty() {
+        return;
+    }
+    request.transform_input(move |input| {
+        for field in &fields {
+            input.remove(*field);
         }
     });
 }

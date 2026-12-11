@@ -6,6 +6,7 @@ use laravel::http::UploadedFile;
 use laravel::model::{CreateBuilder, joined};
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
+use laravel::validation::Sometimes;
 use navis::block::{Button, Grid, Stat};
 use navis::{
     Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Form, Icon, Notice, PageContext,
@@ -25,8 +26,9 @@ use crate::models::{
 pub struct StoreProduct {
     #[validate(required, max_length(80))]
     pub name: String,
-    #[validate(required, max_length(20))]
-    pub sku: String,
+    /// Set once: the edit form shows it but doesn't send it.
+    #[validate(required, max_length(20), unique(Product::sku))]
+    pub sku: Sometimes<String>,
     pub category: Category,
     pub origin: Option<Origin>,
     #[validate(min_value(0))]
@@ -236,6 +238,7 @@ impl Resource for Products {
             .field(Product::sku)
             .label("SKU")
             .helper("Printed on the label; it can't be reused.")
+            .disabled_on_edit()
             .suffix_action(Action::new("Generate a SKU").icon(Icon::WandSparkles).run_form(
                 async |_product: Option<Product>, form: Values<Product>| {
                     // The category the form holds now gives the SKU its first letters; the

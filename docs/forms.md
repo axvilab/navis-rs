@@ -245,6 +245,56 @@ async fn edit(cx: RecordContext<User, Post>) -> navis::Result<impl Serialize> {
   create another", and when it comes back with what is wrong. What the user typed then wins over
   what they answer.
 
+## Fields per form
+
+A resource with one input struct, `input = PostInput`, draws both its forms from it. Four
+methods say how a field differs between them:
+
+```rust
+fn form(form: Form<Post>) -> Form<Post> {
+    form.field(Post::slug)
+        .disabled_on_edit()
+        .field(Post::author)
+        .disabled()
+        .field(Post::password)
+        .only_on_create()
+        .field(Post::notes)
+        .only_on_edit()
+}
+```
+
+- `.disabled_on_edit()`: filled in the form for a new record, then shown but not changed in the
+  edit form: a slug, a SKU, an email that never changes.
+- `.disabled()`: shown in both forms, with the record's value or what the form for a new record
+  starts with, and never sent: a value only the application writes.
+- `.only_on_create()` and `.only_on_edit()`: the field is in that form alone.
+
+A field a form doesn't send isn't sent by the browser (a disabled field is drawn in a disabled
+fieldset), and a value someone sends for it anyway is dropped before the input struct reads it,
+so it can't be changed by hand. The input struct must therefore let it be left out, and the
+panel checks that at start: a field a form doesn't send that its input requires stops the
+application, naming it. In the edit form make it a `Sometimes`, which keeps the record's value;
+an `Option` would write `None` over it.
+
+```rust
+#[laravel::input(fills = Post)]
+#[validate(anyone)]
+pub struct PostInput {
+    #[validate(required)]
+    pub title: String,
+    #[validate(required)]
+    pub slug: Sometimes<String>,
+    pub author_id: Sometimes<Option<i64>>,
+    pub password: Sometimes<Option<String>>,
+    pub notes: Sometimes<Option<String>>,
+}
+```
+
+With two input structs, `store`'s and `update`'s, a field only one of them has is in that form
+alone already; `.disabled_on_edit()` then shows a field only `store`'s has in the edit form too,
+disabled. A resource whose one input would give it both forms may go without either:
+`actions.without_create()` or `actions.without_edit()` (see [Actions](actions.md)).
+
 ## After saving
 
 Once saved, a form goes back where it was opened from: the table, the record's page, a related

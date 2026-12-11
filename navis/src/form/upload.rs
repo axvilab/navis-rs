@@ -45,6 +45,9 @@ pub struct Uploads {
     stored: Mutex<Vec<(&'static str, String)>>,
     /// The files the record stops pointing at, as (field, path), to delete once it is saved.
     gone: Mutex<Vec<(String, String)>>,
+    /// The file fields the form doesn't send, shown disabled or not at all: whatever comes for
+    /// them changes nothing.
+    unsent: Vec<&'static str>,
 }
 
 impl Uploads {
@@ -55,7 +58,20 @@ impl Uploads {
             dropped,
             stored: Mutex::default(),
             gone: Mutex::default(),
+            unsent: Vec::new(),
         }
+    }
+
+    /// The same, for a form that doesn't send the fields `unsent`: files sent for them anyway
+    /// aren't stored, and their files stay as they are.
+    pub(crate) fn without(mut self, unsent: Vec<&'static str>) -> Self {
+        self.unsent = unsent;
+        self
+    }
+
+    /// Whether the form doesn't send the field.
+    fn unsent(&self, field: &str) -> bool {
+        self.unsent.contains(&field)
     }
 
     /// Whether the field keeps the stored file at `path`: the user didn't remove it.
@@ -259,6 +275,9 @@ impl<F: UploadField> Taken<F> {
     /// Of the files the record points at now, the ones it keeps: none when a new file takes the
     /// only one's place, else those the user didn't remove.
     fn kept(&self, uploads: &Uploads, name: &str, old: &[String]) -> Vec<String> {
+        if uploads.unsent(name) {
+            return old.to_vec();
+        }
         if F::ONE && !self.files.is_empty() {
             return Vec::new();
         }
@@ -269,7 +288,7 @@ impl<F: UploadField> Taken<F> {
     /// the new ones. `None` when nothing changed.
     pub async fn write(&self, uploads: &Uploads, name: &str, old: &[String]) -> laravel::Result<Option<F::Column>> {
         let mut paths = self.kept(uploads, name, old);
-        if self.files.is_empty() && paths.len() == old.len() {
+        if uploads.unsent(name) || (self.files.is_empty() && paths.len() == old.len()) {
             return Ok(None);
         }
         for file in &self.files {

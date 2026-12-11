@@ -227,6 +227,9 @@ pub trait Writes: Resource {
     fn files() -> &'static [&'static str];
     /// The lists and maps the attribute names in `json(..)`.
     fn json() -> &'static [&'static str];
+    /// The names of the input structs of the form for a new record and of the form for a
+    /// record, such as `StorePost`, when the resource has them.
+    fn inputs() -> (Option<&'static str>, Option<&'static str>);
     /// Validates the request's input and creates a record from it; `links` gets the keys the
     /// input links each relation in `sync(..)` to.
     fn create(
@@ -768,6 +771,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The password fields of the form for a record, which a browser sends empty when nobody
     /// typed a new password.
     fn password_fields(&self) -> Vec<&'static str>;
+    /// The fields the form for a record, when `editing`, or for a new record, doesn't send:
+    /// what comes for them anyway is dropped.
+    fn unsent_fields(&self, editing: bool) -> Vec<&'static str>;
 
     /// Creates a record from the request's input when the user may.
     ///
@@ -1254,6 +1260,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .mark_choices(&choices);
         let form = fields.map(|fields| checked_form::<R>(fields, apart, &relations).borrow_marks(table.columns()));
         let shelves = form.as_ref().map(|form| form.shelves(&slug)).unwrap_or_default();
+        let actions = checked_actions::<R>(R::actions(Actions::new()), &shelves);
+        // A resource's one input gives it both forms; it may go without either.
+        let (creates, edits) = (creates && actions.create, edits && actions.edit);
+        if let Some(form) = &form {
+            check_unsent::<R>(form, creates, edits);
+        }
         let named = R::relations(Relations::generated(relations.clone()));
         let related_layout = named.layout_asked();
         let lists = named.lists();
@@ -1287,7 +1299,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             form,
             creates,
             edits,
-            actions: checked_actions::<R>(R::actions(Actions::new()), &shelves),
+            actions,
             facts: OnceLock::new(),
             relations,
             lists,
@@ -1981,14 +1993,13 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         Ok(Saved::Done(list::key_of(record), picked))
     }
 
-    /// The form's file fields for one request.
-    fn uploads(&self, removed: Removed) -> Uploads {
-        let shelves = self
-            .form
-            .as_ref()
-            .map(|form| form.shelves(&self.info.slug))
-            .unwrap_or_default();
-        Uploads::new(shelves, removed.fields, removed.files)
+    /// The file fields of the form for a record, when `editing`, or for a new record, for one
+    /// request.
+    fn uploads(&self, removed: Removed, editing: bool) -> Uploads {
+        let Some(form) = &self.form else {
+            return Uploads::new(Vec::new(), removed.fields, removed.files);
+        };
+        Uploads::new(form.shelves(&self.info.slug), removed.fields, removed.files).without(form.unsent(editing))
     }
 
     /// The files the fields hold now, with where they can be opened.
@@ -2940,6 +2951,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(Form::password_fields).unwrap_or_default()
     }
 
+    fn unsent_fields(&self, editing: bool) -> Vec<&'static str> {
+        self.form.as_ref().map(|form| form.unsent(editing)).unwrap_or_default()
+    }
+
     fn store<'a>(
         &'a self,
         request: &'a Request,
@@ -2962,7 +2977,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 None => (None, "", None),
             };
             let outside = std::sync::atomic::AtomicBool::new(false);
-            let uploads = self.uploads(Removed::default());
+            let uploads = self.uploads(Removed::default(), false);
             let links = Links::default();
             // The record and its links together, or neither; and, from a related list, only
             // when the list's relation holds it.
@@ -3025,7 +3040,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let Some(record) = self.editable(request, key).await? else {
                 return Ok(Saved::Missing);
             };
-            let uploads = self.uploads(removed);
+            let uploads = self.uploads(removed, true);
             let links = Links::default();
             // The record and its links together, or neither.
             let saved =
@@ -3292,6 +3307,50 @@ fn checked_actions<R: Queries + Access + Writes>(
         }
     }
     actions
+}
+
+/// Stops at start when a form of the resource doesn't send a field that the form's input struct
+/// can't do without: it is neither an `Option` nor a `Sometimes`, so every save from that form
+/// would fail. Also when a field is said to be in the one form that hasn't it.
+fn check_unsent<R: Queries + Access + Writes>(form: &Form<R::Model>, creates: bool, edits: bool) {
+    let resource = short_name(std::any::type_name::<R>());
+    let (store_input, update_input) = R::inputs();
+    let forms = [
+        (false, creates, R::fields(), store_input, "the form for a new record"),
+        (true, edits, R::update_fields(), update_input, "the edit form"),
+    ];
+    for (name, per_form) in form.per_form() {
+        // A field said to be only in one form, whose input struct hasn't it, is in no form.
+        let other = match per_form {
+            form::PerForm::OnlyOnCreate => Some(true),
+            form::PerForm::OnlyOnEdit => Some(false),
+            _ => None,
+        };
+        if let Some(editing) = other {
+            assert!(
+                !form.only_in(name, editing),
+                "Navis: the form of `{resource}` says `{name}` is {}, but only the other form's input struct has it, so no form would show it",
+                per_form.method()
+            );
+        }
+        for (editing, offered, fields, input, which) in &forms {
+            if !*offered || per_form.sends(*editing) {
+                continue;
+            }
+            let required = fields
+                .iter()
+                .flatten()
+                .find(|field| field.name == name)
+                .filter(|field| !field.may_be_left_out());
+            if required.is_some() {
+                let input = input.map_or("the input struct", short_name);
+                panic!(
+                    "Navis: the field `{name}` isn't sent by {which} ({}), so `{input}::{name}` must be an `Option`/`Sometimes`",
+                    per_form.method()
+                );
+            }
+        }
+    }
 }
 
 /// The built-in delete of one record, through the same API as an application's actions: the

@@ -112,6 +112,10 @@ pub struct Actions<M: Model> {
     pub(crate) delete: bool,
     /// Whether a record has its own page, read only, with the eye that opens it.
     pub(crate) view: bool,
+    /// Whether the form for a new record and the form for a record are offered, where the
+    /// resource has them.
+    pub(crate) create: bool,
+    pub(crate) edit: bool,
     /// The most records a bulk action runs on at once.
     pub(crate) bulk_limit: usize,
 }
@@ -127,6 +131,8 @@ impl<M: Model> Actions<M> {
             bulk: Vec::new(),
             delete: true,
             view: true,
+            create: true,
+            edit: true,
             bulk_limit: BULK_LIMIT,
         }
     }
@@ -173,6 +179,26 @@ impl<M: Model> Actions<M> {
     #[must_use]
     pub const fn without_view(mut self) -> Self {
         self.view = false;
+        self
+    }
+
+    /// Without creating records: no "New" button, no form for a new record, nowhere else to
+    /// create one from (a related list, a picker), and its address answers as for a resource
+    /// that has no such form. For a resource whose one `input = ..` would otherwise give it both
+    /// forms. Who may create is the policy's or `allowed`'s to say.
+    #[must_use]
+    pub const fn without_create(mut self) -> Self {
+        self.create = false;
+        self
+    }
+
+    /// Without changing records: no edit button, no form for a record, and its address answers
+    /// as for a resource that has no such form. For a resource whose one `input = ..` would
+    /// otherwise give it both forms. Who may change a record is the policy's or `allowed`'s to
+    /// say.
+    #[must_use]
+    pub const fn without_edit(mut self) -> Self {
+        self.edit = false;
         self
     }
 }

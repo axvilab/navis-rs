@@ -730,6 +730,10 @@ fn writes(
                     &[]
                 }
 
+                fn inputs() -> (::std::option::Option<&'static str>, ::std::option::Option<&'static str>) {
+                    (::std::option::Option::None, ::std::option::Option::None)
+                }
+
                 #not_found_create
 
                 #not_found_update
@@ -971,6 +975,12 @@ fn writes(
     };
     let store_fields = fields_of(store_input.as_ref());
     let update_fields = fields_of(update_input.as_ref());
+    let name_of = |input: Option<&Type>| match input {
+        Some(input) => quote!(::std::option::Option::Some(::std::any::type_name::<#input>())),
+        None => quote!(::std::option::Option::None),
+    };
+    let store_name = name_of(store_input.as_ref());
+    let update_name = name_of(update_input.as_ref());
     Ok(quote! {
         impl ::navis::__private::Writes for #resource {
             fn fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
@@ -987,6 +997,10 @@ fn writes(
 
             fn json() -> &'static [&'static str] {
                 &[#(#json_names),*]
+            }
+
+            fn inputs() -> (::std::option::Option<&'static str>, ::std::option::Option<&'static str>) {
+                (#store_name, #update_name)
             }
 
             #create

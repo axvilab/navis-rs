@@ -53,13 +53,23 @@ pub struct Field {
     pub kind: FieldKind,
     /// The field is an `Option`, so it may be left empty.
     pub optional: bool,
+    /// The field is the framework's `Sometimes`, which a request may leave out.
+    pub sometimes: bool,
+}
+
+impl Field {
+    /// Whether a form may leave the field out: it is an `Option` or a `Sometimes`.
+    #[must_use]
+    pub const fn may_be_left_out(&self) -> bool {
+        self.optional || self.sometimes
+    }
 }
 
 /// The fields of the input struct `T`, in the order it declares them. Empty when `T` isn't a
 /// struct with named fields.
 #[must_use]
 pub fn fields<T: DeserializeOwned>() -> Vec<Field> {
-    match describe::<T>(&mut Vec::new()).0 {
+    match describe::<T>(&mut Vec::new()).kind {
         FieldKind::Group(fields) => fields,
         _ => Vec::new(),
     }
@@ -67,7 +77,8 @@ pub fn fields<T: DeserializeOwned>() -> Vec<Field> {
 
 /// What kind of value `T` is, and whether it is an `Option`: a model column's type, for one.
 pub(crate) fn kind_of<T: DeserializeOwned>() -> (FieldKind, bool) {
-    describe::<T>(&mut Vec::new())
+    let found = describe::<T>(&mut Vec::new());
+    (found.kind, found.optional)
 }
 
 /// How deep lists, maps and structs inside each other are followed, which also stops a type
@@ -82,19 +93,31 @@ enum Step {
     Value,
 }
 
+/// What a pass found at the end of its path.
+struct Found {
+    kind: FieldKind,
+    optional: bool,
+    sometimes: bool,
+}
+
 /// What the value at the end of `path` is, and whether it is optional.
-fn describe<T: DeserializeOwned>(path: &mut Vec<Step>) -> (FieldKind, bool) {
+fn describe<T: DeserializeOwned>(path: &mut Vec<Step>) -> Found {
     let mut heard = Heard {
         shape: Shape::Unknown,
         optional: false,
+        sometimes: false,
     };
     let _ = T::deserialize(Down {
         path,
         heard: &mut heard,
     });
-    let deeper = |path: &mut Vec<Step>, step| -> (FieldKind, bool) {
+    let deeper = |path: &mut Vec<Step>, step| -> Found {
         if path.len() >= DEEPEST {
-            return (FieldKind::Other, false);
+            return Found {
+                kind: FieldKind::Other,
+                optional: false,
+                sometimes: false,
+            };
         }
         path.push(step);
         let found = describe::<T>(path);
@@ -103,26 +126,36 @@ fn describe<T: DeserializeOwned>(path: &mut Vec<Step>) -> (FieldKind, bool) {
     };
     let kind = match heard.shape {
         Shape::Leaf(kind) => kind,
-        Shape::Seq => FieldKind::List(Box::new(deeper(path, Step::Item).0)),
-        Shape::Map => FieldKind::Map(Box::new(deeper(path, Step::Value).0)),
+        Shape::Seq => FieldKind::List(Box::new(deeper(path, Step::Item).kind)),
+        Shape::Map => FieldKind::Map(Box::new(deeper(path, Step::Value).kind)),
         Shape::Struct(names) => FieldKind::Group(
             names
                 .iter()
                 .map(|name| {
-                    let (kind, optional) = deeper(path, Step::Field(name));
-                    Field { name, kind, optional }
+                    let found = deeper(path, Step::Field(name));
+                    Field {
+                        name,
+                        kind: found.kind,
+                        optional: found.optional,
+                        sometimes: found.sometimes,
+                    }
                 })
                 .collect(),
         ),
         Shape::Unknown => FieldKind::Other,
     };
-    (kind, heard.optional)
+    Found {
+        kind,
+        optional: heard.optional,
+        sometimes: heard.sometimes,
+    }
 }
 
 /// What a pass heard at the end of its path.
 struct Heard {
     shape: Shape,
     optional: bool,
+    sometimes: bool,
 }
 
 enum Shape {
@@ -230,7 +263,11 @@ impl<'de> Deserializer<'de> for Down<'_> {
         visitor.visit_some(self)
     }
 
-    fn deserialize_newtype_struct<V: Visitor<'de>>(self, _name: &'static str, visitor: V) -> Result<V::Value, Stop> {
+    fn deserialize_newtype_struct<V: Visitor<'de>>(self, name: &'static str, visitor: V) -> Result<V::Value, Stop> {
+        // The framework's `Sometimes`, which a request may leave out, says its name.
+        if name == "Sometimes" && self.path.is_empty() {
+            self.heard.sometimes = true;
+        }
         // The framework's uploaded file is read as a newtype that says what it is.
         if expecting(&visitor) == "an uploaded file" {
             return self.leaf(FieldKind::File);
@@ -430,7 +467,12 @@ mod tests {
 
     #[test]
     fn an_input_struct_says_its_fields_and_their_kinds() {
-        let field = |name, kind, optional| Field { name, kind, optional };
+        let field = |name, kind, optional| Field {
+            name,
+            kind,
+            optional,
+            sometimes: false,
+        };
         assert_eq!(
             fields::<StoreProduct>(),
             vec![
@@ -472,6 +514,29 @@ mod tests {
                 field("photos", FieldKind::List(Box::new(FieldKind::File)), false),
             ]
         );
+    }
+
+    #[laravel::input]
+    struct UpdateProduct {
+        name: laravel::validation::Sometimes<String>,
+        note: laravel::validation::Sometimes<Option<String>>,
+        sku: String,
+    }
+
+    #[test]
+    fn a_field_a_request_may_leave_out_says_so() {
+        let found = fields::<UpdateProduct>();
+        let left_out: Vec<(&str, bool, bool)> = found
+            .iter()
+            .map(|field| (field.name, field.sometimes, field.may_be_left_out()))
+            .collect();
+        assert_eq!(
+            left_out,
+            vec![("name", true, true), ("note", true, true), ("sku", false, false)]
+        );
+        assert_eq!(found[0].kind, FieldKind::Text);
+        assert!(!found[0].optional);
+        assert!(found[1].optional);
     }
 
     #[test]
