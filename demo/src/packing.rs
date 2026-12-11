@@ -1,7 +1,7 @@
 //! A page of one order, beside its own page and its form: what goes in the box.
 
-use navis::block::{Callout, Detail, Grid, Section, Step, Steps, Text};
-use navis::{Color, Columns, Currency, Done, Icon, InputForm, Page, RecordContext};
+use navis::block::{Callout, Grid, Row, Section, Stat, Step, Steps, Text};
+use navis::{Color, Columns, Currency, Done, Icon, InputForm, Justify, Page, RecordContext, Weight};
 
 use crate::admin::{Customers, Orders};
 use crate::models::{Customer, Order, OrderLine, OrderStatus, Product, User};
@@ -21,25 +21,30 @@ async fn packing(cx: RecordContext<User, Order>) -> navis::Result<Page> {
     #[allow(clippy::cast_precision_loss, reason = "a demo's order totals")]
     let total = order.total_cents as f64 / 100.0;
 
-    let mut list = Grid::new(Columns::Two);
+    // A line a product: its name, and how many at the end of the line.
+    let mut list = Section::new("In the box");
     for line in &lines {
         let name = products
             .iter()
             .find(|product| product.id == line.product_id)
             .map_or_else(|| format!("#{}", line.product_id), |product| product.name.clone());
-        list = list.add(Detail::new(name, format!("× {}", line.quantity)));
+        list = list.add(
+            Row::new()
+                .justify(Justify::Between)
+                .add(Text::new(name).weight(Weight::Medium))
+                .add(Text::new(format!("× {}", line.quantity)).color(Color::Neutral)),
+        );
     }
     let mut page = Page::new(format!("{} {}", cx.text("Packing"), order.number))
         .description("What goes in the box")
         .add(
-            Grid::new(Columns::Three)
-                .add(Detail::new("Items", items.to_string()))
-                .add(Detail::new("Lines", lines.len().to_string()))
-                .add(Detail::new("Total", cx.money(total, Currency::USD))),
+            Grid::new(Columns::Two)
+                .add(Stat::new("Items", items).icon(Icon::Package))
+                .add(Stat::new("Total", cx.money(total, Currency::USD)).icon(Icon::Wallet)),
         )
-        .add(Section::new("In the box").add(list));
+        .add(list);
     if order.status == OrderStatus::Shipped {
-        page = page.add(Callout::new("This order has shipped").color(Color::Success));
+        page = page.add(Callout::new("This order has shipped").color(Color::Info));
     }
     Ok(page)
 }
