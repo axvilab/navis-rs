@@ -176,7 +176,7 @@ async fn customers() -> laravel::Result<()> {
                     OrderStatus::Placed,
                     OrderStatus::Paid,
                     OrderStatus::Shipped,
-                    OrderStatus::Shipped,
+                    OrderStatus::Delivered,
                     OrderStatus::Cancelled
                 ][usize::try_from((number + order) % 5).unwrap_or(0)],
                 total_cents: 2_499 + number * 1_310 + order * 4_200,
