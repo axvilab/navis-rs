@@ -3030,7 +3030,6 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-account-widget-text { flex: 1; min-width: 0; }
 .nv-account-widget-greeting { margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; color: var(--nv-ink); overflow-wrap: anywhere; }
 .nv-account-widget-email { margin: var(--nv-space-1) 0 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.92); overflow-wrap: anywhere; }
-.nv-account-widget-form { margin: 0; flex: none; }
 
 /* A dashboard without widgets: the user's card, then a card per resource with its count. */
 .nv-dashboard { display: grid; gap: calc(var(--gap) * 1.5); }
@@ -3805,9 +3804,13 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 @media (max-width: calc(48rem - 0.02px)) {
   .nv-grid { grid-template-columns: minmax(0, 1fr); }
   .nv-grid > [data-span] { grid-column: auto; }
-  /* A grid of figures only keeps two a row: a card each would fill the screen with a number. */
-  .nv-grid:has(> .nv-stat):not(:has(> :not(.nv-stat))) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nv-space-5); }
-  .nv-grid > .nv-stat .nv-stat-value { font-size: calc(var(--fs) * 1.5); overflow-wrap: anywhere; }
+  /* A grid of figures only keeps two a row: a card each would fill the screen with a number.
+     The cards flow and grow, so the last of an odd count takes the whole row, and a figure too
+     long for half the row takes all of it (a card clips what overflows, so its least width is
+     set): a number never breaks (its spaces don't break), words of a value may. */
+  .nv-grid:has(> .nv-stat):not(:has(> :not(.nv-stat))) { display: flex; flex-wrap: wrap; gap: var(--nv-space-5); }
+  .nv-grid:has(> .nv-stat):not(:has(> :not(.nv-stat))) > .nv-stat { flex: 1 1 calc(50% - var(--nv-space-5)); min-width: min-content; }
+  .nv-grid > .nv-stat .nv-stat-value { font-size: calc(var(--fs) * 1.5); }
 }
 .nv-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nv-space-4); }
 .nv-block-heading { margin: 0; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; }
@@ -3853,7 +3856,7 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 .nv-steps { --nv-step-dot: 1.75rem; --nv-step-line: 3px; display: flex; margin: 0; padding: 0; list-style: none; }
 .nv-step { position: relative; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; gap: var(--nv-space-3); min-width: 0; text-align: center; }
 .nv-step:not(:last-child)::after { content: ""; position: absolute; top: calc(var(--nv-step-dot) / 2 - var(--nv-step-line) / 2); left: calc(50% + var(--nv-step-dot) / 2 + var(--nv-space-2)); right: calc(-50% + var(--nv-step-dot) / 2 + var(--nv-space-2)); height: var(--nv-step-line); border-radius: var(--nv-step-line); background: var(--nv-line); }
-.nv-step.is-reached:not(.is-leaving)::after { background: var(--nv-c-solid); }
+.nv-step.is-travelled::after { background: var(--nv-c-solid); }
 .nv-step.is-leaving::after { background: linear-gradient(to right, var(--nv-c-solid) 50%, var(--nv-line) 50%); }
 .nv-step-dot { position: relative; z-index: 1; display: grid; place-items: center; width: var(--nv-step-dot); height: var(--nv-step-dot); border: 2px solid var(--nv-line); border-radius: 50%; background: var(--nv-surface, var(--nv-bg)); color: white; }
 .nv-step-dot svg { width: 1rem; height: 1rem; }
@@ -3871,14 +3874,18 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 .nv-steps.is-vertical { --nv-step-gap: calc(2.5rem + var(--nv-space-4)); flex-direction: column; gap: var(--nv-step-gap); }
 .nv-steps.is-vertical .nv-step { flex-direction: row; align-items: flex-start; gap: var(--nv-space-5); text-align: start; }
 .nv-steps.is-vertical .nv-step:not(:last-child)::after { top: calc(var(--nv-step-dot) + var(--nv-space-2)); bottom: calc(-1 * var(--nv-step-gap) + var(--nv-space-2)); left: calc(var(--nv-step-dot) / 2 - var(--nv-step-line) / 2); right: auto; width: var(--nv-step-line); height: auto; }
+/* One under another, the step the marker leaves keeps more room below, and the marker sits in
+   the middle of it, clear of the step's words above and the next step's dot below. */
+.nv-steps.is-vertical .nv-step.is-leaving { --nv-step-gap: calc(4rem + var(--nv-space-4)); margin-bottom: 1.5rem; }
 .nv-steps.is-vertical .nv-step.is-leaving::after { background: linear-gradient(to bottom, var(--nv-c-solid) 50%, var(--nv-line) 50%); }
-.nv-steps.is-vertical .nv-step-mover { top: calc(var(--nv-step-dot) + (100% - var(--nv-step-dot) + var(--nv-step-gap)) / 2 - 1.25rem); left: calc(var(--nv-step-dot) / 2); }
+.nv-steps.is-vertical .nv-step-mover { top: calc(100% + var(--nv-step-gap) / 2 - 1.25rem); left: calc(var(--nv-step-dot) / 2); }
 @media (max-width: 40rem) {
   .nv-steps { --nv-step-gap: calc(2.5rem + var(--nv-space-4)); flex-direction: column; gap: var(--nv-step-gap); }
   .nv-steps .nv-step { flex-direction: row; align-items: flex-start; gap: var(--nv-space-5); text-align: start; }
   .nv-steps .nv-step:not(:last-child)::after { top: calc(var(--nv-step-dot) + var(--nv-space-2)); bottom: calc(-1 * var(--nv-step-gap) + var(--nv-space-2)); left: calc(var(--nv-step-dot) / 2 - var(--nv-step-line) / 2); right: auto; width: var(--nv-step-line); height: auto; }
+  .nv-steps .nv-step.is-leaving { --nv-step-gap: calc(4rem + var(--nv-space-4)); margin-bottom: 1.5rem; }
   .nv-steps .nv-step.is-leaving::after { background: linear-gradient(to bottom, var(--nv-c-solid) 50%, var(--nv-line) 50%); }
-  .nv-steps .nv-step-mover { top: calc(var(--nv-step-dot) + (100% - var(--nv-step-dot) + var(--nv-step-gap)) / 2 - 1.25rem); left: calc(var(--nv-step-dot) / 2); }
+  .nv-steps .nv-step-mover { top: calc(100% + var(--nv-step-gap) / 2 - 1.25rem); left: calc(var(--nv-step-dot) / 2); }
 }
 .nv-step[data-color] .nv-step-dot { border-color: var(--nv-c-solid); color: var(--nv-c-solid); }
 .nv-step.is-reached[data-color] .nv-step-dot { background: var(--nv-c-solid); color: white; }

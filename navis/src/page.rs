@@ -44,6 +44,25 @@ use crate::block::{Badge, Block};
 use crate::i18n::I18n;
 use crate::look::Width;
 
+/// What `cx.date(..)` writes as a day: a [`Date`] as it is, or a [`Timestamp`] as the day it
+/// falls on in the panel's time zone.
+pub trait IntoDate {
+    /// The day, on `zone`'s clock for a moment.
+    fn into_date(self, zone: &TimeZone) -> Date;
+}
+
+impl IntoDate for Date {
+    fn into_date(self, _zone: &TimeZone) -> Date {
+        self
+    }
+}
+
+impl IntoDate for Timestamp {
+    fn into_date(self, zone: &TimeZone) -> Date {
+        zone.to_datetime(self).date()
+    }
+}
+
 /// What a page knows about the request it answers.
 pub struct PageContext<U> {
     user: Arc<U>,
@@ -91,9 +110,10 @@ impl<U> PageContext<U> {
     }
 
     /// A date as the user's language writes it, as a table's date columns show it:
-    /// `cx.date(date(2026, 1, 5))` is `Jan 5, 2026`.
-    pub fn date(&self, date: Date) -> String {
-        crate::format::Formats::new(&self.lang).date(date)
+    /// `cx.date(date(2026, 1, 5))` is `Jan 5, 2026`. A moment gives its day on the panel's time
+    /// zone's clock: `cx.date(order.placed_at)`.
+    pub fn date(&self, date: impl IntoDate) -> String {
+        crate::format::Formats::new(&self.lang).date(date.into_date(&self.zone))
     }
 
     /// A moment as the user's language writes it, to the minute, on the panel's time zone's

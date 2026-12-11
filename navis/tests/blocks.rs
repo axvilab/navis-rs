@@ -261,5 +261,43 @@ async fn steps_mark_the_way_travelled_and_what_is_on_its_way() -> laravel::Resul
         1,
         "one ship, after the last step reached"
     );
+    assert_eq!(
+        page.text().matches(" is-travelled").count(),
+        2,
+        "the way between the steps reached is travelled"
+    );
+    page.assert_see("<li class=\"nv-step is-reached is-leaving\">");
+    Ok(())
+}
+
+async fn still_steps_page() -> laravel::Result<View> {
+    let steps = Steps::new()
+        .step("Placed", "")
+        .step("Paid", "")
+        .step("Shipped", "")
+        .reached(2);
+    Ok(view(
+        "navis::partials.block",
+        serde_json::json!({ "node": Block::from(steps) }),
+    ))
+}
+
+/// With nothing on its way, the line after the last step reached is empty, not half travelled.
+#[tokio::test]
+async fn steps_without_a_moving_icon_leave_the_way_ahead_empty() -> laravel::Result<()> {
+    let (app, _, _) = app_routed(
+        sqlite(),
+        |panel| panel,
+        |route| {
+            route.get("/steps", still_steps_page);
+        },
+    )
+    .await?;
+    let page = app.get("/steps").await;
+    page.assert_ok()
+        .assert_see("<li class=\"nv-step is-reached is-travelled\">")
+        .assert_see("<li class=\"nv-step is-reached\">")
+        .assert_dont_see("is-leaving")
+        .assert_dont_see("nv-step-mover");
     Ok(())
 }

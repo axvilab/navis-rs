@@ -1,5 +1,4 @@
-{% import "navis::components" as nv %}
-{#- The signed-in user's card: a greeting, who they are, and signing out. -#}
+{#- The signed-in user's card: a greeting and who they are. Signing out is in the user menu. -#}
 <section class="nv-account-widget" aria-labelledby="nv-account-greeting">
   {#- The same avatar as the user menu's, larger. -#}
   {%- if user_avatar_src %}<img class="nv-avatar" data-avatar-size="lg" src="{{ user_avatar_src }}" alt="">{% else %}<span class="nv-avatar" data-avatar-size="lg" style="--nv-avatar-hue: {{ user_avatar_hue }}" aria-hidden="true">{{ user_initials }}</span>{% endif %}
@@ -7,10 +6,4 @@
     <h2 class="nv-account-widget-greeting" id="nv-account-greeting">{{ __("Welcome, :name", lang=lang, name=user.name) }}</h2>
     {%- if user.email %}<p class="nv-account-widget-email">{{ user.email }}</p>{% endif %}
   </div>
-  {%- if user_menu.sign_out %}
-  <form method="post" action="{{ user_menu.sign_out.url }}" class="nv-account-widget-form" hx-boost="false">
-    <input type="hidden" name="_token" value="{{ csrf_token() }}">
-    {{ nv.button(label=__("Sign out", lang=lang), type="submit", variant="outlined", color="gray", size="sm", icon_alias="user-menu.sign-out", confirm=__("Sign out?", lang=lang), confirm_description=__("Anything not saved on this page will be lost.", lang=lang), confirm_label=__("Sign out", lang=lang)) }}
-  </form>
-  {%- endif %}
 </section>

@@ -84,6 +84,8 @@ All notable changes to Navis are written down here. The format follows
 - **`cx.date(..)` and `cx.date_time(..)`** on a page's and a screen's context write a date and a
   moment in the user's language, moments on the panel's clock, as a table's date columns show
   them.
+- **`cx.date(..)` takes a moment too**: `cx.date(order.placed_at)` writes the day a `Timestamp`
+  falls on in the panel's time zone, without the time.
 - **`Panel::notice_position(..)`** and **`Panel::notices_close_after(..)`**: where notices pop up,
   the top end corner by default, and how long good news stays.
 
@@ -122,12 +124,21 @@ All notable changes to Navis are written down here. The format follows
   (letters only, digits, greater or less than, dates around today, files, and others).
 - `Steps`' marker on its way is filled in its colour with a white icon, clear in the dark theme
   too.
+- `Steps` without a moving icon leave the line after the last step reached empty; only the line
+  the icon is on is half filled.
+- On a phone `Steps`' moving icon has room of its own between the step it leaves and the next
+  one, clear of both, one under another on a wide screen too.
 - Blocks one under another in a `Section` or a `Card` keep apart: a text above a form no longer
   touches its first field's label.
 - On a phone notices are compact and nearly as wide as the screen, long words such as email
   addresses wrap, and only the title is bold.
 - On a phone a `Grid` of `Stat`s shows two a row instead of one card each.
+- On a phone the last of an odd number of `Stat`s takes the whole row instead of sitting alone in
+  half of it, and a figure too long for half the row, such as `206 179,83 US$`, takes the whole
+  row rather than breaking inside the number.
 - On a phone a table's sort headings keep to one line and scroll sideways.
+- The dashboard's greeting card no longer has a "Sign out" button of its own: signing out is in
+  the user menu, once.
 - A column group's line under its name is a plain line exactly as wide as its columns, no longer
   a coloured mark that looked like a tab.
 
