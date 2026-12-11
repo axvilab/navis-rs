@@ -121,7 +121,6 @@
     "Reports": "Звіти",
     "How the shop is doing": "Як ідуть справи в магазині",
     "All orders": "Усі замовлення",
-    "this month": "цього місяця",
     "Low stock": "Мало на складі",
     "Products with fewer than ten left": "Товари, яких лишилося менше десяти",
     "All products": "Усі товари",
@@ -147,5 +146,6 @@
     "Paid, being packed in Odesa": "Оплачено, пакується в Одесі",
     "On its way to the customer": "Пливе до клієнта",
     "With the customer": "Уже в клієнта",
-    "Cancelled, nothing ships": "Скасовано, нічого не відправляємо"
+    "Cancelled, nothing ships": "Скасовано, нічого не відправляємо",
+    "month on month": "за місяць"
 }
