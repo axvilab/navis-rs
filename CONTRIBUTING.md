@@ -27,29 +27,29 @@ An admin panel for Laravel Rust. Crate `navis` (+ `navis-macros`), demo app in `
 
 ## Commands
 
-Run every cargo command with this prefix: the build gets a memory cgroup of its own and the
-lowest CPU and disk priority, so it can't take the IDE down. Never run two cargo commands at once.
-
 ```sh
-# fast loop
-CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo test -p navis --features sqlite
+cargo test -p navis --features sqlite
 # templates under Strict
-NAVIS_TEST_STRICT_TEMPLATES=1 CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo test -p navis --features sqlite
+NAVIS_TEST_STRICT_TEMPLATES=1 cargo test -p navis --features sqlite
 # compile-fail suite (trybuild), ignored by the runs above
-CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo test -p navis --features sqlite --test compile_fail -- --ignored
-# PostgreSQL and MySQL for tests
+cargo test -p navis --features sqlite --test compile_fail -- --ignored
+
+# PostgreSQL and MySQL
 docker compose up -d
 NAVIS_TEST_POSTGRES_URL=postgres://postgres:secret@127.0.0.1:55432/postgres \
-  CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo test -p navis --features postgres
+  cargo test -p navis --features postgres
 NAVIS_TEST_MYSQL_URL=mysql://root:secret@127.0.0.1:53306/navis \
-  CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo test -p navis --features mysql
-CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo clippy --workspace --tests --features navis/sqlite -- -D warnings
-CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo fmt --all --check
+  cargo test -p navis --features mysql
+
+cargo clippy --workspace --tests --features navis/sqlite -- -D warnings
+cargo fmt --all --check
+
 # the demo: http://127.0.0.1:8095/admin
-cp -n demo/.env.example demo/.env && CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo run -p demo
+cp -n demo/.env.example demo/.env && cargo run -p demo
 ```
 
-Rust 1.99+ (laravel-rust 0.3 requires it).
+Rust 1.99+ (laravel-rust 0.3 requires it). A full build is heavy; on a machine with little
+memory, lower the parallel jobs with `CARGO_BUILD_JOBS`.
 
 ### Icons
 

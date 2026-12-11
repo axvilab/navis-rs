@@ -2,9 +2,16 @@
 
 <h1 align="center">Navis</h1>
 
+<p align="center">
+  <a href="https://crates.io/crates/navis"><img src="https://img.shields.io/crates/v/navis.svg" alt="crates.io"></a>
+  <a href="https://docs.rs/navis"><img src="https://img.shields.io/docsrs/navis" alt="docs.rs"></a>
+  <a href="https://github.com/axvilab/navis-rs/actions/workflows/ci.yml"><img src="https://github.com/axvilab/navis-rs/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="#license"><img src="https://img.shields.io/crates/l/navis.svg" alt="MIT or Apache-2.0"></a>
+</p>
+
 An admin panel for [Laravel Rust](https://crates.io/crates/laravel-rust). Describe a model as a
 resource and Navis serves its table, forms, filters and actions, with nothing to build on the
-front end: server-rendered pages, htmx, and one small script.
+front end: server-rendered pages, htmx, and one script of its own.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-dark.png">
