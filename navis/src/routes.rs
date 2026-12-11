@@ -98,26 +98,27 @@ async fn enter<U: PanelUser>(
             resources.push(slug.clone());
         }
     }
-    let pages: Vec<String> = state
-        .0
-        .pages
-        .iter()
-        .filter(|(_, page)| page.lets_in(&user as &dyn std::any::Any, None))
-        .map(|(slug, _)| slug.clone())
-        .collect();
     let user = Arc::new(user);
     let lang = shell::language(&state.0, request);
-    // The visit's context, for what is asked about it beside a page, such as an action's `allowed`.
+    // The visit's context, for what is asked about it beside a page, such as an action's or a
+    // page's `allowed`.
     let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
         .into_owned()
         .collect();
-    crate::page::ErasedPage::new(
+    let context = crate::page::ErasedPage::new(
         user.clone(),
         lang.clone(),
         query,
         (state.0.i18n.clone(), state.0.timezone.clone()),
-    )
-    .remember(request);
+    );
+    let pages: Vec<String> = state
+        .0
+        .pages
+        .iter()
+        .filter(|(_, page)| page.lets_in(&context, None))
+        .map(|(slug, _)| slug.clone())
+        .collect();
+    context.remember(request);
     // A piece of a page that HTMX asked for doesn't draw the menu, so it needs no badges.
     let badges = if request.header("hx-request") == Some("true") {
         BTreeMap::new()
@@ -336,8 +337,8 @@ async fn resource_page<U: PanelUser>(
         }
         None => None,
     };
-    let user: &dyn std::any::Any = visit.user.as_ref();
-    if !page.lets_in(user, record.as_deref().map(|record| record as &dyn std::any::Any)) {
+    let context = crate::page::ErasedPage::current(request)?;
+    if !page.lets_in(&context, record.as_deref().map(|record| record as &dyn std::any::Any)) {
         return Err(laravel::abort(403));
     }
     let current = format!("/{}", info.slug);
@@ -484,10 +485,10 @@ async fn record_tabs<U: PanelUser>(
     if resource.view_place().is_some() {
         tabs.push(tab(text("Overview"), base.clone(), "view"));
     }
-    let user: &dyn std::any::Any = visit.user.as_ref();
+    let context = crate::page::ErasedPage::current(request)?;
     let record: &dyn std::any::Any = record.as_ref();
     for page in pages {
-        if page.lets_in(user, Some(record)) {
+        if page.lets_in(&context, Some(record)) {
             tabs.push(tab(text(page.label), format!("{base}/{}", page.slug), page.slug));
         }
     }
@@ -593,8 +594,7 @@ async fn page_form_submit<U: PanelUser>(
 }
 
 /// The record a page of a resource is about, allowed for the user, or why not.
-async fn page_record<U: PanelUser>(
-    visit: &Visit<U>,
+async fn page_record(
     resource: &dyn AnyResource,
     page: &crate::page::PageRegistration,
     key: Option<&str>,
@@ -607,8 +607,8 @@ async fn page_record<U: PanelUser>(
         },
         None => None,
     };
-    let user: &dyn std::any::Any = visit.user.as_ref();
-    if !page.lets_in(user, record.as_deref().map(|record| record as &dyn std::any::Any)) {
+    let context = crate::page::ErasedPage::current(request)?;
+    if !page.lets_in(&context, record.as_deref().map(|record| record as &dyn std::any::Any)) {
         return Err(laravel::abort(403));
     }
     Ok(record)
@@ -635,11 +635,11 @@ pub(crate) async fn record_page_submit<U: PanelUser>(
     else {
         return Err(laravel::abort(404));
     };
-    let record = page_record(&visit, resource.as_ref(), page, Some(&key), &request).await?;
+    let record = page_record(resource.as_ref(), page, Some(&key), &request).await?;
     // A form with a handler is found by running the page's function again, which takes a
     // record of its own.
     let again = if request.validate::<SentForm>().await?.form.is_some() {
-        page_record(&visit, resource.as_ref(), page, Some(&key), &request).await?
+        page_record(resource.as_ref(), page, Some(&key), &request).await?
     } else {
         None
     };
@@ -3662,7 +3662,7 @@ pub(crate) async fn update<U: PanelUser>(
     if let Some(page) = state.0.resource_pages.get(&(slug.clone(), key.clone()))
         && page.record.is_none()
     {
-        page_record(&visit, resource.as_ref(), page, None, &request).await?;
+        page_record(resource.as_ref(), page, None, &request).await?;
         return page_submit(&state, visit, page, None, (parts, &request)).await;
     }
     without_empty_passwords(&mut request, resource.password_fields());

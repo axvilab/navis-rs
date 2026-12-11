@@ -775,8 +775,8 @@ mod record_page_guide {
         Ok(Page::new(format!("Packing {}", order.number)).add(Detail::new("Lines", order.number.clone())))
     }
 
-    fn packable(_user: &User, order: &Order) -> bool {
-        order.status == OrderStatus::Paid
+    fn packable(cx: &RecordContext<User, Order>) -> bool {
+        cx.record().status == OrderStatus::Paid
     }
 }
 
@@ -806,8 +806,8 @@ mod pages_guide {
             .add(Section::new("Low stock").add(Text::new("Braided dock line — 0"))))
     }
 
-    fn admins(user: &User) -> bool {
-        user.is_admin
+    fn admins(cx: &PageContext<User>) -> bool {
+        cx.user().is_admin
     }
 }
 

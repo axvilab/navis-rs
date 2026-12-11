@@ -538,7 +538,84 @@ submit_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6, A7 a7, A8 a8);
 
 /// Who may open a page: the user, and the record on a record's page.
 #[doc(hidden)]
-pub type Allowed = fn(&dyn Any, Option<&dyn Any>) -> bool;
+pub type Allowed = fn(&ErasedPage, Option<&dyn Any>) -> bool;
+
+/// Marks a page's `allowed` that takes the user alone, `fn(&User) -> bool`: the shape before
+/// 0.4, kept working.
+#[doc(hidden)]
+pub struct ByUser;
+
+/// Marks a page's `allowed` that takes the page's context, `fn(&PageContext<User>) -> bool`.
+#[doc(hidden)]
+pub struct ByContext;
+
+/// What `allowed = ..` on a page names: `fn(cx: &PageContext<User>) -> bool`, as an action's and a
+/// resource's `allowed` take the context too.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "a page's `allowed` is `fn(cx: &PageContext<User>) -> bool`",
+    label = "not a page's `allowed`"
+)]
+pub trait PageAllowed<U, By> {
+    fn allows(&self, cx: &ErasedPage) -> bool;
+}
+
+impl<U: Send + Sync + 'static, F: Fn(&U) -> bool> PageAllowed<U, ByUser> for F {
+    fn allows(&self, cx: &ErasedPage) -> bool {
+        cx.user.downcast_ref::<U>().is_some_and(self)
+    }
+}
+
+impl<U: Send + Sync + 'static, F: Fn(&PageContext<U>) -> bool> PageAllowed<U, ByContext> for F {
+    fn allows(&self, cx: &ErasedPage) -> bool {
+        cx.clone().typed::<U>().is_ok_and(|cx| self(&cx))
+    }
+}
+
+/// What `allowed = ..` on a record's page names: `fn(cx: &RecordContext<User, Order>) -> bool`.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "a record page's `allowed` is `fn(cx: &RecordContext<User, Model>) -> bool`",
+    label = "not a record page's `allowed`"
+)]
+pub trait RecordAllowed<U, M, By> {
+    fn allows(&self, cx: &ErasedPage, record: &dyn Any) -> bool;
+}
+
+impl<U: Send + Sync + 'static, M: 'static, F: Fn(&U, &M) -> bool> RecordAllowed<U, M, ByUser> for F {
+    fn allows(&self, cx: &ErasedPage, record: &dyn Any) -> bool {
+        match (cx.user.downcast_ref::<U>(), record.downcast_ref::<M>()) {
+            (Some(user), Some(record)) => self(user, record),
+            _ => false,
+        }
+    }
+}
+
+impl<U: Send + Sync + 'static, M: Clone + 'static, F: Fn(&RecordContext<U, M>) -> bool> RecordAllowed<U, M, ByContext>
+    for F
+{
+    fn allows(&self, cx: &ErasedPage, record: &dyn Any) -> bool {
+        let (Ok(page), Some(record)) = (cx.clone().typed::<U>(), record.downcast_ref::<M>()) else {
+            return false;
+        };
+        self(&RecordContext {
+            page,
+            record: record.clone(),
+        })
+    }
+}
+
+/// Asks a page's `allowed`; what `#[navis::page]` writes.
+#[doc(hidden)]
+pub fn page_allowed<U, By>(allowed: &impl PageAllowed<U, By>, cx: &ErasedPage) -> bool {
+    allowed.allows(cx)
+}
+
+/// Asks a record page's `allowed`; what `#[navis::page]` writes.
+#[doc(hidden)]
+pub fn record_allowed<U, M, By>(allowed: &impl RecordAllowed<U, M, By>, cx: &ErasedPage, record: &dyn Any) -> bool {
+    allowed.allows(cx, record)
+}
 
 /// What `#[navis::page]` writes down about a page.
 #[doc(hidden)]
@@ -565,8 +642,8 @@ inventory::collect!(PageRegistration);
 
 impl PageRegistration {
     /// Whether `user` may open the page, of `record` on a record's page.
-    pub(crate) fn lets_in(&self, user: &dyn Any, record: Option<&dyn Any>) -> bool {
-        self.allowed.is_none_or(|allowed| allowed(user, record))
+    pub(crate) fn lets_in(&self, cx: &ErasedPage, record: Option<&dyn Any>) -> bool {
+        self.allowed.is_none_or(|allowed| allowed(cx, record))
     }
 }
 

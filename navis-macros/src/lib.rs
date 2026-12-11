@@ -1157,16 +1157,15 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         |allowed| {
             let check = match &record {
                 Some(record) => quote! {
-                    match (user.downcast_ref::<#user>(), record.and_then(|record| record.downcast_ref::<#record>())) {
-                        (Some(user), Some(record)) => #allowed(user, record),
-                        _ => false,
-                    }
+                    record.is_some_and(|record| {
+                        ::navis::__private::record_allowed::<#user, #record, _>(&#allowed, cx, record)
+                    })
                 },
-                None => quote!(user.downcast_ref::<#user>().is_some_and(|user| #allowed(user))),
+                None => quote!(::navis::__private::page_allowed::<#user, _>(&#allowed, cx)),
             };
             quote!(Some({
                 fn __navis_allowed(
-                    user: &dyn ::std::any::Any,
+                    cx: &::navis::__private::ErasedPage,
                     record: ::std::option::Option<&dyn ::std::any::Any>,
                 ) -> bool {
                     let _ = &record;

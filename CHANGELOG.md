@@ -34,6 +34,9 @@ All notable changes to Navis are written down here. The format follows
   `run_many` takes the selected records after its extractors, `run_form` the record and the
   form's values. The input struct is read from the closure's last argument, and its form changed
   with `.form(..)` after `.run(..)`. See `docs/actions.md`.
+- **A page's `allowed` takes the context**, as an action's and a resource's do:
+  `fn(cx: &PageContext<User>) -> bool`, on a record's page `fn(cx: &RecordContext<User, Order>)
+  -> bool`. The earlier `fn(&User) -> bool` and `fn(&User, &Order) -> bool` still work.
 - **An action's name and label apart.** `Action::new("restock")` names it (its address, unique
   among the resource's actions of its kind, in Latin letters); its button says the name in words
   or `.label("Top up")`. A name of no Latin letters is refused where the action is made.

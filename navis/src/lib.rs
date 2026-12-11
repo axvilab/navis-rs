@@ -72,6 +72,7 @@ pub mod __private {
     pub use crate::page::{
         ErasedPage, PageRegistration, SubmitHandler, extract, handler_parts, page_context, submit, with_record,
     };
+    pub use crate::page::{page_allowed, record_allowed};
     pub use crate::relation::{Probe, RelationSpec, ToMany, ToModel, ToMorph};
     pub use crate::resource::{
         Access, Allowance, Checked, CreateArgument, Links, Operation, Queries, Registration, Relating, SyncKeys,

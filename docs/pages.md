@@ -27,8 +27,8 @@ async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
         .add(Section::new("Low stock").add(Text::new("Braided dock line — 0"))))
 }
 
-fn admins(user: &User) -> bool {
-    user.is_admin
+fn admins(cx: &PageContext<User>) -> bool {
+    cx.user().is_admin
 }
 ```
 
@@ -41,7 +41,7 @@ fn admins(user: &User) -> bool {
 | `icon = Icon::ChartColumn` | its icon in the menu | a page |
 | `group = "Sales"` | the menu group it is in, after that group's resources | no group |
 | `sort = 2` | its order among the pages of its group | `0` |
-| `allowed = admins` | `fn(&User) -> bool`: who sees it in the menu and may open it; anyone else gets a 403 | everyone who enters the panel |
+| `allowed = admins` | `fn(cx: &PageContext<User>) -> bool`, on a record's page `fn(cx: &RecordContext<User, Order>) -> bool`: who sees it in the menu and may open it; anyone else gets a 403. The word and the context are those of an action's and a resource's `allowed` | everyone who enters the panel |
 | `badge = waiting` | `async fn(PageContext<User>) -> navis::Result<Option<Badge>>`: a badge beside it in the menu | none |
 
 The panel stops at start when a page shares its address with a resource or another page, or
@@ -138,8 +138,8 @@ async fn packing(cx: RecordContext<User, Order>) -> navis::Result<Page> {
     Ok(Page::new(format!("Packing {}", order.number)).add(Detail::new("Lines", order.number.clone())))
 }
 
-fn packable(_user: &User, order: &Order) -> bool {
-    order.status == OrderStatus::Paid
+fn packable(cx: &RecordContext<User, Order>) -> bool {
+    cx.record().status == OrderStatus::Paid
 }
 ```
 
