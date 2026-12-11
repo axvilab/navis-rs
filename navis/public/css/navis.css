@@ -3805,9 +3805,13 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 @media (max-width: calc(48rem - 0.02px)) {
   .nv-grid { grid-template-columns: minmax(0, 1fr); }
   .nv-grid > [data-span] { grid-column: auto; }
-  /* A grid of figures only keeps two a row: a card each would fill the screen with a number. */
-  .nv-grid:has(> .nv-stat):not(:has(> :not(.nv-stat))) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nv-space-5); }
-  .nv-grid > .nv-stat .nv-stat-value { font-size: calc(var(--fs) * 1.5); overflow-wrap: anywhere; }
+  /* A grid of figures only keeps two a row: a card each would fill the screen with a number.
+     The cards flow and grow, so the last of an odd count takes the whole row, and a figure too
+     long for half the row takes all of it (a card clips what overflows, so its least width is
+     set): a number never breaks (its spaces don't break), words of a value may. */
+  .nv-grid:has(> .nv-stat):not(:has(> :not(.nv-stat))) { display: flex; flex-wrap: wrap; gap: var(--nv-space-5); }
+  .nv-grid:has(> .nv-stat):not(:has(> :not(.nv-stat))) > .nv-stat { flex: 1 1 calc(50% - var(--nv-space-5)); min-width: min-content; }
+  .nv-grid > .nv-stat .nv-stat-value { font-size: calc(var(--fs) * 1.5); }
 }
 .nv-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nv-space-4); }
 .nv-block-heading { margin: 0; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; }

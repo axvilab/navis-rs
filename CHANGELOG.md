@@ -120,6 +120,9 @@ All notable changes to Navis are written down here. The format follows
 - On a phone notices are compact and nearly as wide as the screen, long words such as email
   addresses wrap, and only the title is bold.
 - On a phone a `Grid` of `Stat`s shows two a row instead of one card each.
+- On a phone the last of an odd number of `Stat`s takes the whole row instead of sitting alone in
+  half of it, and a figure too long for half the row, such as `206 179,83 US$`, takes the whole
+  row rather than breaking inside the number.
 - On a phone a table's sort headings keep to one line and scroll sideways.
 - A column group's line under its name is a plain line exactly as wide as its columns, no longer
   a coloured mark that looked like a tab.
