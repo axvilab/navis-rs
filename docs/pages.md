@@ -11,24 +11,24 @@ use navis::{Color, Columns, Currency, Icon, Look, Page, PageContext, Space};
 #[navis::page(icon = Icon::ChartColumn, group = "Sales", allowed = admins)]
 async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
     let orders = Order::query().count().await?;
-    Ok(Page::new(cx.text("Reports"))
-        .description(cx.text("How the shop is doing"))
-        .actions([Button::link(cx.text("All orders"), "/admin/orders").look(Look::Outline)])
+    Ok(Page::new("Reports")
+        .description("How the shop is doing")
+        .actions([Button::link("All orders", "/admin/orders").look(Look::Outline)])
         .add(
             Grid::new(Columns::Three)
                 .gap(Space::Large)
                 .add(
-                    Stat::new(cx.text("Orders"), orders)
+                    Stat::new("Orders", orders)
                         .trend(Trend::up("12%"))
                         .color(Color::Success),
                 )
-                .add(Stat::new(cx.text("Paid"), cx.money(2061.5, Currency::USD))),
+                .add(Stat::new("Paid", cx.money(2061.5, Currency::USD))),
         )
-        .add(Section::new(cx.text("Low stock")).add(Text::new("Braided dock line — 0"))))
+        .add(Section::new("Low stock").add(Text::new("Braided dock line — 0"))))
 }
 
-fn admins(user: &User) -> bool {
-    user.is_admin
+fn admins(cx: &PageContext<User>) -> bool {
+    cx.user().is_admin
 }
 ```
 
@@ -41,7 +41,7 @@ fn admins(user: &User) -> bool {
 | `icon = Icon::ChartColumn` | its icon in the menu | a page |
 | `group = "Sales"` | the menu group it is in, after that group's resources | no group |
 | `sort = 2` | its order among the pages of its group | `0` |
-| `allowed = admins` | `fn(&User) -> bool`: who sees it in the menu and may open it; anyone else gets a 403 | everyone who enters the panel |
+| `allowed = admins` | `fn(cx: &PageContext<User>) -> bool`, on a record's page `fn(cx: &RecordContext<User, Order>) -> bool`: who sees it in the menu and may open it; anyone else gets a 403. The word and the context are those of an action's and a resource's `allowed` | everyone who enters the panel |
 | `badge = waiting` | `async fn(PageContext<User>) -> navis::Result<Option<Badge>>`: a badge beside it in the menu | none |
 
 The panel stops at start when a page shares its address with a resource or another page, or
@@ -56,9 +56,28 @@ query, or cache it.
 ## The context
 
 `cx.user()` is the signed-in user, `cx.lang()` their language, `cx.query("month")` a value of
-the page's address, `cx.text("Reports")` a text in their language from your translations,
+the page's address, `cx.text("Paid in full")` a text in their language from your translations
+(for free text and values; captions are translated for you, see [Translations](#translations)),
 `cx.money(2061.5, Currency::USD)` and `cx.number(12480.0, 0)` amounts as their language writes
-them. A condition is plain Rust: `if cx.user().is_admin { page = page.add(..) }`.
+them. `cx.date(..)` writes a date, or the day of a moment such as `order.placed_at` on the
+panel's time zone's clock, and `cx.date_time(..)` a moment to the minute, as a table's date
+columns show them. A condition is plain Rust: `if cx.user().is_admin { page = page.add(..) }`.
+
+## Anything a handler takes
+
+A page is a handler as the framework's routes are: beside its context it takes any extractor,
+such as `Inject<..>` for a service, `Authenticated<User>`, `Section<..>` for a part of the
+configuration or `Session`, in any order. A form's handler does too, its input last.
+
+```rust
+#[navis::page(slug = "mailing")]
+async fn mailing(_cx: PageContext<User>, mailer: Inject<Mailer>) -> navis::Result<Page> {
+    Ok(Page::new("Mailing").add(Stat::new("Waiting", mailer.waiting())))
+}
+```
+
+A page takes exactly one context, a `PageContext` or a `RecordContext`; it says whose user the
+page is for. An argument that isn't an extractor doesn't compile.
 
 ## The page
 
@@ -70,9 +89,13 @@ header, `.add(block)` one under another, `.width(Width::Medium)` for its content
 Layout: `Section`, `Grid`, `Row`, `Card`. Content: `Heading`, `Text`, `Button`, `Badge`,
 `Callout`, `EmptyState`, `Stat`, and `Detail`, a name and its value as a record's page shows
 them: `Detail::new("Status", Badge::new("Paid").color(Color::Success)).hint("..")`, with
-`.label_position(..)`, `.description(..)`, `.copy(true)`, `.link(..)` and `.placeholder(..)`.
-Text is a block where a block is taken: `Detail::new("Email", "olena@example.com")`. Each has its own options, and every block takes the same
-settings:
+`.label_position(..)`, `.helper(..)`, `.copyable()`, `.link(..)` and `.placeholder(..)`.
+Text is a block where a block is taken: `Detail::new("Email", "olena@example.com")`. `Steps`
+is a route of steps, the ones reached marked and an icon on its way to the next:
+`Steps::new().step("Paid", "Feb 2").step("Delivered", "").reached(1).moving(Icon::Ship)`, with
+`.color(..)` and `.vertical(true)`, and `.add(Step::new("Cancelled").color(Color::Danger))` for a
+step with an icon, a colour or a link of its own; a phone shows the steps one under another. Each has its own
+options, and every block takes the same settings:
 
 | Setting | Takes |
 |---|---|
@@ -88,6 +111,165 @@ settings:
 Spaces follow the panel's spacing scale and the user's density; a grid stacks on a phone. The
 text of a block is always escaped.
 
+## Translations
+
+Every caption you write is translated by the panel as it draws the page, the way a column's or
+an action's label is: the page's title and description, a button's label, tooltip and
+question, the heading and description of a section, a callout and an empty state, a heading, a
+stat's label and description, a detail's name, hint, helper and placeholder, a step's name and
+note, and a notice's title and link. Write them in English and put their translations in your
+`lang/*.json`; a text with no translation is shown as it is written.
+
+Values and free text are not translated, because they may be data: a customer's name, a
+product called "Feature". That is a `Text`'s content, a detail's value, a badge, a stat's
+figure and a notice's body. Translate those yourself with `cx.text(..)` when they are words of
+yours, and do the same for a caption put together with a value:
+`Page::new(format!("{} {}", cx.text("Packing"), order.number))`. A caption already translated
+with `cx.text(..)` comes through unchanged.
+
+## Pages of a resource and of a record
+
+A page may belong to a resource: `resource = Orders` puts it under the resource's address and
+breadcrumbs, and only the users who see the resource may open it. Its context names the record
+when the page is about one, and the page is at `/admin/orders/{id}/packing`:
+
+```rust
+#[navis::page(resource = Orders, slug = "packing", label = "Packing", allowed = packable)]
+async fn packing(cx: RecordContext<User, Order>) -> navis::Result<Page> {
+    let order = cx.record();
+    Ok(Page::new(format!("Packing {}", order.number)).add(Detail::new("Lines", order.number.clone())))
+}
+
+fn packable(cx: &RecordContext<User, Order>) -> bool {
+    cx.record().status == OrderStatus::Paid
+}
+```
+
+The record is read through the resource's scope and allowed by its policy's `view`; `allowed`
+then takes the user and the record. Once a resource has pages of a record, the record's own
+page, as "Overview", and those pages show as tabs above them, each tab for those who may open
+it. Each of those pages has the record's header, as its Overview does: **Edit**, the actions
+offered on the record, **Delete** and, opened from the table, the arrows to the same page of the
+records before and after it there; the page's own `.actions(..)` follow. A
+page of the resource itself takes a `PageContext` and is at `/admin/orders/import`. A resource's
+pages aren't in the menu, so they take no `group`, `sort` or `badge`; `create`, `export` and
+`edit` are the panel's own addresses.
+
+## A form on a page
+
+`InputForm::new().run(handler)` is a form of the fields of your `#[laravel::input]` struct, and
+the handler that takes what it sends. The handler is an `async fn` as a page is: beside the
+page's context it takes any extractor, and last the input struct, which is how the form knows
+its fields. What it sends is checked by the struct's rules first: what breaks them goes back to
+the page with what is wrong under each field; what keeps them reaches the handler, whose `Done`
+answers with a notice, or `Done::redirect(..)`:
+
+```rust
+#[navis::page(slug = "settings")]
+async fn settings(_cx: PageContext<User>) -> navis::Result<Page> {
+    let current = Settings::find(1).await?;
+    Ok(Page::new("Settings").add(InputForm::new().run(save_settings).fill(current)))
+}
+
+async fn save_settings(_cx: PageContext<User>, input: SiteSettings) -> navis::Result<Done> {
+    input.save().await?;
+    Ok(Done::notice("Saved"))
+}
+```
+
+`.fill(..)` starts the form from anything with fields of the same names, such as a model;
+`.columns(..)` and `.submit_label(..)` change its layout and its button. Its fields take the
+options a resource's form gives them, named with `#[derive(navis::Fields)]` on the input struct,
+so a misspelled field doesn't compile:
+
+```rust
+#[laravel::input]
+#[validate(anyone)]
+#[derive(navis::Fields)]
+pub struct Message {
+    #[validate(required)]
+    pub subject: String,
+    pub body: String,
+}
+```
+
+```rust
+InputForm::new()
+    .run(send_message)
+    .field(Message::subject).label("Title").placeholder("What it is about")
+    .section("Text")
+    .field(Message::body).textarea().wide().helper("Plain text")
+```
+
+`.label`, `.helper`, `.placeholder`, `.textarea()`, `.wide()`, `.span(..)`, `.section(..)` and
+`.section_description(..)` work as on a resource's form, on the field named last. `.run(..)` and
+`.field(..)` may come in either order: both tell the form its input struct. A page of a resource
+or of a record takes a form the same way, its handler taking the same context as the page:
+
+```rust
+#[navis::page(resource = Customers, slug = "message")]
+async fn message(_cx: RecordContext<User, Customer>) -> navis::Result<Page> {
+    Ok(Page::new("Message")
+        .add(
+            InputForm::new()
+                .run(send_message)
+                .field(CustomerMessage::body)
+                .textarea()
+                .wide(),
+        )
+        .add(InputForm::new().run(change_email).submit_label("Change")))
+}
+
+async fn send_message(
+    cx: RecordContext<User, Customer>,
+    mailer: Inject<Mailer>,
+    input: CustomerMessage,
+) -> navis::Result<Done> {
+    mailer.send(&cx.record().email, &input.body);
+    Ok(Done::notice("Sent"))
+}
+```
+
+### Several forms on a page
+
+A page may hold several forms, each with its handler, as above. Each form sends to the page's
+own address with a hidden `_form` naming it by its handler (`send_message`, `change_email`),
+so a form shown only sometimes doesn't mix the others up; the panel runs the page's function
+again to find that form and hands what it sent to its handler. What is wrong and what was typed come back to that form only, even when
+another form has a field of the same name. Since the page's function runs again for each
+form sent, keep it free of side effects such as sending mail.
+
+### Before `.run`
+
+`#[navis::page(submit = save)]` with `InputForm::<T>::new()` still works in 0.4: the page's
+`submit` takes what a form without `.run(..)` sends. The key is deprecated, and the compiler says
+so where it is written; give the form its handler with `.run(save)` instead.
+
+## Notices
+
+A notice pops up in a corner and goes. Send one from anywhere in a request of the panel: a page,
+a form's handler, the blocks of a screen, or code they call. It shows on the page being drawn,
+or on the next one when the request goes back somewhere. An action answers with
+`Done::notice(..)` instead.
+
+```rust
+Notice::new("Ship delayed")
+    .body("Storm in the bay")
+    .color(Color::Warning)
+    .icon(Icon::Ship)
+    .closes_after(Duration::from_secs(10))
+    .link("Track it", "/admin/orders/3/delivery")
+    .size(Size::Large)
+    .send();
+```
+
+Its title and its link's text are translated; its body is free text, shown as written, so
+`cx.text(..)` translates it when it is words of yours. Good news closes after six seconds and
+bad news stays until it is closed, unless the notice
+says `.closes_after(..)` or `.stays_open()`. The panel sets where notices pop up and how long
+good news stays: `.notice_position(NoticePosition::TopEnd)` and
+`.notices_close_after(Duration::from_secs(5))`.
+
 ## Blocks on a resource's screens
 
 A resource's standard screens take blocks of your own too, without a template: its list, its
@@ -100,9 +282,9 @@ fn screens(screens: Screens<Order>) -> Screens<Order> {
     screens
         .list(|list| {
             list.header(Button::link("Reports", "/admin/reports"))
-                .above_using(async |cx| {
+                .above_using(async |_cx| {
                     let placed = Order::query().count().await?;
-                    Ok(vec![Stat::new(cx.text("Orders"), placed).into()])
+                    Ok(vec![Stat::new("Orders", placed).into()])
                 })
         })
         .record(|record| {
@@ -118,5 +300,5 @@ fn screens(screens: Screens<Order>) -> Screens<Order> {
 blocks out on each one. The same pair exists for every place: `header` and `header_using`,
 `below` and `below_using`, `aside` and `aside_using`. The context gives `cx.record()` on the
 edit page and the record's page, `cx.user::<User>()`, and `cx.text`, `cx.money`, `cx.number`,
-`cx.query` and `cx.lang` as a page's does. A screen opened in a dialog shows its own content
+`cx.date`, `cx.date_time`, `cx.query` and `cx.lang` as a page's does. A screen opened in a dialog shows its own content
 only.

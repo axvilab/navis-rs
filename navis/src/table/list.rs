@@ -1578,7 +1578,7 @@ pub(crate) fn view<M: Model>(
         })
         .collect();
 
-    let content = shape.table.action_look.unwrap_or(cx.panel.action_look);
+    let content = shape.table.action_content.unwrap_or(cx.panel.action_content);
     TableView {
         columns: headers,
         groups: arranged.group_row(&names),

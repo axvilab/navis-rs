@@ -8,8 +8,8 @@ An admin panel for Laravel Rust. Crate `navis` (+ `navis-macros`), demo app in `
   something else that should change, mention it in the pull request instead of fixing it.
 - Don't rewrite code that works and is not part of the task: no renames, no moving files, no
   "while I'm here" changes.
-- Before adding a dependency or a vendor file, check whether the code base already does it
-  (`navis.js` has its own drag and drop, tooltips, dialogs). Ask before adding any dependency.
+- A new dependency or vendor file needs an issue first: say what it's for and why the code base
+  can't do it already (`navis.js` has its own drag and drop, tooltips and dialogs).
 - Front end: htmx + idiomorph + `navis/public/js/navis.js`. No Alpine or any other JS framework,
   no inline handlers or scripts (CSP with a nonce). The core (sign-in, navigation, the list
   with search, sort, filters and pages, forms, delete, actions) works without `navis.js`;
@@ -27,29 +27,33 @@ An admin panel for Laravel Rust. Crate `navis` (+ `navis-macros`), demo app in `
 
 ## Commands
 
-Run every cargo command with this prefix: the build gets a memory cgroup of its own and the
-lowest CPU and disk priority, so it can't take the IDE down. Never run two cargo commands at once.
-
 ```sh
-# fast loop
-CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo test -p navis --features sqlite
+cargo test -p navis --features sqlite
 # templates under Strict
-NAVIS_TEST_STRICT_TEMPLATES=1 CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo test -p navis --features sqlite
+NAVIS_TEST_STRICT_TEMPLATES=1 cargo test -p navis --features sqlite
 # compile-fail suite (trybuild), ignored by the runs above
-CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo test -p navis --features sqlite --test compile_fail -- --ignored
-# PostgreSQL and MySQL for tests
+cargo test -p navis --features sqlite --test compile_fail -- --ignored
+
+# PostgreSQL and MySQL
 docker compose up -d
 NAVIS_TEST_POSTGRES_URL=postgres://postgres:secret@127.0.0.1:55432/postgres \
-  CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo test -p navis --features postgres
+  cargo test -p navis --features postgres
 NAVIS_TEST_MYSQL_URL=mysql://root:secret@127.0.0.1:53306/navis \
-  CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo test -p navis --features mysql
-CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo clippy --workspace --tests --features navis/sqlite -- -D warnings
-CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo fmt --all --check
-# the demo: http://127.0.0.1:8095/admin
-cp -n demo/.env.example demo/.env && CARGO_BUILD_JOBS=8 systemd-run --user --scope -q -p MemoryHigh=8G -p MemoryMax=12G nice -n 19 ionice -c3 cargo run -p demo
+  cargo test -p navis --features mysql
+
+cargo clippy --workspace --tests --features navis/sqlite -- -D warnings
+cargo fmt --all --check
+
+# the demo: http://127.0.0.1:8095/admin, sign in as demo@example.com / demo
+cd demo
+# first time only
+cp -n .env.example .env && mkdir -p storage/app
+cargo run -- key:generate && cargo run -- migrate && cargo run -- db:seed
+cargo run
 ```
 
-Rust 1.99+ (laravel-rust 0.3 requires it).
+Rust 1.99+ (laravel-rust 0.3 requires it). A full build is heavy; on a machine with little
+memory, lower the parallel jobs with `CARGO_BUILD_JOBS`.
 
 ### Icons
 

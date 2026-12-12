@@ -6,8 +6,8 @@ use laravel::db::Builder;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use navis::{
-    Action, Actions, Color, Currency, Done, Empty, Form, Icon, LabelPosition, Place, RecordView, Resource, Table,
-    ViewStyle,
+    Action, Actions, Color, Currency, Done, Empty, Form, Icon, LabelPosition, Place, RecordContext, RecordView,
+    Resource, Table, ViewStyle,
 };
 use support::{Order, OrderPolicy, Product, User, app, app_with, products, sqlite};
 
@@ -110,8 +110,8 @@ impl Resource for Journal {
             .hint("Printed")
             .helper("As on the invoice.")
             .copyable()
-            .url(|order: &Order| format!("https://shop.example.com/orders/{}", order.reference))
-            .open_in_new_tab()
+            .link(|order: &Order| format!("https://shop.example.com/orders/{}", order.reference))
+            .new_tab()
             .tooltip(|order: &Order| format!("Order {}", order.reference))
             .icon(Icon::Receipt)
             .color(Color::Success)
@@ -178,14 +178,19 @@ impl Resource for Shelf {
 
     fn actions(actions: Actions<Product>) -> Actions<Product> {
         actions
-            .row(Action::new("Shelve").on_record(true).run(async |mut product: Product| {
-                product.update().status("draft".to_owned()).await?;
-                Ok(Done::notice("Shelved"))
-            }))
+            .row(
+                Action::new("Shelve")
+                    .on_record(true)
+                    .run(async |cx: RecordContext<User, Product>| {
+                        let mut product = cx.into_record();
+                        product.update().status("draft".to_owned()).await?;
+                        Ok(Done::notice("Shelved"))
+                    }),
+            )
             .row(
                 Action::new("Polish")
                     .on_record(true)
-                    .run(async |_product: Product| Ok(Done::notice("Polished"))),
+                    .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Polished"))),
             )
     }
 }

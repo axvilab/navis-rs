@@ -141,6 +141,186 @@ with the record (none in a new record's form) and what the form holds as typed:
 
 In the example above, the SKU generator asks for a category before it runs.
 
+## Your own code when saving
+
+The framework already has a place for most code that runs on a write. A rule that holds for
+every write from anywhere, such as a slug made from the title or a locked record that can't
+change, is a [model hook](https://docs.rs/laravel-rust/latest/laravel/model/trait.Hooks.html)
+(`#[model(hooks)]`: `creating`, `updating`, `deleting`). A side effect, such as a mail, the
+search index or an audit log, is a listener of the model's
+[events](https://docs.rs/laravel-rust/latest/laravel/model/struct.Created.html) (`Created<Post>`,
+`Updated<Post>`, `Deleted<Post>`). Navis writes through the model's builders, so hooks run and
+events fire, after the save is committed. What depends on the request, such as the signed-in
+user as the author, goes into the resource's own handlers, named as the framework's resource
+controller's actions:
+
+```rust
+#[navis::resource(sync(tags))]
+impl Resource for Posts {
+    type Model = Post;
+
+    async fn store(cx: PageContext<User>, input: &StorePost, create: CreateBuilder<Post>) -> navis::Result<Post> {
+        create.set(Post::author_id, cx.user().id).await
+    }
+
+    async fn update(
+        cx: RecordContext<User, Post>,
+        input: &UpdatePost,
+        update: UpdateBuilder<'_, Post>,
+    ) -> navis::Result<()> {
+        update.await
+    }
+
+    async fn destroy(cx: RecordContext<User, Post>, post: Post) -> navis::Result<()> {
+        post.delete().await
+    }
+}
+```
+
+- Each is optional; without one Navis saves as before. `input = PostInput` still names one struct
+  for both forms.
+- The input struct is the one the handler takes, as a route handler's `Valid<StorePost>`: the
+  form for a new record has the fields of `store`'s, the edit form those of `update`'s, and a
+  field only one of them has shows only in its form. With `store` alone the edit form is
+  `input = ..`'s, and without that there is no edit form. A field named in `files(..)`,
+  `json(..)` or `sync(..)` is a field of each.
+- Navis checks the input by its rules, stores its files, writes its JSON fields into the builder
+  and fills the builder from it, then calls the handler; the links of `sync(..)` are written
+  after it. All of it is one transaction: when the handler fails, nothing is saved and the files
+  it stored are deleted again. `invalid!(title => "..")` in a handler shows under the field, as
+  a rule's message does.
+- A handler takes any extractor before what Navis prepared, as a page does, and exactly one
+  context: `PageContext` for `store`, `RecordContext` for `update` and `destroy`. `store`'s
+  builder is the framework's `CreateBuilder<Post>` or the model's own `PostCreate`, with a
+  setter for each column; `update`'s is `UpdateBuilder<'_, Post>`.
+- A password field left empty on the edit form isn't sent to the input, so a
+  `Sometimes<String>` keeps the password. The edit form's record is the route parameter `key`:
+  `unique(Post::slug, ignore = route("key"))`.
+- `destroy` is the delete button and bulk delete, called for each record, in a transaction. The
+  files of a record that is gone after it are deleted; a record it keeps, such as one it only
+  archives, keeps its files.
+
+Who may do what is the resource's policy, `policy = PostPolicy`, or, without one, its own
+`allowed`, over every operation, so a case left out doesn't compile:
+
+```rust
+async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>) -> bool {
+    match operation {
+        Operation::Update(post) | Operation::Delete(post) => post.author_id == cx.user().id,
+        Operation::ViewAny | Operation::View(_) | Operation::Create => true,
+    }
+}
+```
+
+It hides the buttons a user may not use and refuses their routes with a 403. It answers `bool`,
+or `navis::Result<bool>` when it asks something that may fail, such as a policy:
+`cx.user().can(PostPolicy::publish, post).await`. A resource with both `policy` and `allowed`
+doesn't compile.
+
+## What a form starts with
+
+A new record's form starts empty, and a record's form with the record. The resource's `create`
+and `edit`, named as the framework's resource controller's actions, change that; each is
+optional, in the resource's `impl` beside `store` and `update`:
+
+```rust
+async fn create(cx: PageContext<User>) -> navis::Result<impl Serialize> {
+    Ok(serde_json::json!({ "status": "draft", "author_id": cx.user().id }))
+}
+
+async fn edit(cx: RecordContext<User, Post>) -> navis::Result<impl Serialize> {
+    Ok(cx.into_record())
+}
+```
+
+- What they answer fills the form's fields of the same names, as a page form's `.fill(..)`
+  does: a model, an input struct, a map or `json!({ .. })`. A name the form has no field of is
+  left out. A field the answer doesn't name starts as without the handler: empty on the new
+  form, the record's value on the edit form; a name set to `null` empties its field.
+- A date, a time or a moment may be written as text, as its type writes itself
+  (`"2026-12-11T10:00:00Z"`); a moment shows on the panel's clock.
+- Each takes any of the framework's extractors and exactly one context, as `store` and `update`
+  do: `PageContext` for `create`, `RecordContext` for `edit`.
+- They run whenever the form is drawn: on its page, in a dialog or a drawer, after "Create &
+  create another", and when it comes back with what is wrong. What the user typed then wins over
+  what they answer.
+
+## Fields per form
+
+A resource with one input struct, `input = PostInput`, draws both its forms from it. Four
+methods say how a field differs between them:
+
+```rust
+fn form(form: Form<Post>) -> Form<Post> {
+    form.field(Post::slug)
+        .disabled_on_edit()
+        .field(Post::author)
+        .disabled()
+        .field(Post::password)
+        .only_on_create()
+        .field(Post::notes)
+        .only_on_edit()
+}
+```
+
+- `.disabled_on_edit()`: filled in the form for a new record, then shown but not changed in the
+  edit form: a slug, a SKU, an email that never changes.
+- `.disabled()`: shown in both forms, with the record's value or what the form for a new record
+  starts with, and never sent: a value only the application writes.
+- `.only_on_create()` and `.only_on_edit()`: the field is in that form alone.
+
+A field a form doesn't send isn't sent by the browser (a disabled field is drawn in a disabled
+fieldset), and a value someone sends for it anyway is dropped before the input struct reads it,
+so it can't be changed by hand. The input struct must therefore let it be left out, and the
+panel checks that at start: a field a form doesn't send that its input requires stops the
+application, naming it. In the edit form make it a `Sometimes`, which keeps the record's value;
+an `Option` would write `None` over it.
+
+```rust
+#[laravel::input(fills = Post)]
+#[validate(anyone)]
+pub struct PostInput {
+    #[validate(required)]
+    pub title: String,
+    #[validate(required)]
+    pub slug: Sometimes<String>,
+    pub author_id: Sometimes<Option<i64>>,
+    pub password: Sometimes<Option<String>>,
+    pub notes: Sometimes<Option<String>>,
+}
+```
+
+With two input structs, `store`'s and `update`'s, a field only one of them has is in that form
+alone already; `.disabled_on_edit()` then shows a field only `store`'s has in the edit form too,
+disabled. A resource whose one input would give it both forms may go without either:
+`actions.without_create()` or `actions.without_edit()` (see [Actions](actions.md)).
+
+## After saving
+
+Once saved, a form goes back where it was opened from: the table, the record's page, a related
+list. The panel may send every form to the record's own page or its edit form instead, and a
+form may say otherwise for itself:
+
+```rust
+Panel::<User>::new().after_create(AfterSave::Edit).after_update(AfterSave::View)
+```
+
+```rust
+fn form(form: Form<Post>) -> Form<Post> {
+    form.after_create(AfterSave::View).after_update(AfterSave::Back)
+}
+```
+
+`AfterSave::View` goes back, as `AfterSave::Back`, when the resource's records have no page of
+their own or the user may not open this one, and `AfterSave::Edit` when the user may not change
+it. A form in a dialog or a drawer opens that page in the window. A record created for another
+form's picker is picked there, whatever the setting.
+
+The form for a new record has a "Create & create another" button, which saves and opens the
+form again, from `create` when the resource has it. A form takes it away with
+`.without_create_another()`, and the panel, for every form, with
+`Panel::<User>::new().without_create_another()`.
+
 ## Relations
 
 A belongs-to's field is a picker of the related records, and a many-to-many's a field that picks

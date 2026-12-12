@@ -5,8 +5,8 @@ use laravel::config::database::ConnectionConfig;
 use laravel::model::{create, model};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
-use navis::{Action, Actions, Done, Resource};
-use support::{app, on_each_database};
+use navis::{Action, Actions, Done, RecordContext, Resource};
+use support::{User, app, on_each_database};
 
 #[model]
 pub struct Coupon {
@@ -31,7 +31,8 @@ impl Resource for Coupons {
     type Model = Coupon;
 
     fn actions(actions: Actions<Coupon>) -> Actions<Coupon> {
-        actions.row(Action::new("Shout").run(async |mut coupon: Coupon| {
+        actions.row(Action::new("Shout").run(async |cx: RecordContext<User, Coupon>| {
+            let mut coupon = cx.into_record();
             let label = coupon.label.to_uppercase();
             coupon.update().label(label).await?;
             Ok(Done::notice("Shouted"))

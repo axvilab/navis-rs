@@ -2,9 +2,16 @@
 
 <h1 align="center">Navis</h1>
 
+<p align="center">
+  <a href="https://crates.io/crates/navis"><img src="https://img.shields.io/crates/v/navis.svg" alt="crates.io"></a>
+  <a href="https://docs.rs/navis"><img src="https://img.shields.io/docsrs/navis" alt="docs.rs"></a>
+  <a href="https://github.com/axvilab/navis-rs/actions/workflows/ci.yml"><img src="https://github.com/axvilab/navis-rs/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="#license"><img src="https://img.shields.io/crates/l/navis.svg" alt="MIT or Apache-2.0"></a>
+</p>
+
 An admin panel for [Laravel Rust](https://crates.io/crates/laravel-rust). Describe a model as a
 resource and Navis serves its table, forms, filters and actions, with nothing to build on the
-front end: server-rendered pages, htmx, and one small script.
+front end: server-rendered pages, htmx, and one script of its own.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-dark.png">
@@ -32,7 +39,7 @@ front end: server-rendered pages, htmx, and one small script.
 
 ```toml
 [dependencies]
-navis = { version = "0.3", features = ["sqlite"] } # or "postgres", "mysql"
+navis = { version = "0.4", features = ["sqlite"] } # or "postgres", "mysql"
 ```
 
 Add the panel in `src/app.rs` and say who may enter it:
@@ -80,8 +87,9 @@ impl Resource for Posts {
     fn actions(a: Actions<Post>) -> Actions<Post> {
         a.row(Action::new("Publish").icon(Icon::Send)
             .confirm("Publish :title?")
-            .visible(|post: &Post| post.status == Status::Draft)
-            .run(async |mut post: Post| {
+            .allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
+            .run(async |cx: RecordContext<User, Post>| {
+                let mut post = cx.into_record();
                 post.update().status(Status::Published).await?;
                 Ok(Done::notice("Published"))
             }))
@@ -193,11 +201,11 @@ A page of your own is built of blocks in Rust, with no HTML, and lands in the me
 ```rust
 #[navis::page(icon = Icon::ChartColumn, group = "Sales", allowed = admins)]
 async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
-    Ok(Page::new(cx.text("Reports"))
+    Ok(Page::new("Reports")
         .add(Grid::new(Columns::Three)
-            .add(Stat::new(cx.text("Orders"), 155).trend(Trend::up("12%")).color(Color::Success))
-            .add(Stat::new(cx.text("Paid"), cx.money(206179.83, Currency::USD))))
-        .add(Section::new(cx.text("Low stock")).add(Text::new("Braided dock line — 0"))))
+            .add(Stat::new("Orders", 155).trend(Trend::up("12%")).color(Color::Success))
+            .add(Stat::new("Paid", cx.money(206179.83, Currency::USD))))
+        .add(Section::new("Low stock").add(Text::new("Braided dock line — 0"))))
 }
 ```
 
@@ -206,7 +214,10 @@ figures and details, each with its options and the same settings for spacing, wi
 and screens: [the guide](docs/pages.md). The same blocks go above, below, beside or in the
 header of a resource's list, form and record page, among a form's fields
 (`form.block(Callout::new(".."))`), and a page or a resource puts a badge beside itself in the
-menu. The panel builds its own record pages and forms from them too.
+menu. The panel builds its own record pages and forms from them too. A page may also belong to
+a resource, `/admin/orders/import`, or to one record, `/admin/orders/{id}/packing`, where it
+shows as a tab beside the record's page and form, and any page may hold forms of your input
+structs, each with the handler that takes what it sends.
 
 ## Theme
 

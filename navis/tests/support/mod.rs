@@ -335,9 +335,29 @@ pub async fn app_configured(
     routes: impl FnOnce(&mut Router) + 'static,
     configure: impl FnOnce(&mut laravel::config::Config) + 'static,
 ) -> laravel::Result<(Application, User, User)> {
+    app_built(connection, change, routes, configure, |_| {}).await
+}
+
+/// [`app_routed`], with services of the application's own bound by `services`.
+pub async fn app_serving(
+    connection: ConnectionConfig,
+    routes: impl FnOnce(&mut Router) + 'static,
+    services: impl FnOnce(&mut laravel::container::Registrar) + 'static,
+) -> laravel::Result<(Application, User, User)> {
+    app_built(connection, |panel| panel, routes, |_| {}, services).await
+}
+
+async fn app_built(
+    connection: ConnectionConfig,
+    change: impl FnOnce(Panel<User>) -> Panel<User> + Send + 'static,
+    routes: impl FnOnce(&mut Router) + 'static,
+    configure: impl FnOnce(&mut laravel::config::Config) + 'static,
+    services: impl FnOnce(&mut laravel::container::Registrar) + 'static,
+) -> laravel::Result<(Application, User, User)> {
     let app = Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_views(views)
+        .with_services(services)
         .with_routing(|routing, _| {
             routing.web(routes);
         })

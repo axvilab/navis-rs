@@ -363,8 +363,11 @@ pub fn is_rtl(lang: &str) -> bool {
 
 /// The framework's messages for a form's fields, in English, the way the translations key them.
 /// Its messages name a field by its name in words (`customer_id` reads "customer id"); the panel
-/// names it by its label instead, in the reader's language.
-const MESSAGES: [&str; 28] = [
+/// names it by its label instead, in the reader's language. Laravel Rust has no translations of
+/// its messages and no way to give them per language, so the panel knows its rules' English
+/// templates and finds which one a message is. Those naming another field (`:other`) are left
+/// out: they would still name it in English words.
+const MESSAGES: [&str; 57] = [
     "The :attribute field is required.",
     "The :attribute field must be at least :min.",
     "The :attribute field must not be greater than :max.",
@@ -393,6 +396,35 @@ const MESSAGES: [&str; 28] = [
     "The :attribute field is invalid.",
     "The :attribute field must have :decimal decimal places.",
     "The :attribute field must have a value.",
+    "The :attribute field must be a string.",
+    "The :attribute field must be accepted.",
+    "The :attribute field must be declined.",
+    "The :attribute field must be :digits digits.",
+    "The :attribute field must be between :min and :max digits.",
+    "The :attribute field must only contain letters.",
+    "The :attribute field must only contain letters and numbers.",
+    "The :attribute field must only contain letters, numbers, dashes, and underscores.",
+    "The :attribute field must be lowercase.",
+    "The :attribute field must be uppercase.",
+    "The :attribute field must be a valid UUID.",
+    "The :attribute field must be a date after today.",
+    "The :attribute field must be a date before today.",
+    "The :attribute field must be a date after or equal to today.",
+    "The :attribute field must be a date before or equal to today.",
+    "The :attribute field must match the format :format.",
+    "The :attribute field must be greater than :value.",
+    "The :attribute field must be greater than or equal to :value.",
+    "The :attribute field must be less than :value.",
+    "The :attribute field must be less than or equal to :value.",
+    "The :attribute field must be a multiple of :value.",
+    "The :attribute field has a duplicate value.",
+    "The :attribute field must be a file.",
+    "The :attribute field must be at least :min kilobytes.",
+    "The :attribute field must have one of the following extensions: :values.",
+    "The :attribute field must start with one of the following: :values.",
+    "The :attribute field must end with one of the following: :values.",
+    "The :attribute field is prohibited.",
+    "The :attribute field must be a valid timezone.",
 ];
 
 /// `errors` with each field named by its label in `labels` (the field's name and its label in
@@ -422,11 +454,46 @@ pub(crate) fn relabel(
     }
 }
 
+/// The errors the session flashed for every form (`{form: {field: [message]}}`), relabelled as
+/// [`relabel`] does. A page's form goes back to its page the framework's way, with its messages
+/// in English and its fields named by their names in words, since the framework has no
+/// translations of its own; the page, which knows its fields' labels, says them again here.
+pub(crate) fn relabel_flashed(
+    forms: serde_json::Value,
+    labels: &[(&str, String)],
+    i18n: &I18n,
+    lang: &str,
+) -> serde_json::Value {
+    let serde_json::Value::Object(mut forms) = forms else {
+        return forms;
+    };
+    for fields in forms.values_mut() {
+        let serde_json::Value::Object(fields) = fields else {
+            continue;
+        };
+        for (field, messages) in fields.iter_mut() {
+            let Some((_, label)) = labels.iter().find(|(name, _)| name == field) else {
+                continue;
+            };
+            let serde_json::Value::Array(messages) = messages else {
+                continue;
+            };
+            for message in messages {
+                if let Some(text) = message.as_str() {
+                    *message = relabelled(text, &field.replace('_', " "), label, i18n, lang).into();
+                }
+            }
+        }
+    }
+    serde_json::Value::Object(forms)
+}
+
 /// One message about the field named `words` in a message, as `label` in `lang`.
 fn relabelled(message: &str, words: &str, label: &str, i18n: &I18n, lang: &str) -> String {
     let mut known: Vec<&str> = MESSAGES.to_vec();
-    // The longest first: "at least :min characters" before "at least :min".
-    known.sort_by_key(|template| std::cmp::Reverse(template.len()));
+    // The longest first: "at least :min characters" before "at least :min"; of two as long,
+    // the one with fewer placeholders: "after today" before "after :date".
+    known.sort_by_key(|template| (std::cmp::Reverse(template.len()), template.matches(':').count()));
     for template in known {
         if let Some(mut values) = values_in(template, message, words) {
             values.push(("attribute", label.to_owned()));
@@ -472,7 +539,18 @@ enum Piece<'a> {
 
 /// A template in its parts.
 fn pieces(template: &str) -> Vec<Piece<'_>> {
-    const NAMES: [&str; 6] = ["attribute", "decimal", "values", "date", "min", "max"];
+    // `values` before `value`, which it starts with.
+    const NAMES: [&str; 9] = [
+        "attribute",
+        "decimal",
+        "values",
+        "value",
+        "digits",
+        "format",
+        "date",
+        "min",
+        "max",
+    ];
     let mut pieces = Vec::new();
     let mut text_from = 0;
     let mut at = 0;
@@ -537,6 +615,36 @@ mod tests {
         let uk = relabel(errors, &labels, &i18n, "uk");
         assert_eq!(uk.errors()["customer_id"], ["Поле «Customer» обов’язкове."]);
         assert_eq!(uk.errors()["name"][0], "Поле «Name» має містити щонайменше 3 символів.");
+    }
+
+    /// Of two templates as long, the one without a placeholder where the message has a word:
+    /// "after today" is not "after :date" with `today` as the date.
+    #[test]
+    fn a_message_is_read_by_the_closest_template() {
+        let i18n = I18n::new(&[Language::En, Language::Uk], &[]).unwrap();
+        let labels = [("ships_on", "Ships on".to_owned()), ("code", "Code".to_owned())];
+        let errors = laravel::validation::InvalidInput::new()
+            .with("ships_on", "The ships on field must be a date after today.")
+            .with("ships_on", "The ships on field must be a date after 2026-12-01.")
+            .with("code", "The code field must be greater than or equal to 5.")
+            .with("code", "The code field must be 4 digits.")
+            .with("code", "The code field must start with one of the following: A, B.");
+        let uk = relabel(errors, &labels, &i18n, "uk");
+        assert_eq!(
+            uk.errors()["ships_on"],
+            [
+                "Поле «Ships on» має містити дату після сьогоднішньої.",
+                "Поле «Ships on» має містити дату після 2026-12-01.",
+            ]
+        );
+        assert_eq!(
+            uk.errors()["code"],
+            [
+                "Поле «Code» має бути не менше 5.",
+                "Поле «Code» має містити 4 цифр.",
+                "Поле «Code» має починатися з одного з таких значень: A, B.",
+            ]
+        );
     }
 
     #[test]

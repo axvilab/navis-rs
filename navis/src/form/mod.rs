@@ -55,6 +55,23 @@ pub enum Place {
     Drawer,
 }
 
+/// Where a form goes once it is saved: set for the panel
+/// ([`Panel::after_create`](crate::Panel::after_create),
+/// [`Panel::after_update`](crate::Panel::after_update)) or a form ([`Form::after_create`],
+/// [`Form::after_update`]), the form's winning.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AfterSave {
+    /// Back where the form was opened from: the table, a record's page, a related list.
+    #[default]
+    Back,
+    /// The record's own page; back, as [`AfterSave::Back`], when records have none or the user
+    /// may not see this one there.
+    View,
+    /// The record's edit form; back, as [`AfterSave::Back`], when the user may not change it.
+    Edit,
+}
+
 /// How many columns a form lays its fields out in, and how many a field spans: set for the
 /// panel ([`Panel::form_columns`](crate::Panel::form_columns), two by default), a form
 /// ([`Form::columns`]), a section, or a field ([`Form::span`]), the nearest winning. On a narrow
@@ -91,7 +108,7 @@ impl Place {
 }
 
 /// How one field of a form is shown.
-struct FieldSpec {
+pub(crate) struct FieldSpec {
     field: Field,
     /// Blocks the form put just before this field.
     blocks: Vec<crate::block::Block>,
@@ -129,6 +146,41 @@ struct FieldSpec {
     /// the picked one may be changed, when the field says; the form's or the panel's otherwise.
     creatable: Option<bool>,
     editable: Option<bool>,
+    /// Which of the resource's forms show it, and which show it without sending it, when the
+    /// form says.
+    per_form: Option<PerForm>,
+}
+
+/// What a resource's form says of one field's place in its two forms, the form for a new record
+/// and the form for a record: [`Form::disabled`], [`Form::disabled_on_edit`],
+/// [`Form::only_on_create`] or [`Form::only_on_edit`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PerForm {
+    Disabled,
+    DisabledOnEdit,
+    OnlyOnCreate,
+    OnlyOnEdit,
+}
+
+impl PerForm {
+    /// The method that says it, as messages at start name it.
+    pub(crate) const fn method(self) -> &'static str {
+        match self {
+            Self::Disabled => "disabled",
+            Self::DisabledOnEdit => "disabled_on_edit",
+            Self::OnlyOnCreate => "only_on_create",
+            Self::OnlyOnEdit => "only_on_edit",
+        }
+    }
+
+    /// Whether the form for a record, when `editing`, or for a new record, sends the field.
+    pub(crate) const fn sends(self, editing: bool) -> bool {
+        match self {
+            Self::Disabled => false,
+            Self::DisabledOnEdit | Self::OnlyOnCreate => !editing,
+            Self::OnlyOnEdit => editing,
+        }
+    }
 }
 
 /// Which of a related model's records a field offers, as [`Form::options`] narrows them: a
@@ -348,11 +400,20 @@ pub struct Form<M: Model> {
     unsaved: Option<bool>,
     create_in: Place,
     edit_in: Place,
+    /// Where it goes once saved, when the form says; the panel's otherwise.
+    after_create: Option<AfterSave>,
+    after_update: Option<AfterSave>,
+    /// Whether the form for a new record offers "Create & create another".
+    create_another: bool,
     /// Buttons in fields' boxes that run actions.
     affixes: Vec<Affix<M>>,
     /// The relations the resource names, which [`field`](Self::field) may name a field by;
     /// `None` for an action's form, which edits no record's relations.
     relations: Option<Vec<RelationSpec>>,
+    /// The fields only the form for a new record has, and those only the form for a record
+    /// has, when the resource saves them through two input structs.
+    create_only: Vec<&'static str>,
+    edit_only: Vec<&'static str>,
     model: PhantomData<fn() -> M>,
 }
 
@@ -404,6 +465,217 @@ pub(crate) struct Affix<M: Model> {
     pub spec: Spec<M>,
 }
 
+impl FieldSpec {
+    /// A field shown as its kind asks, under `label` or its name in words.
+    fn of(field: Field, label: Option<String>) -> Self {
+        FieldSpec {
+            label,
+            field,
+            helper: None,
+            placeholder: None,
+            rows: None,
+            wide: false,
+            span: None,
+            section: None,
+            blocks: Vec::new(),
+            disk: "public".into(),
+            directory: None,
+            accept: Vec::new(),
+            money: None,
+            when: None,
+            markdown: false,
+            searchable: false,
+            marks: Marks::default(),
+            options: None,
+            record_title: None,
+            creatable: None,
+            editable: None,
+            per_form: None,
+        }
+    }
+}
+
+/// A form of a page of the application's own: the fields of its input struct, the values it
+/// starts from, its columns and its button.
+pub(crate) struct PageForm {
+    pub fields: Vec<FieldSpec>,
+    pub values: serde_json::Map<String, serde_json::Value>,
+    pub columns: Option<Columns>,
+    pub submit: Option<String>,
+    /// The handler that takes what it sends; without one, the page's `submit` does.
+    pub run: Option<crate::page::Run>,
+    /// What the form is known by among the page's forms: its handler's name.
+    pub key: Option<String>,
+    /// The field being described: the last one named.
+    current: Option<usize>,
+    /// A section announced, waiting for the field named next.
+    pending_section: Option<(String, Option<String>, Option<Columns>)>,
+    /// Its input struct's name, for what stops it.
+    input: &'static str,
+}
+
+impl PageForm {
+    /// The form of `T`'s fields, empty.
+    pub(crate) fn of<T: serde::de::DeserializeOwned>() -> Self {
+        Self {
+            fields: probe::fields::<T>()
+                .into_iter()
+                .map(|field| FieldSpec::of(field, None))
+                .collect(),
+            values: serde_json::Map::new(),
+            columns: None,
+            submit: None,
+            run: None,
+            key: None,
+            current: None,
+            pending_section: None,
+            input: std::any::type_name::<T>().rsplit("::").next().unwrap_or_default(),
+        }
+    }
+
+    /// Names the field described next; it takes a section announced before it.
+    ///
+    /// # Panics
+    ///
+    /// When the input struct has no field of that name, as `#[derive(navis::Fields)]` can't let
+    /// happen.
+    pub(crate) fn select(&mut self, name: &str, input: &str) {
+        let Some(at) = self.fields.iter().position(|spec| spec.field.name == name) else {
+            panic!("Navis: the form of `{input}` names the field `{name}`, which it doesn't have");
+        };
+        if let Some(section) = self.pending_section.take() {
+            self.fields[at].section = Some(section);
+        }
+        self.current = Some(at);
+    }
+
+    fn last(&mut self) -> &mut FieldSpec {
+        let at = self
+            .current
+            .unwrap_or_else(|| panic!("Navis: a page's form sets a field option before naming a field"));
+        &mut self.fields[at]
+    }
+
+    pub(crate) fn label(&mut self, text: String) {
+        self.last().label = Some(text);
+    }
+
+    pub(crate) fn helper(&mut self, text: String) {
+        self.last().helper = Some(text);
+    }
+
+    pub(crate) fn placeholder(&mut self, text: String) {
+        self.last().placeholder = Some(text);
+    }
+
+    pub(crate) fn textarea(&mut self) {
+        self.last().rows = Some(4);
+    }
+
+    pub(crate) fn wide(&mut self) {
+        self.last().wide = true;
+    }
+
+    pub(crate) fn span(&mut self, columns: Columns) {
+        self.last().span = Some(columns);
+    }
+
+    pub(crate) fn section(&mut self, heading: String) {
+        self.pending_section = Some((heading, None, None));
+    }
+
+    pub(crate) fn section_description(&mut self, text: String) {
+        match self.pending_section.as_mut() {
+            Some(section) => section.1 = Some(text),
+            None => panic!("Navis: a page's form gives a section a description before `.section(..)`"),
+        }
+    }
+
+    /// Stops when the form can't be shown as written: a section started with no field after it.
+    pub(crate) fn check_sections(&self) {
+        assert!(
+            self.pending_section.is_none(),
+            "Navis: the page's form of `{}` starts a section and names no field after it",
+            self.input
+        );
+    }
+
+    /// Stops when a field spans more columns than the form has, `panel` being the panel's.
+    pub(crate) fn check_columns(&self, panel: u8) {
+        let form = format!("the page's form of `{}`", self.input);
+        check_spans(&self.fields, self.columns.map_or(panel, Columns::count), &form);
+    }
+
+    /// Its sections, as the panel's forms draw them.
+    pub(crate) fn view(&self, names: &Names<'_>, zone: &TimeZone) -> Vec<SectionView> {
+        let read = |spec: &FieldSpec| self.values.get(spec.field.name).and_then(json_scalar);
+        sections_of(&self.fields, (&[], &[], &[]), self.columns, &read, names, zone)
+    }
+}
+
+/// Stops when a field of `fields` spans more columns than its section has; `columns` is the
+/// form's, for a section that sets none, and `form` names the form.
+fn check_spans(fields: &[FieldSpec], columns: u8, form: &str) {
+    let mut section: Option<&(String, Option<String>, Option<Columns>)> = None;
+    for spec in fields {
+        if spec.section.is_some() {
+            section = spec.section.as_ref();
+        }
+        let Some(span) = spec.span else { continue };
+        let columns = section.and_then(|section| section.2).map_or(columns, Columns::count);
+        let place = section.map_or_else(
+            || "the form".to_owned(),
+            |section| format!("its section “{}”", section.0),
+        );
+        assert!(
+            span.count() <= columns,
+            "Navis: the field `{}` of {form} spans {} columns, but {place} has {columns}; give it fewer, or give the section more with `.columns(..)`",
+            spec.field.name,
+            span.count(),
+        );
+    }
+}
+
+impl std::fmt::Debug for PageForm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PageForm")
+            .field("fields", &self.fields.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// A value a resource's `create` or `edit` starts a field of `kind` from, as a record's column
+/// would hold it: a date, a time or a moment written as text is read back as one, so the field
+/// shows it as it shows the record's.
+fn start_scalar(value: &serde_json::Value, kind: &FieldKind) -> Option<Scalar> {
+    let scalar = json_scalar(value)?;
+    let Scalar::Text(text) = &scalar else {
+        return Some(scalar);
+    };
+    let read = match kind {
+        FieldKind::Date => text.parse().ok().map(Scalar::Date),
+        FieldKind::Time => text.parse().ok().map(Scalar::Time),
+        FieldKind::DateTime => text.parse().ok().map(Scalar::DateTime),
+        FieldKind::Moment => text.parse().ok().map(Scalar::Moment),
+        _ => None,
+    };
+    Some(read.unwrap_or(scalar))
+}
+
+/// A value of the JSON a page fills its form from, as a record's column would hold it.
+fn json_scalar(value: &serde_json::Value) -> Option<Scalar> {
+    Some(match value {
+        serde_json::Value::Null => return None,
+        serde_json::Value::Bool(flag) => Scalar::Boolean(*flag),
+        serde_json::Value::Number(number) => match number.as_i64() {
+            Some(whole) => Scalar::Integer(whole.into()),
+            None => Scalar::Number(number.as_f64()?),
+        },
+        serde_json::Value::String(text) => Scalar::Text(text.clone()),
+        other => Scalar::Json(other.clone()),
+    })
+}
+
 /// A field's action, as the form template draws its button.
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct AffixView {
@@ -413,6 +685,8 @@ pub(crate) struct AffixView {
     pub icon: Option<Icon>,
     /// The question asked before it runs.
     pub confirm: Option<String>,
+    /// What running it does, said under the question.
+    pub explain: Option<String>,
     pub color: &'static str,
 }
 
@@ -428,28 +702,9 @@ impl<M: Model> Form<M> {
         };
         let fields = fields
             .into_iter()
-            .map(|field| FieldSpec {
-                label: relation_label(field.name),
-                field,
-                helper: None,
-                placeholder: None,
-                rows: None,
-                wide: false,
-                span: None,
-                section: None,
-                blocks: Vec::new(),
-                disk: "public".into(),
-                directory: None,
-                accept: Vec::new(),
-                money: None,
-                when: None,
-                markdown: false,
-                searchable: false,
-                marks: Marks::default(),
-                options: None,
-                record_title: None,
-                creatable: None,
-                editable: None,
+            .map(|field| {
+                let label = relation_label(field.name);
+                FieldSpec::of(field, label)
             })
             .collect();
         Self {
@@ -464,10 +719,32 @@ impl<M: Model> Form<M> {
             unsaved: None,
             create_in: Place::Page,
             edit_in: Place::Page,
+            after_create: None,
+            after_update: None,
+            create_another: true,
             affixes: Vec::new(),
             relations,
+            create_only: Vec::new(),
+            edit_only: Vec::new(),
             model: PhantomData,
         }
+    }
+
+    /// The same form, whose fields `create_only` show only for a new record and `edit_only`
+    /// only for a record: a resource's two input structs as one form.
+    pub(crate) fn apart(mut self, create_only: Vec<&'static str>, edit_only: Vec<&'static str>) -> Self {
+        self.create_only = create_only;
+        self.edit_only = edit_only;
+        self
+    }
+
+    /// The password fields of the form for a record.
+    pub(crate) fn password_fields(&self) -> Vec<&'static str> {
+        self.fields
+            .iter()
+            .filter(|spec| control(&spec.field) == Some("password") && !self.create_only.contains(&spec.field.name))
+            .map(|spec| spec.field.name)
+            .collect()
     }
 
     /// Where the form for a new record opens. A page by default.
@@ -493,6 +770,44 @@ impl<M: Model> Form<M> {
     /// Where the form opens: for an existing record when `editing`.
     pub(crate) const fn place(&self, editing: bool) -> Place {
         if editing { self.edit_in } else { self.create_in }
+    }
+
+    /// Where the form for a new record goes once the record is created: back where it was
+    /// opened from by default, or as the panel's
+    /// [`after_create`](crate::Panel::after_create) says.
+    ///
+    /// ```ignore
+    /// form.after_create(AfterSave::View).after_update(AfterSave::Back)
+    /// ```
+    #[must_use]
+    pub const fn after_create(mut self, after: AfterSave) -> Self {
+        self.after_create = Some(after);
+        self
+    }
+
+    /// Where the form for a record goes once it is saved: back where it was opened from by
+    /// default, or as the panel's [`after_update`](crate::Panel::after_update) says.
+    #[must_use]
+    pub const fn after_update(mut self, after: AfterSave) -> Self {
+        self.after_update = Some(after);
+        self
+    }
+
+    /// Takes "Create & create another" away from the form for a new record.
+    #[must_use]
+    pub const fn without_create_another(mut self) -> Self {
+        self.create_another = false;
+        self
+    }
+
+    /// Where the form goes once saved, when it says: for an existing record when `editing`.
+    pub(crate) const fn after_save(&self, editing: bool) -> Option<AfterSave> {
+        if editing { self.after_update } else { self.after_create }
+    }
+
+    /// Whether the form for a new record offers "Create & create another".
+    pub(crate) const fn creates_another(&self) -> bool {
+        self.create_another
     }
 
     /// Names the field that fills this column, `.field(Post::title)`, or the foreign key of a
@@ -816,6 +1131,146 @@ impl<M: Model> Form<M> {
     pub fn placeholder(mut self, text: impl Into<String>) -> Self {
         self.last().placeholder = Some(text.into());
         self
+    }
+
+    /// Shows the field in both forms but never sends it: the form for a record shows the
+    /// record's value, the form for a new record what it starts with. For a value only the
+    /// application writes, such as an order's number. A value sent for it anyway is dropped
+    /// before the input struct reads it, so it is never saved; the input struct must let it be
+    /// left out, as an `Option` or a `Sometimes`, which is checked at start.
+    ///
+    /// ```ignore
+    /// form.field(Order::number).disabled()
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// On an action's form, which has one form only.
+    #[must_use]
+    #[track_caller]
+    pub fn disabled(self) -> Self {
+        self.on_forms(PerForm::Disabled)
+    }
+
+    /// Set in the form for a new record, then shown but not sent in the form for a record:
+    /// a slug, a SKU, an email that never changes. A value sent for it from the form for a
+    /// record is dropped before the input struct reads it, so the update's input struct must let
+    /// it be left out: a `Sometimes`, which keeps the record's value (an `Option` would write
+    /// `None`), or no field of that name at all. That is checked at start.
+    ///
+    /// ```ignore
+    /// form.field(Post::slug).disabled_on_edit()
+    /// ```
+    ///
+    /// With two input structs, a field only the store's has is left out of the form for a
+    /// record; this shows it there, disabled.
+    ///
+    /// # Panics
+    ///
+    /// On an action's form, which has one form only.
+    #[must_use]
+    #[track_caller]
+    pub fn disabled_on_edit(self) -> Self {
+        self.on_forms(PerForm::DisabledOnEdit)
+    }
+
+    /// Only in the form for a new record, such as a first password. The form for a record
+    /// neither shows nor sends it, and a value sent for it there anyway is dropped, so the
+    /// update's input struct must let it be left out (`Option` or `Sometimes`), as is checked
+    /// at start. With two input structs a field only the store's has is there already.
+    ///
+    /// # Panics
+    ///
+    /// On an action's form, which has one form only.
+    #[must_use]
+    #[track_caller]
+    pub fn only_on_create(self) -> Self {
+        self.on_forms(PerForm::OnlyOnCreate)
+    }
+
+    /// Only in the form for a record, such as notes about it. The form for a new record
+    /// neither shows nor sends it, and a value sent for it there anyway is dropped, so the
+    /// store's input struct must let it be left out (`Option` or `Sometimes`), as is checked at
+    /// start.
+    ///
+    /// # Panics
+    ///
+    /// On an action's form, which has one form only.
+    #[must_use]
+    #[track_caller]
+    pub fn only_on_edit(self) -> Self {
+        self.on_forms(PerForm::OnlyOnEdit)
+    }
+
+    #[track_caller]
+    fn on_forms(mut self, per_form: PerForm) -> Self {
+        if self.relations.is_none() {
+            let field = self.last().field.name;
+            panic!(
+                "Navis: an action's form on `{}` makes `{field}` {}, but it has one form only; a field it shouldn't send belongs out of the action's input struct",
+                M::META.name,
+                per_form.method()
+            );
+        }
+        self.last().per_form = Some(per_form);
+        self
+    }
+
+    /// Whether the form for a record, when `editing`, or for a new record, shows the field.
+    fn shows(&self, spec: &FieldSpec, editing: bool) -> bool {
+        let name = spec.field.name;
+        match spec.per_form {
+            Some(PerForm::Disabled) => true,
+            Some(PerForm::DisabledOnEdit) => editing || !self.edit_only.contains(&name),
+            Some(PerForm::OnlyOnCreate) => !editing,
+            Some(PerForm::OnlyOnEdit) => editing,
+            None if editing => !self.create_only.contains(&name),
+            None => !self.edit_only.contains(&name),
+        }
+    }
+
+    /// The fields the form for a record, when `editing`, or for a new record, doesn't show.
+    fn hidden_in(&self, editing: bool) -> Vec<&'static str> {
+        self.fields
+            .iter()
+            .filter(|spec| !self.shows(spec, editing))
+            .map(|spec| spec.field.name)
+            .collect()
+    }
+
+    /// The fields the form for a record, when `editing`, or for a new record, shows disabled.
+    fn disabled_in(&self, editing: bool) -> Vec<&'static str> {
+        self.fields
+            .iter()
+            .filter(|spec| spec.per_form.is_some_and(|per_form| !per_form.sends(editing)) && self.shows(spec, editing))
+            .map(|spec| spec.field.name)
+            .collect()
+    }
+
+    /// The fields the form for a record, when `editing`, or for a new record, doesn't send:
+    /// those it doesn't show and those it shows disabled. A value sent for one anyway is
+    /// dropped before the input struct reads it.
+    pub(crate) fn unsent(&self, editing: bool) -> Vec<&'static str> {
+        let mut unsent = self.hidden_in(editing);
+        unsent.extend(self.disabled_in(editing));
+        unsent
+    }
+
+    /// The fields whose place in the two forms the resource's form says, with what it says.
+    pub(crate) fn per_form(&self) -> impl Iterator<Item = (&'static str, PerForm)> + '_ {
+        self.fields
+            .iter()
+            .filter_map(|spec| Some((spec.field.name, spec.per_form?)))
+    }
+
+    /// Whether, of the resource's two input structs, only that of the form for a record has the
+    /// field, when `editing`, or only that of the form for a new record.
+    pub(crate) fn only_in(&self, name: &str, editing: bool) -> bool {
+        if editing {
+            self.edit_only.contains(&name)
+        } else {
+            self.create_only.contains(&name)
+        }
     }
 
     /// Edits the text in a box of several lines that grows with it.
@@ -1190,25 +1645,7 @@ impl<M: Model> Form<M> {
     /// Stops at start when a field spans more columns than its section has, `panel` being the
     /// panel's columns.
     pub(crate) fn check_columns(&self, panel: Columns, form: &str) {
-        let mut section: Option<&(String, Option<String>, Option<Columns>)> = None;
-        for spec in &self.fields {
-            if spec.section.is_some() {
-                section = spec.section.as_ref();
-            }
-            let Some(span) = spec.span else { continue };
-            let columns = section.and_then(|section| section.2).or(self.columns).unwrap_or(panel);
-            let place = section.map_or_else(
-                || "the form".to_owned(),
-                |section| format!("its section “{}”", section.0),
-            );
-            assert!(
-                span <= columns,
-                "Navis: the field `{}` of {form} spans {} columns, but {place} has {}; give it fewer, or give the section more with `.columns(..)`",
-                spec.field.name,
-                span.count(),
-                columns.count()
-            );
-        }
+        check_spans(&self.fields, self.columns.map_or(panel.count(), Columns::count), form);
     }
 
     /// A button at the end of the field's box that runs `action` on the form as it is now,
@@ -1219,7 +1656,8 @@ impl<M: Model> Form<M> {
     /// `update` for the record, or its `create` in the form for a new record. An action that
     /// names its own `.policy(..)` is allowed by it for a record being edited, and in the form
     /// for a new record only with [`Action::policy_for_new`] as well, which `create` and it
-    /// must both allow.
+    /// must both allow. The form for a new record has no record yet, so the action's
+    /// [`allowed`](Action::allowed), asked of a record, isn't asked there; those two are.
     #[must_use]
     pub fn suffix_action(self, action: Action<M, ()>) -> Self
     where
@@ -1306,6 +1744,49 @@ impl<M: Model> Form<M> {
         self
     }
 
+    /// Stops at start when an action's form, `of` naming the action and its resource, says what
+    /// only a resource's form can do: a field's action, a block among its fields, where it opens,
+    /// where it goes once saved, "Create & create another" or its pickers' buttons. An action's
+    /// form draws its fields only, in the action's own dialog or page.
+    pub(crate) fn check_action_form(&self, of: &str) {
+        if let Some(affix) = self.affixes.first() {
+            let side = if affix.prefix { "prefix_action" } else { "suffix_action" };
+            panic!(
+                "Navis: {of} gives the field `{}` of its form a `{side}`, which an action's form doesn't show; \
+                 give the field's action to the resource's own form",
+                affix.field
+            );
+        }
+        let blocks = !self.blocks.is_empty() || self.fields.iter().any(|spec| !spec.blocks.is_empty());
+        assert!(
+            !blocks,
+            "Navis: {of} puts a `.block(..)` among its form's fields, which an action's form doesn't show; \
+             say it in the action's `.confirm(..)` question or a field's `.helper(..)`"
+        );
+        let resource_only = [
+            (
+                "`create_in`/`edit_in`/`open_in`",
+                self.create_in != Place::Page || self.edit_in != Place::Page,
+            ),
+            (
+                "`after_create`/`after_update`",
+                self.after_create.is_some() || self.after_update.is_some(),
+            ),
+            ("`without_create_another`", !self.create_another),
+            (
+                "`creatable_pickers`/`editable_pickers`",
+                self.creatable.is_some() || self.editable.is_some(),
+            ),
+        ];
+        for (method, set) in resource_only {
+            assert!(
+                !set,
+                "Navis: {of} sets {method} on its form, which only a resource's form has; an action's form opens \
+                 where the action does and saves nothing; leave it out"
+            );
+        }
+    }
+
     /// Each field takes the icons and colours of the values of the table's column of the same
     /// name.
     pub(crate) fn borrow_marks(mut self, columns: &[ColumnSpec<M>]) -> Self {
@@ -1390,6 +1871,8 @@ pub(crate) struct FieldView {
     pub rows: Option<u8>,
     /// `full` for its section's whole width, else how many of its columns it takes: `1` to `4`.
     pub span: &'static str,
+    /// Shown, but neither changed nor sent: [`Form::disabled`].
+    pub disabled: bool,
     /// For a file field: the kinds of file offered, and the file stored now.
     pub accept: Option<String>,
     pub file: Option<upload::FileView>,
@@ -1433,7 +1916,91 @@ pub(crate) fn view<M: Model>(
     names: &Names<'_>,
     zone: &TimeZone,
 ) -> Vec<SectionView> {
-    let form_columns = form.columns.map(Columns::count);
+    starting(form, record, None, names, zone)
+}
+
+/// [`view`], each field starting from its value in `start`, what the resource's `create` or
+/// `edit` gave, when it is there; from the record otherwise, or empty.
+pub(crate) fn starting<M: Model>(
+    form: &Form<M>,
+    record: Option<&M>,
+    start: Option<&serde_json::Map<String, serde_json::Value>>,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> Vec<SectionView> {
+    let read = |spec: &FieldSpec| {
+        if let Some(value) = start.and_then(|start| start.get(spec.field.name)) {
+            return start_scalar(value, &spec.field.kind);
+        }
+        record.and_then(|record| column_value(record, spec.field.name))
+    };
+    drawn(form, record.is_some(), &read, names, zone)
+}
+
+/// The form for a new record filled from `source`, a record to copy: each field that is a
+/// column of the model starts from the source's value, but those `except` names and file
+/// fields, which a copy never shares; any other field from its value in `start`, what the
+/// resource's `create` gave, or empty.
+pub(crate) fn replica<M: Model>(
+    form: &Form<M>,
+    source: &M,
+    except: &[&'static str],
+    start: Option<&serde_json::Map<String, serde_json::Value>>,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> Vec<SectionView> {
+    let read = |spec: &FieldSpec| {
+        let name = spec.field.name;
+        let copied = !except.contains(&name) && !is_file(&spec.field.kind);
+        let column = M::META.columns.iter().any(|column| column.name == name);
+        if copied && column {
+            return column_value(source, name);
+        }
+        start
+            .and_then(|start| start.get(name))
+            .and_then(|value| start_scalar(value, &spec.field.kind))
+    };
+    drawn(form, false, &read, names, zone)
+}
+
+/// The value of `record`'s column `name`, when the model has such a column.
+fn column_value<M: Model>(record: &M, name: &str) -> Option<Scalar> {
+    let column = M::META.columns.iter().find(|column| column.name == name)?;
+    cell::read((column.value)(record)).1
+}
+
+/// The form for a record, when `editing`, or for a new record, each field's value as `read`
+/// gives it: the fields that form shows, some of them disabled.
+fn drawn<M: Model>(
+    form: &Form<M>,
+    editing: bool,
+    read: &dyn Fn(&FieldSpec) -> Option<Scalar>,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> Vec<SectionView> {
+    let hidden = form.hidden_in(editing);
+    let disabled = form.disabled_in(editing);
+    sections_of(
+        &form.fields,
+        (&form.blocks, &hidden, &disabled),
+        form.columns,
+        read,
+        names,
+        zone,
+    )
+}
+
+/// The sections of a form of `fields` but those `hidden`, those `disabled` shown so, with
+/// `blocks` at its end, each field's value as `read` gives it.
+fn sections_of(
+    fields: &[FieldSpec],
+    (blocks, hidden, disabled): (&[crate::block::Block], &[&'static str], &[&'static str]),
+    columns: Option<Columns>,
+    read: &dyn Fn(&FieldSpec) -> Option<Scalar>,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> Vec<SectionView> {
+    let form_columns = columns.map(Columns::count);
     let mut sections = vec![SectionView {
         heading: None,
         description: None,
@@ -1449,7 +2016,7 @@ pub(crate) fn view<M: Model>(
                 .extend(blocks.iter().map(|block| (before, block.clone())));
         }
     };
-    for spec in &form.fields {
+    for spec in fields {
         if let Some((heading, description, columns)) = &spec.section {
             let text = |text: &str| names.text(text);
             sections.push(SectionView {
@@ -1461,14 +2028,20 @@ pub(crate) fn view<M: Model>(
             });
         }
         place(&mut sections, &spec.blocks);
-        if control(&spec.field).is_none() {
+        if control(&spec.field).is_none() || hidden.contains(&spec.field.name) {
             continue;
         }
         if let Some(section) = sections.last_mut() {
-            section.fields.push(field_view(spec, record, names, zone));
+            let mut view = field_view(spec, read(spec), names, zone);
+            if disabled.contains(&spec.field.name) {
+                // Nothing to fill in: it is never sent.
+                view.disabled = true;
+                view.required = false;
+            }
+            section.fields.push(view);
         }
     }
-    place(&mut sections, &form.blocks);
+    place(&mut sections, blocks);
     sections.retain(|section| !section.fields.is_empty() || !section.blocks.is_empty());
     // A field shown while another holds a value starts from that field's value in the record.
     let values: std::collections::HashMap<&str, String> = sections
@@ -1476,8 +2049,7 @@ pub(crate) fn view<M: Model>(
         .flat_map(|section| &section.fields)
         .map(|field| (field.name, field.value.clone()))
         .collect();
-    let whens: std::collections::HashMap<&str, &(&'static str, Vec<String>)> = form
-        .fields
+    let whens: std::collections::HashMap<&str, &(&'static str, Vec<String>)> = fields
         .iter()
         .filter_map(|spec| Some((spec.field.name, spec.when.as_ref()?)))
         .collect();
@@ -1493,13 +2065,8 @@ pub(crate) fn view<M: Model>(
     sections
 }
 
-fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>, zone: &TimeZone) -> FieldView {
+fn field_view(spec: &FieldSpec, read: Option<Scalar>, names: &Names<'_>, zone: &TimeZone) -> FieldView {
     let field = &spec.field;
-    // The column of the same name says what the model holds there.
-    let column = M::META.columns.iter().find(|column| column.name == field.name);
-    let read = record
-        .zip(column)
-        .map(|(record, column)| cell::read((column.value)(record)));
     let control = if spec.markdown {
         "markdown"
     } else if spec.money.is_some() {
@@ -1515,7 +2082,6 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
         .as_ref()
         .map(|money| formats.currency_affixes(money.currency.code()));
     let minor_money = spec.money.as_ref().filter(|money| money.minor);
-    let read = read.and_then(|(_, value)| value);
     // A list or map, as the template walks it.
     let items = match (&read, &field.kind) {
         (Some(Scalar::Json(json)), FieldKind::List(_) | FieldKind::Map(_)) => json.clone(),
@@ -1587,6 +2153,7 @@ fn field_view<M: Model>(spec: &FieldSpec, record: Option<&M>, names: &Names<'_>,
                 _ => "1",
             }
         },
+        disabled: false,
         accept: (!spec.accept.is_empty())
             .then(|| spec.accept.iter().map(FileKind::accept).collect::<Vec<_>>().join(",")),
         file: None,

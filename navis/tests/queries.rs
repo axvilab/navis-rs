@@ -5,7 +5,7 @@ mod support;
 use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use navis::{Action, Actions, Done, Resource, Table};
+use navis::{Action, Actions, Done, RecordContext, Resource, Table};
 use support::{Product, QueryLog, User, app, assert_queries, on_each_database, products};
 
 #[laravel::input(fills = Product)]
@@ -45,7 +45,8 @@ impl Resource for Products {
             .row(
                 Action::new("Raise the price")
                     .on_record(true)
-                    .run(async |mut product: Product| {
+                    .run(async |cx: RecordContext<User, Product>| {
+                        let mut product = cx.into_record();
                         let price = product.price_cents + 100;
                         product.update().price_cents(price).await?;
                         Ok(Done::notice("Raised"))
@@ -83,18 +84,18 @@ impl Resource for Guarded {
             .row(
                 Action::new("Raise")
                     .on_record(true)
-                    .run(async |_product: Product| Ok(Done::notice("Raised"))),
+                    .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Raised"))),
             )
             .row(
                 Action::new("Lower")
                     .on_record(true)
-                    .run(async |_product: Product| Ok(Done::notice("Lowered"))),
+                    .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Lowered"))),
             )
             .row(
                 Action::new("Ship")
                     .policy(GuardedPolicy::ship)
                     .on_record(true)
-                    .run(async |_product: Product| Ok(Done::notice("Shipped"))),
+                    .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Shipped"))),
             )
             .bulk(Action::new("Raise all").run_many(async |_products: Vec<Product>| Ok(Done::notice("Raised"))))
     }

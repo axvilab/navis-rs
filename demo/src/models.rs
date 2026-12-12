@@ -212,5 +212,6 @@ pub enum OrderStatus {
     Placed,
     Paid,
     Shipped,
+    Delivered,
     Cancelled,
 }

@@ -2,7 +2,9 @@
 {% import "navis::components" as nv %}
 {% import "navis::values" as values %}
 {%- set common %}{% if node.from | default(none) %} data-from="{{ node.from }}"{% endif %}{% if node.hide_on | default(none) %} data-hide-on="{{ node.hide_on }}"{% endif %}{% if node.span | default(none) %} data-span="{{ node.span }}"{% endif %}{% endset %}
-{%- set body %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
+{#- A page's form draws its fields with its own errors, and with what was typed only when it was
+    the form sent back: two forms may have fields of the same name. -#}
+{%- set body %}{% if node.kind == "input-form" %}{% with errors = node.props.errors, fresh = node.props.fresh %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endwith %}{% else %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endif %}{% endset %}
 {%- set p = node.props %}
 {%- if node.kind == "section" %}
 {%- set actions %}{% for child in p.actions | default([]) %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
@@ -51,7 +53,18 @@
 {%- elif node.kind == "value" %}{{ values.entry_value(p.entry) }}
 {%- elif node.kind == "form-grid" %}
 <div class="nv-form-grid" data-columns="{{ p.columns }}">{{ body }}</div>
-{%- elif node.kind == "field" %}{% with field = p.field %}{% include "navis::partials.form-field" %}{% endwith %}
+{%- elif node.kind == "field" %}{% with field = p.field, in_dialog = in_dialog | default(false), action = action | default("") %}{% include "navis::partials.form-field" %}{% endwith %}
+{%- elif node.kind == "input-form" %}
+<form method="post" action="{{ p.action }}" class="nv-block nv-form{% if node.class %} {{ node.class | trim }}{% endif %}" novalidate{% if p.multipart %} enctype="multipart/form-data"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  {%- if p.name | default(none) %}
+  <input type="hidden" name="_form" value="{{ p.name }}">
+  {%- endif %}
+  {{ body }}
+  <div class="nv-form-actions">{{ nv.button(label=p.submit, type="submit", keys="mod+s") }}</div>
+</form>
+{%- elif node.kind == "steps" %}
+<div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.steps(steps=p.steps, reached=p.reached, moving=p.moving | default(none), color=p.color, vertical=p.vertical | default(false)) }}</div>
 {%- elif node.kind == "stat" %}
 {%- set tag = "a" if p.link | default(none) else "div" %}
 <{{ tag }} class="nv-block nv-stat{% if p.link | default(none) %} is-link{% endif %}{% if node.class %} {{ node.class | trim }}{% endif %}"{% if p.link | default(none) %} href="{{ p.link }}"{% endif %}{% if p.size | default(none) %} data-size="{{ p.size }}"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>

@@ -7,8 +7,8 @@
 //! #[navis::page(icon = Icon::ChartBar, group = "Sales", allowed = can_see_reports)]
 //! async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
 //!     let orders = Order::query().count().await?;
-//!     Ok(Page::new(cx.text("Reports"))
-//!         .add(Grid::new(Columns::Three).add(Stat::new(cx.text("Orders"), orders))))
+//!     Ok(Page::new("Reports")
+//!         .add(Grid::new(Columns::Three).add(Stat::new("Orders", orders))))
 //! }
 //!
 //! fn can_see_reports(user: &User) -> bool {
@@ -19,17 +19,49 @@
 //! The page is at `/admin/reports`, in the menu under its group, after the group's resources,
 //! for the users `allowed` lets in; anyone else gets a 403. Its address and its name in the
 //! menu come from the function's name unless `slug` and `label` say otherwise.
+//!
+//! Captions are translated by the panel's languages as the page is drawn: its title and
+//! description, and the headings, labels and descriptions of its blocks. Values and free text,
+//! such as a `Text`'s content or a detail's value, are shown as they are written: `cx.text(..)`
+//! translates them.
 
 use std::any::{Any, TypeId};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use laravel::auth::Authenticatable;
+use laravel::axum::extract::FromRequestParts;
+use laravel::axum::http::request::Parts;
+
+use laravel::time::Timestamp;
+use laravel::time::civil::Date;
+use laravel::time::tz::TimeZone;
 
 use crate::Icon;
 use crate::block::{Badge, Block};
 use crate::i18n::I18n;
 use crate::look::Width;
+
+/// What `cx.date(..)` writes as a day: a [`Date`] as it is, or a [`Timestamp`] as the day it
+/// falls on in the panel's time zone.
+pub trait IntoDate {
+    /// The day, on `zone`'s clock for a moment.
+    fn into_date(self, zone: &TimeZone) -> Date;
+}
+
+impl IntoDate for Date {
+    fn into_date(self, _zone: &TimeZone) -> Date {
+        self
+    }
+}
+
+impl IntoDate for Timestamp {
+    fn into_date(self, zone: &TimeZone) -> Date {
+        zone.to_datetime(self).date()
+    }
+}
 
 /// What a page knows about the request it answers.
 pub struct PageContext<U> {
@@ -37,6 +69,7 @@ pub struct PageContext<U> {
     lang: String,
     query: Vec<(String, String)>,
     i18n: Arc<I18n>,
+    zone: TimeZone,
 }
 
 impl<U> PageContext<U> {
@@ -59,7 +92,8 @@ impl<U> PageContext<U> {
     }
 
     /// `text` in the user's language, from the application's translations, as the panel
-    /// translates its resources' words.
+    /// translates its resources' words and the captions of pages: for free text, such as a
+    /// `Text`'s content, and for a caption put together with a value.
     pub fn text(&self, text: &str) -> String {
         self.i18n.get(&self.lang, text, &[])
     }
@@ -73,6 +107,75 @@ impl<U> PageContext<U> {
     /// A number as the user's language writes it, with this many decimals: `12,480`.
     pub fn number(&self, value: f64, decimals: u8) -> String {
         crate::format::Formats::new(&self.lang).number(value, decimals)
+    }
+
+    /// A date as the user's language writes it, as a table's date columns show it:
+    /// `cx.date(date(2026, 1, 5))` is `Jan 5, 2026`. A moment gives its day on the panel's time
+    /// zone's clock: `cx.date(order.placed_at)`.
+    pub fn date(&self, date: impl IntoDate) -> String {
+        crate::format::Formats::new(&self.lang).date(date.into_date(&self.zone))
+    }
+
+    /// A moment as the user's language writes it, to the minute, on the panel's time zone's
+    /// clock, as a table's date-time columns show it: `Jan 5, 2026, 4:09 PM`.
+    pub fn date_time(&self, moment: Timestamp) -> String {
+        crate::format::Formats::new(&self.lang).date_time(self.zone.to_datetime(moment), false)
+    }
+}
+
+/// What a page of one record knows: the page's context, and the record, read through its
+/// resource's scope and allowed by its policy's `view`.
+pub struct RecordContext<U, M> {
+    page: PageContext<U>,
+    record: M,
+}
+
+impl<U, M> RecordContext<U, M> {
+    /// The record the page is about.
+    pub fn record(&self) -> &M {
+        &self.record
+    }
+
+    /// The record itself, to change and save it: `cx.into_record().update()..`.
+    pub fn into_record(self) -> M {
+        self.record
+    }
+}
+
+impl<U, M> std::ops::Deref for RecordContext<U, M> {
+    type Target = PageContext<U>;
+
+    fn deref(&self) -> &PageContext<U> {
+        &self.page
+    }
+}
+
+/// A page's context is an extractor, as the framework's own: a page's function may take any
+/// other beside it, such as `Inject<Mailer>` or `Authenticated<User>`.
+impl<U, S> FromRequestParts<S> for PageContext<U>
+where
+    U: Send + Sync + 'static,
+    S: Send + Sync,
+{
+    type Rejection = laravel::Error;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> laravel::Result<Self> {
+        ErasedPage::of(parts)?.typed::<U>()
+    }
+}
+
+/// A record's page's context is an extractor, as the framework's own. A page takes it once: the
+/// record goes to the first that asks.
+impl<U, M, S> FromRequestParts<S> for RecordContext<U, M>
+where
+    U: Send + Sync + 'static,
+    M: Send + Sync + 'static,
+    S: Send + Sync,
+{
+    type Rejection = laravel::Error;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> laravel::Result<Self> {
+        ErasedPage::of(parts)?.typed_record::<U, M>()
     }
 }
 
@@ -88,7 +191,7 @@ pub struct Page {
 }
 
 impl Page {
-    /// A page with this title.
+    /// A page with this title, translated as it is drawn.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -126,13 +229,18 @@ impl Page {
     }
 }
 
-/// A page's context before it is known whose user it carries.
+/// A page's context before it is known whose user it carries: what the panel puts into the
+/// request's extensions for a page's extractors to read.
 #[doc(hidden)]
+#[derive(Clone)]
 pub struct ErasedPage {
     user: Arc<dyn Any + Send + Sync>,
     lang: String,
     query: Vec<(String, String)>,
     i18n: Arc<I18n>,
+    zone: TimeZone,
+    /// The record of a record's page, taken by the first `RecordContext` that asks.
+    record: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>,
 }
 
 impl ErasedPage {
@@ -140,14 +248,54 @@ impl ErasedPage {
         user: Arc<dyn Any + Send + Sync>,
         lang: String,
         query: Vec<(String, String)>,
-        i18n: Arc<I18n>,
+        (i18n, zone): (Arc<I18n>, TimeZone),
     ) -> Self {
         Self {
             user,
             lang,
             query,
             i18n,
+            zone,
+            record: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// The same context, about `record`.
+    pub(crate) fn about(mut self, record: Box<dyn Any + Send + Sync>) -> Self {
+        self.record = Arc::new(Mutex::new(Some(record)));
+        self
+    }
+
+    /// The same context in `parts`, about `record`: what an action's closure takes it from.
+    pub(crate) fn put_record<M: Send + Sync + 'static>(parts: &mut Parts, record: M) -> laravel::Result<()> {
+        let page = Self::of(parts)?;
+        parts.extensions.insert(page.about(Box::new(record)));
+        Ok(())
+    }
+
+    /// The context of the visit `request` belongs to, as the panel remembered it on letting the
+    /// user in: what an action's `allowed` is asked with.
+    pub(crate) fn current(request: &laravel::http::Request) -> laravel::Result<Self> {
+        request
+            .extension::<Arc<Visiting>>()
+            .and_then(|visiting| visiting.0.lock().unwrap_or_else(PoisonError::into_inner).clone())
+            .ok_or_else(|| laravel::Error::msg("Navis: an action's `allowed` is asked only in a request of the panel"))
+    }
+
+    /// Remembers this context as the one of the visit `request` belongs to.
+    pub(crate) fn remember(self, request: &laravel::http::Request) {
+        if let Some(visiting) = request.extension::<Arc<Visiting>>() {
+            *visiting.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(self);
+        }
+    }
+
+    /// The context the panel put into the request's extensions.
+    fn of(parts: &Parts) -> laravel::Result<Self> {
+        parts.extensions.get::<Self>().cloned().ok_or_else(|| {
+            laravel::Error::msg(
+                "Navis: a `PageContext` or `RecordContext` is taken only by a page of the panel, `#[navis::page]`",
+            )
+        })
     }
 
     /// The context of a page written for users of type `U`.
@@ -165,17 +313,329 @@ impl ErasedPage {
             lang: self.lang,
             query: self.query,
             i18n: self.i18n,
+            zone: self.zone,
+        })
+    }
+
+    /// The context of a page of one record of type `M`, written for users of type `U`.
+    ///
+    /// # Errors
+    ///
+    /// When the panel's users or the resource's records are of another type, which the panel
+    /// refuses at start.
+    fn typed_record<U: Send + Sync + 'static, M: Send + Sync + 'static>(self) -> laravel::Result<RecordContext<U, M>> {
+        let record = self
+            .record
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .and_then(|record| record.downcast::<M>().ok())
+            .ok_or_else(|| laravel::Error::msg("Navis: a record page got no record of its resource's model"))?;
+        Ok(RecordContext {
+            page: self.typed::<U>()?,
+            record: *record,
         })
     }
 }
 
-/// How `#[navis::page]` builds a page from its context.
+/// The context of the visit a request of the panel belongs to, once the user is let in.
+#[derive(Default)]
+pub(crate) struct Visiting(Mutex<Option<ErasedPage>>);
+
+/// Gives the request a place for the visit's context.
+#[laravel::http::middleware]
+pub(crate) async fn remember_visit(
+    mut request: laravel::http::Request,
+    next: laravel::http::Next,
+) -> laravel::http::Response {
+    request.extensions_mut().insert(Arc::new(Visiting::default()));
+    next.run(request).await
+}
+
+/// How `#[navis::page]` builds a page from the request's parts, the page's context in their
+/// extensions.
 #[doc(hidden)]
-pub type Render = fn(ErasedPage) -> Pin<Box<dyn Future<Output = laravel::Result<Page>> + Send>>;
+pub type Render = fn(Parts) -> Pin<Box<dyn Future<Output = laravel::Result<Page>> + Send>>;
 
 /// How `#[navis::page]` works out a page's badge in the menu.
 #[doc(hidden)]
 pub type BadgeOf = fn(ErasedPage) -> Pin<Box<dyn Future<Output = laravel::Result<Option<Badge>>> + Send>>;
+
+/// How `#[navis::page]` hands what the page's form sent to its `submit`, from the request's
+/// parts, the page's context in their extensions, and the request with what was sent.
+#[doc(hidden)]
+pub type Submit = for<'a> fn(
+    Parts,
+    &'a laravel::http::Request,
+) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>;
+
+/// A page form's handler, its input type forgotten: what [`InputForm::run`](crate::InputForm::run)
+/// keeps, called as a page's `submit` is.
+pub(crate) type Run = std::sync::Arc<
+    dyn for<'a> Fn(
+            Parts,
+            &'a laravel::http::Request,
+        ) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>
+        + Send
+        + Sync,
+>;
+
+/// What `#[navis::page(submit = ..)]` calls, for the compiler to say the key is deprecated.
+#[doc(hidden)]
+#[deprecated(
+    since = "0.4.0",
+    note = "give the form its handler instead: `InputForm::new().run(save)`, and drop `submit = ..` from `#[navis::page]`"
+)]
+pub const fn submit_key() {}
+
+/// One argument of a page's function, extracted from the request's parts as the framework
+/// extracts a route handler's.
+///
+/// # Errors
+///
+/// When the extractor rejects the request, such as `Authenticated<User>` a guest.
+#[doc(hidden)]
+pub async fn extract<T>(parts: &mut Parts) -> laravel::Result<T>
+where
+    T: FromRequestParts<()>,
+    T::Rejection: Into<laravel::Error>,
+{
+    T::from_request_parts(parts, &()).await.map_err(Into::into)
+}
+
+/// The request's parts as the panel's route received them, kept in the request's extensions:
+/// a resource's handlers are called with arguments extracted from them.
+#[derive(Clone)]
+pub(crate) struct KeptParts(pub(crate) Parts);
+
+/// The context of a page for the signed-in user of `request`, as the panel would give it to a
+/// page of its own; `None` for a guest or another type of user.
+async fn context_of<U: Authenticatable + Send + Sync + 'static>(
+    request: &laravel::http::Request,
+) -> laravel::Result<Option<ErasedPage>> {
+    let Some(user) = request.user::<U>().await? else {
+        return Ok(None);
+    };
+    let state = laravel::container::resolve::<crate::panel::State>().await?;
+    let lang = crate::shell::language(&state.0, request);
+    let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .into_owned()
+        .collect();
+    Ok(Some(ErasedPage::new(
+        Arc::new(user),
+        lang,
+        query,
+        (state.0.i18n.clone(), state.0.timezone.clone()),
+    )))
+}
+
+/// The context a resource's `allowed` is asked with, for the signed-in user of `request`;
+/// `None` for a guest.
+///
+/// # Errors
+///
+/// When the user can't be read, such as when the database is down.
+#[doc(hidden)]
+pub async fn page_context<U: Authenticatable + Send + Sync + 'static>(
+    request: &laravel::http::Request,
+) -> laravel::Result<Option<PageContext<U>>> {
+    match context_of::<U>(request).await? {
+        Some(cx) => cx.typed::<U>().map(Some),
+        None => Ok(None),
+    }
+}
+
+/// The request's parts for a resource's handler, with the page's context of its signed-in user
+/// in their extensions, for its arguments to be extracted from as a page's are.
+///
+/// # Errors
+///
+/// A 403 for a guest; an error when the request didn't come through the panel's routes.
+#[doc(hidden)]
+pub async fn handler_parts<U: Authenticatable + Send + Sync + 'static>(
+    request: &laravel::http::Request,
+) -> laravel::Result<Parts> {
+    let Some(KeptParts(parts)) = request.extension::<KeptParts>() else {
+        return Err(laravel::Error::msg(
+            "Navis: a resource's handler runs only from the panel's routes",
+        ));
+    };
+    let mut parts = parts.clone();
+    let Some(cx) = context_of::<U>(request).await? else {
+        return Err(laravel::abort(403));
+    };
+    parts.extensions.insert(cx);
+    Ok(parts)
+}
+
+/// The same parts, their page's context about `record`, for a `RecordContext` to take.
+#[doc(hidden)]
+pub fn with_record(parts: &mut Parts, record: Box<dyn Any + Send + Sync>) {
+    if let Some(cx) = parts.extensions.remove::<ErasedPage>() {
+        parts.extensions.insert(cx.about(record));
+    }
+}
+
+/// What the page's form sent, checked by the input struct's rules, given to `run` after its
+/// other arguments, extracted from `parts`: what a page's `submit` is called with. A request
+/// whose input breaks the rules goes back to the page with what is wrong under its fields.
+///
+/// # Errors
+///
+/// When an extractor rejects the request, the input breaks its rules, or `run` fails.
+#[doc(hidden)]
+pub fn submit<'a, F, Args>(
+    parts: Parts,
+    request: &'a laravel::http::Request,
+    run: F,
+) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>
+where
+    F: SubmitHandler<Args>,
+{
+    run.call(parts, request)
+}
+
+/// A page form's handler: an `async fn` whose arguments are extractors, such as
+/// `PageContext<User>` or `Inject<Mailer>`, and last the input struct its form sends, as a route
+/// handler's are. [`InputForm::run`](crate::InputForm::run) takes one.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` can't take what a page's form sends",
+    label = "not a page form's handler",
+    note = "a page form's handler is an `async fn` returning `navis::Result<Done>`, whose arguments are \
+            extractors, such as `PageContext<User>` or `Inject<Mailer>`, and last the form's \
+            `#[laravel::input]` struct"
+)]
+pub trait SubmitHandler<Args>: Send + 'static {
+    /// The input struct the form sends: the handler's last argument.
+    type Input;
+
+    /// Extracts the arguments, checks the input and runs the handler.
+    fn call<'a>(
+        self,
+        parts: Parts,
+        request: &'a laravel::http::Request,
+    ) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>;
+}
+
+/// `SubmitHandler` for functions of so many extractors before the input, as the framework's
+/// own `Handler` is written for each number of arguments.
+macro_rules! submit_handler {
+    ($($kind:ident $name:ident),*) => {
+        impl<F, Fut, T, $($kind,)*> SubmitHandler<($($kind,)* T,)> for F
+        where
+            F: FnOnce($($kind,)* T) -> Fut + Send + 'static,
+            Fut: Future<Output = laravel::Result<crate::Done>> + Send + 'static,
+            T: serde::de::DeserializeOwned + laravel::validation::ValidatesRequest + Send + 'static,
+            $($kind: FromRequestParts<()> + Send + 'static, <$kind as FromRequestParts<()>>::Rejection: Into<laravel::Error>,)*
+        {
+            type Input = T;
+
+            #[allow(unused_mut, unused_variables, reason = "a handler of the input alone extracts nothing")]
+            fn call<'a>(
+                self,
+                mut parts: Parts,
+                request: &'a laravel::http::Request,
+            ) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>> {
+                Box::pin(async move {
+                    $(let $name = extract::<$kind>(&mut parts).await?;)*
+                    let input: T = request.validate::<T>().await?;
+                    self($($name,)* input).await
+                })
+            }
+        }
+    };
+}
+
+submit_handler!();
+submit_handler!(A1 a1);
+submit_handler!(A1 a1, A2 a2);
+submit_handler!(A1 a1, A2 a2, A3 a3);
+submit_handler!(A1 a1, A2 a2, A3 a3, A4 a4);
+submit_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5);
+submit_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6);
+submit_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6, A7 a7);
+submit_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6, A7 a7, A8 a8);
+
+/// Who may open a page: the user, and the record on a record's page.
+#[doc(hidden)]
+pub type Allowed = fn(&ErasedPage, Option<&dyn Any>) -> bool;
+
+/// Marks a page's `allowed` that takes the user alone, `fn(&User) -> bool`: the shape before
+/// 0.4, kept working.
+#[doc(hidden)]
+pub struct ByUser;
+
+/// Marks a page's `allowed` that takes the page's context, `fn(&PageContext<User>) -> bool`.
+#[doc(hidden)]
+pub struct ByContext;
+
+/// What `allowed = ..` on a page names: `fn(cx: &PageContext<User>) -> bool`, as an action's and a
+/// resource's `allowed` take the context too.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "a page's `allowed` is `fn(cx: &PageContext<User>) -> bool`",
+    label = "not a page's `allowed`"
+)]
+pub trait PageAllowed<U, By> {
+    fn allows(&self, cx: &ErasedPage) -> bool;
+}
+
+impl<U: Send + Sync + 'static, F: Fn(&U) -> bool> PageAllowed<U, ByUser> for F {
+    fn allows(&self, cx: &ErasedPage) -> bool {
+        cx.user.downcast_ref::<U>().is_some_and(self)
+    }
+}
+
+impl<U: Send + Sync + 'static, F: Fn(&PageContext<U>) -> bool> PageAllowed<U, ByContext> for F {
+    fn allows(&self, cx: &ErasedPage) -> bool {
+        cx.clone().typed::<U>().is_ok_and(|cx| self(&cx))
+    }
+}
+
+/// What `allowed = ..` on a record's page names: `fn(cx: &RecordContext<User, Order>) -> bool`.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "a record page's `allowed` is `fn(cx: &RecordContext<User, Model>) -> bool`",
+    label = "not a record page's `allowed`"
+)]
+pub trait RecordAllowed<U, M, By> {
+    fn allows(&self, cx: &ErasedPage, record: &dyn Any) -> bool;
+}
+
+impl<U: Send + Sync + 'static, M: 'static, F: Fn(&U, &M) -> bool> RecordAllowed<U, M, ByUser> for F {
+    fn allows(&self, cx: &ErasedPage, record: &dyn Any) -> bool {
+        match (cx.user.downcast_ref::<U>(), record.downcast_ref::<M>()) {
+            (Some(user), Some(record)) => self(user, record),
+            _ => false,
+        }
+    }
+}
+
+impl<U: Send + Sync + 'static, M: Clone + 'static, F: Fn(&RecordContext<U, M>) -> bool> RecordAllowed<U, M, ByContext>
+    for F
+{
+    fn allows(&self, cx: &ErasedPage, record: &dyn Any) -> bool {
+        let (Ok(page), Some(record)) = (cx.clone().typed::<U>(), record.downcast_ref::<M>()) else {
+            return false;
+        };
+        self(&RecordContext {
+            page,
+            record: record.clone(),
+        })
+    }
+}
+
+/// Asks a page's `allowed`; what `#[navis::page]` writes.
+#[doc(hidden)]
+pub fn page_allowed<U, By>(allowed: &impl PageAllowed<U, By>, cx: &ErasedPage) -> bool {
+    allowed.allows(cx)
+}
+
+/// Asks a record page's `allowed`; what `#[navis::page]` writes.
+#[doc(hidden)]
+pub fn record_allowed<U, M, By>(allowed: &impl RecordAllowed<U, M, By>, cx: &ErasedPage, record: &dyn Any) -> bool {
+    allowed.allows(cx, record)
+}
 
 /// What `#[navis::page]` writes down about a page.
 #[doc(hidden)]
@@ -187,18 +647,88 @@ pub struct PageRegistration {
     pub group: Option<&'static str>,
     pub sort: i32,
     pub user: fn() -> TypeId,
-    pub allowed: Option<fn(&dyn Any) -> bool>,
+    /// Who may open it: the user, and the record on a record's page.
+    pub allowed: Option<Allowed>,
     pub render: Render,
     pub badge: Option<BadgeOf>,
+    /// The resource it belongs to, and on a record's page the model it takes.
+    pub resource: Option<fn() -> TypeId>,
+    pub record: Option<fn() -> TypeId>,
+    /// What takes what the page's form sends.
+    pub submit: Option<Submit>,
 }
 
 inventory::collect!(PageRegistration);
 
 impl PageRegistration {
-    /// Whether `user` may open the page.
-    pub(crate) fn lets_in(&self, user: &dyn Any) -> bool {
-        self.allowed.is_none_or(|allowed| allowed(user))
+    /// Whether `user` may open the page, of `record` on a record's page.
+    pub(crate) fn lets_in(&self, cx: &ErasedPage, record: Option<&dyn Any>) -> bool {
+        self.allowed.is_none_or(|allowed| allowed(cx, record))
     }
+}
+
+/// A resource's own pages, by its address and the page's: `(orders, import)`.
+pub(crate) type ResourcePages = BTreeMap<(String, String), &'static PageRegistration>;
+
+/// The addresses under a resource the panel takes itself.
+const TAKEN: [&str; 6] = ["create", "export", "edit", "actions", "bulk", "fields"];
+
+/// Every page the application wrote for a resource, checked against the resources the panel
+/// has: `resources` are each resource's type, its model's type and its address.
+///
+/// # Panics
+///
+/// At start, when a page names a resource the panel doesn't have, takes a record of another
+/// model than its resource's, shares an address with another page of the resource or with one
+/// the panel takes itself (`create`, `export`, `edit`), or was written for another type of user.
+pub(crate) fn of_resources<U: 'static>(resources: &[(TypeId, TypeId, String)]) -> ResourcePages {
+    let mut pages = BTreeMap::new();
+    for page in inventory::iter::<PageRegistration> {
+        let Some(resource) = page.resource else {
+            continue;
+        };
+        assert!(
+            (page.user)() == TypeId::of::<U>(),
+            "Navis: the page `{}` takes a context of another type of user than the panel's",
+            page.name
+        );
+        assert!(
+            !page.slug.is_empty()
+                && page
+                    .slug
+                    .chars()
+                    .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' || ch == '_'),
+            "Navis: the page `{}` has the address `{}`; a `slug` is lower-case letters, digits, `-` and `_`",
+            page.name,
+            page.slug
+        );
+        let Some((_, model, slug)) = resources.iter().find(|(id, _, _)| *id == resource()) else {
+            panic!(
+                "Navis: the page `{}` belongs to a resource the panel doesn't list; add it with `.resource::<..>()`",
+                page.name
+            );
+        };
+        if let Some(record) = page.record {
+            assert!(
+                record() == *model,
+                "Navis: the record page `{}` takes a record of another model than its resource's",
+                page.name
+            );
+        }
+        assert!(
+            !TAKEN.contains(&page.slug),
+            "Navis: the page `{}` has the address `{}`, which the panel takes itself; give it another `slug`",
+            page.name,
+            page.slug
+        );
+        let before = pages.insert((slug.clone(), page.slug.to_owned()), page);
+        assert!(
+            before.is_none(),
+            "Navis: two pages of the resource `{slug}` have the address `{}`; give one of them another `slug`",
+            page.slug
+        );
+    }
+    pages
 }
 
 /// Every page the application wrote, by its address, checked against the panel's user type and
@@ -212,6 +742,9 @@ pub(crate) fn all<U: 'static>(resources: &[String]) -> BTreeMap<String, &'static
     let mut pages = BTreeMap::new();
     for page in inventory::iter::<PageRegistration> {
         let slug = page.slug;
+        if page.resource.is_some() {
+            continue;
+        }
         assert!(
             !slug.is_empty()
                 && slug

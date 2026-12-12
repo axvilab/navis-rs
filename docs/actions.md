@@ -1,0 +1,197 @@
+---
+title: Actions
+order: 5
+---
+
+# Actions
+
+An action is something a user runs: on one record (a row action, beside the row's edit and
+delete), on the selected records (a bulk action, in the bar that shows while rows are
+selected), or from a form's field. A resource lists its row and bulk actions in `fn actions`:
+
+```rust
+fn actions(actions: Actions<Product>) -> Actions<Product> {
+    actions
+        .row(
+            Action::new("Restock")
+                .icon(Icon::PackagePlus)
+                .confirm("How many :title came in?")
+                .run(
+                    async |cx: RecordContext<User, Product>, stock: Inject<Stock>, input: Restock| {
+                        stock.add(cx.record(), input.amount).await?;
+                        Ok(Done::notice(cx.text("Restocked")))
+                    },
+                )
+                .form(|form| form.field_named("amount").label("Boxes")),
+        )
+        .row(
+            Action::new("Archive")
+                .color(Color::Danger)
+                .allowed(|cx: &PageContext<User>, product: &Product| {
+                    cx.user().is_admin || product.status == Status::Draft
+                })
+                .run(async |cx: RecordContext<User, Product>| {
+                    let mut product = cx.into_record();
+                    product.update().status(Status::Archived).await?;
+                    Ok(Done::notice("Archived"))
+                }),
+        )
+        .bulk(
+            Action::new("Send the catalogue").run_many(async |cx: PageContext<User>, products: Vec<Product>| {
+                let ids = products.iter().map(|product| product.id).collect();
+                SendCatalogue {
+                    to: cx.user().id,
+                    products: ids,
+                }
+                .dispatch()
+                .await?;
+                Ok(Done::notice("The catalogue is on its way"))
+            }),
+        )
+}
+```
+
+## Its name and its label
+
+`Action::new("restock")` names the action: the name is its address and must be unique among
+the resource's row actions (and among its bulk actions), in Latin letters, digits and dashes.
+Its button says the name in words, "Restock", translated like any text; `.label(..)` says
+something else:
+
+```rust
+Action::new("restock").label("Top up")
+```
+
+## The closure is a handler
+
+An action's closure is written as a route's handler. Its arguments come in this order:
+
+1. Extractors, in any order: any of the framework's (`Inject<T>`, `Authenticated<User>`,
+   `Session`, ...) and the panel's contexts. `RecordContext<User, Product>` holds the record a
+   row action runs on, besides the signed-in user (`cx.user()`) and their language
+   (`cx.text(..)`, `cx.money(..)`, `cx.date(..)`); `PageContext<User>` holds the same without
+   a record.
+2. What the panel prepared, by position: for `run_many` the selected records, `Vec<Product>`;
+   for `run_form` the record being edited, `Option<Product>`, and what the form holds,
+   `Values<Product>`.
+3. Last, when the action asks something, the application's `#[laravel::input]` struct.
+
+An argument that is none of these doesn't compile. A row action that names no extractor runs
+too: `.run(async || Ok(Done::notice("Done")))`.
+
+## Asking something
+
+An action whose closure takes an input struct last asks for it before running: a form generated
+from the struct's fields, like a resource's, with its validation and errors. A field named like
+one of the model's columns starts with the record's value. `.form(..)` changes it, after
+`.run(..)`:
+
+```rust
+#[laravel::input]
+#[validate(anyone)]
+pub struct Restock {
+    #[validate(min_value(1))]
+    pub amount: i64,
+}
+```
+
+The form shows in the panel's dialog, or on a page of its own without the script; what breaks
+the struct's rules comes back under its fields.
+
+## Who may run it
+
+An action is allowed where the resource's policy allows changing the record (`update`).
+`.policy(OrderPolicy::refund)` names another method of a policy; `.permission(Permission::Delete)`
+asks the resource's policy for deleting instead. `.allowed(..)` narrows it further, for the user
+and the record, the same word as a page's and a resource's:
+
+```rust
+Action::new("Publish").allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
+```
+
+A user who may not run an action doesn't see its button, and the server refuses it with a 403
+when it is sent anyway. Of the selected records, a bulk action runs on those the user may run it
+on and says how many were left out.
+
+## A field's action
+
+A form's field can carry an action in its box, `.suffix_action(..)` or `.prefix_action(..)`; it
+runs with `run_form` on what the form holds now, and what it returns may set fields of the form,
+which the user then saves or not:
+
+```rust
+Action::new("Generate a SKU").run_form(
+    async |cx: PageContext<User>, product: Option<Product>, form: Values<Product>| {
+        let letters: String = form.text(Product::name).unwrap_or_default().chars().take(3).collect();
+        let number = product.map_or(cx.user().id, |product| product.id);
+        Ok(Done::set(
+            Product::sku,
+            format!("{}-{number:03}", letters.to_uppercase()),
+        ))
+    },
+)
+```
+
+See [Forms](forms.md) for where its button goes and how it is allowed.
+
+## Replicate
+
+A built-in row action copies a record. It is off until a resource lists it:
+
+```rust
+fn actions(actions: Actions<Post>) -> Actions<Post> {
+    actions.row(Action::replicate().except([Post::slug]).on_record(true))
+}
+```
+
+- It opens the form for a new record, filled from the record's values in the form's fields; the
+  user changes what should differ and saves. Saving is creating a record like any other: the
+  store's input struct checks it (a slug that must be unique says so under its field), the
+  resource's `store` saves it, with the links of `sync(..)`, in one transaction.
+- `.except(..)` leaves columns out of the copy, as the framework's `post.replicate().except(..)`
+  does: of one type as an array, of several as a tuple. Their fields start as in a new
+  record's form.
+- A file field starts empty: a copy never shares its source's files, which go when either
+  record is deleted.
+- When the resource's `create` gives the new form values, the record's values win for the
+  fields they fill, and `create`'s fill the rest.
+- It is offered where the user may create a record and see this one: the policy's or
+  `allowed`'s `Create` and `View`. `.allowed(..)` narrows it, `.label(..)`, `.icon(..)` and
+  `.shown(..)` change its button ("Duplicate", with a copy icon), and `.on_record(true)` offers
+  it on the record's page and form too.
+
+## Taking the built-in ones away
+
+Delete, the record's page, the form for a new record and the form for a record are offered by
+default, wherever the resource's policy or `allowed` lets the user. `fn actions` takes them
+away:
+
+```rust
+fn actions(actions: Actions<Tag>) -> Actions<Tag> {
+    actions.without_delete().without_create().without_edit()
+}
+```
+
+`without_view()` takes the record's page away; `without_create()` and `without_edit()` matter
+for a resource whose one `input = ..` would give it both forms: its buttons go, and their
+addresses answer as for a resource without that form. Who may is still the policy's or
+`allowed`'s to say, not these.
+
+## What an action answers
+
+`Done::notice(..)` goes back where the action was run with a notice; `Done::redirect(url)` goes
+on to another page, `.and_notice(..)` with a notice there. An action that takes long dispatches a
+queued job, as the bulk action above does, and answers at once.
+
+## Before 0.4
+
+`Action::new("Mark shipped")`, a caption as the name, still works: the address is
+`mark-shipped` and the button says "Mark shipped". A name of no Latin letters, such as one
+written in Ukrainian, is refused where the action is made: name it in Latin letters and put the
+words in `.label(..)`.
+
+Actions took the record alone, `.run(async |product: Product| ..)`, named their input with
+`.input::<T>()` and were narrowed with `.visible(|product| ..)`. `.input::<T>()` and `.visible(..)`
+still work and are deprecated. A row action's closure of the record alone no longer compiles for
+a model of the application: a model is an extractor of its own (the framework binds it from the
+route), so take the record through `RecordContext` instead.

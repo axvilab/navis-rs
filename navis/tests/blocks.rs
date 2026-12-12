@@ -4,7 +4,8 @@ use laravel::prelude::*;
 use laravel::testing::prelude::*;
 use laravel::view::View;
 use navis::block::{
-    Badge, Block, Button, Callout, Card, Detail, EmptyState, Grid, Heading, Row, Section, Stat, Text, Trend,
+    Badge, Block, Button, Callout, Card, Detail, EmptyState, Grid, Heading, Row, Section, Stat, Step, Steps, Text,
+    Trend,
 };
 use navis::{
     ButtonContent, Color, Columns, Icon, Justify, LabelPosition, Length, Look, Screen, Side, Size, Space, Span, Weight,
@@ -27,7 +28,7 @@ fn tree() -> Block {
                     Text::new("Within two days <b>")
                         .weight(Weight::Bold)
                         .color(Color::Success)
-                        .copy(true),
+                        .copyable(),
                 ),
         )
         .add(
@@ -164,10 +165,10 @@ fn entries() -> Block {
         .add(
             Detail::new("Email", "olena@example.com")
                 .hint("Work")
-                .copy(true)
+                .copyable()
                 .link("mailto:olena@example.com"),
         )
-        .add(Detail::new("Status", Badge::new("Paid").color(Color::Success)).description("Charged to the card"))
+        .add(Detail::new("Status", Badge::new("Paid").color(Color::Success)).helper("Charged to the card"))
         .add(
             Detail::new("Phone", "")
                 .placeholder("Not given")
@@ -202,5 +203,101 @@ async fn a_detail_shows_a_name_and_its_value() -> laravel::Result<()> {
         .assert_see("data-label=\"inline\"")
         .assert_see("<span class=\"nv-cell-text is-placeholder\">Not given</span>")
         .assert_see("<dt class=\"nv-visually-hidden\">Secret</dt>");
+    Ok(())
+}
+
+async fn steps_page() -> laravel::Result<View> {
+    let steps = Steps::new()
+        .step("Placed", "Feb 2")
+        .step("Paid", "")
+        .step("Shipped", "Odesa")
+        .add(
+            Step::new("Delivered")
+                .note("Feb 9")
+                .icon(Icon::House)
+                .color(Color::Info)
+                .link("/track"),
+        )
+        .reached(3)
+        .moving(Icon::Ship)
+        .color(Color::Success);
+    Ok(view(
+        "navis::partials.block",
+        serde_json::json!({ "node": Block::from(steps) }),
+    ))
+}
+
+#[tokio::test]
+async fn steps_mark_the_way_travelled_and_what_is_on_its_way() -> laravel::Result<()> {
+    let (app, _, _) = app_routed(
+        sqlite(),
+        |panel| panel,
+        |route| {
+            route.get("/steps", steps_page);
+        },
+    )
+    .await?;
+    let page = app.get("/steps").await;
+    page.assert_ok()
+        .assert_see("<ol class=\"nv-steps\" data-color=\"success\">")
+        .assert_see_in_order(&[
+            "Placed",
+            "Feb 2",
+            "Paid",
+            "Shipped",
+            "Odesa",
+            "nv-step-mover",
+            "Delivered",
+        ])
+        .assert_see("<li class=\"nv-step\" data-color=\"info\" aria-current=\"step\">")
+        .assert_see("<a href=\"/track\">Delivered</a>");
+    assert_eq!(
+        page.text().matches("nv-step is-reached").count(),
+        3,
+        "three steps reached"
+    );
+    assert_eq!(
+        page.text().matches("nv-step-mover").count(),
+        1,
+        "one ship, after the last step reached"
+    );
+    assert_eq!(
+        page.text().matches(" is-travelled").count(),
+        2,
+        "the way between the steps reached is travelled"
+    );
+    page.assert_see("<li class=\"nv-step is-reached is-leaving\">");
+    Ok(())
+}
+
+async fn still_steps_page() -> laravel::Result<View> {
+    let steps = Steps::new()
+        .step("Placed", "")
+        .step("Paid", "")
+        .step("Shipped", "")
+        .reached(2);
+    Ok(view(
+        "navis::partials.block",
+        serde_json::json!({ "node": Block::from(steps) }),
+    ))
+}
+
+/// With nothing on its way, the line after the last step reached is empty, not half travelled.
+#[tokio::test]
+async fn steps_without_a_moving_icon_leave_the_way_ahead_empty() -> laravel::Result<()> {
+    let (app, _, _) = app_routed(
+        sqlite(),
+        |panel| panel,
+        |route| {
+            route.get("/steps", still_steps_page);
+        },
+    )
+    .await?;
+    let page = app.get("/steps").await;
+    page.assert_ok()
+        .assert_see("<li class=\"nv-step is-reached is-travelled\">")
+        .assert_see("<li class=\"nv-step is-reached\">")
+        .assert_dont_see("is-leaving")
+        .assert_dont_see("nv-step-mover");
     Ok(())
 }

@@ -5,7 +5,7 @@
 mod support;
 
 use laravel::model::{BelongsTo, model};
-use navis::{Action, Actions, Done, Resource};
+use navis::{Action, Actions, Done, RecordContext, Resource};
 use support::{User, sqlite};
 
 #[model]
@@ -31,9 +31,8 @@ impl Resource for Notes {
     fn actions(actions: Actions<Note>) -> Actions<Note> {
         actions.row(
             Action::new("Hand over")
-                .input::<Handover>()
-                .form(|form| form.field(Note::author))
-                .run(async |_note: Note, _to: Handover| Ok(Done::notice("Handed over"))),
+                .run(async |_: RecordContext<User, Note>, _to: Handover| Ok(Done::notice("Handed over")))
+                .form(|form| form.field(Note::author)),
         )
     }
 }

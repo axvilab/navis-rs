@@ -4,6 +4,185 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [0.4.0] - 2026-12-12
+
+### Added
+
+- **Pages of a resource and of a record.** `#[navis::page(resource = Orders)]` puts a page under
+  the resource: `/admin/orders/import` with a `PageContext`, or, with a
+  `RecordContext<User, Order>`, `/admin/orders/{id}/packing`, the record read through the
+  resource's scope and policy, `cx.record()`, and `allowed` taking the user and the record. Both
+  sit under the resource's breadcrumbs.
+- **A record's tabs.** Once a resource has pages of a record, its own page, as "Overview", and
+  those pages show as tabs above them, each for those who may open it; editing stays the
+  header's button.
+- **Forms on pages.** `InputForm::new().run(save)` draws the fields of your `#[laravel::input]`
+  struct on a page, `.fill(..)` from a model or any struct, and `save` takes what it sends,
+  checked by the struct's rules first, with what is wrong under each field and no script
+  needed, and answers with `Done`. On pages of a resource or a record too.
+- **A form carries its handler.** The input struct is the handler's last argument, so the form
+  doesn't name it again: no `InputForm::<T>`.
+- **Several forms on a page**, each with its handler. A form is known by its handler's name,
+  sent as `_form`, so a form shown only sometimes doesn't mix the others up; what is wrong and what was typed come back to that form only, even when two
+  forms have a field of the same name.
+- **Pages are handlers.** `PageContext` and `RecordContext` are extractors, so a page's
+  function, and its form's handler before the input, takes any of the framework's extractors
+  beside them, in any order: `Inject<Mailer>`, `Authenticated<User>`, `Section<..>`.
+- **Actions are handlers.** An action's closure takes any of the framework's extractors and
+  the panel's contexts, in any order, as a page does: `.run(async |cx: RecordContext<User,
+  Product>, stock: Inject<Stock>, input: Restock| ..)` knows who runs it and takes a service.
+  `run_many` takes the selected records after its extractors, `run_form` the record and the
+  form's values. The input struct is read from the closure's last argument, and its form changed
+  with `.form(..)` after `.run(..)`. See `docs/actions.md`.
+- **A page's `allowed` takes the context**, as an action's and a resource's do:
+  `fn(cx: &PageContext<User>) -> bool`, on a record's page `fn(cx: &RecordContext<User, Order>)
+  -> bool`. The earlier `fn(&User) -> bool` and `fn(&User, &Order) -> bool` still work.
+- **An action's name and label apart.** `Action::new("restock")` names it (its address, unique
+  among the resource's actions of its kind, in Latin letters); its button says the name in words
+  or `.label("Top up")`. A name of no Latin letters is refused where the action is made.
+- **`RecordContext::into_record()`**, the record itself, to change and save it.
+- **`Action::allowed(..)`**, `|cx: &PageContext<User>, record: &M| -> bool`: the button shows only
+  where it says yes, and the server refuses the action elsewhere with a 403.
+- **A resource is the framework's resource controller.** In its `impl`, each optional:
+  `async fn store(cx: PageContext<User>, input: &StorePost, create: CreateBuilder<Post>)`,
+  `async fn update(cx: RecordContext<User, Post>, input: &UpdatePost, update: UpdateBuilder<'_, Post>)`
+  and `async fn destroy(cx: RecordContext<User, Post>, post: Post)`, with any of the framework's
+  extractors before what Navis prepared. The input struct is read from the handler, so creating
+  and editing may take different structs, each form with its own fields; Navis validates it,
+  stores its files and JSON fields and fills the builder, and the handler, the links of
+  `sync(..)` and the files are saved in one transaction. `invalid!(..)` in a handler shows under
+  the field. `destroy` is the delete button and bulk delete.
+- **What a form starts with.** The resource's `async fn create(cx: PageContext<User>) ->
+  navis::Result<impl Serialize>` and `async fn edit(cx: RecordContext<User, Post>) ->
+  navis::Result<impl Serialize>`, each optional, with any of the framework's extractors: what
+  they answer fills the fields of the same names, on the form's page, in a dialog or a drawer
+  and after "Create & create another". Without `edit` the form shows the record; what the user
+  typed into a form sent back still wins.
+- **Where a form goes once saved.** `AfterSave::Back` (the default), `AfterSave::View` or
+  `AfterSave::Edit`, for every form with `Panel::after_create(..)` and
+  `Panel::after_update(..)`, or for one with `Form::after_create(..)` and
+  `Form::after_update(..)`. A record without a page the user may open, or that the user may not
+  change, goes back instead.
+- **`Form::without_create_another()` and `Panel::without_create_another()`** take "Create &
+  create another" away.
+- **`allowed` in a resource**, in place of a policy: `async fn allowed(cx: &PageContext<User>,
+  operation: Operation<'_, Post>) -> bool` over every `Operation` (`ViewAny`, `View`, `Create`,
+  `Update`, `Delete`) hides the buttons and refuses the routes. Not together with `policy = ..`.
+- **A password left empty on the edit form** isn't sent to the input, so a `Sometimes<String>`
+  keeps the old one.
+- **A page form's fields** take the options of a resource form's: `.field(Message::body)` with
+  `.label`, `.helper`, `.placeholder`, `.textarea()`, `.wide()`, `.span(..)` and sections;
+  `#[derive(navis::Fields)]` names an input struct's fields, so a misspelled one doesn't compile.
+- **`Steps`**, a route of steps: the ones reached marked, the way travelled in a colour, and an
+  icon on its way to the next, such as a ship; one under another on a phone. `Step` gives a step
+  an icon, a colour or a link of its own.
+
+- **Notices from anywhere.** `Notice::new(..).send()` shows a notice from a page, a form's
+  handler, a screen's blocks or code they call, on the page being drawn or on the next one. A
+  notice takes `.icon(..)`, `.closes_after(..)` or `.stays_open()`, `.link(label, url)` and
+  `.size(Size::Large)`.
+- **`cx.date(..)` and `cx.date_time(..)`** on a page's and a screen's context write a date and a
+  moment in the user's language, moments on the panel's clock, as a table's date columns show
+  them.
+- **`cx.date(..)` takes a moment too**: `cx.date(order.placed_at)` writes the day a `Timestamp`
+  falls on in the panel's time zone, without the time.
+- **`Panel::notice_position(..)`** and **`Panel::notices_close_after(..)`**: where notices pop up,
+  the top end corner by default, and how long good news stays.
+- **Fields per form.** On a resource's form, `.disabled_on_edit()` (filled once, then shown
+  frozen), `.disabled()` (shown, never sent), `.only_on_create()` and `.only_on_edit()`. What a
+  form doesn't send is dropped on the server too, so it can't be changed by hand, and a field a
+  form doesn't send that its input struct requires stops the application at start. See
+  `docs/forms.md`.
+- **Replicate.** `actions.row(Action::replicate().except([Post::slug]))` copies a record: the
+  form for a new record, filled from it but for the columns left out and its files, saved through
+  the store's input and `store` like any new record. Offered to those who may create a record and
+  see this one. See `docs/actions.md`.
+- **`actions.without_create()`** and **`actions.without_edit()`** take one of the forms a single
+  `input = ..` gives away, its buttons and its addresses.
+
+### Changed
+
+- Notices pop up in the top end corner, as most panels show them, instead of the bottom middle.
+- One name for one thing: `Detail::helper(..)` (was `description`), `.copyable()` on `Text` and
+  `Detail` (was `copy(true)`), `.link(..)` and `.new_tab()` on table columns and `RecordView` (were
+  `url` and `open_in_new_tab`), and `row_action_content(..)` on `Panel` and `Table` (was
+  `row_action_look`). The old names still work in 0.4, with a deprecation hint.
+- A row action takes its record through `RecordContext<User, M>`: `.run(async |cx: RecordContext<User,
+  Product>| ..)`, `cx.record()`. A closure of the bare record, `async |product: Product|`, no
+  longer compiles for an application's model, which is an extractor of its own. `run_many`'s and
+  `run_form`'s closures of before still compile.
+- `Action::input::<T>()` is deprecated: the input struct is the closure's last argument.
+  `Action::visible(..)` is deprecated for `.allowed(..)`, which also gets the user's context.
+- **One translation rule.** Every caption you write is translated as the panel draws it, as
+  column and action labels already were: a page's title and description, button labels,
+  section, callout and empty-state headings and descriptions, `Heading`, `Stat` labels, `Detail`
+  names, `Steps` names and notes, on your pages, on a resource's screens and among a form's
+  fields. Values and free text are not, as they may be data: a `Text`'s content, a detail's
+  value, a badge, and now a notice's body too, which was translated before; `cx.text(..)`
+  translates those. `cx.text(..)` around a caption is no longer needed and does no harm.
+- `Action::shown(..)` places an action offered with `.on_record(true)` in the record's header too:
+  `Shown::Inline` is a button there, `Shown::Menu` an item of its "⋯" menu. Without it the header
+  still shows a lone action as a button and more than one in the menu.
+- `.on_record(true)` on a bulk action, which did nothing, stops the panel at start with a message
+  naming the resource and the action: only a row action is offered on the record.
+- An action's form that says what only a resource's form does, and which did nothing there, stops
+  the panel at start with a message naming the action: a field's `suffix_action`/`prefix_action`,
+  a `.block(..)` among its fields, `create_in`/`edit_in`/`open_in`, `after_create`/`after_update`,
+  `without_create_another`, `creatable_pickers`/`editable_pickers`.
+- The built-in `Action::replicate()` says "Duplicate" on its button, the plain word; its name and
+  address stay `replicate`.
+
+### Deprecated
+
+- `#[navis::page(submit = save)]` with `InputForm::<T>::new()`: give the form its handler,
+  `InputForm::new().run(save)`. The key still works in 0.4; the compiler warns where it is
+  written.
+
+### Fixed
+
+- An own page's heading is the title the page gives, not its name in the menu.
+- What is wrong under a page form's fields is said in the user's language and names each field
+  by its label, as on a resource's forms; the panel also knows more of the framework's messages
+  (letters only, digits, greater or less than, dates around today, files, and others).
+- `Steps`' marker on its way is filled in its colour with a white icon, clear in the dark theme
+  too.
+- `Steps` without a moving icon leave the line after the last step reached empty; only the line
+  the icon is on is half filled.
+- On a phone `Steps`' moving icon has room of its own between the step it leaves and the next
+  one, clear of both, one under another on a wide screen too.
+- Blocks one under another in a `Section` or a `Card` keep apart: a text above a form no longer
+  touches its first field's label.
+- On a phone notices are compact and nearly as wide as the screen, long words such as email
+  addresses wrap, and only the title is bold.
+- On a phone a `Grid` of `Stat`s shows two a row instead of one card each.
+- On a phone the last of an odd number of `Stat`s takes the whole row instead of sitting alone in
+  half of it, and a figure too long for half the row, such as `206 179,83 US$`, takes the whole
+  row rather than breaking inside the number.
+- On a phone a table's sort headings keep to one line and scroll sideways.
+- The dashboard's greeting card no longer has a "Sign out" button of its own: signing out is in
+  the user menu, once.
+- A column group's line under its name is a plain line exactly as wide as its columns, no longer
+  a coloured mark that looked like a tab.
+- A lone action in a record's header is drawn in its own colour, as in a row, and so is its
+  question: a `Color::Danger` action is no longer a gray button.
+- A field's `suffix_action` and `prefix_action` are drawn in their colour, and so is their
+  question, also on the page that asks it without the script; the question fills `:label` and
+  `:plural` as a row action's does.
+- A record's own pages, the tabs beside its Overview, have the record's header too: Edit, the
+  actions offered on the record, Delete and, opened from the table, the arrows to the same page
+  of the records beside it, then the page's own actions. An action run there comes back to the
+  page, and the tabs keep the table the record was opened from.
+- A related list's `.without_delete()` and `.read_only()` hold on the record's page, dialog and
+  form opened from its rows: they no longer offer Delete, or Edit for a read-only list, and the
+  panel refuses a delete or a save sent from there. An action with
+  `.permission(Permission::Delete)` is left out there, and from the list's rows, as the built-in
+  delete is.
+- A relation's card leads from its first value where the related table's `row_url` sends a
+  row's click, as a row does, instead of always to the record's page or form.
+- A page's `InputForm` is checked as a resource's form is: a section with no field after it, or
+  a field spanning more columns than the form has, stops with a message naming the input struct
+  and the field, instead of being drawn wrong.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added
@@ -341,6 +520,7 @@ The first public release.
 - A strict Content-Security-Policy on every page, a core that works without JavaScript, and
   templates that render under strict undefined checks.
 
+[0.4.0]: https://github.com/axvilab/navis-rs/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/axvilab/navis-rs/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/axvilab/navis-rs/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/axvilab/navis-rs/compare/v0.1.2...v0.2.0

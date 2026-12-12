@@ -11,6 +11,7 @@
 //!     fn can_access_panel(&self) -> bool { self.is_admin }
 //! }
 //! ```
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod action;
 mod answers;
@@ -41,24 +42,25 @@ mod user;
 #[allow(deprecated)]
 pub use crate::action::Tone;
 pub use crate::action::{Action, Actions, Done, Notice, Permission, Shown, Values};
-pub use crate::form::{Columns, FileKind, Form, Place};
+pub use crate::block::{InputField, InputForm};
+pub use crate::form::{AfterSave, Columns, FileKind, Form, Place};
 pub use crate::icon::Icon;
 pub use crate::language::Language;
 pub use crate::look::{
     Align, ButtonContent, Color, Height, Justify, Length, Look, Screen, Side, Size, Space, Span, Weight, Width,
 };
-pub use crate::page::{Page, PageContext};
-pub use crate::panel::{Density, Navigation, Panel};
+pub use crate::page::{Page, PageContext, RecordContext};
+pub use crate::panel::{Density, Navigation, NoticePosition, Panel};
 pub use crate::record_view::{Empty, LabelPosition, RecordView, ViewStyle};
 pub use crate::relation::{RelatedLayout, Relations};
-pub use crate::resource::Resource;
+pub use crate::resource::{Operation, Resource};
 pub use crate::screen::{Places, ScreenContext, Screens};
 #[allow(deprecated)]
 pub use crate::table::ActionLook;
 pub use crate::table::{Direction, PageSize, RowActions, Table, Trigger};
 /// What a page and other code of the panel return: the framework's own result.
 pub use laravel::Result;
-pub use navis_macros::{page, resource};
+pub use navis_macros::{Fields, page, resource};
 
 /// What the code written by `#[navis::resource]` uses. Not for applications.
 #[doc(hidden)]
@@ -66,14 +68,23 @@ pub mod __private {
     pub use crate::form::json::AsJson;
     pub use crate::form::probe::{Field, fields};
     pub use crate::form::upload::{StoredPaths, Taken, UploadField, Uploads};
-    pub use crate::page::{ErasedPage, PageRegistration};
+    #[allow(deprecated)]
+    pub use crate::page::submit_key;
+    pub use crate::page::{
+        ErasedPage, PageRegistration, SubmitHandler, extract, handler_parts, page_context, submit, with_record,
+    };
+    pub use crate::page::{page_allowed, record_allowed};
     pub use crate::relation::{Probe, RelationSpec, ToMany, ToModel, ToMorph};
-    pub use crate::resource::{Access, Checked, Links, Operation, Queries, Registration, Relating, SyncKeys, Writes};
+    pub use crate::resource::{
+        Access, Allowance, Checked, CreateArgument, Links, Operation, Queries, Registration, Relating, StartValues,
+        SyncKeys, UpdateArgument, Writes, start_values,
+    };
     pub use inventory;
     pub use laravel::Result;
+    pub use laravel::axum::http::request::Parts;
     pub use laravel::db::Builder;
     pub use laravel::http::Request;
-    pub use laravel::model::Model;
+    pub use laravel::model::{CreateBuilder, Model, UpdateBuilder};
     pub use laravel::validation::ValidationError;
 
     /// The answer of a resource without a form to a request to save one.
@@ -87,6 +98,11 @@ pub mod __private {
         let key = M::META.key.name();
         // Named with its table: a relation's query may join another that has the column.
         base.filter(laravel::db::col(format!("{}.{key}", M::META.table)).is_in(scoped.select_column(key)))
+    }
+
+    /// The error of a resource's `destroy` called without what it takes its arguments from.
+    pub fn destroy_outside_the_panel() -> laravel::Error {
+        laravel::Error::msg("Navis: a resource's `destroy` runs only from the panel's delete")
     }
 
     /// The answer when no user of the resource's query's type is signed in.

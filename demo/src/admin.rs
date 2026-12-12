@@ -1,14 +1,16 @@
 //! The shop's resources in the panel.
 
 use laravel::auth::policy;
+use laravel::hash::{self, Password};
 use laravel::http::UploadedFile;
-use laravel::model::joined;
+use laravel::model::{CreateBuilder, joined};
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
-use navis::block::{Button, Callout, Grid, Stat};
+use laravel::validation::Sometimes;
+use navis::block::{Button, Grid, Stat};
 use navis::{
-    Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Form, Icon, Notice, Place, RecordView,
-    Relations, Resource, RowActions, Screen, Screens, Table, Values,
+    Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Form, Icon, Notice, PageContext,
+    Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Screens, Shown, Table, Values,
 };
 
 use std::collections::BTreeMap;
@@ -24,8 +26,9 @@ use crate::models::{
 pub struct StoreProduct {
     #[validate(required, max_length(80))]
     pub name: String,
-    #[validate(required, max_length(20))]
-    pub sku: String,
+    /// Set once: the edit form shows it but doesn't send it.
+    #[validate(required, max_length(20), unique(Product::sku))]
+    pub sku: Sometimes<String>,
     pub category: Category,
     pub origin: Option<Origin>,
     #[validate(min_value(0))]
@@ -163,23 +166,29 @@ impl Resource for Products {
     fn actions(actions: Actions<Product>) -> Actions<Product> {
         actions
             .row(
+                Action::replicate()
+                    .except([Product::sku])
+                    .on_record(true)
+                    .shown(Shown::Inline),
+            )
+            .row(
                 Action::new("Restock")
                     .icon(Icon::PackagePlus)
                     .color(Color::Success)
-                    .input::<Restock>()
                     .confirm("How many :title came in?")
+                    .allowed(|_: &PageContext<User>, product: &Product| product.status != Status::Archived)
+                    .on_record(true)
+                    .run(async |cx: RecordContext<User, Product>, restock: Restock| {
+                        let mut product = cx.into_record();
+                        let stock = product.stock.saturating_add(restock.quantity);
+                        product.update().stock(stock).await?;
+                        Ok(Done::notice("Restocked"))
+                    })
                     .form(|form| {
                         form.field_named("arrived")
                             .label("Arrived at")
                             .field_named("note")
                             .helper("Kept with the delivery, not shown in the shop.")
-                    })
-                    .visible(|product: &Product| product.status != Status::Archived)
-                    .on_record(true)
-                    .run(async |mut product: Product, restock: Restock| {
-                        let stock = product.stock.saturating_add(restock.quantity);
-                        product.update().stock(stock).await?;
-                        Ok(Done::notice("Restocked"))
                     }),
             )
             .row(
@@ -187,9 +196,12 @@ impl Resource for Products {
                     .icon(Icon::Star)
                     .color(Color::Warning)
                     .confirm("Show :title on the shop's front page?")
-                    .visible(|product: &Product| !product.is_featured && product.status == Status::Active)
+                    .allowed(|_: &PageContext<User>, product: &Product| {
+                        !product.is_featured && product.status == Status::Active
+                    })
                     .on_record(true)
-                    .run(async |mut product: Product| {
+                    .run(async |cx: RecordContext<User, Product>| {
+                        let mut product = cx.into_record();
                         product.update().is_featured(true).await?;
                         Ok(Done::notice("Featured"))
                     }),
@@ -208,14 +220,14 @@ impl Resource for Products {
                 Action::new("Archive")
                     .icon(Icon::Archive)
                     .confirm("Archive the selected product?|Archive :count selected products?")
-                    .run_many(async |products: Vec<Product>| {
+                    .run_many(async |cx: PageContext<User>, products: Vec<Product>| {
                         for mut product in products {
                             product.update().status(Status::Archived).is_featured(false).await?;
                         }
                         Ok(Done::notice(
                             Notice::new("Archived")
                                 .color(Color::Info)
-                                .body("Archived products stay out of the shop."),
+                                .body(cx.text("Archived products stay out of the shop.")),
                         ))
                     }),
             )
@@ -232,6 +244,7 @@ impl Resource for Products {
             .field(Product::sku)
             .label("SKU")
             .helper("Printed on the label; it can't be reused.")
+            .disabled_on_edit()
             .suffix_action(Action::new("Generate a SKU").icon(Icon::WandSparkles).run_form(
                 async |_product: Option<Product>, form: Values<Product>| {
                     // The category the form holds now gives the SKU its first letters; the
@@ -286,8 +299,22 @@ impl Resource for Products {
     }
 }
 
+/// Who a new account is: an admin adds one with a password of its own.
+#[laravel::input(fills = User)]
+#[validate(anyone)]
+pub struct StoreUser {
+    #[validate(required, max_length(80))]
+    pub name: String,
+    #[validate(required, email, unique(User::email))]
+    pub email: String,
+    pub is_admin: bool,
+    #[fill(skip)]
+    #[validate(required, min_length(8))]
+    pub password: Password,
+}
+
 /// Generated from the model: every column the model shows. Its policy lets admins delete anyone
-/// but themselves.
+/// but themselves; a new account is created in a dialog, and is not edited in the panel.
 pub struct Users;
 
 pub struct UserPolicy;
@@ -315,6 +342,17 @@ impl UserPolicy {
 impl Resource for Users {
     type Model = User;
     const ICON: Icon = Icon::Users;
+
+    /// The password is stored as its hash.
+    async fn store(_cx: PageContext<User>, input: &StoreUser, create: CreateBuilder<User>) -> navis::Result<User> {
+        create
+            .set(User::password, hash::make(input.password.as_str()).await?)
+            .await
+    }
+
+    fn form(form: Form<User>) -> Form<User> {
+        form.create_in(Place::Modal)
+    }
 
     /// A few values: the page opens over the table.
     fn view(view: RecordView<User>) -> RecordView<User> {
@@ -465,53 +503,28 @@ impl Resource for Orders {
     const ICON: Icon = Icon::Receipt;
     const GROUP: Option<&'static str> = Some("Sales");
 
-    /// Figures over the list, a link to the reports in its header, and what an order's status
-    /// means beside its page.
+    /// Figures over the list and a link to the reports in its header.
     fn screens(screens: Screens<Order>) -> Screens<Order> {
-        screens
-            .list(|list| {
-                list.header(
-                    Button::link("Reports", "/admin/reports")
-                        .look(navis::Look::Outline)
-                        .color(Color::Neutral)
-                        .icon(Icon::ChartColumn),
-                )
-                .above_using(async |cx| {
-                    let orders = Order::query().get().await?;
-                    let count = |status: OrderStatus| orders.iter().filter(|order| order.status == status).count();
-                    Ok(vec![
-                        Grid::new(Columns::Four)
-                            .add(Stat::new(cx.text("Placed"), count(OrderStatus::Placed)).icon(Icon::Clock))
-                            .add(Stat::new(cx.text("Paid"), count(OrderStatus::Paid)).icon(Icon::Wallet))
-                            .add(Stat::new(cx.text("Shipped"), count(OrderStatus::Shipped)).icon(Icon::Truck))
-                            .add(
-                                Stat::new(cx.text("Cancelled"), count(OrderStatus::Cancelled))
-                                    .icon(Icon::CircleX)
-                                    .color(Color::Danger),
-                            )
-                            .into(),
-                    ])
-                })
+        screens.list(|list| {
+            list.header(
+                Button::link("Reports", "/admin/reports")
+                    .look(navis::Look::Outline)
+                    .color(Color::Neutral)
+                    .icon(Icon::ChartColumn),
+            )
+            .above_using(async |_cx| {
+                let orders = Order::query().get().await?;
+                let count = |status: OrderStatus| orders.iter().filter(|order| order.status == status).count();
+                Ok(vec![
+                    Grid::new(Columns::Four)
+                        .add(Stat::new("Placed", count(OrderStatus::Placed)).icon(Icon::Clock))
+                        .add(Stat::new("Paid", count(OrderStatus::Paid)).icon(Icon::Wallet))
+                        .add(Stat::new("Shipped", count(OrderStatus::Shipped)).icon(Icon::Ship))
+                        .add(Stat::new("Delivered", count(OrderStatus::Delivered)).icon(Icon::PackageCheck))
+                        .into(),
+                ])
             })
-            .record(|record| {
-                record.aside_using(async |cx| {
-                    let Some(order) = cx.record() else {
-                        return Ok(Vec::new());
-                    };
-                    let (color, text) = match order.status {
-                        OrderStatus::Placed => (Color::Warning, "Waiting for payment."),
-                        OrderStatus::Paid => (Color::Info, "Paid: pack and ship it."),
-                        OrderStatus::Shipped => (Color::Success, "On its way to the customer."),
-                        OrderStatus::Cancelled => (Color::Danger, "Cancelled: nothing to do."),
-                    };
-                    Ok(vec![
-                        Callout::new(cx.text("Status"))
-                            .description(cx.text(text))
-                            .color(color)
-                            .into(),
-                    ])
-                })
-            })
+        })
     }
 
     fn table(table: Table<Order>) -> Table<Order> {
@@ -529,6 +542,7 @@ impl Resource for Orders {
             .color(OrderStatus::Placed, Color::Warning)
             .color(OrderStatus::Paid, Color::Success)
             .color(OrderStatus::Shipped, Color::Info)
+            .color(OrderStatus::Delivered, Color::Success)
             .color(OrderStatus::Cancelled, Color::Neutral)
             .column(Order::total_cents)
             .label("Total")
@@ -576,9 +590,9 @@ impl Resource for Orders {
             .helper("Charged to the card on file.")
     }
 
-    /// The order's customer beside its form, its lines under it.
+    /// The order's lines under its page; its customer is a link among its details.
     fn relations(relations: Relations<Order>) -> Relations<Order> {
-        relations.card(Order::customer).list(Order::lines)
+        relations.list(Order::lines)
     }
 }
 

@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use laravel::auth::Auth;
+use laravel::axum::extract::FromRequest;
+use laravel::axum::http::request::Parts;
 use laravel::hash::Password;
 use laravel::http::Method;
 use laravel::prelude::*;
@@ -13,7 +15,7 @@ use laravel::validation::{InvalidInput, ValidRequest, ValidationError, invalid};
 use laravel::view::View;
 use serde_json::Value;
 
-use crate::form::{self, Money, Place, SectionView, Shapes};
+use crate::form::{self, AfterSave, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
 use crate::panel::Density;
 use crate::panel::State;
@@ -27,6 +29,17 @@ use crate::table::columns::{self, Choices};
 use crate::table::list::{ListParams, ListState, ViewContext};
 use crate::user::PanelUser;
 use laravel::cookie::Cookie;
+
+/// The request's parts, kept for a page's arguments to be extracted from as the framework
+/// extracts a route handler's, and the request read from it, which keeps them too for a
+/// resource's handlers.
+async fn split(raw: laravel::axum::extract::Request) -> laravel::Result<(Parts, Request)> {
+    let (parts, body) = raw.into_parts();
+    let kept = parts.clone();
+    let mut request = Request::from_request(laravel::axum::http::Request::from_parts(parts, body), &()).await?;
+    request.extensions_mut().insert(crate::page::KeptParts(kept.clone()));
+    Ok((kept, request))
+}
 
 /// Someone who may enter the panel, with what surrounds every page they see.
 struct Visit<U> {
@@ -85,15 +98,27 @@ async fn enter<U: PanelUser>(
             resources.push(slug.clone());
         }
     }
+    let user = Arc::new(user);
+    let lang = shell::language(&state.0, request);
+    // The visit's context, for what is asked about it beside a page, such as an action's or a
+    // page's `allowed`.
+    let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .into_owned()
+        .collect();
+    let context = crate::page::ErasedPage::new(
+        user.clone(),
+        lang.clone(),
+        query,
+        (state.0.i18n.clone(), state.0.timezone.clone()),
+    );
     let pages: Vec<String> = state
         .0
         .pages
         .iter()
-        .filter(|(_, page)| page.lets_in(&user as &dyn std::any::Any))
+        .filter(|(_, page)| page.lets_in(&context, None))
         .map(|(slug, _)| slug.clone())
         .collect();
-    let user = Arc::new(user);
-    let lang = shell::language(&state.0, request);
+    context.remember(request);
     // A piece of a page that HTMX asked for doesn't draw the menu, so it needs no badges.
     let badges = if request.header("hx-request") == Some("true") {
         BTreeMap::new()
@@ -134,6 +159,7 @@ async fn badges<U: PanelUser>(
             lang: lang.to_owned(),
             query: query.clone(),
             i18n: state.0.i18n.clone(),
+            zone: state.0.timezone.clone(),
         };
         if let Some(badge) = resource.badge(seed).await? {
             badges.insert(format!("/{slug}"), badge.menu());
@@ -143,7 +169,12 @@ async fn badges<U: PanelUser>(
         let Some(badge_of) = state.0.pages.get(slug).and_then(|page| page.badge) else {
             continue;
         };
-        let cx = crate::page::ErasedPage::new(erased.clone(), lang.to_owned(), query.clone(), state.0.i18n.clone());
+        let cx = crate::page::ErasedPage::new(
+            erased.clone(),
+            lang.to_owned(),
+            query.clone(),
+            (state.0.i18n.clone(), state.0.timezone.clone()),
+        );
         if let Some(badge) = badge_of(cx).await? {
             badges.insert(format!("/{slug}"), badge.menu());
         }
@@ -224,15 +255,22 @@ async fn place_blocks<U: PanelUser>(
             .into_owned()
             .collect(),
         i18n: state.0.i18n.clone(),
+        zone: state.0.timezone.clone(),
     };
     let Some(placed) = resource.screen(which, seed).await? else {
         return Ok(());
+    };
+    let names = crate::i18n::Names {
+        i18n: &state.0.i18n,
+        lang: &visit.lang,
     };
     let html = |blocks: &[crate::block::Block]| -> laravel::Result<String> {
         if blocks.is_empty() {
             return Ok(String::new());
         }
-        Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": blocks }))
+        let mut nodes = serde_json::to_value(blocks)?;
+        crate::block::translate_captions(&mut nodes, &names);
+        Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes }))
             .render()?
             .into_string())
     };
@@ -254,33 +292,225 @@ async fn own_page<U: PanelUser>(
     visit: Visit<U>,
     slug: &str,
     page: &crate::page::PageRegistration,
-    request: &Request,
+    (parts, request): (Parts, &Request),
 ) -> laravel::Result<Response> {
     if !visit.pages.iter().any(|seen| seen == slug) {
         return Err(laravel::abort(403));
     }
-    let current = format!("/{slug}");
+    page_of_blocks(
+        state,
+        visit,
+        &format!("/{slug}"),
+        page,
+        (None, Value::Null),
+        serde_json::json!({}),
+        (parts, request),
+    )
+    .await
+}
+
+/// `GET {panel}/{resource}/{page}` and `GET {panel}/{resource}/{key}/{page}`: a page the
+/// application wrote for a resource, or for one of its records, under the resource's breadcrumbs.
+async fn resource_page<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    resource: &dyn AnyResource,
+    page: &crate::page::PageRegistration,
+    key: Option<&str>,
+    (parts, request): (Parts, &Request),
+) -> laravel::Result<Response> {
+    let info = resource.info();
+    let table = state.0.url(&format!("/{}", info.slug));
+    let mut crumbs = vec![serde_json::json!({ "label": info.plural(&state.0.i18n, &visit.lang), "url": table })];
+    let mut title = String::new();
+    let record = match key {
+        Some(key) => {
+            let Some((record, record_title)) = resource.record_for_page(request, key).await? else {
+                return Err(laravel::abort(404));
+            };
+            title = record_title;
+            let url = resource.view_place().map(|_| {
+                state
+                    .0
+                    .url(&format!("/{}/{}", info.slug, crate::table::list::encode_segment(key)))
+            });
+            crumbs.push(serde_json::json!({ "label": &title, "url": url }));
+            Some(record)
+        }
+        None => None,
+    };
+    let context = crate::page::ErasedPage::current(request)?;
+    if !page.lets_in(&context, record.as_deref().map(|record| record as &dyn std::any::Any)) {
+        return Err(laravel::abort(403));
+    }
+    let current = format!("/{}", info.slug);
+    let mut head = serde_json::json!({});
+    if let (Some(key), Some(record)) = (key, &record) {
+        // The record's header, as on its own page, with the page's own actions after it.
+        let (back, listed) = opened_from(state, resource, key, back_param(request).as_deref(), request);
+        let path = format!(
+            "/{}/{}/{}",
+            info.slug,
+            crate::table::list::encode_segment(key),
+            page.slug
+        );
+        let here = if listed {
+            format!("{}?back={}", state.0.url(&path), crate::table::list::encode(&back))
+        } else {
+            state.0.url(&path)
+        };
+        let header = HeaderOf {
+            key,
+            title: &title,
+            record,
+            rights: resource.record_rights(request, record).await?,
+            limits: None,
+        };
+        record_header(
+            state,
+            &visit,
+            request,
+            resource,
+            header,
+            false,
+            (&back, &here),
+            &mut head,
+        )
+        .await?;
+        if listed {
+            let page_of = |other: &str| {
+                Some(state.0.url(&format!(
+                    "/{}/{}/{}",
+                    info.slug,
+                    crate::table::list::encode_segment(other),
+                    page.slug
+                )))
+            };
+            let walk = Walk {
+                key,
+                back: &back,
+                open_in: Place::Page,
+                page_of: &page_of,
+            };
+            head["neighbours"] = neighbours(state, &visit, request, resource, walk).await?;
+        }
+        head["back_url"] = Value::from(back.clone());
+        head["record_tabs"] = record_tabs(
+            state,
+            &visit,
+            resource,
+            key,
+            request,
+            (page.slug, listed.then_some(back.as_str())),
+        )
+        .await?;
+    }
+    page_of_blocks(
+        state,
+        visit,
+        &current,
+        page,
+        (record, Value::Array(crumbs)),
+        head,
+        (parts, request),
+    )
+    .await
+}
+
+/// The `back` of the request's own query: the table a record's page was opened from.
+fn back_param(request: &Request) -> Option<String> {
+    form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .find(|(name, _)| name == "back")
+        .map(|(_, value)| value.into_owned())
+}
+
+/// A page of blocks the application wrote, in the panel's layout: `current` is the address the
+/// menu marks, `about` the record it is about and the breadcrumbs above its own name, `head` what
+/// the page of a record shows of it besides: its header and its tabs.
+async fn page_of_blocks<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    current: &str,
+    page: &crate::page::PageRegistration,
+    about: (Option<crate::resource::Record>, Value),
+    head: Value,
+    (mut parts, request): (Parts, &Request),
+) -> laravel::Result<Response> {
+    let (record, crumbs) = about;
     let label = state.0.i18n.get(&visit.lang, page.label, &[]);
-    let mut data = shell::context(
-        &state.0,
-        &visit.visitor(),
-        &Page {
-            title: label,
-            current: &current,
-        },
-    );
+    let mut data = shell::context(&state.0, &visit.visitor(), &Page { title: label, current });
     let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
         .into_owned()
         .collect();
-    let context = crate::page::ErasedPage::new(visit.user, visit.lang, query, state.0.i18n.clone());
-    let built = (page.render)(context).await?;
-    data["title"] = Value::from(built.title.clone());
-    data["subheading"] = built.description.clone().map_or(Value::Null, Value::from);
-    data["blocks"] = serde_json::to_value(&built.blocks)?;
+    let lang = visit.lang.clone();
+    let mut context = crate::page::ErasedPage::new(
+        visit.user,
+        visit.lang,
+        query,
+        (state.0.i18n.clone(), state.0.timezone.clone()),
+    );
+    if let Some(record) = record {
+        context = context.about(record);
+    }
+    parts.extensions.insert(context);
+    let mut built = (page.render)(parts).await?;
+    let names = crate::i18n::Names {
+        i18n: &state.0.i18n,
+        lang: &lang,
+    };
+    let action = request.path().to_owned();
+    // What was wrong with what a form of the page sent, and which form sent it: each form shows
+    // its own.
+    let session = request.session()?;
+    let flashed = crate::block::Flashed {
+        errors: session.get::<Value>("errors"),
+        sent: session.old::<String>("_form"),
+    };
+    let labels = crate::block::Block::draw_forms(
+        &mut built.blocks,
+        &action,
+        &names,
+        &state.0.timezone,
+        state.0.form_columns.count(),
+        &flashed,
+    );
+    // What was wrong with what the page's form sent, said of each field by its label, in the
+    // reader's language, in place of the framework's English the session flashed.
+    if !labels.is_empty()
+        && let Some(flashed) = flashed.errors
+    {
+        let forms = crate::i18n::relabel_flashed(flashed, &labels, &state.0.i18n, &lang);
+        data["errors"] = forms.get("default").cloned().unwrap_or_else(|| serde_json::json!({}));
+        data["form_errors"] = forms;
+    }
+    // The page's captions, as the developer wrote them in English, in the reader's language.
+    let title = names.text(&built.title);
+    data["title"] = Value::from(title.clone());
+    data["heading"] = Value::from(title.clone());
+    if let Value::Object(head) = head {
+        for (name, value) in head {
+            data[name] = value;
+        }
+    }
+    if let Value::Array(mut crumbs) = crumbs {
+        let back = crumbs.last().cloned().unwrap_or(Value::Null);
+        crumbs.push(serde_json::json!({ "label": title, "url": null }));
+        data["breadcrumbs"] = Value::Array(crumbs);
+        data["back"] = back;
+    }
+    data["subheading"] = built
+        .description
+        .as_deref()
+        .map_or(Value::Null, |description| Value::from(names.text(description)));
+    let mut blocks = serde_json::to_value(&built.blocks)?;
+    crate::block::translate_captions(&mut blocks, &names);
+    data["blocks"] = blocks;
     data["header_widgets"] = Value::Array(Vec::new());
     data["footer_widgets"] = Value::Array(Vec::new());
     if !built.actions.is_empty() {
-        let actions = view("navis::partials.blocks", serde_json::json!({ "nodes": built.actions }))
+        let mut actions = serde_json::to_value(&built.actions)?;
+        crate::block::translate_captions(&mut actions, &names);
+        let actions = view("navis::partials.blocks", serde_json::json!({ "nodes": actions }))
             .render()?
             .into_string();
         data["slots"]["page_actions"] = Value::from(actions);
@@ -291,6 +521,205 @@ async fn own_page<U: PanelUser>(
             .map_or(Value::Null, Value::from);
     }
     Ok(view("navis::own-page", data).into_response())
+}
+
+/// The tabs of a record whose resource has pages of a record the application wrote: its own
+/// page, as "Overview", and those pages the user may open, `current` marked; `null` without such
+/// pages. Its form is the header's Edit button, not a tab. Opened from the table, `back`, each
+/// tab still leads back to it and walks it.
+async fn record_tabs<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    key: &str,
+    request: &Request,
+    (current, back): (&str, Option<&str>),
+) -> laravel::Result<Value> {
+    let info = resource.info();
+    let pages: Vec<_> = state
+        .0
+        .resource_pages
+        .iter()
+        .filter(|((owner, _), page)| *owner == info.slug && page.record.is_some())
+        .map(|(_, page)| *page)
+        .collect();
+    if pages.is_empty() {
+        return Ok(Value::Null);
+    }
+    let Some((record, _)) = resource.record_for_page(request, key).await? else {
+        return Ok(Value::Null);
+    };
+    let base = format!("/{}/{}", info.slug, crate::table::list::encode_segment(key));
+    let text = |text: &str| state.0.i18n.get(&visit.lang, text, &[]);
+    let address = |path: String| match back {
+        Some(back) => format!("{}?back={}", state.0.url(&path), crate::table::list::encode(back)),
+        None => state.0.url(&path),
+    };
+    let tab = |label: String, path: String, name: &str| serde_json::json!({ "label": label, "url": address(path), "active": name == current });
+    let mut tabs = Vec::new();
+    // Editing is the header's button, not a part of the record.
+    if resource.view_place().is_some() {
+        tabs.push(tab(text("Overview"), base.clone(), "view"));
+    }
+    let context = crate::page::ErasedPage::current(request)?;
+    let record: &dyn std::any::Any = record.as_ref();
+    for page in pages {
+        if page.lets_in(&context, Some(record)) {
+            tabs.push(tab(text(page.label), format!("{base}/{}", page.slug), page.slug));
+        }
+    }
+    Ok(Value::Array(tabs))
+}
+
+/// `GET {panel}/{resource}/{key}/{page}`: a page the application wrote for one record.
+pub(crate) async fn record_page<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key, name)): Params<(String, String, String)>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    let (parts, request) = split(raw).await?;
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let Some(page) = state
+        .0
+        .resource_pages
+        .get(&(slug.clone(), name))
+        .filter(|page| page.record.is_some())
+    else {
+        return Err(laravel::abort(404));
+    };
+    resource_page(&state, visit, resource.as_ref(), page, Some(&key), (parts, &request)).await
+}
+
+/// What a page's form sent, given to the page's `submit`, then back to the page with its notice,
+/// or where the answer leads. A page without a `submit` takes nothing but what its forms with a
+/// handler send.
+async fn page_submit<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    page: &crate::page::PageRegistration,
+    record: Option<crate::resource::Record>,
+    sent: (Parts, &Request),
+) -> laravel::Result<Response> {
+    page_form_submit(state, visit, page, (record, None), sent).await
+}
+
+/// Which of a page's forms sent the request: the `_form` of a form with a handler.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct SentForm {
+    #[serde(default, rename = "_form")]
+    form: Option<String>,
+}
+
+/// What a page's form sent, given to its handler: the page's function runs again to build its
+/// forms, and the form the request names takes it. A form without a handler sends to the page's
+/// `submit`. Then back to the page with its notice, or where the answer leads. `records` is the
+/// record of a record's page, read twice: for the page's function and for the form's handler.
+async fn page_form_submit<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    page: &crate::page::PageRegistration,
+    records: (Option<crate::resource::Record>, Option<crate::resource::Record>),
+    (mut parts, request): (Parts, &Request),
+) -> laravel::Result<Response> {
+    let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .into_owned()
+        .collect();
+    let context = crate::page::ErasedPage::new(
+        visit.user.clone(),
+        visit.lang.clone(),
+        query,
+        (state.0.i18n.clone(), state.0.timezone.clone()),
+    );
+    let about = |context: crate::page::ErasedPage, record: Option<crate::resource::Record>| match record {
+        Some(record) => context.about(record),
+        None => context,
+    };
+    let (record, again) = records;
+    let done = match request.validate::<SentForm>().await?.form {
+        Some(name) => {
+            let mut built_from = parts.clone();
+            built_from.extensions.insert(about(context.clone(), again));
+            let built = (page.render)(built_from).await?;
+            let Some(run) = crate::block::Block::form_run(&built.blocks, &name) else {
+                return Err(laravel::abort(404));
+            };
+            parts.extensions.insert(about(context, record));
+            run(parts, request).await?
+        }
+        None => {
+            let Some(submit) = page.submit else {
+                return Err(laravel::abort(405));
+            };
+            parts.extensions.insert(about(context, record));
+            submit(parts, request).await?
+        }
+    };
+    let notices = done
+        .notice
+        .iter()
+        .map(|notice| shown_notice(state, &visit.lang, notice))
+        .collect();
+    let next = done.redirect.unwrap_or_else(|| request.path().to_owned());
+    back_with(&state.0, request, notices, next)
+}
+
+/// The record a page of a resource is about, allowed for the user, or why not.
+async fn page_record(
+    resource: &dyn AnyResource,
+    page: &crate::page::PageRegistration,
+    key: Option<&str>,
+    request: &Request,
+) -> laravel::Result<Option<crate::resource::Record>> {
+    let record = match key {
+        Some(key) => match resource.record_for_page(request, key).await? {
+            Some((record, _)) => Some(record),
+            None => return Err(laravel::abort(404)),
+        },
+        None => None,
+    };
+    let context = crate::page::ErasedPage::current(request)?;
+    if !page.lets_in(&context, record.as_deref().map(|record| record as &dyn std::any::Any)) {
+        return Err(laravel::abort(403));
+    }
+    Ok(record)
+}
+
+/// `POST {panel}/{resource}/{key}/{page}`: what a record's page's form sent.
+pub(crate) async fn record_page_submit<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key, name)): Params<(String, String, String)>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    let (parts, request) = split(raw).await?;
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let Some(page) = state
+        .0
+        .resource_pages
+        .get(&(slug.clone(), name))
+        .filter(|page| page.record.is_some())
+    else {
+        return Err(laravel::abort(404));
+    };
+    let record = page_record(resource.as_ref(), page, Some(&key), &request).await?;
+    // A form with a handler is found by running the page's function again, which takes a
+    // record of its own.
+    let again = if request.validate::<SentForm>().await?.form.is_some() {
+        page_record(resource.as_ref(), page, Some(&key), &request).await?
+    } else {
+        None
+    };
+    page_form_submit(&state, visit, page, (record, again), (parts, &request)).await
 }
 
 /// `GET {panel}/`: the dashboard.
@@ -381,14 +810,15 @@ pub(crate) async fn list<U: PanelUser>(
     state: Inject<State>,
     Params(slug): Params<String>,
     Query(params): Query<ListParams>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (parts, request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
     if let Some(page) = state.0.pages.get(&slug) {
-        return own_page(&state, visit, &slug, page, &request).await;
+        return own_page(&state, visit, &slug, page, (parts, &request)).await;
     }
     let resource = resource_of(&state, &visit, &slug)?;
     let info = resource.info();
@@ -555,12 +985,6 @@ fn is_view_page(table: &str, local: &str) -> bool {
     !path.is_empty() && !path.contains('/') && !matches!(path, "create" | "export")
 }
 
-/// Whether `local` is the edit page or the own page of one of the records of the table at
-/// `table`, where its record actions are run from.
-fn is_record_page(table: &str, local: &str) -> bool {
-    record_page_key(table, local).is_some()
-}
-
 /// The key, as an address writes it, of the record whose edit page or own page `local` is, in
 /// the table at `table`.
 fn record_page_key<'a>(table: &str, local: &'a str) -> Option<&'a str> {
@@ -569,6 +993,29 @@ fn record_page_key<'a>(table: &str, local: &'a str) -> Option<&'a str> {
     match path.split('/').collect::<Vec<_>>().as_slice() {
         [key, "edit"] if !key.is_empty() => Some(key),
         [key] if !key.is_empty() && !matches!(*key, "create" | "export") => Some(key),
+        _ => None,
+    }
+}
+
+/// The key, as an address writes it, of the record whose edit page, own page or a page the
+/// application wrote for it `local` is, in the table at `table`.
+fn any_record_page_key<'a>(state: &State, table: &str, local: &'a str) -> Option<&'a str> {
+    record_page_key(table, local).or_else(|| written_record_page_key(state, table, local))
+}
+
+/// The key, as an address writes it, of the record whose page the application wrote `local` is,
+/// in the table at `table`: `/{resource}/{key}/{page}`.
+fn written_record_page_key<'a>(state: &State, table: &str, local: &'a str) -> Option<&'a str> {
+    let rest = local.strip_prefix(&format!("{table}/"))?;
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    let slug = table.rsplit('/').next()?;
+    match path.split('/').collect::<Vec<_>>().as_slice() {
+        [key, page] if !key.is_empty() => state
+            .0
+            .resource_pages
+            .get(&(slug.to_owned(), (*page).to_owned()))
+            .filter(|page| page.record.is_some())
+            .map(|_| *key),
         _ => None,
     }
 }
@@ -732,6 +1179,23 @@ async fn related_view<U: PanelUser>(
         .await?;
     let mut table = serde_json::to_value(table)?;
     crate::table::list::place_row_actions(&mut table);
+    // A list that takes editing or deleting away says so to the pages its rows open.
+    if base.list.withheld.edit || base.list.withheld.delete {
+        let limits = RelationLimits {
+            via: format!("{parent_slug}/{}/{relation}", crate::table::list::encode_segment(key)),
+            edit: !base.list.withheld.edit,
+            delete: !base.list.withheld.delete,
+        };
+        if let Some(rows) = table["rows"].as_array_mut() {
+            for row in rows {
+                for link in ["view_url", "edit_url"] {
+                    if let Some(url) = row[link].as_str() {
+                        row[link] = Value::from(with_via(url, Some(&limits)));
+                    }
+                }
+            }
+        }
+    }
     // The related resource's own table downloads its records.
     table["export_url"] = Value::Null;
     let mut attach = Value::Null;
@@ -854,8 +1318,13 @@ async fn card_view<U: PanelUser>(
             "attrs": opener(url, view_place(state, child.as_ref())),
         })
     });
-    // Its first value leads to the record as a row does: its page, else its form.
-    let link = view.clone().or_else(|| edit.clone());
+    // Its first value leads where a row's click does: the table's `row_url`, else the record's
+    // page, else its form.
+    let own = row
+        .url
+        .as_ref()
+        .map(|url| serde_json::json!({ "url": url, "attrs": { "hx-boost": "false" } }));
+    let link = own.or_else(|| view.clone()).or_else(|| edit.clone());
     Ok(Some(serde_json::json!({
         "id": format!("nv-card-{relation}"),
         "heading": heading,
@@ -1274,6 +1743,103 @@ async fn via_of<U>(
     Ok((shown, query))
 }
 
+/// What a related list lets be done with its records, carried to the record's page, dialog and
+/// form opened from it, and to what they send: `via` names the list (`customers/5/orders`).
+#[derive(Clone)]
+struct RelationLimits {
+    via: String,
+    edit: bool,
+    delete: bool,
+}
+
+/// The limits of the related list `via` names (`customers/5/orders`), when it lists `child`'s
+/// records and takes something away: `None` for no such list or one that takes nothing away.
+async fn relation_limits<U>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    child: &dyn AnyResource,
+    via: Option<&str>,
+) -> laravel::Result<Option<RelationLimits>> {
+    let Some([slug, key, relation]) = via
+        .map(|via| via.split('/').collect::<Vec<_>>())
+        .and_then(|parts| <[&str; 3]>::try_from(parts).ok())
+    else {
+        return Ok(None);
+    };
+    let key = form_urlencoded::parse(format!("k={key}").as_bytes())
+        .next()
+        .map(|(_, key)| key.into_owned())
+        .unwrap_or_default();
+    let parent = resource_of(state, visit, slug)?;
+    let Some((lists, _, _)) = parent.lists_of(request, &key, &state.0.resources).await? else {
+        return Ok(None);
+    };
+    let found = lists
+        .into_iter()
+        .find(|base| base.list.relation == relation && base.list.related == child.info().model);
+    Ok(found
+        .filter(|base| base.list.withheld.edit || base.list.withheld.delete)
+        .map(|base| RelationLimits {
+            via: format!("{slug}/{}/{relation}", crate::table::list::encode_segment(&key)),
+            edit: !base.list.withheld.edit,
+            delete: !base.list.withheld.delete,
+        }))
+}
+
+/// The related list a request from a record's page, dialog or form names in `_via`, or, sent
+/// from a related list's own row, its address in `back` (`/admin/related/customers/5/orders`).
+fn sent_via(state: &State, via: Option<&str>, back: Option<&str>) -> Option<String> {
+    if let Some(via) = via {
+        return Some(via.to_owned());
+    }
+    let rest = local_part(back?).strip_prefix(&state.0.url("/related/"))?;
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    Some(path.to_owned())
+}
+
+/// What a record's form sent again, such as after a field's action, names of the related list
+/// the form was opened from.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct ViaSent {
+    #[serde(default, rename = "_via")]
+    via: Option<String>,
+}
+
+/// A record's form drawn again, as opened from the related list its `_via` names: without
+/// Delete when that list takes deleting away, and naming the list again.
+async fn limit_form<U>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    resource: &dyn AnyResource,
+    data: &mut Value,
+) -> laravel::Result<()> {
+    let sent: ViaSent = request.validate().await?;
+    let Some(limits) = relation_limits(state, visit, request, resource, sent.via.as_deref()).await? else {
+        return Ok(());
+    };
+    if !limits.delete
+        && let Some(data) = data.as_object_mut()
+    {
+        data.remove("delete");
+    }
+    data["via"] = Value::from(limits.via);
+    Ok(())
+}
+
+/// `url` with the related list it was opened from, when that list takes something away.
+fn with_via(url: &str, limits: Option<&RelationLimits>) -> String {
+    match limits {
+        Some(limits) => {
+            let join = if url.contains('?') { '&' } else { '?' };
+            format!("{url}{join}via={}", crate::table::list::encode(&limits.via))
+        }
+        None => url.to_owned(),
+    }
+}
+
 /// The related list a form creates a record from, as the form shows it.
 #[derive(Clone)]
 struct ViaShown {
@@ -1424,7 +1990,7 @@ pub(crate) async fn attach<U: PanelUser>(
             text("Nothing was attached: choose among the records offered."),
         )
     };
-    back_with(&request, vec![notice], back)
+    back_with(&state.0, &request, vec![notice], back)
 }
 
 /// `POST {panel}/related/{resource}/{key}/{relation}/detach`: unlinks the selected records from
@@ -1468,7 +2034,7 @@ pub(crate) async fn detach<U: PanelUser>(
             text("Nothing was detached: choose among the list's records."),
         )
     };
-    back_with(&request, vec![notice], back)
+    back_with(&state.0, &request, vec![notice], back)
 }
 
 /// `POST {panel}/related/{resource}/{key}/{relation}/link/{child}`: switches a column of the join
@@ -1507,7 +2073,7 @@ pub(crate) async fn link<U: PanelUser>(
     if !changed {
         return Err(laravel::abort(404));
     }
-    back_with(&request, Vec::new(), back)
+    back_with(&state.0, &request, Vec::new(), back)
 }
 
 /// What the page that picks records to link asks: words to search, a page.
@@ -1783,7 +2349,13 @@ fn form_data<U: PanelUser>(
         .flat_map(|section| &section.fields)
         .any(|field| matches!(field.control, "file" | "files"));
     data["multipart"] = Value::from(multipart);
-    data["form_blocks"] = serde_json::to_value(crate::block::form_blocks(&sections, state.0.form_columns.count()))?;
+    let mut form_blocks = serde_json::to_value(crate::block::form_blocks(&sections, state.0.form_columns.count()))?;
+    let names = crate::i18n::Names {
+        i18n: &state.0.i18n,
+        lang: &visit.lang,
+    };
+    crate::block::translate_captions(&mut form_blocks, &names);
+    data["form_blocks"] = form_blocks;
     data["sections"] = serde_json::to_value(sections)?;
     data["action"] = Value::from(action);
     data["back_url"] = Value::from(back);
@@ -1794,6 +2366,7 @@ fn form_data<U: PanelUser>(
     let (click_away, unsaved) = resource.form_guards();
     data["click_away"] = Value::from(click_away.unwrap_or(state.0.close_on_click_away));
     data["warn_unsaved"] = Value::from(unsaved.unwrap_or(state.0.warn_unsaved));
+    data["create_another"] = Value::from(state.0.create_another && resource.creates_another());
     data["picking"] = Value::Null;
     data["via"] = Value::Null;
     if let Some(editing) = editing.filter(|editing| editing.deletable) {
@@ -2145,6 +2718,8 @@ pub(crate) struct BackQuery {
     pick_field: Option<String>,
     /// The related list whose tab is open under a record's form, by its relation's name.
     related: Option<String>,
+    /// The record the form for a new record copies: [`crate::Action::replicate`].
+    replicate: Option<String>,
 }
 
 /// A form whose picker a related record is created or changed for.
@@ -2231,8 +2806,10 @@ pub(crate) async fn create<U: PanelUser>(
     state: Inject<State>,
     Params(slug): Params<String>,
     Query(query): Query<BackQuery>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    // Kept for the resource's `create`, which takes its arguments as a handler does.
+    let (_, request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
@@ -2262,7 +2839,10 @@ pub(crate) async fn create<U: PanelUser>(
         Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?.0),
         None => None,
     };
-    let mut sections = resource.new_form(&request, reader(&state, &visit)).await?;
+    let mut sections = match query.replicate.as_deref() {
+        Some(key) => resource.replica_form(&request, key, reader(&state, &visit)).await?,
+        None => resource.new_form(&request, reader(&state, &visit)).await?,
+    };
     let back = match &via {
         // Back to the record whose list the new one joins, unless the list's own page asks.
         Some(via) if query.back.is_none() => via.back.clone(),
@@ -2313,8 +2893,10 @@ pub(crate) async fn edit<U: PanelUser>(
     state: Inject<State>,
     Params((slug, key)): Params<(String, String)>,
     Query(query): Query<BackQuery>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    // Kept for the resource's `edit`, which takes its arguments as a handler does.
+    let (_, request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
@@ -2329,11 +2911,18 @@ pub(crate) async fn edit<U: PanelUser>(
     let Some(form) = resource.edit_form(&request, &key, reader(&state, &visit)).await? else {
         return Err(laravel::abort(404));
     };
+    // Opened from a related list that takes editing away there is no form; one that takes
+    // deleting away offers no delete.
+    let limits = relation_limits(&state, &visit, &request, resource.as_ref(), query.via.as_deref()).await?;
+    if limits.as_ref().is_some_and(|limits| !limits.edit) {
+        return Err(laravel::abort(403));
+    }
+    let deletes = limits.as_ref().is_none_or(|limits| limits.delete);
     let back = back_to(&state, resource.as_ref(), came_from(&request));
     let editing = Editing {
         key: &key,
         title: &form.title,
-        deletable: form.deletable,
+        deletable: form.deletable && deletes,
     };
     let dialog = from_dialog(&request);
     let (template, mut data) = form_data(
@@ -2346,13 +2935,16 @@ pub(crate) async fn edit<U: PanelUser>(
         dialog,
     )?;
     data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
-    let page = edit_url(&state, &slug, &key);
+    if let Some(limits) = &limits {
+        data["via"] = Value::from(limits.via.clone());
+    }
+    let page = with_via(&edit_url(&state, &slug, &key), limits.as_ref());
     data["record_actions"] = record_actions(
         &state,
         &visit,
         &request,
         resource.as_ref(),
-        (&key, &form.record),
+        (&key, &form.record, deletes),
         dialog,
         (&back, &page),
     )
@@ -2451,13 +3043,20 @@ pub(crate) async fn show<U: PanelUser>(
     state: Inject<State>,
     Params((slug, key)): Params<(String, String)>,
     Query(query): Query<BackQuery>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (parts, request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
+    // A page the application wrote for the resource takes its address before a record's key.
+    if let Some(page) = state.0.resource_pages.get(&(slug.clone(), key.clone()))
+        && page.record.is_none()
+    {
+        return resource_page(&state, visit, resource.as_ref(), page, None, (parts, &request)).await;
+    }
     let info = resource.info();
     let i18n = &state.0.i18n;
     let table = state.0.url(&format!("/{slug}"));
@@ -2483,57 +3082,34 @@ pub(crate) async fn show<U: PanelUser>(
     let Some(own) = view_url(&state, &slug, &key) else {
         return Err(laravel::abort(404));
     };
-    // Reached from itself, such as after one of its actions, the page leads back where it was
-    // opened from, never to itself.
-    let source = match query.back.as_deref().or_else(|| came_from(&request)) {
-        Some(source)
-            if record_page_key(&table, local_part(source)) == Some(&crate::table::list::encode_segment(&key)) =>
-        {
-            back_of(local_part(source))
-        }
-        source => source.map(str::to_owned),
-    };
-    let source = source.as_deref();
-    let back = back_to(&state, resource.as_ref(), source);
+    let (back, listed) = opened_from(&state, resource.as_ref(), &key, query.back.as_deref(), &request);
     let dialog = from_dialog(&request);
-    // Opened from the table, the page leads to the records on either side of it there, in the
-    // table's search, filters, sort and page, and back to that table.
-    let listed =
-        source.map(local_part) == Some(back.as_str()) && (back == table || back.starts_with(&format!("{table}?")));
     // A dialog walks in the dialog.
     let walk_in = if dialog {
         view_place(&state, resource.as_ref())
     } else {
         Place::Page
     };
-    let neighbours = if !listed {
-        Value::Null
-    } else {
-        let list = ListState::from_query(back.split_once('?').map_or("", |(_, query)| query));
-        let found = resource.neighbours(&request, &key, &list, &cx).await?;
-        let link = |(key, page): (String, u64)| {
-            view_url(&state, &slug, &key).map(|url| {
-                format!(
-                    "{url}?back={}",
-                    crate::table::list::encode(&list.with_page(page).url(&table))
-                )
-            })
+    let neighbours = if listed {
+        let walk = Walk {
+            key: &key,
+            back: &back,
+            open_in: walk_in,
+            page_of: &|key| view_url(&state, &slug, key),
         };
-        let previous = found.previous.and_then(link);
-        let next = found.next.and_then(link);
-        serde_json::json!({
-            "previous_attrs": previous.as_deref().map_or_else(|| serde_json::json!({}), |url| opener(url, walk_in)),
-            "next_attrs": next.as_deref().map_or_else(|| serde_json::json!({}), |url| opener(url, walk_in)),
-            "previous": previous,
-            "next": next,
-        })
+        neighbours(&state, &visit, &request, resource.as_ref(), walk).await?
+    } else {
+        Value::Null
     };
+    // Opened from a related list that takes editing or deleting away, the page doesn't offer them.
+    let limits = relation_limits(&state, &visit, &request, resource.as_ref(), query.via.as_deref()).await?;
     // The page the dialog shows, on its own, still leading back to the table.
     let full_page = if listed {
         format!("{own}?back={}", crate::table::list::encode(&back))
     } else {
         own.clone()
     };
+    let full_page = with_via(&full_page, limits.as_ref());
     let mut data = if dialog {
         serde_json::json!({
             "lang": visit.lang,
@@ -2568,7 +3144,13 @@ pub(crate) async fn show<U: PanelUser>(
     if let Some(form) = &page.form {
         // The edit form shown disabled: what its fields need to draw.
         data["form_sections"] = serde_json::to_value(form)?;
-        data["disabled_blocks"] = serde_json::to_value(crate::block::form_blocks(form, state.0.form_columns.count()))?;
+        let mut blocks = serde_json::to_value(crate::block::form_blocks(form, state.0.form_columns.count()))?;
+        let names = crate::i18n::Names {
+            i18n: &state.0.i18n,
+            lang: &visit.lang,
+        };
+        crate::block::translate_captions(&mut blocks, &names);
+        data["disabled_blocks"] = blocks;
         data["action"] = Value::from(edit_url(&state, &slug, &key));
         data["first_day"] = Value::from(shell::first_day(&state.0, &visit.lang));
         data["time_zone"] = Value::from(shell::time_zone(&state.0));
@@ -2577,28 +3159,23 @@ pub(crate) async fn show<U: PanelUser>(
     data["back_url"] = Value::from(back.clone());
     data["in_dialog"] = Value::from(dialog);
     data["drawer"] = Value::from(view_place(&state, resource.as_ref()) == Place::Drawer);
-    data["edit"] = if page.editable {
-        let url = edit_url(&state, &slug, &key);
-        serde_json::json!({ "url": url, "attrs": opener(&url, resource.place(true)) })
-    } else {
-        Value::Null
+    let header = HeaderOf {
+        key: &key,
+        title: &page.title,
+        record: &page.record,
+        rights: (page.editable, page.deletable),
+        limits: limits.as_ref(),
     };
-    if page.deletable {
-        data["delete"] = serde_json::json!({
-            "url": format!("{table}/actions/delete"),
-            "key": key,
-            "question": i18n.get(&visit.lang, "Delete :title?", &[("title", page.title.clone())]),
-        });
-    }
     // Run from the page, an action comes back to it still walking the table it was opened from.
-    data["record_actions"] = record_actions(
+    record_header(
         &state,
         &visit,
         &request,
         resource.as_ref(),
-        (&key, &page.record),
+        header,
         dialog,
         (&back, &full_page),
+        &mut data,
     )
     .await?;
     let related = if dialog {
@@ -2616,6 +3193,8 @@ pub(crate) async fn show<U: PanelUser>(
     if !dialog {
         let place = (crate::screen::Which::Record, Some(&page.record));
         place_blocks(&state, &visit, resource.as_ref(), place, &request, &mut data).await?;
+        let back = listed.then_some(back.as_str());
+        data["record_tabs"] = record_tabs(&state, &visit, resource.as_ref(), &key, &request, ("view", back)).await?;
     }
     let template = if dialog {
         "navis::resources.record-dialog"
@@ -2627,6 +3206,148 @@ pub(crate) async fn show<U: PanelUser>(
         .into_response())
 }
 
+/// The record a header is of: its key, as an address writes it, what it is called, the record
+/// itself, whether the user may change it and delete it, and the related list it was opened
+/// from, which may take either away.
+struct HeaderOf<'a> {
+    key: &'a str,
+    title: &'a str,
+    record: &'a crate::resource::Record,
+    rights: (bool, bool),
+    limits: Option<&'a RelationLimits>,
+}
+
+/// A record's header, the same on its own page, in its dialog and on the pages the application
+/// wrote for it: Edit and Delete as the user may, and the row actions offered on the record.
+/// `back` is the table the page was opened from, where a delete leads, and `here` the page
+/// itself, which its actions come back to.
+#[allow(clippy::too_many_arguments)]
+async fn record_header<U>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    resource: &dyn AnyResource,
+    of: HeaderOf<'_>,
+    dialog: bool,
+    (back, here): (&str, &str),
+    data: &mut Value,
+) -> laravel::Result<()> {
+    let slug = &resource.info().slug;
+    let (mut editable, mut deletable) = of.rights;
+    if let Some(limits) = of.limits {
+        editable &= limits.edit;
+        deletable &= limits.delete;
+        data["via"] = Value::from(limits.via.clone());
+    }
+    data["edit"] = if editable {
+        let url = with_via(&edit_url(state, slug, of.key), of.limits);
+        serde_json::json!({ "url": url, "attrs": opener(&url, resource.place(true)) })
+    } else {
+        Value::Null
+    };
+    if deletable {
+        data["delete"] = serde_json::json!({
+            "url": state.0.url(&format!("/{slug}/actions/delete")),
+            "key": of.key,
+            "question": state.0.i18n.get(&visit.lang, "Delete :title?", &[("title", of.title.to_owned())]),
+        });
+    }
+    data["record_actions"] = record_actions(
+        state,
+        visit,
+        request,
+        resource,
+        (of.key, of.record, of.limits.is_none_or(|limits| limits.delete)),
+        dialog,
+        (back, here),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Where a record's page was opened from, as `back` or the page before it says, and whether that
+/// is the resource's table, whose records on either side the page then leads to. Reached from a
+/// page of the same record, such as after one of its actions or from another of its tabs, the
+/// page leads back where that one was opened from, never to itself.
+fn opened_from(
+    state: &State,
+    resource: &dyn AnyResource,
+    key: &str,
+    back: Option<&str>,
+    request: &Request,
+) -> (String, bool) {
+    let table = state.0.url(&format!("/{}", resource.info().slug));
+    let own_key = crate::table::list::encode_segment(key);
+    let source = match back.or_else(|| came_from(request)) {
+        Some(source) if any_record_page_key(state, &table, local_part(source)) == Some(&own_key) => {
+            back_of(local_part(source))
+        }
+        source => source.map(str::to_owned),
+    };
+    let source = source.as_deref();
+    let back = back_to(state, resource, source);
+    let listed =
+        source.map(local_part) == Some(back.as_str()) && (back == table || back.starts_with(&format!("{table}?")));
+    (back, listed)
+}
+
+/// How a record's page walks the table it was opened from: the record's key, that table
+/// (`back`), where the records on either side open, and the address of the same page of
+/// another record.
+struct Walk<'a> {
+    key: &'a str,
+    back: &'a str,
+    open_in: Place,
+    page_of: &'a (dyn Fn(&str) -> Option<String> + Sync),
+}
+
+/// The records before and after a record in the table its page was opened from, in that
+/// table's search, filters, sort and page, each leading back to that table.
+async fn neighbours<U>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    resource: &dyn AnyResource,
+    walk: Walk<'_>,
+) -> laravel::Result<Value> {
+    let info = resource.info();
+    let plural = info.plural(&state.0.i18n, &visit.lang);
+    let table = state.0.url(&format!("/{}", info.slug));
+    let choices = Choices::default();
+    let cx = ViewContext {
+        lang: &visit.lang,
+        i18n: &state.0.i18n,
+        icons: &state.0.icons,
+        now: laravel::now().timestamp(),
+        zone: &state.0.timezone,
+        url: &table,
+        here: &table,
+        plural: &plural,
+        columns: &choices,
+        debounce: state.0.debounce,
+        panel: &state.0,
+        visible: &visit.resources,
+    };
+    let list = ListState::from_query(walk.back.split_once('?').map_or("", |(_, query)| query));
+    let found = resource.neighbours(request, walk.key, &list, &cx).await?;
+    let link = |(key, page): (String, u64)| {
+        (walk.page_of)(&key).map(|url| {
+            format!(
+                "{url}?back={}",
+                crate::table::list::encode(&list.with_page(page).url(&table))
+            )
+        })
+    };
+    let previous = found.previous.and_then(link);
+    let next = found.next.and_then(link);
+    Ok(serde_json::json!({
+        "previous_attrs": previous.as_deref().map_or_else(|| serde_json::json!({}), |url| opener(url, walk.open_in)),
+        "next_attrs": next.as_deref().map_or_else(|| serde_json::json!({}), |url| opener(url, walk.open_in)),
+        "previous": previous,
+        "next": next,
+    }))
+}
+
 /// The row actions offered on a record's own form, with where they are sent and where they come
 /// back to: the record's page, or the table a dialog was opened over. `null` when there is none.
 async fn record_actions<U>(
@@ -2634,7 +3355,7 @@ async fn record_actions<U>(
     visit: &Visit<U>,
     request: &Request,
     resource: &dyn AnyResource,
-    (key, record): (&str, &crate::resource::Record),
+    (key, record, deletes): (&str, &crate::resource::Record, bool),
     dialog: bool,
     (back, page): (&str, &str),
 ) -> laravel::Result<Value> {
@@ -2656,7 +3377,7 @@ async fn record_actions<U>(
         panel: &state.0,
         visible: &visit.resources,
     };
-    let buttons = resource.record_actions(request, record, &cx).await?;
+    let buttons = resource.record_actions(request, record, deletes, &cx).await?;
     if buttons.is_empty() {
         return Ok(Value::Null);
     }
@@ -2955,9 +3676,9 @@ pub(crate) async fn new_field_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, field, action)): Params<(String, String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
-    field_action(&auth, &state, &slug, None, &field, &action, request).await
+    field_action(&auth, &state, &slug, None, (&field, &action), split(raw).await?).await
 }
 
 /// `POST {panel}/{resource}/{key}/fields/{field}/{action}`: a field's action in a record's form.
@@ -2965,28 +3686,29 @@ pub(crate) async fn record_field_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, key, field, action)): Params<(String, String, String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
-    field_action(&auth, &state, &slug, Some(&key), &field, &action, request).await
+    field_action(&auth, &state, &slug, Some(&key), (&field, &action), split(raw).await?).await
 }
 
 /// A field's action, sent from its button with everything the form holds. It runs on that, and
 /// the form comes back with the values the action set and what the user typed: with the script
 /// in place, without it as the form's page. Nothing is saved. An action with a question asks it
-/// in the form first when the script didn't, with a button that answers it.
+/// in the form first when the script didn't, with a button that answers it. The action's closure
+/// takes its arguments from `parts`, the visit's context in their extensions.
 async fn field_action<U: PanelUser>(
     auth: &Auth<U>,
     state: &State,
     slug: &str,
     key: Option<&str>,
-    field: &str,
-    action: &str,
-    mut request: Request,
+    (field, action): (&str, &str),
+    (mut parts, mut request): (Parts, Request),
 ) -> laravel::Result<Response> {
     let visit = match enter(auth, state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
+    parts.extensions.insert(crate::page::ErasedPage::current(&request)?);
     let resource = resource_of(state, &visit, slug)?;
     if !resource.has_form() {
         return Err(laravel::abort(404));
@@ -3005,7 +3727,9 @@ async fn field_action<U: PanelUser>(
         values,
         confirmed: sent.confirmed.is_some(),
     };
-    let ran = resource.field_action(&request, key, field, action, sent_to).await?;
+    let ran = resource
+        .field_action((&request, parts), key, field, action, sent_to)
+        .await?;
     let back = back_to(state, resource.as_ref(), sent.back.as_deref());
     let script = request.header("hx-request") == Some("true");
     let i18n = &state.0.i18n;
@@ -3013,11 +3737,25 @@ async fn field_action<U: PanelUser>(
     let mut notices = Vec::new();
     let mut invalid = None;
     match ran {
-        FieldRan::Asks { question, label, title } => {
-            let title = title.unwrap_or_else(|| resource.info().new_title(i18n, &visit.lang));
+        FieldRan::Asks {
+            question,
+            explain,
+            label,
+            color,
+            title,
+        } => {
+            let info = resource.info();
+            let title = title.unwrap_or_else(|| info.new_title(i18n, &visit.lang));
+            let args = [
+                ("title", title),
+                ("label", info.label(i18n, &visit.lang).to_lowercase()),
+                ("plural", info.plural(i18n, &visit.lang).to_lowercase()),
+            ];
             asking = serde_json::json!({
-                "question": i18n.get(&visit.lang, &question, &[("title", title)]),
+                "question": i18n.get(&visit.lang, &question, &args),
+                "explain": explain.map(|text| i18n.get(&visit.lang, &text, &[])),
                 "label": i18n.get(&visit.lang, &label, &[]),
+                "color": color,
                 "url": request.path(),
             });
         }
@@ -3101,6 +3839,9 @@ async fn field_action<U: PanelUser>(
         &back,
         from_dialog(&request),
     )?;
+    if key.is_some() {
+        limit_form(state, &visit, &request, resource.as_ref(), &mut data).await?;
+    }
     data["asking"] = asking;
     if !from_dialog(&request) {
         let which = if key.is_some() {
@@ -3127,7 +3868,8 @@ async fn field_action<U: PanelUser>(
     }
     let response = form.into_response();
     if !notices.is_empty() {
-        let views: Vec<Value> = notices.iter().map(Notice::view).collect();
+        let close_after = shell::close_after(&state.0);
+        let views: Vec<Value> = notices.iter().map(|notice| notice.view(close_after)).collect();
         let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
         return Ok(response.with_header("hx-trigger", header_json(&trigger)));
     }
@@ -3189,14 +3931,22 @@ pub(crate) async fn store<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params(slug): Params<String>,
-    mut request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (parts, mut request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
+    if let Some(page) = state.0.pages.get(&slug) {
+        if !visit.pages.iter().any(|seen| seen == &slug) {
+            return Err(laravel::abort(403));
+        }
+        return page_submit(&state, visit, page, None, (parts, &request)).await;
+    }
     let resource = resource_of(&state, &visit, &slug)?;
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
+    without_unsent(&mut request, resource.unsent_fields(false));
     let sent: Sent = request.validate().await?;
     let via = match sent.via.as_deref() {
         Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?),
@@ -3266,15 +4016,29 @@ pub(crate) async fn update<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, key)): Params<(String, String)>,
-    mut request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (parts, mut request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
+    if let Some(page) = state.0.resource_pages.get(&(slug.clone(), key.clone()))
+        && page.record.is_none()
+    {
+        page_record(resource.as_ref(), page, None, &request).await?;
+        return page_submit(&state, visit, page, None, (parts, &request)).await;
+    }
+    without_empty_passwords(&mut request, resource.password_fields());
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
+    without_unsent(&mut request, resource.unsent_fields(true));
     let sent: Sent = request.validate().await?;
+    // Sent from a page opened from a related list that takes editing away, nothing is saved.
+    let limits = relation_limits(&state, &visit, &request, resource.as_ref(), sent.via.as_deref()).await?;
+    if limits.is_some_and(|limits| !limits.edit) {
+        return Err(laravel::abort(403));
+    }
     let picking = pick_target(
         &state,
         &visit,
@@ -3347,6 +4111,38 @@ fn without_new_files(request: &mut Request, fields: Vec<&'static str>) {
             input
                 .entry((*field).to_owned())
                 .or_insert_with(|| Value::Array(Vec::new()));
+        }
+    });
+}
+
+/// The fields the form doesn't send, shown disabled or not at all, left out of what came: a
+/// value someone sent for one anyway never reaches the input struct. Added after the other
+/// rewrites, which may put a field back, such as an empty list.
+fn without_unsent(request: &mut Request, fields: Vec<&'static str>) {
+    if fields.is_empty() {
+        return;
+    }
+    request.transform_input(move |input| {
+        for field in &fields {
+            input.remove(*field);
+        }
+    });
+}
+
+/// A password field the browser sent empty, as it sends one nobody typed in, left out: a
+/// `Sometimes` field then keeps the record's password, and any other is required as before.
+fn without_empty_passwords(request: &mut Request, fields: Vec<&'static str>) {
+    if fields.is_empty() {
+        return;
+    }
+    request.transform_input(move |input| {
+        for field in &fields {
+            if input
+                .get(*field)
+                .is_some_and(|value| value.is_null() || value.as_str() == Some(""))
+            {
+                input.remove(*field);
+            }
         }
     });
 }
@@ -3544,6 +4340,9 @@ async fn answer<U: PanelUser>(
                 deletable: *deletable,
             });
             let (template, mut data) = form_data(state, visit, resource, sections, editing, &back, dialog)?;
+            if key.is_some() {
+                limit_form(state, visit, request, resource, &mut data).await?;
+            }
             if !dialog {
                 let which = if key.is_some() {
                     crate::screen::Which::Edit
@@ -3565,14 +4364,14 @@ async fn answer<U: PanelUser>(
                 .into_response())
         }
         (Saved::Invalid(errors), _) => Err(ValidationError::Invalid(errors).into()),
-        (Saved::Done(Some(picked)), Some(picking)) => {
+        (Saved::Done(_, Some(picked)), Some(picking)) => {
             let message = if key.is_some() { "Saved" } else { "Created" };
             let notice = Notice::new(Color::Success, state.0.i18n.get(&visit.lang, message, &[]));
             if script {
                 // The form under the dialog picks the record, as it is now; the dialog closes.
                 let trigger = serde_json::json!({
                     "navis:picked": { "field": picking.field, "value": picked.key, "title": picked.title, "edit": picked.edit },
-                    "navis:notify": { "notifications": [notice.view()] },
+                    "navis:notify": { "notifications": [notice.view(shell::close_after(&state.0))] },
                 });
                 return Ok(
                     ().into_response()
@@ -3583,15 +4382,16 @@ async fn answer<U: PanelUser>(
             request.session()?.flash(NOTICES_KEY, vec![notice]);
             Ok(Redirect::to(picking.picked(&picked.key)).into_response())
         }
-        (Saved::Done(_), _) => {
+        (Saved::Done(saved, _), _) => {
             let message = if key.is_some() { "Saved" } else { "Created" };
             let notice = Notice::new(Color::Success, state.0.i18n.get(&visit.lang, message, &[]));
-            let another = key.is_none() && sent.another.is_some();
+            let another =
+                key.is_none() && sent.another.is_some() && state.0.create_another && resource.creates_another();
             if another && dialog {
                 // The empty form in place of the one sent, and the notice right away.
                 let sections = resource.new_form(request, reader(state, visit)).await?;
                 let form = form_view(state, visit, resource, sections, None, &back, true)?;
-                let trigger = serde_json::json!({ "navis:notify": { "notifications": [notice.view()] } });
+                let trigger = serde_json::json!({ "navis:notify": { "notifications": [notice.view(shell::close_after(&state.0))] } });
                 return Ok(form.into_response().with_header("hx-trigger", header_json(&trigger)));
             }
             request.session()?.flash(NOTICES_KEY, vec![notice]);
@@ -3599,7 +4399,9 @@ async fn answer<U: PanelUser>(
                 let table = state.0.url(&format!("/{}", resource.info().slug));
                 format!("{table}/create?back={}", crate::table::list::encode(&back))
             } else {
-                back
+                after_save(state, resource, request, &saved, key.is_some())
+                    .await?
+                    .unwrap_or(back)
             };
             if script {
                 // A drawer or a window leaves the table under it where it was; a form on its own
@@ -3618,6 +4420,29 @@ async fn answer<U: PanelUser>(
     }
 }
 
+/// Where a form goes once the record with key `saved` is saved, as the form or else the panel
+/// says: `None` for back where it came from, which is also where it goes when the record has no
+/// page of its own the user may open, or the user may not change it.
+async fn after_save(
+    state: &State,
+    resource: &dyn AnyResource,
+    request: &Request,
+    saved: &str,
+    editing: bool,
+) -> laravel::Result<Option<String>> {
+    let panel = if editing {
+        state.0.after_update
+    } else {
+        state.0.after_create
+    };
+    let slug = &resource.info().slug;
+    Ok(match resource.after_save(editing).unwrap_or(panel) {
+        AfterSave::View if resource.may_view_record(request, saved).await? => view_url(state, slug, saved),
+        AfterSave::Edit if resource.may_update(request, saved).await? => Some(edit_url(state, slug, saved)),
+        _ => None,
+    })
+}
+
 /// What an action's button or form sends besides the fields of what it asks: the records, the
 /// table to come back to, that its question was answered (the script answers it in the panel's
 /// dialog, a page without the script), and that its form was sent.
@@ -3632,6 +4457,9 @@ pub(crate) struct ActionSent {
     confirmed: Option<String>,
     #[serde(default, rename = "_run")]
     run: Option<String>,
+    /// The related list the record's page, dialog or form it is sent from was opened from.
+    #[serde(default, rename = "_via")]
+    via: Option<String>,
 }
 
 /// `POST {panel}/{resource}/actions/{action}`: a row action on its record.
@@ -3639,9 +4467,9 @@ pub(crate) async fn row_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, action)): Params<(String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
-    run_action(&auth, &state, &slug, &action, Kind::Row, request).await
+    run_action(&auth, &state, (&slug, &action), Kind::Row, split(raw).await?).await
 }
 
 /// `POST {panel}/{resource}/bulk/{action}`: a bulk action on the selected records.
@@ -3649,9 +4477,9 @@ pub(crate) async fn bulk_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, action)): Params<(String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
-    run_action(&auth, &state, &slug, &action, Kind::Bulk, request).await
+    run_action(&auth, &state, (&slug, &action), Kind::Bulk, split(raw).await?).await
 }
 
 /// An action sent from a row, the bar of the selected rows or its own form:
@@ -3662,28 +4490,39 @@ pub(crate) async fn bulk_action<U: PanelUser>(
 /// - Else it runs on the records the user may run it on, and goes back to the table, or where
 ///   it says, with its notice; the records left out are counted in a warning. A row action on a
 ///   record the user may not run it on is a 403.
+///
+/// The action's closure takes its arguments from `parts`, the visit's context in their extensions.
 async fn run_action<U: PanelUser>(
     auth: &Auth<U>,
     state: &State,
-    slug: &str,
-    action: &str,
+    (slug, action): (&str, &str),
     kind: Kind,
-    mut request: Request,
+    (mut parts, mut request): (Parts, Request),
 ) -> laravel::Result<Response> {
     let visit = match enter(auth, state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
+    parts.extensions.insert(crate::page::ErasedPage::current(&request)?);
     let resource = resource_of(state, &visit, slug)?;
     let Some(info) = resource.action(kind, action) else {
         return Err(laravel::abort(404));
     };
     let typed = as_the_input_struct_reads_it(&mut request, &resource.action_shapes(kind, action), &state.0.timezone);
     let sent: ActionSent = request.validate().await?;
+    // Sent from a related list without delete, or from a page opened from one, nothing that
+    // deletes runs.
+    if info.deletes {
+        let via = sent_via(state, sent.via.as_deref(), sent.back.as_deref());
+        let limits = relation_limits(state, &visit, &request, resource.as_ref(), via.as_deref()).await?;
+        if limits.is_some_and(|limits| !limits.delete) {
+            return Err(laravel::abort(403));
+        }
+    }
     // A row action run from a record's own form comes back to that form's page.
     let table = state.0.url(&format!("/{slug}"));
     let back = match sent.back.as_deref().map(local_part) {
-        Some(page) if kind == Kind::Row && is_record_page(&table, page) => page.to_owned(),
+        Some(page) if kind == Kind::Row && any_record_page_key(state, &table, page).is_some() => page.to_owned(),
         _ => back_to(state, resource.as_ref(), sent.back.as_deref()),
     };
     let mut keys = sent.records;
@@ -3708,7 +4547,7 @@ async fn run_action<U: PanelUser>(
                 &[],
             ),
         );
-        return back_with(&request, vec![notice], back);
+        return back_with(&state.0, &request, vec![notice], back);
     }
     let shown = ShownAction {
         kind,
@@ -3734,12 +4573,25 @@ async fn run_action<U: PanelUser>(
             if kind == Kind::Row {
                 return Err(laravel::abort(if page.gone > 0 { 404 } else { 403 }));
             }
-            return back_with(&request, left_out(state, &visit.lang, page.refused, page.gone), back);
+            return back_with(
+                &state.0,
+                &request,
+                left_out(state, &visit.lang, page.refused, page.gone),
+                back,
+            );
         }
         let view = action_view(state, &visit, resource.as_ref(), &shown, page, &request)?;
         return Ok(into_overlay(view.into_response(), &request));
     }
-    match resource.run_action(&request, kind, action, &keys).await? {
+    if let Some(key) = keys.first().filter(|_| info.replicate) {
+        // The form for a new record, filled from the record; it asks again who may.
+        let mut query = form_urlencoded::Serializer::new(String::new());
+        query.append_pair("replicate", key);
+        query.append_pair("back", &back);
+        let form = format!("{table}/create?{}", query.finish());
+        return Ok(open_form(&request, resource.place(false), form));
+    }
+    match resource.run_action((&request, parts), kind, action, &keys).await? {
         Ran::Invalid(errors) => {
             typed.put_back(&mut request);
             let page = resource
@@ -3776,9 +4628,24 @@ async fn run_action<U: PanelUser>(
                 Some(next) => next,
                 None => off_gone_record(state, resource.as_ref(), &request, &keys, back).await?,
             };
-            back_with(&request, notices, next)
+            back_with(&state.0, &request, notices, next)
         }
     }
+}
+
+/// Goes on to a resource's form at `url`: its page, or, when the script asked and the form opens
+/// in a dialog, the dialog over the page the request came from.
+fn open_form(request: &Request, place: Place, url: String) -> Response {
+    if request.header("hx-request") != Some("true") {
+        return Redirect::to(url).into_response();
+    }
+    let location = match place {
+        Place::Page => serde_json::json!({ "path": url, "target": "body", "swap": "morph:innerHTML" }),
+        Place::Modal | Place::Drawer => {
+            serde_json::json!({ "path": url, "target": "#nv-overlay", "swap": "innerHTML", "push": "false" })
+        }
+    };
+    ().into_response().with_header("hx-location", header_json(&location))
 }
 
 /// Where an action goes back to, `back`, unless that is the own page or the edit page of one of
@@ -3792,7 +4659,7 @@ async fn off_gone_record(
     back: String,
 ) -> laravel::Result<String> {
     let table = state.0.url(&format!("/{}", resource.info().slug));
-    let Some(page_key) = record_page_key(&table, local_part(&back)) else {
+    let Some(page_key) = any_record_page_key(state, &table, local_part(&back)) else {
         return Ok(back);
     };
     let Some(key) = keys
@@ -3805,7 +4672,7 @@ async fn off_gone_record(
         return Ok(back);
     }
     let opened_from = back_to(state, resource, back_of(local_part(&back)).as_deref());
-    if record_page_key(&table, &opened_from) == Some(page_key) {
+    if any_record_page_key(state, &table, &opened_from) == Some(page_key) {
         return Ok(table);
     }
     Ok(opened_from)
@@ -3813,10 +4680,7 @@ async fn off_gone_record(
 
 /// An action's notice in the user's language.
 fn shown_notice(state: &State, lang: &str, notice: &crate::Notice) -> Notice {
-    let text = |key: &str| state.0.i18n.get(lang, key, &[]);
-    let mut shown = Notice::new(notice.color, text(&notice.title));
-    shown.body = notice.body.as_deref().map(text);
-    shown
+    crate::shell::translated(&state.0, lang, notice.stored())
 }
 
 /// What a bulk action says about the selected records it didn't run on: those the user may not
@@ -3847,7 +4711,20 @@ fn left_out(state: &State, lang: &str, refused: u64, gone: u64) -> Vec<Notice> {
 /// of a related list under a record's form, which names its list (`Navis-List`), brings back
 /// that list alone, so the form above it keeps what is typed, and its notices come with the
 /// answer.
-fn back_with(request: &Request, notices: Vec<Notice>, next: String) -> laravel::Result<Response> {
+fn back_with(
+    settings: &crate::panel::Settings,
+    request: &Request,
+    mut notices: Vec<Notice>,
+    next: String,
+) -> laravel::Result<Response> {
+    // Notices sent with `Notice::send` during the request go along.
+    let lang = shell::language(settings, request);
+    notices.extend(
+        crate::action::take_sent()
+            .into_iter()
+            .map(|notice| shell::translated(settings, &lang, notice)),
+    );
+    let close_after = shell::close_after(settings);
     if request.header("hx-request") != Some("true") {
         request.session()?.flash(NOTICES_KEY, notices);
         return Ok(Redirect::to(next).into_response());
@@ -3859,7 +4736,7 @@ fn back_with(request: &Request, notices: Vec<Notice>, next: String) -> laravel::
         if notices.is_empty() {
             return Ok(response);
         }
-        let views: Vec<Value> = notices.iter().map(Notice::view).collect();
+        let views: Vec<Value> = notices.iter().map(|notice| notice.view(close_after)).collect();
         let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
         return Ok(response.with_header("hx-trigger", header_json(&trigger)));
     }

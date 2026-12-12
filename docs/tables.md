@@ -73,7 +73,7 @@ the table says:
 
 ```rust
 .row_actions(RowActions::FirstInline(1))
-.row_action_look(ButtonContent::IconAndLabel)
+.row_action_content(ButtonContent::IconAndLabel)
 ```
 
 ```rust
@@ -90,11 +90,15 @@ line up down the table. `ButtonContent::Icon`, the default, shows a button's ico
 with its label in a tooltip; `ButtonContent::IconAndLabel` shows both, and
 `ButtonContent::Label` the label alone. On a phone, where a row is a
 card, more than one button folds into the menu. `Panel::row_actions(..)` and
-`Panel::row_action_look(..)` set them for every table.
+`Panel::row_action_content(..)` set them for every table.
 
-`.on_record(true)` offers a row action on the record itself too: in the header of its own page,
-of its edit page and of its edit dialog, beside Delete. With more than one action there, they
-are the items of a "⋯" menu, Delete last. Its visibility and policy are asked of that record,
+`.on_record(true)` offers a row action on the record itself too: in the header of its own page
+and its view dialog, of its edit page and of its edit dialog, and of the pages you wrote for it,
+beside Delete. A bulk action isn't
+offered on the record; `.on_record(true)` on one stops the panel at start. With more than one action there, they
+are the items of a "⋯" menu, Delete last. `.shown(Shown::Inline)` makes it a button there
+whatever the others do, and `.shown(Shown::Menu)` an item of the menu; on a phone the buttons
+fold into the menu as a row's do. Its visibility and policy are asked of that record,
 and once run it comes back to the page it was run from; when the record is gone from the user's
 sight, as after Delete, to the table.
 

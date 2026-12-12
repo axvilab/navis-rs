@@ -1,0 +1,5 @@
+{% import "navis::components" as nv %}
+{#- A record's tabs: its own page, its form and the pages the application wrote for it. -#}
+{%- if record_tabs | default(none) %}
+<nav class="nv-record-tabs">{% call nv.tabs(label=__("Record")) %}{% for tab in record_tabs %}{{ nv.tab(label=tab.label, href=tab.url, active=tab.active) }}{% endfor %}{% endcall %}</nav>
+{%- endif %}

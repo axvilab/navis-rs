@@ -4,31 +4,36 @@
     script the form comes back in place; without it, the page does. -#}
 {%- macro field_action(view, url, form) -%}
 {%- if view.confirm %}
-{{- nv.affix_button(label=view.label, icon=view.icon or "wand-sparkles", type="submit", attrs={"formaction": url, "formnovalidate": "", "hx-post": url, "hx-target": "#" ~ form, "hx-select": "#" ~ form, "hx-swap": "morph:outerHTML", "hx-push-url": "false", "data-confirm": view.confirm, "data-confirm-label": view.label, "data-confirm-color": view.color}) -}}
+{{- nv.affix_button(label=view.label, icon=view.icon or "wand-sparkles", type="submit", attrs={"formaction": url, "formnovalidate": "", "hx-post": url, "hx-target": "#" ~ form, "hx-select": "#" ~ form, "hx-swap": "morph:outerHTML", "hx-push-url": "false", "data-confirm": view.confirm, "data-confirm-description": view.explain or "", "data-confirm-label": view.label, "data-confirm-color": view.color}, color=view.color) -}}
 {%- else %}
-{{- nv.affix_button(label=view.label, icon=view.icon or "wand-sparkles", type="submit", attrs={"formaction": url, "formnovalidate": "", "hx-post": url, "hx-target": "#" ~ form, "hx-select": "#" ~ form, "hx-swap": "morph:outerHTML", "hx-push-url": "false"}) -}}
+{{- nv.affix_button(label=view.label, icon=view.icon or "wand-sparkles", type="submit", attrs={"formaction": url, "formnovalidate": "", "hx-post": url, "hx-target": "#" ~ form, "hx-select": "#" ~ form, "hx-swap": "morph:outerHTML", "hx-push-url": "false"}, color=view.color) -}}
 {%- endif %}
 {%- endmacro -%}
 {%- set form_id = "nv-dialog-form" if in_dialog else "nv-page-form" -%}
 {%- set before = field_action(field.prefix_action, action ~ "/fields/" ~ field.name ~ "/" ~ field.prefix_action.slug, form_id) if field.prefix_action else none -%}
 {%- set after = field_action(field.suffix_action, action ~ "/fields/" ~ field.name ~ "/" ~ field.suffix_action.slug, form_id) if field.suffix_action else none -%}
 {%- set problem = error(field.name) -%}
+{#- A page's form that wasn't the one sent back shows its own values, not what was typed in another. -#}
+{%- set keep_old = not (fresh | default(false)) -%}
 {#- A field shown only while another holds some value: hidden from the start when it doesn't,
     by what was sent or else by the record; the script follows the other field from there. -#}
-{%- set shown = (old(field.when.field, field.when.current) | string) in field.when.values if field.when else true -%}
+{%- set shown = ((old(field.when.field, field.when.current) if keep_old else field.when.current) | string) in field.when.values if field.when else true -%}
 <div class="nv-form-item" data-span="{{ field.span }}"
   {%- if field.when %} data-visible-when="{{ field.when.field }}" data-visible-values='{{ field.when.values | tojson }}'{% endif %}
   {%- if not shown %} hidden{% endif %}>
+{#- A field shown but never sent: its controls, hidden ones too, are off, so the browser leaves
+    it out, and the server drops it if it comes anyway. #}
+{%- if field.disabled %}<fieldset class="nv-form-disabled" disabled>{% endif %}
 {%- if field.control == "checkbox" %}
   <div class="nv-field{% if problem %} is-invalid{% endif %}">
   {#- An unticked box sends nothing, so "0" goes first. -#}
   <input type="hidden" name="{{ field.name }}" value="0">
-  {{ nv.toggle(name=field.name, id=field.id, label=field.label, description=field.helper, checked=old(field.name, field.value) == "1") }}
+  {{ nv.toggle(name=field.name, id=field.id, label=field.label, description=field.helper, checked=(old(field.name, field.value) if keep_old else field.value) == "1") }}
   {%- if problem %}<p class="nv-field-error" id="{{ field.id }}-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
   </div>
 {%- elif field.control in ["choices", "rows", "pairs"] %}
   {#- Several controls under one label: a group the label names. -#}
-  {%- set items = old(field.name, field.items) %}
+  {%- set items = (old(field.name, field.items) if keep_old else field.items) %}
   <div class="nv-field{% if problem %} is-invalid{% endif %}" role="group" aria-labelledby="{{ field.id }}-label"{% if field.helper %} aria-describedby="{{ field.id }}-helper"{% endif %}>
     <div class="nv-field-top"><span class="nv-field-label" id="{{ field.id }}-label">{{ field.label }}</span></div>
     <div class="nv-field-control">
@@ -63,14 +68,14 @@
         which the select with search makes needless. -#}
     {%- set choose = nv.affix_button(label=__("Choose…"), icon="text-search", type="submit", attrs={"formaction": field.picker.choose, "formnovalidate": "", "data-pick-choose": "", "title": __("Choose…")}) if field.picker.remote else "" %}
     {%- set buttons %}{{ choose }}{{ edit }}{{ create }}{% endset %}
-    {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, suffix_action=buttons if (field.picker.create or field.picker.edit or field.picker.remote) else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, suffix_action=buttons if (field.picker.create or field.picker.edit or field.picker.remote) else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
   {%- elif field.control == "select" %}
-    {{ nv.select(name=field.name, id=field.id, options=field.options, value=old(field.name, field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required) }}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required) }}
   {%- elif field.control == "money" %}
     {#- Text, not a number box: people write amounts their own way, `1 234,50`. -#}
-    {{ nv.input(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, inputmode="decimal", autocomplete="off", prefix=field.prefix, suffix=field.suffix, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after) }}
+    {{ nv.input(name=field.name, id=field.id, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, inputmode="decimal", autocomplete="off", prefix=field.prefix, suffix=field.suffix, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after) }}
   {%- elif field.control == "tags" %}
-    {%- set items = old(field.name, field.items) %}
+    {%- set items = (old(field.name, field.items) if keep_old else field.items) %}
     {% include "navis::partials.list-tags" %}
   {%- elif field.control == "files" %}
     {% include "navis::partials.upload-many" %}
@@ -79,16 +84,17 @@
   {%- elif field.control == "markdown" %}
     {% include "navis::partials.markdown" %}
   {%- elif field.control == "textarea" %}
-    {{ nv.textarea(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if problem else false, required=field.required) }}
+    {{ nv.textarea(name=field.name, id=field.id, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if problem else false, required=field.required) }}
   {%- elif field.control in ["date", "time", "datetime-local"] %}
     {#- The browser's own box, which takes typing; the script opens a calendar beside it. -#}
     {%- set calendar %}{{ nv.calendar_button(kind=field.control) }}{% if after %}{{ after }}{% endif %}{% endset %}
-    {{ nv.input(name=field.name, id=field.id, type=field.control, value=old(field.name, field.value), placeholder=field.placeholder, step=field.step, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=calendar, attrs={"data-calendar": "", "data-script": vendor_asset("navis", "vendor/vanilla-calendar-pro-3.4.2.min.js"), "data-first-day": first_day, "data-time-zone": time_zone}) }}
+    {{ nv.input(name=field.name, id=field.id, type=field.control, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, step=field.step, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=calendar, attrs={"data-calendar": "", "data-script": vendor_asset("navis", "vendor/vanilla-calendar-pro-3.4.2.min.js"), "data-first-day": first_day, "data-time-zone": time_zone}) }}
   {%- elif field.control == "password" %}
     {{ nv.input(name=field.name, id=field.id, type="password", autocomplete="new-password", invalid=true if problem else false, required=field.required) }}
   {%- else %}
-    {{ nv.input(name=field.name, id=field.id, type=field.control, value=old(field.name, field.value), placeholder=field.placeholder, step=field.step, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after) }}
+    {{ nv.input(name=field.name, id=field.id, type=field.control, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, step=field.step, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after) }}
   {%- endif %}
   {% endcall %}
 {%- endif %}
+{%- if field.disabled %}</fieldset>{% endif %}
 </div>

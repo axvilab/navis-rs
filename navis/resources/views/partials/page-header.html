@@ -1,6 +1,9 @@
 {% import "navis::components" as nv %}
 {# The page's breadcrumbs, heading and subheading. On small screens the breadcrumbs
-   give way to one link back to the level above. #}
+   give way to one link back to the level above. On a page of a record, its own or one the
+   application wrote for it, the header holds the record's: the records before and after it in
+   the table it was opened from (`neighbours`, also by ← and →), Edit, its other actions and
+   Delete, then the page's own. #}
 <header class="nv-page-header">
   <div class="nv-page-heading">
     {% if breadcrumbs %}{{ nv.breadcrumbs(crumbs=breadcrumbs, back=back) }}{% endif %}
@@ -10,13 +13,16 @@
     {{ slots.page_heading_after | default("") | safe }}
   </div>
   {%- set own = header_action %}
-  {%- set lead = lead_action if lead_action is defined else none %}
+  {%- set lead = edit if edit is defined else none %}
   {%- set record = delete if delete is defined else none %}
   {%- set record_extra = record_actions if record_actions is defined else none %}
-  {%- set walk = record_walk if record_walk is defined else none %}
+  {%- set walk = neighbours if neighbours is defined else none %}
   {% if own or lead or record or record_extra or walk or slots.page_actions | default("") or slots.page_header_actions_before | default("") or slots.page_header_actions_after | default("") %}{% call nv.actions(align="end") %}{{ slots.page_header_actions_before | default("") | safe }}
-    {%- if walk %}{{ walk }}{% endif %}
-    {%- if lead %}{{ nv.button(label=lead.label, href=lead.url, color=lead.color, variant=lead.variant, icon=lead.icon, keys=lead["keys"] | default(none), attrs=lead.attrs) }}{% endif %}
+    {%- if walk %}{% call nv.button_group(label=__("Records")) %}
+    {{- nv.icon_button(label=__("Previous record"), icon="chevron-left", variant="outlined", href=walk.previous, disabled=not walk.previous, keys="arrowleft") }}
+    {{- nv.icon_button(label=__("Next record"), icon="chevron-right", variant="outlined", href=walk.next, disabled=not walk.next, keys="arrowright") }}
+    {%- endcall %}{% endif %}
+    {%- if lead %}{{ nv.button(label=__("Edit"), href=lead.url, color="primary", variant="outlined", icon="pencil", keys="e", attrs=lead.attrs) }}{% endif %}
     {%- if record or record_extra %}{{ nv.record_actions(delete=record, actions=record_extra, lang=lang) }}{% endif %}
     {%- if own %}{{ nv.button(label=own.label, href=own.url, color=own.color, variant=own.variant, icon=own.icon, type=own.type, confirm=own.confirm, confirm_description=own.confirm_description, confirm_label=own.confirm_label, attrs=own.attrs) }}{% endif %}
     {{- slots.page_actions | default("") | safe }}{{ slots.page_header_actions_after | default("") | safe }}{% endcall %}{% endif %}

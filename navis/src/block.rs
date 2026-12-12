@@ -14,6 +14,11 @@
 //!
 //! Every block takes the same settings: `padding`, `margin` and their sides, `width`,
 //! `height`, `span`, `align`, `visible_from`, `hidden_on` and `class`.
+//!
+//! The captions of a block are translated by the panel's languages as it is drawn: headings,
+//! labels, descriptions, tooltips, a button's question, a step's name and note. What it shows
+//! as a value is not, as it may be data: a `Text`'s content, a badge, a stat's figure, a
+//! detail's value. `cx.text(..)` translates those.
 
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -38,6 +43,9 @@ pub struct Block {
     hide_on: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     span: Option<String>,
+    /// A page's form, whose fields are drawn when the page is.
+    #[serde(skip)]
+    form: Option<std::sync::Arc<crate::form::PageForm>>,
 }
 
 impl Block {
@@ -51,7 +59,99 @@ impl Block {
             from: None,
             hide_on: None,
             span: None,
+            form: None,
         }
+    }
+
+    /// Draws the fields of every page form in `blocks` and points it at `action`, the page's
+    /// address. A form with a handler is named by its place among the page's forms, `form-2`,
+    /// which it sends as `_form`; one without sends to the page's `submit`. Each form shows only
+    /// its own errors of those `flashed`, and what was typed only when it was the one sent back.
+    /// Gives back each field's name and its label, which the messages under the fields name it
+    /// by.
+    pub(crate) fn draw_forms(
+        blocks: &mut [Self],
+        action: &str,
+        names: &crate::i18n::Names<'_>,
+        zone: &laravel::time::tz::TimeZone,
+        columns: u8,
+        flashed: &Flashed,
+    ) -> Vec<(&'static str, String)> {
+        let mut labels = Vec::new();
+        let mut drawn = std::collections::HashMap::new();
+        let drawing = Drawing {
+            action,
+            names,
+            zone,
+            columns,
+            flashed,
+        };
+        Self::draw_forms_in(blocks, &drawing, &mut drawn, &mut labels);
+        labels
+    }
+
+    fn draw_forms_in(
+        blocks: &mut [Self],
+        drawing: &Drawing<'_>,
+        drawn: &mut std::collections::HashMap<String, usize>,
+        labels: &mut Vec<(&'static str, String)>,
+    ) {
+        for block in blocks {
+            if let Some(form) = block.form.clone() {
+                form.check_columns(drawing.columns);
+                let name = form.key.as_deref().map(|key| form_name(key, drawn));
+                let mut sections = form.view(drawing.names, drawing.zone);
+                if let Some(name) = &name {
+                    // Two forms may have fields of the same name; their boxes keep apart.
+                    for field in sections.iter_mut().flat_map(|section| &mut section.fields) {
+                        field.id = format!("{}-{name}", field.id);
+                    }
+                }
+                block.children = form_blocks(&sections, drawing.columns);
+                block.set("action", drawing.action);
+                block.set("submit", drawing.names.text(form.submit.as_deref().unwrap_or("Save")));
+                let fields = sections.iter().flat_map(|section| &section.fields);
+                let multipart = fields.clone().any(|field| matches!(field.control, "file" | "files"));
+                block.set("multipart", multipart);
+                let own: Vec<_> = fields.map(|field| (field.name, field.label.clone())).collect();
+                block.set(
+                    "errors",
+                    drawing.flashed.errors_of(name.as_deref(), &own, drawing.names),
+                );
+                block.set("fresh", drawing.flashed.sent.as_deref() != name.as_deref());
+                if let Some(name) = name {
+                    block.set("name", name);
+                }
+                labels.extend(own);
+            }
+            Self::draw_forms_in(&mut block.children, drawing, drawn, labels);
+        }
+    }
+
+    /// The handler of the page's form named `name`, as [`draw_forms`](Self::draw_forms) names
+    /// them; none when no form of that name has one.
+    pub(crate) fn form_run(blocks: &[Self], name: &str) -> Option<crate::page::Run> {
+        let mut seen = std::collections::HashMap::new();
+        Self::form_run_in(blocks, name, &mut seen)
+    }
+
+    fn form_run_in(
+        blocks: &[Self],
+        name: &str,
+        seen: &mut std::collections::HashMap<String, usize>,
+    ) -> Option<crate::page::Run> {
+        for block in blocks {
+            if let Some(form) = &block.form
+                && let Some(key) = &form.key
+                && form_name(key, seen) == name
+            {
+                return form.run.clone();
+            }
+            if let Some(run) = Self::form_run_in(&block.children, name, seen) {
+                return Some(run);
+            }
+        }
+        None
     }
 
     fn set(&mut self, name: &str, value: impl Into<Value>) {
@@ -63,6 +163,73 @@ impl Block {
             self.style.push_str(&format!("{property}: {value}; "));
         }
     }
+}
+
+/// The name a page's form with a handler sends as `_form`: its handler's name, so a form shown
+/// only sometimes doesn't move the others; a second form with the same handler is `name-2`.
+fn form_name(key: &str, seen: &mut std::collections::HashMap<String, usize>) -> String {
+    let count = seen.entry(key.to_owned()).or_insert(0);
+    *count += 1;
+    if *count == 1 {
+        key.to_owned()
+    } else {
+        format!("{key}-{count}")
+    }
+}
+
+/// A handler's name from its type's: `send_message` for `crate::pages::send_message`; a closure
+/// takes the name of the function it is written in.
+fn handler_key(type_name: &str) -> String {
+    let segment = type_name
+        .split("::")
+        .filter(|segment| !segment.contains('{') && !segment.contains('<'))
+        .last()
+        .unwrap_or("form");
+    let key: String = segment
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '_' {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    if key.is_empty() { "form".to_owned() } else { key }
+}
+
+/// What the session flashed for a page's forms when one was sent back with what is wrong.
+#[derive(Default)]
+pub(crate) struct Flashed {
+    /// The errors of every form: `{form: {field: [message]}}`.
+    pub errors: Option<Value>,
+    /// The `_form` of the form sent back; none for a form without a handler.
+    pub sent: Option<String>,
+}
+
+impl Flashed {
+    /// The errors of the form named `name`, or of a form without a handler, each field named by
+    /// its label in `labels`, in the reader's language.
+    fn errors_of(&self, name: Option<&str>, labels: &[(&str, String)], names: &crate::i18n::Names<'_>) -> Value {
+        let bag = name.unwrap_or("default");
+        let Some(errors) = self.errors.as_ref().and_then(|forms| forms.get(bag)) else {
+            return Value::Object(Map::new());
+        };
+        let forms = Value::Object(Map::from_iter([(bag.to_owned(), errors.clone())]));
+        crate::i18n::relabel_flashed(forms, labels, names.i18n, names.lang)
+            .get(bag)
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Map::new()))
+    }
+}
+
+/// What every form of a page is drawn with.
+struct Drawing<'a> {
+    action: &'a str,
+    names: &'a crate::i18n::Names<'a>,
+    zone: &'a laravel::time::tz::TimeZone,
+    columns: u8,
+    flashed: &'a Flashed,
 }
 
 /// The settings every block takes, written once for each kind.
@@ -476,9 +643,15 @@ impl Text {
     }
 
     /// A button beside it that copies it.
-    pub fn copy(mut self, copy: bool) -> Self {
-        self.0.set("copy", copy);
+    pub fn copyable(mut self) -> Self {
+        self.0.set("copy", true);
         self
+    }
+
+    /// A button beside it that copies it, when `copy` is true.
+    #[deprecated(since = "0.4.0", note = "use `.copyable()`")]
+    pub fn copy(self, copy: bool) -> Self {
+        if copy { self.copyable() } else { self }
     }
 
     /// A tip shown where the pointer rests.
@@ -889,17 +1062,29 @@ impl Detail {
     }
 
     /// A line under its value.
-    pub fn description(mut self, text: impl Into<String>) -> Self {
+    pub fn helper(mut self, text: impl Into<String>) -> Self {
         self.0.set("helper", text.into());
         self
     }
 
+    /// A line under its value.
+    #[deprecated(since = "0.4.0", note = "use `.helper(..)`")]
+    pub fn description(self, text: impl Into<String>) -> Self {
+        self.helper(text)
+    }
+
     /// A button beside it that copies its text, when its value is text.
-    pub fn copy(mut self, copy: bool) -> Self {
-        if copy && let Some(text) = self.text() {
+    pub fn copyable(mut self) -> Self {
+        if let Some(text) = self.text() {
             self.0.set("copy", text);
         }
         self
+    }
+
+    /// A button beside it that copies its text, when `copy` is true and its value is text.
+    #[deprecated(since = "0.4.0", note = "use `.copyable()`")]
+    pub fn copy(self, copy: bool) -> Self {
+        if copy { self.copyable() } else { self }
     }
 
     /// Where a click on its value leads.
@@ -925,6 +1110,288 @@ impl Detail {
                 .unwrap_or_default()
                 .to_owned()
         })
+    }
+}
+
+/// A form of the page's own, of the fields of the input struct `T`, and the handler that takes
+/// what it sends, checked by `T`'s rules first, with what is wrong shown under its fields:
+///
+/// ```ignore
+/// InputForm::new().run(send_message).field(CustomerMessage::body).textarea()
+/// ```
+///
+/// `T` is the handler's last argument, so the form doesn't name it. `.fill(&settings)` starts
+/// from the values of anything with fields of the same names, such as a model.
+#[must_use]
+pub struct InputForm<T> {
+    form: crate::form::PageForm,
+    settings: Block,
+    input: std::marker::PhantomData<fn() -> T>,
+}
+
+impl<T: serde::de::DeserializeOwned> InputForm<T> {
+    /// The form of `T`'s fields, empty; `.run(handler)` gives it its handler and `T`.
+    ///
+    /// `InputForm::<T>::new()` without `.run(..)` sends to the page's `submit`, which is
+    /// deprecated: give the form its handler with `.run(..)`.
+    pub fn new() -> Self {
+        Self {
+            form: crate::form::PageForm::of::<T>(),
+            settings: Block::new("input-form"),
+            input: std::marker::PhantomData,
+        }
+    }
+
+    /// The handler that takes what the form sends: an `async fn` whose arguments are
+    /// extractors, such as `RecordContext<User, Customer>` or `Inject<Mailer>`, and last the
+    /// input struct `T`, returning `navis::Result<Done>`. The form's fields are `T`'s.
+    ///
+    /// A page may have several forms, each with its handler: a form sends its place among the
+    /// page's forms, and only its own fields show what is wrong with what it sent.
+    pub fn run<F, Args>(mut self, handler: F) -> Self
+    where
+        F: crate::page::SubmitHandler<Args, Input = T> + Clone + Sync,
+    {
+        self.form.run = Some(std::sync::Arc::new(move |parts, request| {
+            handler.clone().call(parts, request)
+        }));
+        self.form.key = Some(handler_key(std::any::type_name::<F>()));
+        self
+    }
+
+    /// The values it starts from, by field name: a model, an input struct or a map.
+    ///
+    /// # Panics
+    ///
+    /// When `values` doesn't serialize to a map of fields.
+    pub fn fill(mut self, values: impl serde::Serialize) -> Self {
+        match serde_json::to_value(values) {
+            Ok(Value::Object(values)) => self.form.values = values,
+            _ => panic!("Navis: a form is filled from something with fields, such as a struct"),
+        }
+        self
+    }
+
+    /// How many columns its fields are laid out in; the panel's otherwise.
+    pub fn columns(mut self, columns: crate::Columns) -> Self {
+        self.form.columns = Some(columns);
+        self
+    }
+
+    /// The text of its button, `Save` by default.
+    pub fn submit_label(mut self, text: impl Into<String>) -> Self {
+        self.form.submit = Some(text.into());
+        self
+    }
+}
+
+impl<T: serde::de::DeserializeOwned> InputForm<T> {
+    /// Names the field the options after it describe: `.field(Message::body).textarea()`.
+    /// `#[derive(navis::Fields)]` on the input struct gives its fields these names.
+    pub fn field<V>(mut self, field: InputField<T, V>) -> Self {
+        self.form.select(field.name, std::any::type_name::<T>());
+        self
+    }
+
+    /// The field's label, in place of its name in words.
+    pub fn label(mut self, text: impl Into<String>) -> Self {
+        self.form.label(text.into());
+        self
+    }
+
+    /// A line of help under the field.
+    pub fn helper(mut self, text: impl Into<String>) -> Self {
+        self.form.helper(text.into());
+        self
+    }
+
+    /// What the empty field shows.
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
+        self.form.placeholder(text.into());
+        self
+    }
+
+    /// Edits the text in a box of several lines.
+    pub fn textarea(mut self) -> Self {
+        self.form.textarea();
+        self
+    }
+
+    /// The field takes the form's whole width.
+    pub fn wide(mut self) -> Self {
+        self.form.wide();
+        self
+    }
+
+    /// The field takes this many of its section's columns.
+    ///
+    /// # Panics
+    ///
+    /// When the page is drawn, if the field spans more columns than the form has.
+    pub fn span(mut self, columns: crate::Columns) -> Self {
+        self.form.span(columns);
+        self
+    }
+
+    /// Starts a section at the field named next, under this heading.
+    ///
+    /// # Panics
+    ///
+    /// When the form is put on the page, if no field is named after it.
+    pub fn section(mut self, heading: impl Into<String>) -> Self {
+        self.form.section(heading.into());
+        self
+    }
+
+    /// A line under the heading of the section just started.
+    pub fn section_description(mut self, text: impl Into<String>) -> Self {
+        self.form.section_description(text.into());
+        self
+    }
+}
+
+/// A field of an input struct `T`, holding a `V`, by its name: what `#[derive(navis::Fields)]`
+/// gives the struct, as `Message::body`, for [`InputForm::field`].
+pub struct InputField<T, V> {
+    name: &'static str,
+    of: std::marker::PhantomData<fn() -> (T, V)>,
+}
+
+impl<T, V> InputField<T, V> {
+    /// The field named `name`; what `#[derive(navis::Fields)]` writes.
+    #[doc(hidden)]
+    pub const fn new(name: &'static str) -> Self {
+        Self {
+            name,
+            of: std::marker::PhantomData,
+        }
+    }
+}
+
+impl<T, V> Clone for InputField<T, V> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T, V> Copy for InputField<T, V> {}
+
+impl<T: serde::de::DeserializeOwned> Default for InputForm<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T> From<InputForm<T>> for Block {
+    fn from(form: InputForm<T>) -> Self {
+        form.form.check_sections();
+        let mut block = form.settings;
+        block.form = Some(std::sync::Arc::new(form.form));
+        block
+    }
+}
+
+/// A route of steps, the ones reached marked, and an icon on its way to the next:
+/// `Steps::new().step("Paid", "Feb 2").step("Shipped", "").reached(1).moving(Icon::Ship)`.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Steps(Block);
+
+impl Default for Steps {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Steps {
+    /// A route with no steps yet, none reached.
+    pub fn new() -> Self {
+        let mut block = Block::new("steps");
+        block.set("steps", Value::Array(Vec::new()));
+        block.set("reached", 0);
+        block.set("color", Color::Primary.as_str());
+        Self(block)
+    }
+
+    /// A step: its name, and a line under it, such as a date; `""` for none.
+    pub fn step(mut self, label: impl Into<String>, note: impl Into<String>) -> Self {
+        let step = serde_json::json!({ "label": label.into(), "note": note.into() });
+        if let Some(Value::Array(steps)) = self.0.props.get_mut("steps") {
+            steps.push(step);
+        }
+        self
+    }
+
+    /// A step with options of its own: `Step::new("Cancelled").color(Color::Danger)`.
+    #[allow(clippy::should_implement_trait, reason = "adds a step, as the builder reads")]
+    pub fn add(mut self, step: Step) -> Self {
+        if let Some(Value::Array(steps)) = self.0.props.get_mut("steps") {
+            steps.push(Value::Object(step.0));
+        }
+        self
+    }
+
+    /// How many steps, from the first, are reached.
+    pub fn reached(mut self, count: usize) -> Self {
+        self.0.set("reached", count);
+        self
+    }
+
+    /// An icon on its way from the last step reached to the next, such as `Icon::Ship`.
+    pub fn moving(mut self, icon: Icon) -> Self {
+        self.0.set("moving", icon.name());
+        self
+    }
+
+    /// The colour of the way travelled.
+    pub fn color(mut self, color: Color) -> Self {
+        self.0.set("color", color.as_str());
+        self
+    }
+
+    /// One step under another, on every screen; a phone shows them so anyway.
+    pub fn vertical(mut self, vertical: bool) -> Self {
+        self.0.set("vertical", vertical);
+        self
+    }
+}
+
+/// One step of [`Steps`], with options of its own.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Step(Map<String, Value>);
+
+impl Step {
+    /// A step of this name.
+    pub fn new(label: impl Into<String>) -> Self {
+        let mut step = Map::new();
+        step.insert("label".into(), Value::from(label.into()));
+        step.insert("note".into(), Value::from(""));
+        Self(step)
+    }
+
+    /// A line under its name, such as a date.
+    pub fn note(mut self, text: impl Into<String>) -> Self {
+        self.0.insert("note".into(), Value::from(text.into()));
+        self
+    }
+
+    /// An icon in its dot, in place of the check mark or nothing.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.0.insert("icon".into(), Value::from(icon.name()));
+        self
+    }
+
+    /// Its own colour, such as `Danger` for a step that went wrong.
+    pub fn color(mut self, color: Color) -> Self {
+        self.0.insert("color".into(), Value::from(color.as_str()));
+        self
+    }
+
+    /// Where a click on its name leads.
+    pub fn link(mut self, url: impl Into<String>) -> Self {
+        self.0.insert("link".into(), Value::from(url.into()));
+        self
     }
 }
 
@@ -1032,6 +1499,79 @@ pub(crate) fn form_blocks(sections: &[crate::form::SectionView], columns: u8) ->
         .collect()
 }
 
+/// The texts of each kind of block a developer writes as captions, which the panel translates
+/// as it translates a column's label: headings, labels, descriptions, notes. Values and free
+/// text (a `Text`'s content, a badge, a stat's figure, a detail's value) are left as they are:
+/// they may be data.
+const CAPTIONS: &[(&str, &[&str])] = &[
+    ("section", &["heading", "description"]),
+    ("callout", &["heading", "description"]),
+    ("empty", &["heading", "description"]),
+    ("heading", &["text"]),
+    ("button", &["label", "tooltip", "confirm"]),
+    ("text", &["tooltip"]),
+    ("badge", &["tooltip"]),
+    ("stat", &["label", "description"]),
+    ("entry", &["label", "hint", "helper", "placeholder"]),
+];
+
+/// Translates the captions of `blocks`, serialized, and of the blocks inside them, into the
+/// reader's language. A text with no translation stays as it is, so a caption the developer
+/// translated already, or a name from the database, comes through unchanged.
+pub(crate) fn translate_captions(blocks: &mut Value, names: &crate::i18n::Names<'_>) {
+    match blocks {
+        Value::Array(blocks) => {
+            for block in blocks {
+                translate_captions(block, names);
+            }
+        }
+        Value::Object(block) => {
+            let kind = block.get("kind").and_then(Value::as_str).unwrap_or_default().to_owned();
+            if let Some(Value::Object(props)) = block.get_mut("props") {
+                translate_props(&kind, props, names);
+            }
+            if let Some(children) = block.get_mut("children") {
+                translate_captions(children, names);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Translates the captions among the `props` of a block of `kind`, and the blocks it holds
+/// among them: a section's actions and footer, a callout's actions.
+fn translate_props(kind: &str, props: &mut Map<String, Value>, names: &crate::i18n::Names<'_>) {
+    let captions = CAPTIONS
+        .iter()
+        .find(|(of, _)| *of == kind)
+        .map_or(&[][..], |(_, captions)| *captions);
+    for caption in captions {
+        translate_text(props.get_mut(*caption), names);
+    }
+    if kind == "steps"
+        && let Some(Value::Array(steps)) = props.get_mut("steps")
+    {
+        for step in steps {
+            translate_text(step.get_mut("label"), names);
+            translate_text(step.get_mut("note"), names);
+        }
+    }
+    for held in ["actions", "footer"] {
+        if let Some(blocks) = props.get_mut(held) {
+            translate_captions(blocks, names);
+        }
+    }
+}
+
+/// `text` in the reader's language, when it is text and not empty.
+fn translate_text(text: Option<&mut Value>, names: &crate::i18n::Names<'_>) {
+    if let Some(Value::String(text)) = text
+        && !text.is_empty()
+    {
+        *text = names.text(text);
+    }
+}
+
 /// A block among a form's fields: the whole row, unless it takes columns of its own.
 fn among_fields(block: &Block) -> Block {
     let mut block = block.clone();
@@ -1043,11 +1583,20 @@ fn among_fields(block: &Block) -> Block {
 }
 
 settings!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps
 );
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_page_form_is_known_by_its_handler() {
+        assert_eq!(super::handler_key("demo::packing::send_message"), "send_message");
+        assert_eq!(super::handler_key("demo::pages::people::{{closure}}"), "people");
+        let mut seen = std::collections::HashMap::new();
+        assert_eq!(super::form_name("invite", &mut seen), "invite");
+        assert_eq!(super::form_name("invite", &mut seen), "invite-2");
+    }
+
     use super::*;
     use crate::look::Length;
 

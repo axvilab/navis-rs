@@ -16,8 +16,8 @@ mod shop {
     use laravel::time::Timestamp;
     use laravel::time::civil::Date;
     use navis::{
-        Action, Actions, ButtonContent, Columns, Currency, Done, Form, Icon, Length, PageSize, Place, RecordView,
-        Relations, Resource, RowActions, Screen, Shown, Table, Values, Width,
+        Action, Actions, ButtonContent, Columns, Currency, Done, Form, Icon, Length, PageSize, Place, RecordContext,
+        RecordView, Relations, Resource, RowActions, Screen, Shown, Table, Values, Width,
     };
     use serde::{Deserialize, Serialize};
 
@@ -244,7 +244,7 @@ mod shop {
                 .count()
                 .label("Lines")
                 .row_actions(RowActions::FirstInline(1))
-                .row_action_look(ButtonContent::IconAndLabel)
+                .row_action_content(ButtonContent::IconAndLabel)
                 .filter(Order::customer)
                 .filter(Order::lines)
         }
@@ -254,13 +254,13 @@ mod shop {
                 .row(
                     Action::new("Print")
                         .icon(Icon::Printer)
-                        .run(async |_order: Order| Ok(Done::notice("Sent to the printer"))),
+                        .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Sent to the printer"))),
                 )
                 .row(
                     Action::new("Resend the receipt")
                         .icon(Icon::Mail)
                         .shown(Shown::Menu)
-                        .run(async |_order: Order| Ok(Done::notice("Sent"))),
+                        .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Sent"))),
                 )
         }
 
@@ -496,7 +496,7 @@ mod forum {
 /// The panel's settings the guides show.
 mod settings {
     use laravel::time::Weekday;
-    use navis::{Columns, Panel, Place, RelatedLayout};
+    use navis::{AfterSave, Columns, Panel, Place, RelatedLayout};
 
     use crate::support::User;
 
@@ -519,6 +519,12 @@ mod settings {
 
     fn panel_views() -> Panel<User> {
         Panel::<User>::new().view_in(Place::Modal)
+    }
+
+    fn after_saving() -> Panel<User> {
+        Panel::<User>::new()
+            .after_create(AfterSave::Edit)
+            .after_update(AfterSave::View)
     }
 }
 
@@ -593,6 +599,78 @@ fn every_rust_block_of_the_guides_is_in_this_file() {
     );
 }
 
+/// Fields per form, replicate, and the built-in actions taken away, from `docs/forms.md` and
+/// `docs/actions.md`.
+mod per_form_guide {
+    use laravel::model::{BelongsTo, model};
+    use laravel::validation::Sometimes;
+    use navis::{Action, Actions};
+
+    use crate::support::User;
+
+    #[model]
+    pub struct Post {
+        pub id: i64,
+        pub title: String,
+        pub slug: String,
+        pub author_id: Option<i64>,
+        pub password: Option<String>,
+        pub notes: Option<String>,
+        #[belongs_to]
+        pub author: BelongsTo<Option<User>>,
+    }
+
+    #[model]
+    pub struct Tag {
+        pub id: i64,
+        pub name: String,
+    }
+
+    #[laravel::input(fills = Post)]
+    #[validate(anyone)]
+    pub struct PostInput {
+        #[validate(required)]
+        pub title: String,
+        #[validate(required)]
+        pub slug: Sometimes<String>,
+        pub author_id: Sometimes<Option<i64>>,
+        pub password: Sometimes<Option<String>>,
+        pub notes: Sometimes<Option<String>>,
+    }
+
+    mod fields {
+        use super::Post;
+        use navis::Form;
+
+        #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+        fn form(form: Form<Post>) -> Form<Post> {
+            form.field(Post::slug)
+                .disabled_on_edit()
+                .field(Post::author)
+                .disabled()
+                .field(Post::password)
+                .only_on_create()
+                .field(Post::notes)
+                .only_on_edit()
+        }
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn actions(actions: Actions<Post>) -> Actions<Post> {
+        actions.row(Action::replicate().except([Post::slug]).on_record(true))
+    }
+
+    mod taken_away {
+        use super::Tag;
+        use navis::Actions;
+
+        #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+        fn actions(actions: Actions<Tag>) -> Actions<Tag> {
+            actions.without_delete().without_create().without_edit()
+        }
+    }
+}
+
 /// The block among a form's fields, from `docs/forms.md`.
 mod form_block {
     use navis::Form;
@@ -608,6 +686,178 @@ mod form_block {
     }
 }
 
+/// A page form's fields, from `docs/pages.md`.
+mod input_fields_guide {
+    use navis::{Done, InputForm, PageContext};
+
+    use crate::support::User;
+
+    #[laravel::input]
+    #[validate(anyone)]
+    #[derive(navis::Fields)]
+    pub struct Message {
+        #[validate(required)]
+        pub subject: String,
+        pub body: String,
+    }
+
+    async fn send_message(_cx: PageContext<User>, message: Message) -> navis::Result<Done> {
+        let _ = (message.subject, message.body);
+        Ok(Done::notice("Sent"))
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn form() -> InputForm<Message> {
+        InputForm::new()
+            .run(send_message)
+            .field(Message::subject)
+            .label("Title")
+            .placeholder("What it is about")
+            .section("Text")
+            .field(Message::body)
+            .textarea()
+            .wide()
+            .helper("Plain text")
+    }
+}
+
+/// A notice, from `docs/pages.md`.
+mod notice_guide {
+    use std::time::Duration;
+
+    use navis::{Color, Icon, Notice, Size};
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn tell() {
+        Notice::new("Ship delayed")
+            .body("Storm in the bay")
+            .color(Color::Warning)
+            .icon(Icon::Ship)
+            .closes_after(Duration::from_secs(10))
+            .link("Track it", "/admin/orders/3/delivery")
+            .size(Size::Large)
+            .send();
+    }
+}
+
+/// The form on a page, from `docs/pages.md`.
+mod page_form_guide {
+    use laravel::model::model;
+    use navis::{Done, InputForm, Page, PageContext};
+
+    use crate::support::User;
+
+    #[model]
+    pub struct Settings {
+        pub id: i64,
+        pub site_name: String,
+    }
+
+    #[laravel::input]
+    #[validate(anyone)]
+    pub struct SiteSettings {
+        #[validate(required)]
+        pub site_name: String,
+    }
+
+    impl SiteSettings {
+        async fn save(self) -> navis::Result<()> {
+            let _ = self.site_name;
+            Ok(())
+        }
+    }
+
+    #[navis::page(slug = "settings")]
+    async fn settings(_cx: PageContext<User>) -> navis::Result<Page> {
+        let current = Settings::find(1).await?;
+        Ok(Page::new("Settings").add(InputForm::new().run(save_settings).fill(current)))
+    }
+
+    async fn save_settings(_cx: PageContext<User>, input: SiteSettings) -> navis::Result<Done> {
+        input.save().await?;
+        Ok(Done::notice("Saved"))
+    }
+}
+
+/// Two forms on a record's page, each with its handler, from `docs/pages.md`.
+mod page_forms_guide {
+    use laravel::prelude::Inject;
+    use navis::{Done, InputForm, Page, RecordContext};
+
+    use super::shop::{Customer, Customers};
+    use crate::support::User;
+
+    pub struct Mailer;
+
+    impl Mailer {
+        fn send(&self, to: &str, body: &str) {
+            let _ = (to, body);
+        }
+    }
+
+    #[laravel::input]
+    #[validate(anyone)]
+    #[derive(navis::Fields)]
+    pub struct CustomerMessage {
+        #[validate(required)]
+        pub body: String,
+    }
+
+    #[laravel::input]
+    #[validate(anyone)]
+    pub struct ChangeEmail {
+        #[validate(required, email)]
+        pub email: String,
+    }
+
+    #[navis::page(resource = Customers, slug = "message")]
+    async fn message(_cx: RecordContext<User, Customer>) -> navis::Result<Page> {
+        Ok(Page::new("Message")
+            .add(
+                InputForm::new()
+                    .run(send_message)
+                    .field(CustomerMessage::body)
+                    .textarea()
+                    .wide(),
+            )
+            .add(InputForm::new().run(change_email).submit_label("Change")))
+    }
+
+    async fn send_message(
+        cx: RecordContext<User, Customer>,
+        mailer: Inject<Mailer>,
+        input: CustomerMessage,
+    ) -> navis::Result<Done> {
+        mailer.send(&cx.record().email, &input.body);
+        Ok(Done::notice("Sent"))
+    }
+
+    async fn change_email(cx: RecordContext<User, Customer>, input: ChangeEmail) -> navis::Result<Done> {
+        let mut customer = cx.record().clone();
+        customer.update().email(input.email).await?;
+        Ok(Done::notice(cx.text("Changed")))
+    }
+}
+
+/// The page of a record, from `docs/pages.md`.
+mod record_page_guide {
+    use navis::block::Detail;
+    use navis::{Page, RecordContext};
+
+    use super::shop::{Order, OrderStatus, Orders};
+    use crate::support::User;
+
+    #[navis::page(resource = Orders, slug = "packing", label = "Packing", allowed = packable)]
+    async fn packing(cx: RecordContext<User, Order>) -> navis::Result<Page> {
+        let order = cx.record();
+        Ok(Page::new(format!("Packing {}", order.number)).add(Detail::new("Lines", order.number.clone())))
+    }
+
+    fn packable(cx: &RecordContext<User, Order>) -> bool {
+        cx.record().status == OrderStatus::Paid
+    }
+}
+
 /// The example of `docs/pages.md`.
 mod pages_guide {
     use super::support::{Order, User};
@@ -618,24 +868,46 @@ mod pages_guide {
     #[navis::page(icon = Icon::ChartColumn, group = "Sales", allowed = admins)]
     async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
         let orders = Order::query().count().await?;
-        Ok(Page::new(cx.text("Reports"))
-            .description(cx.text("How the shop is doing"))
-            .actions([Button::link(cx.text("All orders"), "/admin/orders").look(Look::Outline)])
+        Ok(Page::new("Reports")
+            .description("How the shop is doing")
+            .actions([Button::link("All orders", "/admin/orders").look(Look::Outline)])
             .add(
                 Grid::new(Columns::Three)
                     .gap(Space::Large)
                     .add(
-                        Stat::new(cx.text("Orders"), orders)
+                        Stat::new("Orders", orders)
                             .trend(Trend::up("12%"))
                             .color(Color::Success),
                     )
-                    .add(Stat::new(cx.text("Paid"), cx.money(2061.5, Currency::USD))),
+                    .add(Stat::new("Paid", cx.money(2061.5, Currency::USD))),
             )
-            .add(Section::new(cx.text("Low stock")).add(Text::new("Braided dock line — 0"))))
+            .add(Section::new("Low stock").add(Text::new("Braided dock line — 0"))))
     }
 
-    fn admins(user: &User) -> bool {
-        user.is_admin
+    fn admins(cx: &PageContext<User>) -> bool {
+        cx.user().is_admin
+    }
+}
+
+/// A page taking a service beside its context, from `docs/pages.md`.
+mod extractors_guide {
+    use laravel::prelude::Inject;
+    use navis::block::Stat;
+    use navis::{Page, PageContext};
+
+    use crate::support::User;
+
+    pub struct Mailer;
+
+    impl Mailer {
+        fn waiting(&self) -> usize {
+            0
+        }
+    }
+
+    #[navis::page(slug = "mailing")]
+    async fn mailing(_cx: PageContext<User>, mailer: Inject<Mailer>) -> navis::Result<Page> {
+        Ok(Page::new("Mailing").add(Stat::new("Waiting", mailer.waiting())))
     }
 }
 
@@ -657,9 +929,9 @@ mod screens_guide {
             screens
                 .list(|list| {
                     list.header(Button::link("Reports", "/admin/reports"))
-                        .above_using(async |cx| {
+                        .above_using(async |_cx| {
                             let placed = Order::query().count().await?;
-                            Ok(vec![Stat::new(cx.text("Orders"), placed).into()])
+                            Ok(vec![Stat::new("Orders", placed).into()])
                         })
                 })
                 .record(|record| {
@@ -668,6 +940,257 @@ mod screens_guide {
                         Ok(vec![Callout::new(number).color(Color::Info).into()])
                     })
                 })
+        }
+    }
+}
+
+/// The actions of `docs/actions.md`.
+mod actions_guide {
+    use laravel::model::model;
+    use laravel::prelude::Inject;
+    use laravel::queue;
+    use navis::{Action, Actions, Color, Done, Icon, PageContext, RecordContext, Values};
+
+    use super::shop::{Product, Status};
+    use crate::support::User;
+
+    /// The stock the restock action adds to.
+    pub struct Stock;
+
+    impl Stock {
+        async fn add(&self, _product: &Product, _amount: i64) -> laravel::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[derive(laravel::queue::Queueable)]
+    pub struct SendCatalogue {
+        pub to: i64,
+        pub products: Vec<i64>,
+    }
+
+    #[queue::job]
+    impl SendCatalogue {
+        async fn handle(self) {}
+    }
+
+    #[laravel::input]
+    #[validate(anyone)]
+    pub struct Restock {
+        #[validate(min_value(1))]
+        pub amount: i64,
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn actions(actions: Actions<Product>) -> Actions<Product> {
+        actions
+            .row(
+                Action::new("Restock")
+                    .icon(Icon::PackagePlus)
+                    .confirm("How many :title came in?")
+                    .run(
+                        async |cx: RecordContext<User, Product>, stock: Inject<Stock>, input: Restock| {
+                            stock.add(cx.record(), input.amount).await?;
+                            Ok(Done::notice(cx.text("Restocked")))
+                        },
+                    )
+                    .form(|form| form.field_named("amount").label("Boxes")),
+            )
+            .row(
+                Action::new("Archive")
+                    .color(Color::Danger)
+                    .allowed(|cx: &PageContext<User>, product: &Product| {
+                        cx.user().is_admin || product.status == Status::Draft
+                    })
+                    .run(async |cx: RecordContext<User, Product>| {
+                        let mut product = cx.into_record();
+                        product.update().status(Status::Archived).await?;
+                        Ok(Done::notice("Archived"))
+                    }),
+            )
+            .bulk(
+                Action::new("Send the catalogue").run_many(async |cx: PageContext<User>, products: Vec<Product>| {
+                    let ids = products.iter().map(|product| product.id).collect();
+                    SendCatalogue {
+                        to: cx.user().id,
+                        products: ids,
+                    }
+                    .dispatch()
+                    .await?;
+                    Ok(Done::notice("The catalogue is on its way"))
+                }),
+            )
+    }
+
+    #[model]
+    pub struct Post {
+        pub id: i64,
+        pub author_id: i64,
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn top_up() -> Action<Product> {
+        Action::new("restock").label("Top up")
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn publish() -> Action<Post> {
+        Action::new("Publish").allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn generate() -> Action<Product> {
+        Action::new("Generate a SKU").run_form(
+            async |cx: PageContext<User>, product: Option<Product>, form: Values<Product>| {
+                let letters: String = form.text(Product::name).unwrap_or_default().chars().take(3).collect();
+                let number = product.map_or(cx.user().id, |product| product.id);
+                Ok(Done::set(
+                    Product::sku,
+                    format!("{}-{number:03}", letters.to_uppercase()),
+                ))
+            },
+        )
+    }
+}
+
+/// A resource's own handlers when saving, from `docs/forms.md`.
+#[allow(unused_variables, reason = "the guide's handlers leave the input to the builder")]
+mod controller_guide {
+    use laravel::model::{BelongsToMany, CreateBuilder, UpdateBuilder, model};
+    use laravel::validation::Sometimes;
+    use navis::{Operation, PageContext, RecordContext, Resource};
+
+    use crate::support::User;
+
+    #[model]
+    pub struct Post {
+        pub id: i64,
+        pub title: String,
+        pub author_id: i64,
+        pub password: Option<String>,
+        #[belongs_to_many]
+        pub tags: BelongsToMany<Tag>,
+    }
+
+    #[model]
+    pub struct Tag {
+        pub id: i64,
+        pub name: String,
+    }
+
+    #[laravel::input(fills = Post)]
+    #[validate(anyone)]
+    pub struct StorePost {
+        #[validate(required)]
+        pub title: String,
+        #[validate(required)]
+        pub password: String,
+        #[fill(skip)]
+        pub tags: Vec<i64>,
+    }
+
+    #[laravel::input(fills = Post)]
+    #[validate(anyone)]
+    pub struct UpdatePost {
+        #[validate(required)]
+        pub title: String,
+        pub password: Sometimes<String>,
+        #[fill(skip)]
+        pub tags: Vec<i64>,
+    }
+
+    pub struct Posts;
+
+    #[navis::resource(sync(tags))]
+    impl Resource for Posts {
+        type Model = Post;
+
+        async fn store(cx: PageContext<User>, input: &StorePost, create: CreateBuilder<Post>) -> navis::Result<Post> {
+            create.set(Post::author_id, cx.user().id).await
+        }
+
+        async fn update(
+            cx: RecordContext<User, Post>,
+            input: &UpdatePost,
+            update: UpdateBuilder<'_, Post>,
+        ) -> navis::Result<()> {
+            update.await
+        }
+
+        async fn destroy(cx: RecordContext<User, Post>, post: Post) -> navis::Result<()> {
+            post.delete().await
+        }
+    }
+
+    pub struct Tags;
+
+    #[navis::resource]
+    impl Resource for Tags {
+        type Model = Tag;
+        const SLUG: Option<&'static str> = Some("guide-tags");
+        const IN_MENU: bool = false;
+    }
+
+    /// Posts again, who may change them said by the resource.
+    pub struct OwnPosts;
+
+    #[navis::resource(input = UpdatePost, sync(tags))]
+    impl Resource for OwnPosts {
+        type Model = Post;
+        const SLUG: Option<&'static str> = Some("own-posts");
+
+        async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>) -> bool {
+            match operation {
+                Operation::Update(post) | Operation::Delete(post) => post.author_id == cx.user().id,
+                Operation::ViewAny | Operation::View(_) | Operation::Create => true,
+            }
+        }
+    }
+}
+
+/// What a form starts with and where it goes once saved, from `docs/forms.md`.
+mod form_start_guide {
+    use laravel::model::model;
+    use navis::{AfterSave, Form, PageContext, RecordContext, Resource};
+    use serde::Serialize;
+
+    use crate::support::User;
+
+    #[model]
+    pub struct Post {
+        pub id: i64,
+        pub title: String,
+        pub status: String,
+        pub author_id: i64,
+    }
+
+    #[laravel::input(fills = Post)]
+    #[validate(anyone)]
+    pub struct PostInput {
+        #[validate(required)]
+        pub title: String,
+        pub status: String,
+        pub author_id: i64,
+    }
+
+    pub struct Posts;
+
+    #[navis::resource(input = PostInput)]
+    impl Resource for Posts {
+        type Model = Post;
+        const SLUG: Option<&'static str> = Some("started-posts");
+        const IN_MENU: bool = false;
+
+        fn form(form: Form<Post>) -> Form<Post> {
+            form.after_create(AfterSave::View).after_update(AfterSave::Back)
+        }
+
+        async fn create(cx: PageContext<User>) -> navis::Result<impl Serialize> {
+            Ok(serde_json::json!({ "status": "draft", "author_id": cx.user().id }))
+        }
+
+        async fn edit(cx: RecordContext<User, Post>) -> navis::Result<impl Serialize> {
+            Ok(cx.into_record())
         }
     }
 }

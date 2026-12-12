@@ -1,4 +1,4 @@
-# Databases for the PostgreSQL and MySQL test runs. See the README's "Testing" section.
+# Databases for the PostgreSQL and MySQL test runs. See "Commands" in CONTRIBUTING.md.
 services:
   postgres:
     image: postgres:17

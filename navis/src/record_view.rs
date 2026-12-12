@@ -419,16 +419,30 @@ impl<M: Model> RecordView<M> {
 
     /// Makes the value a link to the address worked out from the record.
     #[must_use]
-    pub fn url(mut self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
+    pub fn link(mut self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
         self.look().url = Some(Arc::new(address));
         self
     }
 
-    /// Opens the value's [link](Self::url) in a new tab.
+    /// Makes the value a link to the address worked out from the record.
+    #[deprecated(since = "0.4.0", note = "use `.link(..)`")]
     #[must_use]
-    pub fn open_in_new_tab(mut self) -> Self {
+    pub fn url(self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
+        self.link(address)
+    }
+
+    /// Opens the value's [link](Self::link) in a new tab.
+    #[must_use]
+    pub fn new_tab(mut self) -> Self {
         self.look().new_tab = true;
         self
+    }
+
+    /// Opens the value's [link](Self::link) in a new tab.
+    #[deprecated(since = "0.4.0", note = "use `.new_tab()`")]
+    #[must_use]
+    pub fn open_in_new_tab(self) -> Self {
+        self.new_tab()
     }
 
     /// Adds a button that copies the value.

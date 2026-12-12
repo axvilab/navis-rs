@@ -6,22 +6,27 @@
 //!     screens
 //!         .list(|list| list
 //!             .header(Button::link("Import", "/admin/orders/import"))
-//!             .above_using(async |cx| Ok(vec![Stat::new(cx.text("Today"), today().await?).into()])))
+//!             .above_using(async |cx| Ok(vec![Stat::new("Today", today().await?).into()])))
 //!         .record(|record| record.aside(Callout::new("Ships within two days")))
 //! }
 //! ```
 //!
 //! `.above(block)` shows the same block every time; `.above_using(async |cx| ..)` works its
 //! blocks out on every visit, from the database or the record.
+//! The captions of the blocks are translated as the screen is drawn, as on a page of your own.
 
 use std::any::Any;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use laravel::time::Timestamp;
+use laravel::time::tz::TimeZone;
+
 use crate::block::Block;
 use crate::i18n::I18n;
 use crate::look::Width;
+use crate::page::IntoDate;
 
 /// What blocks worked out on a visit know: the user, the record of an edit or a record page,
 /// the language and the page's address.
@@ -31,6 +36,7 @@ pub struct ScreenContext<M> {
     lang: String,
     query: Vec<(String, String)>,
     i18n: Arc<I18n>,
+    zone: TimeZone,
 }
 
 impl<M> ScreenContext<M> {
@@ -39,7 +45,7 @@ impl<M> ScreenContext<M> {
         record: Option<M>,
         lang: String,
         query: Vec<(String, String)>,
-        i18n: Arc<I18n>,
+        (i18n, zone): (Arc<I18n>, TimeZone),
     ) -> Self {
         Self {
             user,
@@ -47,6 +53,7 @@ impl<M> ScreenContext<M> {
             lang,
             query,
             i18n,
+            zone,
         }
     }
 
@@ -74,7 +81,8 @@ impl<M> ScreenContext<M> {
             .map(|(_, value)| value.as_str())
     }
 
-    /// `text` in the user's language, from the application's translations.
+    /// `text` in the user's language, from the application's translations, for free text:
+    /// the captions of the blocks are translated as the screen is drawn anyway.
     pub fn text(&self, text: &str) -> String {
         self.i18n.get(&self.lang, text, &[])
     }
@@ -88,6 +96,18 @@ impl<M> ScreenContext<M> {
     pub fn number(&self, value: f64, decimals: u8) -> String {
         crate::format::Formats::new(&self.lang).number(value, decimals)
     }
+
+    /// A date as the user's language writes it: `Jan 5, 2026`. A moment gives its day on the
+    /// panel's time zone's clock: `cx.date(order.placed_at)`.
+    pub fn date(&self, date: impl IntoDate) -> String {
+        crate::format::Formats::new(&self.lang).date(date.into_date(&self.zone))
+    }
+
+    /// A moment as the user's language writes it, to the minute, on the panel's time zone's
+    /// clock: `Jan 5, 2026, 4:09 PM`.
+    pub fn date_time(&self, moment: Timestamp) -> String {
+        crate::format::Formats::new(&self.lang).date_time(self.zone.to_datetime(moment), false)
+    }
 }
 
 type Live<M> =
@@ -95,7 +115,7 @@ type Live<M> =
 
 /// A block of a place: the same every time, or worked out on each visit.
 enum Fill<M> {
-    Fixed(Block),
+    Fixed(Box<Block>),
     Live(Live<M>),
 }
 
@@ -136,7 +156,7 @@ macro_rules! places {
     ($($place:ident, $using:ident, $what:literal;)*) => {$(
         #[doc = concat!("A block ", $what, ", the same every time.")]
         pub fn $place(mut self, block: impl Into<Block>) -> Self {
-            self.$place.push(Fill::Fixed(block.into()));
+            self.$place.push(Fill::Fixed(Box::new(block.into())));
             self
         }
 
@@ -192,7 +212,7 @@ async fn fill<M>(fills: &[Fill<M>], cx: &impl Fn() -> ScreenContext<M>) -> larav
     let mut blocks = Vec::new();
     for fill in fills {
         match fill {
-            Fill::Fixed(block) => blocks.push(block.clone()),
+            Fill::Fixed(block) => blocks.push((**block).clone()),
             Fill::Live(live) => blocks.extend(live(cx()).await?),
         }
     }

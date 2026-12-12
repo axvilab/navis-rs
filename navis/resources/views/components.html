@@ -276,9 +276,10 @@
 {#- A button inside an input's box, for `suffix_action`: an icon with its label for screen
     readers and a tooltip. `pressed_icon_alias` makes it a toggle that shows that icon while
     pressed (`aria-pressed`), such as the eye that shows a password; a toggle has no tooltip,
-    which would go on saying what it did before it was pressed. -#}
-{% macro affix_button(label=none, icon=none, icon_alias=none, pressed_icon_alias=none, type="button", attrs={}) -%}
-<button type="{{ type }}" class="nv-affix-button" aria-label="{{ label }}"
+    which would go on saying what it did before it was pressed. `color` tints its icon, as an
+    action's colour does. -#}
+{% macro affix_button(label=none, icon=none, icon_alias=none, pressed_icon_alias=none, type="button", color=none, attrs={}) -%}
+<button type="{{ type }}" class="nv-affix-button" aria-label="{{ label }}"{% if color and color != "gray" %} data-color="{{ color }}"{% endif %}
   {%- if pressed_icon_alias %} aria-pressed="false"{% else %} data-tooltip="{{ label }}"{% endif %}
   {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
   {%- set own_icon %}{% if icon_alias %}{{ svg_icon(alias=icon_alias) }}{% else %}{{ svg_icon(name=icon) }}{% endif %}{% endset %}
@@ -580,32 +581,62 @@
 {%- endmacro %}
 
 {#- The buttons of what can be done to the record a page or a dialog shows, for its header:
-    Delete, and the row actions offered on the record (`actions`). One is a button; more than
-    one are the items of a "⋯" menu, Delete last. Each sends the form `_form` draws for it. -#}
+    Delete, and the row actions offered on the record (`actions`). An action shown `inline` is
+    a button and one shown `menu` an item of the "⋯" menu; the others and Delete are a button
+    when there is only one of all of them, else items of the menu, Delete last. As in a row, on a
+    phone the buttons fold into the menu when there is one or when there are more than one of
+    them. Each sends the form `_form` draws for it. -#}
 {% macro record_actions(delete=none, actions=none, size=none, lang=none) -%}
 {%- set items = actions["items"] if actions else [] %}
-{%- if items | length + (1 if delete else 0) > 1 %}
+{%- set crowded = items | length + (1 if delete else 0) > 1 %}
+{%- set ns = namespace(buttons=[], menu=[]) %}
+{%- for action in items %}
+{%- if action.shown == "inline" or (action.shown is none and not crowded) %}{% set ns.buttons = ns.buttons + [action] %}{% else %}{% set ns.menu = ns.menu + [action] %}{% endif %}
+{%- endfor %}
+{%- set menu_delete = delete and crowded %}
+{%- set fold = ns.menu or menu_delete or ns.buttons | length > 1 %}
+{%- for action in ns.buttons %}
+{{ button(label=action.label, type="submit", color=action.color, variant="outlined", size=size, icon=action.icon, class="is-folding" if fold else none, attrs={"form": "nv-record-actions", "formaction": action.url, "name": "records[]", "value": actions.key, "data-confirm-color": action.color}, confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label if action.confirm else none) }}
+{%- endfor %}
+{%- if fold %}
 {%- set more_label = __("More actions", lang=lang) %}
 {%- set trigger %}{{ icon_button(label=more_label, icon="ellipsis", variant="outlined", size=size, summary=true) }}{% endset %}
+<span class="nv-record-menu"{% if not ns.menu and not menu_delete %} data-folded-only{% endif %}>
 {%- call dropdown(label=more_label, trigger=trigger, placement="bottom-end", width="14rem") %}
 <div class="nv-dd-list" role="group">
-  {%- for action in items %}
-  <button type="submit" form="nv-record-actions" formaction="{{ action.url }}" name="records[]" value="{{ actions.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
+  {%- for action in ns.buttons + ns.menu %}
+  <button type="submit" form="nv-record-actions" formaction="{{ action.url }}" name="records[]" value="{{ actions.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if loop.index0 < ns.buttons | length %} data-folded{% endif %}{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
   {%- endfor %}
-  {%- if delete %}
+  {%- if menu_delete %}
   <button type="submit" form="nv-delete-record" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="danger" data-confirm="{{ delete.question }}" data-confirm-description="{{ __("This record will be deleted permanently.", lang=lang) }}" data-confirm-label="{{ __("Delete", lang=lang) }}" data-confirm-color="danger">{{ svg_icon(name="trash") }}<span class="nv-dd-label">{{ __("Delete", lang=lang) }}</span></button>
   {%- endif %}
 </div>
 {%- endcall %}
-{%- elif items %}
-{%- set action = items[0] %}
-{{ button(label=action.label, type="submit", color="gray", variant="outlined", size=size, icon=action.icon, attrs={"form": "nv-record-actions", "formaction": action.url, "name": "records[]", "value": actions.key}, confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label if action.confirm else none) }}
+</span>
 {%- elif delete %}{{ button(label=__("Delete", lang=lang), type="submit", color="danger", variant="outlined", size=size, icon="trash", confirm=delete.question, confirm_description=__("This record will be deleted permanently.", lang=lang), confirm_label=__("Delete", lang=lang), attrs={"form": "nv-delete-record"}) }}{% endif %}
 {%- endmacro %}
 
 {#- A row of tabs. Tabs with `href` lead to pages (server-side tabs); tabs with
     `panel` show the `nv.tab_panel` with that id in place. `contained` puts them in a
     pill; `vertical` stacks them. -#}
+{#- A route of steps: `steps` of `{label, note}`, the first `reached` marked done, and `moving`,
+    an icon, on its way from the last one reached to the next. The line after a step is
+    travelled when the next one is reached, half travelled where the icon is, empty otherwise. -#}
+{% macro steps(steps=[], reached=0, moving=none, color="primary", vertical=false, class="", attrs="") -%}
+<ol class="nv-steps{% if vertical %} is-vertical{% endif %}{% if class %} {{ class | trim }}{% endif %}" data-color="{{ color }}"{{ attrs }}>
+  {%- for step in steps %}
+  {%- set done = loop.index <= reached %}
+  {%- set last_done = loop.index == reached and not loop.last %}
+  <li class="nv-step{% if done %} is-reached{% endif %}{% if loop.index < reached %} is-travelled{% endif %}{% if last_done and moving %} is-leaving{% endif %}"{% if step.color | default(none) %} data-color="{{ step.color }}"{% endif %}{% if loop.index == reached + 1 %} aria-current="step"{% endif %}>
+    <span class="nv-step-dot">{% if step.icon | default(none) %}{{ svg_icon(name=step.icon) }}{% elif done %}{{ svg_icon(name="check") }}{% endif %}</span>
+    <span class="nv-step-text"><span class="nv-step-label">{% if step.link | default(none) %}<a href="{{ step.link }}">{{ step.label }}</a>{% else %}{{ step.label }}{% endif %}{% if done %}<span class="nv-visually-hidden"> ({{ __("done") }})</span>{% endif %}</span>
+    {%- if step.note %}<span class="nv-step-note">{{ step.note }}</span>{% endif %}</span>
+    {%- if last_done and moving %}<span class="nv-step-mover" aria-hidden="true">{{ svg_icon(name=moving) }}</span>{% endif %}
+  </li>
+  {%- endfor %}
+</ol>
+{%- endmacro %}
+
 {% macro tabs(label=none, contained=false, vertical=false) -%}
 <div class="nv-tabs{% if contained %} is-contained{% endif %}{% if vertical %} is-vertical{% endif %}" role="tablist" aria-label="{{ label }}"{% if vertical %} aria-orientation="vertical"{% endif %} data-tabs>{{ caller() }}</div>
 {%- endmacro %}

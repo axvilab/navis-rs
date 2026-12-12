@@ -893,7 +893,7 @@ pub struct Table<M: Model> {
     pub(crate) export: bool,
     /// Where the rows' actions show and how they look; the panel's when not set.
     pub(crate) row_actions: Option<RowActions>,
-    pub(crate) action_look: Option<ButtonContent>,
+    pub(crate) action_content: Option<ButtonContent>,
     /// The relations the resource lists, which [`column`](Self::column) may name.
     relations: Vec<RelationSpec>,
 }
@@ -935,7 +935,7 @@ impl<M: Model> Table<M> {
             search_on: Trigger::Typing,
             export: false,
             row_actions: None,
-            action_look: None,
+            action_content: None,
             relations,
         }
     }
@@ -1664,16 +1664,30 @@ impl<M: Model> Table<M> {
 
     /// Makes the value a link to the address worked out from the row.
     #[must_use]
-    pub fn url(mut self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
+    pub fn link(mut self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
         self.last().url = Some(Arc::new(address));
         self
     }
 
-    /// Opens the column's [link](Self::url) in a new tab.
+    /// Makes the value a link to the address worked out from the row.
+    #[deprecated(since = "0.4.0", note = "use `.link(..)`")]
     #[must_use]
-    pub fn open_in_new_tab(mut self) -> Self {
+    pub fn url(self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
+        self.link(address)
+    }
+
+    /// Opens the column's [link](Self::link) in a new tab.
+    #[must_use]
+    pub fn new_tab(mut self) -> Self {
         self.last().new_tab = true;
         self
+    }
+
+    /// Opens the column's [link](Self::link) in a new tab.
+    #[deprecated(since = "0.4.0", note = "use `.new_tab()`")]
+    #[must_use]
+    pub fn open_in_new_tab(self) -> Self {
+        self.new_tab()
     }
 
     /// Text shown when the pointer rests on the value, worked out from the row.
@@ -1794,8 +1808,9 @@ impl<M: Model> Table<M> {
         self
     }
 
-    /// Where a click on a row leads, worked out from the row. Without it a row the user may
-    /// change opens its form, as its edit button does.
+    /// Where a click on a row leads, worked out from the row, and the first value of the
+    /// record's card under another record ([`Relations::card`](crate::Relations::card)). Without
+    /// it a row the user may change opens its form, as its edit button does.
     #[must_use]
     pub fn row_url(mut self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
         self.row_url = Some(Arc::new(address));
@@ -1883,9 +1898,16 @@ impl<M: Model> Table<M> {
 
     /// How the rows' action buttons look: the icon alone (by default) or with its label.
     #[must_use]
-    pub const fn row_action_look(mut self, look: ButtonContent) -> Self {
-        self.action_look = Some(look);
+    pub const fn row_action_content(mut self, content: ButtonContent) -> Self {
+        self.action_content = Some(content);
         self
+    }
+
+    /// How the rows' action buttons look.
+    #[deprecated(since = "0.4.0", note = "use `.row_action_content(..)`")]
+    #[must_use]
+    pub const fn row_action_look(self, content: ButtonContent) -> Self {
+        self.row_action_content(content)
     }
 
     /// How many of the values a filter is set to its chip names before it counts the rest;
@@ -2017,6 +2039,8 @@ impl<M: Model> Table<M> {
     /// needed, CRLF; UTF-8 with a byte order mark, which Excel needs to read anything but
     /// English, and other programs skip. A text that a spreadsheet would run as a formula
     /// (`=`, `+`, `-`, `@` first) starts with `'`. Whoever may see the table may export it.
+    /// The resource's own table only: the same table as a related list under another record
+    /// has no "Export" button.
     #[must_use]
     pub fn export_csv(mut self) -> Self {
         self.export = true;

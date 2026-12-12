@@ -1,0 +1,13 @@
+error: a resource says who may in one place: `policy = ..` in the attribute or `fn allowed` here, not both; `allowed` may still ask the policy
+  --> tests/compile-fail/allowed_with_policy.rs:43:14
+   |
+43 |     async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>) -> bool {
+   |              ^^^^^^^
+
+warning: unused imports: `Operation`, `PageContext`, and `Resource`
+ --> tests/compile-fail/allowed_with_policy.rs:3:13
+  |
+3 | use navis::{Operation, PageContext, Resource};
+  |             ^^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

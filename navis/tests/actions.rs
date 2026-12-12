@@ -5,7 +5,8 @@ use laravel::model::create;
 use laravel::queue;
 use laravel::testing::prelude::*;
 use navis::{
-    Action, Actions, ButtonContent, Color, Done, Icon, Notice, Permission, Resource, RowActions, Shown, Table,
+    Action, Actions, ButtonContent, Color, Done, Icon, Notice, PageContext, Permission, RecordContext, Resource,
+    RowActions, Shown, Table,
 };
 use support::{Order, Product, User, app, on_each_database, products};
 
@@ -36,30 +37,30 @@ impl Resource for Products {
 
     fn actions(actions: Actions<Product>) -> Actions<Product> {
         actions
-            .row(
-                Action::new("Reprice")
-                    .icon(Icon::Tag)
-                    .input::<Reprice>()
-                    .confirm("Reprice :title?")
-                    .run(async |mut product: Product, reprice: Reprice| {
-                        product.update().price_cents(reprice.price_cents).await?;
-                        Ok(Done::notice("Repriced"))
-                    }),
-            )
+            .row(Action::new("Reprice").icon(Icon::Tag).confirm("Reprice :title?").run(
+                async |cx: RecordContext<User, Product>, reprice: Reprice| {
+                    let mut product = cx.into_record();
+                    product.update().price_cents(reprice.price_cents).await?;
+                    Ok(Done::notice("Repriced"))
+                },
+            ))
             .row(
                 Action::new("Mark draft")
                     .icon(Icon::FilePen)
                     .color(Color::Warning)
                     .confirm("Make :title a draft?")
-                    .visible(|product: &Product| product.status == "active")
-                    .run(async |mut product: Product| {
+                    .allowed(|_: &PageContext<User>, product: &Product| product.status == "active")
+                    .run(async |cx: RecordContext<User, Product>| {
+                        let mut product = cx.into_record();
                         product.update().status("draft".to_owned()).await?;
                         Ok(Done::notice(Notice::new("Now a draft").color(Color::Info)))
                     }),
             )
-            .row(Action::new("Open the shop").run(async |product: Product| {
-                Ok(Done::redirect(format!("/shop/{}", product.sku)).and_notice("Opened the shop"))
-            }))
+            .row(
+                Action::new("Open the shop").run(async |cx: RecordContext<User, Product>| {
+                    Ok(Done::redirect(format!("/shop/{}", cx.record().sku)).and_notice("Opened the shop"))
+                }),
+            )
             .bulk(
                 Action::new("Mark in stock")
                     .icon(Icon::PackageCheck)
@@ -116,20 +117,18 @@ impl Resource for Orders {
 
     fn actions(actions: Actions<Order>) -> Actions<Order> {
         actions
-            .row(
-                Action::new("Ship")
-                    .icon(Icon::Truck)
-                    .policy(OrderPolicy::ship)
-                    .run(async |mut order: Order| {
-                        let shipped = format!("{}-SHIPPED", order.reference);
-                        order.update().reference(shipped).await?;
-                        Ok(Done::notice("Shipped"))
-                    }),
-            )
+            .row(Action::new("Ship").icon(Icon::Truck).policy(OrderPolicy::ship).run(
+                async |cx: RecordContext<User, Order>| {
+                    let mut order = cx.into_record();
+                    let shipped = format!("{}-SHIPPED", order.reference);
+                    order.update().reference(shipped).await?;
+                    Ok(Done::notice("Shipped"))
+                },
+            ))
             .row(
                 Action::new("Cancel")
                     .permission(Permission::Delete)
-                    .run(async |_order: Order| Ok(Done::notice("Cancelled"))),
+                    .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Cancelled"))),
             )
             .without_delete()
     }
@@ -148,7 +147,7 @@ impl Resource for Ledger {
         table
             .column(Order::reference)
             .row_actions(RowActions::FirstInline(1))
-            .row_action_look(ButtonContent::IconAndLabel)
+            .row_action_content(ButtonContent::IconAndLabel)
     }
 
     fn actions(actions: Actions<Order>) -> Actions<Order> {
@@ -157,17 +156,17 @@ impl Resource for Ledger {
                 Action::new("Ship")
                     .icon(Icon::Truck)
                     .shown(Shown::Menu)
-                    .run(async |_order: Order| Ok(Done::notice("Shipped"))),
+                    .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Shipped"))),
             )
             .row(
                 Action::new("Remind")
-                    .visible(|order: &Order| order.is_paid)
-                    .run(async |_order: Order| Ok(Done::notice("Reminded"))),
+                    .allowed(|_: &PageContext<User>, order: &Order| order.is_paid)
+                    .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Reminded"))),
             )
             .row(
                 Action::new("Refund")
                     .icon(Icon::Tag)
-                    .run(async |_order: Order| Ok(Done::notice("Refunded"))),
+                    .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Refunded"))),
             )
     }
 }
@@ -195,15 +194,15 @@ impl Resource for Desk {
                     .icon(Icon::Truck)
                     .policy(OrderPolicy::ship)
                     .on_record(true)
-                    .run(async |_order: Order| Ok(Done::notice("Shipped"))),
+                    .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Shipped"))),
             )
             .row(
                 Action::new("Remind")
                     .confirm("Remind the buyer of :title?")
                     .on_record(true)
-                    .run(async |_order: Order| Ok(Done::notice("Reminded"))),
+                    .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Reminded"))),
             )
-            .row(Action::new("Refund").run(async |_order: Order| Ok(Done::notice("Refunded"))))
+            .row(Action::new("Refund").run(async |_: RecordContext<User, Order>| Ok(Done::notice("Refunded"))))
     }
 }
 

@@ -1,0 +1,19 @@
+error[E0277]: `{async closure@$DIR/tests/compile-fail/action_argument_not_extractor.rs:21:14: 21:72}` can't run as an action on one `Product`
+  --> tests/compile-fail/action_argument_not_extractor.rs:21:14
+   |
+21 |         .run(async |_cx: RecordContext<User, Product>, _mailer: Mailer| Ok(Done::notice("Restocked")));
+   |          --- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not an action's `run`
+   |          |
+   |          required by a bound introduced by this call
+   |
+   = help: the trait `navis::action::RunHandler<Product, _>` is not implemented for `{async closure@$DIR/tests/compile-fail/action_argument_not_extractor.rs:21:14: 21:72}`
+   = note: an action's `run` is an async closure returning `navis::Result<Done>`, whose arguments are extractors, such as `RecordContext<User, Product>` for the record or `Inject<Mailer>`, in any order, and last, when the action asks something, its `#[laravel::input]` struct
+note: required by a bound in `navis::Action::<M, I>::run`
+  --> src/action.rs
+   |
+   | impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
+...
+   |     pub fn run<H, Args>(self, run: H) -> Action<M, H::Asks>
+   |     where
+   |         H: RunHandler<M, Args>,
+   |            ^^^^^^^^^^^^^^^^^^^ required by this bound in `Action::<M, I>::run`

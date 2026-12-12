@@ -23,7 +23,43 @@ use crate::resource::{self, AnyResource};
 use crate::routes;
 use crate::user::PanelUser;
 
-/// Where the panel's menu is.
+/// Where notices pop up on the screen.
+///
+/// ```ignore
+/// Panel::<User>::new().notice_position(NoticePosition::BottomCenter)
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum NoticePosition {
+    /// The top corner on the start side.
+    TopStart,
+    /// The top, in the middle.
+    TopCenter,
+    /// The top corner on the end side: on the right, in a language written left to right.
+    #[default]
+    TopEnd,
+    /// The bottom corner on the start side.
+    BottomStart,
+    /// The bottom, in the middle.
+    BottomCenter,
+    /// The bottom corner on the end side.
+    BottomEnd,
+}
+
+impl NoticePosition {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::TopStart => "top-start",
+            Self::TopCenter => "top-center",
+            Self::TopEnd => "top-end",
+            Self::BottomStart => "bottom-start",
+            Self::BottomCenter => "bottom-center",
+            Self::BottomEnd => "bottom-end",
+        }
+    }
+}
+
+/// Where the panel's menu is: a sidebar, or a row in the top bar.
 ///
 /// ```ignore
 /// Panel::<User>::new().navigation(Navigation::Top)
@@ -83,6 +119,8 @@ pub(crate) struct Settings {
     pub mark: String,
     pub density: Density,
     pub navigation: Navigation,
+    pub notice_position: NoticePosition,
+    pub notices_close_after: std::time::Duration,
     pub density_switch: bool,
     pub theme_switch: bool,
     pub i18n: Arc<I18n>,
@@ -102,7 +140,7 @@ pub(crate) struct Settings {
     pub related_layout: crate::relation::RelatedLayout,
     /// Where a table's row actions show, and how they look, unless the table says.
     pub row_actions: Option<crate::table::RowActions>,
-    pub action_look: crate::look::ButtonContent,
+    pub action_content: crate::look::ButtonContent,
     /// The page sizes a table offers and starts with, and whether its pages link to the
     /// first and the last, unless the table says.
     pub page_sizes: Vec<crate::table::PageSize>,
@@ -112,6 +150,11 @@ pub(crate) struct Settings {
     /// first, unless a form says.
     pub close_on_click_away: bool,
     pub warn_unsaved: bool,
+    /// Where a form goes once saved, unless it says.
+    pub after_create: crate::form::AfterSave,
+    pub after_update: crate::form::AfterSave,
+    /// Whether forms for a new record offer "Create & create another", unless one says no.
+    pub create_another: bool,
     /// Where a record's own page opens, unless its resource says.
     pub view_in: crate::form::Place,
     /// How a record's own page shows its values, unless its resource says.
@@ -133,6 +176,8 @@ pub(crate) struct Settings {
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
     /// The application's own pages, by their address.
     pub pages: BTreeMap<String, &'static crate::page::PageRegistration>,
+    /// The resources' own pages, by the resource's address and the page's.
+    pub resource_pages: crate::page::ResourcePages,
     /// Which tables' unique columns, which title records, have been read from the database.
     pub titles: crate::title::Learning,
 }
@@ -161,6 +206,8 @@ pub struct Panel<U> {
     mark: String,
     density: Density,
     navigation: Navigation,
+    notice_position: NoticePosition,
+    notices_close_after: std::time::Duration,
     density_switch: bool,
     theme_switch: bool,
     languages: Vec<Language>,
@@ -173,12 +220,15 @@ pub struct Panel<U> {
     form_columns: Columns,
     related_layout: crate::relation::RelatedLayout,
     row_actions: Option<crate::table::RowActions>,
-    action_look: crate::look::ButtonContent,
+    action_content: crate::look::ButtonContent,
     page_sizes: Vec<crate::table::PageSize>,
     per_page: u64,
     extreme_page_links: bool,
     close_on_click_away: bool,
     warn_unsaved: bool,
+    after_create: crate::form::AfterSave,
+    after_update: crate::form::AfterSave,
+    create_another: bool,
     view_in: crate::form::Place,
     view_style: crate::record_view::ViewStyle,
     view_empty: crate::record_view::Empty,
@@ -207,6 +257,8 @@ impl<U: PanelUser> Panel<U> {
             mark: DEFAULT_MARK.into(),
             density: Density::default(),
             navigation: Navigation::default(),
+            notice_position: NoticePosition::default(),
+            notices_close_after: std::time::Duration::from_secs(6),
             density_switch: true,
             theme_switch: true,
             languages: Vec::new(),
@@ -219,12 +271,15 @@ impl<U: PanelUser> Panel<U> {
             form_columns: Columns::Two,
             related_layout: crate::relation::RelatedLayout::Tabs,
             row_actions: None,
-            action_look: crate::look::ButtonContent::Icon,
+            action_content: crate::look::ButtonContent::Icon,
             page_sizes: [10, 25, 50, 100].map(crate::table::PageSize::Rows).to_vec(),
             per_page: 25,
             extreme_page_links: false,
             close_on_click_away: true,
             warn_unsaved: true,
+            after_create: crate::form::AfterSave::Back,
+            after_update: crate::form::AfterSave::Back,
+            create_another: true,
             view_in: crate::form::Place::Page,
             view_style: crate::record_view::ViewStyle::Details,
             view_empty: crate::record_view::Empty::Placeholder,
@@ -285,6 +340,25 @@ impl<U: PanelUser> Panel<U> {
     #[must_use]
     pub fn navigation(mut self, navigation: Navigation) -> Self {
         self.navigation = navigation;
+        self
+    }
+
+    /// Where notices pop up: the top end corner by default, as most panels show them.
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().notice_position(NoticePosition::BottomCenter)
+    /// ```
+    #[must_use]
+    pub fn notice_position(mut self, position: NoticePosition) -> Self {
+        self.notice_position = position;
+        self
+    }
+
+    /// How long good news stays before it closes by itself, unless a notice says; six seconds by
+    /// default. Warnings and errors stay until they are closed.
+    #[must_use]
+    pub fn notices_close_after(mut self, after: std::time::Duration) -> Self {
+        self.notices_close_after = after;
         self
     }
 
@@ -448,9 +522,16 @@ impl<U: PanelUser> Panel<U> {
     /// How every table's row action buttons look, unless a table says: the icon alone by
     /// default, or `ButtonContent::IconAndLabel` or `ButtonContent::Label`.
     #[must_use]
-    pub const fn row_action_look(mut self, look: crate::look::ButtonContent) -> Self {
-        self.action_look = look;
+    pub const fn row_action_content(mut self, content: crate::look::ButtonContent) -> Self {
+        self.action_content = content;
         self
+    }
+
+    /// How every table's row action buttons look.
+    #[deprecated(since = "0.4.0", note = "use `.row_action_content(..)`")]
+    #[must_use]
+    pub const fn row_action_look(self, content: crate::look::ButtonContent) -> Self {
+        self.row_action_content(content)
     }
 
     /// Whether a click on the dimmed page beside a dialog or a drawer closes it, as Escape does:
@@ -472,6 +553,36 @@ impl<U: PanelUser> Panel<U> {
     #[must_use]
     pub fn warn_unsaved(mut self, on: bool) -> Self {
         self.warn_unsaved = on;
+        self
+    }
+
+    /// Where every form for a new record goes once the record is created: back where it was
+    /// opened from ([`AfterSave::Back`](crate::AfterSave::Back), the default), the record's own
+    /// page, or its edit form. A form may say otherwise
+    /// ([`Form::after_create`](crate::Form::after_create)).
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().after_create(AfterSave::Edit).after_update(AfterSave::View)
+    /// ```
+    #[must_use]
+    pub const fn after_create(mut self, after: crate::form::AfterSave) -> Self {
+        self.after_create = after;
+        self
+    }
+
+    /// Where every form for a record goes once it is saved: back where it was opened from by
+    /// default. A form may say otherwise ([`Form::after_update`](crate::Form::after_update)).
+    #[must_use]
+    pub const fn after_update(mut self, after: crate::form::AfterSave) -> Self {
+        self.after_update = after;
+        self
+    }
+
+    /// Takes "Create & create another" away from every form for a new record; a form may take
+    /// it away alone ([`Form::without_create_another`](crate::Form::without_create_another)).
+    #[must_use]
+    pub const fn without_create_another(mut self) -> Self {
+        self.create_another = false;
         self
     }
 
@@ -664,12 +775,22 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         }
         let slugs: Vec<String> = resources.keys().cloned().collect();
         let pages = crate::page::all::<U>(&slugs);
+        let owners: Vec<_> = resources
+            .values()
+            .map(|resource| {
+                let info = resource.info();
+                (info.resource, info.model, info.slug.clone())
+            })
+            .collect();
+        let resource_pages = crate::page::of_resources::<U>(&owners);
         let settings = Arc::new(Settings {
             path: self.path.clone(),
             brand: self.brand.clone(),
             mark: self.mark.clone(),
             density: self.density,
             navigation: self.navigation,
+            notice_position: self.notice_position,
+            notices_close_after: self.notices_close_after,
             density_switch: self.density_switch,
             theme_switch: self.theme_switch,
             i18n: Arc::new(i18n),
@@ -682,12 +803,15 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             form_columns: self.form_columns,
             related_layout: self.related_layout,
             row_actions: self.row_actions,
-            action_look: self.action_look,
+            action_content: self.action_content,
             page_sizes: self.page_sizes.clone(),
             per_page: self.per_page,
             extreme_page_links: self.extreme_page_links,
             close_on_click_away: self.close_on_click_away,
             warn_unsaved: self.warn_unsaved,
+            after_create: self.after_create,
+            after_update: self.after_update,
+            create_another: self.create_another,
             view_in: self.view_in,
             view_style: self.view_style,
             view_empty: self.view_empty,
@@ -699,13 +823,20 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             favicon: self.favicon.clone(),
             resources,
             pages,
+            resource_pages,
             titles: crate::title::Learning::default(),
         });
 
         app.views().namespace("navis", laravel::embed!("resources/views"));
         app.routing().assets("navis", laravel::embed!("public"));
         let (icons, texts, choices) = (settings.icons.clone(), settings.i18n.clone(), settings.i18n.clone());
+        let notices = settings.clone();
         app.views().minijinja(move |environment| {
+            // The notices sent with `Notice::send` while the page was drawn.
+            let notices = notices.clone();
+            environment.add_function("navis_sent_notices", move |lang: &str| {
+                crate::shell::sent_views(&notices, lang)
+            });
             let icons = icons.clone();
             environment.add_function("svg_icon", move |kwargs: Kwargs| icon::icon_function(&icons, &kwargs));
             // `__` and `trans_choice`, as the framework's coming translations name them.
@@ -744,6 +875,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                 .middleware(csp::content_security_policy(policy))
                 .middleware(crate::title::learn_titles(settings.clone()))
                 .middleware(crate::answers::remember_answers)
+                .middleware(crate::page::remember_visit)
                 .group(|route| {
                     route.get("/login", routes::show_login::<U>);
                     route
@@ -783,6 +915,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.get("/{resource}/export", routes::export::<U>);
                     route.post("/{resource}", routes::store::<U>);
                     route.get("/{resource}/{key}/edit", routes::edit::<U>);
+                    route.get("/{resource}/{key}/{page}", routes::record_page::<U>);
+                    route.post("/{resource}/{key}/{page}", routes::record_page_submit::<U>);
                     route.get("/{resource}/{key}", routes::show::<U>);
                     route.post("/{resource}/{key}", routes::update::<U>);
                     // An address under the panel's path that no route takes is a 404 of the

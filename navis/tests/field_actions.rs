@@ -4,7 +4,7 @@ use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use navis::{Action, Currency, Done, Form, Icon, Resource, Values};
+use navis::{Action, Color, Currency, Done, Form, Icon, Resource, Values};
 use support::{Order, OrderPolicy, Product, app, on_each_database, products};
 
 #[laravel::input(fills = Product)]
@@ -50,6 +50,12 @@ impl Resource for Products {
                     Ok(Done::set(Product::name, tidy))
                 },
             ))
+            .suffix_action(
+                Action::new("Clear")
+                    .color(Color::Danger)
+                    .confirm("Clear the name of this :label?")
+                    .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::name, ""))),
+            )
             .field(Product::price_cents)
             .money_minor(Currency::USD)
             .suffix_action(
@@ -467,7 +473,38 @@ async fn a_fields_own_policy_holds_in_the_form_for_a_new_record(connection: Conn
     Ok(())
 }
 
+async fn a_fields_action_keeps_its_colour_and_names_the_record(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 1).await?;
+    // The button and its question are in the action's colour, the question naming the record
+    // with `:label` as a row's does.
+    for page in ["/admin/products/create", "/admin/products/1/edit"] {
+        app.get(page).acting_as(&admin).await.assert_ok().assert_see_in_order(&[
+            "id=\"nv-field-name\"",
+            "aria-label=\"Clear\" data-color=\"danger\"",
+            "data-confirm=\"Clear the name of this product?\"",
+            "data-confirm-color=\"danger\"",
+        ]);
+    }
+    // Without the script the question is asked in the form, its answer in the action's colour.
+    let sent = app
+        .post("/admin/products/1/fields/name/clear")
+        .acting_as(&admin)
+        .form([("name", "rope"), ("sku", "SKU-001")])
+        .await;
+    back_at(&app, &admin, &sent, "/admin/products/1/edit")
+        .await
+        .assert_ok()
+        .assert_see("Clear the name of this product?")
+        .assert_see_in_order(&[
+            "data-color=\"danger\" data-size=\"sm\"",
+            "formaction=\"/admin/products/1/fields/name/clear\" formnovalidate=\"\" name=\"_confirmed\" value=\"1\"",
+        ]);
+    Ok(())
+}
+
 on_each_database! {
+    a_fields_action_keeps_its_colour_and_names_the_record => "navis_field_actions_7",
     a_fields_own_policy_holds_in_the_form_for_a_new_record => "navis_field_actions_6",
     a_fields_action_is_a_button_in_its_box => "navis_field_actions_1",
     a_fields_action_fills_the_form_without_saving => "navis_field_actions_2",

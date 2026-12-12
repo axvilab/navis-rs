@@ -4,8 +4,8 @@ mod support;
 
 use laravel::testing::prelude::*;
 use navis::block::{Callout, Text};
-use navis::{Action, Actions, Columns, Done, Form, Place, Resource};
-use support::{Order, Product, app, app_with, products, sqlite};
+use navis::{Action, Actions, Columns, Done, Form, Place, RecordContext, Resource};
+use support::{Order, Product, User, app, app_with, products, sqlite};
 
 #[laravel::input(fills = Product)]
 #[validate(anyone)]
@@ -51,9 +51,8 @@ impl Resource for Products {
     fn actions(actions: Actions<Product>) -> Actions<Product> {
         actions.row(
             Action::new("Restock")
-                .input::<Restock>()
-                .form(|form| form.columns(Columns::One))
-                .run(async |_product: Product, _restock: Restock| Ok(Done::notice("Restocked"))),
+                .run(async |_: RecordContext<User, Product>, _restock: Restock| Ok(Done::notice("Restocked")))
+                .form(|form| form.columns(Columns::One)),
         )
     }
 }
