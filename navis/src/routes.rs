@@ -1180,11 +1180,11 @@ async fn related_view<U: PanelUser>(
     let mut table = serde_json::to_value(table)?;
     crate::table::list::place_row_actions(&mut table);
     // A list that takes editing or deleting away says so to the pages its rows open.
-    if !base.list.edit || !base.list.delete {
+    if base.list.withheld.edit || base.list.withheld.delete {
         let limits = RelationLimits {
             via: format!("{parent_slug}/{}/{relation}", crate::table::list::encode_segment(key)),
-            edit: base.list.edit,
-            delete: base.list.delete,
+            edit: !base.list.withheld.edit,
+            delete: !base.list.withheld.delete,
         };
         if let Some(rows) = table["rows"].as_array_mut() {
             for row in rows {
@@ -1779,11 +1779,11 @@ async fn relation_limits<U>(
         .into_iter()
         .find(|base| base.list.relation == relation && base.list.related == child.info().model);
     Ok(found
-        .filter(|base| !base.list.edit || !base.list.delete)
+        .filter(|base| base.list.withheld.edit || base.list.withheld.delete)
         .map(|base| RelationLimits {
             via: format!("{slug}/{}/{relation}", crate::table::list::encode_segment(&key)),
-            edit: base.list.edit,
-            delete: base.list.delete,
+            edit: !base.list.withheld.edit,
+            delete: !base.list.withheld.delete,
         }))
 }
 

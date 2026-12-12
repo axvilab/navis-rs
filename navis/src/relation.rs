@@ -615,6 +615,10 @@ pub(crate) struct ListSpec {
     pub create: bool,
     pub edit: bool,
     pub delete: bool,
+    /// The resource took editing or deleting away from the list (`without_edit`,
+    /// `without_delete`, `read_only`), rather than the relation's kind not offering it: only
+    /// these hold on the record's pages and dialogs opened from the list.
+    pub withheld: Withheld,
     /// The resource names the list, rather than having it generated.
     pub named: bool,
     /// The records are linked through a join table: a many-to-many.
@@ -626,6 +630,13 @@ pub(crate) struct ListSpec {
     pub toggles: Vec<JoinToggle>,
     /// A card of the one related record rather than a list: a belongs-to's, or a has-one's.
     pub card: bool,
+}
+
+/// What the resource took away from a related list on purpose.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Withheld {
+    pub edit: bool,
+    pub delete: bool,
 }
 
 /// A boolean column of a many-to-many's join row that its related list switches in each row.
@@ -769,6 +780,7 @@ impl<M: Model> Relations<M> {
             create: false,
             edit: true,
             delete: false,
+            withheld: Withheld::default(),
             named: true,
             linked: false,
             attach: false,
@@ -790,7 +802,10 @@ impl<M: Model> Relations<M> {
     #[must_use]
     #[track_caller]
     pub fn without_edit(self) -> Self {
-        self.change("without_edit", |list| list.edit = false)
+        self.change("without_edit", |list| {
+            list.edit = false;
+            list.withheld.edit = true;
+        })
     }
 
     /// The list offers no way to delete its records: no Delete and no action allowed as deleting
@@ -799,7 +814,10 @@ impl<M: Model> Relations<M> {
     #[must_use]
     #[track_caller]
     pub fn without_delete(self) -> Self {
-        self.change("without_delete", |list| list.delete = false)
+        self.change("without_delete", |list| {
+            list.delete = false;
+            list.withheld.delete = true;
+        })
     }
 
     /// The list only shows its records: it neither creates, changes, deletes, links nor unlinks
@@ -812,6 +830,10 @@ impl<M: Model> Relations<M> {
             list.create = false;
             list.edit = false;
             list.delete = false;
+            list.withheld = Withheld {
+                edit: true,
+                delete: true,
+            };
             list.attach = false;
             list.detach = false;
             list.toggles.clear();
@@ -915,6 +937,7 @@ fn list_of(relation: &RelationSpec, named: bool) -> Option<ListSpec> {
                 create: false,
                 edit: true,
                 delete: false,
+                withheld: Withheld::default(),
                 named,
                 linked: false,
                 attach: false,
@@ -935,6 +958,7 @@ fn list_of(relation: &RelationSpec, named: bool) -> Option<ListSpec> {
         create: true,
         edit: true,
         delete: !linked,
+        withheld: Withheld::default(),
         named,
         linked,
         attach: linked,
