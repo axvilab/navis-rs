@@ -1,7 +1,9 @@
 // Every option follows its item and fits its column: nullable columns, aggregates and the
-// related column `.show(..)` names take the options of the value they show, and a function of
-// its own changes a table in any state.
+// related column `.show(..)` names take the options of the value they show, a filter's options
+// follow a filter that takes them, and a function of its own changes a table in any state.
 #![allow(dead_code)]
+use std::time::Duration;
+
 use laravel::Enum;
 use laravel::model::{BelongsTo, BelongsToMany, HasMany, model};
 use laravel::time::Timestamp;
@@ -31,8 +33,17 @@ pub struct Customer {
     pub notes: Option<String>,
     #[has_many]
     pub orders: HasMany<Order>,
+    #[has_many]
+    pub reviews: HasMany<Review>,
     #[belongs_to_many(table = "wishlists")]
     pub wishlist: BelongsToMany<Product>,
+}
+
+#[model]
+pub struct Review {
+    pub id: i64,
+    pub customer_id: i64,
+    pub body: String,
 }
 
 #[model]
@@ -123,6 +134,18 @@ fn customers(table: Table<Customer>) -> Table<Customer, impl Complete> {
         .column(Customer::wishlist)
         .min(Product::price)
         .money(Currency::EUR)
+        .filter(Customer::name)
+        .debounce(Duration::ZERO)
+        .filter(Customer::notes)
+        .debounce(Duration::from_millis(300))
+        .filter(Customer::orders)
+        .at_least()
+        .debounce(Duration::from_millis(300))
+        .filter(Customer::wishlist)
+        .presence()
+        .filter(Customer::reviews)
+        .records()
+        .per_page(10)
 }
 
 fn main() {}

@@ -34,21 +34,21 @@ impl<M: Model, C> Table<M, C> {
         Table::at(self.spec.filter(column))
     }
 
-    /// How long typing in the boxes of the filter named last pauses before it applies; the
-    /// panel's [`debounce`](crate::Panel::debounce) otherwise. Filters of values to tick apply
-    /// at once, and a range when the user is done with both its ends (Enter, its Apply button,
-    /// or leaving its form), so neither takes a pause.
+    /// How long typing in the filter just named pauses before it applies; the panel's
+    /// [`debounce`](crate::Panel::debounce) otherwise. It follows a filter with one box to type
+    /// in: one of text, or one [`at_least`](Self::at_least) counts. Filters of values to tick
+    /// apply at once, and a range when the user is done with both its ends (Enter, its Apply
+    /// button, or leaving its form): neither has a pause to set, so it doesn't compile there.
     ///
     /// ```ignore
     /// table.filter(Product::name).debounce(Duration::from_millis(300))
     /// ```
-    ///
-    /// # Panics
-    ///
-    /// When the table names no filter before it.
     #[must_use]
-    pub fn debounce(mut self, pause: Duration) -> Self {
-        self.spec.debounce(pause);
+    pub fn debounce(mut self, pause: Duration) -> Self
+    where
+        C: TypedFilterCursor,
+    {
+        self.spec.last_filter().debounce = Some(pause);
         self
     }
 
@@ -62,11 +62,14 @@ impl<M: Model, C> Table<M, C> {
     ///
     /// # Panics
     ///
-    /// When the filter just named isn't one of a has-many or many-to-many.
+    /// When the filter just named is a belongs-to's, which leads to one record at most.
     #[must_use]
     #[track_caller]
-    pub fn presence(mut self) -> Self {
-        self.spec.last_to_many_filter("asks whether there are any").kind = filter::FilterKind::Has;
+    pub fn presence(mut self) -> Self
+    where
+        C: RelationFilterCursor,
+    {
+        self.spec.last_to_many_filter("presence").kind = filter::FilterKind::Has;
         self
     }
 
@@ -80,30 +83,36 @@ impl<M: Model, C> Table<M, C> {
     ///
     /// # Panics
     ///
-    /// When the filter just named isn't one of a has-many or many-to-many.
+    /// When the filter just named is a belongs-to's, which picks records already.
     #[must_use]
     #[track_caller]
-    pub fn records(mut self) -> Self {
-        self.spec.last_to_many_filter("picks records").kind = filter::FilterKind::Records;
+    pub fn records(mut self) -> Self
+    where
+        C: RelationFilterCursor,
+    {
+        self.spec.last_to_many_filter("records").kind = filter::FilterKind::Records;
         self
     }
 
     /// Makes the filter just named of a has-many or many-to-many keep the rows with at least
     /// the number of related records the user types, of those the user sees
-    /// (`?orders=3`): a box for a whole number.
+    /// (`?orders=3`): a box for a whole number, which [`debounce`](Self::debounce) may follow.
     ///
     /// ```ignore
-    /// table.filter(Customer::orders).at_least()
+    /// table.filter(Customer::orders).at_least().debounce(Duration::from_millis(300))
     /// ```
     ///
     /// # Panics
     ///
-    /// When the filter just named isn't one of a has-many or many-to-many.
+    /// When the filter just named is a belongs-to's, which leads to one record at most.
     #[must_use]
     #[track_caller]
-    pub fn at_least(mut self) -> Self {
-        self.spec.last_to_many_filter("counts").kind = filter::FilterKind::AtLeast;
-        self
+    pub fn at_least(mut self) -> Table<M, OnCountFilter>
+    where
+        C: RelationFilterCursor,
+    {
+        self.spec.last_to_many_filter("at_least").kind = filter::FilterKind::AtLeast;
+        Table::at(self.spec)
     }
 }
 
@@ -270,28 +279,26 @@ impl<M: Model> TableSpec<M> {
         self
     }
 
-    /// Stops at start when the table names no filter before the debounce.
-    #[track_caller]
-    fn debounce(&mut self, pause: Duration) {
+    /// The filter just named; a cursor on a filter has one.
+    fn last_filter(&mut self) -> &mut filter::FilterSpec {
         let model = M::META.name;
-        let filter = self
-            .filters
+        self.filters
             .last_mut()
-            .unwrap_or_else(|| panic!("Navis: the table of `{model}` sets a debounce before naming a filter"));
-        filter.debounce = Some(pause);
+            .unwrap_or_else(|| panic!("Navis: the table of `{model}` sets a filter option before naming a filter"))
     }
 
-    /// The filter just named, which `what` changes: one of a has-many or many-to-many.
+    /// The filter just named, of a relation, which `.{option}()` changes; stops at start when
+    /// it is a belongs-to's. Its type can't say: a belongs-to's method returns a query of the
+    /// related model, as a has-many's does.
     #[track_caller]
-    fn last_to_many_filter(&mut self, what: &str) -> &mut filter::FilterSpec {
+    fn last_to_many_filter(&mut self, option: &str) -> &mut filter::FilterSpec {
         let model = M::META.name;
-        match self.filters.last_mut() {
-            Some(spec) if matches!(spec.relation, Some(filter::FilterRelation::Many { .. })) => spec,
-            Some(spec) => panic!(
-                "Navis: the table of `{model}` {what} in its filter `{}`, which isn't a has-many or many-to-many",
-                spec.name
-            ),
-            None => panic!("Navis: the table of `{model}` {what} in a filter before naming one"),
-        }
+        let spec = self.last_filter();
+        assert!(
+            matches!(spec.relation, Some(filter::FilterRelation::Many { .. })),
+            "Navis: the table of `{model}` sets `.{option}()` on its filter `{}`, a belongs-to's, which picks the one record a row leads to; `.presence()`, `.records()` and `.at_least()` follow the filter of a has-many, a relation through others or a many-to-many",
+            spec.name
+        );
+        spec
     }
 }

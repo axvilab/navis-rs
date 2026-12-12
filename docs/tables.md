@@ -42,6 +42,8 @@ apply doesn't compile:
   hold, and `.searchable()` doesn't follow a count or a sum either;
 - `.show(..)`, `.count()` and the other aggregates follow a relation's column, and `.show(..)`,
   `.sum(..)` and their kin take a column of the model the relation leads to.
+- `.debounce(..)` follows a filter with a box to type in, one of text or one `.at_least()`
+  counts; `.presence()`, `.records()` and `.at_least()` follow a relation's filter.
 
 ```text
 error[E0277]: `String` isn't a whole number
@@ -52,7 +54,8 @@ error[E0277]: `String` isn't a whole number
 A type of your own opts in with one line, such as `impl navis::WholeNumber for Cents {}`. What a
 type can't say is checked when the application starts: `.searchable()` on a column the search
 can't look in, a date or a yes or no (an enum carries no mark of its own), and `.show(..)` on a
-has-many or `.count()` on a belongs-to, which look alike in their types.
+has-many, `.count()` on a belongs-to or `.at_least()` on a belongs-to's filter, which look alike
+in their types.
 
 A text worked out from the row, `.helper(..)` under the value, `.tooltip(..)`, `.link(..)` and the
 table's `.row_link(..)`, may be `None` for a row that has none:
@@ -210,6 +213,13 @@ filtered table can be bookmarked and shared.
 - A date range has a calendar that picks both ends.
 - A range or a select of several values applies when the user is done with it: on Enter, its
   Apply button, or when the focus leaves its form.
+- A filter of text applies once typing pauses, as long as the panel's `.debounce(..)` or the
+  filter's own:
+
+```rust
+.filter(Order::number)
+.debounce(Duration::from_millis(300))
+```
 
 Each set filter is a chip in the toolbar that says its value, opens its form and clears it. A
 filter set to several values names two of them and counts the rest ("+3"). `.chip_values(..)`

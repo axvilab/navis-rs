@@ -1,0 +1,17 @@
+error[E0277]: `.presence()`, `.records()` and `.at_least()` follow a relation's filter, but here they follow `OnRelated<Order>`
+  --> tests/compile-fail/table_at_least_after_column.rs:57:36
+   |
+57 |     table.column(Customer::orders).at_least()
+   |                                    ^^^^^^^^ needs a has-many's or a many-to-many's filter right before it
+   |
+   = help: the trait `RelationFilterCursor` is not implemented for `OnRelated<Order>`
+   = note: they choose, once, what the filter of a relation the resource lists asks of its records: `.filter(Customer::orders).at_least()`; a column's filter asks what its type does
+note: required by a bound in `table::table_options::<impl navis::Table<M, C>>::at_least`
+  --> src/table/table_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn at_least(mut self) -> Table<M, OnCountFilter>
+   |     where
+   |         C: RelationFilterCursor,
+   |            ^^^^^^^^^^^^^^^^^^^^ required by this bound in `table::table_options::<impl Table<M, C>>::at_least`
