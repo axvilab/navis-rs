@@ -32,6 +32,19 @@ All notable changes to Navis are written down here. The format follows
 - `.searchable()` on a column the search can't look in, a date, a time, a yes or no or a number
   with a fraction, stops the application at start and says to filter by it instead; before, it
   did nothing.
+- **A form knows, as a type, the item its chain is on** (`Form<M, C>`, `navis::form::cursor`):
+  a field's option exists only right after a field, an option about a kind of value only on a
+  field of that kind (`.textarea()` and `.markdown()` text, `.money(..)` numbers or text,
+  `.money_minor(..)` whole numbers, `.accept(..)`, `.disk(..)` and `.directory(..)` a file), a
+  picker's options only after a relation's field, and a section's only right after the section.
+  A section with no field, at the form's end or before another, doesn't compile.
+- `.field(StoreProduct::photo)`: a resource's form, and an action's, names a field of its input
+  struct, with `#[derive(navis::Fields)]` on the struct; a field of another struct stops the
+  application at start, naming both.
+- `.options(|customers| ..)` and `.record_title(|customer| ..)` take the model the relation leads
+  to, so the closure needs no type written.
+- `.description(..)`, the line under a section's heading, right after `.section(..)`.
+- `Monetary`, the value trait of what a money field holds: every `Numerical` type and `String`.
 
 ### Changed
 
@@ -55,6 +68,19 @@ What to change when upgrading from 0.4:
 | `.description(\|row\| ..)` | `.helper(\|row\| ..)` | deprecated |
 | `.row_url(\|row\| ..)` | `.row_link(\|row\| ..)` | deprecated; an empty text no longer counts as a link |
 | `.row_actions(..)`, `.row_action_content(..)` in a `const` | call them where the table is built | breaking (no longer `const fn`) |
+| `fn form(f: Form<Product>) -> Form<Product>` in a resource | unchanged: `#[navis::resource]` writes the state the chain ends on | — |
+| a function of your own `fn x(f: Form<Order>) -> Form<Order>` | `fn x<C: navis::Cursor>(f: Form<Order, C>) -> Form<Order, impl navis::Complete>` | breaking |
+| a field's option before any field, right after `.section(..)` or `.block(..)`, or after a form's setting | compile error: put it right after its field | breaking (it stopped the application, or changed the field named earlier) |
+| `.section(..)` at the form's end or right before another `.section(..)` | compile error: give the section a field, or leave it out | breaking (it stopped the application at start, or dropped the first section) |
+| `.columns(..)` after a field | compile error: before the first field, or right after `.section(..)`; a field takes `.span(..)` | breaking (it stopped the application at start) |
+| `.section_description(..)` on a form | `.description(..)`, right after `.section(..)` | deprecated; elsewhere a compile error (it stopped the application at start) |
+| `.textarea()` on a field that isn't text | compile error | breaking (it drew a box of lines for a number) |
+| `.markdown()` on a field that isn't text; `.money(..)` on one that holds neither a number nor text; `.money_minor(..)` on one that isn't a whole number | compile error by the model's column; the input struct's field is still checked at start | breaking (it stopped the application at start) |
+| `.field(Product::photo).accept(..)`, `.disk(..)`, `.directory(..)` by the model's column | `.field(StoreProduct::photo).accept(..)` with `#[derive(navis::Fields)]` on the input struct | breaking: the model's column holds a path, so a file's options don't compile on it |
+| `.options(..)`, `.record_title(..)` after a field that isn't a relation's, including the key column `Order::customer_id`, or for another model | compile error: name the relation, `.field(Order::customer)` | breaking (it stopped the application at start) |
+| `.creatable(..)`, `.editable(..)` after a field that isn't a belongs-to's | compile error | breaking (it stopped the application at start) |
+| `Form::after_create`, `after_update`, `without_create_another` in a `const` | call them where the form is built | breaking (no longer `const fn`) |
+| `navis::form::ByRelation` | removed: `.field(..)` tells a relation by its type | breaking (it was never written) |
 
 No option changed its arguments here, so nothing compiles with a different meaning: every
 change above is a compile error that names the fix, or a deprecation warning.

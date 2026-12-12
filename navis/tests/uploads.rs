@@ -14,6 +14,7 @@ use support::{Bundle, Product, app, on_each_database};
 /// A product form with a photo.
 #[laravel::input(fills = Product)]
 #[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct StoreProduct {
     #[validate(required)]
     pub name: String,
@@ -33,7 +34,7 @@ impl Resource for Products {
     type Model = Product;
 
     fn form(form: Form<Product>) -> Form<Product> {
-        form.field(Product::photo)
+        form.field(StoreProduct::photo)
             .accept(FileKind::Image)
             .accept(FileKind::custom(".heic"))
     }

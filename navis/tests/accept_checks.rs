@@ -10,6 +10,7 @@ use support::{Product, sqlite};
 
 #[laravel::input(fills = Product)]
 #[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct StoreProduct {
     pub name: String,
     #[fill(skip)]
@@ -23,7 +24,7 @@ impl Resource for Products {
     type Model = Product;
 
     fn form(form: Form<Product>) -> Form<Product> {
-        form.field(Product::photo).accept(FileKind::custom("pdf"))
+        form.field(StoreProduct::photo).accept(FileKind::custom("pdf"))
     }
 }
 

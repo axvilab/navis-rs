@@ -68,7 +68,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     pub(super) async fn fill_pickers(
         &self,
         request: &Request,
-        form: &Form<R::Model>,
+        form: &FormSpec<R::Model>,
         record: Option<&R::Model>,
         copy: Option<(&R::Model, &[&'static str])>,
         sections: &mut [SectionView],

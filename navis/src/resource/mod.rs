@@ -29,7 +29,7 @@ use crate::action::{self, Actions, Done, Gate, Permission, Run, Spec};
 use crate::form::probe::Field;
 use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
-use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
+use crate::form::{self, Form, FormSpec, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
 use crate::record_view::{EntrySection, EntrySpec, RecordView};
 use crate::relation::{
@@ -119,8 +119,9 @@ pub trait Resource: Send + Sync + 'static {
     }
 
     /// The form, when the resource names an input struct. It arrives generated from that struct;
-    /// return it changed.
-    fn form(form: Form<Self::Model>) -> Form<Self::Model> {
+    /// return it changed. Under `#[navis::resource]` the return type is written
+    /// `Form<Product>`: the attribute adds the state the chain ends on, `impl Complete`.
+    fn form(form: Form<Self::Model>) -> Form<Self::Model, impl crate::form::Complete> {
         form
     }
 
@@ -353,7 +354,7 @@ fn default_title<M: Model>(record: &M) -> String {
 }
 
 /// The last part of a type's path: `app::admin::OrderItems` is `OrderItems`.
-fn short_name(path: &'static str) -> &'static str {
+pub(crate) fn short_name(path: &'static str) -> &'static str {
     path.rsplit("::").next().unwrap_or(path)
 }
 

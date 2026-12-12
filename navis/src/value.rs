@@ -18,6 +18,8 @@ use laravel::numeric::Decimal;
 use laravel::time::civil::{Date, DateTime, Time};
 use laravel::time::{Timestamp, ZonedDateTime};
 
+use crate::form::cursor::Unchecked;
+
 /// A number: whole numbers, `f32`, `f64` and `Decimal`, or an `Option` of one.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` isn't a number",
@@ -60,6 +62,15 @@ pub trait Timed {}
 )]
 pub trait Textual {}
 
+/// An amount of money a form's field edits: a number, or text a decimal is read from. Every
+/// [`Numerical`] type is one.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` can't hold an amount of money",
+    label = "needs a field of numbers or text",
+    note = "money is a number (`i8` to `u64`, `f32`, `f64`, `Decimal`) or text a decimal is read from (`String`), or an `Option` of one; a newtype over text says so with `impl navis::Monetary for Amount {{}}`"
+)]
+pub trait Monetary {}
+
 /// A file the user sends: `UploadedFile`, `Vec<UploadedFile>`, or an `Option` of one. Only the
 /// framework's own type is stored, so no other type can be one.
 #[diagnostic::on_unimplemented(
@@ -96,6 +107,23 @@ marks!(WholeNumber: i8, i16, i32, i64, u8, u16, u32, u64);
 marks!(Dated: Timestamp, ZonedDateTime, Date, DateTime);
 marks!(Timed: Timestamp, ZonedDateTime, DateTime, Time);
 marks!(Textual: String);
+
+#[diagnostic::do_not_recommend]
+impl<T: Numerical> Monetary for T {}
+#[diagnostic::do_not_recommend]
+impl Monetary for String {}
+#[diagnostic::do_not_recommend]
+impl Monetary for Option<String> {}
+
+// A field named by its text has a type the form doesn't know: each option about a kind of value
+// but files compiles after it, and the form checks the input struct's field at start. A file
+// field is named through the input struct, so it needs no such check.
+#[diagnostic::do_not_recommend]
+impl Numerical for Unchecked {}
+#[diagnostic::do_not_recommend]
+impl WholeNumber for Unchecked {}
+#[diagnostic::do_not_recommend]
+impl Textual for Unchecked {}
 
 #[diagnostic::do_not_recommend]
 impl Uploaded for UploadedFile {}

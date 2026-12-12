@@ -23,6 +23,7 @@ use crate::models::{
 /// What the product form may write.
 #[laravel::input(fills = Product)]
 #[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct StoreProduct {
     #[validate(required, max_length(80))]
     pub name: String,
@@ -267,7 +268,7 @@ impl Resource for Products {
             .field(Product::sale_ends_at)
             .label("Sale ends")
             .section("Visibility")
-            .section_description("Who sees the product in the shop, and since when.")
+            .description("Who sees the product in the shop, and since when.")
             .field(Product::status)
             .searchable()
             .field(Product::is_featured)
@@ -277,7 +278,7 @@ impl Resource for Products {
             .label("Released")
             .visible_when(Product::status, Status::Active)
             .section("Details")
-            .section_description("What the shop page shows under the photo.")
+            .description("What the shop page shows under the photo.")
             .field(Product::description)
             .markdown()
             .field(Product::collections)
@@ -288,11 +289,11 @@ impl Resource for Products {
             .field(Product::contents)
             .field(Product::specs)
             .label("Specifications")
-            .field(Product::photo)
+            .field(StoreProduct::photo)
             .accept(FileKind::Image)
             .helper("PNG, JPG or WebP, up to 4 MB.")
             .wide()
-            .field(Product::gallery)
+            .field(StoreProduct::gallery)
             .accept(FileKind::Image)
             .helper("Up to 8 more photos, 4 MB each.")
             .wide()

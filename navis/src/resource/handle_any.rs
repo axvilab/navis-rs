@@ -390,7 +390,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     }
 
     fn form_guards(&self) -> (Option<bool>, Option<bool>) {
-        self.form.as_ref().map(Form::guards).unwrap_or_default()
+        self.form.as_ref().map(FormSpec::guards).unwrap_or_default()
     }
 
     fn after_save(&self, editing: bool) -> Option<form::AfterSave> {
@@ -398,7 +398,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     }
 
     fn creates_another(&self) -> bool {
-        self.form.as_ref().is_some_and(Form::creates_another)
+        self.form.as_ref().is_some_and(FormSpec::creates_another)
     }
 
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
@@ -524,7 +524,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     }
 
     fn picker_fields(&self) -> Vec<&'static str> {
-        self.form.as_ref().map(Form::picker_fields).unwrap_or_default()
+        self.form.as_ref().map(FormSpec::picker_fields).unwrap_or_default()
     }
 
     fn records_filter(&self, name: &str) -> Option<(TypeId, Option<Owner>)> {
@@ -732,11 +732,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     }
 
     fn moment_fields(&self) -> Vec<&'static str> {
-        self.form.as_ref().map(Form::moments).unwrap_or_default()
+        self.form.as_ref().map(FormSpec::moments).unwrap_or_default()
     }
 
     fn money_fields(&self) -> Vec<Money> {
-        self.form.as_ref().map(Form::money_fields).unwrap_or_default()
+        self.form.as_ref().map(FormSpec::money_fields).unwrap_or_default()
     }
 
     fn field_labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(&'static str, String)> {
@@ -744,19 +744,19 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     }
 
     fn list_shapes(&self) -> Vec<(&'static str, ListShape)> {
-        self.form.as_ref().map(Form::list_shapes).unwrap_or_default()
+        self.form.as_ref().map(FormSpec::list_shapes).unwrap_or_default()
     }
 
     fn file_lists(&self) -> Vec<&'static str> {
-        self.form.as_ref().map(Form::file_lists).unwrap_or_default()
+        self.form.as_ref().map(FormSpec::file_lists).unwrap_or_default()
     }
 
     fn unkept_fields(&self) -> Vec<&'static str> {
-        self.form.as_ref().map(Form::unkept_fields).unwrap_or_default()
+        self.form.as_ref().map(FormSpec::unkept_fields).unwrap_or_default()
     }
 
     fn password_fields(&self) -> Vec<&'static str> {
-        self.form.as_ref().map(Form::password_fields).unwrap_or_default()
+        self.form.as_ref().map(FormSpec::password_fields).unwrap_or_default()
     }
 
     fn unsent_fields(&self, editing: bool) -> Vec<&'static str> {
@@ -886,7 +886,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             confirm: spec.confirm.clone(),
             explain: spec.explain.clone(),
             asks: spec.form.is_some(),
-            guards: spec.form.as_ref().map(Form::guards).unwrap_or_default(),
+            guards: spec.form.as_ref().map(FormSpec::guards).unwrap_or_default(),
             replicate: matches!(spec.run, Run::Replicate(_)),
             deletes: deletes(spec),
         })
@@ -895,7 +895,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn action_shapes(&self, kind: Kind, slug: &str) -> Shapes {
         self.spec(kind, slug)
             .and_then(|spec| spec.form.as_ref())
-            .map(Form::shapes)
+            .map(FormSpec::shapes)
             .unwrap_or_default()
     }
 

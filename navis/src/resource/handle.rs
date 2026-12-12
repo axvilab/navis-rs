@@ -8,7 +8,7 @@ pub(super) struct Handle<R: Queries + Access + Writes + Relating> {
     pub(super) table: TableSpec<R::Model>,
     /// The form, when the resource names an input struct: for a new record and for a record,
     /// each field shown in the forms of the input structs that have it.
-    pub(super) form: Option<Form<R::Model>>,
+    pub(super) form: Option<FormSpec<R::Model>>,
     /// Whether the resource creates records, and whether it edits them: whether it has an
     /// input struct for each.
     pub(super) creates: bool,
@@ -77,7 +77,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let view = R::view(RecordView::generated(relations.clone()));
         let view_layout = view
             .named()
-            .or_else(|| form.as_ref().map(Form::entries))
+            .or_else(|| form.as_ref().map(FormSpec::entries))
             .map(|(columns, entries)| {
                 let names: Vec<&'static str> = entries.iter().map(|entry| entry.name).collect();
                 let table = R::table(Table::generated(relations.clone()))
@@ -85,7 +85,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     .checked()
                     .mark_choices(&choices)
                     .for_record(&names)
-                    .money_as(&form.as_ref().map(Form::money_fields).unwrap_or_default());
+                    .money_as(&form.as_ref().map(FormSpec::money_fields).unwrap_or_default());
                 (columns, entries, view.dress(table))
             });
         Self {
@@ -288,7 +288,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     pub(super) async fn affix_buttons(
         &self,
         request: &Request,
-        form: &Form<R::Model>,
+        form: &FormSpec<R::Model>,
         record: Option<&R::Model>,
         sections: &mut [SectionView],
         reader: Reader<'_>,
@@ -463,7 +463,11 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     }
 
     /// The files the fields hold now, with where they can be opened.
-    pub(super) async fn stored_files(&self, form: &Form<R::Model>, fields: impl Iterator<Item = &mut form::FieldView>) {
+    pub(super) async fn stored_files(
+        &self,
+        form: &FormSpec<R::Model>,
+        fields: impl Iterator<Item = &mut form::FieldView>,
+    ) {
         let shelves = form.shelves(&self.info.slug);
         for field in fields {
             let Some(shelf) = shelves.iter().find(|shelf| shelf.field == field.name) else {
