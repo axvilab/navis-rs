@@ -144,7 +144,14 @@ async fn replicate_opens_a_filled_form_for_a_new_record(connection: ConnectionCo
         .await
         .assert_ok()
         .assert_see("formaction=\"/admin/items/actions/replicate\"")
-        .assert_see("Replicate");
+        .assert_see("Duplicate")
+        .assert_dont_see("Replicate");
+    app.get("/admin/items")
+        .acting_as(&admin)
+        .header("accept-language", "uk")
+        .await
+        .assert_ok()
+        .assert_see("Дублювати");
     app.get("/admin/items/1")
         .acting_as(&admin)
         .await

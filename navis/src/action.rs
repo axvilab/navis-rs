@@ -495,10 +495,13 @@ impl<M: Model + Send + Sync + 'static> Action<M, Replicate> {
     ///
     /// It is offered where the user may create a record and see this one (the policy's or
     /// `allowed`'s `Create` and `View`), and [`allowed`](Action::allowed) may narrow it. Its
-    /// button says "Replicate" with a copy icon; [`on_record`](Action::on_record) offers it on
+    /// button says "Duplicate" with a copy icon; [`on_record`](Action::on_record) offers it on
     /// the record's form too.
     pub fn replicate() -> Self {
-        let mut spec = Action::<M, ()>::new("replicate").icon(Icon::Copy).into_spec();
+        let mut spec = Action::<M, ()>::new("replicate")
+            .label("Duplicate")
+            .icon(Icon::Copy)
+            .into_spec();
         spec.gate = Gate::Replicate;
         spec.run = Run::Replicate(Vec::new());
         Self {

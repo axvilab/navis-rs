@@ -129,6 +129,8 @@ All notable changes to Navis are written down here. The format follows
   the panel at start with a message naming the action: a field's `suffix_action`/`prefix_action`,
   a `.block(..)` among its fields, `create_in`/`edit_in`/`open_in`, `after_create`/`after_update`,
   `without_create_another`, `creatable_pickers`/`editable_pickers`.
+- The built-in `Action::replicate()` says "Duplicate" on its button, the plain word; its name and
+  address stay `replicate`.
 
 ### Deprecated
 
