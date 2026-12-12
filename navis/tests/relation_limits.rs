@@ -186,7 +186,7 @@ async fn a_record_opened_from_the_list_keeps_its_limits() -> laravel::Result<()>
         assert!(!html.contains("/admin/posts/1/edit"), "{dialog}");
         assert!(!html.contains("nv-delete-record"), "{dialog}");
     }
-    app.get(&format!("/admin/posts/1/edit?{SHOWN}"))
+    app.get(format!("/admin/posts/1/edit?{SHOWN}"))
         .acting_as(&admin)
         .await
         .assert_forbidden();
@@ -200,7 +200,7 @@ async fn what_the_list_takes_away_the_server_refuses() -> laravel::Result<()> {
     // Sent from a page opened from the list without delete, or from the list itself.
     for (name, value) in [("_via", "authors/1/posts"), ("back", "/admin/related/authors/1/posts")] {
         for action in ["delete", "shred"] {
-            app.post(&format!("/admin/posts/actions/{action}"))
+            app.post(format!("/admin/posts/actions/{action}"))
                 .acting_as(&admin)
                 .form([("records[]", "1"), (name, value), ("_confirmed", "1")])
                 .await
