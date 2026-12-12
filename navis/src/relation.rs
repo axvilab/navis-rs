@@ -26,6 +26,13 @@ use laravel::db::{Builder, Condition};
 use laravel::model::{Column, IntoHas, IntoKeys, JoinItem, JoinRow, JoinValues, ManyToMany, Model, Morph, MorphType};
 
 use crate::resource::{self, AnyResource, Info};
+use crate::table::{ByJoin, ByQuery};
+
+pub mod cursor;
+
+use self::cursor::{
+    Cursor, LinksThrough, ListCursor, ManyToManyListCursor, NoItem, OnCard, OnList, OnManyToManyList, OpensRecords,
+};
 
 /// The types a value is about, without holding any of them.
 type Of<T> = PhantomData<fn() -> T>;
@@ -574,16 +581,28 @@ impl<M: Model> MorphDeclaration<M> {
 }
 
 /// The related lists under a record's form: the records of its has-many relations, each the
-/// related resource's own table narrowed to the record's. It arrives generated, with a list for
-/// every has-many relation the resource names in `relations(..)`; naming any list replaces
-/// that.
+/// related resource's own table narrowed to the record's, and the cards of its one related
+/// records. It arrives generated, with a list for every has-many relation the resource names in
+/// `relations(..)`; naming any list or card replaces that.
+///
+/// `C` is the item the chain is on ([`cursor`]): a list's options exist only after a list, a
+/// many-to-many's only after a many-to-many's list, and a card takes only `.without_edit()`.
 ///
 /// ```ignore
 /// fn relations(relations: Relations<Customer>) -> Relations<Customer> {
 ///     relations.list(Customer::orders).without_delete()
 /// }
 /// ```
-pub struct Relations<M: Model> {
+pub struct Relations<M: Model, C = NoItem> {
+    /// What the definition holds so far, whatever item the chain is on.
+    spec: RelationsSpec<M>,
+    /// The item the chain is on: a marker, nothing at run time.
+    cursor: Of<C>,
+}
+
+/// What a record's cards and related lists hold. Every option's work is done here, once per
+/// model; [`Relations`] only adds the cursor, so its methods stay one line each.
+pub(crate) struct RelationsSpec<M: Model> {
     /// The relations the attribute names.
     relations: Vec<RelationSpec>,
     named: Vec<ListSpec>,
@@ -654,17 +673,214 @@ impl std::fmt::Debug for JoinToggle {
     }
 }
 
+/// What [`Relations::list`] takes: a has-many, a has-one or a relation through others, whose
+/// method returns a query, or a many-to-many. `K` tells them apart and is never written.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't a relation whose records a related list shows",
+    label = "not a list's relation",
+    note = "a list shows a has-many, a relation through others or a many-to-many the resource lists in `relations(..)`: `.list(Customer::orders)`"
+)]
+pub trait ListOf<M: Model, K> {
+    /// The state of the chain once it is named.
+    type Cursor: Cursor;
+}
+
+/// What [`Relations::card`] takes: a belongs-to or a has-one, whose method returns a query of
+/// one model. `K` is never written.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't a relation of one record a card can show",
+    label = "not a card's relation",
+    note = "a card shows a belongs-to or a has-one the resource lists in `relations(..)`, `.card(Order::customer)`; a many-to-many's records show in a list, `.list(Order::tags)`"
+)]
+pub trait CardOf<M: Model, K> {
+    /// The state of the chain once it is named.
+    type Cursor: Cursor;
+}
+
+// A belongs-to returns the same query as a has-many, so `list` checks the kind at start: only
+// the model's `META` and the attribute tell them apart.
+#[diagnostic::do_not_recommend]
+impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + 'static> ListOf<M, ByQuery<N>> for F {
+    type Cursor = OnList<N>;
+}
+
+#[diagnostic::do_not_recommend]
+impl<M: Model, N: Model, J: 'static, F: Fn(&M) -> ManyToMany<M, N, J> + 'static> ListOf<M, ByJoin<N, J>> for F {
+    type Cursor = OnManyToManyList<N, J>;
+}
+
+// A has-many returns the same query as a has-one or a belongs-to; a card of one shows its first
+// record, as a has-one's.
+#[diagnostic::do_not_recommend]
+impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + 'static> CardOf<M, ByQuery<N>> for F {
+    type Cursor = OnCard<N>;
+}
+
 impl<M: Model> Relations<M> {
     /// The lists of a resource whose attribute names `relations`.
     pub(crate) fn generated(relations: Vec<RelationSpec>) -> Self {
-        Self {
+        Self::at(RelationsSpec {
             relations,
             named: Vec::new(),
             layout: None,
             model: PhantomData,
+        })
+    }
+}
+
+impl<M: Model, C> Relations<M, C> {
+    /// The definition `spec`, its chain on the item `C`.
+    #[inline]
+    const fn at(spec: RelationsSpec<M>) -> Self {
+        Self {
+            spec,
+            cursor: PhantomData,
         }
     }
 
+    /// The finished lists and cards, as the panel keeps them.
+    pub(crate) fn finished(self) -> RelationsSpec<M> {
+        self.spec
+    }
+
+    /// Shows the records of the relation under the record's form: the related resource's
+    /// table, with its columns, search, sorting, filters, pages and actions, of the records of
+    /// this one. A button creates one with the key that ties it to this record filled in. A
+    /// many-to-many's list also links records the user picks, and unlinks its own; a record
+    /// created from it is linked. The methods that follow change this list.
+    ///
+    /// # Panics
+    ///
+    /// When the relation isn't one the resource names in `relations(..)`, is a belongs-to, is a
+    /// many-to-many in `sync(..)`, or is named twice.
+    #[must_use]
+    #[track_caller]
+    pub fn list<X: ListOf<M, K> + 'static, K>(self, relation: X) -> Relations<M, X::Cursor> {
+        let _ = relation;
+        Relations::at(self.spec.list(TypeId::of::<X>()))
+    }
+
+    /// Shows the one record of the relation under the record's form as a card, above the lists:
+    /// the values of the related resource's table that the user shows, and a link to the
+    /// record's form when the related resource's policy lets the user change it. For a
+    /// belongs-to, such as an order's customer, or a relation of one record, such as a
+    /// customer's address. `.without_edit()` takes the link away; a list's other options don't
+    /// compile after it.
+    ///
+    /// # Panics
+    ///
+    /// When the relation isn't one the resource names in `relations(..)`, or is named twice.
+    #[must_use]
+    #[track_caller]
+    pub fn card<X: CardOf<M, K> + 'static, K>(self, relation: X) -> Relations<M, X::Cursor> {
+        let _ = relation;
+        Relations::at(self.spec.card(TypeId::of::<X>()))
+    }
+
+    /// The list offers no button to create a record.
+    ///
+    /// # Panics
+    ///
+    /// After a relation through others, which creates nothing.
+    #[must_use]
+    #[track_caller]
+    pub fn without_create(mut self) -> Self
+    where
+        C: ListCursor,
+    {
+        self.spec.without_create();
+        self
+    }
+
+    /// The list's rows, or the card, don't lead to their records' forms.
+    #[must_use]
+    pub fn without_edit(mut self) -> Self
+    where
+        C: OpensRecords,
+    {
+        let list = self.spec.last();
+        list.edit = false;
+        list.withheld.edit = true;
+        self
+    }
+
+    /// The list offers no way to delete its records: no Delete and no action allowed as deleting
+    /// is (`.permission(Permission::Delete)`), in its rows nor on the record's page, dialog and
+    /// form opened from them.
+    #[must_use]
+    pub fn without_delete(mut self) -> Self
+    where
+        C: ListCursor,
+    {
+        let list = self.spec.last();
+        list.delete = false;
+        list.withheld.delete = true;
+        self
+    }
+
+    /// The list only shows its records: it neither creates, changes, deletes, links nor unlinks
+    /// them, nor does the record's page or dialog opened from it offer Edit or Delete. Its rows
+    /// still run the related resource's own actions.
+    #[must_use]
+    pub fn read_only(mut self) -> Self
+    where
+        C: ListCursor,
+    {
+        self.spec.read_only();
+        self
+    }
+
+    /// A many-to-many's list offers no way to link records the user picks.
+    #[must_use]
+    pub fn without_attach(mut self) -> Self
+    where
+        C: ManyToManyListCursor,
+    {
+        self.spec.last().attach = false;
+        self
+    }
+
+    /// A many-to-many's list offers no way to unlink its records.
+    #[must_use]
+    pub fn without_detach(mut self) -> Self
+    where
+        C: ManyToManyListCursor,
+    {
+        self.spec.last().detach = false;
+        self
+    }
+
+    /// A many-to-many's list shows the boolean `column` of the relation's join row in each row,
+    /// as a switch that turns it on and off; `write` gives the join row's values for either. The
+    /// join row is the relation's own: another one doesn't compile.
+    ///
+    /// ```ignore
+    /// relations
+    ///     .list(Collection::products)
+    ///     .join_toggle(Placement::featured, |featured| joined!(Placement { featured }))
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the attribute doesn't name the relation's join row
+    /// (`relations(products(join = Placement))`).
+    #[must_use]
+    #[track_caller]
+    pub fn join_toggle<J: JoinRow, W>(mut self, column: Column<J, bool>, write: W) -> Self
+    where
+        C: LinksThrough<J>,
+        W: Fn(bool) -> JoinValues<J> + Send + Sync + 'static,
+    {
+        let toggle = JoinToggle {
+            column: column.name(),
+            write: Arc::new(move |on| Box::new(write(on)) as Box<dyn Any + Send>),
+        };
+        self.spec.join_toggle(TypeId::of::<J>(), toggle);
+        self
+    }
+}
+
+impl<M: Model, C: Cursor> Relations<M, C> {
     /// How this resource's record pages show their related lists when there are several:
     /// [`RelatedLayout::Tabs`] unless the panel says otherwise
     /// ([`Panel::related_layout`](crate::Panel::related_layout)).
@@ -673,11 +889,13 @@ impl<M: Model> Relations<M> {
     /// relations.list(Customer::orders).list(Customer::lines).layout(RelatedLayout::Stacked)
     /// ```
     #[must_use]
-    pub fn layout(mut self, layout: RelatedLayout) -> Self {
-        self.layout = Some(layout);
-        self
+    pub fn layout(mut self, layout: RelatedLayout) -> Relations<M, C::Settled> {
+        self.spec.layout = Some(layout);
+        Relations::at(self.spec)
     }
+}
 
+impl<M: Model> RelationsSpec<M> {
     /// The layout this resource asks for, if any.
     pub(crate) fn layout_asked(&self) -> Option<RelatedLayout> {
         self.layout
@@ -694,26 +912,37 @@ impl<M: Model> Relations<M> {
             .collect()
     }
 
-    /// Shows the records of the relation under the record's form: the related resource's
-    /// table, with its columns, search, sorting, filters, pages and actions, of the records of
-    /// this one. A button creates one with the key that ties it to this record filled in. A
-    /// many-to-many's list also links records the user picks, and unlinks its own; a record
-    /// created from it is linked. The methods that follow change this list.
-    ///
-    /// # Panics
-    ///
-    /// When the relation isn't one the resource names in `relations(..)`, isn't one whose
-    /// records a list shows, or is named twice.
-    #[must_use]
+    /// The relation whose method has the type `method`, which the resource must list; `what`
+    /// names the items asking, for the message.
     #[track_caller]
-    pub fn list<F: IntoHas<M> + 'static>(mut self, relation: F) -> Self {
-        let _ = relation;
-        let Some(spec) = RelationSpec::find(&self.relations, TypeId::of::<F>()) else {
+    fn listed(&self, method: TypeId, what: &str) -> &RelationSpec {
+        let Some(spec) = RelationSpec::find(&self.relations, method) else {
             panic!(
-                "Navis: the related lists of `{}` name a relation its resource doesn't list; name it in the attribute: `relations(..)`",
+                "Navis: the {what} of `{}` name a relation its resource doesn't list; name it in the attribute: `relations(..)`",
                 M::META.name
             );
         };
+        spec
+    }
+
+    /// Adds `item`, the list or card of a relation not named yet.
+    #[track_caller]
+    fn named(mut self, item: ListSpec) -> Self {
+        assert!(
+            self.named.iter().all(|named| named.relation != item.relation),
+            "Navis: the related lists and cards of `{}` name `{}` twice",
+            M::META.name,
+            item.relation
+        );
+        self.named.push(item);
+        self
+    }
+
+    /// Adds the list of the relation whose method has the type `method`.
+    #[track_caller]
+    fn list(self, method: TypeId) -> Self {
+        let spec = self.listed(method, "related lists");
+        // `sync(..)` is the attribute's, so only the start knows it.
         assert!(
             !matches!(spec.kind, RelationKind::ManyToMany { synced: true, .. }),
             "Navis: the related lists of `{}` name `{}`, whose links its form writes (`sync({})`); a relation's links are managed in one place: name it in `relations(..)` instead, and drop its field from the input",
@@ -721,60 +950,30 @@ impl<M: Model> Relations<M> {
             spec.name,
             spec.name
         );
+        // A belongs-to's method returns a query as a has-many's does; the model's `META` tells.
         let Some(list) = list_of(spec, true) else {
             panic!(
-                "Navis: the related lists of `{}` name `{}`, whose records a list can't show; a list shows a has-many or a many-to-many",
+                "Navis: the related lists of `{}` name `{}`, a belongs-to; a list shows a has-many, a relation through others or a many-to-many, and a belongs-to's record shows as `.card({})`",
                 M::META.name,
+                spec.name,
                 spec.name
             );
         };
-        assert!(
-            self.named.iter().all(|named| named.relation != list.relation),
-            "Navis: the related lists of `{}` name `{}` twice",
-            M::META.name,
-            list.relation
-        );
-        self.named.push(list);
-        self
+        self.named(list)
     }
 
-    /// Shows the one record of the relation under the record's form as a card, above the lists:
-    /// the values of the related resource's table that the user shows, and a link to the
-    /// record's form when the related resource's policy lets the user change it. For a
-    /// belongs-to, such as an order's customer, or a relation of one record, such as a
-    /// customer's address.
-    /// `.without_edit()` takes the link away.
-    ///
-    /// # Panics
-    ///
-    /// When the relation isn't one the resource names in `relations(..)`, leads to a
-    /// many-to-many or a morph-to, or is named twice.
-    #[must_use]
+    /// Adds the card of the relation whose method has the type `method`.
     #[track_caller]
-    pub fn card<F: IntoHas<M> + 'static>(mut self, relation: F) -> Self {
-        let _ = relation;
-        let Some(spec) = RelationSpec::find(&self.relations, TypeId::of::<F>()) else {
+    fn card(self, method: TypeId) -> Self {
+        let spec = self.listed(method, "cards");
+        let Related::Model { model, .. } = spec.related else {
             panic!(
-                "Navis: the cards of `{}` name a relation its resource doesn't list; name it in the attribute: `relations(..)`",
-                M::META.name
-            );
-        };
-        let (RelationKind::BelongsTo { .. } | RelationKind::Owned { .. }, Related::Model { model, .. }) =
-            (&spec.kind, spec.related)
-        else {
-            panic!(
-                "Navis: the cards of `{}` name `{}`, which leads to more than one record or to records of several models; a card shows a belongs-to or a relation of one record",
+                "Navis: the cards of `{}` name `{}`, which leads to records of several models",
                 M::META.name,
                 spec.name
             );
         };
-        assert!(
-            self.named.iter().all(|named| named.relation != spec.name),
-            "Navis: the related lists and cards of `{}` name `{}` twice",
-            M::META.name,
-            spec.name
-        );
-        self.named.push(ListSpec {
+        let card = ListSpec {
             relation: spec.name,
             related: model,
             create: false,
@@ -787,138 +986,68 @@ impl<M: Model> Relations<M> {
             detach: false,
             toggles: Vec::new(),
             card: true,
-        });
-        self
-    }
-
-    /// The list offers no button to create a record.
-    #[must_use]
-    #[track_caller]
-    pub fn without_create(self) -> Self {
-        self.change("without_create", |list| list.create = false)
-    }
-
-    /// The list's rows don't lead to their records' forms.
-    #[must_use]
-    #[track_caller]
-    pub fn without_edit(self) -> Self {
-        self.change("without_edit", |list| {
-            list.edit = false;
-            list.withheld.edit = true;
-        })
-    }
-
-    /// The list offers no way to delete its records: no Delete and no action allowed as deleting
-    /// is (`.permission(Permission::Delete)`), in its rows nor on the record's page, dialog and
-    /// form opened from them.
-    #[must_use]
-    #[track_caller]
-    pub fn without_delete(self) -> Self {
-        self.change("without_delete", |list| {
-            list.delete = false;
-            list.withheld.delete = true;
-        })
-    }
-
-    /// The list only shows its records: it neither creates, changes, deletes, links nor unlinks
-    /// them, nor does the record's page or dialog opened from it offer Edit or Delete. Its rows
-    /// still run the related resource's own actions.
-    #[must_use]
-    #[track_caller]
-    pub fn read_only(self) -> Self {
-        self.change("read_only", |list| {
-            list.create = false;
-            list.edit = false;
-            list.delete = false;
-            list.withheld = Withheld {
-                edit: true,
-                delete: true,
-            };
-            list.attach = false;
-            list.detach = false;
-            list.toggles.clear();
-        })
-    }
-
-    /// A many-to-many's list offers no way to link records the user picks.
-    #[must_use]
-    #[track_caller]
-    pub fn without_attach(self) -> Self {
-        self.linked_change("without_attach", |list| list.attach = false)
-    }
-
-    /// A many-to-many's list offers no way to unlink its records.
-    #[must_use]
-    #[track_caller]
-    pub fn without_detach(self) -> Self {
-        self.linked_change("without_detach", |list| list.detach = false)
-    }
-
-    /// A many-to-many's list shows the boolean `column` of the relation's join row in each row,
-    /// as a switch that turns it on and off; `write` gives the join row's values for either:
-    ///
-    /// ```ignore
-    /// relations
-    ///     .list(Collection::products)
-    ///     .join_toggle(Placement::featured, |featured| joined!(Placement { featured }))
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When the last list named isn't a many-to-many's, or the column is of another join row
-    /// than the one its relation names in the attribute (`relations(products(join = Placement))`).
-    #[must_use]
-    #[track_caller]
-    pub fn join_toggle<J: JoinRow, W>(self, column: Column<J, bool>, write: W) -> Self
-    where
-        W: Fn(bool) -> JoinValues<J> + Send + Sync + 'static,
-    {
-        let model = M::META.name;
-        let name = column.name();
-        let join = self
-            .named
-            .last()
-            .and_then(|list| self.relations.iter().find(|relation| relation.name == list.relation))
-            .and_then(|relation| relation.links.as_ref()?.downcast_ref::<Linking<M>>()?.join);
-        self.linked_change("join_toggle", move |list| {
-            assert!(
-                join == Some(TypeId::of::<J>()),
-                "Navis: the related list `{}` of `{model}` switches `{name}` of a join row its relation doesn't name; name it in the attribute: `relations({}(join = ..))`",
-                list.relation,
-                list.relation
-            );
-            list.toggles.push(JoinToggle {
-                column: name,
-                write: Arc::new(move |on| Box::new(write(on)) as Box<dyn Any + Send>),
-            });
-        })
-    }
-
-    /// The last list named, a many-to-many's, changed by `change`.
-    #[track_caller]
-    fn linked_change(self, method: &str, change: impl FnOnce(&mut ListSpec)) -> Self {
-        let model = M::META.name;
-        self.change(method, |list| {
-            assert!(
-                list.linked,
-                "Navis: `.{method}(..)` in the related lists of `{model}` follows `{}`, which isn't a many-to-many",
-                list.relation
-            );
-            change(list);
-        })
-    }
-
-    /// The last list named, changed by `change`.
-    #[track_caller]
-    fn change(mut self, method: &str, change: impl FnOnce(&mut ListSpec)) -> Self {
-        let Some(list) = self.named.last_mut() else {
-            panic!(
-                "Navis: `.{method}()` in the related lists of `{}` follows no list; name one first: `.list(..)`",
-                M::META.name
-            );
         };
-        change(list);
-        self
+        self.named(card)
+    }
+
+    /// The list or card named last; the cursor allows a list's option only after one.
+    fn last(&mut self) -> &mut ListSpec {
+        let model = M::META.name;
+        self.named
+            .last_mut()
+            .unwrap_or_else(|| panic!("Navis: the related lists of `{model}` set a list's option before naming one"))
+    }
+
+    /// The last list offers no button to create a record.
+    #[track_caller]
+    fn without_create(&mut self) {
+        let model = M::META.name;
+        let relation = self.last().relation;
+        // A relation through others returns the same query as a has-many: only the attribute's
+        // `through = ..` says it, so no type tells its list apart and the start does.
+        let through = self
+            .relations
+            .iter()
+            .any(|spec| spec.name == relation && matches!(spec.kind, RelationKind::Owned { through: true, .. }));
+        assert!(
+            !through,
+            "Navis: the related lists of `{model}` say `.without_create()` after `{relation}`, which goes through others and creates nothing; leave it out"
+        );
+        self.last().create = false;
+    }
+
+    /// The last list only shows its records.
+    fn read_only(&mut self) {
+        let list = self.last();
+        list.create = false;
+        list.edit = false;
+        list.delete = false;
+        list.withheld = Withheld {
+            edit: true,
+            delete: true,
+        };
+        list.attach = false;
+        list.detach = false;
+        list.toggles.clear();
+    }
+
+    /// The last list, a many-to-many's whose join row is `join`, switches a column of it.
+    #[track_caller]
+    fn join_toggle(&mut self, join: TypeId, toggle: JoinToggle) {
+        let model = M::META.name;
+        let relation = self.last().relation;
+        // The attribute's `join = ..` is what reads the join rows, so only the start knows it.
+        let named = self
+            .relations
+            .iter()
+            .find(|spec| spec.name == relation)
+            .and_then(|spec| spec.links.as_ref()?.downcast_ref::<Linking<M>>()?.join);
+        assert!(
+            named == Some(join),
+            "Navis: the related list `{relation}` of `{model}` switches `{}` of its join row, which the attribute doesn't name; name it: `relations({relation}(join = ..))`",
+            toggle.column
+        );
+        self.last().toggles.push(toggle);
     }
 }
 

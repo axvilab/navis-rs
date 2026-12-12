@@ -71,7 +71,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             check_unsent::<R>(form, creates, edits);
         }
         check_replicate::<R>(&actions, creates);
-        let named = R::relations(Relations::generated(relations.clone()));
+        let named = R::relations(Relations::generated(relations.clone())).finished();
         let related_layout = named.layout_asked();
         let lists = named.lists();
         let view = R::view(RecordView::generated(relations.clone())).finished();

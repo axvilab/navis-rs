@@ -134,8 +134,9 @@ pub trait Resource: Send + Sync + 'static {
     /// The related lists under a record's form. They arrive generated, one for each has-many,
     /// has-one, through or many-to-many relation the resource names in `relations(..)`, except a
     /// many-to-many in `sync(..)`, whose links the form edits; return them changed. See
-    /// [`Relations`].
-    fn relations(relations: Relations<Self::Model>) -> Relations<Self::Model> {
+    /// [`Relations`]. Under `#[navis::resource]` the return type is written `Relations<Customer>`:
+    /// the attribute adds the state the chain ends on, `impl Complete`.
+    fn relations(relations: Relations<Self::Model>) -> Relations<Self::Model, impl crate::relation::cursor::Complete> {
         relations
     }
 

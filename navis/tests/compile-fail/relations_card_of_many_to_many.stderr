@@ -1,0 +1,8 @@
+error[E0277]: `for<'a> fn(&'a Customer) -> ManyToMany<Customer, Group, Membership> {Customer::groups}` isn't a relation of one record a card can show
+  --> tests/compile-fail/relations_card_of_many_to_many.rs:45:15
+   |
+45 |     relations.card(Customer::groups)
+   |               ^^^^ not a card's relation
+   |
+   = help: the trait `CardOf<Customer, ByQuery<_>>` is not implemented for fn item `for<'a> fn(&'a Customer) -> ManyToMany<Customer, Group, Membership> {Customer::groups}`
+   = note: a card shows a belongs-to or a has-one the resource lists in `relations(..)`, `.card(Order::customer)`; a many-to-many's records show in a list, `.list(Order::tags)`

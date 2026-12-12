@@ -1,0 +1,17 @@
+error[E0277]: `.without_attach()` and `.without_detach()` follow a many-to-many's list, but here they follow `OnList<Order>`
+  --> tests/compile-fail/relations_attach_on_has_many.rs:45:38
+   |
+45 |     relations.list(Customer::orders).without_attach()
+   |                                      ^^^^^^^^^^^^^^ needs a many-to-many's `.list(..)` right before it
+   |
+   = help: the trait `ManyToManyListCursor` is not implemented for `OnList<Order>`
+   = note: only a many-to-many's list links and unlinks records; a has-many's list creates and deletes them, `.without_create()` and `.without_delete()`: `.list(Collection::products).without_attach()`
+note: required by a bound in `Relations::<M, C>::without_attach`
+  --> src/relation.rs
+   |
+   | impl<M: Model, C> Relations<M, C> {
+...
+   |     pub fn without_attach(mut self) -> Self
+   |     where
+   |         C: ManyToManyListCursor,
+   |            ^^^^^^^^^^^^^^^^^^^^ required by this bound in `Relations::<M, C>::without_attach`

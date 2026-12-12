@@ -65,6 +65,13 @@ pub use crate::value::{Dated, Holds, Monetary, Numerical, Textual, Timed, Upload
 pub use laravel::Result;
 pub use navis_macros::{Fields, page, resource};
 
+/// The cards and related lists under a record's page ([`Relations`]), what they take, and the
+/// states of their chain ([`cursor`](relations::cursor)).
+pub mod relations {
+    pub use crate::relation::cursor;
+    pub use crate::relation::{CardOf, ListOf, RelatedLayout, Relations};
+}
+
 /// What the code written by `#[navis::resource]` uses. Not for applications.
 #[doc(hidden)]
 pub mod __private {
