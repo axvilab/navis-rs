@@ -1,0 +1,13 @@
+error[E0277]: `std::option::Option<String>` isn't an uploaded file
+ --> tests/compile-fail/value_not_upload.rs:5:14
+  |
+5 |     upload::<Option<String>>();
+  |              ^^^^^^^^^^^^^^ needs a field of uploaded files
+  |
+  = help: the trait `Uploaded` is not implemented for `std::option::Option<String>`
+  = note: a file field is the input struct's own `UploadedFile`, `Option<UploadedFile>` or `Vec<UploadedFile>`, named through the input: `.field(StoreProduct::photo)`
+note: required by a bound in `upload`
+ --> tests/compile-fail/value_not_upload.rs:2:14
+  |
+2 | fn upload<T: navis::Uploaded>() {}
+  |              ^^^^^^^^^^^^^^^ required by this bound in `upload`

@@ -1,0 +1,13 @@
+error[E0277]: `std::option::Option<laravel::time::civil::Date>` has no time of day
+ --> tests/compile-fail/value_no_time.rs:7:13
+  |
+7 |     timed::<Option<Date>>();
+  |             ^^^^^^^^^^^^ needs a column or field with a time of day
+  |
+  = help: the trait `Timed` is not implemented for `std::option::Option<laravel::time::civil::Date>`
+  = note: times are `Timestamp`, `ZonedDateTime`, `civil::DateTime` and `civil::Time` from `laravel::time`, or an `Option` of one; a `civil::Date` has no time; a newtype over one says so with `impl navis::Timed for OpensAt {}`
+note: required by a bound in `timed`
+ --> tests/compile-fail/value_no_time.rs:4:13
+  |
+4 | fn timed<T: navis::Timed>() {}
+  |             ^^^^^^^^^^^^ required by this bound in `timed`
