@@ -9,7 +9,10 @@ use laravel::http::UploadedFile;
 use laravel::model::{BelongsTo, BelongsToMany, model};
 use laravel::numeric::Decimal;
 use navis::block::Callout;
-use navis::{AfterSave, Columns, Complete, Currency, Cursor, FileKind, Form, Place};
+use navis::{
+    Action, AfterSave, Columns, Complete, Currency, Cursor, Done, FileKind, Form, InputForm, PageContext, Place,
+    RecordContext,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
@@ -110,18 +113,19 @@ fn form(form: Form<Order>) -> Form<Order, impl Complete> {
         .wide()
         .field(StoreOrder::scans)
         .accept(FileKind::Pdf)
-        .field_named("notes")
-        .textarea()
+        .visible_when(StoreOrder::status, Status::Paid)
         .block(Callout::new("Saved with the order."))
         .after_create(AfterSave::View)
 }
 
-/// A section's old description still compiles, deprecated, right after the section.
+/// A section's old description and a field named by its text still compile, deprecated.
 #[allow(deprecated)]
 fn described(form: Form<Order>) -> Form<Order, impl Complete> {
     form.section("Money")
         .section_description("Tax included.")
         .field(Order::total_cents)
+        .field_named("notes")
+        .textarea()
 }
 
 /// A function of its own takes the form in any state and ends on a finished item.
@@ -133,4 +137,101 @@ fn chained(form: Form<Order>) -> Form<Order, impl Complete> {
     money(form.field(Order::number)).field(Order::notes)
 }
 
-fn main() {}
+#[model]
+pub struct User {
+    pub id: i64,
+}
+
+/// What an action asks; serde's names are the fields' names.
+#[laravel::input]
+#[validate(anyone)]
+#[derive(navis::Fields)]
+#[serde(rename_all = "camelCase")]
+pub struct Refund {
+    pub amount_cents: i64,
+    pub reason: Option<String>,
+    #[serde(rename = "notify")]
+    pub tell_customer: bool,
+    pub status: Status,
+}
+
+/// An action's form names its input's fields and takes every option about them and its sections.
+fn refund() -> Action<Order, navis::action::WithInput<Refund>> {
+    Action::<Order>::new("refund")
+        .run(async |_cx: RecordContext<User, Order>, _refund: Refund| Ok(Done::notice("Refunded")))
+        .form(|form| {
+            form.columns(Columns::One)
+                .close_on_click_away(false)
+                .field(Refund::amount_cents)
+                .label("Amount")
+                .money_minor(Currency::USD)
+                .field(Refund::status)
+                .searchable()
+                .section("Why")
+                .description("Kept with the order.")
+                .columns(Columns::Two)
+                .field(Refund::reason)
+                .textarea()
+                .visible_when(Refund::tell_customer, true)
+                .field(Refund::tell_customer)
+                .helper("Sends the customer a mail.")
+        })
+}
+
+/// A function of its own changes an action's form in any state.
+fn reasons<C: Cursor>(form: Form<Order, C, Refund>) -> Form<Order, impl Complete, Refund> {
+    form.field(Refund::reason).textarea()
+}
+
+fn refund_again() -> Action<Order, navis::action::WithInput<Refund>> {
+    Action::<Order>::new("refund")
+        .run(async |_refund: Refund| Ok(Done::notice("Refunded")))
+        .form(reasons)
+}
+
+/// What a page form asks.
+#[laravel::input]
+#[validate(anyone)]
+#[derive(navis::Fields)]
+pub struct Message {
+    pub subject: String,
+    pub body: String,
+}
+
+async fn send(_cx: PageContext<User>, _message: Message) -> navis::Result<Done> {
+    Ok(Done::notice("Sent"))
+}
+
+/// A page's form takes its options in the same order as a resource's.
+fn message() -> InputForm<Message, impl Complete> {
+    InputForm::new()
+        .run(send)
+        .columns(Columns::One)
+        .field(Message::subject)
+        .label("Title")
+        .placeholder("What it is about")
+        .span(Columns::One)
+        .section("Text")
+        .description("Plain text.")
+        .columns(Columns::Two)
+        .field(Message::body)
+        .textarea()
+        .wide()
+        .helper("No markdown.")
+        .submit_label("Send")
+}
+
+/// A page form's fields may come before its handler, and the old description still compiles.
+#[allow(deprecated)]
+fn message_first() -> InputForm<Message, impl Complete> {
+    InputForm::new()
+        .section("Text")
+        .section_description("Plain text.")
+        .field(Message::body)
+        .run(send)
+}
+
+fn main() {
+    let _ = navis::block::Block::from(message());
+    let _ = navis::block::Block::from(message_first());
+}

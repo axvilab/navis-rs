@@ -6,12 +6,12 @@ error[E0277]: `std::option::Option<laravel::time::civil::Date>` can't hold an am
    |
    = help: the trait `Monetary` is not implemented for `std::option::Option<laravel::time::civil::Date>`
    = note: money is a number (`i8` to `u64`, `f32`, `f64`, `Decimal`) or text a decimal is read from (`String`), or an `Option` of one; a newtype over text says so with `impl navis::Monetary for Amount {}`
-note: required by a bound in `form::options::<impl navis::Form<M, C>>::money`
+note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::money`
   --> src/form/options.rs
    |
-   | impl<M: Model, C> Form<M, C> {
+   | impl<M: Model, C, I> Form<M, C, I> {
 ...
    |     pub fn money(mut self, currency: Currency) -> Self
 ...
    |         C::Value: Monetary,
-   |                   ^^^^^^^^ required by this bound in `form::options::<impl Form<M, C>>::money`
+   |                   ^^^^^^^^ required by this bound in `form::options::<impl Form<M, C, I>>::money`

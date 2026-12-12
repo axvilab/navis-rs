@@ -1,0 +1,17 @@
+error[E0277]: a field's option follows its field, but here it follows `OnSection`
+  --> tests/compile-fail/input_form_option_after_section.rs:26:92
+   |
+26 |     let _ = Block::from(InputForm::new().run(send).field(Message::subject).section("Text").label("Body").field(Message::body));
+   |                                                                                            ^^^^^ needs a field right before it
+   |
+   = help: the trait `FieldCursor` is not implemented for `OnSection`
+   = note: name the field first, `.field(Product::name).label(..)`; after `.section(..)`, `.block(..)` or a form's setting there is no field to change
+note: required by a bound in `InputForm::<T, C>::label`
+  --> src/block/input.rs
+   |
+   | impl<T, C> InputForm<T, C> {
+...
+   |     pub fn label(mut self, text: impl Into<String>) -> Self
+   |     where
+   |         C: FieldCursor,
+   |            ^^^^^^^^^^^ required by this bound in `InputForm::<T, C>::label`

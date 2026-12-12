@@ -6,12 +6,12 @@ error[E0277]: `.description(..)` follows a section, but here it follows `OnField
    |
    = help: the trait `SectionCursor` is not implemented for `OnField<i64>`
    = note: a description is the line under a section's heading: `.section("Visibility").description("Who sees it.")`; a field takes `.helper(..)`
-note: required by a bound in `form::options::<impl navis::Form<M, C>>::description`
+note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::description`
   --> src/form/options.rs
    |
-   | impl<M: Model, C> Form<M, C> {
+   | impl<M: Model, C, I> Form<M, C, I> {
 ...
    |     pub fn description(mut self, text: impl Into<String>) -> Self
    |     where
    |         C: SectionCursor,
-   |            ^^^^^^^^^^^^^ required by this bound in `form::options::<impl Form<M, C>>::description`
+   |            ^^^^^^^^^^^^^ required by this bound in `form::options::<impl Form<M, C, I>>::description`

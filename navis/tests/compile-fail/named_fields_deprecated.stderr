@@ -1,0 +1,17 @@
+error: use of deprecated method `navis::form::build::<impl navis::Form<M, C, I>>::field_named`: derive `navis::Fields` on the input struct and name the field through it: `.field(Restock::note)`
+  --> tests/compile-fail/named_fields_deprecated.rs:27:27
+   |
+27 |         .form(|form| form.field_named("note"));
+   |                           ^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> tests/compile-fail/named_fields_deprecated.rs:2:9
+   |
+ 2 | #![deny(deprecated)]
+   |         ^^^^^^^^^^
+
+error: use of deprecated method `navis::Values::<M>::text_named`: derive `navis::Fields` on the input struct and read the field through it: `form.get(StoreProduct::note)`
+  --> tests/compile-fail/named_fields_deprecated.rs:29:22
+   |
+29 |         let _ = form.text_named("note");
+   |                      ^^^^^^^^^^

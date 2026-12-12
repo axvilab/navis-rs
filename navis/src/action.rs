@@ -70,7 +70,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-use crate::form::{Complete, Form, FormSpec};
+use crate::block::InputField;
+use crate::form::{Complete, Form, FormSpec, NoItem};
 use crate::icon::Icon;
 use crate::page::PageContext;
 use crate::table::Color;
@@ -526,12 +527,19 @@ impl<M: Model + Send + Sync + 'static> Action<M, Replicate> {
 
 impl<M: Model + Send + Sync + 'static, T: Send + 'static> Action<M, WithInput<T>> {
     /// Changes the form of what the action asks: labels, help, sections, as a resource's form.
-    /// It comes after [`run`](Action::run), whose closure's last argument the form is generated
-    /// from. What only a resource's form does stops the panel at start: a field's
-    /// `suffix_action`/`prefix_action`, a `.block(..)` among the fields, `create_in`, `edit_in`,
-    /// `open_in`, `after_create`, `after_update`, `without_create_another` and the pickers'
-    /// settings.
-    pub fn form<C: Complete>(mut self, change: impl FnOnce(Form<M>) -> Form<M, C>) -> Self {
+    /// It comes after [`run`](Action::run), whose closure's last argument, the input struct
+    /// `T`, the form is generated from. It names `T`'s fields, with `#[derive(navis::Fields)]`
+    /// on the struct:
+    ///
+    /// ```ignore
+    /// .form(|form| form.field(Restock::note).helper("Kept with the delivery."))
+    /// ```
+    ///
+    /// What only a resource's form does doesn't compile on it: a field's
+    /// `suffix_action`/`prefix_action`, a `.block(..)` among the fields, `disabled` and the
+    /// other places in the two forms, `create_in`, `edit_in`, `open_in`, `after_create`,
+    /// `after_update`, `without_create_another` and the pickers' settings.
+    pub fn form<C: Complete>(mut self, change: impl FnOnce(Form<M, NoItem, T>) -> Form<M, C, T>) -> Self {
         if let Some(form) = self.spec.form.take() {
             self.spec.form = Some(change(Form::at(form)).finished().checked());
         }
@@ -714,6 +722,11 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
 }
 
 /// What a form holds when one of its fields' actions runs, as the user typed it.
+///
+/// ```ignore
+/// let category: Option<Category> = form.get(Product::category);
+/// let letters = form.text(Product::name).unwrap_or_default();
+/// ```
 pub struct Values<M> {
     values: Map<String, Value>,
     model: PhantomData<fn() -> M>,
@@ -727,17 +740,94 @@ impl<M> Values<M> {
         }
     }
 
+    /// What the field holds, read as its type: a column of the model, `Product::category`, or a
+    /// field of the resource's input struct, `StoreProduct::note`. `None` when the form doesn't
+    /// send it, sends it empty, or sends what isn't one: a field still being typed in may hold
+    /// anything. A field of an `Option` gives `Option<Option<T>>`; `.flatten()` makes it one.
+    #[must_use]
+    pub fn get<X: FieldValue<M>>(&self, field: X) -> Option<X::Value>
+    where
+        X::Value: DeserializeOwned,
+    {
+        read_sent(self.values.get(field.name())?)
+    }
+
     /// What the field of this column holds, as text; `None` when the form doesn't send it.
     #[must_use]
     pub fn text<T>(&self, column: Column<M, T>) -> Option<&str> {
-        self.text_named(column.name())
+        self.sent_text(column.name())
     }
 
     /// What the field of this name holds, as text, for a field that isn't a column.
+    #[deprecated(
+        since = "0.5.0",
+        note = "derive `navis::Fields` on the input struct and read the field through it: `form.get(StoreProduct::note)`"
+    )]
     #[must_use]
     pub fn text_named(&self, name: &str) -> Option<&str> {
+        self.sent_text(name)
+    }
+
+    fn sent_text(&self, name: &str) -> Option<&str> {
         self.values.get(name).and_then(Value::as_str)
     }
+}
+
+/// A field [`Values::get`] reads, its value of type [`Value`](Self::Value): a column of the
+/// model, `Product::category`, or a field of an input struct, `StoreProduct::note`, which
+/// `#[derive(navis::Fields)]` names.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't a field of a form of `{M}`",
+    label = "not a field the form sends",
+    note = "read a column of the model, `form.get(Product::category)`, or a field of the resource's input struct, `form.get(StoreProduct::note)`, with `#[derive(navis::Fields)]` on the struct"
+)]
+pub trait FieldValue<M> {
+    /// What the field holds.
+    type Value;
+
+    /// Its name, as the form sends it.
+    #[doc(hidden)]
+    fn name(self) -> &'static str;
+}
+
+#[diagnostic::do_not_recommend]
+impl<M, T> FieldValue<M> for Column<M, T> {
+    type Value = T;
+
+    fn name(self) -> &'static str {
+        Column::name(&self)
+    }
+}
+
+// The resource may save through two input structs, and `Values` is of the model only, so a field
+// of another struct compiles; the form doesn't send it, and `get` gives `None`.
+#[diagnostic::do_not_recommend]
+impl<M, J, V> FieldValue<M> for InputField<J, V> {
+    type Value = V;
+
+    fn name(self) -> &'static str {
+        InputField::name(self)
+    }
+}
+
+/// A value a form sent, read as `T`: a text as it is, or a number, a flag or a list written in
+/// it (a box ticked sends `1`); `None` when it is empty or isn't a `T`.
+fn read_sent<T: DeserializeOwned>(sent: &Value) -> Option<T> {
+    let Value::String(text) = sent else {
+        return serde_json::from_value(sent.clone()).ok();
+    };
+    if text.is_empty() {
+        return None;
+    }
+    let flag = match text.as_str() {
+        "1" | "on" | "true" => Some(true),
+        "0" | "off" | "false" => Some(false),
+        _ => None,
+    };
+    serde_json::from_value(sent.clone())
+        .or_else(|_| serde_json::from_str(text))
+        .ok()
+        .or_else(|| serde_json::from_value(Value::Bool(flag?)).ok())
 }
 
 /// How a notice looked before notices took a [`Color`] like the rest of the panel.
@@ -998,5 +1088,41 @@ fn caption_of(name: &str) -> String {
     match chars.next() {
         Some(first) => first.to_uppercase().chain(chars).collect(),
         None => words,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::read_sent;
+
+    #[derive(Debug, PartialEq, serde::Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    enum Category {
+        Rope,
+        Hardware,
+    }
+
+    #[test]
+    fn a_sent_value_is_read_as_its_fields_type() {
+        let text = |text: &str| Value::String(text.to_owned());
+        assert_eq!(read_sent::<String>(&text("12")), Some("12".to_owned()));
+        assert_eq!(read_sent::<i64>(&text("12")), Some(12));
+        assert_eq!(read_sent::<f64>(&text("1.5")), Some(1.5));
+        assert_eq!(read_sent::<bool>(&text("1")), Some(true));
+        assert_eq!(read_sent::<bool>(&text("0")), Some(false));
+        assert_eq!(read_sent::<Category>(&text("rope")), Some(Category::Rope));
+        assert_eq!(
+            read_sent::<Option<Category>>(&text("hardware")),
+            Some(Some(Category::Hardware))
+        );
+        assert_eq!(
+            read_sent::<Vec<String>>(&json!(["a", "b"])),
+            Some(vec!["a".to_owned(), "b".to_owned()])
+        );
+        assert_eq!(read_sent::<String>(&text("")), None);
+        assert_eq!(read_sent::<i64>(&text("12a")), None);
+        assert_eq!(read_sent::<Category>(&text("glue")), None);
     }
 }

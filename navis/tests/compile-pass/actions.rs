@@ -16,6 +16,7 @@ pub struct Product {
 
 #[laravel::input]
 #[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct Restock {
     pub quantity: i64,
 }
@@ -28,11 +29,15 @@ fn main() {
         .run(async |_mailer: Inject<Mailer>, _cx: RecordContext<User, Product>, _restock: Restock| {
             Ok(Done::notice("Restocked"))
         })
-        .form(|form| form);
+        .form(|form| form.field(Restock::quantity).label("Boxes"));
     let _ = Action::<Product>::new("Count")
         .run_many(async |_cx: PageContext<User>, products: Vec<Product>| Ok(Done::notice(products.len().to_string())));
     let _ = Action::<Product>::new("Generate")
-        .run_form(async |_cx: PageContext<User>, _: Option<Product>, _: Values<Product>| Ok(Done::set(Product::name, "x")))
+        .run_form(async |_cx: PageContext<User>, _: Option<Product>, form: Values<Product>| {
+            let name: Option<String> = form.get(Product::name);
+            let quantity: Option<i64> = form.get(Restock::quantity);
+            Ok(Done::set(Product::name, format!("{name:?} {quantity:?}")))
+        })
         .allowed(|cx: &PageContext<User>, product: &Product| product.id == cx.user().id);
     let _ = Done::redirect("/shop").and_notice(Notice::new("Opened").color(Color::Info).body("In a new tab."));
 }

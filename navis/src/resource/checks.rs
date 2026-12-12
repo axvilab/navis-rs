@@ -55,8 +55,9 @@ pub(super) fn checked_actions<R: Queries + Access + Writes>(
                  which works on row actions only; offer a row action on the record instead",
                 spec.label
             );
+            // What only a resource's form has doesn't compile on an action's (`ResourceForm`); a
+            // file field is in the input struct's type, which the form can't read at compile time.
             if let Some(form) = &spec.form {
-                form.check_action_form(&format!("the action `{}` of `{resource}`", spec.label));
                 assert!(
                     form.files().next().is_none(),
                     "Navis: the action `{}` of `{resource}` asks for a file, which an action's form can't take yet",

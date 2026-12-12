@@ -216,7 +216,7 @@ async fn write(_cx: PageContext<User>) -> navis::Result<Page> {
             .wide()
             .helper("Plain text")
             .section("Options")
-            .section_description("How it goes out")
+            .description("How it goes out")
             .field(Message::urgent),
     ))
 }
@@ -477,4 +477,33 @@ async fn a_page_has_several_forms_each_with_its_handler() -> laravel::Result<()>
         .await
         .assert_status(405);
     Ok(())
+}
+
+/// What a form sends under serde's names.
+#[laravel::input]
+#[validate(anyone)]
+#[derive(navis::Fields)]
+#[serde(rename_all = "camelCase")]
+pub struct Renamed {
+    pub first_name: String,
+    #[serde(rename = "notify")]
+    pub tell_customer: bool,
+}
+
+async fn save_renamed(_cx: PageContext<User>, input: Renamed) -> navis::Result<Done> {
+    let _ = (input.first_name, input.tell_customer);
+    Ok(Done::notice("Renamed"))
+}
+
+#[test]
+fn a_field_is_named_as_serde_reads_it() {
+    // A name serde doesn't read stops the form here.
+    let _ = navis::block::Block::from(
+        InputForm::new()
+            .run(save_renamed)
+            .field(Renamed::first_name)
+            .label("First name")
+            .field(Renamed::tell_customer)
+            .label("Tell the customer"),
+    );
 }

@@ -201,10 +201,15 @@ InputForm::new()
     .field(Message::body).textarea().wide().helper("Plain text")
 ```
 
-`.label`, `.helper`, `.placeholder`, `.textarea()`, `.wide()`, `.span(..)`, `.section(..)` and
-`.section_description(..)` work as on a resource's form, on the field named last. `.run(..)` and
-`.field(..)` may come in either order: both tell the form its input struct. A page of a resource
-or of a record takes a form the same way, its handler taking the same context as the page:
+`.label`, `.helper`, `.placeholder`, `.textarea()`, `.wide()`, `.span(..)`, `.section(..)`,
+`.description(..)` and `.columns(..)` work as on a resource's form, and are checked as there
+when the code compiles: a field's option follows its field right away, `.textarea()` only a field
+of text, `.description(..)` right after `.section(..)`, `.columns(..)` before the first field (the
+form's) or right after `.section(..)` (the section's), and a section with no field after it
+doesn't compile. `.run(..)`, `.fill(..)` and `.submit_label(..)` are the form's own settings and
+go anywhere but between a field and its options. `.run(..)` and `.field(..)` may come in either
+order: both tell the form its input struct. A page of a resource or of a record takes a form the
+same way, its handler taking the same context as the page:
 
 ```rust
 #[navis::page(resource = Customers, slug = "message")]

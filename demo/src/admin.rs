@@ -67,6 +67,7 @@ pub struct StoreProduct {
 /// What restocking a product asks: how many came in.
 #[laravel::input]
 #[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct Restock {
     #[validate(min_value(1), max_value(10_000))]
     pub quantity: i32,
@@ -186,9 +187,9 @@ impl Resource for Products {
                         Ok(Done::notice("Restocked"))
                     })
                     .form(|form| {
-                        form.field_named("arrived")
+                        form.field(Restock::arrived)
                             .label("Arrived at")
-                            .field_named("note")
+                            .field(Restock::note)
                             .helper("Kept with the delivery, not shown in the shop.")
                     }),
             )
