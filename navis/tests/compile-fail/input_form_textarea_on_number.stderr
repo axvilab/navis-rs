@@ -1,7 +1,7 @@
 error[E0277]: `i64` isn't text
-  --> tests/compile-fail/input_form_textarea_on_number.rs:26:75
+  --> tests/compile-fail/input_form_textarea_on_number.rs:31:75
    |
-26 |     let _ = Block::from(InputForm::new().run(send).field(Message::copies).textarea());
+31 |     let _ = Block::from(InputForm::new().run(send).field(Message::copies).textarea());
    |                                                                           ^^^^^^^^ needs a column or field of text
    |
    = help: the trait `Textual` is not implemented for `i64`

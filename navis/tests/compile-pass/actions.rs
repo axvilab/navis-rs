@@ -116,3 +116,15 @@ fn main() {
         .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::redirect("/shop").and_notice("Opened")));
     let _ = Done::redirect("/shop").and_notice(Notice::new("Opened").color(Color::Info).body("In a new tab."));
 }
+
+impl navis::PanelUser for User {
+    fn name(&self) -> String {
+        String::new()
+    }
+    fn email(&self) -> String {
+        String::new()
+    }
+    fn can_access_panel(&self) -> bool {
+        true
+    }
+}

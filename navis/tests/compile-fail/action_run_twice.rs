@@ -24,3 +24,15 @@ fn main() {
         .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Archived")))
         .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Archived again")));
 }
+
+impl navis::PanelUser for User {
+    fn name(&self) -> String {
+        String::new()
+    }
+    fn email(&self) -> String {
+        String::new()
+    }
+    fn can_access_panel(&self) -> bool {
+        true
+    }
+}

@@ -88,6 +88,16 @@ All notable changes to Navis are written down here. The format follows
   `Filled::invalid(..)`, `.and_invalid(..)`, `Filled::notice(..)`, `.and_notice(..)`. A `Done`
   converts into it, so a field's action may still answer with `Done::notice(..)` or
   `Done::redirect(..)`.
+- **A handler's arguments are extracted where it runs** (`navis::state`): a page, a record's page,
+  a page form's handler, a resource's `create`, `store`, `edit`, `update` and `destroy`, and a
+  row, bulk or field's action each extract in a state of their own, so a context that doesn't fit
+  there is a compile error that says which fits: `RecordContext` only where there is one record
+  of its model. The framework's extractors work everywhere as before; a plugin's extractor may be
+  written for some states only (`impl<M> FromRequestParts<InRowAction<M>> for Stamp`). Zero
+  cost: a state is a zero-sized marker.
+- A context, an action's `allowed`, `policy` or `policy_for_new`, and a resource's handlers,
+  `allowed` and `fn query` written for another type of user than the panel's stop the
+  application at start, naming the handler and both types.
 
 ### Changed
 
@@ -169,6 +179,11 @@ What to change when upgrading from 0.4:
 | `Action::visible(..)` | removed: `.allowed(..)` | breaking (deprecated in 0.4) |
 | a row action's closure of the record alone, `async \|product: Product\| ..` | `async \|cx: RecordContext<User, Product>\| ..`, `cx.record()`; a closure that takes the model stops the application at start | breaking (it didn't compile for a `#[model]`, deprecated in 0.4) |
 | `navis::action::ByRecord` | removed | breaking |
+| `RecordContext<User, Product>` in `.run_many(..)` or `.run_form(..)` | compile error: take `PageContext<User>`; the records come by position | breaking (it failed on every run) |
+| `RecordContext<User, Order>` in a row action, a record's page, `edit`, `update` or `destroy` of another model | compile error | breaking (it failed on every run, or stopped the application at start on a record's page) |
+| `PageContext<Customer>`, `RecordContext<Customer, ..>`, `.allowed(\|cx: &PageContext<Customer>, ..\|)` where `Customer` isn't a `navis::PanelUser` | compile error | breaking (it failed on every run) |
+| a context, `allowed`, `policy` or `policy_for_new` of another `PanelUser` type than the panel's, in an action or a resource's handler, `allowed` or `fn query` | stops the application at start | breaking (it failed on every run, or quietly allowed nobody) |
+| `PageContext` or `RecordContext` in a route of the application's own | compile error: the contexts are the panel's | breaking (it failed on every run) |
 
 Only `.on_record(..)` lost an argument: rustc says to remove it, which is right for `true` and
 wrong for `false`, so delete a call that said `false`. Nothing else compiles with a different

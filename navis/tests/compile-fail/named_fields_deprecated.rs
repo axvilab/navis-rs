@@ -5,8 +5,13 @@ use laravel::model::model;
 use navis::{Action, Done, RecordContext, Values};
 
 #[model]
+#[derive(laravel::auth::Authenticatable)]
 pub struct User {
     pub id: i64,
+    #[serde(skip)]
+    pub password: laravel::hash::PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<laravel::auth::RememberToken>,
 }
 
 #[model]
@@ -29,4 +34,16 @@ fn main() {
         let _ = form.text_named("note");
         Ok(Done::notice("Suggested"))
     });
+}
+
+impl navis::PanelUser for User {
+    fn name(&self) -> String {
+        String::new()
+    }
+    fn email(&self) -> String {
+        String::new()
+    }
+    fn can_access_panel(&self) -> bool {
+        true
+    }
 }

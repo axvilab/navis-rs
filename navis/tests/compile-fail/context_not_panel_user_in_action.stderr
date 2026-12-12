@@ -1,0 +1,42 @@
+error[E0277]: `Customer` isn't the panel's type of user
+  --> tests/compile-fail/context_not_panel_user_in_action.rs:28:31
+   |
+28 |         .run_many(async |_cx: PageContext<Customer>, _products: Vec<Product>| Ok(Done::notice("Archived")));
+   |                               ^^^^^^^^^^^^^^^^^^^^^ not a `navis::PanelUser`
+   |
+help: the trait `PanelUser` is not implemented for `Customer`
+  --> tests/compile-fail/context_not_panel_user_in_action.rs:22:1
+   |
+22 | pub struct Customer {
+   | ^^^^^^^^^^^^^^^^^^^
+   = note: a context and an `allowed` name the panel's type of user, the model its session guard signs in, which implements `navis::PanelUser`
+help: the trait `PanelUser` is implemented for `User`
+  --> tests/compile-fail/context_not_panel_user_in_action.rs:31:1
+   |
+31 | impl navis::PanelUser for User {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `PageContext`
+  --> src/page.rs
+   |
+   | pub struct PageContext<U: PanelUser> {
+   |                           ^^^^^^^^^ required by this bound in `PageContext`
+
+error[E0277]: `{async closure@$DIR/tests/compile-fail/context_not_panel_user_in_action.rs:28:19: 28:78}` can't run as an action on several `Product`
+  --> tests/compile-fail/context_not_panel_user_in_action.rs:28:19
+   |
+28 |         .run_many(async |_cx: PageContext<Customer>, _products: Vec<Product>| Ok(Done::notice("Archived")));
+   |          -------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not an action's `run_many`
+   |          |
+   |          required by a bound introduced by this call
+   |
+   = help: the trait `navis::action::ManyHandler<Product, _>` is not implemented for `{async closure@$DIR/tests/compile-fail/context_not_panel_user_in_action.rs:28:19: 28:78}`
+   = note: an action's `run_many` is an async closure returning `navis::Result<Done>`, whose arguments are extractors, such as `PageContext<User>` or `Inject<Mailer>`, in any order, then the records, `Vec<Product>`, and last, when the action asks something, its `#[laravel::input]` struct; `RecordContext` holds one record, so it doesn't fit here
+note: required by a bound in `navis::Action::<M, K, I, G>::run_many`
+  --> src/action.rs
+   |
+   | impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
+...
+   |     pub fn run_many<H, Args>(self, run: H) -> Action<M, BulkReady, H::Asks, G>
+...
+   |         H: ManyHandler<M, Args>,
+   |            ^^^^^^^^^^^^^^^^^^^^ required by this bound in `Action::<M, K, I, G>::run_many`

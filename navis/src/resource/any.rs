@@ -63,6 +63,10 @@ pub(crate) trait AnyResource: Send + Sync {
     /// its section has, `panel` being the panel's columns.
     fn check_columns(&self, panel: crate::form::Columns);
 
+    /// Stops at start when one of its handlers, its `allowed` or an action's closure, `allowed`
+    /// or policy is written for another type of user than the panel's, `panel`.
+    fn check_users(&self, panel: crate::user::UserType);
+
     /// Whether the user of `request` may see the resource.
     fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
 

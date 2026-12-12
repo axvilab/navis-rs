@@ -4,8 +4,13 @@ use laravel::model::model;
 use navis::{Done, InputForm, Page, PageContext};
 
 #[model]
+#[derive(laravel::auth::Authenticatable)]
 pub struct User {
     pub id: i64,
+    #[serde(skip)]
+    pub password: laravel::hash::PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<laravel::auth::RememberToken>,
 }
 
 #[laravel::input]
@@ -24,3 +29,15 @@ async fn save(_cx: PageContext<User>, _input: Settings) -> navis::Result<Done> {
 }
 
 fn main() {}
+
+impl navis::PanelUser for User {
+    fn name(&self) -> String {
+        String::new()
+    }
+    fn email(&self) -> String {
+        String::new()
+    }
+    fn can_access_panel(&self) -> bool {
+        true
+    }
+}

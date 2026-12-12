@@ -1,7 +1,7 @@
 error: `edit` is about one record: it takes `cx: RecordContext<YourUser, YourModel>`
-  --> tests/compile-fail/edit_without_record_context.rs:29:19
+  --> tests/compile-fail/edit_without_record_context.rs:34:19
    |
-29 |     async fn edit(cx: PageContext<User>) -> navis::Result<impl Serialize> {
+34 |     async fn edit(cx: PageContext<User>) -> navis::Result<impl Serialize> {
    |                   ^^
 
 warning: unused import: `PageContext`

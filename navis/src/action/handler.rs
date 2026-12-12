@@ -7,7 +7,6 @@ use std::any::{Any, TypeId};
 use std::future::Future;
 use std::sync::Arc;
 
-use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
 use laravel::http::Request;
 use laravel::validation::{ValidatesRequest, ValidationError};
@@ -15,7 +14,9 @@ use serde::de::DeserializeOwned;
 
 use super::{Boxed, Done, Filled, Read, Values, WithInput};
 use crate::form::probe::Field;
-use crate::page::{ErasedPage, extract};
+use crate::page::ErasedPage;
+use crate::state::{Extract, InBulkAction, InFieldAction, InRowAction, extract};
+use crate::user::UserType;
 
 /// The input struct an action's closure takes last: its type, the fields its form is generated
 /// from, and how it is read from the request.
@@ -73,7 +74,8 @@ fn input_of<T: 'static>(input: Box<dyn Any + Send>) -> laravel::Result<T> {
     label = "not an action's `run`",
     note = "an action's `run` is an async closure returning `navis::Result<Done>`, whose arguments are \
             extractors, such as `RecordContext<User, {M}>` for the record or `Inject<Mailer>`, in any order, \
-            and last, when the action asks something, its `#[laravel::input]` struct"
+            and last, when the action asks something, its `#[laravel::input]` struct; a `RecordContext` \
+            names the action's own model, `{M}`"
 )]
 pub trait RunHandler<M, Args>: Send + Sync + Sized + 'static {
     /// What the action asks: `()`, or `WithInput<T>` for the input struct `T`.
@@ -84,6 +86,9 @@ pub trait RunHandler<M, Args>: Send + Sync + Sized + 'static {
 
     /// Whether one of the closure's extractors is the model itself.
     fn takes_the_model() -> bool;
+
+    /// The types of user its contexts are written for.
+    fn users() -> Vec<UserType>;
 
     /// Extracts the arguments and runs the closure on `record`, with the input read before.
     fn call(
@@ -103,7 +108,8 @@ pub trait RunHandler<M, Args>: Send + Sync + Sized + 'static {
     label = "not an action's `run_many`",
     note = "an action's `run_many` is an async closure returning `navis::Result<Done>`, whose arguments are \
             extractors, such as `PageContext<User>` or `Inject<Mailer>`, in any order, then the records, \
-            `Vec<{M}>`, and last, when the action asks something, its `#[laravel::input]` struct"
+            `Vec<{M}>`, and last, when the action asks something, its `#[laravel::input]` struct; \
+            `RecordContext` holds one record, so it doesn't fit here"
 )]
 pub trait ManyHandler<M, Args>: Send + Sync + Sized + 'static {
     /// What the action asks: `()`, or `WithInput<T>` for the input struct `T`.
@@ -111,6 +117,9 @@ pub trait ManyHandler<M, Args>: Send + Sync + Sized + 'static {
 
     /// The input struct the closure takes last, if any.
     fn asks() -> Option<Asked>;
+
+    /// The types of user its contexts are written for.
+    fn users() -> Vec<UserType>;
 
     /// Extracts the arguments and runs the closure on `records`, with the input read before.
     fn call(
@@ -130,9 +139,13 @@ pub trait ManyHandler<M, Args>: Send + Sync + Sized + 'static {
     label = "not an action's `run_form`",
     note = "an action's `run_form` is an async closure returning `navis::Result<Filled>`, whose arguments are \
             extractors, such as `PageContext<User>` or `Inject<Mailer>`, in any order, then the record being \
-            edited, `Option<{M}>`, and what the form holds, `Values<{M}>`"
+            edited, `Option<{M}>`, and what the form holds, `Values<{M}>`; `RecordContext` doesn't fit here, \
+            the record comes by position"
 )]
 pub trait FormHandler<M, Args>: Send + Sync + Sized + 'static {
+    /// The types of user its contexts are written for.
+    fn users() -> Vec<UserType>;
+
     /// Extracts the arguments and runs the closure on the record and the form's values.
     fn call(
         self: Arc<Self>,
@@ -142,8 +155,19 @@ pub trait FormHandler<M, Args>: Send + Sync + Sized + 'static {
     ) -> Boxed<'static, laravel::Result<Done>>;
 }
 
+/// The types of user the extractors `$kind` running in `$state` are written for.
+macro_rules! users {
+    ($state:ty; $($kind:ident),*) => {
+        {
+            let users: &[Option<UserType>] = &[$(<$kind as Extract<$state>>::user()),*];
+            users.iter().flatten().copied().collect()
+        }
+    };
+}
+
 /// The handlers of so many extractors, as the framework's own `Handler` is written for each
-/// number of arguments: with or without the input struct last.
+/// number of arguments: with or without the input struct last. Each extracts its arguments in
+/// the state of its kind of action, so a context that doesn't fit there doesn't compile.
 macro_rules! handlers {
     ($($kind:ident $name:ident),*) => {
         impl<F, Fut, M, $($kind,)*> RunHandler<M, (ByExtractors, $($kind,)*)> for F
@@ -151,7 +175,7 @@ macro_rules! handlers {
             F: Fn($($kind),*) -> Fut + Send + Sync + 'static,
             Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
             M: Send + Sync + 'static,
-            $($kind: FromRequestParts<()> + Send + 'static, <$kind as FromRequestParts<()>>::Rejection: Into<laravel::Error>,)*
+            $($kind: Extract<InRowAction<M>> + 'static,)*
         {
             type Asks = ();
 
@@ -163,11 +187,15 @@ macro_rules! handlers {
                 [$(TypeId::of::<$kind>()),*].contains(&TypeId::of::<M>())
             }
 
+            fn users() -> Vec<UserType> {
+                users!(InRowAction<M>; $($kind),*)
+            }
+
             #[allow(unused_mut, reason = "a closure of no arguments extracts nothing")]
             fn call(self: Arc<Self>, mut parts: Parts, record: M, _: Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> {
                 Box::pin(async move {
                     ErasedPage::put_record(&mut parts, record)?;
-                    $(let $name = extract::<$kind>(&mut parts).await?;)*
+                    $(let $name = extract::<$kind, InRowAction<M>>(&mut parts).await?;)*
                     (*self)($($name),*).await
                 })
             }
@@ -179,7 +207,7 @@ macro_rules! handlers {
             Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
             M: Send + Sync + 'static,
             T: DeserializeOwned + ValidatesRequest + Send + 'static,
-            $($kind: FromRequestParts<()> + Send + 'static, <$kind as FromRequestParts<()>>::Rejection: Into<laravel::Error>,)*
+            $($kind: Extract<InRowAction<M>> + 'static,)*
         {
             type Asks = WithInput<T>;
 
@@ -191,11 +219,15 @@ macro_rules! handlers {
                 [$(TypeId::of::<$kind>()),*].contains(&TypeId::of::<M>())
             }
 
+            fn users() -> Vec<UserType> {
+                users!(InRowAction<M>; $($kind),*)
+            }
+
             #[allow(unused_mut, reason = "a closure of the input alone extracts nothing")]
             fn call(self: Arc<Self>, mut parts: Parts, record: M, input: Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> {
                 Box::pin(async move {
                     ErasedPage::put_record(&mut parts, record)?;
-                    $(let $name = extract::<$kind>(&mut parts).await?;)*
+                    $(let $name = extract::<$kind, InRowAction<M>>(&mut parts).await?;)*
                     let input = input_of::<T>(input)?;
                     (*self)($($name,)* input).await
                 })
@@ -207,7 +239,7 @@ macro_rules! handlers {
             F: Fn($($kind,)* Vec<M>) -> Fut + Send + Sync + 'static,
             Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
             M: Send + 'static,
-            $($kind: FromRequestParts<()> + Send + 'static, <$kind as FromRequestParts<()>>::Rejection: Into<laravel::Error>,)*
+            $($kind: Extract<InBulkAction<M>> + 'static,)*
         {
             type Asks = ();
 
@@ -215,10 +247,14 @@ macro_rules! handlers {
                 None
             }
 
+            fn users() -> Vec<UserType> {
+                users!(InBulkAction<M>; $($kind),*)
+            }
+
             #[allow(unused_mut, unused_variables, reason = "a closure of the records alone extracts nothing")]
             fn call(self: Arc<Self>, mut parts: Parts, records: Vec<M>, _: Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> {
                 Box::pin(async move {
-                    $(let $name = extract::<$kind>(&mut parts).await?;)*
+                    $(let $name = extract::<$kind, InBulkAction<M>>(&mut parts).await?;)*
                     (*self)($($name,)* records).await
                 })
             }
@@ -230,7 +266,7 @@ macro_rules! handlers {
             Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
             M: Send + 'static,
             T: DeserializeOwned + ValidatesRequest + Send + 'static,
-            $($kind: FromRequestParts<()> + Send + 'static, <$kind as FromRequestParts<()>>::Rejection: Into<laravel::Error>,)*
+            $($kind: Extract<InBulkAction<M>> + 'static,)*
         {
             type Asks = WithInput<T>;
 
@@ -238,10 +274,14 @@ macro_rules! handlers {
                 Some(Asked::of::<T>())
             }
 
+            fn users() -> Vec<UserType> {
+                users!(InBulkAction<M>; $($kind),*)
+            }
+
             #[allow(unused_mut, unused_variables, reason = "a closure of the records and the input extracts nothing")]
             fn call(self: Arc<Self>, mut parts: Parts, records: Vec<M>, input: Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> {
                 Box::pin(async move {
-                    $(let $name = extract::<$kind>(&mut parts).await?;)*
+                    $(let $name = extract::<$kind, InBulkAction<M>>(&mut parts).await?;)*
                     let input = input_of::<T>(input)?;
                     (*self)($($name,)* records, input).await
                 })
@@ -254,12 +294,16 @@ macro_rules! handlers {
             Fut: Future<Output = laravel::Result<R>> + Send + 'static,
             R: Into<Filled>,
             M: Send + 'static,
-            $($kind: FromRequestParts<()> + Send + 'static, <$kind as FromRequestParts<()>>::Rejection: Into<laravel::Error>,)*
+            $($kind: Extract<InFieldAction<M>> + 'static,)*
         {
+            fn users() -> Vec<UserType> {
+                users!(InFieldAction<M>; $($kind),*)
+            }
+
             #[allow(unused_mut, unused_variables, reason = "a closure of the record and the form alone extracts nothing")]
             fn call(self: Arc<Self>, mut parts: Parts, record: Option<M>, values: Values<M>) -> Boxed<'static, laravel::Result<Done>> {
                 Box::pin(async move {
-                    $(let $name = extract::<$kind>(&mut parts).await?;)*
+                    $(let $name = extract::<$kind, InFieldAction<M>>(&mut parts).await?;)*
                     let filled: Filled = (*self)($($name,)* record, values).await?.into();
                     Ok(filled.into_done())
                 })

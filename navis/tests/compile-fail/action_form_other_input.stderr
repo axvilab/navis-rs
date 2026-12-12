@@ -1,7 +1,7 @@
 error[E0277]: `InputField<StoreProduct, std::string::String>` isn't a field this form can name
-  --> tests/compile-fail/action_form_other_input.rs:40:33
+  --> tests/compile-fail/action_form_other_input.rs:45:33
    |
-40 |         .form(|form| form.field(StoreProduct::name));
+45 |         .form(|form| form.field(StoreProduct::name));
    |                           ----- ^^^^^^^^^^^^^^^^^^ not a field of this form
    |                           |
    |                           required by a bound introduced by this call

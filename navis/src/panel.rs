@@ -751,6 +751,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         crate::relation::check(&resources);
         for resource in resources.values() {
             resource.check_columns(self.form_columns);
+            // A resource never names the panel's type of user, which `Panel::<U>` chooses, so
+            // only the start can tell a handler written for another type.
+            resource.check_users(crate::user::UserType::of::<U>());
         }
         if self.require_policies {
             let open: Vec<&str> = resources
@@ -779,7 +782,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             .values()
             .map(|resource| {
                 let info = resource.info();
-                (info.resource, info.model, info.slug.clone())
+                (info.resource, info.slug.clone())
             })
             .collect();
         let resource_pages = crate::page::of_resources::<U>(&owners);

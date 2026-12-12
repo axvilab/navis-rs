@@ -122,7 +122,13 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         .into();
     }
 
-    let access = access(resource, model, settings.policy.as_ref(), handlers.allowed.as_ref());
+    let users = handlers.users(scope.as_ref().map(|(_, user)| user));
+    let access = access(
+        resource,
+        model,
+        (settings.policy.as_ref(), handlers.allowed.as_ref()),
+        &users,
+    );
     // `fn query` always gets the model's whole table; any other query, such as a relation's,
     // keeps to what it returns by key, so a scope that starts a query of its own can't replace
     // the relation.
@@ -174,7 +180,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         Err(error) => return error.to_compile_error().into(),
     };
     let relations = relations(resource, model, &settings.relations);
-    let handler_impl = handlers.functions(resource, model);
+    let handler_impl = handlers.functions(resource);
 
     quote! {
         #item
@@ -299,14 +305,13 @@ struct Handlers {
 /// A resource's `create`, `edit`, `store`, `update` or `destroy`.
 struct Handler {
     function: syn::ImplItemFn,
+    action: Action,
     /// The panel's user type, from the handler's context.
     user: Type,
     /// The types of the arguments extracted from the request, in order, the context among them.
     extracted: Vec<Type>,
     /// The input struct `store` and `update` take by reference: `input: &StorePost`.
     input: Option<Type>,
-    /// The model of a `RecordContext<User, Post>`, which must be the resource's.
-    record: Option<Type>,
     /// Where its last argument's type is written: the builder, or the record.
     last: proc_macro2::Span,
 }
@@ -335,6 +340,17 @@ impl Action {
             Self::Store => "store",
             Self::Update => "update",
             Self::Destroy => "destroy",
+        }
+    }
+
+    /// The state its arguments are extracted in, a type of `navis::state`.
+    const fn state(self) -> &'static str {
+        match self {
+            Self::Create => "InCreate",
+            Self::Edit => "InEdit",
+            Self::Store => "InStore",
+            Self::Update => "InUpdate",
+            Self::Destroy => "InDestroy",
         }
     }
 
@@ -400,23 +416,14 @@ impl Handlers {
         Ok(handlers)
     }
 
-    /// The handlers as the resource's own functions, with a check that a record context names
-    /// the resource's model.
-    fn functions(&self, resource: &Type, model: &Type) -> proc_macro2::TokenStream {
+    /// The handlers as the resource's own functions.
+    fn functions(&self, resource: &Type) -> proc_macro2::TokenStream {
         let handlers = [&self.create, &self.edit, &self.store, &self.update, &self.destroy];
         let functions = handlers
             .iter()
             .filter_map(|handler| handler.as_ref())
             .map(|handler| &handler.function)
             .chain(self.allowed.as_ref().map(|allowed| &allowed.function));
-        let records = handlers
-            .iter()
-            .filter_map(|handler| handler.as_ref()?.record.as_ref())
-            .map(|record| {
-                quote_spanned! {record.span()=>
-                    let _: ::std::marker::PhantomData<#model> = ::std::marker::PhantomData::<#record>;
-                }
-            });
         if handlers.iter().all(|handler| handler.is_none()) && self.allowed.is_none() {
             return quote! {};
         }
@@ -424,10 +431,24 @@ impl Handlers {
             impl #resource {
                 #(#functions)*
             }
+        }
+    }
 
-            const _: fn() = || {
-                #(#records)*
-            };
+    /// The types of user the handlers, `allowed` and `fn query`'s `user` are written for, by
+    /// the function's name, for the panel to check at start against its own.
+    fn users(&self, scope: Option<&Type>) -> proc_macro2::TokenStream {
+        let handlers = [&self.create, &self.edit, &self.store, &self.update, &self.destroy];
+        let users = handlers
+            .iter()
+            .filter_map(|handler| handler.as_ref())
+            .map(|handler| (handler.action.name(), &handler.user))
+            .chain(self.allowed.as_ref().map(|allowed| ("allowed", &allowed.user)))
+            .chain(scope.map(|user| ("query", user)))
+            .map(|(name, user)| quote!((#name, ::navis::__private::UserType::of::<#user>())));
+        quote! {
+            fn users() -> ::std::vec::Vec<(&'static str, ::navis::__private::UserType)> {
+                ::std::vec![#(#users),*]
+            }
         }
     }
 }
@@ -517,16 +538,18 @@ impl Handler {
             .map_or_else(|| function.sig.span(), |argument| argument.ty.span());
         Ok(Self {
             function,
+            action,
             user,
             extracted,
             input,
-            record,
             last,
         })
     }
 
-    /// Names for the extracted arguments, and the code that extracts them from `parts`.
-    fn extracts(&self) -> (Vec<syn::Ident>, Vec<proc_macro2::TokenStream>) {
+    /// Names for the extracted arguments, and the code that extracts them from `parts`, in the
+    /// handler's state for a record of `model`.
+    fn extracts(&self, model: &Type) -> (Vec<syn::Ident>, Vec<proc_macro2::TokenStream>) {
+        let state = quote::format_ident!("{}", self.action.state());
         let names: Vec<syn::Ident> = (0..self.extracted.len())
             .map(|index| quote::format_ident!("__navis_argument_{index}"))
             .collect();
@@ -536,7 +559,7 @@ impl Handler {
             .zip(&names)
             .map(|(kind, name)| {
                 quote_spanned! {kind.span()=>
-                    let #name = ::navis::__private::extract::<#kind>(&mut parts).await?;
+                    let #name = ::navis::__private::extract::<#kind, ::navis::state::#state<#model>>(&mut parts).await?;
                 }
             })
             .collect();
@@ -891,7 +914,7 @@ fn writes(
         (Some(input), Some(handler)) => {
             let validate = validate(input);
             let user = &handler.user;
-            let (arguments, extracts) = handler.extracts();
+            let (arguments, extracts) = handler.extracts(model);
             let fill = quote_spanned! {input.span()=> .fill(&input) };
             let answer = quote_spanned! {handler.output_span()=> ::navis::__private::Result<#model> };
             let builder = quote_spanned! {handler.last=> ::navis::__private::CreateArgument::from_create(write) };
@@ -979,7 +1002,7 @@ fn writes(
         (Some(input), Some(handler)) => {
             let validate = validate(input);
             let user = &handler.user;
-            let (arguments, extracts) = handler.extracts();
+            let (arguments, extracts) = handler.extracts(model);
             let fill = quote_spanned! {input.span()=> .fill(&input) };
             let answer = quote_spanned! {handler.output_span()=> ::navis::__private::Result<()> };
             let builder = quote_spanned! {handler.last=> ::navis::__private::UpdateArgument::from_update(write) };
@@ -1074,7 +1097,7 @@ fn starts(resource: &Type, model: &Type, handlers: &Handlers) -> proc_macro2::To
         },
         Some(handler) => {
             let user = &handler.user;
-            let (arguments, extracts) = handler.extracts();
+            let (arguments, extracts) = handler.extracts(model);
             let answer = quote_spanned! {handler.output_span()=>
                 ::navis::__private::start_values(#resource::create(#(#arguments,)*).await, "create")
             };
@@ -1101,7 +1124,7 @@ fn starts(resource: &Type, model: &Type, handlers: &Handlers) -> proc_macro2::To
         },
         Some(handler) => {
             let user = &handler.user;
-            let (arguments, extracts) = handler.extracts();
+            let (arguments, extracts) = handler.extracts(model);
             let answer = quote_spanned! {handler.output_span()=>
                 ::navis::__private::start_values(#resource::edit(#(#arguments,)*).await, "edit")
             };
@@ -1142,7 +1165,7 @@ fn destroys(resource: &Type, model: &Type, handler: Option<&Handler>) -> proc_ma
             }
         };
     };
-    let (arguments, extracts) = handler.extracts();
+    let (arguments, extracts) = handler.extracts(model);
     let answer = quote_spanned! {handler.output_span()=> ::navis::__private::Result<()> };
     let record = quote_spanned! {handler.last=> record };
     quote! {
@@ -1200,7 +1223,12 @@ fn relations(resource: &Type, model: &Type, relations: &[Relation]) -> proc_macr
 
 /// Who may do what: the policy's answer, the resource's `allowed`, or "yes" when the resource
 /// has neither.
-fn access(resource: &Type, model: &Type, policy: Option<&Path>, allowed: Option<&Allowed>) -> proc_macro2::TokenStream {
+fn access(
+    resource: &Type,
+    model: &Type,
+    (policy, allowed): (Option<&Path>, Option<&Allowed>),
+    users: &proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
     let (has_policy, answer) = match (policy, allowed) {
         (_, Some(allowed)) => {
             let user = &allowed.user;
@@ -1239,6 +1267,8 @@ fn access(resource: &Type, model: &Type, policy: Option<&Path>, allowed: Option<
             ) -> ::navis::__private::Result<bool> {
                 #answer
             }
+
+            #users
         }
     }
 }
@@ -1371,7 +1401,15 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             }))
         },
     );
-    // Each argument extracted as the framework extracts a route handler's, in the order written.
+    // Each argument extracted as the framework extracts a route handler's, in the order written,
+    // in the state of a page or of a record's page of its resource's model, so a context of
+    // another model doesn't compile.
+    let state = match (&record, &resource) {
+        (Some(_), Some(resource)) => {
+            quote!(::navis::state::InRecordPage<<#resource as ::navis::Resource>::Model>)
+        }
+        _ => quote!(::navis::state::InPage),
+    };
     let arguments: Vec<_> = (0..function.sig.inputs.len())
         .map(|index| quote::format_ident!("__navis_argument_{index}"))
         .collect();
@@ -1381,7 +1419,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             syn::FnArg::Receiver(receiver) => &receiver.ty,
         };
         quote_spanned! {kind.span()=>
-            let #argument = ::navis::__private::extract::<#kind>(&mut parts).await?;
+            let #argument = ::navis::__private::extract::<#kind, #state>(&mut parts).await?;
         }
     });
     let resource_id = resource.as_ref().map_or_else(

@@ -256,7 +256,9 @@ impl Resource for Posts {
   it stored are deleted again. `invalid!(title => "..")` in a handler shows under the field, as
   a rule's message does.
 - A handler takes any extractor before what Navis prepared, as a page does, and exactly one
-  context: `PageContext` for `store`, `RecordContext` for `update` and `destroy`. `store`'s
+  context: `PageContext` for `store`, `RecordContext` for `update` and `destroy`, of the
+  resource's own model (another doesn't compile). The context names the panel's type of user: a
+  handler, `allowed` or `fn query` written for another stops the application at start. `store`'s
   builder is the framework's `CreateBuilder<Post>` or the model's own `PostCreate`, with a
   setter for each column; `update`'s is `UpdateBuilder<'_, Post>`.
 - A password field left empty on the edit form isn't sent to the input, so a

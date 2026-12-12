@@ -1,0 +1,13 @@
+error[E0277]: `RecordContext<User, Order>` can't be taken by a handler that runs in `InRecordPage<Product>`
+  --> tests/compile-fail/context_record_page_other_model.rs:34:20
+   |
+34 | async fn label(cx: RecordContext<User, Order>) -> navis::Result<Page> {
+   |                    ^^^^^^^^^^^^^ not an extractor here
+   |
+   = help: the trait `Extract<InRecordPage<Product>>` is not implemented for `RecordContext<User, Order>`
+   = note: a handler's arguments are extractors, such as `PageContext<User>`, `Inject<Mailer>` or `Authenticated<User>`; `RecordContext<User, Model>` fits only a handler about one record of that model: a row action's `run`, a record's page, a resource's `edit`, `update` and `destroy`, and a page form's handler
+note: required by a bound in `navis::state::extract`
+  --> src/state.rs
+   |
+   | pub async fn extract<T: Extract<S>, S>(parts: &mut Parts) -> laravel::Result<T> {
+   |                         ^^^^^^^^^^ required by this bound in `extract`

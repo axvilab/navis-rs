@@ -1,7 +1,7 @@
 error[E0277]: `.columns(..)` sets the columns of the form or the page before its first field or detail, or a section's right after `.section(..)`, but here it follows `OnField<std::string::String>`
-  --> tests/compile-fail/input_form_columns_after_field.rs:26:76
+  --> tests/compile-fail/input_form_columns_after_field.rs:31:76
    |
-26 |     let _ = Block::from(InputForm::new().run(send).field(Message::subject).columns(Columns::Two));
+31 |     let _ = Block::from(InputForm::new().run(send).field(Message::subject).columns(Columns::Two));
    |                                                                            ^^^^^^^ a field, a detail or a setting comes before it
    |
    = help: the trait `TakesColumns` is not implemented for `OnField<std::string::String>`

@@ -87,8 +87,14 @@ An action's closure is written as a route's handler. Its arguments come in this 
    `Values<Product>`.
 3. Last, when the action asks something, the application's `#[laravel::input]` struct.
 
-An argument that is none of these doesn't compile. A row action that names no extractor runs
-too: `.run(async || Ok(Done::notice("Done")))`.
+An argument that is none of these doesn't compile, and neither does a context where it doesn't
+fit: `RecordContext` only in a row action's `run`, of the action's own model; `run_many` and
+`run_form` get their records by position and take `PageContext`. A row action that names no
+extractor runs too: `.run(async || Ok(Done::notice("Done")))`.
+
+A context names the panel's type of user, `PageContext<User>` for `Panel::<User>`, which
+implements `navis::PanelUser`. A resource never names the panel, so a context, an `allowed` or a
+`policy` written for another type of user stops the application at start, naming the action.
 
 ## Asking something
 

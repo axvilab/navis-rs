@@ -1,7 +1,7 @@
 error[E0277]: a field's option follows its field, but here it follows `AfterSetting`
-  --> tests/compile-fail/input_form_option_after_setting.rs:26:76
+  --> tests/compile-fail/input_form_option_after_setting.rs:31:76
    |
-26 |     let _ = Block::from(InputForm::new().field(Message::subject).run(send).label("Title"));
+31 |     let _ = Block::from(InputForm::new().field(Message::subject).run(send).label("Title"));
    |                                                                            ^^^^^ needs a field right before it
    |
    = help: the trait `FieldCursor` is not implemented for `AfterSetting`

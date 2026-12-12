@@ -5,8 +5,13 @@ use navis::block::Callout;
 use navis::{Action, Done, Place, RecordContext, Values};
 
 #[model]
+#[derive(laravel::auth::Authenticatable)]
 pub struct User {
     pub id: i64,
+    #[serde(skip)]
+    pub password: laravel::hash::PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<laravel::auth::RememberToken>,
 }
 
 #[model]
@@ -38,4 +43,16 @@ fn main() {
     let _ = Action::<Product>::new("Restock")
         .run(async |_cx: RecordContext<User, Product>, _restock: Restock| Ok(Done::notice("Restocked")))
         .form(|form| form.field(Product::stock).label("Stock"));
+}
+
+impl navis::PanelUser for User {
+    fn name(&self) -> String {
+        String::new()
+    }
+    fn email(&self) -> String {
+        String::new()
+    }
+    fn can_access_panel(&self) -> bool {
+        true
+    }
 }
