@@ -1,0 +1,444 @@
+//! What a form holds for each field, picker and affix action, and the form of an application's
+//! page.
+
+use super::*;
+
+/// How one field of a form is shown.
+pub(crate) struct FieldSpec {
+    pub(super) field: Field,
+    /// Blocks the form put just before this field.
+    pub(super) blocks: Vec<crate::block::Block>,
+    pub(super) label: Option<String>,
+    pub(super) helper: Option<String>,
+    pub(super) placeholder: Option<String>,
+    /// Edited in a box of this many lines instead of one line.
+    pub(super) rows: Option<u8>,
+    /// Takes the form's whole width.
+    pub(super) wide: bool,
+    /// Takes this many of its section's columns.
+    pub(super) span: Option<Columns>,
+    /// A section that starts with this field: its heading, description and columns.
+    pub(super) section: Option<(String, Option<String>, Option<Columns>)>,
+    /// For a file field: the disk and directory its files go to (the resource's address by
+    /// default), and the kinds of file the browser offers.
+    pub(super) disk: String,
+    pub(super) directory: Option<String>,
+    pub(super) accept: Vec<FileKind>,
+    /// Money in this currency; `minor` when the field takes the currency's smallest unit.
+    pub(super) money: Option<Money>,
+    /// Shown only while another field holds one of these values, as the form sends them.
+    pub(super) when: Option<(&'static str, Vec<String>)>,
+    /// Edited as markdown, with buttons for its marks and a preview.
+    pub(super) markdown: bool,
+    /// A select with search whatever the number of its values.
+    pub(super) searchable: bool,
+    /// The icons and colours of its values, borrowed from the table's column of the same name.
+    pub(super) marks: Marks,
+    /// For a belongs-to's key: which of the related records it offers.
+    pub(super) options: Option<Narrowing>,
+    /// For a belongs-to's key: what each related record it offers is called.
+    pub(super) record_title: Option<Titling>,
+    /// For a belongs-to's key: whether a new related record may be created from it, and whether
+    /// the picked one may be changed, when the field says; the form's or the panel's otherwise.
+    pub(super) creatable: Option<bool>,
+    pub(super) editable: Option<bool>,
+    /// Which of the resource's forms show it, and which show it without sending it, when the
+    /// form says.
+    pub(super) per_form: Option<PerForm>,
+}
+
+/// What a resource's form says of one field's place in its two forms, the form for a new record
+/// and the form for a record: [`Form::disabled`], [`Form::disabled_on_edit`],
+/// [`Form::only_on_create`] or [`Form::only_on_edit`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PerForm {
+    Disabled,
+    DisabledOnEdit,
+    OnlyOnCreate,
+    OnlyOnEdit,
+}
+
+impl PerForm {
+    /// The method that says it, as messages at start name it.
+    pub(crate) const fn method(self) -> &'static str {
+        match self {
+            Self::Disabled => "disabled",
+            Self::DisabledOnEdit => "disabled_on_edit",
+            Self::OnlyOnCreate => "only_on_create",
+            Self::OnlyOnEdit => "only_on_edit",
+        }
+    }
+
+    /// Whether the form for a record, when `editing`, or for a new record, sends the field.
+    pub(crate) const fn sends(self, editing: bool) -> bool {
+        match self {
+            Self::Disabled => false,
+            Self::DisabledOnEdit | Self::OnlyOnCreate => !editing,
+            Self::OnlyOnEdit => editing,
+        }
+    }
+}
+
+/// Which of a related model's records a field offers, as [`Form::options`] narrows them: a
+/// `Narrow<N>` for the related model `N`.
+#[derive(Clone)]
+pub(crate) struct Narrowing(pub(super) Arc<dyn Any + Send + Sync>);
+
+/// A query of the related records, narrowed.
+pub(crate) type Narrow<N> = Arc<dyn Fn(Builder<N>) -> Builder<N> + Send + Sync>;
+
+impl Narrowing {
+    /// The narrowing of a query of `N`.
+    pub(crate) fn new<N: Model>(narrow: Narrow<N>) -> Self {
+        Self(Arc::new(narrow))
+    }
+
+    /// The narrowing as a query of `N` takes it: none when it was written for another model.
+    pub(crate) fn of<N: Model>(&self) -> Option<&Narrow<N>> {
+        self.0.downcast_ref::<Narrow<N>>()
+    }
+}
+
+/// What a field that picks a related record calls each record, as [`Form::record_title`] gives
+/// it: a `TitleOf<N>` for the related model `N`.
+#[derive(Clone)]
+pub(crate) struct Titling(pub(super) Arc<dyn Any + Send + Sync>);
+
+/// A related record's title.
+pub(crate) type TitleOf<N> = Arc<dyn Fn(&N) -> String + Send + Sync>;
+
+impl Titling {
+    /// The title of `record`: none when it was written for another model.
+    pub(crate) fn of<N: Model>(&self, record: &N) -> Option<String> {
+        self.0.downcast_ref::<TitleOf<N>>().map(|title| title(record))
+    }
+}
+
+/// A field that picks one of a related model's records: the model, by type, which of its
+/// records the field offers, and the related column its value is, the key by default.
+#[derive(Clone)]
+pub(crate) struct Picker {
+    pub related: std::any::TypeId,
+    pub narrowing: Option<Narrowing>,
+    pub owner: Option<crate::relation::Owner>,
+    /// What the field calls each record, when not the related resource's title.
+    pub title: Option<Titling>,
+    /// Whether a new related record may be created from the field.
+    pub creatable: bool,
+    /// Whether the picked record may be changed from the field.
+    pub editable: bool,
+    /// It picks any number of records: the links of a many-to-many in `sync(..)`.
+    pub many: bool,
+}
+
+/// Whether pickers create related records and change the picked one, unless a form or a field
+/// says: the panel's [`creatable_pickers`](crate::Panel::creatable_pickers) and
+/// [`editable_pickers`](crate::Panel::editable_pickers). Neither by default.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct PickerDefaults {
+    pub creatable: bool,
+    pub editable: bool,
+}
+
+/// A field that picks a related record, as the form template draws it.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct PickerView {
+    /// Where the script asks for the records that match what is typed.
+    pub url: String,
+    /// Where the form goes, without the script, to choose on a page of its own.
+    pub choose: String,
+    /// The records are too many to list: the select holds the one picked, and the rest are
+    /// asked for.
+    pub remote: bool,
+    /// The user doesn't see the related records: the field shows the picked one's title.
+    pub read_only: Option<String>,
+    /// How a new related record is created from the field, when it may be.
+    pub create: Option<PickCreate>,
+    /// How the picked record is changed from the field, when it may be.
+    pub edit: Option<PickEdit>,
+}
+
+/// The button beside a picker that creates a related record and picks it.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct PickCreate {
+    /// The related resource's form, which the script opens in a dialog over this one.
+    pub url: String,
+    /// Where the form goes without the script: its draft is kept, and the related form opens.
+    pub choose: String,
+    /// "Create customer".
+    pub label: String,
+}
+
+/// The button beside a picker that changes the picked record. It shows while the record picked
+/// is one the user may change.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct PickEdit {
+    /// The related resource's form of the record `{key}`, which the script opens in a dialog
+    /// over this one.
+    pub url: String,
+    /// Where the form goes without the script: its draft is kept, and the picked record's form
+    /// opens.
+    pub choose: String,
+    /// "Edit customer".
+    pub label: String,
+    /// The key of the record picked now, when the user may change it.
+    pub key: Option<String>,
+}
+
+/// A select of more values than this has a search box.
+pub(crate) const SEARCH_ABOVE: usize = 10;
+
+/// Up to this many of an enum's values are ticked in boxes; more are picked in a select with
+/// search.
+pub(super) const TICK_UP_TO: usize = 7;
+
+/// What a form's fields need before the input struct reads what was sent: moments on the
+/// panel's clock, money typed people's way, lists and maps tidied, fields of several files.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Shapes {
+    pub moments: Vec<&'static str>,
+    pub money: Vec<Money>,
+    pub lists: Vec<(&'static str, ListShape)>,
+    pub file_lists: Vec<&'static str>,
+}
+
+/// A money field's currency and whether the field holds its smallest unit.
+#[derive(Clone, Debug)]
+pub(crate) struct Money {
+    pub field: &'static str,
+    pub currency: Currency,
+    pub minor: bool,
+}
+
+/// An action on a button in a field's box.
+pub(crate) struct Affix<M: Model> {
+    pub field: &'static str,
+    /// At the box's start rather than its end.
+    pub prefix: bool,
+    pub spec: Spec<M>,
+}
+
+impl FieldSpec {
+    /// A field shown as its kind asks, under `label` or its name in words.
+    pub(super) fn of(field: Field, label: Option<String>) -> Self {
+        FieldSpec {
+            label,
+            field,
+            helper: None,
+            placeholder: None,
+            rows: None,
+            wide: false,
+            span: None,
+            section: None,
+            blocks: Vec::new(),
+            disk: "public".into(),
+            directory: None,
+            accept: Vec::new(),
+            money: None,
+            when: None,
+            markdown: false,
+            searchable: false,
+            marks: Marks::default(),
+            options: None,
+            record_title: None,
+            creatable: None,
+            editable: None,
+            per_form: None,
+        }
+    }
+}
+
+/// A form of a page of the application's own: the fields of its input struct, the values it
+/// starts from, its columns and its button.
+pub(crate) struct PageForm {
+    pub fields: Vec<FieldSpec>,
+    pub values: serde_json::Map<String, serde_json::Value>,
+    pub columns: Option<Columns>,
+    pub submit: Option<String>,
+    /// The handler that takes what it sends; without one, the page's `submit` does.
+    pub run: Option<crate::page::Run>,
+    /// What the form is known by among the page's forms: its handler's name.
+    pub key: Option<String>,
+    /// The field being described: the last one named.
+    current: Option<usize>,
+    /// A section announced, waiting for the field named next.
+    pending_section: Option<(String, Option<String>, Option<Columns>)>,
+    /// Its input struct's name, for what stops it.
+    input: &'static str,
+}
+
+impl PageForm {
+    /// The form of `T`'s fields, empty.
+    pub(crate) fn of<T: serde::de::DeserializeOwned>() -> Self {
+        Self {
+            fields: probe::fields::<T>()
+                .into_iter()
+                .map(|field| FieldSpec::of(field, None))
+                .collect(),
+            values: serde_json::Map::new(),
+            columns: None,
+            submit: None,
+            run: None,
+            key: None,
+            current: None,
+            pending_section: None,
+            input: std::any::type_name::<T>().rsplit("::").next().unwrap_or_default(),
+        }
+    }
+
+    /// Names the field described next; it takes a section announced before it.
+    ///
+    /// # Panics
+    ///
+    /// When the input struct has no field of that name, as `#[derive(navis::Fields)]` can't let
+    /// happen.
+    pub(crate) fn select(&mut self, name: &str, input: &str) {
+        let Some(at) = self.fields.iter().position(|spec| spec.field.name == name) else {
+            panic!("Navis: the form of `{input}` names the field `{name}`, which it doesn't have");
+        };
+        if let Some(section) = self.pending_section.take() {
+            self.fields[at].section = Some(section);
+        }
+        self.current = Some(at);
+    }
+
+    fn last(&mut self) -> &mut FieldSpec {
+        let at = self
+            .current
+            .unwrap_or_else(|| panic!("Navis: a page's form sets a field option before naming a field"));
+        &mut self.fields[at]
+    }
+
+    pub(crate) fn label(&mut self, text: String) {
+        self.last().label = Some(text);
+    }
+
+    pub(crate) fn helper(&mut self, text: String) {
+        self.last().helper = Some(text);
+    }
+
+    pub(crate) fn placeholder(&mut self, text: String) {
+        self.last().placeholder = Some(text);
+    }
+
+    pub(crate) fn textarea(&mut self) {
+        self.last().rows = Some(4);
+    }
+
+    pub(crate) fn wide(&mut self) {
+        self.last().wide = true;
+    }
+
+    pub(crate) fn span(&mut self, columns: Columns) {
+        self.last().span = Some(columns);
+    }
+
+    pub(crate) fn section(&mut self, heading: String) {
+        self.pending_section = Some((heading, None, None));
+    }
+
+    pub(crate) fn section_description(&mut self, text: String) {
+        match self.pending_section.as_mut() {
+            Some(section) => section.1 = Some(text),
+            None => panic!("Navis: a page's form gives a section a description before `.section(..)`"),
+        }
+    }
+
+    /// Stops when the form can't be shown as written: a section started with no field after it.
+    pub(crate) fn check_sections(&self) {
+        assert!(
+            self.pending_section.is_none(),
+            "Navis: the page's form of `{}` starts a section and names no field after it",
+            self.input
+        );
+    }
+
+    /// Stops when a field spans more columns than the form has, `panel` being the panel's.
+    pub(crate) fn check_columns(&self, panel: u8) {
+        let form = format!("the page's form of `{}`", self.input);
+        check_spans(&self.fields, self.columns.map_or(panel, Columns::count), &form);
+    }
+
+    /// Its sections, as the panel's forms draw them.
+    pub(crate) fn view(&self, names: &Names<'_>, zone: &TimeZone) -> Vec<SectionView> {
+        let read = |spec: &FieldSpec| self.values.get(spec.field.name).and_then(json_scalar);
+        sections_of(&self.fields, (&[], &[], &[]), self.columns, &read, names, zone)
+    }
+}
+
+/// Stops when a field of `fields` spans more columns than its section has; `columns` is the
+/// form's, for a section that sets none, and `form` names the form.
+pub(super) fn check_spans(fields: &[FieldSpec], columns: u8, form: &str) {
+    let mut section: Option<&(String, Option<String>, Option<Columns>)> = None;
+    for spec in fields {
+        if spec.section.is_some() {
+            section = spec.section.as_ref();
+        }
+        let Some(span) = spec.span else { continue };
+        let columns = section.and_then(|section| section.2).map_or(columns, Columns::count);
+        let place = section.map_or_else(
+            || "the form".to_owned(),
+            |section| format!("its section “{}”", section.0),
+        );
+        assert!(
+            span.count() <= columns,
+            "Navis: the field `{}` of {form} spans {} columns, but {place} has {columns}; give it fewer, or give the section more with `.columns(..)`",
+            spec.field.name,
+            span.count(),
+        );
+    }
+}
+
+impl std::fmt::Debug for PageForm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PageForm")
+            .field("fields", &self.fields.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// A value a resource's `create` or `edit` starts a field of `kind` from, as a record's column
+/// would hold it: a date, a time or a moment written as text is read back as one, so the field
+/// shows it as it shows the record's.
+pub(super) fn start_scalar(value: &serde_json::Value, kind: &FieldKind) -> Option<Scalar> {
+    let scalar = json_scalar(value)?;
+    let Scalar::Text(text) = &scalar else {
+        return Some(scalar);
+    };
+    let read = match kind {
+        FieldKind::Date => text.parse().ok().map(Scalar::Date),
+        FieldKind::Time => text.parse().ok().map(Scalar::Time),
+        FieldKind::DateTime => text.parse().ok().map(Scalar::DateTime),
+        FieldKind::Moment => text.parse().ok().map(Scalar::Moment),
+        _ => None,
+    };
+    Some(read.unwrap_or(scalar))
+}
+
+/// A value of the JSON a page fills its form from, as a record's column would hold it.
+fn json_scalar(value: &serde_json::Value) -> Option<Scalar> {
+    Some(match value {
+        serde_json::Value::Null => return None,
+        serde_json::Value::Bool(flag) => Scalar::Boolean(*flag),
+        serde_json::Value::Number(number) => match number.as_i64() {
+            Some(whole) => Scalar::Integer(whole.into()),
+            None => Scalar::Number(number.as_f64()?),
+        },
+        serde_json::Value::String(text) => Scalar::Text(text.clone()),
+        other => Scalar::Json(other.clone()),
+    })
+}
+
+/// A field's action, as the form template draws its button.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct AffixView {
+    /// Its part of the address, after the field's name.
+    pub slug: String,
+    pub label: String,
+    pub icon: Option<Icon>,
+    /// The question asked before it runs.
+    pub confirm: Option<String>,
+    /// What running it does, said under the question.
+    pub explain: Option<String>,
+    pub color: &'static str,
+}

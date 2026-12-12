@@ -1,0 +1,275 @@
+//! Values as a form shows and sends them: money in whole units, dates with a time, lists.
+
+use super::*;
+
+/// An amount a field keeps in its currency's smallest unit as its box shows it: in whole units,
+/// with the language's decimal separator, 1999 cents as `19.99`, or `19,99`.
+pub(crate) fn minor_as_shown(amount: i128, money: &Money, formats: &Formats) -> String {
+    let digits = formats.currency_digits(money.currency.code());
+    in_whole_units(amount, digits).replace('.', &formats.decimal_separator().to_string())
+}
+
+/// An amount kept in whole units, as the record or an action holds it (`19.99`, `20`), as a money
+/// field shows it: with the currency's decimals and the language's separator (`19,99`, `20,00`).
+/// What isn't an amount of the currency is shown as it is.
+pub(crate) fn whole_as_shown(amount: &str, money: &Money, formats: &Formats) -> String {
+    let digits = formats.currency_digits(money.currency.code());
+    in_smallest_units(amount, digits).map_or_else(
+        || amount.to_owned(),
+        |amount| minor_as_shown(i128::from(amount), money, formats),
+    )
+}
+
+/// An amount kept in a currency's smallest unit, written in whole units with `digits` decimals:
+/// `1999` with 2 is `19.99`, `-5` is `-0.05`, `500` with 0 is `500`.
+pub(crate) fn in_whole_units(amount: i128, digits: u32) -> String {
+    if digits == 0 {
+        return amount.to_string();
+    }
+    let unit = 10_u128.pow(digits);
+    let sign = if amount < 0 { "-" } else { "" };
+    let amount = amount.unsigned_abs();
+    format!(
+        "{sign}{}.{:0width$}",
+        amount / unit,
+        amount % unit,
+        width = digits as usize
+    )
+}
+
+/// What the user typed as an amount, in the currency's smallest unit: `19.99`, `19,99` and
+/// `1 234.5` are read with `digits` decimals as `1999`, `1999` and `123450`. `None` when it isn't
+/// an amount, or has more decimals than the currency, so the input struct's rules say so.
+pub(crate) fn in_smallest_units(typed: &str, digits: u32) -> Option<i64> {
+    let compact: String = typed.chars().filter(|c| !c.is_whitespace() && *c != '\'').collect();
+    // The last separator is the decimal one; any before it group thousands.
+    let point = compact.rfind(['.', ',']);
+    let (whole, fraction) = match point {
+        Some(at) => (&compact[..at], &compact[at + 1..]),
+        None => (compact.as_str(), ""),
+    };
+    let whole: String = whole.chars().filter(|c| *c != '.' && *c != ',').collect();
+    let (negative, whole) = match whole.strip_prefix('-') {
+        Some(rest) => (true, rest.to_owned()),
+        None => (false, whole),
+    };
+    let digits_only = |text: &str| text.chars().all(|c| c.is_ascii_digit());
+    if whole.is_empty() && fraction.is_empty()
+        || !digits_only(&whole)
+        || !digits_only(fraction)
+        || fraction.len() > digits as usize
+    {
+        return None;
+    }
+    let unit = 10_i64.checked_pow(digits)?;
+    let whole: i64 = if whole.is_empty() { 0 } else { whole.parse().ok()? };
+    let fraction: i64 = if fraction.is_empty() {
+        0
+    } else {
+        format!("{fraction:0<width$}", width = digits as usize).parse().ok()?
+    };
+    let amount = whole.checked_mul(unit)?.checked_add(fraction)?;
+    Some(if negative { -amount } else { amount })
+}
+
+/// How a date with a time is written in a form: what `<input type="datetime-local">` sends.
+pub(crate) const LOCAL: &str = "%Y-%m-%dT%H:%M";
+
+/// How a list or map is edited, which also says how the panel tidies what it sends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ListShape {
+    /// Words or numbers added one by one: a `Vec<String>`.
+    Tags,
+    /// Some of an enum's values, ticked: a `Vec<Status>`.
+    Choices,
+    /// Rows of a struct's fields, such as a `Vec<Part>`; `booleans` are its yes-or-no fields.
+    Rows { booleans: Vec<&'static str> },
+    /// Values under names the user types: a `BTreeMap<String, String>`.
+    Pairs,
+}
+
+/// How a field of this kind is edited as a list, when it is one a form can edit.
+pub(crate) fn list_shape(kind: &FieldKind) -> Option<ListShape> {
+    let plain = |kind: &FieldKind| matches!(kind, FieldKind::Text | FieldKind::Integer | FieldKind::Number);
+    match kind {
+        FieldKind::List(item) if plain(item) => Some(ListShape::Tags),
+        FieldKind::List(item) if matches!(**item, FieldKind::Choice(_)) => Some(ListShape::Choices),
+        FieldKind::List(item) => match &**item {
+            // A row holds fields edited in one box each.
+            FieldKind::Group(fields)
+                if !fields.is_empty()
+                    && fields.iter().all(|field| {
+                        matches!(
+                            field.kind,
+                            FieldKind::Text
+                                | FieldKind::Integer
+                                | FieldKind::Number
+                                | FieldKind::Boolean
+                                | FieldKind::Choice(_)
+                                | FieldKind::Date
+                                | FieldKind::Time
+                        )
+                    }) =>
+            {
+                Some(ListShape::Rows {
+                    booleans: fields
+                        .iter()
+                        .filter(|field| field.kind == FieldKind::Boolean)
+                        .map(|field| field.name)
+                        .collect(),
+                })
+            }
+            _ => None,
+        },
+        FieldKind::Map(value) if plain(value) => Some(ListShape::Pairs),
+        _ => None,
+    }
+}
+
+/// What a form sent for a list or map, as its input struct reads it. A form sends a list as an
+/// array or as an object keyed by position, and leaves out a list with nothing in it; it sends
+/// named values as rows of a name and a value. Empty items, blank rows and rows without a name
+/// are dropped, and a row's unticked boxes are `0`.
+pub(crate) fn tidy_list(sent: Option<serde_json::Value>, shape: &ListShape) -> serde_json::Value {
+    use serde_json::Value;
+
+    let blank = |value: &Value| match value {
+        Value::Null => true,
+        Value::String(text) => text.trim().is_empty(),
+        _ => false,
+    };
+    let items: Vec<Value> = match sent {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(items)) => items,
+        // Named values a client sends as they are.
+        Some(Value::Object(map)) if *shape == ListShape::Pairs && !map.values().all(Value::is_object) => {
+            return Value::Object(map);
+        }
+        Some(Value::Object(map)) => {
+            let mut entries: Vec<(String, Value)> = map.into_iter().collect();
+            entries.sort_by_key(|(key, _)| key.parse::<u64>().unwrap_or(u64::MAX));
+            entries.into_iter().map(|(_, item)| item).collect()
+        }
+        Some(item) => vec![item],
+    };
+    match shape {
+        ListShape::Tags | ListShape::Choices => Value::Array(items.into_iter().filter(|item| !blank(item)).collect()),
+        ListShape::Rows { booleans } => Value::Array(
+            items
+                .into_iter()
+                .filter_map(|row| {
+                    let Value::Object(mut row) = row else { return None };
+                    let typed = row
+                        .iter()
+                        .any(|(name, value)| !booleans.contains(&name.as_str()) && !blank(value));
+                    if !typed {
+                        return None;
+                    }
+                    for name in booleans {
+                        row.entry(*name).or_insert_with(|| Value::from("0"));
+                    }
+                    Some(Value::Object(row))
+                })
+                .collect(),
+        ),
+        ListShape::Pairs => Value::Object(
+            items
+                .into_iter()
+                .filter_map(|row| {
+                    let key = row.get("key")?.as_str()?.trim().to_owned();
+                    let value = row.get("value").cloned().unwrap_or(Value::from(""));
+                    (!key.is_empty()).then_some((key, value))
+                })
+                .collect(),
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{in_smallest_units, in_whole_units};
+
+    #[test]
+    fn what_a_form_sends_for_a_list_is_tidied() {
+        use super::{ListShape, tidy_list};
+        use serde_json::json;
+
+        assert_eq!(tidy_list(None, &ListShape::Tags), json!([]));
+        assert_eq!(
+            tidy_list(Some(json!(["rope", " ", "", "knot"])), &ListShape::Tags),
+            json!(["rope", "knot"])
+        );
+        assert_eq!(tidy_list(Some(json!("rope")), &ListShape::Tags), json!(["rope"]));
+        assert_eq!(
+            tidy_list(Some(json!({ "1": "b", "0": "a" })), &ListShape::Choices),
+            json!(["a", "b"])
+        );
+
+        let rows = ListShape::Rows {
+            booleans: vec!["spare"],
+        };
+        assert_eq!(
+            tidy_list(
+                Some(json!([
+                    { "name": "Shackle", "quantity": "2", "spare": "1" },
+                    { "name": "", "quantity": "" },
+                    { "name": "Rope", "quantity": "" },
+                ])),
+                &rows
+            ),
+            json!([
+                { "name": "Shackle", "quantity": "2", "spare": "1" },
+                { "name": "Rope", "quantity": "", "spare": "0" },
+            ])
+        );
+
+        assert_eq!(
+            tidy_list(
+                Some(json!([
+                    { "key": "Colour", "value": "Red" },
+                    { "key": " ", "value": "lost" },
+                    { "key": "Length", "value": "10 m" },
+                ])),
+                &ListShape::Pairs
+            ),
+            json!({ "Colour": "Red", "Length": "10 m" })
+        );
+        assert_eq!(
+            tidy_list(Some(json!({ "Colour": "Red" })), &ListShape::Pairs),
+            json!({ "Colour": "Red" })
+        );
+        assert_eq!(tidy_list(None, &ListShape::Pairs), json!({}));
+    }
+
+    #[test]
+    fn money_is_edited_in_whole_units() {
+        assert_eq!(in_whole_units(1999, 2), "19.99");
+        assert_eq!(in_whole_units(5, 2), "0.05");
+        assert_eq!(in_whole_units(-5, 2), "-0.05");
+        assert_eq!(in_whole_units(500, 0), "500");
+        assert_eq!(in_whole_units(1234, 3), "1.234");
+    }
+
+    #[test]
+    fn typed_amounts_are_read_in_the_smallest_unit() {
+        assert_eq!(in_smallest_units("19.99", 2), Some(1999));
+        assert_eq!(in_smallest_units("19,99", 2), Some(1999));
+        assert_eq!(in_smallest_units("19.9", 2), Some(1990));
+        assert_eq!(in_smallest_units("19", 2), Some(1900));
+        assert_eq!(in_smallest_units(".5", 2), Some(50));
+        assert_eq!(in_smallest_units("1 234,50", 2), Some(123_450));
+        assert_eq!(in_smallest_units("1,234.50", 2), Some(123_450));
+        assert_eq!(in_smallest_units("1\u{a0}234", 2), Some(123_400));
+        assert_eq!(in_smallest_units("-3.10", 2), Some(-310));
+        assert_eq!(in_smallest_units("500", 0), Some(500));
+        assert_eq!(
+            in_smallest_units("19.999", 2),
+            None,
+            "more decimals than the currency has"
+        );
+        assert_eq!(in_smallest_units("5.5", 0), None);
+        assert_eq!(in_smallest_units("abc", 2), None);
+        assert_eq!(in_smallest_units("", 2), None);
+        assert_eq!(in_smallest_units("-", 2), None);
+    }
+}
