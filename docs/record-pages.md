@@ -7,7 +7,7 @@ order: 4
 
 Every record has a page of its own at `{panel}/{resource}/{key}`, read only: its values, then
 the cards and related lists its edit page shows. Its header holds **Edit**, the actions offered
-on the record (`Action::on_record(true)`) and **Delete**, as the edit page does. The eye on a
+on the record (`Action::on_record()`) and **Delete**, as the edit page does. The eye on a
 table's rows opens it, a click on a row opens it too, and a related record's title in a table
 leads to it; where the user may not read a record, they lead to its form instead.
 

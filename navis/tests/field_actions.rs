@@ -4,7 +4,7 @@ use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use navis::{Action, Color, Currency, Done, Form, Icon, Resource, Values};
+use navis::{Action, Color, Currency, Done, Filled, Form, Icon, Resource, Values};
 use support::{Order, OrderPolicy, Product, app, on_each_database, products};
 
 #[laravel::input(fills = Product)]
@@ -33,7 +33,7 @@ impl Resource for Products {
                     let letters: String = name.chars().filter(char::is_ascii_alphabetic).take(3).collect();
                     let number = product.map_or(0, |product| product.id);
                     Ok(
-                        Done::set(Product::sku, format!("{}-{number:03}", letters.to_uppercase()))
+                        Filled::set(Product::sku, format!("{}-{number:03}", letters.to_uppercase()))
                             .and_set(Product::status, "draft"),
                     )
                 },
@@ -47,14 +47,14 @@ impl Resource for Products {
                         .next()
                         .map(|first| first.to_uppercase().chain(letters).collect())
                         .unwrap_or_default();
-                    Ok(Done::set(Product::name, tidy))
+                    Ok(Filled::set(Product::name, tidy))
                 },
             ))
             .suffix_action(
                 Action::new("Clear")
                     .color(Color::Danger)
                     .confirm("Clear the name of this :label?")
-                    .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::name, ""))),
+                    .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Filled::set(Product::name, ""))),
             )
             .field(Product::price_cents)
             .money_minor(Currency::USD)
@@ -63,8 +63,9 @@ impl Resource for Products {
                     .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::notice("The price looks right"))),
             )
             .prefix_action(
-                Action::new("Round")
-                    .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::price_cents, 1999))),
+                Action::new("Round").run_form(async |_: Option<Product>, _: Values<Product>| {
+                    Ok(Filled::set(Product::price_cents, 1999))
+                }),
             )
     }
 }
@@ -82,7 +83,7 @@ impl Resource for WholePrices {
             .money(Currency::USD)
             .suffix_action(
                 Action::new("Round")
-                    .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::price_cents, 20))),
+                    .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Filled::set(Product::price_cents, 20))),
             )
     }
 }
@@ -103,7 +104,7 @@ impl Resource for Orders {
     fn form(form: Form<Order>) -> Form<Order> {
         form.field(Order::reference).suffix_action(
             Action::new("Next reference")
-                .run_form(async |_: Option<Order>, _: Values<Order>| Ok(Done::set(Order::reference, "ORD-9"))),
+                .run_form(async |_: Option<Order>, _: Values<Order>| Ok(Filled::set(Order::reference, "ORD-9"))),
         )
     }
 }
@@ -138,13 +139,13 @@ impl Resource for Shipments {
             .suffix_action(
                 Action::new("Renumber")
                     .policy(ReferencePolicy::renumber)
-                    .run_form(async |_: Option<Order>, _: Values<Order>| Ok(Done::set(Order::reference, "ORD-R"))),
+                    .run_form(async |_: Option<Order>, _: Values<Order>| Ok(Filled::set(Order::reference, "ORD-R"))),
             )
             .prefix_action(
                 Action::new("Suggest")
                     .policy(ReferencePolicy::suggest)
                     .policy_for_new(ReferencePolicy::suggest_new)
-                    .run_form(async |_: Option<Order>, _: Values<Order>| Ok(Done::set(Order::reference, "ORD-S"))),
+                    .run_form(async |_: Option<Order>, _: Values<Order>| Ok(Filled::set(Order::reference, "ORD-S"))),
             )
     }
 }

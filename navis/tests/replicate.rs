@@ -54,7 +54,7 @@ impl Resource for Items {
     }
 
     fn actions(actions: Actions<Item>) -> Actions<Item> {
-        actions.row(Action::replicate().except([Item::slug]).on_record(true))
+        actions.row(Action::replicate().except([Item::slug]).on_record())
     }
 
     /// A new item starts as a draft with a slug of its own.

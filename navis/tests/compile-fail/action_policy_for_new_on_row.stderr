@@ -1,0 +1,17 @@
+error[E0277]: `.policy_for_new(..)` is a field's action's option, but this action is `RowReady`
+  --> tests/compile-fail/action_policy_for_new_on_row.rs:37:10
+   |
+37 |         .policy_for_new(ProductPolicy::suggest);
+   |          ^^^^^^^^^^^^^^ not a field's action
+   |
+   = help: the trait `TakesPolicyForNew` is not implemented for `RowReady`
+   = note: only a field's action, `.run_form(..)`, runs in the form for a new record; a row or a bulk action runs on records that exist, and its `.policy(..)` is asked about them
+note: required by a bound in `navis::Action::<M, K, I, G>::policy_for_new`
+  --> src/action.rs
+   |
+   | impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
+...
+   |     pub fn policy_for_new<U, Marker, Then>(
+...
+   |         K: TakesPolicyForNew<Then = Then>,
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Action::<M, K, I, G>::policy_for_new`

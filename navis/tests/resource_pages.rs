@@ -35,7 +35,7 @@ impl Resource for Products {
     fn actions(actions: Actions<Product>) -> Actions<Product> {
         actions.row(
             Action::new("Restock")
-                .on_record(true)
+                .on_record()
                 .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Restocked"))),
         )
     }

@@ -145,10 +145,10 @@ with its label in a tooltip; `ButtonContent::IconAndLabel` shows both, and
 card, more than one button folds into the menu. `Panel::row_actions(..)` and
 `Panel::row_action_content(..)` set them for every table.
 
-`.on_record(true)` offers a row action on the record itself too: in the header of its own page
+`.on_record()` offers a row action on the record itself too: in the header of its own page
 and its view dialog, of its edit page and of its edit dialog, and of the pages you wrote for it,
 beside Delete. A bulk action isn't
-offered on the record; `.on_record(true)` on one stops the panel at start. With more than one action there, they
+offered on the record: `.on_record()` and `.shown(..)` don't compile on one. With more than one action there, they
 are the items of a "⋯" menu, Delete last. `.shown(Shown::Inline)` makes it a button there
 whatever the others do, and `.shown(Shown::Menu)` an item of the menu; on a phone the buttons
 fold into the menu as a row's do. Its visibility and policy are asked of that record,

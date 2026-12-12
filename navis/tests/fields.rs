@@ -5,7 +5,7 @@ mod support;
 use laravel::config::database::ConnectionConfig;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use navis::{Action, Currency, Done, Form, Resource, Values};
+use navis::{Action, Currency, Filled, Form, Resource, Values};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -79,7 +79,7 @@ impl Resource for Kits {
             .suffix_action(
                 Action::new("Shout").run_form(async |_: Option<Bundle>, form: Values<Bundle>| {
                     let name = form.text(Bundle::name).unwrap_or_default();
-                    Ok(Done::set(Bundle::name, name.to_uppercase()))
+                    Ok(Filled::set(Bundle::name, name.to_uppercase()))
                 }),
             )
             .field(Bundle::tags)

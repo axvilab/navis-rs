@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use laravel::prelude::{Authenticated, Inject};
 use laravel::testing::prelude::*;
-use navis::{Action, Actions, Done, Form, PageContext, RecordContext, Resource, Values};
+use navis::{Action, Actions, Done, FieldAction, Filled, Form, PageContext, RecordContext, Resource, Values};
 use support::{Product, User, app_serving, products, sqlite};
 
 /// A service the application binds, for actions to take.
@@ -104,6 +104,7 @@ impl Resource for Gadgets {
     fn form(form: Form<Product>) -> Form<Product> {
         form.field(Product::name)
             .field(Product::sku)
+            .prefix_action(old_fill())
             .suffix_action(Action::new("Initials").run_form(
                 async |cx: PageContext<User>, product: Option<Product>, form: Values<Product>| {
                     let initials: String = cx
@@ -114,32 +115,34 @@ impl Resource for Gadgets {
                         .collect();
                     let name = form.text(Product::name).unwrap_or_default().to_uppercase();
                     let number = product.map_or(0, |product| product.id);
-                    Ok(Done::set(Product::sku, format!("{initials}-{name}-{number}")))
+                    Ok(Filled::set(Product::sku, format!("{initials}-{name}-{number}")))
                 },
             ))
     }
 }
 
-/// The same products, their actions written as before 0.4: the input named with `.input::<T>()`
-/// and the button narrowed with `.visible(..)`.
-pub struct OldActions;
+/// The same products, an action narrowed twice: both must allow it.
+pub struct Narrowed;
 
 #[navis::resource]
-impl Resource for OldActions {
+impl Resource for Narrowed {
     type Model = Product;
-    const SLUG: Option<&'static str> = Some("old-actions");
+    const SLUG: Option<&'static str> = Some("narrowed");
 
-    #[allow(deprecated, reason = "the deprecated aliases keep working")]
     fn actions(actions: Actions<Product>) -> Actions<Product> {
         actions.row(
             Action::new("Restock")
-                .input::<Restock>()
-                .visible(|product: &Product| product.status == "active")
-                .run(async |cx: RecordContext<User, Product>, input: Restock| {
-                    Ok(Done::notice(format!("{} of {}", input.amount, cx.record().name)))
-                }),
+                .allowed(|_: &PageContext<User>, product: &Product| product.status == "active")
+                .allowed(|_: &PageContext<User>, product: &Product| product.name != "Product 02")
+                .run(async |cx: RecordContext<User, Product>| Ok(Done::notice(cx.record().name.clone()))),
         )
     }
+}
+
+/// A field's action written as before 0.5, answering with `Done::set(..)`.
+#[allow(deprecated, reason = "the deprecated answer keeps working")]
+fn old_fill() -> impl FieldAction<Product> {
+    Action::new("Old").run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::sku, "OLD-1")))
 }
 
 async fn app() -> laravel::Result<(Application, User, User)> {
@@ -263,45 +266,57 @@ async fn a_fields_action_takes_a_context() -> laravel::Result<()> {
 }
 
 #[tokio::test]
-async fn the_deprecated_input_and_visible_still_work() -> laravel::Result<()> {
+async fn a_fields_action_may_answer_with_done_as_before() -> laravel::Result<()> {
     let (app, admin, _) = app().await?;
-    products(&app, 3).await?;
+    products(&app, 1).await?;
 
-    app.get("/admin/old-actions")
+    app.post("/admin/gadgets/1/fields/sku/old")
         .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Target", "nv-page-form")
+        .form([("name", "Rope"), ("sku", "SKU-001")])
         .await
         .assert_ok()
-        .assert_see("formaction=\"/admin/old-actions/actions/restock\" name=\"records[]\" value=\"1\"")
-        .assert_dont_see("formaction=\"/admin/old-actions/actions/restock\" name=\"records[]\" value=\"3\"");
-    app.post("/admin/old-actions/actions/restock")
-        .acting_as(&admin)
-        .form([("records[]", "3"), ("_run", "1"), ("amount", "2")])
-        .await
-        .assert_status(403);
-    let done = app
-        .post("/admin/old-actions/actions/restock")
-        .acting_as(&admin)
-        .form([("records[]", "1"), ("_run", "1"), ("amount", "2")])
-        .await;
-    done.assert_redirect_to("/admin/old-actions");
-    app.get("/admin/old-actions")
-        .acting_as(&admin)
-        .with_cookies_from(&done)
-        .await
-        .assert_see("2 of Product 01");
+        .assert_see("value=\"OLD-1\"");
     Ok(())
 }
 
-/// `.input::<T>()` naming another struct than the closure takes stops the application at start.
+/// `.allowed(..)` given twice: both must allow the action.
+#[tokio::test]
+async fn two_alloweds_must_both_allow() -> laravel::Result<()> {
+    let (app, admin, _) = app().await?;
+    products(&app, 3).await?;
+
+    app.get("/admin/narrowed")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("formaction=\"/admin/narrowed/actions/restock\" name=\"records[]\" value=\"1\"")
+        .assert_dont_see("formaction=\"/admin/narrowed/actions/restock\" name=\"records[]\" value=\"2\"")
+        .assert_dont_see("formaction=\"/admin/narrowed/actions/restock\" name=\"records[]\" value=\"3\"");
+    for refused in ["2", "3"] {
+        app.post("/admin/narrowed/actions/restock")
+            .acting_as(&admin)
+            .form([("records[]", refused)])
+            .await
+            .assert_status(403);
+    }
+    app.post("/admin/narrowed/actions/restock")
+        .acting_as(&admin)
+        .form([("records[]", "1")])
+        .await
+        .assert_redirect_to("/admin/narrowed");
+    Ok(())
+}
+
+/// A row action's closure that takes the model itself, which the framework would read from the
+/// address and not the record the action runs on, stops the application at start.
 #[test]
 #[should_panic(
-    expected = "names `action_handlers::Restock` with `.input::<T>()`, but its `.run(..)` takes no input struct"
+    expected = "the row action `Restock` takes `Product` as an argument of its own, which isn't the record it runs on; take `RecordContext<User, Product>` and `cx.record()`"
 )]
-fn an_input_the_closure_doesnt_take_is_refused() {
-    #[allow(deprecated, reason = "the deprecated alias is what is checked")]
-    let _ = Action::<Product>::new("Restock")
-        .input::<Restock>()
-        .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Restocked")));
+fn a_closure_of_the_model_itself_is_refused() {
+    let _ = Action::<Product>::new("Restock").run(async |_: Product| Ok(Done::notice("Restocked")));
 }
 
 /// An action's name is its address; its button says the name in words or its own label.

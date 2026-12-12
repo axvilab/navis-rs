@@ -77,6 +77,17 @@ All notable changes to Navis are written down here. The format follows
 - `.span(..)` takes a `Span` wherever it is offered, on a form's field, a page form's field, a
   record's detail and a block: `.span(Columns::Two)` as before, or `.span(Span::Full)` for the
   whole row, as `.wide()` says it.
+- **An action's kind is part of its type**, decided by its run: `.run(..)` makes a row action,
+  `.run_many(..)` a bulk action and `.run_form(..)` a field's action (`navis::action::kind`).
+  `.row(..)` takes only a row action, `.bulk(..)` only a bulk one and a field's
+  `.suffix_action(..)`/`.prefix_action(..)` only a field's; an action given no run doesn't
+  compile in any of them. `.on_record()` and `.shown(..)` exist only on a row action, before or
+  after its run, and `.policy_for_new(..)` only on a field's action. A function that makes an
+  action returns `impl RowAction<Product>`, `impl BulkAction<..>` or `impl FieldAction<..>`.
+- `Filled`, what a field's action answers: `Filled::set(..)`, `.and_set(..)`,
+  `Filled::invalid(..)`, `.and_invalid(..)`, `Filled::notice(..)`, `.and_notice(..)`. A `Done`
+  converts into it, so a field's action may still answer with `Done::notice(..)` or
+  `Done::redirect(..)`.
 
 ### Changed
 
@@ -145,9 +156,24 @@ What to change when upgrading from 0.4:
 | `.without_create()` on the list of a relation through others | stops the application at start: leave it out | breaking (it was ignored: such a list creates nothing) |
 | `Relations::list(..)`, `card(..)` in a bound of your own (`F: IntoHas<M>`) | `X: navis::relations::ListOf<M, K>` / `CardOf<M, K>` | breaking |
 | `Span::Columns(2)` on a block | `.span(Columns::Two)`, or `Span::Columns(Columns::Two)` | breaking: a grid has one to four columns, as a form's |
+| `.on_record(true)` | `.on_record()`; where it was `false`, leave the call out; where it was a condition, call it after `.run(..)` when it holds (`if c { action.on_record() } else { action }`) | breaking |
+| `.row(..)` of an action given `.run_many(..)`, `.bulk(..)` of one given `.run(..)`, an action given no run, a field's `.suffix_action(..)` of an action given `.run(..)` or `.run_many(..)` | compile error that names the kind it takes | breaking (it stopped the application at start) |
+| `.on_record()` or `.shown(..)` on a bulk action or a field's action; `.run_many(..)` after them | compile error | breaking (`.on_record(true)` stopped the application at start, `.shown(..)` was ignored) |
+| `.policy_for_new(..)` on a row or a bulk action | compile error | breaking (it was ignored) |
+| `.policy(..)` and `.permission(..)` on one action, or either twice, or either on `Action::replicate()` | compile error: keep one; `.allowed(..)` narrows | breaking (the last one won) |
+| `.allowed(..)` given twice | both must allow | behaviour (the last one won) |
+| a function of your own `fn x() -> Action<Product>` that returns an action with a run | `fn x() -> impl navis::RowAction<Product>` (or `BulkAction`, `FieldAction`) | breaking: `Action<Product>` is an action not run yet |
+| `Done::set(..)`, `.and_set(..)`, `Done::invalid(..)`, `.and_invalid(..)` from a field's action | `Filled::set(..)`, `.and_set(..)`, `Filled::invalid(..)`, `.and_invalid(..)` | deprecated; elsewhere they did nothing |
+| a field's action whose closure only fails, `Err(..)` | `Err::<Filled, _>(..)`: the closure's answer is any type that converts into `Filled` | breaking |
+| `Action::input::<T>()` | removed: the input struct is the last argument of `.run(..)`'s closure | breaking (deprecated in 0.4) |
+| `Action::visible(..)` | removed: `.allowed(..)` | breaking (deprecated in 0.4) |
+| a row action's closure of the record alone, `async \|product: Product\| ..` | `async \|cx: RecordContext<User, Product>\| ..`, `cx.record()`; a closure that takes the model stops the application at start | breaking (it didn't compile for a `#[model]`, deprecated in 0.4) |
+| `navis::action::ByRecord` | removed | breaking |
 
-No option changed its arguments here, so nothing compiles with a different meaning: every
-change above is a compile error that names the fix, or a deprecation warning.
+Only `.on_record(..)` lost an argument: rustc says to remove it, which is right for `true` and
+wrong for `false`, so delete a call that said `false`. Nothing else compiles with a different
+meaning: every other change above is a compile error that names the fix, a deprecation warning,
+or a start-up check.
 
 ## [0.4.1] - 2026-12-12
 

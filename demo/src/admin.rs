@@ -9,8 +9,9 @@ use laravel::time::civil::{Date, Time};
 use laravel::validation::Sometimes;
 use navis::block::{Button, Grid, Stat};
 use navis::{
-    Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Form, Icon, Notice, PageContext,
-    Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Screens, Shown, Table, Values,
+    Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon, Notice,
+    PageContext, Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Screens, Shown, Table,
+    Values,
 };
 
 use std::collections::BTreeMap;
@@ -170,7 +171,7 @@ impl Resource for Products {
             .row(
                 Action::replicate()
                     .except([Product::sku])
-                    .on_record(true)
+                    .on_record()
                     .shown(Shown::Inline),
             )
             .row(
@@ -179,7 +180,7 @@ impl Resource for Products {
                     .color(Color::Success)
                     .confirm("How many :title came in?")
                     .allowed(|_: &PageContext<User>, product: &Product| product.status != Status::Archived)
-                    .on_record(true)
+                    .on_record()
                     .run(async |cx: RecordContext<User, Product>, restock: Restock| {
                         let mut product = cx.into_record();
                         let stock = product.stock.saturating_add(restock.quantity);
@@ -201,7 +202,7 @@ impl Resource for Products {
                     .allowed(|_: &PageContext<User>, product: &Product| {
                         !product.is_featured && product.status == Status::Active
                     })
-                    .on_record(true)
+                    .on_record()
                     .run(async |cx: RecordContext<User, Product>| {
                         let mut product = cx.into_record();
                         product.update().is_featured(true).await?;
@@ -254,7 +255,7 @@ impl Resource for Products {
                     let category = form.text(Product::category).unwrap_or("hs");
                     let letters: String = category.chars().take(3).collect();
                     let sku = format!("{}-{}", letters.to_uppercase(), laravel::str::random(5).to_uppercase());
-                    Ok(Done::set(Product::sku, sku))
+                    Ok(Filled::set(Product::sku, sku))
                 },
             ))
             .field(Product::category)

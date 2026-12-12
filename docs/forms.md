@@ -20,10 +20,10 @@ fn form(form: Form<Product>) -> Form<Product> {
         .suffix_action(Action::new("Generate a SKU").icon(Icon::WandSparkles).run_form(
             async |_product: Option<Product>, form: Values<Product>| {
                 let Some(category) = form.text(Product::category) else {
-                    return Ok(Done::invalid(Product::category, "Choose a category first."));
+                    return Ok(Filled::invalid(Product::category, "Choose a category first."));
                 };
                 let letters: String = category.chars().take(3).collect();
-                Ok(Done::set(Product::sku, format!("{}-001", letters.to_uppercase())))
+                Ok(Filled::set(Product::sku, format!("{}-001", letters.to_uppercase())))
             },
         ))
         .field(Product::category)
@@ -197,10 +197,13 @@ with the record (none in a new record's form) and what the form holds as typed, 
 the column's type (`Option<Category>`, `None` while the field is empty or holds what isn't one),
 and `form.get(StoreProduct::note)` a field of the input struct. What it returns:
 
-- `Done::set(column, value)` fills a field, as the column's own type; nothing is saved;
-- `Done::invalid(column, message)` sends the form back with the message under that field, as a
+- `Filled::set(column, value)` fills a field, as the column's own type; nothing is saved;
+- `Filled::invalid(column, message)` sends the form back with the message under that field, as a
   broken rule does, when the action can't run on what the form holds;
-- `Done::notice(..)` shows a notice.
+- `.and_notice(..)` adds a notice, and `Filled::notice(..)` is one alone.
+
+A field's action is one given `.run_form(..)`; an action given `.run(..)` or `.run_many(..)`
+doesn't compile in a field's box.
 
 In the example above, the SKU generator asks for a category before it runs.
 

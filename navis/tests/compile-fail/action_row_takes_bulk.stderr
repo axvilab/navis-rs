@@ -1,0 +1,17 @@
+error[E0277]: `.row(..)` lists an action on one record, but this is `navis::Action<Product, BulkReady>`
+  --> tests/compile-fail/action_row_takes_bulk.rs:23:17
+   |
+23 |     actions.row(Action::new("Count").run_many(async |_: Vec<Product>| Ok(Done::notice("Counted"))))
+   |             --- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not a row action
+   |             |
+   |             required by a bound introduced by this call
+   |
+   = help: the trait `RowAction<Product>` is not implemented for `navis::Action<Product, BulkReady>`
+   = note: a row action runs with `.run(..)`; an action given `.run_many(..)` goes in `.bulk(..)`, one given `.run_form(..)` in a form field's `.suffix_action(..)`, and one given no run does nothing yet
+note: required by a bound in `navis::Actions::<M>::row`
+  --> src/action.rs
+   |
+   | impl<M: Model> Actions<M> {
+...
+   |     pub fn row<A: RowAction<M>>(mut self, action: A) -> Self {
+   |                   ^^^^^^^^^^^^ required by this bound in `Actions::<M>::row`
