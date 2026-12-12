@@ -13,7 +13,7 @@ use laravel::http::Request;
 use laravel::validation::{ValidatesRequest, ValidationError};
 use serde::de::DeserializeOwned;
 
-use super::{Boxed, Done, Read, Values, WithInput};
+use super::{Boxed, Done, Filled, Read, Values, WithInput};
 use crate::form::probe::Field;
 use crate::page::{ErasedPage, extract};
 
@@ -21,7 +21,6 @@ use crate::page::{ErasedPage, extract};
 /// from, and how it is read from the request.
 #[doc(hidden)]
 pub struct Asked {
-    pub(crate) id: TypeId,
     pub(crate) name: &'static str,
     pub(crate) fields: Vec<Field>,
     pub(crate) read: Read,
@@ -34,7 +33,6 @@ impl Asked {
         T: DeserializeOwned + ValidatesRequest + Send + 'static,
     {
         Self {
-            id: TypeId::of::<T>(),
             name: std::any::type_name::<T>(),
             fields: crate::form::probe::fields::<T>(),
             read: Arc::new(|request: &Request| {
@@ -57,10 +55,6 @@ pub struct ByExtractors;
 /// The arguments of a closure whose last is the input struct.
 #[doc(hidden)]
 pub struct ByInput;
-
-/// The record as a closure's first argument, as row actions took it before they were handlers.
-#[doc(hidden)]
-pub struct ByRecord;
 
 /// The input struct an action read, as its closure takes it.
 fn input_of<T: 'static>(input: Box<dyn Any + Send>) -> laravel::Result<T> {
@@ -87,6 +81,9 @@ pub trait RunHandler<M, Args>: Send + Sync + Sized + 'static {
 
     /// The input struct the closure takes last, if any.
     fn asks() -> Option<Asked>;
+
+    /// Whether one of the closure's extractors is the model itself.
+    fn takes_the_model() -> bool;
 
     /// Extracts the arguments and runs the closure on `record`, with the input read before.
     fn call(
@@ -124,14 +121,14 @@ pub trait ManyHandler<M, Args>: Send + Sync + Sized + 'static {
     ) -> Boxed<'static, laravel::Result<Done>>;
 }
 
-/// A field's action's `run_form`: an async closure returning `navis::Result<Done>` whose
+/// A field's action's `run_form`: an async closure returning `navis::Result<Filled>` whose
 /// arguments are extractors, then the record being edited, `Option<M>`, and what the form holds,
 /// `Values<M>`.
 #[doc(hidden)]
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't run as an action of a form's field of `{M}`",
     label = "not an action's `run_form`",
-    note = "an action's `run_form` is an async closure returning `navis::Result<Done>`, whose arguments are \
+    note = "an action's `run_form` is an async closure returning `navis::Result<Filled>`, whose arguments are \
             extractors, such as `PageContext<User>` or `Inject<Mailer>`, in any order, then the record being \
             edited, `Option<{M}>`, and what the form holds, `Values<{M}>`"
 )]
@@ -162,6 +159,10 @@ macro_rules! handlers {
                 None
             }
 
+            fn takes_the_model() -> bool {
+                [$(TypeId::of::<$kind>()),*].contains(&TypeId::of::<M>())
+            }
+
             #[allow(unused_mut, reason = "a closure of no arguments extracts nothing")]
             fn call(self: Arc<Self>, mut parts: Parts, record: M, _: Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> {
                 Box::pin(async move {
@@ -184,6 +185,10 @@ macro_rules! handlers {
 
             fn asks() -> Option<Asked> {
                 Some(Asked::of::<T>())
+            }
+
+            fn takes_the_model() -> bool {
+                [$(TypeId::of::<$kind>()),*].contains(&TypeId::of::<M>())
             }
 
             #[allow(unused_mut, reason = "a closure of the input alone extracts nothing")]
@@ -243,10 +248,11 @@ macro_rules! handlers {
             }
         }
 
-        impl<F, Fut, M, $($kind,)*> FormHandler<M, (ByExtractors, $($kind,)*)> for F
+        impl<F, Fut, R, M, $($kind,)*> FormHandler<M, (ByExtractors, $($kind,)*)> for F
         where
             F: Fn($($kind,)* Option<M>, Values<M>) -> Fut + Send + Sync + 'static,
-            Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
+            Fut: Future<Output = laravel::Result<R>> + Send + 'static,
+            R: Into<Filled>,
             M: Send + 'static,
             $($kind: FromRequestParts<()> + Send + 'static, <$kind as FromRequestParts<()>>::Rejection: Into<laravel::Error>,)*
         {
@@ -254,7 +260,8 @@ macro_rules! handlers {
             fn call(self: Arc<Self>, mut parts: Parts, record: Option<M>, values: Values<M>) -> Boxed<'static, laravel::Result<Done>> {
                 Box::pin(async move {
                     $(let $name = extract::<$kind>(&mut parts).await?;)*
-                    (*self)($($name,)* record, values).await
+                    let filled: Filled = (*self)($($name,)* record, values).await?.into();
+                    Ok(filled.into_done())
                 })
             }
         }
@@ -270,45 +277,3 @@ handlers!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5);
 handlers!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6);
 handlers!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6, A7 a7);
 handlers!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6, A7 a7, A8 a8);
-
-/// A row action's closure of the record alone, as row actions were written before they were
-/// handlers: `async |product: Product| ..`. Take the record through `RecordContext` instead.
-impl<F, Fut, M> RunHandler<M, (ByRecord,)> for F
-where
-    F: Fn(M) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
-    M: Send + 'static,
-{
-    type Asks = ();
-
-    fn asks() -> Option<Asked> {
-        None
-    }
-
-    fn call(self: Arc<Self>, _: Parts, record: M, _: Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> {
-        Box::pin(async move { (*self)(record).await })
-    }
-}
-
-/// A row action's closure of the record and the input struct, as row actions were written
-/// before they were handlers: `async |product: Product, input: Restock| ..`.
-impl<F, Fut, M, T> RunHandler<M, (ByRecord, T)> for F
-where
-    F: Fn(M, T) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = laravel::Result<Done>> + Send + 'static,
-    M: Send + 'static,
-    T: DeserializeOwned + ValidatesRequest + Send + 'static,
-{
-    type Asks = WithInput<T>;
-
-    fn asks() -> Option<Asked> {
-        Some(Asked::of::<T>())
-    }
-
-    fn call(self: Arc<Self>, _: Parts, record: M, input: Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> {
-        Box::pin(async move {
-            let input = input_of::<T>(input)?;
-            (*self)(record, input).await
-        })
-    }
-}

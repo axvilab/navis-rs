@@ -6,7 +6,9 @@ mod support;
 use laravel::config::database::ConnectionConfig;
 use laravel::model::{BelongsTo, HasMany, create, model};
 use laravel::testing::prelude::*;
-use navis::{Action, Actions, Done, Form, Place, RecordContext, RecordView, Relations, Resource, Table, Values};
+use navis::{
+    Action, Actions, Done, Filled, Form, Place, RecordContext, RecordView, Relations, Resource, Table, Values,
+};
 use support::{User, app, on_each_database};
 
 #[model]
@@ -34,7 +36,7 @@ impl Resource for Teams {
 
     fn form(form: Form<Team>) -> Form<Team> {
         form.field(Team::name).suffix_action(
-            Action::new("Shout").run_form(async |_: Option<Team>, _: Values<Team>| Ok(Done::set(Team::name, "TEAM"))),
+            Action::new("Shout").run_form(async |_: Option<Team>, _: Values<Team>| Ok(Filled::set(Team::name, "TEAM"))),
         )
     }
 
@@ -45,7 +47,7 @@ impl Resource for Teams {
     fn actions(actions: Actions<Team>) -> Actions<Team> {
         actions.row(
             Action::new("Rename")
-                .on_record(true)
+                .on_record()
                 .run(async |_: RecordContext<User, Team>| Ok(Done::notice("Renamed"))),
         )
     }
@@ -94,7 +96,7 @@ impl Resource for Tickets {
     fn actions(actions: Actions<Ticket>) -> Actions<Ticket> {
         actions.row(
             Action::new("Close")
-                .on_record(true)
+                .on_record()
                 .run(async |_: RecordContext<User, Ticket>| Ok(Done::notice("Closed"))),
         )
     }

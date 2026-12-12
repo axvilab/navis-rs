@@ -1,0 +1,17 @@
+error[E0277]: `.on_record()` and `.shown(..)` are a row action's options, but this action is `BulkReady`
+  --> tests/compile-fail/action_on_record_on_bulk.rs:25:10
+   |
+25 |         .on_record();
+   |          ^^^^^^^^^ not a row action
+   |
+   = help: the trait `TakesRowOptions` is not implemented for `BulkReady`
+   = note: a bulk action runs on the selected rows and a field's action in a form's field: neither has a row's button or a place in the record's header
+note: required by a bound in `navis::Action::<M, K, I, G>::on_record`
+  --> src/action.rs
+   |
+   | impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
+...
+   |     pub fn on_record<Then>(mut self) -> Action<M, Then, I, G>
+   |     where
+   |         K: TakesRowOptions<Then = Then>,
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Action::<M, K, I, G>::on_record`

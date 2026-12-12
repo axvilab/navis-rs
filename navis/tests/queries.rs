@@ -44,7 +44,7 @@ impl Resource for Products {
             // Offered on the record's form and page too, which read the record once for both.
             .row(
                 Action::new("Raise the price")
-                    .on_record(true)
+                    .on_record()
                     .run(async |cx: RecordContext<User, Product>| {
                         let mut product = cx.into_record();
                         let price = product.price_cents + 100;
@@ -83,18 +83,18 @@ impl Resource for Guarded {
         actions
             .row(
                 Action::new("Raise")
-                    .on_record(true)
+                    .on_record()
                     .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Raised"))),
             )
             .row(
                 Action::new("Lower")
-                    .on_record(true)
+                    .on_record()
                     .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Lowered"))),
             )
             .row(
                 Action::new("Ship")
                     .policy(GuardedPolicy::ship)
-                    .on_record(true)
+                    .on_record()
                     .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Shipped"))),
             )
             .bulk(Action::new("Raise all").run_many(async |_products: Vec<Product>| Ok(Done::notice("Raised"))))

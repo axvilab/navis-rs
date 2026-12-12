@@ -51,6 +51,17 @@ fn actions(actions: Actions<Product>) -> Actions<Product> {
 }
 ```
 
+## Its kind
+
+What an action is follows from its run, and is part of its type: `.run(..)` makes a row action,
+`.run_many(..)` a bulk action, `.run_form(..)` a field's action. `.row(..)` takes only a row
+action, `.bulk(..)` only a bulk one and a field's `.suffix_action(..)` only a field's, and an
+action that never runs doesn't compile in any of them. The options of one kind exist only on it:
+`.on_record()` and `.shown(..)` on a row action, before or after its `.run(..)`, and
+`.policy_for_new(..)` on a field's action; on another kind they don't compile, with a message
+that says why. A function that makes an action returns `impl RowAction<Product>` (or
+`impl BulkAction<..>`, `impl FieldAction<..>`).
+
 ## Its name and its label
 
 `Action::new("restock")` names the action: the name is its address and must be unique among
@@ -110,8 +121,9 @@ the struct's rules comes back under its fields.
 
 An action is allowed where the resource's policy allows changing the record (`update`).
 `.policy(OrderPolicy::refund)` names another method of a policy; `.permission(Permission::Delete)`
-asks the resource's policy for deleting instead. `.allowed(..)` narrows it further, for the user
-and the record, the same word as a page's and a resource's:
+asks the resource's policy for deleting instead. An action names one of the two, once: a second
+doesn't compile. `.allowed(..)` narrows it further, for the user and the record, the same word as
+a page's and a resource's; given twice, both must allow:
 
 ```rust
 Action::new("Publish").allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
@@ -124,15 +136,15 @@ on and says how many were left out.
 ## A field's action
 
 A form's field can carry an action in its box, `.suffix_action(..)` or `.prefix_action(..)`; it
-runs with `run_form` on what the form holds now, and what it returns may set fields of the form,
-which the user then saves or not:
+runs with `run_form` on what the form holds now, and what it returns, `Filled`, may set fields of
+the form, which the user then saves or not:
 
 ```rust
 Action::new("Generate a SKU").run_form(
     async |cx: PageContext<User>, product: Option<Product>, form: Values<Product>| {
         let letters: String = form.text(Product::name).unwrap_or_default().chars().take(3).collect();
         let number = product.map_or(cx.user().id, |product| product.id);
-        Ok(Done::set(
+        Ok(Filled::set(
             Product::sku,
             format!("{}-{number:03}", letters.to_uppercase()),
         ))
@@ -148,7 +160,7 @@ A built-in row action copies a record. It is off until a resource lists it:
 
 ```rust
 fn actions(actions: Actions<Post>) -> Actions<Post> {
-    actions.row(Action::replicate().except([Post::slug]).on_record(true))
+    actions.row(Action::replicate().except([Post::slug]).on_record())
 }
 ```
 
@@ -165,7 +177,7 @@ fn actions(actions: Actions<Post>) -> Actions<Post> {
   fields they fill, and `create`'s fill the rest.
 - It is offered where the user may create a record and see this one: the policy's or
   `allowed`'s `Create` and `View`. `.allowed(..)` narrows it, `.label(..)`, `.icon(..)` and
-  `.shown(..)` change its button ("Duplicate", with a copy icon), and `.on_record(true)` offers
+  `.shown(..)` change its button ("Duplicate", with a copy icon), and `.on_record()` offers
   it on the record's page and form too.
 
 ## Taking the built-in ones away
@@ -188,7 +200,8 @@ addresses answer as for a resource without that form. Who may is still the polic
 ## What an action answers
 
 `Done::notice(..)` goes back where the action was run with a notice; `Done::redirect(url)` goes
-on to another page, `.and_notice(..)` with a notice there. An action that takes long dispatches a
+on to another page, `.and_notice(..)` with a notice there. A field's action answers with
+`Filled` (`Filled::set(..)`, `Filled::invalid(..)`), and a `Done` it returns works there too. An action that takes long dispatches a
 queued job, as the bulk action above does, and answers at once.
 
 ## Before 0.4
@@ -199,7 +212,8 @@ written in Ukrainian, is refused where the action is made: name it in Latin lett
 words in `.label(..)`.
 
 Actions took the record alone, `.run(async |product: Product| ..)`, named their input with
-`.input::<T>()` and were narrowed with `.visible(|product| ..)`. `.input::<T>()` and `.visible(..)`
-still work and are deprecated. A row action's closure of the record alone no longer compiles for
-a model of the application: a model is an extractor of its own (the framework binds it from the
-route), so take the record through `RecordContext` instead.
+`.input::<T>()` and were narrowed with `.visible(|product| ..)`. Since 0.5 `.input::<T>()` and
+`.visible(..)` are gone: the input struct is the closure's last argument, and `.allowed(..)`
+narrows. A row action's closure that takes the model itself stops the application at start: a
+model is an extractor of its own (the framework binds it from the route, not the record the
+action runs on), so take the record through `RecordContext` instead.

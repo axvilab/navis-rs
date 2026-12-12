@@ -42,7 +42,8 @@ use serde::Serialize;
 
 use self::probe::{Field, FieldKind};
 use crate::Currency;
-use crate::action::{Action, Run, Spec};
+use crate::action::Spec;
+use crate::action::kind::FieldAction;
 use crate::block::InputField;
 use crate::format::Formats;
 use crate::i18n::Names;

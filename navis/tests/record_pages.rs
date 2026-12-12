@@ -180,7 +180,7 @@ impl Resource for Shelf {
         actions
             .row(
                 Action::new("Shelve")
-                    .on_record(true)
+                    .on_record()
                     .run(async |cx: RecordContext<User, Product>| {
                         let mut product = cx.into_record();
                         product.update().status("draft".to_owned()).await?;
@@ -189,7 +189,7 @@ impl Resource for Shelf {
             )
             .row(
                 Action::new("Polish")
-                    .on_record(true)
+                    .on_record()
                     .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Polished"))),
             )
     }

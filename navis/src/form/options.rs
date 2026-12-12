@@ -219,16 +219,9 @@ impl<M: Model> FormSpec<M> {
     }
 
     /// A button in the box of the field being described, at its start when `prefix`.
-    fn affix(&mut self, action: Action<M, ()>, prefix: bool)
-    where
-        M: Send + Sync + 'static,
-    {
+    fn affix(&mut self, spec: Spec<M>, prefix: bool) {
         let field = self.last().field.name;
-        self.affixes.push(Affix {
-            field,
-            prefix,
-            spec: action.into_spec(),
-        });
+        self.affixes.push(Affix { field, prefix, spec });
     }
 
     /// The action at `slug` of the field `field`.
@@ -249,13 +242,6 @@ impl<M: Model> FormSpec<M> {
     pub(crate) fn checked(self) -> Self {
         let model = M::META.name;
         for (at, affix) in self.affixes.iter().enumerate() {
-            let label = &affix.spec.label;
-            assert!(
-                matches!(affix.spec.run, Run::Form(_)),
-                "Navis: the action `{label}` on the field `{}` of `{model}`'s form runs with {}; a field's action runs with `.run_form(..)`",
-                affix.field,
-                affix.spec.run_kind()
-            );
             let side = |prefix: bool| if prefix { "prefix" } else { "suffix" };
             assert!(
                 !self.affixes[..at]
@@ -540,36 +526,36 @@ impl<M: Model, C, I> Form<M, C, I> {
     }
 
     /// A button at the end of the field's box that runs `action` on the form as it is now,
-    /// such as one that generates a code. Its [`Done::set`](crate::Done::set) fills fields of
+    /// such as one that generates a code. Its [`Filled::set`](crate::Filled::set) fills fields of
     /// the form, which the user then saves or not; with the script the form changes in place,
     /// without it the form is sent and comes back with the values and what the user typed. The
-    /// action runs with [`Action::run_form`] and is allowed as the form is: by the policy's
+    /// action runs with [`Action::run_form`](crate::Action::run_form) and is allowed as the form is: by the policy's
     /// `update` for the record, or its `create` in the form for a new record. An action that
     /// names its own `.policy(..)` is allowed by it for a record being edited, and in the form
-    /// for a new record only with [`Action::policy_for_new`] as well, which `create` and it
+    /// for a new record only with [`Action::policy_for_new`](crate::Action::policy_for_new) as well, which `create` and it
     /// must both allow. The form for a new record has no record yet, so the action's
-    /// [`allowed`](Action::allowed), asked of a record, isn't asked there; those two are.
+    /// [`allowed`](crate::Action::allowed), asked of a record, isn't asked there; those two are.
     #[must_use]
-    pub fn suffix_action(mut self, action: Action<M, ()>) -> Self
+    pub fn suffix_action<A>(mut self, action: A) -> Self
     where
+        A: FieldAction<M>,
         C: FieldCursor,
         I: ResourceForm,
-        M: Send + Sync + 'static,
     {
-        self.spec.affix(action, false);
+        self.spec.affix(action.finished().0, false);
         self
     }
 
     /// A button at the start of the field's box that runs `action`; see
     /// [`suffix_action`](Self::suffix_action).
     #[must_use]
-    pub fn prefix_action(mut self, action: Action<M, ()>) -> Self
+    pub fn prefix_action<A>(mut self, action: A) -> Self
     where
+        A: FieldAction<M>,
         C: FieldCursor,
         I: ResourceForm,
-        M: Send + Sync + 'static,
     {
-        self.spec.affix(action, true);
+        self.spec.affix(action.finished().0, true);
         self
     }
 

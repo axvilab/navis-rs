@@ -3,6 +3,7 @@
 mod support;
 
 use laravel::testing::prelude::*;
+use navis::action::kind::RowReady;
 use navis::{Action, Actions, Color, Done, Form, Icon, RecordContext, Resource, Shown};
 use support::{Product, User, app, products, sqlite};
 
@@ -14,10 +15,10 @@ pub struct StoreProduct {
 }
 
 /// An action offered on the record that only says it ran.
-fn act(name: &str) -> Action<Product> {
+fn act(name: &str) -> Action<Product, RowReady> {
     Action::new(name)
         .icon(Icon::Star)
-        .on_record(true)
+        .on_record()
         .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Done")))
 }
 

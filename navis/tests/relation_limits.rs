@@ -72,7 +72,7 @@ impl Resource for Posts {
         actions.row(
             Action::new("Shred")
                 .permission(Permission::Delete)
-                .on_record(true)
+                .on_record()
                 .run(async |_: RecordContext<User, Post>| Ok(Done::notice("Shredded"))),
         )
     }

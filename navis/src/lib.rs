@@ -43,7 +43,8 @@ pub mod value;
 
 #[allow(deprecated)]
 pub use crate::action::Tone;
-pub use crate::action::{Action, Actions, Done, Notice, Permission, Shown, Values};
+pub use crate::action::kind::{BulkAction, FieldAction, RowAction};
+pub use crate::action::{Action, Actions, Done, Filled, Notice, Permission, Shown, Values};
 pub use crate::block::{InputField, InputForm};
 pub use crate::form::{AfterSave, Columns, FileKind, Form, Place};
 pub use crate::icon::Icon;

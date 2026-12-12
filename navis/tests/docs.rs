@@ -18,8 +18,9 @@ mod shop {
     use laravel::time::Timestamp;
     use laravel::time::civil::Date;
     use navis::{
-        Action, Actions, ButtonContent, Color, Columns, Complete, Currency, Cursor, Done, Form, Icon, Length, PageSize,
-        Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Shown, Table, Values, Width,
+        Action, Actions, ButtonContent, Color, Columns, Complete, Currency, Cursor, Done, Filled, Form, Icon, Length,
+        PageSize, Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Shown, Table, Values,
+        Width,
     };
     use serde::{Deserialize, Serialize};
 
@@ -397,10 +398,10 @@ mod shop {
                 .suffix_action(Action::new("Generate a SKU").icon(Icon::WandSparkles).run_form(
                     async |_product: Option<Product>, form: Values<Product>| {
                         let Some(category) = form.text(Product::category) else {
-                            return Ok(Done::invalid(Product::category, "Choose a category first."));
+                            return Ok(Filled::invalid(Product::category, "Choose a category first."));
                         };
                         let letters: String = category.chars().take(3).collect();
-                        Ok(Done::set(Product::sku, format!("{}-001", letters.to_uppercase())))
+                        Ok(Filled::set(Product::sku, format!("{}-001", letters.to_uppercase())))
                     },
                 ))
                 .field(Product::category)
@@ -681,7 +682,7 @@ mod per_form_guide {
 
     #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
     fn actions(actions: Actions<Post>) -> Actions<Post> {
-        actions.row(Action::replicate().except([Post::slug]).on_record(true))
+        actions.row(Action::replicate().except([Post::slug]).on_record())
     }
 
     mod taken_away {
@@ -1002,7 +1003,8 @@ mod actions_guide {
     use laravel::model::model;
     use laravel::prelude::Inject;
     use laravel::queue;
-    use navis::{Action, Actions, Color, Done, Icon, PageContext, RecordContext, Values};
+    use navis::FieldAction;
+    use navis::{Action, Actions, Color, Done, Filled, Icon, PageContext, RecordContext, Values};
 
     use super::shop::{Product, Status};
     use crate::support::User;
@@ -1093,12 +1095,12 @@ mod actions_guide {
     }
 
     #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
-    fn generate() -> Action<Product> {
+    fn generate() -> impl FieldAction<Product> {
         Action::new("Generate a SKU").run_form(
             async |cx: PageContext<User>, product: Option<Product>, form: Values<Product>| {
                 let letters: String = form.text(Product::name).unwrap_or_default().chars().take(3).collect();
                 let number = product.map_or(cx.user().id, |product| product.id);
-                Ok(Done::set(
+                Ok(Filled::set(
                     Product::sku,
                     format!("{}-{number:03}", letters.to_uppercase()),
                 ))

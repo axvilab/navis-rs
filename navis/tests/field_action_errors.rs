@@ -4,7 +4,7 @@
 mod support;
 
 use laravel::testing::prelude::*;
-use navis::{Action, Done, Form, Resource, Values};
+use navis::{Action, Filled, Form, Resource, Values};
 use support::{Product, app, app_configured, sqlite};
 
 #[laravel::input(fills = Product)]
@@ -29,14 +29,15 @@ impl Resource for Products {
             .suffix_action(
                 Action::new("Generate").run_form(async |_: Option<Product>, form: Values<Product>| {
                     let Some(name) = form.text(Product::name).filter(|name| !name.trim().is_empty()) else {
-                        return Ok(Done::invalid(Product::name, "Type a name first."));
+                        return Ok(Filled::invalid(Product::name, "Type a name first."));
                     };
                     let letters: String = name.chars().take(3).collect();
-                    Ok(Done::set(Product::sku, format!("{}-001", letters.to_uppercase())))
+                    Ok(Filled::set(Product::sku, format!("{}-001", letters.to_uppercase())))
                 }),
             )
             .prefix_action(
-                Action::new("Break").run_form(async |_: Option<Product>, _: Values<Product>| Err(laravel::abort(500))),
+                Action::new("Break")
+                    .run_form(async |_: Option<Product>, _: Values<Product>| Err::<Filled, _>(laravel::abort(500))),
             )
     }
 }

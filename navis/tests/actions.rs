@@ -193,13 +193,13 @@ impl Resource for Desk {
                 Action::new("Ship")
                     .icon(Icon::Truck)
                     .policy(OrderPolicy::ship)
-                    .on_record(true)
+                    .on_record()
                     .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Shipped"))),
             )
             .row(
                 Action::new("Remind")
                     .confirm("Remind the buyer of :title?")
-                    .on_record(true)
+                    .on_record()
                     .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Reminded"))),
             )
             .row(Action::new("Refund").run(async |_: RecordContext<User, Order>| Ok(Done::notice("Refunded"))))

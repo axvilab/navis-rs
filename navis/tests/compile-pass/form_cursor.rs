@@ -156,7 +156,7 @@ pub struct Refund {
 }
 
 /// An action's form names its input's fields and takes every option about them and its sections.
-fn refund() -> Action<Order, navis::action::WithInput<Refund>> {
+fn refund() -> impl navis::RowAction<Order> {
     Action::<Order>::new("refund")
         .run(async |_cx: RecordContext<User, Order>, _refund: Refund| Ok(Done::notice("Refunded")))
         .form(|form| {
@@ -183,7 +183,7 @@ fn reasons<C: Cursor>(form: Form<Order, C, Refund>) -> Form<Order, impl Complete
     form.field(Refund::reason).textarea()
 }
 
-fn refund_again() -> Action<Order, navis::action::WithInput<Refund>> {
+fn refund_again() -> impl navis::RowAction<Order> {
     Action::<Order>::new("refund")
         .run(async |_refund: Refund| Ok(Done::notice("Refunded")))
         .form(reasons)

@@ -1,0 +1,16 @@
+error[E0061]: this method takes 0 arguments but 1 argument was supplied
+  --> tests/compile-fail/action_on_record_with_flag.rs:24:10
+   |
+24 |         .on_record(false)
+   |          ^^^^^^^^^ ----- unexpected argument of type `bool`
+   |
+note: method defined here
+  --> src/action.rs
+   |
+   |     pub fn on_record<Then>(mut self) -> Action<M, Then, I, G>
+   |            ^^^^^^^^^
+help: remove the extra argument
+   |
+24 -         .on_record(false)
+24 +         .on_record()
+   |

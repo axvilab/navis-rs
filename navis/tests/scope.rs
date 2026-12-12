@@ -7,7 +7,7 @@ use laravel::db::Builder;
 use laravel::model::{create, model};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
-use navis::{Action, Actions, Done, Form, RecordContext, Resource, Table, Values};
+use navis::{Action, Actions, Done, Filled, Form, RecordContext, Resource, Table, Values};
 use support::{User, app, on_each_database};
 
 #[model]
@@ -49,7 +49,7 @@ impl Resource for Tickets {
         form.field(Ticket::subject).suffix_action(Action::new("Shout").run_form(
             async |ticket: Option<Ticket>, _: Values<Ticket>| {
                 let subject = ticket.map(|ticket| ticket.subject.to_uppercase()).unwrap_or_default();
-                Ok(Done::set(Ticket::subject, subject))
+                Ok(Filled::set(Ticket::subject, subject))
             },
         ))
     }

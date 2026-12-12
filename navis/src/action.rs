@@ -55,7 +55,7 @@
 //!     })
 //! ```
 
-use std::any::{Any, TypeId};
+use std::any::Any;
 use std::future::Future;
 use std::marker::PhantomData;
 use std::pin::Pin;
@@ -65,7 +65,7 @@ use laravel::auth::{Ability, Authenticatable};
 use laravel::axum::http::request::Parts;
 use laravel::http::Request;
 use laravel::model::{Column, Model};
-use laravel::validation::{InvalidInput, ValidatesRequest};
+use laravel::validation::InvalidInput;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
@@ -77,8 +77,13 @@ use crate::page::PageContext;
 use crate::table::Color;
 
 mod handler;
+pub mod kind;
 
-pub use handler::{Asked, ByExtractors, ByInput, ByRecord, FormHandler, ManyHandler, RunHandler};
+pub use handler::{Asked, ByExtractors, ByInput, FormHandler, ManyHandler, RunHandler};
+use kind::{
+    BulkAction, BulkReady, FieldReady, Gated, NotRun, RowAction, RowReady, TakesGate, TakesPolicyForNew,
+    TakesRowOptions, TakesRun, TakesRunForm, TakesRunMany, Ungated,
+};
 
 pub(crate) type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -138,19 +143,19 @@ impl<M: Model> Actions<M> {
         }
     }
 
-    /// An action on one record, in the row's actions beside edit and delete. It runs with
-    /// [`Action::run`].
+    /// An action on one record, in the row's actions beside edit and delete: one given
+    /// [`Action::run`], or [`Action::replicate`].
     #[must_use]
-    pub fn row<I>(mut self, action: Action<M, I>) -> Self {
-        self.row.push(action.spec);
+    pub fn row<A: RowAction<M>>(mut self, action: A) -> Self {
+        self.row.push(action.finished().0);
         self
     }
 
-    /// An action on the selected rows, in the bar that shows while rows are selected. It runs
-    /// with [`Action::run_many`].
+    /// An action on the selected rows, in the bar that shows while rows are selected: one given
+    /// [`Action::run_many`].
     #[must_use]
-    pub fn bulk<I>(mut self, action: Action<M, I>) -> Self {
-        self.bulk.push(action.spec);
+    pub fn bulk<A: BulkAction<M>>(mut self, action: A) -> Self {
+        self.bulk.push(action.finished().0);
         self
     }
 
@@ -251,8 +256,6 @@ pub(crate) struct Spec<M: Model> {
     /// The form of what the action asks, generated from its input struct.
     pub form: Option<FormSpec<M>>,
     pub read: Read,
-    /// The input struct its closure takes, by type and name.
-    pub input: Option<(TypeId, &'static str)>,
     pub allowed: Option<Allows<M>>,
     pub gate: Gate<M>,
     /// What allows a field's action in the form for a new record, besides the policy's `create`.
@@ -311,55 +314,35 @@ impl<M: Model> Spec<M> {
     }
 
     /// The same action, asking what its closure takes last, `asked`: a form generated from the
-    /// input struct, unless `.input::<T>()` named the same one before.
-    ///
-    /// # Panics
-    ///
-    /// At start, when `.input::<T>()` named another input struct than the closure takes.
-    fn asking(mut self, asked: Option<Asked>, run: &str) -> Self {
-        match (self.input, asked) {
-            (None, None) => {}
-            (None, Some(asked)) => {
-                self.form = Some(FormSpec::generated(asked.fields, None, vec![asked.name]));
-                self.read = asked.read;
-                self.input = Some((asked.id, asked.name));
-            }
-            (Some((named, _)), Some(asked)) if named == asked.id => {}
-            (Some((_, named)), Some(asked)) => panic!(
-                "Navis: the action `{}` names `{named}` with `.input::<T>()`, but its {run} takes `{}`; leave \
-                 `.input::<T>()` out: the input struct is the closure's last argument",
-                self.label, asked.name
-            ),
-            (Some((_, named)), None) => panic!(
-                "Navis: the action `{}` names `{named}` with `.input::<T>()`, but its {run} takes no input \
-                 struct; take it as the closure's last argument",
-                self.label
-            ),
+    /// input struct.
+    fn asking(mut self, asked: Option<Asked>) -> Self {
+        if let Some(asked) = asked {
+            self.form = Some(FormSpec::generated(asked.fields, None, vec![asked.name]));
+            self.read = asked.read;
         }
         self
-    }
-
-    /// What `run` is called in messages at start.
-    pub(crate) const fn run_kind(&self) -> &'static str {
-        match self.run {
-            Run::Missing => "nothing",
-            Run::One(_) => "`.run(..)`",
-            Run::Many(_) => "`.run_many(..)`",
-            Run::Form(_) => "`.run_form(..)`",
-            Run::Replicate(_) => "`Action::replicate()`",
-        }
     }
 }
 
 /// Something a user runs: on a record ([`Actions::row`]), on the selected records
-/// ([`Actions::bulk`]), or from a form's field ([`Form::suffix_action`]). `I` is what it asks:
-/// `()` for nothing, or [`WithInput<T>`] once its closure takes the input struct `T` last;
-/// [`Replicate`] for [`Action::replicate`].
+/// ([`Actions::bulk`]), or from a form's field ([`Form::suffix_action`]). Which of them it is
+/// is decided by its run, and is part of its type, `K` ([`kind`]): `.run(..)` makes a row
+/// action, `.run_many(..)` a bulk action and `.run_form(..)` a field's action. An option of one
+/// kind exists only on that kind, and a resource or a form takes only the kind it shows, so a
+/// mix-up doesn't compile. `I` is what it asks: `()` for nothing, or [`WithInput<T>`] once its
+/// closure takes the input struct `T` last; [`Replicate`] for [`Action::replicate`]. `G` is
+/// whether it names what allows it yet ([`kind::Ungated`], [`kind::Gated`]).
 #[must_use = "an action does nothing until a resource lists it"]
-pub struct Action<M: Model, I = ()> {
+pub struct Action<M: Model, K = NotRun, I = (), G = Ungated> {
     spec: Spec<M>,
+    kind: PhantomData<fn() -> K>,
     input: PhantomData<fn() -> I>,
+    gate: PhantomData<fn() -> G>,
 }
+
+/// An action as a resource or a form keeps it, whatever its kind was.
+#[doc(hidden)]
+pub struct Finished<M: Model>(pub(crate) Spec<M>);
 
 /// What an [`Action`] asks once its closure takes the application's input struct `T` last.
 pub struct WithInput<T>(PhantomData<fn() -> T>);
@@ -371,7 +354,7 @@ fn nothing_asked<'a>(_: &'a Request) -> Boxed<'a, laravel::Result<Result<Box<dyn
     Box::pin(async { Ok(Ok(Box::new(()) as Box<dyn Any + Send>)) })
 }
 
-impl<M: Model + Send + Sync + 'static> Action<M, ()> {
+impl<M: Model + Send + Sync + 'static> Action<M> {
     /// An action named `name`, in Latin letters, digits and dashes: what it is called in code
     /// and in its address, unique among the resource's actions of its kind. Its button says the
     /// name in words, `restock` as "Restock", translated like any text, unless
@@ -392,95 +375,26 @@ impl<M: Model + Send + Sync + 'static> Action<M, ()> {
             name.chars().any(|ch| ch.is_ascii_alphanumeric()),
             "Navis: the action `{name}` has no Latin letters in its name, which its address is made of; name it in Latin letters, `Action::new(\"restock\")`, and give its button any words with `.label(..)`"
         );
-        Self {
-            spec: Spec {
-                label: caption_of(&name),
-                name,
-                icon: None,
-                color: Color::Neutral,
-                confirm: None,
-                explain: None,
-                form: None,
-                read: Arc::new(nothing_asked),
-                input: None,
-                allowed: None,
-                gate: Gate::Permission(Permission::Update),
-                gate_new: None,
-                run: Run::Missing,
-                shown: None,
-                on_record: false,
-            },
-            input: PhantomData,
-        }
-    }
-
-    /// Asks for the application's `#[laravel::input]` struct `T` before running, as the closure
-    /// given to [`run`](Action::run) does now when it takes a `T` last.
-    ///
-    /// # Panics
-    ///
-    /// At start, when the action already runs: `.input::<T>()` comes before `.run(..)`.
-    #[deprecated(
-        since = "0.4.0",
-        note = "leave it out: the input struct is read from the last argument of `.run(..)`'s closure"
-    )]
-    pub fn input<T>(self) -> Action<M, WithInput<T>>
-    where
-        T: DeserializeOwned + ValidatesRequest + Send + 'static,
-    {
-        assert!(
-            matches!(self.spec.run, Run::Missing),
-            "Navis: the action `{}` names its input after it runs; write `.input::<T>()` before {}",
-            self.spec.label,
-            self.spec.run_kind()
-        );
-        Action {
-            spec: self.spec.asking(Some(Asked::of::<T>()), "`.input::<T>()`"),
-            input: PhantomData,
-        }
-    }
-
-    /// Allows a field's action in the form for a new record where this policy method, which
-    /// takes only the user, allows it too, such as `.policy_for_new(ProductPolicy::create_sku)`.
-    /// A field's action with its own [`policy`](Action::policy), which is about a record, is not
-    /// offered in the form for a new record without one; any other is allowed there by the
-    /// resource's policy's `create` alone.
-    pub fn policy_for_new<U, Marker>(mut self, ability: impl Ability<U, (), Marker> + 'static) -> Self
-    where
-        U: Authenticatable + 'static,
-        Marker: 'static,
-    {
-        self.spec.gate_new = Some(Arc::new(move |request: &Request| Box::pin(request.can(ability, ()))));
-        self
-    }
-
-    /// Runs from a form's field ([`Form::suffix_action`]). Its closure is a handler, as a
-    /// route's: it takes any extractors, such as `PageContext<User>` or `Inject<Mailer>`, then
-    /// the record being edited (none in the form for a new record) and what the form holds now.
-    /// What it returns may set fields of the form, `Done::set(Product::sku, sku)`, which the user
-    /// then saves or not.
-    ///
-    /// ```ignore
-    /// Action::new("Generate a SKU").run_form(
-    ///     async |cx: PageContext<User>, product: Option<Product>, form: Values<Product>| {
-    ///         let prefix = form.text(Product::category).unwrap_or("SKU");
-    ///         Ok(Done::set(Product::sku, format!("{prefix}-{}", cx.user().id)))
-    ///     },
-    /// )
-    /// ```
-    pub fn run_form<H, Args>(mut self, run: H) -> Self
-    where
-        H: FormHandler<M, Args>,
-    {
-        let run = Arc::new(run);
-        self.spec.run = Run::Form(Arc::new(move |parts, record, values| {
-            Arc::clone(&run).call(parts, record, values)
-        }));
-        self
+        Self::of(Spec {
+            label: caption_of(&name),
+            name,
+            icon: None,
+            color: Color::Neutral,
+            confirm: None,
+            explain: None,
+            form: None,
+            read: Arc::new(nothing_asked),
+            allowed: None,
+            gate: Gate::Permission(Permission::Update),
+            gate_new: None,
+            run: Run::Missing,
+            shown: None,
+            on_record: false,
+        })
     }
 }
 
-impl<M: Model + Send + Sync + 'static> Action<M, Replicate> {
+impl<M: Model + Send + Sync + 'static> Action<M, RowReady, Replicate, Gated> {
     /// The built-in row action that copies a record, off until a resource lists it:
     ///
     /// ```ignore
@@ -499,16 +413,13 @@ impl<M: Model + Send + Sync + 'static> Action<M, Replicate> {
     /// button says "Duplicate" with a copy icon; [`on_record`](Action::on_record) offers it on
     /// the record's form too.
     pub fn replicate() -> Self {
-        let mut spec = Action::<M, ()>::new("replicate")
+        let mut spec = Action::<M>::new("replicate")
             .label("Duplicate")
             .icon(Icon::Copy)
             .into_spec();
         spec.gate = Gate::Replicate;
         spec.run = Run::Replicate(Vec::new());
-        Self {
-            spec,
-            input: PhantomData,
-        }
+        Self::of(spec)
     }
 
     /// Leaves these columns out of the copy: their fields start as in the form for a new record.
@@ -525,7 +436,7 @@ impl<M: Model + Send + Sync + 'static> Action<M, Replicate> {
     }
 }
 
-impl<M: Model + Send + Sync + 'static, T: Send + 'static> Action<M, WithInput<T>> {
+impl<M: Model + Send + Sync + 'static, K, T: Send + 'static, G> Action<M, K, WithInput<T>, G> {
     /// Changes the form of what the action asks: labels, help, sections, as a resource's form.
     /// It comes after [`run`](Action::run), whose closure's last argument, the input struct
     /// `T`, the form is generated from. It names `T`'s fields, with `#[derive(navis::Fields)]`
@@ -547,13 +458,23 @@ impl<M: Model + Send + Sync + 'static, T: Send + 'static> Action<M, WithInput<T>
     }
 }
 
-impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
-    /// Runs on one record. For a row action. Its closure is a handler, as a route's: it takes
-    /// any extractors, in any order, such as `RecordContext<User, Product>`, which holds the
-    /// record, the signed-in user and their language, or `Inject<Stock>`; and last, when the
-    /// action asks something, the application's `#[laravel::input]` struct, whose form is
-    /// generated from its fields like a resource's, with the same validation and errors. A field
-    /// named like one of the model's columns starts with the record's value.
+impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
+    /// The same action in another state.
+    const fn of(spec: Spec<M>) -> Self {
+        Self {
+            spec,
+            kind: PhantomData,
+            input: PhantomData,
+            gate: PhantomData,
+        }
+    }
+
+    /// Runs on one record: a row action, for [`Actions::row`]. Its closure is a handler, as a
+    /// route's: it takes any extractors, in any order, such as `RecordContext<User, Product>`,
+    /// which holds the record, the signed-in user and their language, or `Inject<Stock>`; and
+    /// last, when the action asks something, the application's `#[laravel::input]` struct, whose
+    /// form is generated from its fields like a resource's, with the same validation and errors.
+    /// A field named like one of the model's columns starts with the record's value.
     ///
     /// ```ignore
     /// Action::new("Restock").run(async |cx: RecordContext<User, Product>, stock: Inject<Stock>, input: Restock| {
@@ -564,50 +485,79 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
     ///
     /// # Panics
     ///
-    /// At start, when the deprecated `.input::<T>()` named another input struct than the
-    /// closure takes.
-    pub fn run<H, Args>(self, run: H) -> Action<M, H::Asks>
+    /// At start, when the closure takes the model itself as an argument: the record comes in
+    /// its `RecordContext`.
+    #[track_caller]
+    pub fn run<H, Args>(self, run: H) -> Action<M, RowReady, H::Asks, G>
     where
+        K: TakesRun,
         H: RunHandler<M, Args>,
     {
-        let mut spec = self.spec.asking(H::asks(), "`.run(..)`");
+        // A `#[model]` is an extractor of its own for any state, read from the address, and
+        // Rust can't bound an argument by "isn't `M`", so a closure of the bare record compiles;
+        // it would fail on every run, so it stops the application at start instead.
+        assert!(
+            !H::takes_the_model(),
+            "Navis: the row action `{}` takes `{model}` as an argument of its own, which isn't the record it runs on; take `RecordContext<User, {model}>` and `cx.record()`",
+            self.spec.label,
+            model = M::META.name,
+        );
+        let mut spec = self.spec.asking(H::asks());
         let run = Arc::new(run);
         spec.run = Run::One(Arc::new(move |parts, record, input| {
             Arc::clone(&run).call(parts, record, input)
         }));
-        Action {
-            spec,
-            input: PhantomData,
-        }
+        Action::of(spec)
     }
 
-    /// Runs once on all the selected records the user may run it on. For a bulk action. Its
-    /// closure takes any extractors, such as `PageContext<User>`, then the records, and last,
-    /// when the action asks something, the input struct, as [`run`](Action::run)'s does.
+    /// Runs once on all the selected records the user may run it on: a bulk action, for
+    /// [`Actions::bulk`]. Its closure takes any extractors, such as `PageContext<User>`, then the
+    /// records, and last, when the action asks something, the input struct, as
+    /// [`run`](Action::run)'s does.
     ///
     /// ```ignore
     /// Action::new("Export").run_many(async |cx: PageContext<User>, products: Vec<Product>| {
     ///     Ok(Done::notice(format!("{} products for {}", products.len(), cx.user().name)))
     /// })
     /// ```
-    ///
-    /// # Panics
-    ///
-    /// At start, when the deprecated `.input::<T>()` named another input struct than the
-    /// closure takes.
-    pub fn run_many<H, Args>(self, run: H) -> Action<M, H::Asks>
+    pub fn run_many<H, Args>(self, run: H) -> Action<M, BulkReady, H::Asks, G>
     where
+        K: TakesRunMany,
         H: ManyHandler<M, Args>,
     {
-        let mut spec = self.spec.asking(H::asks(), "`.run_many(..)`");
+        let mut spec = self.spec.asking(H::asks());
         let run = Arc::new(run);
         spec.run = Run::Many(Arc::new(move |parts, records, input| {
             Arc::clone(&run).call(parts, records, input)
         }));
-        Action {
-            spec,
-            input: PhantomData,
-        }
+        Action::of(spec)
+    }
+
+    /// Runs from a form's field: a field's action, for [`Form::suffix_action`]. Its closure is a
+    /// handler, as a route's: it takes any extractors, such as `PageContext<User>` or
+    /// `Inject<Mailer>`, then the record being edited (none in the form for a new record) and
+    /// what the form holds now. It returns what it [`Filled`] in: fields of the form,
+    /// `Filled::set(Product::sku, sku)`, which the user then saves or not, or what is wrong with
+    /// what the form holds.
+    ///
+    /// ```ignore
+    /// Action::new("Generate a SKU").run_form(
+    ///     async |cx: PageContext<User>, product: Option<Product>, form: Values<Product>| {
+    ///         let prefix = form.text(Product::category).unwrap_or("SKU");
+    ///         Ok(Filled::set(Product::sku, format!("{prefix}-{}", cx.user().id)))
+    ///     },
+    /// )
+    /// ```
+    pub fn run_form<H, Args>(mut self, run: H) -> Action<M, FieldReady, I, G>
+    where
+        K: TakesRunForm,
+        H: FormHandler<M, Args>,
+    {
+        let run = Arc::new(run);
+        self.spec.run = Run::Form(Arc::new(move |parts, record, values| {
+            Arc::clone(&run).call(parts, record, values)
+        }));
+        Action::of(self.spec)
     }
 
     /// What its button says in place of its name in words, translated like any text.
@@ -622,26 +572,48 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
         self
     }
 
-    /// Where a row shows its button, whatever the table's
+    /// A row action's: where a row shows its button, whatever the table's
     /// [`row_actions`](crate::Table::row_actions) say: `.shown(Shown::Inline)` beside edit,
     /// `.shown(Shown::Menu)` in the row's "⋯" menu. The record's header does the same with an
     /// action offered there by [`on_record`](Action::on_record). On a phone every button but
     /// edit goes in the menu.
-    pub fn shown(mut self, shown: Shown) -> Self {
+    pub fn shown<Then>(mut self, shown: Shown) -> Action<M, Then, I, G>
+    where
+        K: TakesRowOptions<Then = Then>,
+    {
         self.spec.shown = Some(shown);
-        self
+        Action::of(self.spec)
     }
 
-    /// Offers a row action on the record itself too: in the header of the record's view page and
-    /// view dialog, of its edit page and edit dialog, and of the pages the application wrote
-    /// for it, beside Delete, or in
-    /// their "⋯" menu when the record has more than one action; [`shown`](Action::shown) puts it
-    /// in either place instead. It runs on that record and comes back to the page it was run
-    /// from. Only a row action is offered on the record: a bulk action with `.on_record(true)`
-    /// stops the panel at start.
-    pub fn on_record(mut self, on: bool) -> Self {
-        self.spec.on_record = on;
-        self
+    /// A row action's: offers it on the record itself too, in the header of the record's view
+    /// page and view dialog, of its edit page and edit dialog, and of the pages the application
+    /// wrote for it, beside Delete, or in their "⋯" menu when the record has more than one
+    /// action; [`shown`](Action::shown) puts it in either place instead. It runs on that record
+    /// and comes back to the page it was run from.
+    pub fn on_record<Then>(mut self) -> Action<M, Then, I, G>
+    where
+        K: TakesRowOptions<Then = Then>,
+    {
+        self.spec.on_record = true;
+        Action::of(self.spec)
+    }
+
+    /// A field's action's: allows it in the form for a new record where this policy method,
+    /// which takes only the user, allows it too, such as
+    /// `.policy_for_new(ProductPolicy::create_sku)`. A field's action with its own
+    /// [`policy`](Action::policy), which is about a record, is not offered in the form for a new
+    /// record without one; any other is allowed there by the resource's policy's `create` alone.
+    pub fn policy_for_new<U, Marker, Then>(
+        mut self,
+        ability: impl Ability<U, (), Marker> + 'static,
+    ) -> Action<M, Then, I, G>
+    where
+        K: TakesPolicyForNew<Then = Then>,
+        U: Authenticatable + 'static,
+        Marker: 'static,
+    {
+        self.spec.gate_new = Some(Arc::new(move |request: &Request| Box::pin(request.can(ability, ()))));
+        Action::of(self.spec)
     }
 
     /// The colour of its button: [`Color::Danger`] for what can't be undone.
@@ -669,10 +641,10 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
 
     /// Allows the action only on the records this says yes to, for the user of the context:
     /// it shows only for them, and the server refuses it otherwise with a 403. The same word
-    /// as a page's and a resource's `allowed`; a policy, if any, must allow it too. A field's
-    /// action in the form for a new record has no record to ask about, so this isn't asked
-    /// there: the policy's `create` is, and [`policy_for_new`](Action::policy_for_new) when the
-    /// action names its own policy.
+    /// as a page's and a resource's `allowed`; a policy, if any, must allow it too, and so must
+    /// an `allowed` given before. A field's action in the form for a new record has no record to
+    /// ask about, so this isn't asked there: the policy's `create` is, and
+    /// [`policy_for_new`](Action::policy_for_new) when the action names its own policy.
     ///
     /// ```ignore
     /// Action::new("Publish").allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
@@ -681,39 +653,46 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
     where
         U: Send + Sync + 'static,
     {
+        let before = self.spec.allowed.take();
         self.spec.allowed = Some(Arc::new(move |request: &Request, record: &M| {
+            if let Some(before) = &before
+                && !before(request, record)?
+            {
+                return Ok(false);
+            }
             let cx = crate::page::ErasedPage::current(request)?.typed::<U>()?;
             Ok(allowed(&cx, record))
         }));
         self
     }
 
-    /// Shows the action only for the records this says yes to. The server asks again when it
-    /// runs.
-    #[deprecated(since = "0.4.0", note = "use `.allowed(..)`")]
-    pub fn visible(mut self, visible: impl Fn(&M) -> bool + Send + Sync + 'static) -> Self {
-        self.spec.allowed = Some(Arc::new(move |_: &Request, record: &M| Ok(visible(record))));
-        self
-    }
-
     /// Allows the action where this policy method allows it for the record, such as
     /// `.policy(OrderPolicy::refund)`, a method of a `#[policy]` that takes the user and the
-    /// record. Without it the resource's policy decides by [`Permission::Update`].
-    pub fn policy<U, Marker>(mut self, ability: impl for<'r> Ability<U, &'r M, Marker> + 'static) -> Self
+    /// record. Without it, or [`permission`](Action::permission), the resource's policy decides
+    /// by [`Permission::Update`]. An action names one of the two, once.
+    pub fn policy<U, Marker>(
+        mut self,
+        ability: impl for<'r> Ability<U, &'r M, Marker> + 'static,
+    ) -> Action<M, K, I, Gated>
     where
+        G: TakesGate,
         U: Authenticatable + 'static,
         Marker: 'static,
     {
         self.spec.gate = Gate::Policy(Arc::new(move |request: &Request, record: &M| {
             Box::pin(request.can(ability, record))
         }));
-        self
+        Action::of(self.spec)
     }
 
-    /// Allows the action where the resource's own policy allows this, such as deleting.
-    pub fn permission(mut self, permission: Permission) -> Self {
+    /// Allows the action where the resource's own policy allows this, such as deleting. An
+    /// action names this or a [`policy`](Action::policy), once.
+    pub fn permission(mut self, permission: Permission) -> Action<M, K, I, Gated>
+    where
+        G: TakesGate,
+    {
         self.spec.gate = Gate::Permission(permission);
-        self
+        Action::of(self.spec)
     }
 
     pub(crate) fn into_spec(self) -> Spec<M> {
@@ -993,7 +972,8 @@ impl From<String> for Notice {
     }
 }
 
-/// What an action did: a notice to show, a page to go to, or values for the form's fields.
+/// What an action did: a notice to show, or a page to go to. A field's action answers with
+/// [`Filled`].
 #[derive(Debug, Default)]
 #[must_use]
 pub struct Done {
@@ -1023,16 +1003,68 @@ impl Done {
         }
     }
 
-    /// A notice besides going on, or besides the fields set: `Done::redirect(url).and_notice("Created")`.
+    /// A notice besides going on: `Done::redirect(url).and_notice("Created")`.
     pub fn and_notice(mut self, notice: impl Into<Notice>) -> Self {
         self.notice = Some(notice.into());
         self
     }
 
-    /// From a field's action: the form's field of this column holds `value` now, as if the user
-    /// had typed it. Nothing is saved until the user saves the form. The value is the column's,
-    /// as the record holds it: cents for a `.money_minor(..)` field, which shows them in whole
-    /// units as it shows the record's.
+    /// From a field's action: the form's field of this column holds `value` now.
+    #[deprecated(
+        since = "0.5.0",
+        note = "a field's action returns `Filled::set(..)`; elsewhere `set` does nothing"
+    )]
+    pub fn set<M, T: Serialize>(column: Column<M, T>, value: impl Into<T>) -> Self {
+        Filled::set(column, value).0
+    }
+
+    /// Another field the action fills.
+    #[deprecated(
+        since = "0.5.0",
+        note = "a field's action returns `Filled::set(..).and_set(..)`; elsewhere `set` does nothing"
+    )]
+    pub fn and_set<M, T: Serialize>(self, column: Column<M, T>, value: impl Into<T>) -> Self {
+        Filled(self).and_set(column, value).0
+    }
+
+    /// From a field's action that can't run on what the form holds: `message` under the field.
+    #[deprecated(
+        since = "0.5.0",
+        note = "a field's action returns `Filled::invalid(..)`; elsewhere `invalid` does nothing"
+    )]
+    pub fn invalid<M, T>(column: Column<M, T>, message: impl Into<String>) -> Self {
+        Filled::invalid(column, message).0
+    }
+
+    /// Another field with something wrong.
+    #[deprecated(
+        since = "0.5.0",
+        note = "a field's action returns `Filled::invalid(..).and_invalid(..)`; elsewhere `invalid` does nothing"
+    )]
+    pub fn and_invalid<M, T>(self, column: Column<M, T>, message: impl Into<String>) -> Self {
+        Filled(self).and_invalid(column, message).0
+    }
+}
+
+/// What a field's action ([`Action::run_form`]) did to the form: fields it filled in, which
+/// the user then saves or not, or what is wrong with what the form holds, and a notice.
+///
+/// ```ignore
+/// Ok(Filled::set(Product::sku, sku).and_set(Product::status, Status::Draft))
+/// Ok(Filled::invalid(Product::category, "Choose a category first."))
+/// ```
+///
+/// A [`Done`] converts into it, so a field's action may still answer with
+/// `Done::notice(..)` or `Done::redirect(..)`.
+#[derive(Debug, Default)]
+#[must_use]
+pub struct Filled(Done);
+
+impl Filled {
+    /// The form's field of this column holds `value` now, as if the user had typed it. Nothing
+    /// is saved until the user saves the form. The value is the column's, as the record holds
+    /// it: cents for a `.money_minor(..)` field, which shows them in whole units as it shows the
+    /// record's.
     pub fn set<M, T: Serialize>(column: Column<M, T>, value: impl Into<T>) -> Self {
         Self::default().and_set(column, value)
     }
@@ -1040,17 +1072,17 @@ impl Done {
     /// Another field the action fills.
     pub fn and_set<M, T: Serialize>(mut self, column: Column<M, T>, value: impl Into<T>) -> Self {
         let value = serde_json::to_value(value.into()).unwrap_or(Value::Null);
-        self.set.push((column.name(), value));
+        self.0.set.push((column.name(), value));
         self
     }
 
-    /// From a field's action that can't run on what the form holds: the form comes back with
-    /// `message` under the field of this column, as a broken rule does, and nothing else
-    /// changes. The message is text or the id of one of the application's messages.
+    /// The action can't run on what the form holds: the form comes back with `message` under
+    /// the field of this column, as a broken rule does, and nothing else changes. The message
+    /// is text or the id of one of the application's messages.
     ///
     /// ```ignore
     /// let Some(category) = form.text(Product::category) else {
-    ///     return Ok(Done::invalid(Product::category, "Choose a category first."));
+    ///     return Ok(Filled::invalid(Product::category, "Choose a category first."));
     /// };
     /// ```
     pub fn invalid<M, T>(column: Column<M, T>, message: impl Into<String>) -> Self {
@@ -1059,8 +1091,29 @@ impl Done {
 
     /// Another field with something wrong.
     pub fn and_invalid<M, T>(mut self, column: Column<M, T>, message: impl Into<String>) -> Self {
-        self.invalid.push((column.name(), message.into()));
+        self.0.invalid.push((column.name(), message.into()));
         self
+    }
+
+    /// A notice and nothing filled in.
+    pub fn notice(notice: impl Into<Notice>) -> Self {
+        Self(Done::notice(notice))
+    }
+
+    /// A notice besides the fields filled in: `Filled::set(..).and_notice("Generated")`.
+    pub fn and_notice(self, notice: impl Into<Notice>) -> Self {
+        Self(self.0.and_notice(notice))
+    }
+
+    /// What the panel does with it.
+    pub(crate) fn into_done(self) -> Done {
+        self.0
+    }
+}
+
+impl From<Done> for Filled {
+    fn from(done: Done) -> Self {
+        Self(done)
     }
 }
 

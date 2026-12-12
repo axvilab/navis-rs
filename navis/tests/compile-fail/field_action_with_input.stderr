@@ -1,19 +1,19 @@
 error[E0277]: `{async closure@$DIR/tests/compile-fail/field_action_with_input.rs:19:19: 19:76}` can't run as an action of a form's field of `Product`
   --> tests/compile-fail/field_action_with_input.rs:19:19
    |
-19 |         .run_form(async |_: Option<Product>, _: Values<Product>, _: Prefix| Ok(Done::set(Product::name, "x")));
-   |          -------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not an action's `run_form`
+19 |         .run_form(async |_: Option<Product>, _: Values<Product>, _: Prefix| Ok(Filled::set(Product::name, "x")));
+   |          -------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not an action's `run_form`
    |          |
    |          required by a bound introduced by this call
    |
    = help: the trait `navis::action::FormHandler<Product, _>` is not implemented for `{async closure@$DIR/tests/compile-fail/field_action_with_input.rs:19:19: 19:76}`
-   = note: an action's `run_form` is an async closure returning `navis::Result<Done>`, whose arguments are extractors, such as `PageContext<User>` or `Inject<Mailer>`, in any order, then the record being edited, `Option<Product>`, and what the form holds, `Values<Product>`
-note: required by a bound in `navis::Action::<M>::run_form`
+   = note: an action's `run_form` is an async closure returning `navis::Result<Filled>`, whose arguments are extractors, such as `PageContext<User>` or `Inject<Mailer>`, in any order, then the record being edited, `Option<Product>`, and what the form holds, `Values<Product>`
+note: required by a bound in `navis::Action::<M, K, I, G>::run_form`
   --> src/action.rs
    |
-   | impl<M: Model + Send + Sync + 'static> Action<M, ()> {
+   | impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
 ...
-   |     pub fn run_form<H, Args>(mut self, run: H) -> Self
-   |     where
+   |     pub fn run_form<H, Args>(mut self, run: H) -> Action<M, FieldReady, I, G>
+...
    |         H: FormHandler<M, Args>,
-   |            ^^^^^^^^^^^^^^^^^^^^ required by this bound in `Action::<M>::run_form`
+   |            ^^^^^^^^^^^^^^^^^^^^ required by this bound in `Action::<M, K, I, G>::run_form`

@@ -15,9 +15,9 @@ pub(super) fn deletes<M: Model>(spec: &Spec<M>) -> bool {
     matches!(spec.gate, Gate::Permission(Permission::Delete))
 }
 
-/// The resource's actions, checked, with the built-in delete last. A row action runs on one
-/// record and a bulk action on several, two of a kind can't share an address, and only a row
-/// action is offered on the record.
+/// The resource's actions, checked, with the built-in delete last: two of a kind can't share an
+/// address. Which kind runs how, and that only a row action is offered on the record, is in
+/// their types.
 pub(super) fn checked_actions<R: Queries + Access + Writes>(
     mut actions: Actions<R::Model>,
     shelves: &[Shelf],
@@ -31,29 +31,13 @@ pub(super) fn checked_actions<R: Queries + Access + Writes>(
         actions.row.push(delete::<R>(shelves.to_vec(), "Delete :title?"));
         actions.bulk.push(delete_many::<R>(shelves.to_vec()));
     }
-    for (kind, specs, run) in [
-        ("row", &actions.row, "`.run(..)`"),
-        ("bulk", &actions.bulk, "`.run_many(..)`"),
-    ] {
+    for (kind, specs) in [("row", &actions.row), ("bulk", &actions.bulk)] {
         let mut slugs = std::collections::HashSet::new();
         for spec in specs {
-            let replicates = kind == "row" && matches!(spec.run, Run::Replicate(_));
-            assert!(
-                spec.run_kind() == run || replicates,
-                "Navis: the {kind} action `{}` of `{resource}` runs with {}; a {kind} action runs with {run}",
-                spec.label,
-                spec.run_kind()
-            );
             assert!(
                 slugs.insert(spec.slug()),
                 "Navis: two {kind} actions of `{resource}` have the address `{}`; give one another name",
                 spec.slug()
-            );
-            assert!(
-                kind == "row" || !spec.on_record,
-                "Navis: the bulk action `{}` of `{resource}` is offered on the record with `.on_record(true)`, \
-                 which works on row actions only; offer a row action on the record instead",
-                spec.label
             );
             // What only a resource's form has doesn't compile on an action's (`ResourceForm`); a
             // file field is in the input struct's type, which the form can't read at compile time.
