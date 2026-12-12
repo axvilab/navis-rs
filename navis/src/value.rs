@@ -79,15 +79,6 @@ pub trait Uploaded: sealed::Stored {}
 )]
 pub trait Holds<V>: sealed::OwnValue<V> {}
 
-/// A value the user types in a box, text or a number, rather than picks: a pause before what
-/// is typed applies only makes sense there.
-#[diagnostic::on_unimplemented(
-    message = "`{Self}` isn't typed in a box",
-    label = "needs a value the user types: text or a number",
-    note = "text and numbers are typed (`String`, `i8` to `u64`, `f32`, `f64`, `Decimal`, or an `Option` of one); an enum, a yes or no and a date are picked; a newtype over a typed value says so with `impl navis::Typed for Sku {{}}`"
-)]
-pub trait Typed {}
-
 /// Implements a marker trait for each type, and for an `Option` of each type that has it.
 macro_rules! marks {
     ($trait:ident: $($type:ty),* $(,)?) => {
@@ -105,7 +96,6 @@ marks!(WholeNumber: i8, i16, i32, i64, u8, u16, u32, u64);
 marks!(Dated: Timestamp, ZonedDateTime, Date, DateTime);
 marks!(Timed: Timestamp, ZonedDateTime, DateTime, Time);
 marks!(Textual: String);
-marks!(Typed: String, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, Decimal);
 
 #[diagnostic::do_not_recommend]
 impl Uploaded for UploadedFile {}

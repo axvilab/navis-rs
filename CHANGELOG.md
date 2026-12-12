@@ -11,8 +11,8 @@ All notable changes to Navis are written down here. The format follows
 - **Value traits**, in `navis::value` and at the crate's root: `Numerical` (whole numbers,
   `f32`, `f64`, `Decimal`), `WholeNumber`, `Dated` (`Timestamp`, `ZonedDateTime`, `Date`,
   `DateTime`), `Timed` (`Timestamp`, `ZonedDateTime`, `DateTime`, `Time`), `Textual` (`String`),
-  `Uploaded` (`UploadedFile`, `Vec<UploadedFile>`), `Holds<V>` (a value of `V`, or `Option<V>`; a `&str` for text)
-  and `Typed` (text and numbers), each also for an `Option` of its types. An option that only
+  `Uploaded` (`UploadedFile`, `Vec<UploadedFile>`), `Holds<V>` (a value of `V`, or `Option<V>`; a `&str` for text),
+  each also for an `Option` of its types. An option that only
   makes sense for one kind of value asks for its trait, so on another type it doesn't compile,
   with a message that says what fits. A newtype opts in with one line:
   `impl navis::WholeNumber for Cents {}`.
