@@ -1,7 +1,7 @@
 error: a resource says who may in one place: `policy = ..` in the attribute or `fn allowed` here, not both; `allowed` may still ask the policy
-  --> tests/compile-fail/allowed_with_policy.rs:43:14
+  --> tests/compile-fail/allowed_with_policy.rs:48:14
    |
-43 |     async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>) -> bool {
+48 |     async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>) -> bool {
    |              ^^^^^^^
 
 warning: unused imports: `Operation`, `PageContext`, and `Resource`

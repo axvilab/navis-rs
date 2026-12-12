@@ -1,4 +1,4 @@
-error[E0277]: `.bulk(..)` lists an action on the selected records, but this is `navis::Action<_, RowReady>`
+error[E0277]: `.bulk(..)` lists an action on the selected records, but this is `navis::Action<Product, RowReady>`
   --> tests/compile-fail/action_bulk_takes_row.rs:23:18
    |
 23 |     actions.bulk(Action::new("Archive").run(async |_: RecordContext<User, Product>| Ok(Done::notice("Archived"))))
@@ -6,7 +6,7 @@ error[E0277]: `.bulk(..)` lists an action on the selected records, but this is `
    |             |
    |             required by a bound introduced by this call
    |
-   = help: the trait `BulkAction<Product>` is not implemented for `navis::Action<_, RowReady>`
+   = help: the trait `BulkAction<Product>` is not implemented for `navis::Action<Product, RowReady>`
    = note: a bulk action runs with `.run_many(..)`; an action given `.run(..)` goes in `.row(..)`, one given `.run_form(..)` in a form field's `.suffix_action(..)`, and one given no run does nothing yet
 note: required by a bound in `navis::Actions::<M>::bulk`
   --> src/action.rs

@@ -1,7 +1,7 @@
 error: `update` is about one record: it takes `cx: RecordContext<YourUser, YourModel>`
-  --> tests/compile-fail/update_without_record_context.rs:28:21
+  --> tests/compile-fail/update_without_record_context.rs:33:21
    |
-28 |     async fn update(cx: PageContext<User>, input: &UpdatePost, update: UpdateBuilder<'_, Post>) -> navis::Result<()> {
+33 |     async fn update(cx: PageContext<User>, input: &UpdatePost, update: UpdateBuilder<'_, Post>) -> navis::Result<()> {
    |                     ^^
 
 warning: unused import: `UpdateBuilder`

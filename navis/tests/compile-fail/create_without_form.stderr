@@ -1,7 +1,7 @@
 error: `create` starts the form for a new record, and the resource has no such form: name its `input = ..` or write its `store`
-  --> tests/compile-fail/create_without_form.rs:29:14
+  --> tests/compile-fail/create_without_form.rs:34:14
    |
-29 |     async fn create(cx: PageContext<User>) -> navis::Result<impl Serialize> {
+34 |     async fn create(cx: PageContext<User>) -> navis::Result<impl Serialize> {
    |              ^^^^^^
 
 warning: unused import: `PageContext`

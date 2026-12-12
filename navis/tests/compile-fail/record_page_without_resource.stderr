@@ -1,7 +1,7 @@
 error: a page of one record belongs to a resource: add `resource = YourResource`
-  --> tests/compile-fail/record_page_without_resource.rs:16:16
+  --> tests/compile-fail/record_page_without_resource.rs:21:16
    |
-16 | async fn stock(cx: RecordContext<User, Product>) -> navis::Result<Page> {
+21 | async fn stock(cx: RecordContext<User, Product>) -> navis::Result<Page> {
    |                ^^
 
 warning: unused imports: `Page` and `RecordContext`

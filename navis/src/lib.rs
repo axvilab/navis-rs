@@ -35,6 +35,7 @@ mod resource;
 mod routes;
 pub mod screen;
 mod shell;
+pub mod state;
 pub mod table;
 pub mod theme;
 mod title;
@@ -82,7 +83,7 @@ pub mod __private {
     #[allow(deprecated)]
     pub use crate::page::submit_key;
     pub use crate::page::{
-        ErasedPage, PageRegistration, SubmitHandler, extract, handler_parts, page_context, submit, with_record,
+        ErasedPage, PageRegistration, SubmitHandler, handler_parts, page_context, submit, with_record,
     };
     pub use crate::page::{page_allowed, record_allowed};
     pub use crate::relation::{Probe, RelationSpec, ToMany, ToModel, ToMorph};
@@ -90,6 +91,8 @@ pub mod __private {
         Access, Allowance, Checked, CreateArgument, Links, Operation, Queries, Registration, Relating, StartValues,
         SyncKeys, UpdateArgument, Writes, start_values,
     };
+    pub use crate::state::extract;
+    pub use crate::user::UserType;
     pub use inventory;
     pub use laravel::Result;
     pub use laravel::axum::http::request::Parts;

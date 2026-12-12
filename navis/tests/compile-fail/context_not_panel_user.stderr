@@ -1,0 +1,114 @@
+error[E0277]: `Customer` isn't the panel's type of user
+  --> tests/compile-fail/context_not_panel_user.rs:27:21
+   |
+27 | async fn report(cx: PageContext<Customer>) -> navis::Result<Page> {
+   |                     ^^^^^^^^^^^^^^^^^^^^^ not a `navis::PanelUser`
+   |
+help: the trait `PanelUser` is not implemented for `Customer`
+  --> tests/compile-fail/context_not_panel_user.rs:22:1
+   |
+22 | pub struct Customer {
+   | ^^^^^^^^^^^^^^^^^^^
+   = note: a context and an `allowed` name the panel's type of user, the model its session guard signs in, which implements `navis::PanelUser`
+help: the trait `PanelUser` is implemented for `User`
+  --> tests/compile-fail/context_not_panel_user.rs:33:1
+   |
+33 | impl navis::PanelUser for User {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `PageContext`
+  --> src/page.rs
+   |
+   | pub struct PageContext<U: PanelUser> {
+   |                           ^^^^^^^^^ required by this bound in `PageContext`
+
+error[E0599]: the method `text` exists for struct `PageContext<Customer>`, but its trait bounds were not satisfied
+  --> tests/compile-fail/context_not_panel_user.rs:28:21
+   |
+22 | pub struct Customer {
+   | ------------------- doesn't satisfy `Customer: PanelUser`
+...
+28 |     Ok(Page::new(cx.text("Report")))
+   |                     ^^^^ method cannot be called on `PageContext<Customer>` due to unsatisfied trait bounds
+   |
+   = note: the following trait bounds were not satisfied:
+           `Customer: PanelUser`
+note: the trait `PanelUser` must be implemented
+  --> src/user.rs
+   |
+   | pub trait PanelUser: Authenticatable + Send + Sync + 'static {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: `PageContext<Customer>` can't be taken by a handler that runs in `InPage`
+  --> tests/compile-fail/context_not_panel_user.rs:27:21
+   |
+27 | async fn report(cx: PageContext<Customer>) -> navis::Result<Page> {
+   |                     ^^^^^^^^^^^^^^^^^^^^^ not an extractor here
+   |
+   = help: the trait `Extract<InPage>` is not implemented for `PageContext<Customer>`
+   = note: a handler's arguments are extractors, such as `PageContext<User>`, `Inject<Mailer>` or `Authenticated<User>`; `RecordContext<User, Model>` fits only a handler about one record of that model: a row action's `run`, a record's page, a resource's `edit`, `update` and `destroy`, and a page form's handler
+note: required by a bound in `navis::state::extract`
+  --> src/state.rs
+   |
+   | pub async fn extract<T: Extract<S>, S>(parts: &mut Parts) -> laravel::Result<T> {
+   |                         ^^^^^^^^^^ required by this bound in `extract`
+
+error[E0277]: `PageContext<Customer>` can't be taken by a handler that runs in `InPage`
+  --> tests/compile-fail/context_not_panel_user.rs:27:21
+   |
+27 | async fn report(cx: PageContext<Customer>) -> navis::Result<Page> {
+   |                     ^^^^^^^^^^^ not an extractor here
+   |
+   = help: the trait `Extract<InPage>` is not implemented for `PageContext<Customer>`
+   = note: a handler's arguments are extractors, such as `PageContext<User>`, `Inject<Mailer>` or `Authenticated<User>`; `RecordContext<User, Model>` fits only a handler about one record of that model: a row action's `run`, a record's page, a resource's `edit`, `update` and `destroy`, and a page form's handler
+note: required by a bound in `navis::state::extract`
+  --> src/state.rs
+   |
+   | pub async fn extract<T: Extract<S>, S>(parts: &mut Parts) -> laravel::Result<T> {
+   |                         ^^^^^^^^^^ required by this bound in `extract`
+
+error[E0277]: `Customer` isn't the panel's type of user
+  --> tests/compile-fail/context_not_panel_user.rs:27:21
+   |
+27 | async fn report(cx: PageContext<Customer>) -> navis::Result<Page> {
+   |                     ^^^^^^^^^^^ not a `navis::PanelUser`
+   |
+help: the trait `PanelUser` is not implemented for `Customer`
+  --> tests/compile-fail/context_not_panel_user.rs:22:1
+   |
+22 | pub struct Customer {
+   | ^^^^^^^^^^^^^^^^^^^
+   = note: a context and an `allowed` name the panel's type of user, the model its session guard signs in, which implements `navis::PanelUser`
+help: the trait `PanelUser` is implemented for `User`
+  --> tests/compile-fail/context_not_panel_user.rs:33:1
+   |
+33 | impl navis::PanelUser for User {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `PageContext`
+  --> src/page.rs
+   |
+   | pub struct PageContext<U: PanelUser> {
+   |                           ^^^^^^^^^ required by this bound in `PageContext`
+
+error[E0277]: `Customer` isn't the panel's type of user
+  --> tests/compile-fail/context_not_panel_user.rs:26:1
+   |
+26 | #[navis::page(slug = "report")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not a `navis::PanelUser`
+   |
+help: the trait `PanelUser` is not implemented for `Customer`
+  --> tests/compile-fail/context_not_panel_user.rs:22:1
+   |
+22 | pub struct Customer {
+   | ^^^^^^^^^^^^^^^^^^^
+   = note: a context and an `allowed` name the panel's type of user, the model its session guard signs in, which implements `navis::PanelUser`
+help: the trait `PanelUser` is implemented for `User`
+  --> tests/compile-fail/context_not_panel_user.rs:33:1
+   |
+33 | impl navis::PanelUser for User {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `PageContext`
+  --> src/page.rs
+   |
+   | pub struct PageContext<U: PanelUser> {
+   |                           ^^^^^^^^^ required by this bound in `PageContext`
+   = note: this error originates in the attribute macro `navis::page` (in Nightly builds, run with -Z macro-backtrace for more info)

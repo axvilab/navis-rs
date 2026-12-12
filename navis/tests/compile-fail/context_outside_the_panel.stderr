@@ -1,0 +1,26 @@
+error[E0277]: this function can't handle requests
+  --> tests/compile-fail/context_outside_the_panel.rs:27:27
+   |
+27 |     route.get("/outside", outside);
+   |           ---             ^^^^^^^ not a handler
+   |           |
+   |           required by a bound introduced by this call
+   |
+   = help: the trait `laravel::routing::Handler<_>` is not implemented for fn item `fn(PageContext<User>) -> impl Future<Output = Result<std::string::String, laravel::Error>> {outside}`
+   = note: an argument that reads the request body, such as `Valid<T>`, `ValidRequest<T>`, `Json<T>` or `Request`, must be the last argument
+   = note: every argument must be an extractor, such as `Inject<T>`, `Params<T>`, `Session` or `Auth<T>`, and the handler must be async and return a response
+   = note: add `#[laravel::routing::debug_handler]` to the handler to see which part is wrong
+help: the trait `laravel::routing::Handler<(laravel::broadcast::Channels,)>` is implemented for `laravel::broadcast::Channels`
+  --> $CARGO/laravel-rust-http-$VERSION/src/broadcast/channels.rs
+   |
+   | impl crate::routing::Handler<(Channels,)> for Channels {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `laravel::prelude::Router::get`
+  --> $CARGO/laravel-rust-http-$VERSION/src/routing/router.rs
+   |
+   | impl Router {
+...
+   |     pub fn get<H, T>(&mut self, uri: &str, handler: H) -> &mut Route
+   |     where
+   |         H: Handler<T>,
+   |            ^^^^^^^^^^ required by this bound in `Router::get`

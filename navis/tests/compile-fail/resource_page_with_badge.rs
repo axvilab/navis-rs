@@ -4,8 +4,13 @@ use navis::block::Badge;
 use navis::{Page, PageContext, Resource};
 
 #[model]
+#[derive(laravel::auth::Authenticatable)]
 pub struct User {
     pub id: i64,
+    #[serde(skip)]
+    pub password: laravel::hash::PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<laravel::auth::RememberToken>,
 }
 
 #[model]
@@ -30,3 +35,15 @@ async fn waiting(_cx: PageContext<User>) -> navis::Result<Option<Badge>> {
 }
 
 fn main() {}
+
+impl navis::PanelUser for User {
+    fn name(&self) -> String {
+        String::new()
+    }
+    fn email(&self) -> String {
+        String::new()
+    }
+    fn can_access_panel(&self) -> bool {
+        true
+    }
+}

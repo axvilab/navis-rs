@@ -1,7 +1,7 @@
 error: a new record has no record yet: `create` takes `cx: PageContext<YourUser>`
-  --> tests/compile-fail/create_with_record_context.rs:29:21
+  --> tests/compile-fail/create_with_record_context.rs:34:21
    |
-29 |     async fn create(cx: RecordContext<User, Post>) -> navis::Result<impl Serialize> {
+34 |     async fn create(cx: RecordContext<User, Post>) -> navis::Result<impl Serialize> {
    |                     ^^
 
 warning: unused import: `RecordContext`

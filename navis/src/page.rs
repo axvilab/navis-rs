@@ -31,8 +31,6 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use laravel::auth::Authenticatable;
-use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
 
 use laravel::time::Timestamp;
@@ -43,6 +41,8 @@ use crate::Icon;
 use crate::block::{Badge, Block};
 use crate::i18n::I18n;
 use crate::look::Width;
+use crate::state::{Extract, InPageForm, extract};
+use crate::user::PanelUser;
 
 /// What `cx.date(..)` writes as a day: a [`Date`] as it is, or a [`Timestamp`] as the day it
 /// falls on in the panel's time zone.
@@ -63,8 +63,10 @@ impl IntoDate for Timestamp {
     }
 }
 
-/// What a page knows about the request it answers.
-pub struct PageContext<U> {
+/// What a page knows about the request it answers. Every handler of the panel may take it: a
+/// page, a page form's handler, a resource's handlers and an action's closure. `U` is the panel's
+/// type of user.
+pub struct PageContext<U: PanelUser> {
     user: Arc<U>,
     lang: String,
     query: Vec<(String, String)>,
@@ -72,7 +74,7 @@ pub struct PageContext<U> {
     zone: TimeZone,
 }
 
-impl<U> PageContext<U> {
+impl<U: PanelUser> PageContext<U> {
     /// The signed-in user.
     pub fn user(&self) -> &U {
         &self.user
@@ -124,13 +126,15 @@ impl<U> PageContext<U> {
 }
 
 /// What a page of one record knows: the page's context, and the record, read through its
-/// resource's scope and allowed by its policy's `view`.
-pub struct RecordContext<U, M> {
+/// resource's scope and allowed by its policy's `view`. Only a handler about one record of `M`
+/// takes it: a record's page and its form's handler, a resource's `edit`, `update` and `destroy`,
+/// and a row action's closure; anywhere else it doesn't compile ([`state`](crate::state)).
+pub struct RecordContext<U: PanelUser, M> {
     page: PageContext<U>,
     record: M,
 }
 
-impl<U, M> RecordContext<U, M> {
+impl<U: PanelUser, M> RecordContext<U, M> {
     /// The record the page is about.
     pub fn record(&self) -> &M {
         &self.record
@@ -142,40 +146,11 @@ impl<U, M> RecordContext<U, M> {
     }
 }
 
-impl<U, M> std::ops::Deref for RecordContext<U, M> {
+impl<U: PanelUser, M> std::ops::Deref for RecordContext<U, M> {
     type Target = PageContext<U>;
 
     fn deref(&self) -> &PageContext<U> {
         &self.page
-    }
-}
-
-/// A page's context is an extractor, as the framework's own: a page's function may take any
-/// other beside it, such as `Inject<Mailer>` or `Authenticated<User>`.
-impl<U, S> FromRequestParts<S> for PageContext<U>
-where
-    U: Send + Sync + 'static,
-    S: Send + Sync,
-{
-    type Rejection = laravel::Error;
-
-    async fn from_request_parts(parts: &mut Parts, _state: &S) -> laravel::Result<Self> {
-        ErasedPage::of(parts)?.typed::<U>()
-    }
-}
-
-/// A record's page's context is an extractor, as the framework's own. A page takes it once: the
-/// record goes to the first that asks.
-impl<U, M, S> FromRequestParts<S> for RecordContext<U, M>
-where
-    U: Send + Sync + 'static,
-    M: Send + Sync + 'static,
-    S: Send + Sync,
-{
-    type Rejection = laravel::Error;
-
-    async fn from_request_parts(parts: &mut Parts, _state: &S) -> laravel::Result<Self> {
-        ErasedPage::of(parts)?.typed_record::<U, M>()
     }
 }
 
@@ -290,7 +265,7 @@ impl ErasedPage {
     }
 
     /// The context the panel put into the request's extensions.
-    fn of(parts: &Parts) -> laravel::Result<Self> {
+    pub(crate) fn of(parts: &Parts) -> laravel::Result<Self> {
         parts.extensions.get::<Self>().cloned().ok_or_else(|| {
             laravel::Error::msg(
                 "Navis: a `PageContext` or `RecordContext` is taken only by a page of the panel, `#[navis::page]`",
@@ -303,7 +278,7 @@ impl ErasedPage {
     /// # Errors
     ///
     /// When the panel's users are of another type, which the panel refuses at start.
-    pub fn typed<U: Send + Sync + 'static>(self) -> laravel::Result<PageContext<U>> {
+    pub fn typed<U: PanelUser>(self) -> laravel::Result<PageContext<U>> {
         let user = self
             .user
             .downcast::<U>()
@@ -323,7 +298,7 @@ impl ErasedPage {
     ///
     /// When the panel's users or the resource's records are of another type, which the panel
     /// refuses at start.
-    fn typed_record<U: Send + Sync + 'static, M: Send + Sync + 'static>(self) -> laravel::Result<RecordContext<U, M>> {
+    pub(crate) fn typed_record<U: PanelUser, M: Send + Sync + 'static>(self) -> laravel::Result<RecordContext<U, M>> {
         let record = self
             .record
             .lock()
@@ -388,21 +363,6 @@ pub(crate) type Run = std::sync::Arc<
 )]
 pub const fn submit_key() {}
 
-/// One argument of a page's function, extracted from the request's parts as the framework
-/// extracts a route handler's.
-///
-/// # Errors
-///
-/// When the extractor rejects the request, such as `Authenticated<User>` a guest.
-#[doc(hidden)]
-pub async fn extract<T>(parts: &mut Parts) -> laravel::Result<T>
-where
-    T: FromRequestParts<()>,
-    T::Rejection: Into<laravel::Error>,
-{
-    T::from_request_parts(parts, &()).await.map_err(Into::into)
-}
-
 /// The request's parts as the panel's route received them, kept in the request's extensions:
 /// a resource's handlers are called with arguments extracted from them.
 #[derive(Clone)]
@@ -410,9 +370,7 @@ pub(crate) struct KeptParts(pub(crate) Parts);
 
 /// The context of a page for the signed-in user of `request`, as the panel would give it to a
 /// page of its own; `None` for a guest or another type of user.
-async fn context_of<U: Authenticatable + Send + Sync + 'static>(
-    request: &laravel::http::Request,
-) -> laravel::Result<Option<ErasedPage>> {
+async fn context_of<U: PanelUser>(request: &laravel::http::Request) -> laravel::Result<Option<ErasedPage>> {
     let Some(user) = request.user::<U>().await? else {
         return Ok(None);
     };
@@ -436,9 +394,7 @@ async fn context_of<U: Authenticatable + Send + Sync + 'static>(
 ///
 /// When the user can't be read, such as when the database is down.
 #[doc(hidden)]
-pub async fn page_context<U: Authenticatable + Send + Sync + 'static>(
-    request: &laravel::http::Request,
-) -> laravel::Result<Option<PageContext<U>>> {
+pub async fn page_context<U: PanelUser>(request: &laravel::http::Request) -> laravel::Result<Option<PageContext<U>>> {
     match context_of::<U>(request).await? {
         Some(cx) => cx.typed::<U>().map(Some),
         None => Ok(None),
@@ -452,9 +408,7 @@ pub async fn page_context<U: Authenticatable + Send + Sync + 'static>(
 ///
 /// A 403 for a guest; an error when the request didn't come through the panel's routes.
 #[doc(hidden)]
-pub async fn handler_parts<U: Authenticatable + Send + Sync + 'static>(
-    request: &laravel::http::Request,
-) -> laravel::Result<Parts> {
+pub async fn handler_parts<U: PanelUser>(request: &laravel::http::Request) -> laravel::Result<Parts> {
     let Some(KeptParts(parts)) = request.extension::<KeptParts>() else {
         return Err(laravel::Error::msg(
             "Navis: a resource's handler runs only from the panel's routes",
@@ -503,7 +457,7 @@ where
     label = "not a page form's handler",
     note = "a page form's handler is an `async fn` returning `navis::Result<Done>`, whose arguments are \
             extractors, such as `PageContext<User>` or `Inject<Mailer>`, and last the form's \
-            `#[laravel::input]` struct"
+            `#[laravel::input]` struct; on a record's page `RecordContext<User, Model>` gives the page's record"
 )]
 pub trait SubmitHandler<Args>: Send + 'static {
     /// The input struct the form sends: the handler's last argument.
@@ -526,7 +480,7 @@ macro_rules! submit_handler {
             F: FnOnce($($kind,)* T) -> Fut + Send + 'static,
             Fut: Future<Output = laravel::Result<crate::Done>> + Send + 'static,
             T: serde::de::DeserializeOwned + laravel::validation::ValidatesRequest + Send + 'static,
-            $($kind: FromRequestParts<()> + Send + 'static, <$kind as FromRequestParts<()>>::Rejection: Into<laravel::Error>,)*
+            $($kind: Extract<InPageForm> + 'static,)*
         {
             type Input = T;
 
@@ -537,7 +491,7 @@ macro_rules! submit_handler {
                 request: &'a laravel::http::Request,
             ) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>> {
                 Box::pin(async move {
-                    $(let $name = extract::<$kind>(&mut parts).await?;)*
+                    $(let $name = extract::<$kind, InPageForm>(&mut parts).await?;)*
                     let input: T = request.validate::<T>().await?;
                     self($($name,)* input).await
                 })
@@ -580,13 +534,13 @@ pub trait PageAllowed<U, By> {
     fn allows(&self, cx: &ErasedPage) -> bool;
 }
 
-impl<U: Send + Sync + 'static, F: Fn(&U) -> bool> PageAllowed<U, ByUser> for F {
+impl<U: PanelUser, F: Fn(&U) -> bool> PageAllowed<U, ByUser> for F {
     fn allows(&self, cx: &ErasedPage) -> bool {
         cx.user.downcast_ref::<U>().is_some_and(self)
     }
 }
 
-impl<U: Send + Sync + 'static, F: Fn(&PageContext<U>) -> bool> PageAllowed<U, ByContext> for F {
+impl<U: PanelUser, F: Fn(&PageContext<U>) -> bool> PageAllowed<U, ByContext> for F {
     fn allows(&self, cx: &ErasedPage) -> bool {
         cx.clone().typed::<U>().is_ok_and(|cx| self(&cx))
     }
@@ -602,7 +556,7 @@ pub trait RecordAllowed<U, M, By> {
     fn allows(&self, cx: &ErasedPage, record: &dyn Any) -> bool;
 }
 
-impl<U: Send + Sync + 'static, M: 'static, F: Fn(&U, &M) -> bool> RecordAllowed<U, M, ByUser> for F {
+impl<U: PanelUser, M: 'static, F: Fn(&U, &M) -> bool> RecordAllowed<U, M, ByUser> for F {
     fn allows(&self, cx: &ErasedPage, record: &dyn Any) -> bool {
         match (cx.user.downcast_ref::<U>(), record.downcast_ref::<M>()) {
             (Some(user), Some(record)) => self(user, record),
@@ -611,9 +565,7 @@ impl<U: Send + Sync + 'static, M: 'static, F: Fn(&U, &M) -> bool> RecordAllowed<
     }
 }
 
-impl<U: Send + Sync + 'static, M: Clone + 'static, F: Fn(&RecordContext<U, M>) -> bool> RecordAllowed<U, M, ByContext>
-    for F
-{
+impl<U: PanelUser, M: Clone + 'static, F: Fn(&RecordContext<U, M>) -> bool> RecordAllowed<U, M, ByContext> for F {
     fn allows(&self, cx: &ErasedPage, record: &dyn Any) -> bool {
         let (Ok(page), Some(record)) = (cx.clone().typed::<U>(), record.downcast_ref::<M>()) else {
             return false;
@@ -651,7 +603,7 @@ pub struct PageRegistration {
     pub allowed: Option<Allowed>,
     pub render: Render,
     pub badge: Option<BadgeOf>,
-    /// The resource it belongs to, and on a record's page the model it takes.
+    /// The resource it belongs to, and on a record's page the model it takes, its resource's.
     pub resource: Option<fn() -> TypeId>,
     pub record: Option<fn() -> TypeId>,
     /// What takes what the page's form sends.
@@ -674,14 +626,15 @@ pub(crate) type ResourcePages = BTreeMap<(String, String), &'static PageRegistra
 const TAKEN: [&str; 6] = ["create", "export", "edit", "actions", "bulk", "fields"];
 
 /// Every page the application wrote for a resource, checked against the resources the panel
-/// has: `resources` are each resource's type, its model's type and its address.
+/// has: `resources` are each resource's type and its address. A record's page of another model
+/// than its resource's doesn't compile.
 ///
 /// # Panics
 ///
-/// At start, when a page names a resource the panel doesn't have, takes a record of another
-/// model than its resource's, shares an address with another page of the resource or with one
-/// the panel takes itself (`create`, `export`, `edit`), or was written for another type of user.
-pub(crate) fn of_resources<U: 'static>(resources: &[(TypeId, TypeId, String)]) -> ResourcePages {
+/// At start, when a page names a resource the panel doesn't have, shares an address with another
+/// page of the resource or with one the panel takes itself (`create`, `export`, `edit`), or was
+/// written for another type of user.
+pub(crate) fn of_resources<U: 'static>(resources: &[(TypeId, String)]) -> ResourcePages {
     let mut pages = BTreeMap::new();
     for page in inventory::iter::<PageRegistration> {
         let Some(resource) = page.resource else {
@@ -702,19 +655,12 @@ pub(crate) fn of_resources<U: 'static>(resources: &[(TypeId, TypeId, String)]) -
             page.name,
             page.slug
         );
-        let Some((_, model, slug)) = resources.iter().find(|(id, _, _)| *id == resource()) else {
+        let Some((_, slug)) = resources.iter().find(|(id, _)| *id == resource()) else {
             panic!(
                 "Navis: the page `{}` belongs to a resource the panel doesn't list; add it with `.resource::<..>()`",
                 page.name
             );
         };
-        if let Some(record) = page.record {
-            assert!(
-                record() == *model,
-                "Navis: the record page `{}` takes a record of another model than its resource's",
-                page.name
-            );
-        }
         assert!(
             !TAKEN.contains(&page.slug),
             "Navis: the page `{}` has the address `{}`, which the panel takes itself; give it another `slug`",

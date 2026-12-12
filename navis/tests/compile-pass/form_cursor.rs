@@ -138,8 +138,13 @@ fn chained(form: Form<Order>) -> Form<Order, impl Complete> {
 }
 
 #[model]
+#[derive(laravel::auth::Authenticatable)]
 pub struct User {
     pub id: i64,
+    #[serde(skip)]
+    pub password: laravel::hash::PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<laravel::auth::RememberToken>,
 }
 
 /// What an action asks; serde's names are the fields' names.
@@ -234,4 +239,16 @@ fn message_first() -> InputForm<Message, impl Complete> {
 fn main() {
     let _ = navis::block::Block::from(message());
     let _ = navis::block::Block::from(message_first());
+}
+
+impl navis::PanelUser for User {
+    fn name(&self) -> String {
+        String::new()
+    }
+    fn email(&self) -> String {
+        String::new()
+    }
+    fn can_access_panel(&self) -> bool {
+        true
+    }
 }

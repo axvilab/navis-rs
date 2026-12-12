@@ -1,0 +1,19 @@
+error[E0277]: `{async closure@$DIR/tests/compile-fail/context_record_in_bulk_action.rs:23:19: 23:85}` can't run as an action on several `Product`
+  --> tests/compile-fail/context_record_in_bulk_action.rs:23:19
+   |
+23 |         .run_many(async |_cx: RecordContext<User, Product>, _products: Vec<Product>| Ok(Done::notice("Archived")));
+   |          -------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not an action's `run_many`
+   |          |
+   |          required by a bound introduced by this call
+   |
+   = help: the trait `navis::action::ManyHandler<Product, _>` is not implemented for `{async closure@$DIR/tests/compile-fail/context_record_in_bulk_action.rs:23:19: 23:85}`
+   = note: an action's `run_many` is an async closure returning `navis::Result<Done>`, whose arguments are extractors, such as `PageContext<User>` or `Inject<Mailer>`, in any order, then the records, `Vec<Product>`, and last, when the action asks something, its `#[laravel::input]` struct; `RecordContext` holds one record, so it doesn't fit here
+note: required by a bound in `navis::Action::<M, K, I, G>::run_many`
+  --> src/action.rs
+   |
+   | impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
+...
+   |     pub fn run_many<H, Args>(self, run: H) -> Action<M, BulkReady, H::Asks, G>
+...
+   |         H: ManyHandler<M, Args>,
+   |            ^^^^^^^^^^^^^^^^^^^^ required by this bound in `Action::<M, K, I, G>::run_many`

@@ -24,3 +24,15 @@ fn main() {
         .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Filled::set(Product::name, "x")))
         .shown(Shown::Menu);
 }
+
+impl navis::PanelUser for User {
+    fn name(&self) -> String {
+        String::new()
+    }
+    fn email(&self) -> String {
+        String::new()
+    }
+    fn can_access_panel(&self) -> bool {
+        true
+    }
+}

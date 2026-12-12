@@ -1,4 +1,4 @@
-error[E0277]: a field's box takes an action of a form's field, but this is `navis::Action<_, RowReady>`
+error[E0277]: a field's box takes an action of a form's field, but this is `navis::Action<Product, RowReady>`
   --> tests/compile-fail/action_field_takes_row.rs:25:24
    |
 25 |         .suffix_action(Action::new("Archive").run(async |_: RecordContext<User, Product>| Ok(Done::notice("Archived"))));
@@ -6,7 +6,7 @@ error[E0277]: a field's box takes an action of a form's field, but this is `navi
    |          |
    |          required by a bound introduced by this call
    |
-   = help: the trait `FieldAction<Product>` is not implemented for `navis::Action<_, RowReady>`
+   = help: the trait `FieldAction<Product>` is not implemented for `navis::Action<Product, RowReady>`
    = note: a field's action runs with `.run_form(..)`; an action given `.run(..)` goes in a resource's `.row(..)`, one given `.run_many(..)` in `.bulk(..)`, and one given no run does nothing yet
 note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::suffix_action`
   --> src/form/options.rs

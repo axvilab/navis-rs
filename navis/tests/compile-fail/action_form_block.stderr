@@ -1,13 +1,13 @@
 error[E0277]: only a resource's form has this option, but this is the form of `Restock`, an action's input
-  --> tests/compile-fail/action_form_block.rs:40:27
+  --> tests/compile-fail/action_form_block.rs:45:27
    |
-40 |         .form(|form| form.block(Callout::new("Count twice")).field(Restock::note));
+45 |         .form(|form| form.block(Callout::new("Count twice")).field(Restock::note));
    |                           ^^^^^ not an option of an action's form
    |
 help: the trait `ResourceForm` is not implemented for `Restock`
-  --> tests/compile-fail/action_form_block.rs:32:1
+  --> tests/compile-fail/action_form_block.rs:37:1
    |
-32 | pub struct Restock {
+37 | pub struct Restock {
    | ^^^^^^^^^^^^^^^^^^
    = note: an action's form draws its input's fields in the action's own dialog or page and saves no record: where it opens, where it goes once saved, its pickers' buttons, a block among its fields, a field's place in the two forms and a field's action belong to a resource's form; say it in a field's `.helper(..)` or the action's `.confirm(..)`
 note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::block`

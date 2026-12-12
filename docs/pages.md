@@ -77,7 +77,10 @@ async fn mailing(_cx: PageContext<User>, mailer: Inject<Mailer>) -> navis::Resul
 ```
 
 A page takes exactly one context, a `PageContext` or a `RecordContext`; it says whose user the
-page is for. An argument that isn't an extractor doesn't compile.
+page is for. An argument that isn't an extractor doesn't compile, and neither does a
+`RecordContext` of another model than its resource's. A form's handler on a record's page may take
+the page's `RecordContext` too. The contexts are the panel's: a route of the application's own
+can't take one.
 
 ## The page
 

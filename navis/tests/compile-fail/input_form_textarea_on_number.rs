@@ -5,8 +5,13 @@ use navis::block::Block;
 use navis::{Columns, Done, InputForm, PageContext};
 
 #[model]
+#[derive(laravel::auth::Authenticatable)]
 pub struct User {
     pub id: i64,
+    #[serde(skip)]
+    pub password: laravel::hash::PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<laravel::auth::RememberToken>,
 }
 
 #[laravel::input]
@@ -24,4 +29,16 @@ async fn send(_cx: PageContext<User>, _message: Message) -> navis::Result<Done> 
 
 fn main() {
     let _ = Block::from(InputForm::new().run(send).field(Message::copies).textarea());
+}
+
+impl navis::PanelUser for User {
+    fn name(&self) -> String {
+        String::new()
+    }
+    fn email(&self) -> String {
+        String::new()
+    }
+    fn can_access_panel(&self) -> bool {
+        true
+    }
 }

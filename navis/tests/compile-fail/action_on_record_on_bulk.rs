@@ -24,3 +24,15 @@ fn main() {
         .run_many(async |_: Vec<Product>| Ok(Done::notice("Counted")))
         .on_record();
 }
+
+impl navis::PanelUser for User {
+    fn name(&self) -> String {
+        String::new()
+    }
+    fn email(&self) -> String {
+        String::new()
+    }
+    fn can_access_panel(&self) -> bool {
+        true
+    }
+}

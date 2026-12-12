@@ -54,17 +54,10 @@ async fn label(greeter: Inject<Greeter>, cx: RecordContext<User, Product>) -> na
     Ok(Page::new("Label").add(Text::new(format!("{} {}", greeter.word, cx.record().name))))
 }
 
-/// A route of the application's own, outside the panel, that takes a page's context.
-async fn outside(cx: PageContext<User>) -> navis::Result<String> {
-    Ok(cx.lang().to_owned())
-}
-
 async fn app() -> laravel::Result<(Application, User, User)> {
     app_serving(
         sqlite(),
-        |routes| {
-            routes.get("/outside", outside);
-        },
+        |_| {},
         |services| {
             services.instance(Greeter { word: "Ahoy" });
         },
@@ -114,13 +107,5 @@ async fn a_page_forms_handler_takes_extractors_before_its_input() -> laravel::Re
             .expect("the notes")
             .contains(&"Ahoy hello from Demo Admin".to_owned())
     );
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_context_outside_the_panels_pages_is_an_error() -> laravel::Result<()> {
-    let (app, admin, _) = app().await?;
-
-    app.get("/outside").acting_as(&admin).await.assert_status(500);
     Ok(())
 }

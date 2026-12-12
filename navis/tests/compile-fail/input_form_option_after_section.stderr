@@ -1,7 +1,7 @@
 error[E0277]: a field's option follows its field, but here it follows `OnSection`
-  --> tests/compile-fail/input_form_option_after_section.rs:26:92
+  --> tests/compile-fail/input_form_option_after_section.rs:31:92
    |
-26 |     let _ = Block::from(InputForm::new().run(send).field(Message::subject).section("Text").label("Body").field(Message::body));
+31 |     let _ = Block::from(InputForm::new().run(send).field(Message::subject).section("Text").label("Body").field(Message::body));
    |                                                                                            ^^^^^ needs a field right before it
    |
    = help: the trait `FieldCursor` is not implemented for `OnSection`

@@ -35,6 +35,23 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         }
     }
 
+    fn check_users(&self, panel: crate::user::UserType) {
+        let plural = &self.info.plural;
+        for (function, user) in R::users() {
+            user.check(panel, &format!("`{plural}`'s `{function}`"));
+        }
+        let fields = self
+            .form
+            .iter()
+            .flat_map(|form| form.affixes())
+            .map(|affix| &affix.spec);
+        for spec in self.actions.row.iter().chain(&self.actions.bulk).chain(fields) {
+            for user in &spec.users {
+                user.check(panel, &format!("`{plural}`'s action “{}”", spec.label));
+            }
+        }
+    }
+
     fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
         Box::pin(policy_allows::<R>(request, Operation::ViewAny))
     }

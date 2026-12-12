@@ -75,6 +75,7 @@ use crate::form::{Complete, Form, FormSpec, NoItem};
 use crate::icon::Icon;
 use crate::page::PageContext;
 use crate::table::Color;
+use crate::user::{PanelUser, UserType};
 
 mod handler;
 pub mod kind;
@@ -265,6 +266,9 @@ pub(crate) struct Spec<M: Model> {
     pub shown: Option<Shown>,
     /// Offered in the record's header too: [`Action::on_record`].
     pub on_record: bool,
+    /// The types of user its closure's contexts, `allowed` and policy are written for, which
+    /// the panel checks at start against its own.
+    pub users: Vec<UserType>,
 }
 
 /// Where a row, and the record's header, show an action's button: [`Action::shown`].
@@ -390,6 +394,7 @@ impl<M: Model + Send + Sync + 'static> Action<M> {
             run: Run::Missing,
             shown: None,
             on_record: false,
+            users: Vec::new(),
         })
     }
 }
@@ -503,6 +508,7 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
             model = M::META.name,
         );
         let mut spec = self.spec.asking(H::asks());
+        spec.users.extend(H::users());
         let run = Arc::new(run);
         spec.run = Run::One(Arc::new(move |parts, record, input| {
             Arc::clone(&run).call(parts, record, input)
@@ -526,6 +532,7 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
         H: ManyHandler<M, Args>,
     {
         let mut spec = self.spec.asking(H::asks());
+        spec.users.extend(H::users());
         let run = Arc::new(run);
         spec.run = Run::Many(Arc::new(move |parts, records, input| {
             Arc::clone(&run).call(parts, records, input)
@@ -553,6 +560,7 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
         K: TakesRunForm,
         H: FormHandler<M, Args>,
     {
+        self.spec.users.extend(H::users());
         let run = Arc::new(run);
         self.spec.run = Run::Form(Arc::new(move |parts, record, values| {
             Arc::clone(&run).call(parts, record, values)
@@ -612,6 +620,7 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
         U: Authenticatable + 'static,
         Marker: 'static,
     {
+        self.spec.users.push(UserType::of::<U>());
         self.spec.gate_new = Some(Arc::new(move |request: &Request| Box::pin(request.can(ability, ()))));
         Action::of(self.spec)
     }
@@ -649,10 +658,15 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
     /// ```ignore
     /// Action::new("Publish").allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
     /// ```
-    pub fn allowed<U>(mut self, allowed: impl Fn(&PageContext<U>, &M) -> bool + Send + Sync + 'static) -> Self
-    where
-        U: Send + Sync + 'static,
-    {
+    ///
+    /// # Panics
+    ///
+    /// At start, when `U` isn't the panel's type of user.
+    pub fn allowed<U: PanelUser>(
+        mut self,
+        allowed: impl Fn(&PageContext<U>, &M) -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.spec.users.push(UserType::of::<U>());
         let before = self.spec.allowed.take();
         self.spec.allowed = Some(Arc::new(move |request: &Request, record: &M| {
             if let Some(before) = &before
@@ -679,6 +693,7 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
         U: Authenticatable + 'static,
         Marker: 'static,
     {
+        self.spec.users.push(UserType::of::<U>());
         self.spec.gate = Gate::Policy(Arc::new(move |request: &Request, record: &M| {
             Box::pin(request.can(ability, record))
         }));

@@ -5,8 +5,13 @@ use navis::block::Callout;
 use navis::{Action, Done, Place, RecordContext, Values};
 
 #[model]
+#[derive(laravel::auth::Authenticatable)]
 pub struct User {
     pub id: i64,
+    #[serde(skip)]
+    pub password: laravel::hash::PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<laravel::auth::RememberToken>,
 }
 
 #[model]
@@ -40,4 +45,16 @@ fn main() {
         .form(|form| form.field(Restock::note).suffix_action(
             Action::new("Suggest").run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::notice("Suggested"))),
         ));
+}
+
+impl navis::PanelUser for User {
+    fn name(&self) -> String {
+        String::new()
+    }
+    fn email(&self) -> String {
+        String::new()
+    }
+    fn can_access_panel(&self) -> bool {
+        true
+    }
 }

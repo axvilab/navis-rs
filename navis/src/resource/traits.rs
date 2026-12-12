@@ -55,6 +55,12 @@ pub trait Access: Resource {
         request: &Request,
         operation: Operation<'_, Self::Model>,
     ) -> impl Future<Output = laravel::Result<bool>> + Send;
+
+    /// The types of user the resource's handlers and its `allowed` are written for, by the
+    /// function's name, which the panel checks at start against its own.
+    fn users() -> Vec<(&'static str, crate::user::UserType)> {
+        Vec::new()
+    }
 }
 
 /// The policy's answer about `operation`, asked once a request for each record.
