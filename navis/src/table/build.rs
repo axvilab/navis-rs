@@ -4,9 +4,16 @@
 use super::*;
 
 impl<M: Model> Table<M> {
+    /// The table generated from the model, for the resource's `fn table` to change.
+    pub(crate) fn generated(relations: Vec<RelationSpec>) -> Self {
+        Self::at(TableSpec::generated(relations))
+    }
+}
+
+impl<M: Model> TableSpec<M> {
     /// The table generated from the model: a column for each of its columns, the key of a
     /// listed belongs-to showing the related record instead.
-    pub(crate) fn generated(relations: Vec<RelationSpec>) -> Self {
+    fn generated(relations: Vec<RelationSpec>) -> Self {
         Self {
             generated: M::META
                 .columns
@@ -42,7 +49,6 @@ impl<M: Model> Table<M> {
             row_actions: None,
             action_content: None,
             relations,
-            cursor: PhantomData,
         }
     }
 
@@ -151,7 +157,7 @@ impl<M: Model> Table<M> {
     }
 
     #[track_caller]
-    fn column_in<C: ColumnOf<M, K>, K>(mut self, column: C) -> Self {
+    fn column<X: ColumnOf<M, K>, K>(mut self, column: X) -> Self {
         let named = match column.named(&self.relations) {
             Ok(Named(named)) => named,
             Err(problem) => panic!("Navis: the table of `{}` {problem}", M::META.name),
@@ -198,7 +204,7 @@ impl<M: Model> Table<M> {
     }
 
     #[track_caller]
-    fn show_in<N: Model, T>(mut self, column: Column<N, T>) -> Self {
+    fn show<N: Model, T>(mut self, column: Column<N, T>) -> Self {
         let model = M::META.name;
         let last = self.last();
         // The cursor took only a relation to `N` whose method returns a query: a belongs-to,
@@ -247,19 +253,19 @@ impl<M: Model> Table<M> {
     }
 
     #[track_caller]
-    fn count_in(mut self) -> Self {
+    fn count(mut self) -> Self {
         self.many("counts").shows = Many::Count;
         self.renamed()
     }
 
     #[track_caller]
-    fn exists_in(mut self) -> Self {
+    fn exists(mut self) -> Self {
         self.many("asks whether records exist").shows = Many::Exists;
         self.renamed()
     }
 
     #[track_caller]
-    fn sum_in<N: Model, T: Numeric + 'static>(mut self, column: Column<N, T>) -> Self
+    fn sum<N: Model, T: Numeric + 'static>(mut self, column: Column<N, T>) -> Self
     where
         T::Sum: Into<Value<'static>>,
     {
@@ -269,7 +275,7 @@ impl<M: Model> Table<M> {
     }
 
     #[track_caller]
-    fn max_in<N: Model, T: Ordered + 'static>(mut self, column: Column<N, T>) -> Self
+    fn max<N: Model, T: Ordered + 'static>(mut self, column: Column<N, T>) -> Self
     where
         T::Value: Into<Value<'static>>,
     {
@@ -279,7 +285,7 @@ impl<M: Model> Table<M> {
     }
 
     #[track_caller]
-    fn min_in<N: Model, T: Ordered + 'static>(mut self, column: Column<N, T>) -> Self
+    fn min<N: Model, T: Ordered + 'static>(mut self, column: Column<N, T>) -> Self
     where
         T::Value: Into<Value<'static>>,
     {
@@ -289,7 +295,7 @@ impl<M: Model> Table<M> {
     }
 
     #[track_caller]
-    fn avg_in<N: Model, T: Numeric + 'static>(mut self, column: Column<N, T>) -> Self {
+    fn avg<N: Model, T: Numeric + 'static>(mut self, column: Column<N, T>) -> Self {
         let eager = self.eager_of::<N>("averages a column");
         let load: Load<M> = Arc::new(move |query, condition| query.with_avg(eager(condition), column));
         self.aggregate(Function::Avg, column.name(), load, from_json::<f64>())
@@ -316,7 +322,7 @@ impl<M: Model> Table<M> {
     }
 
     #[track_caller]
-    fn at_most_in(mut self, titles: u8) -> Self {
+    fn at_most(mut self, titles: u8) -> Self {
         let model = M::META.name;
         let many = self.many("shows at most some titles");
         assert!(
@@ -328,9 +334,17 @@ impl<M: Model> Table<M> {
     }
 
     #[track_caller]
-    fn expandable_in(mut self, expandable: bool) -> Self {
+    fn expandable(mut self, expandable: bool) -> Self {
         self.many("expands its titles").expandable = expandable;
         self
+    }
+
+    /// The column being described: the last one named.
+    pub(super) fn last(&mut self) -> &mut ColumnSpec<M> {
+        let model = M::META.name;
+        self.named
+            .last_mut()
+            .unwrap_or_else(|| panic!("Navis: the table of `{model}` sets a column option before naming a column"))
     }
 
     /// Stops at start when a relation's column is sorted by without a column of the related
@@ -389,7 +403,7 @@ impl<M: Model> Table<M> {
             .collect()
     }
 
-    fn computed_in<V>(mut self, name: &'static str, value: impl Fn(&M) -> V + Send + Sync + 'static) -> Self
+    fn computed<V>(mut self, name: &'static str, value: impl Fn(&M) -> V + Send + Sync + 'static) -> Self
     where
         V: Into<Value<'static>>,
     {
@@ -423,7 +437,7 @@ impl<M: Model, C> Table<M, C> {
     #[must_use]
     #[track_caller]
     pub fn column<X: ColumnOf<M, K>, K>(self, column: X) -> Table<M, X::Cursor> {
-        self.recast::<NoItem>().column_in(column).recast()
+        Table::at(self.spec.column(column))
     }
 
     /// What a belongs-to's column shows of the related record: the related model's `column`
@@ -448,7 +462,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ShowsRecord<N>,
     {
-        self.recast::<NoItem>().show_in(column).recast()
+        Table::at(self.spec.show(column))
     }
 
     /// How many related records a to-many column's row has, of those the user sees.
@@ -467,7 +481,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: RelationCursor,
     {
-        self.recast::<NoItem>().count_in().recast()
+        Table::at(self.spec.count())
     }
 
     /// Whether a to-many column's row has any related record the user sees, as a boolean.
@@ -482,7 +496,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: RelationCursor,
     {
-        self.recast::<NoItem>().exists_in().recast()
+        Table::at(self.spec.exists())
     }
 
     /// The total of the related records' `column` that the user sees: 0 without any.
@@ -502,7 +516,7 @@ impl<M: Model, C> Table<M, C> {
         C: RelationTo<N>,
         T::Sum: Into<Value<'static>>,
     {
-        self.recast::<NoItem>().sum_in(column).recast()
+        Table::at(self.spec.sum(column))
     }
 
     /// The largest of the related records' `column` that the user sees: a number, text, a date
@@ -519,7 +533,7 @@ impl<M: Model, C> Table<M, C> {
         C: RelationTo<N>,
         T::Value: Into<Value<'static>>,
     {
-        self.recast::<NoItem>().max_in(column).recast()
+        Table::at(self.spec.max(column))
     }
 
     /// The smallest of the related records' `column` that the user sees, as [`max`](Self::max)
@@ -536,7 +550,7 @@ impl<M: Model, C> Table<M, C> {
         C: RelationTo<N>,
         T::Value: Into<Value<'static>>,
     {
-        self.recast::<NoItem>().min_in(column).recast()
+        Table::at(self.spec.min(column))
     }
 
     /// The average of the related records' `column` that the user sees; empty without any.
@@ -551,7 +565,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: RelationTo<N>,
     {
-        self.recast::<NoItem>().avg_in(column).recast()
+        Table::at(self.spec.avg(column))
     }
 
     /// How many of the related records' titles a to-many column shows before "+2": three by
@@ -570,7 +584,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: RelationCursor,
     {
-        self.recast::<NoItem>().at_most_in(titles).recast()
+        Table::at(self.spec.at_most(titles))
     }
 
     /// Whether a click on "+2" after a to-many column's titles shows all of them in the cell,
@@ -590,7 +604,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: RelationCursor,
     {
-        self.recast::<NoItem>().expandable_in(expandable).recast()
+        Table::at(self.spec.expandable(expandable))
     }
 
     /// Shows a value worked out from the row rather than read from a column, such as a total
@@ -616,14 +630,6 @@ impl<M: Model, C> Table<M, C> {
     where
         V: Into<Value<'static>>,
     {
-        self.recast::<NoItem>().computed_in(name, value).recast()
-    }
-
-    /// The column being described: the last one named.
-    pub(super) fn last(&mut self) -> &mut ColumnSpec<M> {
-        let model = M::META.name;
-        self.named
-            .last_mut()
-            .unwrap_or_else(|| panic!("Navis: the table of `{model}` sets a column option before naming a column"))
+        Table::at(self.spec.computed(name, value))
     }
 }

@@ -695,7 +695,7 @@ fn to_many<M>(
 }
 
 fn pagination<M: Model>(
-    table: &Table<M>,
+    table: &TableSpec<M>,
     page: &Page<M>,
     state: &ListState,
     cx: &ViewContext<'_>,

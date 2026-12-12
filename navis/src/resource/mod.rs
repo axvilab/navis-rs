@@ -41,7 +41,8 @@ use crate::table::list::{
     self, ActionButton, Facts, ListState, RelationQuery, RowRights, Shape, TableView, ViewContext,
 };
 use crate::table::{
-    ColumnSpec, ColumnTitles, Function, Look, Many, ManyCell, RelationColumn, Table, TitleLookup, Titled, cell, export,
+    ColumnSpec, ColumnTitles, Function, Look, Many, ManyCell, RelationColumn, Table, TableSpec, TitleLookup, Titled,
+    cell, export,
 };
 use crate::{Color, Icon};
 

@@ -4,9 +4,74 @@
 use super::*;
 use crate::value::{Dated, Holds, Numerical, Textual, Timed, WholeNumber};
 
+impl<M: Model> TableSpec<M> {
+    /// Stops at start when `width` isn't one a column can take.
+    #[track_caller]
+    fn width(&mut self, width: Width) {
+        let model = M::META.name;
+        let column = self.last();
+        let fits = match width {
+            Width::Fr(share) => share > 0,
+            Width::Full => false,
+            Width::Auto | Width::Narrow | Width::Medium | Width::Wide => true,
+            _ => width.length().and_then(crate::look::Length::css).is_some(),
+        };
+        assert!(
+            fits,
+            "Navis: the table of `{model}` gives `{}` the width {width:?}; use a share of 1 or more, a named width, or a length",
+            column.name
+        );
+        column.width = Some(width);
+    }
+
+    #[track_caller]
+    fn min_width(&mut self, width: Width) {
+        let model = M::META.name;
+        let column = self.last();
+        assert!(
+            fixed(width),
+            "Navis: the table of `{model}` gives `{}` the least width {width:?}; use a named width or a length in px or rem",
+            column.name
+        );
+        column.min_width = Some(width);
+    }
+
+    #[track_caller]
+    fn max_width(&mut self, width: Width) {
+        let model = M::META.name;
+        let column = self.last();
+        assert!(
+            fixed(width),
+            "Navis: the table of `{model}` gives `{}` the most width {width:?}; use a named width or a length in px or rem",
+            column.name
+        );
+        column.max_width = Some(width);
+    }
+
+    fn group(mut self, heading: String, columns: impl FnOnce(Self) -> Self) -> Self {
+        let model = M::META.name;
+        let from = self.named.len();
+        let group = self.groups.len();
+        self.groups.push(heading.clone());
+        let mut table = columns(self);
+        assert!(
+            table.named.len() > from,
+            "Navis: the group `{heading}` of the table of `{model}` names no column"
+        );
+        for column in &mut table.named[from..] {
+            assert!(
+                column.group.is_none(),
+                "Navis: the table of `{model}` puts a group inside the group `{heading}`"
+            );
+            column.group = Some(group);
+        }
+        table
+    }
+}
+
 impl<M: Model, C> Table<M, C> {
     fn shown_as(mut self, show: Show) -> Self {
-        self.last().show = show;
+        self.spec.last().show = show;
         self
     }
 
@@ -16,7 +81,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.last().label = Some(label.into());
+        self.spec.last().label = Some(label.into());
         self
     }
 
@@ -35,7 +100,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: SearchableCursor,
     {
-        let column = self.last();
+        let column = self.spec.last();
         C::check_search(M::META.name, &column.name);
         column.searchable = Some(true);
         self
@@ -53,7 +118,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: SortableCursor,
     {
-        self.last().sortable = Some(true);
+        self.spec.last().sortable = Some(true);
         self
     }
 
@@ -63,7 +128,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.last().copyable = true;
+        self.spec.last().copyable = true;
         self
     }
 
@@ -91,7 +156,7 @@ impl<M: Model, C> Table<M, C> {
         V: serde::Serialize,
     {
         let text = value_text(value);
-        self.last().colors.push((text, color));
+        self.spec.last().colors.push((text, color));
         self
     }
 
@@ -110,7 +175,7 @@ impl<M: Model, C> Table<M, C> {
         C: ColumnCursor,
     {
         let text = value_text(value);
-        self.last().colors.push((text, color));
+        self.spec.last().colors.push((text, color));
         self
     }
 
@@ -181,7 +246,7 @@ impl<M: Model, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Timed,
     {
-        self.last().seconds = true;
+        self.spec.last().seconds = true;
         self
     }
 
@@ -201,7 +266,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.last().align = Some(align);
+        self.spec.last().align = Some(align);
         self
     }
 
@@ -212,7 +277,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.last().visible_from = Some(screen);
+        self.spec.last().visible_from = Some(screen);
         self
     }
 
@@ -229,21 +294,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        let width = width.into();
-        let model = M::META.name;
-        let column = self.last();
-        let fits = match width {
-            Width::Fr(share) => share > 0,
-            Width::Full => false,
-            Width::Auto | Width::Narrow | Width::Medium | Width::Wide => true,
-            _ => width.length().and_then(crate::look::Length::css).is_some(),
-        };
-        assert!(
-            fits,
-            "Navis: the table of `{model}` gives `{}` the width {width:?}; use a share of 1 or more, a named width, or a length",
-            column.name
-        );
-        column.width = Some(width);
+        self.spec.width(width.into());
         self
     }
 
@@ -259,15 +310,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        let width = width.into();
-        let model = M::META.name;
-        let column = self.last();
-        assert!(
-            fixed(width),
-            "Navis: the table of `{model}` gives `{}` the least width {width:?}; use a named width or a length in px or rem",
-            column.name
-        );
-        column.min_width = Some(width);
+        self.spec.min_width(width.into());
         self
     }
 
@@ -283,15 +326,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        let width = width.into();
-        let model = M::META.name;
-        let column = self.last();
-        assert!(
-            fixed(width),
-            "Navis: the table of `{model}` gives `{}` the most width {width:?}; use a named width or a length in px or rem",
-            column.name
-        );
-        column.max_width = Some(width);
+        self.spec.max_width(width.into());
         self
     }
 
@@ -303,7 +338,7 @@ impl<M: Model, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Textual,
     {
-        self.last().wrap = wrap;
+        self.spec.last().wrap = wrap;
         self
     }
 
@@ -314,7 +349,7 @@ impl<M: Model, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Textual,
     {
-        self.last().limit = Some(characters);
+        self.spec.last().limit = Some(characters);
         self
     }
 
@@ -325,7 +360,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.last().placeholder = Some(text.into());
+        self.spec.last().placeholder = Some(text.into());
         self
     }
 
@@ -336,7 +371,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.last().description = Some(Arc::new(move |model| text(model).into()));
+        self.spec.last().description = Some(Arc::new(move |model| text(model).into()));
         self
     }
 
@@ -357,7 +392,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.last().url = Some(Arc::new(move |model| address(model).into()));
+        self.spec.last().url = Some(Arc::new(move |model| address(model).into()));
         self
     }
 
@@ -377,7 +412,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.last().new_tab = true;
+        self.spec.last().new_tab = true;
         self
     }
 
@@ -398,7 +433,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.last().tooltip = Some(Arc::new(move |model| text(model).into()));
+        self.spec.last().tooltip = Some(Arc::new(move |model| text(model).into()));
         self
     }
 
@@ -408,7 +443,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.last().icon = Some(icon);
+        self.spec.last().icon = Some(icon);
         self
     }
 
@@ -427,7 +462,7 @@ impl<M: Model, C> Table<M, C> {
         V: serde::Serialize,
     {
         let text = value_text(value);
-        self.last().icons.push((text, icon));
+        self.spec.last().icons.push((text, icon));
         self
     }
 
@@ -437,7 +472,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.last().toggle = Toggle::Shown;
+        self.spec.last().toggle = Toggle::Shown;
         self
     }
 
@@ -448,7 +483,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.last().toggle = Toggle::Hidden;
+        self.spec.last().toggle = Toggle::Hidden;
         self
     }
 
@@ -470,30 +505,6 @@ impl<M: Model, C> Table<M, C> {
         heading: impl Into<String>,
         columns: impl FnOnce(Table<M>) -> Table<M, D>,
     ) -> Table<M, AfterSetting> {
-        self.recast::<NoItem>()
-            .group_in(heading.into(), |table| columns(table).recast())
-            .recast()
-    }
-}
-
-impl<M: Model> Table<M> {
-    fn group_in(mut self, heading: String, columns: impl FnOnce(Self) -> Self) -> Self {
-        let model = M::META.name;
-        let from = self.named.len();
-        let group = self.groups.len();
-        self.groups.push(heading.clone());
-        let mut table = columns(self);
-        assert!(
-            table.named.len() > from,
-            "Navis: the group `{heading}` of the table of `{model}` names no column"
-        );
-        for column in &mut table.named[from..] {
-            assert!(
-                column.group.is_none(),
-                "Navis: the table of `{model}` puts a group inside the group `{heading}`"
-            );
-            column.group = Some(group);
-        }
-        table
+        Table::at(self.spec.group(heading.into(), |spec| columns(Table::at(spec)).spec))
     }
 }

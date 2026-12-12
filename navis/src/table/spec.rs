@@ -153,7 +153,7 @@ pub(crate) struct ColumnSpec<M> {
     pub placeholder: Option<String>,
     /// Whether users may hide the column, and whether it starts hidden.
     pub toggle: Toggle,
-    /// The group the column belongs to, by its place in [`Table::groups`].
+    /// The group the column belongs to, by its place in [`TableSpec::groups`].
     pub group: Option<usize>,
     /// A second, quieter line under the value.
     pub description: Option<RowText<M>>,

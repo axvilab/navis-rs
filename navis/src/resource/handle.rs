@@ -5,7 +5,7 @@ use super::*;
 /// One resource with its definitions, built once.
 pub(super) struct Handle<R: Queries + Access + Writes + Relating> {
     pub(super) info: Info,
-    pub(super) table: Table<R::Model>,
+    pub(super) table: TableSpec<R::Model>,
     /// The form, when the resource names an input struct: for a new record and for a record,
     /// each field shown in the forms of the input structs that have it.
     pub(super) form: Option<Form<R::Model>>,
@@ -40,7 +40,7 @@ pub(super) struct Handle<R: Queries + Access + Writes + Relating> {
 }
 
 /// A record page's columns and values, and the table that reads them.
-type ViewLayout<M> = (Option<form::Columns>, Vec<EntrySpec>, Table<M>);
+type ViewLayout<M> = (Option<form::Columns>, Vec<EntrySpec>, TableSpec<M>);
 
 impl<R: Queries + Access + Writes + Relating> Handle<R> {
     pub(super) fn new() -> Self {

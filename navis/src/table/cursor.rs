@@ -20,8 +20,8 @@ use std::marker::PhantomData;
 
 use serde::de::DeserializeOwned;
 
-pub use crate::cursor::{AfterSetting, Complete, Cursor, NoItem};
 use crate::cursor::cursor;
+pub use crate::cursor::{AfterSetting, Complete, Cursor, NoItem};
 use crate::form::probe::{self, FieldKind};
 
 /// A column of the model holding values of `T`, or the column of the related model a

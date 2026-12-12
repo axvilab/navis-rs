@@ -27,7 +27,7 @@ use crate::i18n::Names;
 use crate::icon::Icon;
 use crate::relation::RelationSpec;
 use crate::table::cell::Cell;
-use crate::table::{Color, RowText, Table};
+use crate::table::{Color, RowText, TableSpec};
 
 /// Where a value's label sits on a record's page.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -537,7 +537,7 @@ impl<M: Model> RecordView<M> {
     }
 
     /// The page's table, its columns given what the page's values show besides themselves.
-    pub(crate) fn dress(&self, mut table: Table<M>) -> Table<M> {
+    pub(crate) fn dress(&self, mut table: TableSpec<M>) -> TableSpec<M> {
         for (name, look) in &self.looks {
             let Some(column) = table.record_column_mut(name) else {
                 continue;

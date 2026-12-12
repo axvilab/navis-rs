@@ -341,6 +341,15 @@ impl Trigger {
 /// `C` is the item the chain is on ([`cursor`]): the options that follow an item exist only
 /// there, and an option about a kind of value takes only a column of that kind.
 pub struct Table<M: Model, C = NoItem> {
+    /// What the definition holds so far, whatever item the chain is on.
+    spec: TableSpec<M>,
+    /// The item the chain is on: a marker, nothing at run time.
+    cursor: PhantomData<fn() -> C>,
+}
+
+/// What a table's definition holds, as the panel keeps it. Every option's work is done here,
+/// once per model; [`Table`] only adds the cursor, so its methods stay one line each.
+pub(crate) struct TableSpec<M> {
     /// A column for every column of the model.
     generated: Vec<ColumnSpec<M>>,
     /// The columns the resource named; when there are none the generated ones are shown.
@@ -375,44 +384,32 @@ pub struct Table<M: Model, C = NoItem> {
     /// Where the rows' actions show and how they look; the panel's when not set.
     pub(crate) row_actions: Option<RowActions>,
     pub(crate) action_content: Option<ButtonContent>,
-    /// The relations the resource lists, which [`column`](Self::column) may name.
+    /// The relations the resource lists, which [`Table::column`] may name.
     relations: Vec<RelationSpec>,
-    /// The item the chain is on: a marker, nothing at run time.
-    cursor: PhantomData<fn() -> C>,
 }
 
 impl<M: Model, C> Table<M, C> {
-    /// The same table in another state of its chain: moves the fields, copies nothing.
+    /// The definition `spec`, its chain on the item `C`.
     #[inline]
-    fn recast<D>(self) -> Table<M, D> {
-        Table {
-            generated: self.generated,
-            named: self.named,
-            per_page: self.per_page,
-            page_sizes: self.page_sizes,
-            paginated: self.paginated,
-            extreme_links: self.extreme_links,
-            default_sort: self.default_sort,
-            counted: self.counted,
-            groups: self.groups,
-            reorderable: self.reorderable,
-            manager_columns: self.manager_columns,
-            row_url: self.row_url,
-            filters: self.filters,
-            search_debounce: self.search_debounce,
-            chip_values: self.chip_values,
-            search_on: self.search_on,
-            export: self.export,
-            row_actions: self.row_actions,
-            action_content: self.action_content,
-            relations: self.relations,
+    const fn at(spec: TableSpec<M>) -> Self {
+        Self {
+            spec,
             cursor: PhantomData,
         }
     }
 
     /// The finished table, as the panel keeps it.
-    pub(crate) fn finished(self) -> Table<M> {
-        self.recast()
+    pub(crate) fn finished(self) -> TableSpec<M> {
+        self.spec
+    }
+}
+
+impl<M: Model, C: Cursor> Table<M, C> {
+    /// A setting of the whole table: `set` changes it, and the chain leaves the item it was on.
+    #[inline]
+    fn setting(mut self, set: impl FnOnce(&mut TableSpec<M>)) -> Table<M, C::Settled> {
+        set(&mut self.spec);
+        Table::at(self.spec)
     }
 }
 

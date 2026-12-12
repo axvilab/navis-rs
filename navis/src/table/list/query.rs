@@ -4,7 +4,7 @@ use super::*;
 
 /// A table with what is known about its columns: which are shown, searched and sorted.
 pub(crate) struct Shape<'a, M: Model> {
-    pub(super) table: &'a Table<M>,
+    pub(super) table: &'a TableSpec<M>,
     facts: Option<&'a Facts>,
     /// What a related list leaves out as leading back to its record: the column its belongs-to
     /// back fills, or its to-many back; the list shows neither its columns nor its filter.
@@ -12,7 +12,7 @@ pub(crate) struct Shape<'a, M: Model> {
 }
 
 impl<'a, M: Model> Shape<'a, M> {
-    pub(crate) fn new(table: &'a Table<M>, facts: Option<&'a Facts>) -> Self {
+    pub(crate) fn new(table: &'a TableSpec<M>, facts: Option<&'a Facts>) -> Self {
         Self {
             table,
             facts,
@@ -40,7 +40,7 @@ impl<'a, M: Model> Shape<'a, M> {
     }
 
     /// The table's definition.
-    pub(crate) const fn table(&self) -> &'a Table<M> {
+    pub(crate) const fn table(&self) -> &'a TableSpec<M> {
         self.table
     }
 
