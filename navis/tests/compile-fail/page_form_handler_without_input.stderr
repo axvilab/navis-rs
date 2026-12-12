@@ -8,12 +8,12 @@ error[E0277]: `fn(PageContext<User>) -> impl Future<Output = Result<navis::Done,
    |
    = help: the trait `SubmitHandler<_>` is not implemented for fn item `fn(PageContext<User>) -> impl Future<Output = Result<navis::Done, laravel::Error>> {save}`
    = note: a page form's handler is an `async fn` returning `navis::Result<Done>`, whose arguments are extractors, such as `PageContext<User>` or `Inject<Mailer>`, and last the form's `#[laravel::input]` struct
-note: required by a bound in `InputForm::<T>::run`
+note: required by a bound in `InputForm::<T, C>::run`
   --> src/block/input.rs
    |
-   | impl<T: serde::de::DeserializeOwned> InputForm<T> {
+   | impl<T: serde::de::DeserializeOwned, C: Cursor> InputForm<T, C> {
 ...
-   |     pub fn run<F, Args>(mut self, handler: F) -> Self
+   |     pub fn run<F, Args>(self, handler: F) -> InputForm<T, C::Settled>
    |     where
    |         F: crate::page::SubmitHandler<Args, Input = T> + Clone + Sync,
-   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `InputForm::<T>::run`
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `InputForm::<T, C>::run`

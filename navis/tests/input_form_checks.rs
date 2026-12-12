@@ -1,10 +1,10 @@
-//! A page's form that can't be shown as written stops with a message naming what is wrong, as a
-//! resource's form does at start: a section with no field after it, a field wider than the form.
+//! A page's form whose field is wider than the form stops with a message naming it when the page
+//! is drawn: the panel's columns, which a form that sets none takes, are known only then. A
+//! section with no field after it doesn't compile.
 
 mod support;
 
 use laravel::testing::prelude::*;
-use navis::block::Block;
 use navis::{Columns, Done, InputForm, Page, PageContext};
 use support::{User, app, sqlite};
 
@@ -43,13 +43,6 @@ async fn roomy(_cx: PageContext<User>) -> navis::Result<Page> {
             .field(Message::subject)
             .span(Columns::Four),
     ))
-}
-
-#[test]
-#[should_panic(expected = "the page's form of `Message` starts a section and names no field after it")]
-fn a_section_names_a_field_after_it() {
-    let form = InputForm::new().run(send).field(Message::subject).section("Lonely");
-    let _ = Block::from(form);
 }
 
 #[tokio::test]

@@ -22,6 +22,10 @@
 //! of that kind ([`cursor`]): `.textarea()` a field of text, `.money_minor(..)` one of whole
 //! numbers. A file field is named through the input struct, whose field holds the
 //! `UploadedFile`: `#[derive(navis::Fields)]` on it gives `StoreProduct::photo`.
+//!
+//! An action's form is the same [`Form`], of the action's input struct: `Form<Product, C,
+//! Restock>`. It names only that struct's fields, `.field(Restock::note)`, and has none of the
+//! options only a resource's form has ([`ResourceForm`]).
 
 pub(crate) mod json;
 pub(crate) mod probe;
@@ -194,17 +198,36 @@ impl FileKind {
     }
 }
 
-/// The definition of a resource's form. See the [module](self) for how it is written.
+/// The definition of a resource's form, or of an action's. See the [module](self) for how it is
+/// written.
 ///
 /// `C` is the item the chain is on ([`cursor`]): a field's options exist only after a field,
 /// an option about a kind of value only after a field of that kind, and a section's only right
-/// after the section.
-pub struct Form<M: Model, C = NoItem> {
+/// after the section. `I` is what the form saves through: [`ResourceInputs`] for a resource's
+/// form, the action's input struct for an action's.
+pub struct Form<M: Model, C = NoItem, I = ResourceInputs> {
     /// What the definition holds so far, whatever item the chain is on.
     spec: FormSpec<M>,
-    /// The item the chain is on: a marker, nothing at run time.
-    cursor: PhantomData<fn() -> C>,
+    /// The item the chain is on, and what the form saves through: markers, nothing at run time.
+    cursor: PhantomData<fn() -> (C, I)>,
 }
+
+/// What a resource's form saves through: the resource's input structs, one for both forms or
+/// `store`'s and `update`'s. Its fields are named by the model's columns, the relations the
+/// resource lists, or the input structs' fields.
+pub struct ResourceInputs;
+
+/// What a form saves through, when it is a resource's: an option only a resource's form has
+/// asks for it, so on an action's form it doesn't compile.
+#[diagnostic::on_unimplemented(
+    message = "only a resource's form has this option, but this is the form of `{Self}`, an action's input",
+    label = "not an option of an action's form",
+    note = "an action's form draws its input's fields in the action's own dialog or page and saves no record: where it opens, where it goes once saved, its pickers' buttons, a block among its fields, a field's place in the two forms and a field's action belong to a resource's form; say it in a field's `.helper(..)` or the action's `.confirm(..)`"
+)]
+pub trait ResourceForm {}
+
+#[diagnostic::do_not_recommend]
+impl ResourceForm for ResourceInputs {}
 
 /// What a form's definition holds, as the panel keeps it. Every option's work is done here,
 /// once per model; [`Form`] only adds the cursor, so its methods stay one line each.
@@ -247,7 +270,7 @@ pub(crate) struct FormSpec<M: Model> {
     edit_only: Vec<&'static str>,
 }
 
-impl<M: Model, C> Form<M, C> {
+impl<M: Model, C, I> Form<M, C, I> {
     /// The definition `spec`, its chain on the item `C`.
     #[inline]
     pub(crate) const fn at(spec: FormSpec<M>) -> Self {
@@ -263,30 +286,36 @@ impl<M: Model, C> Form<M, C> {
     }
 }
 
-impl<M: Model, C: Cursor> Form<M, C> {
+impl<M: Model, C: Cursor, I> Form<M, C, I> {
     /// A setting of the whole form: `set` changes it, and the chain leaves the item it was on.
     #[inline]
-    fn setting(mut self, set: impl FnOnce(&mut FormSpec<M>)) -> Form<M, C::Settled> {
+    fn setting(mut self, set: impl FnOnce(&mut FormSpec<M>)) -> Form<M, C::Settled, I> {
         set(&mut self.spec);
         Form::at(self.spec)
     }
 }
 
-/// What [`Form::field`] takes: a column of the model, `Post::title`; a relation of the model the
+/// What [`Form::field`] takes, on a form that saves through `I`. A resource's form
+/// ([`ResourceInputs`]) takes a column of the model, `Post::title`; a relation of the model the
 /// resource lists in `relations(..)`, `Post::author`; or a field of the input struct,
-/// `StorePost::cover`, which `#[derive(navis::Fields)]` names. `K` tells them apart and is
-/// never written.
-pub trait FieldOf<M: Model, K> {
+/// `StorePost::cover`, which `#[derive(navis::Fields)]` names. An action's form takes a field of
+/// its own input struct only, `Restock::note`. `K` tells them apart and is never written.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't a field this form can name",
+    label = "not a field of this form",
+    note = "an action's form names a field of the action's input struct, `.field(Restock::note)`, with `#[derive(navis::Fields)]` on the struct; a resource's form names a column of its model, `.field(Product::name)`, a relation it lists in `relations(..)`, or a field of its input struct"
+)]
+pub trait FieldOf<M: Model, I, K> {
     /// The state of the form's chain once it is named.
     type Cursor: Cursor;
 
     /// The input struct's field it names, and the label the field gets unless it has one;
-    /// `relations` are the resource's, none for an action's form, and `inputs` the type names
-    /// of the input structs the form saves through.
+    /// `relations` are the resource's, and `inputs` the type names of the input structs the
+    /// form saves through.
     #[doc(hidden)]
     fn field(
         self,
-        relations: Option<&[RelationSpec]>,
+        relations: &[RelationSpec],
         inputs: &[&'static str],
     ) -> Result<(&'static str, Option<String>), String>;
 }
@@ -294,15 +323,19 @@ pub trait FieldOf<M: Model, K> {
 /// Tells [`FieldOf`] a column of the model.
 pub struct ByColumn<T>(PhantomData<fn() -> T>);
 
-/// Tells [`FieldOf`] a field of the input struct, holding values of `V`.
+/// Tells [`FieldOf`] a field of a resource's input struct, holding values of `V`.
 pub struct ByInputField<V>(PhantomData<fn() -> V>);
 
-impl<M: Model, T> FieldOf<M, ByColumn<T>> for Column<M, T> {
+/// Tells [`FieldOf`] a field of an action's own input struct, holding values of `V`.
+pub struct ByOwnField<V>(PhantomData<fn() -> V>);
+
+#[diagnostic::do_not_recommend]
+impl<M: Model, T> FieldOf<M, ResourceInputs, ByColumn<T>> for Column<M, T> {
     type Cursor = OnField<T>;
 
     fn field(
         self,
-        _relations: Option<&[RelationSpec]>,
+        _relations: &[RelationSpec],
         _inputs: &[&'static str],
     ) -> Result<(&'static str, Option<String>), String> {
         Ok((self.name(), None))
@@ -311,15 +344,16 @@ impl<M: Model, T> FieldOf<M, ByColumn<T>> for Column<M, T> {
 
 // A resource may save through two input structs, `store`'s and `update`'s, so the form's type
 // can't name "its" input: a field of another struct is checked at start.
-impl<M: Model, I, V> FieldOf<M, ByInputField<V>> for InputField<I, V> {
+#[diagnostic::do_not_recommend]
+impl<M: Model, J, V> FieldOf<M, ResourceInputs, ByInputField<V>> for InputField<J, V> {
     type Cursor = OnField<V>;
 
     fn field(
         self,
-        _relations: Option<&[RelationSpec]>,
+        _relations: &[RelationSpec],
         inputs: &[&'static str],
     ) -> Result<(&'static str, Option<String>), String> {
-        let input = std::any::type_name::<I>();
+        let input = std::any::type_name::<J>();
         if inputs.contains(&input) {
             return Ok((self.name(), None));
         }
@@ -338,23 +372,32 @@ impl<M: Model, I, V> FieldOf<M, ByInputField<V>> for InputField<I, V> {
     }
 }
 
-/// The resource's relations, or why an action's form, which edits no record's relations, can't
-/// name one.
-fn relations_of(relations: Option<&[RelationSpec]>) -> Result<&[RelationSpec], String> {
-    relations.ok_or_else(|| {
-        "names a relation, which only a resource's own form picks from; name the input's field with `field_named(..)`".into()
-    })
+// An action's form saves through one input struct, its type `I`: only a field of it compiles.
+#[diagnostic::do_not_recommend]
+impl<M: Model, I, V> FieldOf<M, I, ByOwnField<V>> for InputField<I, V> {
+    type Cursor = OnField<V>;
+
+    fn field(
+        self,
+        _relations: &[RelationSpec],
+        _inputs: &[&'static str],
+    ) -> Result<(&'static str, Option<String>), String> {
+        Ok((self.name(), None))
+    }
 }
 
-impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static> FieldOf<M, ByQuery<N>> for F {
+#[diagnostic::do_not_recommend]
+impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static> FieldOf<M, ResourceInputs, ByQuery<N>>
+    for F
+{
     type Cursor = OnBelongsToField<N>;
 
     fn field(
         self,
-        relations: Option<&[RelationSpec]>,
+        relations: &[RelationSpec],
         _inputs: &[&'static str],
     ) -> Result<(&'static str, Option<String>), String> {
-        let relation = listed(relations_of(relations)?, TypeId::of::<F>())?;
+        let relation = listed(relations, TypeId::of::<F>())?;
         match relation.kind {
             RelationKind::BelongsTo { foreign_key, .. } => Ok((foreign_key, Some(words(relation.name)))),
             _ => Err(format!(
@@ -365,7 +408,8 @@ impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static>
     }
 }
 
-impl<M, N, J, F> FieldOf<M, ByJoin<N, J>> for F
+#[diagnostic::do_not_recommend]
+impl<M, N, J, F> FieldOf<M, ResourceInputs, ByJoin<N, J>> for F
 where
     M: Model,
     N: Model,
@@ -376,10 +420,10 @@ where
 
     fn field(
         self,
-        relations: Option<&[RelationSpec]>,
+        relations: &[RelationSpec],
         _inputs: &[&'static str],
     ) -> Result<(&'static str, Option<String>), String> {
-        let relation = listed(relations_of(relations)?, TypeId::of::<F>())?;
+        let relation = listed(relations, TypeId::of::<F>())?;
         match relation.kind {
             RelationKind::ManyToMany { synced: true, .. } => Ok((relation.name, None)),
             _ => Err(format!(

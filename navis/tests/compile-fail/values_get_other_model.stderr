@@ -1,0 +1,17 @@
+error[E0277]: `laravel::model::Column<Order, std::string::String>` isn't a field of a form of `Product`
+  --> tests/compile-fail/values_get_other_model.rs:20:26
+   |
+20 |         let _ = form.get(Order::number);
+   |                      --- ^^^^^^^^^^^^^ not a field the form sends
+   |                      |
+   |                      required by a bound introduced by this call
+   |
+   = help: the trait `FieldValue<Product>` is not implemented for `laravel::model::Column<Order, std::string::String>`
+   = note: read a column of the model, `form.get(Product::category)`, or a field of the resource's input struct, `form.get(StoreProduct::note)`, with `#[derive(navis::Fields)]` on the struct
+note: required by a bound in `navis::Values::<M>::get`
+  --> src/action.rs
+   |
+   | impl<M> Values<M> {
+...
+   |     pub fn get<X: FieldValue<M>>(&self, field: X) -> Option<X::Value>
+   |                   ^^^^^^^^^^^^^ required by this bound in `Values::<M>::get`

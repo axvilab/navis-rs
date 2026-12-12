@@ -1,0 +1,17 @@
+error[E0277]: `.columns(..)` sets the form's columns before its first field, or a section's right after `.section(..)`, but here it follows `OnField<std::string::String>`
+  --> tests/compile-fail/input_form_columns_after_field.rs:26:76
+   |
+26 |     let _ = Block::from(InputForm::new().run(send).field(Message::subject).columns(Columns::Two));
+   |                                                                            ^^^^^^^ a field or a setting comes before it
+   |
+   = help: the trait `TakesColumns` is not implemented for `OnField<std::string::String>`
+   = note: move it before the first field, or right after the section's `.section(..)`; a field takes several columns with `.span(..)`, or the whole row with `.wide()`
+note: required by a bound in `InputForm::<T, C>::columns`
+  --> src/block/input.rs
+   |
+   | impl<T, C> InputForm<T, C> {
+...
+   |     pub fn columns(mut self, columns: crate::Columns) -> Self
+   |     where
+   |         C: TakesColumns,
+   |            ^^^^^^^^^^^^ required by this bound in `InputForm::<T, C>::columns`

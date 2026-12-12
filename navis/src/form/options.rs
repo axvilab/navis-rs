@@ -91,9 +91,8 @@ impl<M: Model> FormSpec<M> {
     /// Stops at start when the input struct has no field for `column`, or the field shows
     /// itself.
     #[track_caller]
-    fn visible_when<T: Serialize>(&mut self, column: Column<M, T>, value: T) {
+    fn visible_when<T: Serialize>(&mut self, other: &'static str, value: T) {
         let model = M::META.name;
-        let other = column.name();
         let Some(other) = self
             .fields
             .iter()
@@ -301,49 +300,6 @@ impl<M: Model> FormSpec<M> {
         self
     }
 
-    /// Stops at start when an action's form, `of` naming the action and its resource, says what
-    /// only a resource's form can do: a field's action, a block among its fields, where it opens,
-    /// where it goes once saved, "Create & create another" or its pickers' buttons. An action's
-    /// form draws its fields only, in the action's own dialog or page.
-    pub(crate) fn check_action_form(&self, of: &str) {
-        if let Some(affix) = self.affixes.first() {
-            let side = if affix.prefix { "prefix_action" } else { "suffix_action" };
-            panic!(
-                "Navis: {of} gives the field `{}` of its form a `{side}`, which an action's form doesn't show; \
-                 give the field's action to the resource's own form",
-                affix.field
-            );
-        }
-        let blocks = !self.blocks.is_empty() || self.fields.iter().any(|spec| !spec.blocks.is_empty());
-        assert!(
-            !blocks,
-            "Navis: {of} puts a `.block(..)` among its form's fields, which an action's form doesn't show; \
-             say it in the action's `.confirm(..)` question or a field's `.helper(..)`"
-        );
-        let resource_only = [
-            (
-                "`create_in`/`edit_in`/`open_in`",
-                self.create_in != Place::Page || self.edit_in != Place::Page,
-            ),
-            (
-                "`after_create`/`after_update`",
-                self.after_create.is_some() || self.after_update.is_some(),
-            ),
-            ("`without_create_another`", !self.create_another),
-            (
-                "`creatable_pickers`/`editable_pickers`",
-                self.creatable.is_some() || self.editable.is_some(),
-            ),
-        ];
-        for (method, set) in resource_only {
-            assert!(
-                !set,
-                "Navis: {of} sets {method} on its form, which only a resource's form has; an action's form opens \
-                 where the action does and saves nothing; leave it out"
-            );
-        }
-    }
-
     /// Each field takes the icons and colours of the values of the table's column of the same
     /// name.
     pub(crate) fn borrow_marks(mut self, columns: &[ColumnSpec<M>]) -> Self {
@@ -406,18 +362,22 @@ impl<M: Model> FormSpec<M> {
     }
 }
 
-impl<M: Model, C: Cursor> Form<M, C> {
+impl<M: Model, C: Cursor, I> Form<M, C, I> {
     /// A block among the fields, before the field named next, in its section; at the form's
     /// end when none follows: `.field(Product::price).block(Callout::new("Prices include
     /// tax")).field(Product::stock)`. A field's options don't follow it: name a field first.
+    /// Only a resource's form shows blocks; an action's says it in a field's `.helper(..)`.
     #[must_use]
-    pub fn block(mut self, block: impl Into<crate::block::Block>) -> Form<M, C::Settled> {
+    pub fn block(mut self, block: impl Into<crate::block::Block>) -> Form<M, C::Settled, I>
+    where
+        I: ResourceForm,
+    {
         self.spec.block(block.into());
         Form::at(self.spec)
     }
 }
 
-impl<M: Model, C> Form<M, C> {
+impl<M: Model, C, I> Form<M, C, I> {
     /// Edits the text in a box of several lines that grows with it.
     #[must_use]
     pub fn textarea(mut self) -> Self
@@ -528,7 +488,9 @@ impl<M: Model, C> Form<M, C> {
     /// Shows the field only while another field holds `value`: a box ticked (`true`), a choice
     /// made (`Status::Draft`), a word typed. Called again for the same field, any of the values
     /// shows it. While hidden the field isn't sent, so the input struct must let it be missing:
-    /// an `Option`, or a rule such as `required_if`.
+    /// an `Option`, or a rule such as `required_if`. The other field is named as
+    /// [`field`](Self::field) names one: a column of the model or a field of the input struct,
+    /// on an action's form a field of the action's input struct.
     ///
     /// ```ignore
     /// form.field(Product::released_on).visible_when(Product::status, Status::Active)
@@ -539,11 +501,14 @@ impl<M: Model, C> Form<M, C> {
     /// When the input struct has no field for that column, or the field shows itself.
     #[must_use]
     #[track_caller]
-    pub fn visible_when<T: Serialize>(mut self, column: Column<M, T>, value: T) -> Self
+    pub fn visible_when<X, K, T>(mut self, field: X, value: T) -> Self
     where
         C: FieldCursor,
+        X: FieldOf<M, I, K, Cursor = OnField<T>>,
+        T: Serialize,
     {
-        self.spec.visible_when(column, value);
+        let (other, _) = self.spec.name_of(field);
+        self.spec.visible_when(other, value);
         self
     }
 
@@ -610,6 +575,7 @@ impl<M: Model, C> Form<M, C> {
     pub fn suffix_action(mut self, action: Action<M, ()>) -> Self
     where
         C: FieldCursor,
+        I: ResourceForm,
         M: Send + Sync + 'static,
     {
         self.spec.affix(action, false);
@@ -622,6 +588,7 @@ impl<M: Model, C> Form<M, C> {
     pub fn prefix_action(mut self, action: Action<M, ()>) -> Self
     where
         C: FieldCursor,
+        I: ResourceForm,
         M: Send + Sync + 'static,
     {
         self.spec.affix(action, true);
@@ -632,7 +599,7 @@ impl<M: Model, C> Form<M, C> {
     /// A field follows it: a section with no field doesn't compile, at the form's end or before
     /// another section.
     #[must_use]
-    pub fn section(mut self, heading: impl Into<String>) -> Form<M, OnSection>
+    pub fn section(mut self, heading: impl Into<String>) -> Form<M, OnSection, I>
     where
         C: NotSection,
     {

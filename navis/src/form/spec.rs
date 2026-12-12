@@ -8,15 +8,15 @@ pub(crate) struct FieldSpec {
     pub(super) field: Field,
     /// Blocks the form put just before this field.
     pub(super) blocks: Vec<crate::block::Block>,
-    pub(super) label: Option<String>,
-    pub(super) helper: Option<String>,
-    pub(super) placeholder: Option<String>,
+    pub(crate) label: Option<String>,
+    pub(crate) helper: Option<String>,
+    pub(crate) placeholder: Option<String>,
     /// Edited in a box of this many lines instead of one line.
-    pub(super) rows: Option<u8>,
+    pub(crate) rows: Option<u8>,
     /// Takes the form's whole width.
-    pub(super) wide: bool,
+    pub(crate) wide: bool,
     /// Takes this many of its section's columns.
-    pub(super) span: Option<Columns>,
+    pub(crate) span: Option<Columns>,
     /// A section that starts with this field: its heading, description and columns.
     pub(super) section: Option<(String, Option<String>, Option<Columns>)>,
     /// For a file field: the disk and directory its files go to (the resource's address by
@@ -302,55 +302,34 @@ impl PageForm {
         self.current = Some(at);
     }
 
-    fn last(&mut self) -> &mut FieldSpec {
+    /// The field being described: the last one named. The cursor keeps every field's option
+    /// after a field, so one is always named here.
+    pub(crate) fn last(&mut self) -> &mut FieldSpec {
         let at = self
             .current
             .unwrap_or_else(|| panic!("Navis: a page's form sets a field option before naming a field"));
         &mut self.fields[at]
     }
 
-    pub(crate) fn label(&mut self, text: String) {
-        self.last().label = Some(text);
-    }
-
-    pub(crate) fn helper(&mut self, text: String) {
-        self.last().helper = Some(text);
-    }
-
-    pub(crate) fn placeholder(&mut self, text: String) {
-        self.last().placeholder = Some(text);
-    }
-
-    pub(crate) fn textarea(&mut self) {
-        self.last().rows = Some(4);
-    }
-
-    pub(crate) fn wide(&mut self) {
-        self.last().wide = true;
-    }
-
-    pub(crate) fn span(&mut self, columns: Columns) {
-        self.last().span = Some(columns);
-    }
-
+    /// Starts a section at the field named next.
     pub(crate) fn section(&mut self, heading: String) {
         self.pending_section = Some((heading, None, None));
     }
 
-    pub(crate) fn section_description(&mut self, text: String) {
-        match self.pending_section.as_mut() {
-            Some(section) => section.1 = Some(text),
-            None => panic!("Navis: a page's form gives a section a description before `.section(..)`"),
+    /// The line under the heading of the section just started: the cursor allows it only there.
+    pub(crate) fn describe_section(&mut self, text: String) {
+        if let Some(section) = &mut self.pending_section {
+            section.1 = Some(text);
         }
     }
 
-    /// Stops when the form can't be shown as written: a section started with no field after it.
-    pub(crate) fn check_sections(&self) {
-        assert!(
-            self.pending_section.is_none(),
-            "Navis: the page's form of `{}` starts a section and names no field after it",
-            self.input
-        );
+    /// The columns of the section just started, or the form's before its first field: the
+    /// cursor allows `columns` only there.
+    pub(crate) fn columns(&mut self, columns: Columns) {
+        match &mut self.pending_section {
+            Some(section) => section.2 = Some(columns),
+            None => self.columns = Some(columns),
+        }
     }
 
     /// Stops when a field spans more columns than the form has, `panel` being the panel's.

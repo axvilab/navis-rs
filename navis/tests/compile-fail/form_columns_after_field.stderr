@@ -6,12 +6,12 @@ error[E0277]: `.columns(..)` sets the form's columns before its first field, or 
    |
    = help: the trait `TakesColumns` is not implemented for `OnField<std::string::String>`
    = note: move it before the first field, or right after the section's `.section(..)`; a field takes several columns with `.span(..)`, or the whole row with `.wide()`
-note: required by a bound in `form::options::<impl navis::Form<M, C>>::columns`
+note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::columns`
   --> src/form/options.rs
    |
-   | impl<M: Model, C> Form<M, C> {
+   | impl<M: Model, C, I> Form<M, C, I> {
 ...
    |     pub fn columns(mut self, columns: Columns) -> Self
    |     where
    |         C: TakesColumns,
-   |            ^^^^^^^^^^^^ required by this bound in `form::options::<impl Form<M, C>>::columns`
+   |            ^^^^^^^^^^^^ required by this bound in `form::options::<impl Form<M, C, I>>::columns`

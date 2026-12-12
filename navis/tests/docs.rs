@@ -735,7 +735,7 @@ mod files_guide {
 
 /// A page form's fields, from `docs/pages.md`.
 mod input_fields_guide {
-    use navis::{Done, InputForm, PageContext};
+    use navis::{Complete, Done, InputForm, PageContext};
 
     use crate::support::User;
 
@@ -754,7 +754,7 @@ mod input_fields_guide {
     }
 
     #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
-    fn form() -> InputForm<Message> {
+    fn form() -> InputForm<Message, impl Complete> {
         InputForm::new()
             .run(send_message)
             .field(Message::subject)
@@ -1023,6 +1023,7 @@ mod actions_guide {
 
     #[laravel::input]
     #[validate(anyone)]
+    #[derive(navis::Fields)]
     pub struct Restock {
         #[validate(min_value(1))]
         pub amount: i64,
@@ -1041,7 +1042,7 @@ mod actions_guide {
                             Ok(Done::notice(cx.text("Restocked")))
                         },
                     )
-                    .form(|form| form.field_named("amount").label("Boxes")),
+                    .form(|form| form.field(Restock::amount).label("Boxes")),
             )
             .row(
                 Action::new("Archive")

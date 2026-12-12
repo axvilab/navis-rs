@@ -1513,8 +1513,11 @@ fn context_of(kind: &Type) -> Option<(Type, Option<Type>)> {
     }
 }
 
-/// Gives an input struct's fields typed names for `InputForm::field`: `Message::body` is the
-/// field `body` of `Message`, so a mistyped or removed field doesn't compile.
+/// Gives an input struct's fields typed names for a form's `field`: `Message::body` is the
+/// field `body` of `Message`, holding a `String`, so a mistyped or removed field doesn't compile,
+/// and an option about a kind of value follows only a field of that kind. Each name is the one
+/// serde reads the field by, after `#[serde(rename = "..")]` and the struct's
+/// `#[serde(rename_all = "..")]`; a field serde skips has none.
 ///
 /// ```ignore
 /// #[laravel::input]
@@ -1543,20 +1546,120 @@ pub fn fields(item: TokenStream) -> TokenStream {
         .into();
     };
     let (impl_generics, type_generics, where_clause) = input.generics.split_for_impl();
-    let consts = fields.named.iter().filter_map(|field| {
-        let ident = field.ident.as_ref()?;
-        let kind = &field.ty;
+    let all = match serde_names(&input.attrs) {
+        Ok(names) => names.rename_all,
+        Err(error) => return error.to_compile_error().into(),
+    };
+    let mut consts = Vec::new();
+    for field in &fields.named {
+        let Some(ident) = field.ident.as_ref() else { continue };
+        let names = match serde_names(&field.attrs) {
+            Ok(names) => names,
+            Err(error) => return error.to_compile_error().into(),
+        };
+        if names.skip {
+            continue;
+        }
         let text = ident.to_string();
-        let text = text.strip_prefix("r#").unwrap_or(&text).to_owned();
-        Some(quote! {
+        let text = text.strip_prefix("r#").unwrap_or(&text);
+        let text = match (names.rename, &all) {
+            (Some(renamed), _) => renamed,
+            (None, Some(case)) => match renamed_all(text, case) {
+                Ok(renamed) => renamed,
+                Err(error) => return error.to_compile_error().into(),
+            },
+            (None, None) => text.to_owned(),
+        };
+        let kind = &field.ty;
+        consts.push(quote! {
             #[allow(non_upper_case_globals, missing_docs)]
             pub const #ident: ::navis::InputField<Self, #kind> = ::navis::InputField::new(#text);
-        })
-    });
+        });
+    }
     quote! {
         impl #impl_generics #name #type_generics #where_clause {
             #(#consts)*
         }
     }
     .into()
+}
+
+/// What serde's attributes say of a struct's or a field's name: `rename` (or its `deserialize`
+/// part), `rename_all`, and whether serde skips the field.
+#[derive(Default)]
+struct SerdeNames {
+    rename: Option<String>,
+    rename_all: Option<syn::LitStr>,
+    skip: bool,
+}
+
+/// Reads serde's attributes of names among `attrs`; every other serde attribute is passed over.
+fn serde_names(attrs: &[syn::Attribute]) -> syn::Result<SerdeNames> {
+    let mut names = SerdeNames::default();
+    for attr in attrs.iter().filter(|attr| attr.path().is_ident("serde")) {
+        attr.parse_nested_meta(|meta| {
+            let renames = meta.path.is_ident("rename") || meta.path.is_ident("rename_all");
+            if renames && meta.input.peek(syn::Token![=]) {
+                let value: syn::LitStr = meta.value()?.parse()?;
+                if meta.path.is_ident("rename") {
+                    names.rename = Some(value.value());
+                } else {
+                    names.rename_all = Some(value);
+                }
+            } else if renames {
+                let rename = meta.path.is_ident("rename");
+                meta.parse_nested_meta(|part| {
+                    let value: syn::LitStr = part.value()?.parse()?;
+                    match (part.path.is_ident("deserialize"), rename) {
+                        (true, true) => names.rename = Some(value.value()),
+                        (true, false) => names.rename_all = Some(value),
+                        (false, _) => {}
+                    }
+                    Ok(())
+                })?;
+            } else if meta.path.is_ident("skip") || meta.path.is_ident("skip_deserializing") {
+                names.skip = true;
+            } else if meta.input.peek(syn::Token![=]) {
+                let _: syn::Expr = meta.value()?.parse()?;
+            } else if meta.input.peek(syn::token::Paren) {
+                let _: proc_macro2::Group = meta.input.parse()?;
+            }
+            Ok(())
+        })?;
+    }
+    Ok(names)
+}
+
+/// The field `name` as serde's `rename_all = "case"` renames it.
+fn renamed_all(name: &str, case: &syn::LitStr) -> syn::Result<String> {
+    let pascal: String = name
+        .split('_')
+        .map(|part| {
+            let mut chars = part.chars();
+            chars
+                .next()
+                .map(|first| first.to_ascii_uppercase().to_string() + chars.as_str())
+                .unwrap_or_default()
+        })
+        .collect();
+    Ok(match case.value().as_str() {
+        "snake_case" | "lowercase" => name.to_owned(),
+        "UPPERCASE" | "SCREAMING_SNAKE_CASE" => name.to_ascii_uppercase(),
+        "PascalCase" => pascal,
+        "camelCase" => {
+            let mut chars = pascal.chars();
+            chars
+                .next()
+                .map(|first| first.to_ascii_lowercase().to_string() + chars.as_str())
+                .unwrap_or_default()
+        }
+        "kebab-case" => name.replace('_', "-"),
+        "SCREAMING-KEBAB-CASE" => name.to_ascii_uppercase().replace('_', "-"),
+        _ => {
+            return Err(syn::Error::new(
+                case.span(),
+                "`navis::Fields` doesn't know this `rename_all` case",
+            ));
+        }
+    })
 }

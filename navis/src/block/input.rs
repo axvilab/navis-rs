@@ -1,6 +1,12 @@
 //! A form of the application's own input struct on a page: InputForm and its fields.
 
+use std::marker::PhantomData;
+
 use super::*;
+use crate::form::cursor::{
+    Complete, Cursor, FieldCursor, NoItem, NotSection, OnField, OnSection, SectionCursor, TakesColumns,
+};
+use crate::value::Textual;
 
 /// A form of the page's own, of the fields of the input struct `T`, and the handler that takes
 /// what it sends, checked by `T`'s rules first, with what is wrong shown under its fields:
@@ -11,11 +17,17 @@ use super::*;
 ///
 /// `T` is the handler's last argument, so the form doesn't name it. `.fill(&settings)` starts
 /// from the values of anything with fields of the same names, such as a model.
+///
+/// `C` is the item the chain is on, as on a resource's [`Form`](crate::Form)
+/// ([`form::cursor`](crate::form::cursor)): a field's options exist only right after a field,
+/// `.textarea()` only after a field of text, and a section's options only right after the
+/// section. A section with no field after it doesn't compile.
 #[must_use]
-pub struct InputForm<T> {
+pub struct InputForm<T, C = NoItem> {
     form: crate::form::PageForm,
     settings: Block,
-    input: std::marker::PhantomData<fn() -> T>,
+    /// The input struct and the item the chain is on: markers, nothing at run time.
+    input: PhantomData<fn() -> (T, C)>,
 }
 
 impl<T: serde::de::DeserializeOwned> InputForm<T> {
@@ -27,8 +39,29 @@ impl<T: serde::de::DeserializeOwned> InputForm<T> {
         Self {
             form: crate::form::PageForm::of::<T>(),
             settings: Block::new("input-form"),
-            input: std::marker::PhantomData,
+            input: PhantomData,
         }
+    }
+}
+
+impl<T, C> InputForm<T, C> {
+    /// The same form, its chain on the item `D`.
+    #[inline]
+    fn at<D>(self) -> InputForm<T, D> {
+        InputForm {
+            form: self.form,
+            settings: self.settings,
+            input: PhantomData,
+        }
+    }
+}
+
+impl<T, C: Cursor> InputForm<T, C> {
+    /// A setting of the whole form: `set` changes it, and the chain leaves the item it was on.
+    #[inline]
+    fn setting(mut self, set: impl FnOnce(&mut crate::form::PageForm)) -> InputForm<T, C::Settled> {
+        set(&mut self.form);
+        self.at()
     }
 
     /// The handler that takes what the form sends: an `async fn` whose arguments are
@@ -37,15 +70,17 @@ impl<T: serde::de::DeserializeOwned> InputForm<T> {
     ///
     /// A page may have several forms, each with its handler: a form sends its place among the
     /// page's forms, and only its own fields show what is wrong with what it sent.
-    pub fn run<F, Args>(mut self, handler: F) -> Self
+    pub fn run<F, Args>(self, handler: F) -> InputForm<T, C::Settled>
     where
         F: crate::page::SubmitHandler<Args, Input = T> + Clone + Sync,
     {
-        self.form.run = Some(std::sync::Arc::new(move |parts, request| {
-            handler.clone().call(parts, request)
-        }));
-        self.form.key = Some(handler_key(std::any::type_name::<F>()));
-        self
+        let key = handler_key(std::any::type_name::<F>());
+        self.setting(|form| {
+            form.run = Some(std::sync::Arc::new(move |parts, request| {
+                handler.clone().call(parts, request)
+            }));
+            form.key = Some(key);
+        })
     }
 
     /// The values it starts from, by field name: a model, an input struct or a map.
@@ -53,62 +88,111 @@ impl<T: serde::de::DeserializeOwned> InputForm<T> {
     /// # Panics
     ///
     /// When `values` doesn't serialize to a map of fields.
-    pub fn fill(mut self, values: impl serde::Serialize) -> Self {
-        match serde_json::to_value(values) {
-            Ok(Value::Object(values)) => self.form.values = values,
-            _ => panic!("Navis: a form is filled from something with fields, such as a struct"),
-        }
-        self
-    }
-
-    /// How many columns its fields are laid out in; the panel's otherwise.
-    pub fn columns(mut self, columns: crate::Columns) -> Self {
-        self.form.columns = Some(columns);
-        self
+    pub fn fill(self, values: impl serde::Serialize) -> InputForm<T, C::Settled> {
+        let Ok(Value::Object(values)) = serde_json::to_value(values) else {
+            panic!("Navis: a form is filled from something with fields, such as a struct");
+        };
+        self.setting(|form| form.values = values)
     }
 
     /// The text of its button, `Save` by default.
-    pub fn submit_label(mut self, text: impl Into<String>) -> Self {
-        self.form.submit = Some(text.into());
-        self
+    pub fn submit_label(self, text: impl Into<String>) -> InputForm<T, C::Settled> {
+        let text = text.into();
+        self.setting(|form| form.submit = Some(text))
     }
 }
 
-impl<T: serde::de::DeserializeOwned> InputForm<T> {
+impl<T, C> InputForm<T, C> {
     /// Names the field the options after it describe: `.field(Message::body).textarea()`.
-    /// `#[derive(navis::Fields)]` on the input struct gives its fields these names.
-    pub fn field<V>(mut self, field: InputField<T, V>) -> Self {
+    /// `#[derive(navis::Fields)]` on the input struct gives its fields these names, so a field
+    /// of another struct doesn't compile. It takes a section started before it.
+    pub fn field<V>(mut self, field: InputField<T, V>) -> InputForm<T, OnField<V>> {
         self.form.select(field.name, std::any::type_name::<T>());
+        self.at()
+    }
+
+    /// Starts a section at the field named next, under this heading. A field follows it: a
+    /// section with no field doesn't compile, at the form's end or before another section.
+    pub fn section(mut self, heading: impl Into<String>) -> InputForm<T, OnSection>
+    where
+        C: NotSection,
+    {
+        self.form.section(heading.into());
+        self.at()
+    }
+
+    /// How many columns its fields are laid out in: the form's, before its first field, or the
+    /// section's, right after [`section`](Self::section). The panel's otherwise. After a field
+    /// it doesn't compile: a field takes [`span`](Self::span) or [`wide`](Self::wide).
+    pub fn columns(mut self, columns: crate::Columns) -> Self
+    where
+        C: TakesColumns,
+    {
+        self.form.columns(columns);
         self
     }
 
+    /// A line under the heading of the section just started.
+    pub fn description(mut self, text: impl Into<String>) -> Self
+    where
+        C: SectionCursor,
+    {
+        self.form.describe_section(text.into());
+        self
+    }
+
+    /// A line under the heading of the section just started.
+    #[deprecated(since = "0.5.0", note = "use `.description(..)` right after `.section(..)`")]
+    pub fn section_description(self, text: impl Into<String>) -> Self
+    where
+        C: SectionCursor,
+    {
+        self.description(text)
+    }
+
     /// The field's label, in place of its name in words.
-    pub fn label(mut self, text: impl Into<String>) -> Self {
-        self.form.label(text.into());
+    pub fn label(mut self, text: impl Into<String>) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.form.last().label = Some(text.into());
         self
     }
 
     /// A line of help under the field.
-    pub fn helper(mut self, text: impl Into<String>) -> Self {
-        self.form.helper(text.into());
+    pub fn helper(mut self, text: impl Into<String>) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.form.last().helper = Some(text.into());
         self
     }
 
     /// What the empty field shows.
-    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
-        self.form.placeholder(text.into());
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.form.last().placeholder = Some(text.into());
         self
     }
 
     /// Edits the text in a box of several lines.
-    pub fn textarea(mut self) -> Self {
-        self.form.textarea();
+    pub fn textarea(mut self) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Textual,
+    {
+        self.form.last().rows = Some(4);
         self
     }
 
     /// The field takes the form's whole width.
-    pub fn wide(mut self) -> Self {
-        self.form.wide();
+    pub fn wide(mut self) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.form.last().wide = true;
         self
     }
 
@@ -116,25 +200,13 @@ impl<T: serde::de::DeserializeOwned> InputForm<T> {
     ///
     /// # Panics
     ///
-    /// When the page is drawn, if the field spans more columns than the form has.
-    pub fn span(mut self, columns: crate::Columns) -> Self {
-        self.form.span(columns);
-        self
-    }
-
-    /// Starts a section at the field named next, under this heading.
-    ///
-    /// # Panics
-    ///
-    /// When the form is put on the page, if no field is named after it.
-    pub fn section(mut self, heading: impl Into<String>) -> Self {
-        self.form.section(heading.into());
-        self
-    }
-
-    /// A line under the heading of the section just started.
-    pub fn section_description(mut self, text: impl Into<String>) -> Self {
-        self.form.section_description(text.into());
+    /// When the page is drawn, if the field spans more columns than its section has: the
+    /// panel's columns, which a form that sets none takes, are known only then.
+    pub fn span(mut self, columns: crate::Columns) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.form.last().span = Some(columns);
         self
     }
 }
@@ -177,9 +249,8 @@ impl<T: serde::de::DeserializeOwned> Default for InputForm<T> {
     }
 }
 
-impl<T> From<InputForm<T>> for Block {
-    fn from(form: InputForm<T>) -> Self {
-        form.form.check_sections();
+impl<T, C: Complete> From<InputForm<T, C>> for Block {
+    fn from(form: InputForm<T, C>) -> Self {
         let mut block = form.settings;
         block.form = Some(std::sync::Arc::new(form.form));
         block

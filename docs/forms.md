@@ -191,7 +191,10 @@ reads it back in the currency's own decimals.
 ## Fields' actions
 
 `.suffix_action(..)` and `.prefix_action(..)` put an action's button in a field's box. It runs
-with the record (none in a new record's form) and what the form holds as typed:
+with the record (none in a new record's form) and what the form holds as typed, its `Values`:
+`form.text(Product::name)` reads a field as the text typed, `form.get(Product::category)` as
+the column's type (`Option<Category>`, `None` while the field is empty or holds what isn't one),
+and `form.get(StoreProduct::note)` a field of the input struct. What it returns:
 
 - `Done::set(column, value)` fills a field, as the column's own type; nothing is saved;
 - `Done::invalid(column, message)` sends the form back with the message under that field, as a

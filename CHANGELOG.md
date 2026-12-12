@@ -45,6 +45,22 @@ All notable changes to Navis are written down here. The format follows
   to, so the closure needs no type written.
 - `.description(..)`, the line under a section's heading, right after `.section(..)`.
 - `Monetary`, the value trait of what a money field holds: every `Numerical` type and `String`.
+- **An action's form is typed by its input struct** (`Form<M, C, I>`, `I` the action's input):
+  `.form(|form| form.field(Restock::note).helper(..))`, with `#[derive(navis::Fields)]` on
+  `Restock`. It names only that struct's fields, takes the options of their types, and what only
+  a resource's form has doesn't compile on it, with a message that says so.
+- `Values::get(..)` reads a field a field's action is given as its type:
+  `form.get(Product::category)` is an `Option<Category>`, `None` while the field is empty or holds
+  what isn't one; `form.get(StoreProduct::note)` reads a field of the input struct.
+- **A page's form knows the item its chain is on** (`InputForm<T, C>`), as a resource's form
+  does: a field's option follows its field, `.textarea()` only a field of text, `.description(..)`
+  right after `.section(..)`, `.columns(..)` before the first field or right after
+  `.section(..)` (a section's columns, new on page forms), and a section with no field doesn't
+  compile.
+- `.visible_when(..)` names the other field as `.field(..)` does: a field of the input struct
+  too, and on an action's form a field of its input struct.
+- `#[derive(navis::Fields)]` names each field as serde reads it: after `#[serde(rename = "..")]`
+  and the struct's `#[serde(rename_all = "..")]`; a field serde skips has no name.
 
 ### Changed
 
@@ -81,6 +97,16 @@ What to change when upgrading from 0.4:
 | `.creatable(..)`, `.editable(..)` after a field that isn't a belongs-to's | compile error | breaking (it stopped the application at start) |
 | `Form::after_create`, `after_update`, `without_create_another` in a `const` | call them where the form is built | breaking (no longer `const fn`) |
 | `navis::form::ByRelation` | removed: `.field(..)` tells a relation by its type | breaking (it was never written) |
+| `form.field_named("note")` | `form.field(Restock::note)` with `#[derive(navis::Fields)]` on the input struct | deprecated |
+| `values.text_named("note")` in a field's action | `values.get(StoreProduct::note)` with `#[derive(navis::Fields)]` on the input struct | deprecated |
+| on an action's form, `.field(Product::stock)` (a column of the model), a relation, or a field of another input struct | compile error: name a field of the action's input struct, `.field(Restock::quantity)` | breaking (a column worked only when the input struct had a field of its name; a relation or another struct's field stopped the application at start) |
+| on an action's form, `.open_in(..)`, `.create_in(..)`, `.edit_in(..)`, `.after_create(..)`, `.after_update(..)`, `.without_create_another()`, `.creatable_pickers(..)`, `.editable_pickers(..)`, `.block(..)`, `.disabled()`, `.disabled_on_edit()`, `.only_on_create()`, `.only_on_edit()`, `.suffix_action(..)`, `.prefix_action(..)` | compile error | breaking (it stopped the application at start) |
+| `FieldOf<M, K>` in a bound of your own | `FieldOf<M, I, K>`: `I` is what the form saves through, `navis::form::ResourceInputs` for a resource's | breaking |
+| on a page's form, a field's option before any field, right after `.section(..)`, or after `.run(..)`, `.fill(..)`, `.submit_label(..)` | compile error: put it right after its field | breaking (it panicked when the page was drawn, or changed the field named earlier) |
+| on a page's form, `.section(..)` at the end or right before another `.section(..)`; `.textarea()` on a field that isn't text | compile error | breaking (it stopped when the form was put on the page, or drew a box of lines for a number) |
+| on a page's form, `.columns(..)` after a field, or after a setting that follows one | compile error: before the first field for the form's, right after `.section(..)` for the section's | breaking (it set the form's columns) |
+| a page form's `.section_description(..)` | `.description(..)`, right after `.section(..)` | deprecated; elsewhere a compile error (it panicked when the page was drawn) |
+| a function of your own `fn x() -> InputForm<Message>` | `fn x() -> InputForm<Message, impl navis::Complete>` | breaking |
 
 No option changed its arguments here, so nothing compiles with a different meaning: every
 change above is a compile error that names the fix, or a deprecation warning.

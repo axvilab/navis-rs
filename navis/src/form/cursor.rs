@@ -38,9 +38,10 @@ pub struct OnManyToManyField<N>(PhantomData<fn() -> N>);
 /// A section just started, waiting for its first field: `.section("Visibility")`.
 pub struct OnSection;
 
-/// The value of a field named by its text, `.field_named("note")`: its type isn't known, so
-/// the options about text and numbers compile after it and are checked at start against the
-/// input struct's field. A file field is named through the input struct: `.field(StoreProduct::photo)`.
+/// The value of a field named by its text, with the deprecated `.field_named("note")`: its type
+/// isn't known, so the options about text and numbers compile after it and are checked at start
+/// against the input struct's field. `#[derive(navis::Fields)]` names a field with its type:
+/// `.field(Restock::note)`.
 pub struct Unchecked;
 
 /// A state whose last item is a field: the field's options follow it.

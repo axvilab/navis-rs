@@ -1,0 +1,17 @@
+error[E0277]: `for<'a> fn(&'a Product) -> laravel::db::Builder<User> {Product::user}` isn't a field this form can name
+  --> tests/compile-fail/action_form_relation.rs:40:33
+   |
+40 |         .form(|form| form.field(Product::user));
+   |                           ----- ^^^^^^^^^^^^^ not a field of this form
+   |                           |
+   |                           required by a bound introduced by this call
+   |
+   = help: the trait `FieldOf<Product, Restock, _>` is not implemented for fn item `for<'a> fn(&'a Product) -> laravel::db::Builder<User> {Product::user}`
+   = note: an action's form names a field of the action's input struct, `.field(Restock::note)`, with `#[derive(navis::Fields)]` on the struct; a resource's form names a column of its model, `.field(Product::name)`, a relation it lists in `relations(..)`, or a field of its input struct
+note: required by a bound in `form::build::<impl navis::Form<M, C, I>>::field`
+  --> src/form/build.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn field<X: FieldOf<M, I, K>, K>(self, column: X) -> Form<M, X::Cursor, I> {
+   |                     ^^^^^^^^^^^^^^^^ required by this bound in `form::build::<impl Form<M, C, I>>::field`

@@ -6,12 +6,12 @@ error[E0277]: `std::option::Option<std::string::String>` isn't an uploaded file
    |
    = help: the trait `Uploaded` is not implemented for `std::option::Option<std::string::String>`
    = note: a file field is the input struct's own `UploadedFile`, `Option<UploadedFile>` or `Vec<UploadedFile>`, named through the input: `.field(StoreProduct::photo)`
-note: required by a bound in `form::options::<impl navis::Form<M, C>>::accept`
+note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::accept`
   --> src/form/options.rs
    |
-   | impl<M: Model, C> Form<M, C> {
+   | impl<M: Model, C, I> Form<M, C, I> {
 ...
    |     pub fn accept(mut self, kind: FileKind) -> Self
 ...
    |         C::Value: Uploaded,
-   |                   ^^^^^^^^ required by this bound in `form::options::<impl Form<M, C>>::accept`
+   |                   ^^^^^^^^ required by this bound in `form::options::<impl Form<M, C, I>>::accept`

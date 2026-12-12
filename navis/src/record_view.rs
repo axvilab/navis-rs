@@ -21,7 +21,7 @@ use std::marker::PhantomData;
 use laravel::model::Model;
 use serde::Serialize;
 
-use crate::form::{Columns, FieldOf, FieldView, Place};
+use crate::form::{Columns, FieldOf, FieldView, Place, ResourceInputs};
 use crate::i18n::Names;
 use crate::icon::Icon;
 use crate::relation::RelationSpec;
@@ -226,8 +226,8 @@ impl<M: Model> RecordView<M> {
     /// `sync(..)`.
     #[must_use]
     #[track_caller]
-    pub fn detail<C: FieldOf<M, K>, K>(mut self, column: C) -> Self {
-        let (name, label) = match column.field(Some(&self.relations), &[]) {
+    pub fn detail<C: FieldOf<M, ResourceInputs, K>, K>(mut self, column: C) -> Self {
+        let (name, label) = match column.field(&self.relations, &[]) {
             Ok(found) => found,
             Err(problem) => panic!("Navis: the record page of `{}` {problem}", M::META.name),
         };
@@ -248,7 +248,7 @@ impl<M: Model> RecordView<M> {
     #[deprecated(since = "0.3.0", note = "use `.detail(..)`")]
     #[must_use]
     #[track_caller]
-    pub fn entry<C: FieldOf<M, K>, K>(self, column: C) -> Self {
+    pub fn entry<C: FieldOf<M, ResourceInputs, K>, K>(self, column: C) -> Self {
         self.detail(column)
     }
 

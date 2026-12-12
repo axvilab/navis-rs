@@ -22,7 +22,7 @@ fn actions(actions: Actions<Product>) -> Actions<Product> {
                         Ok(Done::notice(cx.text("Restocked")))
                     },
                 )
-                .form(|form| form.field_named("amount").label("Boxes")),
+                .form(|form| form.field(Restock::amount).label("Boxes")),
         )
         .row(
             Action::new("Archive")
@@ -84,16 +84,24 @@ too: `.run(async || Ok(Done::notice("Done")))`.
 An action whose closure takes an input struct last asks for it before running: a form generated
 from the struct's fields, like a resource's, with its validation and errors. A field named like
 one of the model's columns starts with the record's value. `.form(..)` changes it, after
-`.run(..)`:
+`.run(..)`, naming the struct's fields with `#[derive(navis::Fields)]` on it, as
+`.form(|form| form.field(Restock::amount).label("Boxes"))` above does:
 
 ```rust
 #[laravel::input]
 #[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct Restock {
     #[validate(min_value(1))]
     pub amount: i64,
 }
 ```
+
+The action's form takes the options of a resource's form about its fields and sections:
+labels, help, `.textarea()`, `.money(..)`, `.columns(..)`, `.section(..)`, `.visible_when(..)`.
+It names only its own struct's fields, so a misspelled field, a column of the model or a field of
+another struct doesn't compile; nor does what only a resource's form has, such as
+`.open_in(..)`, `.block(..)`, `.disabled()` or a field's `.suffix_action(..)`.
 
 The form shows in the panel's dialog, or on a page of its own without the script; what breaks
 the struct's rules comes back under its fields.
