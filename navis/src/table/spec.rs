@@ -1,0 +1,334 @@
+//! What a table holds for each column: how it reads, looks up and shows a value.
+
+use super::*;
+
+/// A related record as a relation's column shows it: its title, the values of the columns
+/// [`Table::show`] names, its key, which its page's address holds, and whether the user may
+/// change it, so its cell leads to its form.
+#[derive(Clone, Debug)]
+pub(crate) struct Titled {
+    pub title: String,
+    pub key: String,
+    pub values: HashMap<&'static str, Value<'static>>,
+    pub edit: bool,
+    /// The record has its own page the user may open.
+    pub view: bool,
+}
+
+/// Reads the related records some relation's columns show for some rows, given the values the
+/// rows hold, in one query; the records come back by those values, as text. It owns its query,
+/// so a download asks it again for every chunk.
+pub(crate) type TitleLookup = Arc<
+    dyn Fn(Vec<Value<'static>>) -> Pin<Box<dyn Future<Output = laravel::Result<HashMap<String, Titled>>> + Send>>
+        + Send
+        + Sync,
+>;
+
+/// What a relation's column shows on one page.
+pub(crate) enum ColumnTitles<'a> {
+    /// The user doesn't see the related resource: every record is "Hidden".
+    Hidden,
+    /// The related records, shared by the page's columns of relations to the same resource; the
+    /// related resource's address; and how the related resource shows the column `.show(..)`
+    /// names, when it names one.
+    Shown {
+        records: Arc<HashMap<String, Titled>>,
+        link: String,
+        look: Option<Look<'a>>,
+    },
+}
+
+/// How a column shows its values: what a relation's column showing a column of the related
+/// model borrows from the related resource's own column, where it sets nothing itself.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Look<'a> {
+    pub show: &'a Show,
+    pub colors: &'a [(String, Color)],
+    pub icons: &'a [(String, Icon)],
+    pub icon: Option<Icon>,
+    /// The column holds one of an enum's values, shown in words.
+    pub choices: bool,
+    /// A time shows its seconds.
+    pub seconds: bool,
+}
+
+impl<'a> Look<'a> {
+    /// This look, with what it leaves unset taken from `under`.
+    pub(crate) fn over(self, under: Self) -> Self {
+        Self {
+            show: if *self.show == Show::Auto {
+                under.show
+            } else {
+                self.show
+            },
+            colors: if self.colors.is_empty() {
+                under.colors
+            } else {
+                self.colors
+            },
+            icons: if self.icons.is_empty() { under.icons } else { self.icons },
+            icon: self.icon.or(under.icon),
+            choices: self.choices || under.choices,
+            seconds: self.seconds || under.seconds,
+        }
+    }
+}
+
+/// Text worked out from a row, such as a description or an address.
+pub(crate) type RowText<M> = Arc<dyn Fn(&M) -> String + Send + Sync>;
+
+/// Where a column's value comes from.
+pub(crate) enum Read<M> {
+    /// A column of the model.
+    Field(for<'a> fn(&'a M) -> Value<'a>),
+    /// Worked out from the row; never searched or sorted by, as the database doesn't hold it.
+    Computed(Arc<dyn Fn(&M) -> Value<'static> + Send + Sync>),
+}
+
+impl<M> Clone for Read<M> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Field(read) => Self::Field(*read),
+            Self::Computed(read) => Self::Computed(Arc::clone(read)),
+        }
+    }
+}
+
+impl<M> Read<M> {
+    pub(crate) fn value<'a>(&self, model: &'a M) -> Value<'a> {
+        match self {
+            Self::Field(read) => read(model),
+            Self::Computed(read) => read(model),
+        }
+    }
+}
+
+/// How a column shows its value.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Show {
+    /// By the value's type: text as text, a boolean as an icon, a moment as a date and time.
+    Auto,
+    Badge,
+    /// Money in a currency; `minor` when the column holds cents.
+    Money {
+        currency: Currency,
+        minor: bool,
+    },
+    /// A number with thousands separators and this many decimals.
+    Number {
+        decimals: u8,
+    },
+    Date,
+    DateTime,
+    Time,
+    /// "3 hours ago".
+    Since,
+}
+
+/// One column of a table.
+pub(crate) struct ColumnSpec<M> {
+    /// The column's name in the database, which is also its name in the address bar.
+    pub name: Cow<'static, str>,
+    pub label: Option<String>,
+    pub read: Read<M>,
+    pub show: Show,
+    /// A badge's colour for each value, as the value's text.
+    pub colors: Vec<(String, Color)>,
+    /// `None` leaves it to the value's type: text and whole numbers are searched.
+    pub searchable: Option<bool>,
+    pub sortable: Option<bool>,
+    pub copyable: bool,
+    pub align: Option<Align>,
+    /// The narrowest window the column is shown in.
+    pub visible_from: Option<Screen>,
+    /// How wide the column is, and at least and at most.
+    pub width: Option<Width>,
+    pub min_width: Option<Width>,
+    pub max_width: Option<Width>,
+    /// A long value goes on over more lines instead of ending in an ellipsis.
+    pub wrap: bool,
+    /// The most characters shown; the rest becomes "…".
+    pub limit: Option<usize>,
+    /// What an empty value shows as.
+    pub placeholder: Option<String>,
+    /// Whether users may hide the column, and whether it starts hidden.
+    pub toggle: Toggle,
+    /// The group the column belongs to, by its place in [`Table::groups`].
+    pub group: Option<usize>,
+    /// A second, quieter line under the value.
+    pub description: Option<RowText<M>>,
+    /// Where the value leads, and whether in a new tab.
+    pub url: Option<RowText<M>>,
+    pub new_tab: bool,
+    /// Shown when the pointer rests on the value.
+    pub tooltip: Option<RowText<M>>,
+    /// The icon before the value, and the icons of particular values, as the value's text.
+    pub icon: Option<Icon>,
+    pub icons: Vec<(String, Icon)>,
+    /// The enum's values, as stored, when the column holds one of them: it shows them in words,
+    /// as forms and filters do, and a search finds them by those words.
+    pub choices: Option<Vec<&'static str>>,
+    /// A time or a moment shows its seconds.
+    pub seconds: bool,
+    /// The belongs-to the column shows, whose key `read` reads from the row.
+    pub relation: Option<RelationColumn>,
+    /// The to-many relation the column shows; `read` reads the row's key.
+    pub many: Option<ManyColumn<M>>,
+}
+
+/// Adds what a to-many column shows to the query of a page of rows, given the condition that
+/// keeps the related records the user sees.
+pub(crate) type Load<M> = Arc<dyn Fn(Builder<M>, Condition) -> Builder<M> + Send + Sync>;
+
+/// Adds a to-many column's titles to the query of a page of rows: at most this many related
+/// records the condition keeps, all without, and how many there are.
+pub(crate) type TitlesLoad<M> = Arc<dyn Fn(Builder<M>, Condition, Option<u64>) -> Builder<M> + Send + Sync>;
+
+/// Reads an aggregate from a row as JSON: the framework writes it beside the row's columns.
+pub(crate) type FromJson = Arc<dyn Fn(&serde_json::Value) -> Value<'static> + Send + Sync>;
+
+/// A column that shows a belongs-to's record: the row holds its key, or the value of the
+/// related column `owner`, in `foreign_key`; the related resource gives its title, or the
+/// value of its column `show`.
+#[derive(Clone, Debug)]
+pub(crate) struct RelationColumn {
+    pub foreign_key: &'static str,
+    pub owner: Option<&'static str>,
+    /// The related model, by type and by name.
+    pub related: TypeId,
+    pub related_name: &'static str,
+    pub show: Option<&'static str>,
+}
+
+/// The icons and badge colours a column gives some of its values, as the values' text. A
+/// select of an enum's values, in a form or a filter, draws them beside the values of the
+/// column of the same name.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Marks {
+    pub icons: Vec<(String, Icon)>,
+    pub colors: Vec<(String, Color)>,
+}
+
+impl Marks {
+    /// The value's icon, as SVG.
+    pub(crate) fn icon(&self, value: &str) -> Option<String> {
+        self.icons
+            .iter()
+            .find(|(text, _)| text == value)
+            .map(|(_, icon)| icon.svg("nv-icon"))
+    }
+
+    /// The value's colour, as the stylesheet names it.
+    pub(crate) fn color(&self, value: &str) -> Option<&'static str> {
+        self.colors
+            .iter()
+            .find(|(text, _)| text == value)
+            .map(|(_, color)| color.as_str())
+    }
+}
+
+/// Whether users may hide a column in the column manager.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Toggle {
+    /// Always shown.
+    #[default]
+    Fixed,
+    /// Shown until the user hides it.
+    Shown,
+    /// Hidden until the user shows it.
+    Hidden,
+}
+
+impl<M> ColumnSpec<M> {
+    pub(crate) const fn is_computed(&self) -> bool {
+        matches!(self.read, Read::Computed(_))
+    }
+
+    /// How the column shows its values.
+    pub(crate) fn look(&self) -> Look<'_> {
+        Look {
+            show: &self.show,
+            colors: &self.colors,
+            icons: &self.icons,
+            icon: self.icon,
+            choices: self.choices.is_some(),
+            seconds: self.seconds,
+        }
+    }
+
+    /// The icons and colours of the column's values, which a select of the same name borrows.
+    pub(crate) fn marks(&self) -> Marks {
+        Marks {
+            icons: self.icons.clone(),
+            colors: self.colors.clone(),
+        }
+    }
+
+    pub(super) fn new(name: &'static str, read: Read<M>) -> Self {
+        Self {
+            name: Cow::Borrowed(name),
+            label: None,
+            read,
+            show: Show::Auto,
+            colors: Vec::new(),
+            searchable: None,
+            sortable: None,
+            copyable: false,
+            align: None,
+            visible_from: None,
+            width: None,
+            min_width: None,
+            max_width: None,
+            wrap: false,
+            limit: None,
+            placeholder: None,
+            toggle: Toggle::Fixed,
+            group: None,
+            description: None,
+            url: None,
+            new_tab: false,
+            tooltip: None,
+            icon: None,
+            icons: Vec::new(),
+            choices: None,
+            seconds: false,
+            relation: None,
+            many: None,
+        }
+    }
+
+    /// Whether the column shows `name` on a record's page: the model's column of that name, a
+    /// belongs-to by its key or its name, or a to-many relation's titles.
+    pub(crate) fn shows(&self, name: &str) -> bool {
+        match (&self.relation, &self.many) {
+            (Some(relation), _) => relation.foreign_key == name || self.name == name,
+            (None, Some(many)) => many.relation == name && matches!(many.shows, Many::Titles(_)),
+            (None, None) => self.name == name,
+        }
+    }
+
+    /// The column of the model the cells read: the belongs-to's key for a relation's column.
+    pub(crate) fn field(&self) -> &str {
+        self.relation
+            .as_ref()
+            .map_or(&self.name, |relation| relation.foreign_key)
+    }
+
+    /// The column showing the belongs-to `relation`, whose key the model reads with `read`.
+    pub(super) fn of_relation(relation: &RelationSpec, read: Read<M>) -> Option<Self> {
+        let (RelationKind::BelongsTo { foreign_key, owner }, Related::Model { model, name }) =
+            (&relation.kind, relation.related)
+        else {
+            return None;
+        };
+        let mut column = Self::new(relation.name, read);
+        column.relation = Some(RelationColumn {
+            foreign_key,
+            owner: owner.map(|owner| owner.name),
+            related: model,
+            related_name: name,
+            show: None,
+        });
+        Some(column)
+    }
+}
