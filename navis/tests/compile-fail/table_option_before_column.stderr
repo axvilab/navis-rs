@@ -1,0 +1,17 @@
+error[E0277]: `.sortable()` follows a column the database holds, but here it follows `NoItem`
+  --> tests/compile-fail/table_option_before_column.rs:55:11
+   |
+55 |     table.sortable().column(Order::number)
+   |           ^^^^^^^^ needs a column of the model, a relation's or an aggregate right before it
+   |
+   = help: the trait `SortableCursor` is not implemented for `NoItem`
+   = note: a computed column is worked out from each row, so the database can't sort by it; after `.filter(..)` or a table's setting, name the column first: `.column(Model::field).sortable()`
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::sortable`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn sortable(mut self) -> Self
+   |     where
+   |         C: SortableCursor,
+   |            ^^^^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::sortable`

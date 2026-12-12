@@ -1,0 +1,19 @@
+error[E0277]: `.show(..)` follows a belongs-to's column, but here it follows `OnManyToMany<Product>`
+  --> tests/compile-fail/table_show_many_to_many.rs:55:43
+   |
+55 |     table.column(Customer::wishlist).show(Product::name)
+   |                                      ---- ^^^^^^^^^^^^^ needs a belongs-to's column right before it
+   |                                      |
+   |                                      required by a bound introduced by this call
+   |
+   = help: the trait `ShowsRecord<_>` is not implemented for `OnManyToMany<Product>`
+   = note: `.show(..)` names what a belongs-to's column shows of its record, a column of the model it leads to: `.column(Order::customer).show(Customer::name)`; a many-to-many's column shows titles, `.count()` or another aggregate
+note: required by a bound in `table::build::<impl navis::Table<M, C>>::show`
+  --> src/table/build.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn show<N: Model, T>(self, column: Column<N, T>) -> Table<M, OnColumn<T>>
+   |     where
+   |         C: ShowsRecord<N>,
+   |            ^^^^^^^^^^^^^^ required by this bound in `table::build::<impl Table<M, C>>::show`

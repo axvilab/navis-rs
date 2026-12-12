@@ -1,0 +1,10 @@
+error[E0308]: mismatched types
+  --> tests/compile-fail/table_helper_old_signature.rs:56:5
+   |
+55 | fn totals(table: Table<Order>) -> Table<Order> {
+   |                                   ------------ expected `navis::Table<Order>` because of return type
+56 |     table.column(Order::total_cents).money_minor(Currency::USD)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Table<Order>`, found `Table<Order, OnColumn<i64>>`
+   |
+   = note: expected struct `Table<Order, NoItem>`
+              found struct `Table<Order, OnColumn<i64>>`
