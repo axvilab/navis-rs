@@ -1,0 +1,249 @@
+//! Blocks that act or tell: Button, Badge, Callout and EmptyState.
+
+use super::*;
+
+/// A button: `Button::link("Export", "/admin/orders/export")`.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Button(pub(super) Block);
+
+impl Button {
+    /// A button with this label that does nothing by itself, for the page's own script.
+    pub fn new(label: impl Into<String>) -> Self {
+        let mut block = Block::new("button");
+        block.set("label", label.into());
+        block.set("look", Look::Solid.as_str());
+        block.set("color", Color::Primary.as_str());
+        Self(block)
+    }
+
+    /// A button with this label that leads to `url`.
+    pub fn link(label: impl Into<String>, url: impl Into<String>) -> Self {
+        let mut button = Self::new(label);
+        button.0.set("href", url.into());
+        button
+    }
+
+    /// How it is drawn.
+    pub fn look(mut self, look: Look) -> Self {
+        self.0.set("look", look.as_str());
+        self
+    }
+
+    /// Its colour.
+    pub fn color(mut self, color: Color) -> Self {
+        self.0.set("color", color.as_str());
+        self
+    }
+
+    /// How big it is.
+    pub fn size(mut self, size: Size) -> Self {
+        self.0.set("size", size.as_str());
+        self
+    }
+
+    /// An icon on it.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.0.set("icon", icon.name());
+        self
+    }
+
+    /// Which side of the label its icon is on; before it by default.
+    pub fn icon_side(mut self, side: Side) -> Self {
+        self.0.set("icon_after", side == Side::End);
+        self
+    }
+
+    /// What it shows: its icon, its label or both; both by default.
+    pub fn content(mut self, content: ButtonContent) -> Self {
+        self.0.set(
+            "content",
+            match content {
+                ButtonContent::Icon => "icon",
+                ButtonContent::Label => "label",
+                _ => "both",
+            },
+        );
+        self
+    }
+
+    /// Whether its link opens in a new tab.
+    pub fn new_tab(mut self, new_tab: bool) -> Self {
+        self.0.set("new_tab", new_tab);
+        self
+    }
+
+    /// A question asked before it goes on.
+    pub fn confirm(mut self, question: impl Into<String>) -> Self {
+        self.0.set("confirm", question.into());
+        self
+    }
+
+    /// Whether it is shown but can't be pressed.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.0.set("disabled", disabled);
+        self
+    }
+
+    /// A tip shown where the pointer rests.
+    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+        self.0.set("tooltip", text.into());
+        self
+    }
+
+    /// A small count on its corner, such as `3`.
+    pub fn badge(mut self, text: impl Into<String>) -> Self {
+        self.0.set("badge", text.into());
+        self
+    }
+}
+
+/// A short label in a colour: a status, a tag.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Badge(pub(super) Block);
+
+impl Badge {
+    /// A badge of this text, neutral.
+    pub fn new(text: impl Into<String>) -> Self {
+        let mut block = Block::new("badge");
+        block.set("text", text.into());
+        block.set("color", Color::Neutral.as_str());
+        block.set("size", Size::Medium.as_str());
+        Self(block)
+    }
+
+    /// Its colour.
+    pub fn color(mut self, color: Color) -> Self {
+        self.0.set("color", color.as_str());
+        self
+    }
+
+    /// How big it is.
+    pub fn size(mut self, size: Size) -> Self {
+        self.0.set("size", size.as_str());
+        self
+    }
+
+    /// An icon before its text.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.0.set("icon", icon.name());
+        self
+    }
+
+    /// A dot of its colour before its text.
+    pub fn dot(mut self, dot: bool) -> Self {
+        self.0.set("dot", dot);
+        self
+    }
+
+    /// Where a click on it leads.
+    pub fn link(mut self, url: impl Into<String>) -> Self {
+        self.0.set("link", url.into());
+        self
+    }
+
+    /// A tip shown where the pointer rests.
+    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+        self.0.set("tooltip", text.into());
+        self
+    }
+
+    /// What the menu draws of it: its text, colour, tooltip, icon and dot.
+    pub(crate) fn menu(&self) -> Value {
+        let mut props = self.0.props.clone();
+        for name in ["tooltip", "icon", "dot"] {
+            props.entry(name).or_insert(Value::Null);
+        }
+        Value::Object(props)
+    }
+}
+
+/// A message set apart from the page: a note, a warning, an error.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Callout(pub(super) Block);
+
+impl Callout {
+    /// A callout under this heading, neutral.
+    pub fn new(heading: impl Into<String>) -> Self {
+        let mut block = Block::new("callout");
+        block.set("heading", heading.into());
+        block.set("color", Color::Neutral.as_str());
+        Self(block)
+    }
+
+    /// Text under the heading.
+    pub fn description(mut self, text: impl Into<String>) -> Self {
+        self.0.set("description", text.into());
+        self
+    }
+
+    /// Its colour: its icon follows, unless it has one of its own.
+    pub fn color(mut self, color: Color) -> Self {
+        self.0.set("color", color.as_str());
+        self
+    }
+
+    /// Its icon.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.0.set("icon", icon.name());
+        self
+    }
+
+    /// Blocks under its text, such as buttons.
+    pub fn actions(mut self, blocks: impl IntoIterator<Item = impl Into<Block>>) -> Self {
+        let actions: Vec<Block> = blocks.into_iter().map(Into::into).collect();
+        self.0
+            .props
+            .insert("actions".to_owned(), serde_json::to_value(actions).unwrap_or_default());
+        self
+    }
+
+    /// Whether a button closes it for this page view; without the script too.
+    pub fn dismissible(mut self, dismissible: bool) -> Self {
+        self.0.set("dismissible", dismissible);
+        self
+    }
+}
+
+/// Nothing here yet: an icon, a heading, what to do next.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct EmptyState(pub(super) Block);
+
+impl EmptyState {
+    /// An empty state under this heading.
+    pub fn new(heading: impl Into<String>) -> Self {
+        let mut block = Block::new("empty");
+        block.set("heading", heading.into());
+        Self(block)
+    }
+
+    /// Text under the heading.
+    pub fn description(mut self, text: impl Into<String>) -> Self {
+        self.0.set("description", text.into());
+        self
+    }
+
+    /// Its icon; an inbox by default.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.0.set("icon", icon.name());
+        self
+    }
+
+    /// Less room around it.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.0.set("compact", compact);
+        self
+    }
+
+    /// Blocks under its text, such as a button that creates the first record.
+    pub fn actions(mut self, blocks: impl IntoIterator<Item = impl Into<Block>>) -> Self {
+        let actions: Vec<Block> = blocks.into_iter().map(Into::into).collect();
+        self.0
+            .props
+            .insert("actions".to_owned(), serde_json::to_value(actions).unwrap_or_default());
+        self
+    }
+}

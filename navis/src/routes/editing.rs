@@ -1,0 +1,356 @@
+//! The forms for a new record and for a record, and the markdown preview of a field.
+
+use super::*;
+
+/// The record a form edits.
+#[derive(Clone, Copy)]
+pub(super) struct Editing<'a> {
+    pub(super) key: &'a str,
+    /// What the record is called, such as "Casey Customer".
+    pub(super) title: &'a str,
+    /// Whether the user may delete it, so the form offers that too.
+    pub(super) deletable: bool,
+}
+
+/// A resource's form for a new record, or for the one being edited: a page of its own, or a
+/// dialog when the request came from one.
+pub(super) fn form_view<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    sections: Vec<SectionView>,
+    editing: Option<Editing<'_>>,
+    back: &str,
+    dialog: bool,
+) -> laravel::Result<View> {
+    let (template, data) = form_data(state, visit, resource, sections, editing, back, dialog)?;
+    Ok(view(template, data))
+}
+
+/// The template and data of [`form_view`].
+pub(super) fn form_data<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    sections: Vec<SectionView>,
+    editing: Option<Editing<'_>>,
+    back: &str,
+    dialog: bool,
+) -> laravel::Result<(&'static str, Value)> {
+    let info = resource.info();
+    let table = state.0.url(&format!("/{}", info.slug));
+    let plural = info.plural(&state.0.i18n, &visit.lang);
+    let (title, action) = match editing {
+        Some(editing) => (
+            state
+                .0
+                .i18n
+                .get(&visit.lang, "Edit :title", &[("title", editing.title.to_owned())]),
+            format!("{table}/{}", crate::table::list::encode_segment(editing.key)),
+        ),
+        None => (info.create_label(&state.0.i18n, &visit.lang), table.clone()),
+    };
+    let place = resource.place(editing.is_some());
+    // The form's own page, which a dialog showing it names to the requests sent from it.
+    let page = match editing {
+        Some(_) => format!("{action}/edit"),
+        None => format!("{table}/create"),
+    };
+
+    let mut data = if dialog {
+        serde_json::json!({
+            "lang": visit.lang,
+            "title": title,
+            // What the calendar beside a date field needs.
+            "first_day": shell::first_day(&state.0, &visit.lang),
+            "time_zone": shell::time_zone(&state.0),
+            "form_columns": state.0.form_columns.count(),
+            "chip_values": state.0.chip_values,
+        })
+    } else {
+        let current = format!("/{}", info.slug);
+        let mut data = shell::context(
+            &state.0,
+            &visit.visitor(),
+            &Page {
+                title,
+                current: &current,
+            },
+        );
+        data["breadcrumbs"] = serde_json::json!([
+            { "label": plural, "url": table },
+            { "label": data["title"], "url": null },
+        ]);
+        data["back"] = serde_json::json!({ "label": plural, "url": back });
+        data
+    };
+    // A form with a file field sends the file too.
+    let multipart = sections
+        .iter()
+        .flat_map(|section| &section.fields)
+        .any(|field| matches!(field.control, "file" | "files"));
+    data["multipart"] = Value::from(multipart);
+    let mut form_blocks = serde_json::to_value(crate::block::form_blocks(&sections, state.0.form_columns.count()))?;
+    let names = crate::i18n::Names {
+        i18n: &state.0.i18n,
+        lang: &visit.lang,
+    };
+    crate::block::translate_captions(&mut form_blocks, &names);
+    data["form_blocks"] = form_blocks;
+    data["sections"] = serde_json::to_value(sections)?;
+    data["action"] = Value::from(action);
+    data["back_url"] = Value::from(back);
+    data["editing"] = Value::from(editing.is_some());
+    data["in_dialog"] = Value::from(dialog);
+    data["drawer"] = Value::from(place == Place::Drawer);
+    data["page"] = Value::from(page);
+    let (click_away, unsaved) = resource.form_guards();
+    data["click_away"] = Value::from(click_away.unwrap_or(state.0.close_on_click_away));
+    data["warn_unsaved"] = Value::from(unsaved.unwrap_or(state.0.warn_unsaved));
+    data["create_another"] = Value::from(state.0.create_another && resource.creates_another());
+    data["picking"] = Value::Null;
+    data["via"] = Value::Null;
+    if let Some(editing) = editing.filter(|editing| editing.deletable) {
+        data["delete"] = serde_json::json!({
+            "url": format!("{table}/actions/delete"),
+            "key": editing.key,
+            "question": state.0.i18n.get(&visit.lang, "Delete :title?", &[("title", editing.title.to_owned())]),
+        });
+    }
+    let template = if dialog {
+        "navis::resources.form-dialog"
+    } else {
+        "navis::resources.form"
+    };
+    Ok((template, data))
+}
+
+/// `GET {panel}/{resource}/create`: the form for a new record.
+pub(crate) async fn create<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params(slug): Params<String>,
+    Query(query): Query<BackQuery>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    // Kept for the resource's `create`, which takes its arguments as a handler does.
+    let (_, request) = split(raw).await?;
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    if !resource.has_form() {
+        return Err(laravel::abort(404));
+    }
+    if !resource.may_create(&request).await? {
+        return Err(laravel::abort(403));
+    }
+    let back = back_to(
+        &state,
+        resource.as_ref(),
+        query.back.as_deref().or_else(|| came_from(&request)),
+    );
+    restore_draft(&request, &state.0.url(&format!("/{slug}/create")))?;
+    let picking = pick_target(
+        &state,
+        &visit,
+        resource.as_ref(),
+        query.pick_for.as_deref(),
+        query.pick_field.as_deref(),
+        false,
+    );
+    let via = match query.via.as_deref() {
+        Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?.0),
+        None => None,
+    };
+    let mut sections = match query.replicate.as_deref() {
+        Some(key) => resource.replica_form(&request, key, reader(&state, &visit)).await?,
+        None => resource.new_form(&request, reader(&state, &visit)).await?,
+    };
+    let back = match &via {
+        // Back to the record whose list the new one joins, unless the list's own page asks.
+        Some(via) if query.back.is_none() => via.back.clone(),
+        _ => back,
+    };
+    if let Some(via) = &via {
+        via.lock(&mut sections);
+    }
+    let (template, mut data) = form_data(
+        &state,
+        &visit,
+        resource.as_ref(),
+        sections,
+        None,
+        &back,
+        from_dialog(&request),
+    )?;
+    data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
+    if let Some(via) = &via {
+        data["via"] = Value::from(via.via.clone());
+        // The form's own page joins the new record to the same list.
+        data["page"] = Value::from(local_part(&request.full_url()));
+    }
+    if let Some(picking) = &picking {
+        data["picking"] = picking.view();
+        // Back to choosing, where the form's draft waits.
+        if data["back"].is_object() {
+            data["back"]["url"] = Value::from(picking.pick_page.clone());
+        }
+    }
+    if !from_dialog(&request) {
+        place_blocks(
+            &state,
+            &visit,
+            resource.as_ref(),
+            (crate::screen::Which::Create, None),
+            &request,
+            &mut data,
+        )
+        .await?;
+    }
+    Ok(view(template, data).into_response())
+}
+
+/// `GET {panel}/{resource}/{key}/edit`: the form for a record.
+pub(crate) async fn edit<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key)): Params<(String, String)>,
+    Query(query): Query<BackQuery>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    // Kept for the resource's `edit`, which takes its arguments as a handler does.
+    let (_, request) = split(raw).await?;
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    restore_draft(
+        &request,
+        &state
+            .0
+            .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(&key))),
+    )?;
+    let Some(form) = resource.edit_form(&request, &key, reader(&state, &visit)).await? else {
+        return Err(laravel::abort(404));
+    };
+    // Opened from a related list that takes editing away there is no form; one that takes
+    // deleting away offers no delete.
+    let limits = relation_limits(&state, &visit, &request, resource.as_ref(), query.via.as_deref()).await?;
+    if limits.as_ref().is_some_and(|limits| !limits.edit) {
+        return Err(laravel::abort(403));
+    }
+    let deletes = limits.as_ref().is_none_or(|limits| limits.delete);
+    let back = back_to(&state, resource.as_ref(), came_from(&request));
+    let editing = Editing {
+        key: &key,
+        title: &form.title,
+        deletable: form.deletable && deletes,
+    };
+    let dialog = from_dialog(&request);
+    let (template, mut data) = form_data(
+        &state,
+        &visit,
+        resource.as_ref(),
+        form.sections,
+        Some(editing),
+        &back,
+        dialog,
+    )?;
+    data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
+    if let Some(limits) = &limits {
+        data["via"] = Value::from(limits.via.clone());
+    }
+    let page = with_via(&edit_url(&state, &slug, &key), limits.as_ref());
+    data["record_actions"] = record_actions(
+        &state,
+        &visit,
+        &request,
+        resource.as_ref(),
+        (&key, &form.record, deletes),
+        dialog,
+        (&back, &page),
+    )
+    .await?;
+    if form.viewable
+        && !dialog
+        && let Some(own) = view_url(&state, &slug, &key)
+    {
+        // The record's own page between the table and its form.
+        let edit = state.0.i18n.get(&visit.lang, "Edit", &[]);
+        data["breadcrumbs"] = serde_json::json!([
+            data["breadcrumbs"][0].clone(),
+            { "label": form.title, "url": own },
+            { "label": edit, "url": null },
+        ]);
+    }
+    // The related lists under a form on its page, at their first page; a dialog has none.
+    let related = if dialog {
+        String::new()
+    } else {
+        let shown = Shown {
+            parent: resource.as_ref(),
+            key: &key,
+            open: query.related.as_deref(),
+            here: edit_url(&state, &slug, &key),
+            editable: true,
+        };
+        cards_and_lists(&state, &visit, &request, shown, form.lists).await?
+    };
+    let picking = pick_target(
+        &state,
+        &visit,
+        resource.as_ref(),
+        query.pick_for.as_deref(),
+        query.pick_field.as_deref(),
+        true,
+    );
+    if let Some(mut picking) = picking {
+        // Without the script, back to the form, its draft and this record picked.
+        let value = match picking.picker.owner {
+            Some(owner) => resource.stored(&request, &key, owner.name).await?.unwrap_or_default(),
+            None => key.clone(),
+        };
+        picking.pick_page = picking.picked(&value);
+        data["picking"] = picking.view();
+        if data["back"].is_object() {
+            data["back"]["url"] = Value::from(picking.pick_page);
+        }
+        // The record is changed here, not deleted, nor anything else done to it.
+        if let Some(data) = data.as_object_mut() {
+            data.remove("delete");
+        }
+        data["record_actions"] = Value::Null;
+    }
+    if !from_dialog(&request) {
+        let place = (crate::screen::Which::Edit, Some(&form.record));
+        place_blocks(&state, &visit, resource.as_ref(), place, &request, &mut data).await?;
+    }
+    Ok(view(template, data)
+        .with_html("related_lists", laravel::view::Html::raw(related))
+        .into_response())
+}
+
+/// What a markdown field sends for its preview.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct MarkdownText {
+    #[serde(default)]
+    #[validate(max_length(200_000))]
+    text: String,
+}
+
+/// `POST {panel}/markdown`: what a markdown field's text looks like, as safe HTML.
+pub(crate) async fn markdown<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    request: Request,
+) -> laravel::Result<Response> {
+    if let Err(response) = enter(&auth, &state, &request).await? {
+        return Ok(response);
+    }
+    let sent: MarkdownText = request.validate().await?;
+    Ok(laravel::view::Html::raw(crate::markdown::to_html(&sent.text)).into_response())
+}

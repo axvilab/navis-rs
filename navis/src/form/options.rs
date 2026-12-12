@@ -1,0 +1,581 @@
+//! A field's kind and options, files, sections and columns, affix actions, and the checks a form
+//! passes at start.
+
+use super::*;
+
+impl<M: Model> Form<M> {
+    /// Edits the text in a box of several lines that grows with it.
+    #[must_use]
+    pub fn textarea(mut self) -> Self {
+        self.last().rows = Some(4);
+        self
+    }
+
+    /// Edits the text as markdown: a box with buttons for bold, links, lists and the rest, their
+    /// keys (Ctrl+B, Ctrl+I, Ctrl+K), and a preview of how it reads. The field takes the form's
+    /// whole width.
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't text.
+    #[must_use]
+    pub fn markdown(mut self) -> Self {
+        let model = M::META.name;
+        let spec = self.last();
+        assert!(
+            spec.field.kind == FieldKind::Text,
+            "Navis: the form of `{model}` edits `{}` as markdown, which isn't text",
+            spec.field.name
+        );
+        spec.markdown = true;
+        spec.rows = Some(10);
+        spec.wide = true;
+        self
+    }
+
+    /// Picks the field's value in a list with a search box, as a select of more than ten values
+    /// is anyway; a list of an enum's values, ticked in boxes up to seven, becomes such a list
+    /// too.
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't one or several of an enum's values.
+    #[must_use]
+    pub fn searchable(mut self) -> Self {
+        let model = M::META.name;
+        let spec = self.last();
+        let choices = match &spec.field.kind {
+            FieldKind::Choice(_) => true,
+            FieldKind::List(item) => matches!(**item, FieldKind::Choice(_)),
+            _ => false,
+        };
+        assert!(
+            choices,
+            "Navis: the form of `{model}` searches the values of `{}`, which isn't one of an enum's values",
+            spec.field.name
+        );
+        spec.searchable = true;
+        self
+    }
+
+    /// Gives the field the form's whole width.
+    #[must_use]
+    pub fn wide(mut self) -> Self {
+        self.last().wide = true;
+        self
+    }
+
+    /// Edits an amount of money in `currency`, such as [`Currency::USD`], with its code
+    /// beside the box. The field holds the amount: a decimal, or text a decimal is read from.
+    ///
+    /// # Panics
+    ///
+    /// When the field holds neither a number nor text.
+    #[must_use]
+    pub fn money(mut self, currency: Currency) -> Self {
+        let model = M::META.name;
+        let spec = self.last();
+        assert!(
+            matches!(
+                spec.field.kind,
+                FieldKind::Integer | FieldKind::Number | FieldKind::Text
+            ),
+            "Navis: the form of `{model}` edits `{}` as money, which holds no number",
+            spec.field.name
+        );
+        spec.money = Some(Money {
+            field: spec.field.name,
+            currency,
+            minor: false,
+        });
+        self
+    }
+
+    /// Edits money the field keeps in the currency's smallest unit, such as cents: the user
+    /// types `19.99` and the field gets `1999`; yen have no smaller unit, so `500` stays `500`.
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't a whole number.
+    #[must_use]
+    pub fn money_minor(mut self, currency: Currency) -> Self {
+        let model = M::META.name;
+        let spec = self.last();
+        assert!(
+            spec.field.kind == FieldKind::Integer,
+            "Navis: the form of `{model}` keeps `{}` in a currency's smallest unit, which needs a whole number",
+            spec.field.name
+        );
+        spec.money = Some(Money {
+            field: spec.field.name,
+            currency,
+            minor: true,
+        });
+        self
+    }
+
+    /// The money fields.
+    /// Each field's name and its label in the reader's language, as the form shows it.
+    pub(crate) fn labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(&'static str, String)> {
+        self.fields
+            .iter()
+            .map(|spec| (spec.field.name, names.field(spec.field.name, spec.label.as_deref())))
+            .collect()
+    }
+
+    pub(crate) fn money_fields(&self) -> Vec<Money> {
+        self.fields.iter().filter_map(|spec| spec.money.clone()).collect()
+    }
+
+    /// Shows the field only while another field holds `value`: a box ticked (`true`), a choice
+    /// made (`Status::Draft`), a word typed. Called again for the same field, any of the values
+    /// shows it. While hidden the field isn't sent, so the input struct must let it be missing:
+    /// an `Option`, or a rule such as `required_if`.
+    ///
+    /// ```ignore
+    /// form.field(Product::released_on).visible_when(Product::status, Status::Active)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the input struct has no field for that column, or the field shows itself.
+    #[must_use]
+    pub fn visible_when<T: Serialize>(mut self, column: Column<M, T>, value: T) -> Self {
+        let model = M::META.name;
+        let other = column.name();
+        let Some(other) = self
+            .fields
+            .iter()
+            .map(|spec| spec.field.name)
+            .find(|name| *name == other)
+        else {
+            panic!(
+                "Navis: the form of `{model}` shows a field when `{other}` has a value, but its input struct has no `{other}`"
+            );
+        };
+        let sent = match serde_json::to_value(&value) {
+            Ok(serde_json::Value::Bool(flag)) => if flag { "1" } else { "0" }.to_owned(),
+            Ok(serde_json::Value::String(text)) => text,
+            Ok(other) => other.to_string(),
+            Err(error) => {
+                panic!("Navis: the form of `{model}` shows a field when `{other}` has a value it can't write: {error}")
+            }
+        };
+        let spec = self.last();
+        assert!(
+            spec.field.name != other,
+            "Navis: the form of `{model}` shows `{other}` only when `{other}` itself has a value"
+        );
+        match &mut spec.when {
+            Some((field, values)) if *field == other => values.push(sent),
+            when => *when = Some((other, vec![sent])),
+        }
+        self
+    }
+
+    fn file_field(&mut self, option: &str) -> &mut FieldSpec {
+        let model = M::META.name;
+        let spec = self.last();
+        assert!(
+            is_file(&spec.field.kind),
+            "Navis: the form of `{model}` sets `{option}` on `{}`, which isn't a file field",
+            spec.field.name
+        );
+        spec
+    }
+
+    /// The disk a file field keeps its files on. `public` by default, whose files the
+    /// application serves at `/storage`.
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't a file field.
+    #[must_use]
+    pub fn disk(mut self, disk: impl Into<String>) -> Self {
+        self.file_field("disk").disk = disk.into();
+        self
+    }
+
+    /// The directory on the disk a file field keeps its files in. The resource's address, such
+    /// as `products`, by default.
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't a file field.
+    #[must_use]
+    pub fn directory(mut self, directory: impl Into<String>) -> Self {
+        self.file_field("directory").directory = Some(directory.into());
+        self
+    }
+
+    /// The kind of file the browser offers to choose, such as [`FileKind::Image`]; called again,
+    /// any of the kinds. It only helps the user pick: the input struct's rules decide what is
+    /// accepted.
+    ///
+    /// ```ignore
+    /// form.field(Product::manual).accept(FileKind::Pdf).accept(FileKind::custom(".docx"))
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the field isn't a file field, or a [`FileKind::custom`] kind is neither a MIME type
+    /// nor an extension.
+    #[must_use]
+    pub fn accept(mut self, kind: FileKind) -> Self {
+        let model = M::META.name;
+        let spec = self.file_field("accept");
+        if let FileKind::Custom(written) = &kind {
+            assert!(
+                FileKind::is_well_formed(written),
+                "Navis: the form of `{model}` offers `{written}` on `{}`, which is neither a MIME type \
+                 such as `application/x-foo` nor an extension such as `.foo`",
+                spec.field.name
+            );
+        }
+        spec.accept.push(kind);
+        self
+    }
+
+    /// Where each file field keeps its files; `slug` is the default directory.
+    pub(crate) fn shelves(&self, slug: &str) -> Vec<upload::Shelf> {
+        self.fields
+            .iter()
+            .filter(|spec| is_file(&spec.field.kind))
+            .map(|spec| upload::Shelf {
+                field: spec.field.name,
+                disk: spec.disk.clone(),
+                directory: spec.directory.clone().unwrap_or_else(|| slug.to_owned()),
+            })
+            .collect()
+    }
+
+    /// The input struct's lists and maps, which go into JSON columns. A list of files is not one.
+    pub(crate) fn lists(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.fields
+            .iter()
+            .filter(|spec| match &spec.field.kind {
+                FieldKind::List(item) => **item != FieldKind::File,
+                FieldKind::Map(_) => true,
+                _ => false,
+            })
+            .map(|spec| spec.field.name)
+    }
+
+    /// The lists and maps a form edits, and how.
+    pub(crate) fn list_shapes(&self) -> Vec<(&'static str, ListShape)> {
+        self.fields
+            .iter()
+            .filter_map(|spec| Some((spec.field.name, list_shape(&spec.field.kind)?)))
+            .collect()
+    }
+
+    /// The fields of several files.
+    pub(crate) fn file_lists(&self) -> Vec<&'static str> {
+        self.fields
+            .iter()
+            .filter(|spec| matches!(&spec.field.kind, FieldKind::List(item) if **item == FieldKind::File))
+            .map(|spec| spec.field.name)
+            .collect()
+    }
+
+    /// The fields a draft of the form never keeps in the session: a password, whatever it is
+    /// drawn as, a field whose name says it holds a secret, and files.
+    pub(crate) fn unkept_fields(&self) -> Vec<&'static str> {
+        self.fields
+            .iter()
+            .filter(|spec| {
+                let field = &spec.field;
+                control(field) == Some("password") || crate::table::list::is_secret(field.name) || is_file(&field.kind)
+            })
+            .map(|spec| spec.field.name)
+            .collect()
+    }
+
+    /// The input struct's file fields, of one file or several.
+    pub(crate) fn files(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.fields
+            .iter()
+            .filter(|spec| is_file(&spec.field.kind))
+            .map(|spec| spec.field.name)
+    }
+
+    /// A block among the fields, before the field named next, in its section; at the form's
+    /// end when none follows: `.field(Product::price).block(Callout::new("Prices include
+    /// tax")).field(Product::stock)`. A field's settings name a field first.
+    #[must_use]
+    pub fn block(mut self, block: impl Into<crate::block::Block>) -> Self {
+        self.blocks.push(block.into());
+        self.current = None;
+        self
+    }
+
+    /// Starts a section at the field named next; it runs to the next section or the form's end.
+    #[must_use]
+    pub fn section(mut self, heading: impl Into<String>) -> Self {
+        self.pending_section = Some((heading.into(), None, None));
+        self
+    }
+
+    /// A line under the heading of the section just started.
+    ///
+    /// # Panics
+    ///
+    /// When no section was just started.
+    #[must_use]
+    pub fn section_description(mut self, text: impl Into<String>) -> Self {
+        let Some(section) = &mut self.pending_section else {
+            panic!(
+                "Navis: the form of `{}` describes a section before starting one",
+                M::META.name
+            );
+        };
+        section.1 = Some(text.into());
+        self
+    }
+
+    /// How many columns the fields are laid out in: the form's, when given before any field
+    /// or section is named, or the section's, right after [`section`](Self::section). The
+    /// panel's [`form_columns`](crate::Panel::form_columns) otherwise.
+    ///
+    /// ```ignore
+    /// form.columns(Columns::One)                          // this form
+    ///     .section("Price and stock").columns(Columns::Three)  // this section
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When a field was named since the last section started, so it isn't clear what the
+    /// columns are for.
+    #[must_use]
+    pub fn columns(mut self, columns: Columns) -> Self {
+        if let Some(section) = &mut self.pending_section {
+            section.2 = Some(columns);
+            return self;
+        }
+        assert!(
+            self.current.is_none(),
+            "Navis: the form of `{}` sets columns after naming a field; give the form's before its first field, or a section's right after `.section(..)`",
+            M::META.name
+        );
+        self.columns = Some(columns);
+        self
+    }
+
+    /// How many of its section's columns the field takes; one by default.
+    /// [`wide`](Self::wide) takes them all, however many there are.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the field spans more columns than its section has.
+    #[must_use]
+    pub fn span(mut self, columns: Columns) -> Self {
+        self.last().span = Some(columns);
+        self
+    }
+
+    /// Stops at start when a field spans more columns than its section has, `panel` being the
+    /// panel's columns.
+    pub(crate) fn check_columns(&self, panel: Columns, form: &str) {
+        check_spans(&self.fields, self.columns.map_or(panel.count(), Columns::count), form);
+    }
+
+    /// A button at the end of the field's box that runs `action` on the form as it is now,
+    /// such as one that generates a code. Its [`Done::set`](crate::Done::set) fills fields of
+    /// the form, which the user then saves or not; with the script the form changes in place,
+    /// without it the form is sent and comes back with the values and what the user typed. The
+    /// action runs with [`Action::run_form`] and is allowed as the form is: by the policy's
+    /// `update` for the record, or its `create` in the form for a new record. An action that
+    /// names its own `.policy(..)` is allowed by it for a record being edited, and in the form
+    /// for a new record only with [`Action::policy_for_new`] as well, which `create` and it
+    /// must both allow. The form for a new record has no record yet, so the action's
+    /// [`allowed`](Action::allowed), asked of a record, isn't asked there; those two are.
+    #[must_use]
+    pub fn suffix_action(self, action: Action<M, ()>) -> Self
+    where
+        M: Send + Sync + 'static,
+    {
+        self.affix(action, false)
+    }
+
+    /// A button at the start of the field's box that runs `action`; see
+    /// [`suffix_action`](Self::suffix_action).
+    #[must_use]
+    pub fn prefix_action(self, action: Action<M, ()>) -> Self
+    where
+        M: Send + Sync + 'static,
+    {
+        self.affix(action, true)
+    }
+
+    fn affix(mut self, action: Action<M, ()>, prefix: bool) -> Self
+    where
+        M: Send + Sync + 'static,
+    {
+        let field = self.last().field.name;
+        self.affixes.push(Affix {
+            field,
+            prefix,
+            spec: action.into_spec(),
+        });
+        self
+    }
+
+    /// The action at `slug` of the field `field`.
+    pub(crate) fn affix_of(&self, field: &str, slug: &str) -> Option<&Spec<M>> {
+        self.affixes
+            .iter()
+            .find(|affix| affix.field == field && affix.spec.slug() == slug)
+            .map(|affix| &affix.spec)
+    }
+
+    /// The buttons in fields' boxes.
+    pub(crate) fn affixes(&self) -> &[Affix<M>] {
+        &self.affixes
+    }
+
+    /// Stops the application when the definition can't be shown as written.
+    pub(crate) fn checked(self) -> Self {
+        let model = M::META.name;
+        assert!(
+            self.pending_section.is_none(),
+            "Navis: the form of `{model}` starts a section and names no field after it",
+        );
+        for (at, affix) in self.affixes.iter().enumerate() {
+            let label = &affix.spec.label;
+            assert!(
+                matches!(affix.spec.run, Run::Form(_)),
+                "Navis: the action `{label}` on the field `{}` of `{model}`'s form runs with {}; a field's action runs with `.run_form(..)`",
+                affix.field,
+                affix.spec.run_kind()
+            );
+            let side = |prefix: bool| if prefix { "prefix" } else { "suffix" };
+            assert!(
+                !self.affixes[..at]
+                    .iter()
+                    .any(|other| other.field == affix.field && other.prefix == affix.prefix),
+                "Navis: the field `{}` of `{model}`'s form has two {} actions; a box has room for one at each end",
+                affix.field,
+                side(affix.prefix)
+            );
+            let spec = self.fields.iter().find(|spec| spec.field.name == affix.field);
+            let boxed = spec.is_some_and(|spec| {
+                !spec.markdown
+                    && spec.rows.is_none()
+                    && matches!(
+                        control(&spec.field),
+                        Some("text" | "number" | "date" | "datetime-local" | "time")
+                    )
+            });
+            assert!(
+                boxed,
+                "Navis: the field `{}` of `{model}`'s form has an action, but it isn't a box to type in, which has room for its button",
+                affix.field
+            );
+        }
+        self
+    }
+
+    /// Stops at start when an action's form, `of` naming the action and its resource, says what
+    /// only a resource's form can do: a field's action, a block among its fields, where it opens,
+    /// where it goes once saved, "Create & create another" or its pickers' buttons. An action's
+    /// form draws its fields only, in the action's own dialog or page.
+    pub(crate) fn check_action_form(&self, of: &str) {
+        if let Some(affix) = self.affixes.first() {
+            let side = if affix.prefix { "prefix_action" } else { "suffix_action" };
+            panic!(
+                "Navis: {of} gives the field `{}` of its form a `{side}`, which an action's form doesn't show; \
+                 give the field's action to the resource's own form",
+                affix.field
+            );
+        }
+        let blocks = !self.blocks.is_empty() || self.fields.iter().any(|spec| !spec.blocks.is_empty());
+        assert!(
+            !blocks,
+            "Navis: {of} puts a `.block(..)` among its form's fields, which an action's form doesn't show; \
+             say it in the action's `.confirm(..)` question or a field's `.helper(..)`"
+        );
+        let resource_only = [
+            (
+                "`create_in`/`edit_in`/`open_in`",
+                self.create_in != Place::Page || self.edit_in != Place::Page,
+            ),
+            (
+                "`after_create`/`after_update`",
+                self.after_create.is_some() || self.after_update.is_some(),
+            ),
+            ("`without_create_another`", !self.create_another),
+            (
+                "`creatable_pickers`/`editable_pickers`",
+                self.creatable.is_some() || self.editable.is_some(),
+            ),
+        ];
+        for (method, set) in resource_only {
+            assert!(
+                !set,
+                "Navis: {of} sets {method} on its form, which only a resource's form has; an action's form opens \
+                 where the action does and saves nothing; leave it out"
+            );
+        }
+    }
+
+    /// Each field takes the icons and colours of the values of the table's column of the same
+    /// name.
+    pub(crate) fn borrow_marks(mut self, columns: &[ColumnSpec<M>]) -> Self {
+        for spec in &mut self.fields {
+            if let Some(column) = columns.iter().find(|column| column.name == spec.field.name) {
+                spec.marks = column.marks();
+            }
+        }
+        self
+    }
+
+    /// The fields that hold a moment in time.
+    pub(crate) fn moments(&self) -> Vec<&'static str> {
+        self.fields
+            .iter()
+            .filter(|spec| spec.field.kind == FieldKind::Moment)
+            .map(|spec| spec.field.name)
+            .collect()
+    }
+
+    /// What the form's fields need before the input struct reads what was sent.
+    pub(crate) fn shapes(&self) -> Shapes {
+        Shapes {
+            moments: self.moments(),
+            money: self.money_fields(),
+            lists: self.list_shapes(),
+            file_lists: self.file_lists(),
+        }
+    }
+
+    /// What a record's page shows of the form, when the resource doesn't say: each field it
+    /// draws, in its section and with its label and width, and the form's columns.
+    pub(crate) fn entries(&self) -> (Option<Columns>, Vec<crate::record_view::EntrySpec>) {
+        let entries =
+            self.fields
+                .iter()
+                .filter_map(|spec| {
+                    let control = control(&spec.field)?;
+                    Some(crate::record_view::EntrySpec {
+                        span: spec.span,
+                        wide: spec.wide || matches!(control, "rows" | "pairs") || spec.markdown,
+                        section: spec.section.clone().map(|(heading, description, columns)| {
+                            crate::record_view::Section {
+                                heading,
+                                description,
+                                columns,
+                                ..crate::record_view::Section::default()
+                            }
+                        }),
+                        ..crate::record_view::EntrySpec::named(spec.field.name, spec.label.clone())
+                    })
+                })
+                .collect();
+        (self.columns, entries)
+    }
+
+    /// The names of the input struct's fields.
+    pub(crate) fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.fields.iter().map(|spec| spec.field.name)
+    }
+}

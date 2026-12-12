@@ -1,0 +1,212 @@
+//! A resource's table, its CSV export and the columns a user picks for it.
+
+use super::*;
+
+/// `GET {panel}/{resource}`: a resource's table, in the state the address asks for.
+pub(crate) async fn list<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params(slug): Params<String>,
+    Query(params): Query<ListParams>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    let (parts, request) = split(raw).await?;
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    if let Some(page) = state.0.pages.get(&slug) {
+        return own_page(&state, visit, &slug, page, (parts, &request)).await;
+    }
+    let resource = resource_of(&state, &visit, &slug)?;
+    let info = resource.info();
+    let (label, plural) = (
+        info.label(&state.0.i18n, &visit.lang),
+        info.plural(&state.0.i18n, &visit.lang),
+    );
+    let url = state.0.url(&format!("/{}", info.slug));
+    let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
+    let cx = ViewContext {
+        lang: &visit.lang,
+        i18n: &state.0.i18n,
+        icons: &state.0.icons,
+        now: laravel::now().timestamp(),
+        zone: &state.0.timezone,
+        url: &url,
+        here: &url,
+        plural: &plural,
+        columns: &choices,
+        debounce: state.0.debounce,
+        panel: &state.0,
+        visible: &visit.resources,
+    };
+    let table = resource
+        .list(&request, &ListState::parse(&params, request.uri().query()), &cx)
+        .await?;
+
+    let current = format!("/{}", info.slug);
+    let page = Page {
+        title: plural.clone(),
+        current: &current,
+    };
+    let mut data = shell::context(&state.0, &visit.visitor(), &page);
+    data["table"] = serde_json::to_value(table)?;
+    crate::table::list::place_row_actions(&mut data["table"]);
+    data["list_url"] = Value::from(url);
+    data["columns_url"] = Value::from(state.0.url(&format!("/columns/{}", info.slug)));
+    data["slug"] = Value::from(info.slug.as_str());
+    data["plural_lower"] = Value::from(plural.to_lowercase());
+    data["singular_lower"] = Value::from(label.to_lowercase());
+    data["edit_in"] = Value::from(resource.place(true).as_str());
+    data["view_in"] = Value::from(view_place(&state, resource.as_ref()).as_str());
+    if resource.may_create(&request).await? {
+        let url = format!("{}/create", data["list_url"].as_str().unwrap_or_default());
+        // A form that opens in a dialog is fetched into the overlay; the link still leads to
+        // the form's page without the script.
+        let attrs = match resource.place(false) {
+            Place::Page => serde_json::json!({}),
+            Place::Modal | Place::Drawer => serde_json::json!({
+                "hx-get": url,
+                "hx-target": "#nv-overlay",
+                "hx-swap": "innerHTML",
+                "hx-push-url": "false",
+            }),
+        };
+        data["header_action"] = serde_json::json!({
+            "label": info.create_label(&state.0.i18n, &visit.lang),
+            "url": url,
+            "icon": "plus",
+            "attrs": attrs,
+        });
+    }
+    // The address the table is shown at, as the table writes it: a filter's form sends a range
+    // as two fields, which the address bar shouldn't keep.
+    let here = data["table"]["here_url"].as_str().unwrap_or_default().to_owned();
+    place_blocks(
+        &state,
+        &visit,
+        resource.as_ref(),
+        (crate::screen::Which::List, None),
+        &request,
+        &mut data,
+    )
+    .await?;
+    let response = view("navis::resources.list", data).into_response();
+    if request.header("hx-request") == Some("true") && !here.is_empty() && !fetches_options(&request) {
+        return Ok(response.with_header("HX-Push-Url", here));
+    }
+    Ok(response)
+}
+
+/// Whether the script fetches a list only for the records one of its filters offers, as the
+/// filter's form opens: the address bar stays as it is.
+pub(super) fn fetches_options(request: &Request) -> bool {
+    request.header(crate::resource::OPTIONS_HEADER).is_some()
+}
+
+/// `GET {panel}/{resource}/export`: the table at the state the address asks for, as CSV, for
+/// whoever may see the table, when it offers that.
+pub(crate) async fn export<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params(slug): Params<String>,
+    Query(params): Query<ListParams>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let info = resource.info();
+    let plural = info.plural(&state.0.i18n, &visit.lang);
+    let url = state.0.url(&format!("/{}", info.slug));
+    let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
+    let cx = ViewContext {
+        lang: &visit.lang,
+        i18n: &state.0.i18n,
+        icons: &state.0.icons,
+        now: laravel::now().timestamp(),
+        zone: &state.0.timezone,
+        url: &url,
+        here: &url,
+        plural: &plural,
+        columns: &choices,
+        debounce: state.0.debounce,
+        panel: &state.0,
+        visible: &visit.resources,
+    };
+    let list = ListState::parse(&params, request.uri().query());
+    match resource.export(&request, &list, &cx).await? {
+        Some(download) => Ok(download.into_response()),
+        None => Err(laravel::abort(404)),
+    }
+}
+
+/// What the column manager sends: the user's choice as JSON, or nothing to forget it. Sent
+/// without the script, it is a form: the columns ticked (`shown`) among those it offers to hide,
+/// the groups ticked among those with a box, an entry to move (`up` or `down`), or `reset`.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct ColumnChoices {
+    #[validate(max_length(2000))]
+    choices: Option<String>,
+    #[serde(default)]
+    shown: Vec<String>,
+    #[serde(default)]
+    offered: Vec<String>,
+    #[serde(default)]
+    groups: Vec<String>,
+    #[serde(default)]
+    offered_groups: Vec<String>,
+    up: Option<String>,
+    down: Option<String>,
+    reset: Option<String>,
+}
+
+/// `POST {panel}/columns/{resource}`: keeps what the user chose in the table's column manager,
+/// for this browser, in a cookie the table's page reads.
+pub(crate) async fn columns<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params(slug): Params<String>,
+    input: ValidRequest<ColumnChoices>,
+) -> laravel::Result<Response> {
+    let (form, request) = input.into_parts();
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let name = columns::cookie_name(&resource.info().slug);
+    let forget = Cookie::new(name.clone(), "").path(state.0.cookie_path());
+    if form.reset.is_some() {
+        return Ok(back_in_panel(&state, &request).into_response().without_cookie(forget));
+    }
+    let sent = columns::Sent {
+        offered: form.offered,
+        shown: form.shown,
+        offered_groups: form.offered_groups,
+        groups: form.groups,
+        up: form.up,
+        down: form.down,
+    };
+    if !sent.offered.is_empty() || !sent.offered_groups.is_empty() || sent.up.is_some() || sent.down.is_some() {
+        // The form without the script: the choice kept so far, changed as the form says.
+        let kept = Choices::parse(request.cookie(&name).as_deref());
+        let choices = resource.choose_columns(&kept, &sent).await?;
+        let kept = serde_json::to_string(&choices)?;
+        let back = back_in_panel(&state, &request).into_response();
+        if kept.len() > columns::LONGEST {
+            return Ok(back);
+        }
+        return Ok(back.with_cookie(Cookie::new(name, kept).path(state.0.cookie_path()).forever()));
+    }
+    let choices = Choices::parse(form.choices.as_deref());
+    let response = Response::new("").with_status(StatusCode::NO_CONTENT);
+    if choices == Choices::default() {
+        return Ok(response.without_cookie(forget));
+    }
+    let kept = serde_json::to_string(&choices)?;
+    Ok(response.with_cookie(Cookie::new(name, kept).path(state.0.cookie_path()).forever()))
+}

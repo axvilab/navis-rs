@@ -1,0 +1,337 @@
+//! What a resource is checked against as the panel starts, its built-in delete, and the files a
+//! delete leaves.
+
+use super::*;
+
+/// Whether `spec` is the built-in delete.
+pub(super) fn is_delete<M: Model>(spec: &Spec<M>) -> bool {
+    spec.slug() == "delete" && matches!(spec.gate, Gate::Permission(Permission::Delete))
+}
+
+/// Whether `spec` is allowed as deleting is, by the policy's `delete`: the built-in delete, and
+/// an action with `.permission(Permission::Delete)`. A related list without delete leaves them
+/// all out.
+pub(super) fn deletes<M: Model>(spec: &Spec<M>) -> bool {
+    matches!(spec.gate, Gate::Permission(Permission::Delete))
+}
+
+/// The resource's actions, checked, with the built-in delete last. A row action runs on one
+/// record and a bulk action on several, two of a kind can't share an address, and only a row
+/// action is offered on the record.
+pub(super) fn checked_actions<R: Queries + Access + Writes>(
+    mut actions: Actions<R::Model>,
+    shelves: &[Shelf],
+) -> Actions<R::Model> {
+    let resource = short_name(std::any::type_name::<R>());
+    assert!(
+        actions.bulk_limit > 0,
+        "Navis: `{resource}`'s `bulk_limit` is 0, so no bulk action could run; give it at least 1"
+    );
+    if actions.delete {
+        actions.row.push(delete::<R>(shelves.to_vec(), "Delete :title?"));
+        actions.bulk.push(delete_many::<R>(shelves.to_vec()));
+    }
+    for (kind, specs, run) in [
+        ("row", &actions.row, "`.run(..)`"),
+        ("bulk", &actions.bulk, "`.run_many(..)`"),
+    ] {
+        let mut slugs = std::collections::HashSet::new();
+        for spec in specs {
+            let replicates = kind == "row" && matches!(spec.run, Run::Replicate(_));
+            assert!(
+                spec.run_kind() == run || replicates,
+                "Navis: the {kind} action `{}` of `{resource}` runs with {}; a {kind} action runs with {run}",
+                spec.label,
+                spec.run_kind()
+            );
+            assert!(
+                slugs.insert(spec.slug()),
+                "Navis: two {kind} actions of `{resource}` have the address `{}`; give one another name",
+                spec.slug()
+            );
+            assert!(
+                kind == "row" || !spec.on_record,
+                "Navis: the bulk action `{}` of `{resource}` is offered on the record with `.on_record(true)`, \
+                 which works on row actions only; offer a row action on the record instead",
+                spec.label
+            );
+            if let Some(form) = &spec.form {
+                form.check_action_form(&format!("the action `{}` of `{resource}`", spec.label));
+                assert!(
+                    form.files().next().is_none(),
+                    "Navis: the action `{}` of `{resource}` asks for a file, which an action's form can't take yet",
+                    spec.label
+                );
+            }
+        }
+    }
+    actions
+}
+
+/// Stops at start when a form of the resource doesn't send a field that the form's input struct
+/// can't do without: it is neither an `Option` nor a `Sometimes`, so every save from that form
+/// would fail. Also when a field is said to be in the one form that hasn't it.
+pub(super) fn check_unsent<R: Queries + Access + Writes>(form: &Form<R::Model>, creates: bool, edits: bool) {
+    let resource = short_name(std::any::type_name::<R>());
+    let (store_input, update_input) = R::inputs();
+    let forms = [
+        (false, creates, R::fields(), store_input, "the form for a new record"),
+        (true, edits, R::update_fields(), update_input, "the edit form"),
+    ];
+    for (name, per_form) in form.per_form() {
+        // A field said to be only in one form, whose input struct hasn't it, is in no form.
+        let other = match per_form {
+            form::PerForm::OnlyOnCreate => Some(true),
+            form::PerForm::OnlyOnEdit => Some(false),
+            _ => None,
+        };
+        if let Some(editing) = other {
+            assert!(
+                !form.only_in(name, editing),
+                "Navis: the form of `{resource}` says `{name}` is {}, but only the other form's input struct has it, so no form would show it",
+                per_form.method()
+            );
+        }
+        for (editing, offered, fields, input, which) in &forms {
+            if !*offered || per_form.sends(*editing) {
+                continue;
+            }
+            let required = fields
+                .iter()
+                .flatten()
+                .find(|field| field.name == name)
+                .filter(|field| !field.may_be_left_out());
+            if required.is_some() {
+                let input = input.map_or("the input struct", short_name);
+                panic!(
+                    "Navis: the field `{name}` isn't sent by {which} ({}), so `{input}::{name}` must be an `Option`/`Sometimes`",
+                    per_form.method()
+                );
+            }
+        }
+    }
+}
+
+/// Stops at start when the resource lists [`Action::replicate`](crate::Action::replicate) but
+/// creates no records, so the copy would have no form to open.
+pub(super) fn check_replicate<R: Queries + Access + Writes>(actions: &Actions<R::Model>, creates: bool) {
+    let replicates = actions.row.iter().any(|spec| matches!(spec.run, Run::Replicate(_)));
+    assert!(
+        !replicates || creates,
+        "Navis: `{}` lists `Action::replicate()`, but it creates no records, so a copy has no form to open; give it a `store` or an `input = ..`",
+        short_name(std::any::type_name::<R>())
+    );
+}
+
+/// The built-in delete of one record, through the same API as an application's actions: the
+/// resource's `destroy`, or the model's delete, and then the record's files.
+fn delete<R: Queries + Access + Writes>(shelves: Vec<Shelf>, question: &str) -> Spec<R::Model> {
+    let mut spec = action::Action::new("Delete")
+        .icon(Icon::Trash)
+        .color(Color::Danger)
+        .confirm(question)
+        .explain("This record will be deleted permanently.")
+        .permission(Permission::Delete)
+        .into_spec();
+    spec.run = Run::One(Arc::new(
+        move |parts: Parts, record: R::Model, _: Box<dyn Any + Send>| {
+            let shelves = shelves.clone();
+            Box::pin(async move {
+                let parts = Some(parts);
+                let gone = files_of::<R>(&record, &shelves);
+                let key = list::key_of(&record);
+                laravel::db::transaction(async |_| R::destroy(parts, record).await).await?;
+                forget_files_of_gone::<R>(shelves, vec![(key, gone)]).await?;
+                Ok(Done::notice("Deleted"))
+            })
+        },
+    ));
+    spec
+}
+
+/// The built-in delete of the selected records: the resource's `destroy` for each, or the
+/// model's delete.
+fn delete_many<R: Queries + Access + Writes>(shelves: Vec<Shelf>) -> Spec<R::Model> {
+    let mut spec = action::Action::new("Delete")
+        .icon(Icon::Trash)
+        .color(Color::Danger)
+        .confirm("Delete selected :plural")
+        .explain("The selected records will be deleted permanently.")
+        .permission(Permission::Delete)
+        .into_spec();
+    spec.run = Run::Many(Arc::new(
+        move |parts: Parts, records: Vec<R::Model>, _: Box<dyn Any + Send>| {
+            let shelves = shelves.clone();
+            Box::pin(async move {
+                let parts = Some(parts);
+                // All or none: a record the database refuses keeps the others. Files go after
+                // the commit, so a rollback never leaves a record without its files.
+                let files: Vec<_> = records
+                    .iter()
+                    .map(|record| (list::key_of(record), files_of::<R>(record, &shelves)))
+                    .collect();
+                laravel::db::transaction(async |_| {
+                    for record in records {
+                        R::destroy(parts.clone(), record).await?;
+                    }
+                    Ok(())
+                })
+                .await?;
+                forget_files_of_gone::<R>(shelves, files).await?;
+                Ok(Done::notice("Deleted"))
+            })
+        },
+    ));
+    spec
+}
+
+/// Removes the files of the records `destroy` took away: those no longer there, by key. A
+/// record a resource's `destroy` keeps, such as one it only archives, keeps its files.
+async fn forget_files_of_gone<R: Queries>(
+    shelves: Vec<Shelf>,
+    records: Vec<(String, Vec<(&'static str, String)>)>,
+) -> laravel::Result<()> {
+    let name = <R::Model as Model>::META.key.name();
+    let mut files = Vec::new();
+    for (key, of_record) in records {
+        if of_record.is_empty() {
+            continue;
+        }
+        let Some(key) = R::parse_key(&key) else {
+            continue;
+        };
+        if R::query().filter(laravel::db::col(name).eq(key)).count().await? == 0 {
+            files.extend(of_record);
+        }
+    }
+    forget_files(shelves, files).await;
+    Ok(())
+}
+
+/// The files a record points at, by field.
+fn files_of<R: Queries>(record: &R::Model, shelves: &[Shelf]) -> Vec<(&'static str, String)> {
+    shelves
+        .iter()
+        .flat_map(|shelf| {
+            let column = R::Model::META.columns.iter().find(|column| column.name == shelf.field);
+            let value = column.and_then(|column| cell::read((column.value)(record)).1);
+            stored_paths(value).into_iter().map(move |path| (shelf.field, path))
+        })
+        .collect()
+}
+
+/// Removes the files of deleted records from their disks.
+async fn forget_files(shelves: Vec<Shelf>, files: Vec<(&'static str, String)>) {
+    let uploads = Uploads::new(shelves, Vec::new(), Vec::new());
+    for (field, path) in files {
+        uploads.forget(field, &path).await;
+    }
+}
+
+/// Where a file column says its files are: one path, or a JSON list of them.
+pub(super) fn stored_paths(value: Option<cell::Scalar>) -> Vec<String> {
+    match value {
+        None => Vec::new(),
+        Some(cell::Scalar::Json(serde_json::Value::Array(paths))) => paths
+            .into_iter()
+            .filter_map(|path| path.as_str().map(str::to_owned))
+            .filter(|path| !path.is_empty())
+            .collect(),
+        Some(value) => {
+            let path = value.plain();
+            if path.is_empty() { Vec::new() } else { vec![path] }
+        }
+    }
+}
+
+/// The resource's form, checked. A column the model requires and the form doesn't fill can't be
+/// told from one the application fills itself, so it is only reported, once, at start.
+pub(super) fn checked_form<R: Queries + Access + Writes>(
+    fields: Vec<Field>,
+    (create_only, edit_only): Apart,
+    relations: &[RelationSpec],
+) -> Form<R::Model> {
+    let generated = Form::generated(fields, Some(relations.to_vec())).apart(create_only, edit_only);
+    let form = R::form(generated).checked();
+    let resource = short_name(std::any::type_name::<R>());
+    // A file field the attribute doesn't name would be dropped without a word, and a name that
+    // isn't a file field can't be stored.
+    for file in form.files() {
+        assert!(
+            R::files().contains(&file),
+            "Navis: `{file}` of `{resource}`'s input is a file field; name it in the attribute: `files({file})`"
+        );
+    }
+    // A list or map the attribute doesn't name would never be written, and a name that isn't one
+    // can't be.
+    let links = form.link_fields();
+    for field in form.lists().filter(|field| !links.contains(field)) {
+        assert!(
+            R::json().contains(&field),
+            "Navis: `{field}` of `{resource}`'s input is a list or map; give it `#[fill(skip)]` and name it in the attribute: `json({field})`"
+        );
+    }
+    for field in R::json() {
+        assert!(
+            form.lists().any(|list| list == *field),
+            "Navis: `json({field})` on `{resource}` names no list or map of its input"
+        );
+    }
+    for file in R::files() {
+        assert!(
+            form.files().any(|field| field == *file),
+            "Navis: `files({file})` on `{resource}` names no `UploadedFile` field of its input"
+        );
+    }
+    // `fields/{field}/pick` is where a picker's form goes without the script.
+    for affix in form.affixes() {
+        assert!(
+            affix.spec.slug() != "pick",
+            "Navis: the action `{}` on `{}` of `{resource}`'s form has the address `pick`, which a picker keeps; give it another label",
+            affix.spec.label,
+            affix.field
+        );
+    }
+    let meta = &<R::Model as Model>::META;
+    let missing: Vec<&str> = meta
+        .columns
+        .iter()
+        .filter(|column| column.required && !form.names().any(|name| name == column.name))
+        .map(|column| column.name)
+        .collect();
+    if !missing.is_empty() {
+        tracing::warn!(
+            model = meta.name,
+            columns = missing.join(", "),
+            "Navis: the form's input struct doesn't fill these required columns, so creating a record fails \
+             unless the application sets them"
+        );
+    }
+    form
+}
+
+/// The names of the fields only the form for a new record has, and of those only the form for
+/// a record has.
+type Apart = (Vec<&'static str>, Vec<&'static str>);
+
+/// The fields of the forms for a new record and for a record as one form's: those of both input
+/// structs, the first's first, with the names only the first has and only the second has.
+pub(super) fn joined(created: Option<Vec<Field>>, edited: Option<Vec<Field>>) -> (Option<Vec<Field>>, Apart) {
+    let (Some(mut fields), Some(edited)) = (created.clone(), edited.clone()) else {
+        return (created.or(edited), (Vec::new(), Vec::new()));
+    };
+    let names = |fields: &[Field]| fields.iter().map(|field| field.name).collect::<Vec<_>>();
+    let (create_names, edit_names) = (names(&fields), names(&edited));
+    let create_only = create_names
+        .iter()
+        .copied()
+        .filter(|name| !edit_names.contains(name))
+        .collect();
+    let edit_only: Vec<&'static str> = edit_names
+        .iter()
+        .copied()
+        .filter(|name| !create_names.contains(name))
+        .collect();
+    fields.extend(edited.into_iter().filter(|field| edit_only.contains(&field.name)));
+    (Some(fields), (create_only, edit_only))
+}

@@ -1,0 +1,696 @@
+//! One resource with its definitions built once: tables, buttons, records and its record page.
+
+use super::*;
+
+/// One resource with its definitions, built once.
+pub(super) struct Handle<R: Queries + Access + Writes + Relating> {
+    pub(super) info: Info,
+    pub(super) table: Table<R::Model>,
+    /// The form, when the resource names an input struct: for a new record and for a record,
+    /// each field shown in the forms of the input structs that have it.
+    pub(super) form: Option<Form<R::Model>>,
+    /// Whether the resource creates records, and whether it edits them: whether it has an
+    /// input struct for each.
+    pub(super) creates: bool,
+    pub(super) edits: bool,
+    /// The actions on a record and on the selected records, with delete.
+    pub(super) actions: Actions<R::Model>,
+    /// What the first row seen told about the columns.
+    facts: OnceLock<Facts>,
+    /// The relations the attribute names.
+    pub(super) relations: Vec<RelationSpec>,
+    /// The related lists under a record's form.
+    pub(super) lists: Vec<ListSpec>,
+    /// How the lists show when there are several, when the resource says.
+    pub(super) related_layout: Option<crate::relation::RelatedLayout>,
+    /// Where the record's page opens, when the resource says.
+    pub(super) view_place: Option<Place>,
+    /// Where the labels of the page's values sit, unless a value says.
+    view_labels: crate::record_view::LabelPosition,
+    /// How the page shows its values, when the resource says.
+    view_style: Option<crate::record_view::ViewStyle>,
+    /// What the page does with empty values, when the resource says.
+    view_empty: Option<crate::record_view::Empty>,
+    /// What the record's page shows, when the resource or its form says: the page's columns
+    /// and its values, and the table that reads them. Without it the page shows the table's
+    /// columns.
+    view_layout: Option<ViewLayout<R::Model>>,
+    /// The resource's blocks on its screens.
+    pub(super) screens: crate::Screens<R::Model>,
+}
+
+/// A record page's columns and values, and the table that reads them.
+type ViewLayout<M> = (Option<form::Columns>, Vec<EntrySpec>, Table<M>);
+
+impl<R: Queries + Access + Writes + Relating> Handle<R> {
+    pub(super) fn new() -> Self {
+        let name = short_name(std::any::type_name::<R>());
+        let slug = R::SLUG.map_or_else(|| words(name).to_lowercase().replace(' ', "-"), str::to_owned);
+        let relations = R::declared();
+        let (created, edited) = (R::fields(), R::update_fields());
+        let (creates, edits) = (created.is_some(), edited.is_some());
+        let (fields, apart) = joined(created, edited);
+        let choices: Vec<(&str, Vec<&'static str>)> = fields
+            .iter()
+            .flatten()
+            .filter_map(|field| match &field.kind {
+                form::probe::FieldKind::Choice(values) => Some((field.name, values.clone())),
+                _ => None,
+            })
+            .collect();
+        let table = R::table(Table::generated(relations.clone()))
+            .checked()
+            .mark_choices(&choices);
+        let form = fields.map(|fields| checked_form::<R>(fields, apart, &relations).borrow_marks(table.columns()));
+        let shelves = form.as_ref().map(|form| form.shelves(&slug)).unwrap_or_default();
+        let actions = checked_actions::<R>(R::actions(Actions::new()), &shelves);
+        // A resource's one input gives it both forms; it may go without either.
+        let (creates, edits) = (creates && actions.create, edits && actions.edit);
+        if let Some(form) = &form {
+            check_unsent::<R>(form, creates, edits);
+        }
+        check_replicate::<R>(&actions, creates);
+        let named = R::relations(Relations::generated(relations.clone()));
+        let related_layout = named.layout_asked();
+        let lists = named.lists();
+        let view = R::view(RecordView::generated(relations.clone()));
+        let view_layout = view
+            .named()
+            .or_else(|| form.as_ref().map(Form::entries))
+            .map(|(columns, entries)| {
+                let names: Vec<&'static str> = entries.iter().map(|entry| entry.name).collect();
+                let table = R::table(Table::generated(relations.clone()))
+                    .checked()
+                    .mark_choices(&choices)
+                    .for_record(&names)
+                    .money_as(&form.as_ref().map(Form::money_fields).unwrap_or_default());
+                (columns, entries, view.dress(table))
+            });
+        Self {
+            info: Info {
+                slug,
+                label: R::LABEL.map_or_else(|| words(<R::Model as Model>::META.name), str::to_owned),
+                plural: R::PLURAL_LABEL.map_or_else(|| words(name), str::to_owned),
+                icon: R::ICON,
+                group: R::GROUP,
+                in_menu: R::IN_MENU,
+                resource: TypeId::of::<R>(),
+                model: TypeId::of::<R::Model>(),
+                model_name: <R::Model as Model>::META.name,
+                morph: <R::Model as Model>::META.morph,
+            },
+            table,
+            form,
+            creates,
+            edits,
+            actions,
+            facts: OnceLock::new(),
+            relations,
+            lists,
+            related_layout,
+            view_place: view.place(),
+            view_labels: view.label_default(),
+            view_style: view.style_asked(),
+            view_empty: view.empty_asked(),
+            view_layout,
+            screens: R::screens(crate::Screens::default()),
+        }
+    }
+
+    /// The related lists under `record`: each the relation's own query, and, when the list
+    /// creates records, what ties a new one to `record`.
+    pub(super) fn bases(&self, record: &R::Model, resources: &BTreeMap<String, Arc<dyn AnyResource>>) -> Vec<ListBase> {
+        let title = R::title(record);
+        self.lists
+            .iter()
+            .filter_map(|list| {
+                let relation = self.relations.iter().find(|relation| relation.name == list.relation)?;
+                let query = relation.query.as_ref()?.downcast_ref::<RelatedQuery<R::Model>>()?;
+                let tie = crate::relation::tie(resources, &self.info, relation);
+                let fill = tie
+                    .filter(|(child, foreign_key, _)| list.create && child.has_form() && child.has_field(foreign_key))
+                    .map(|(_, foreign_key, owner)| Fill {
+                        foreign_key,
+                        value: value_of(record, owner.map(|owner| owner.name)),
+                    });
+                let links = relation
+                    .links
+                    .as_ref()
+                    .and_then(|links| links.downcast_ref::<Linking<R::Model>>())
+                    .map(|links| bound_links(links, record));
+                Some(ListBase {
+                    list: list.clone(),
+                    title: title.clone(),
+                    query: query(record),
+                    left_out: tie
+                        .map(|(_, foreign_key, _)| foreign_key)
+                        .or_else(|| crate::relation::many_back(resources, &self.info, relation)),
+                    fill,
+                    links,
+                })
+            })
+            .collect()
+    }
+
+    /// The table of the records of `base`, the records the user sees among them, at `state`;
+    /// see [`AnyResource::related_list`]. The resource's own table is the same with all of them
+    /// and nothing left out.
+    pub(super) async fn table_of(
+        &self,
+        request: &Request,
+        base: Builder<R::Model>,
+        left_out: Option<&'static str>,
+        limits: Limits,
+        state: &ListState,
+        cx: &ViewContext<'_>,
+    ) -> laravel::Result<TableView> {
+        let shape = Shape::new(&self.table, self.facts().await?).without(left_out);
+        let state = &seen_filters(&shape, shape.clean(state), cx);
+        let parent = (&self.info, self.relations.as_slice());
+        let related = relation_query::<R::Model>(request, &shape, state, parent, true, cx).await?;
+        let scoped = R::scoped_from(request, base).await?;
+        let page = if limits.one {
+            list::first(scoped, &shape, state, related).await?
+        } else {
+            list::load(scoped, &shape, state, related, cx).await?
+        };
+        // A card's record has no actions: only whether it may be changed is asked.
+        let allowed = |spec: &&Spec<R::Model>| !limits.one && (limits.delete || !deletes(spec));
+        let mut rights = Vec::with_capacity(page.rows.len());
+        let mut bulk = vec![false; self.actions.bulk.len()];
+        for row in &page.rows {
+            let title = R::title(row);
+            let mut actions = Vec::new();
+            for spec in self.actions.row.iter().filter(allowed) {
+                if self.may_run(request, spec, row).await? {
+                    actions.push(self.button(Kind::Row, spec, Some(&title), cx));
+                }
+            }
+            let mut selectable = false;
+            for (at, spec) in self.actions.bulk.iter().enumerate() {
+                if allowed(&spec) && self.may_run(request, spec, row).await? {
+                    bulk[at] = true;
+                    selectable = true;
+                }
+            }
+            rights.push(RowRights {
+                edit: limits.edit && self.edits && policy_allows::<R>(request, Operation::Update(row)).await?,
+                view: self.actions.view && policy_allows::<R>(request, Operation::View(row)).await?,
+                title,
+                actions,
+                selectable,
+            });
+        }
+        let bulk: Vec<ActionButton> = self
+            .actions
+            .bulk
+            .iter()
+            .zip(bulk)
+            .filter(|(_, offered)| *offered)
+            .map(|(spec, _)| self.button(Kind::Bulk, spec, None, cx))
+            .collect();
+        let many = many_values(&shape, &page.rows, cx);
+        let titles = page_titles(request, &shape, &page.rows, &many, cx).await?;
+        let filters = if limits.one {
+            HashMap::new()
+        } else {
+            relation_filters(request, &shape, state, &self.info.slug, cx).await?
+        };
+        let related = list::PageRelated { titles, many, filters };
+        Ok(list::view(&shape, &page, &rights, &bulk, &related, state, cx))
+    }
+
+    /// The action of this kind at `slug`.
+    pub(super) fn spec(&self, kind: Kind, slug: &str) -> Option<&Spec<R::Model>> {
+        let specs = match kind {
+            Kind::Row => &self.actions.row,
+            Kind::Bulk => &self.actions.bulk,
+        };
+        specs.iter().find(|spec| spec.slug() == slug)
+    }
+
+    /// Whether the user of `request` may run `spec` on `record`: its `allowed` and the policy
+    /// allow it.
+    pub(super) async fn may_run(
+        &self,
+        request: &Request,
+        spec: &Spec<R::Model>,
+        record: &R::Model,
+    ) -> laravel::Result<bool> {
+        if !spec.allows(request, record)? {
+            return Ok(false);
+        }
+        match &spec.gate {
+            Gate::Permission(Permission::Update) => policy_allows::<R>(request, Operation::Update(record)).await,
+            Gate::Permission(Permission::Delete) => policy_allows::<R>(request, Operation::Delete(record)).await,
+            // A copy is a new record, made by someone who sees the record it copies.
+            Gate::Replicate => Ok(self.creates
+                && policy_allows::<R>(request, Operation::Create).await?
+                && policy_allows::<R>(request, Operation::View(record)).await?),
+            Gate::Policy(asks) => {
+                // The action's own policy method, one per action.
+                let question = format!("{:p}", Arc::as_ptr(asks).cast::<()>());
+                crate::answers::answer(request, &question, list::key_of(record), asks(request, record)).await
+            }
+        }
+    }
+
+    /// Whether the user of `request` may run a form's field action, for `record` or, without
+    /// one, in the form for a new record: where the policy's `create` allows it and, when the
+    /// action names a policy, its `policy_for_new` too. An action allowed by a policy about a
+    /// record, with nothing to ask without one, is not allowed there.
+    pub(super) async fn may_run_in_form(
+        &self,
+        request: &Request,
+        spec: &Spec<R::Model>,
+        record: Option<&R::Model>,
+    ) -> laravel::Result<bool> {
+        if let Some(record) = record {
+            return self.may_run(request, spec, record).await;
+        }
+        let own = match (&spec.gate, &spec.gate_new) {
+            (Gate::Permission(Permission::Delete) | Gate::Replicate, _) | (Gate::Policy(_), None) => return Ok(false),
+            (_, Some(asks)) => Some(asks),
+            (Gate::Permission(_), None) => None,
+        };
+        if !policy_allows::<R>(request, Operation::Create).await? {
+            return Ok(false);
+        }
+        match own {
+            Some(asks) => asks(request).await,
+            None => Ok(true),
+        }
+    }
+
+    /// The buttons of the fields' actions the user may run, put in their fields.
+    pub(super) async fn affix_buttons(
+        &self,
+        request: &Request,
+        form: &Form<R::Model>,
+        record: Option<&R::Model>,
+        sections: &mut [SectionView],
+        reader: Reader<'_>,
+    ) -> laravel::Result<()> {
+        let title = record.map_or_else(|| self.info.new_title(reader.i18n, reader.lang), R::title);
+        // The question names the record as a row's does: `:title`, `:label` and `:plural`.
+        let args = [
+            ("title", title),
+            ("label", self.info.label(reader.i18n, reader.lang).to_lowercase()),
+            ("plural", self.info.plural(reader.i18n, reader.lang).to_lowercase()),
+        ];
+        for affix in form.affixes() {
+            let spec = &affix.spec;
+            if !self.may_run_in_form(request, spec, record).await? {
+                continue;
+            }
+            let view = form::AffixView {
+                slug: spec.slug(),
+                label: reader.i18n.get(reader.lang, &spec.label, &[]),
+                icon: spec.icon,
+                confirm: spec
+                    .confirm
+                    .as_deref()
+                    .map(|question| reader.i18n.get(reader.lang, question, &args)),
+                explain: spec
+                    .explain
+                    .as_deref()
+                    .filter(|_| spec.confirm.is_some())
+                    .map(|text| reader.i18n.get(reader.lang, text, &[])),
+                color: spec.color.as_str(),
+            };
+            let field = sections
+                .iter_mut()
+                .flat_map(|section| section.fields.iter_mut())
+                .find(|field| field.name == affix.field);
+            if let Some(field) = field {
+                if affix.prefix {
+                    field.prefix_action = Some(view);
+                } else {
+                    field.suffix_action = Some(view);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The records with these keys that exist, each once, as (key, record), in the order of
+    /// `keys`, read with one query, and how many of the keys name no record: one that isn't a key,
+    /// or a record already gone.
+    pub(super) async fn records(
+        &self,
+        request: &Request,
+        keys: &[String],
+    ) -> laravel::Result<(Vec<(String, R::Model)>, u64)> {
+        let mut parsed: Vec<<R::Model as Model>::Key> = Vec::new();
+        let mut gone = 0_u64;
+        for text in keys {
+            match R::parse_key(text) {
+                Some(key) if !parsed.contains(&key) => parsed.push(key),
+                Some(_) => {}
+                None => gone += 1,
+            }
+        }
+        if parsed.is_empty() {
+            return Ok((Vec::new(), gone));
+        }
+        let asked = parsed.len();
+        let key = <R::Model as Model>::META.key.name();
+        let found = R::scoped(request)
+            .await?
+            .filter(laravel::db::col(key).is_in(parsed))
+            .get()
+            .await?;
+        gone += (asked - found.len().min(asked)) as u64;
+        let mut records: Vec<(String, R::Model)> = found
+            .into_iter()
+            .map(|record| (list::key_of(&record), record))
+            .collect();
+        records.sort_by_key(|(key, _)| keys.iter().position(|sent| sent == key).unwrap_or(usize::MAX));
+        Ok((records, gone))
+    }
+
+    /// The button of `spec` for `record` (none for a bulk action), in `cx`'s language.
+    pub(super) fn button(
+        &self,
+        kind: Kind,
+        spec: &Spec<R::Model>,
+        title: Option<&str>,
+        cx: &ViewContext<'_>,
+    ) -> ActionButton {
+        let mut args = vec![
+            ("label", self.info.label(cx.i18n, cx.lang).to_lowercase()),
+            ("plural", self.info.plural(cx.i18n, cx.lang).to_lowercase()),
+        ];
+        if let Some(title) = title {
+            args.push(("title", title.to_owned()));
+        }
+        ActionButton {
+            url: format!("{}/{}/{}", cx.url, kind.path(), spec.slug()),
+            label: cx.i18n.get(cx.lang, &spec.label, &[]),
+            icon: spec.icon,
+            color: spec.color.as_str(),
+            // A bulk action's `:count` is the number selected, which the script fills in.
+            confirm: spec
+                .confirm
+                .as_deref()
+                .filter(|_| spec.form.is_none())
+                .map(|question| cx.i18n.get(cx.lang, question, &args)),
+            explain: spec
+                .explain
+                .as_deref()
+                .filter(|_| spec.confirm.is_some() && spec.form.is_none())
+                .map(|text| cx.i18n.get(cx.lang, text, &[])),
+            asks: spec.form.is_some(),
+            shown: spec.shown.map(crate::action::Shown::as_str),
+            delete: is_delete(spec),
+        }
+    }
+
+    /// The record with this key when the user may change it: `None` when there is no such record
+    /// or no form, a 403 when the policy refuses.
+    pub(super) async fn editable(&self, request: &Request, key: &str) -> laravel::Result<Option<R::Model>> {
+        if !self.edits {
+            return Ok(None);
+        }
+        let Some(record) = self.find(request, key).await? else {
+            return Ok(None);
+        };
+        if !policy_allows::<R>(request, Operation::Update(&record)).await? {
+            return Err(laravel::abort(403));
+        }
+        Ok(Some(record))
+    }
+
+    /// The record with this key among those the user of `request` sees; `None` when there is
+    /// none, or it isn't theirs to see.
+    pub(super) async fn find(&self, request: &Request, key: &str) -> laravel::Result<Option<R::Model>> {
+        let Some(key) = R::parse_key(key) else {
+            return Ok(None);
+        };
+        let name = <R::Model as Model>::META.key.name();
+        R::scoped(request)
+            .await?
+            .filter(laravel::db::col(name).eq(key))
+            .first()
+            .await
+    }
+}
+
+impl<R: Queries + Access + Writes + Relating> Handle<R> {
+    /// What saving `record` did: for another form's picker, the record as it offers it.
+    pub(super) async fn saved_for(
+        &self,
+        request: &Request,
+        record: &R::Model,
+        picking: Option<&form::Picker>,
+    ) -> laravel::Result<Saved> {
+        let picked = match picking {
+            Some(picker) => Some(self.offered_as(request, record, picker).await?),
+            None => None,
+        };
+        Ok(Saved::Done(list::key_of(record), picked))
+    }
+
+    /// The file fields of the form for a record, when `editing`, or for a new record, for one
+    /// request.
+    pub(super) fn uploads(&self, removed: Removed, editing: bool) -> Uploads {
+        let Some(form) = &self.form else {
+            return Uploads::new(Vec::new(), removed.fields, removed.files);
+        };
+        Uploads::new(form.shelves(&self.info.slug), removed.fields, removed.files).without(form.unsent(editing))
+    }
+
+    /// The files the fields hold now, with where they can be opened.
+    pub(super) async fn stored_files(&self, form: &Form<R::Model>, fields: impl Iterator<Item = &mut form::FieldView>) {
+        let shelves = form.shelves(&self.info.slug);
+        for field in fields {
+            let Some(shelf) = shelves.iter().find(|shelf| shelf.field == field.name) else {
+                continue;
+            };
+            if field.control == "files" {
+                for path in stored_paths(Some(cell::Scalar::Json(field.items.clone()))) {
+                    field.files.push(FileView::of(&path, &shelf.disk).await);
+                }
+            } else if !field.value.is_empty() {
+                field.file = Some(FileView::of(&field.value, &shelf.disk).await);
+            }
+        }
+    }
+
+    /// The record with this key on its own page: read once, with what its columns of
+    /// relations show, its values laid out as the resource, its form or its table says. `None`
+    /// when there is no such record among those the user sees, or no such page; a 403 when the
+    /// policy doesn't let the user read it.
+    pub(super) async fn record_page(
+        &self,
+        request: &Request,
+        key: &str,
+        cx: &ViewContext<'_>,
+    ) -> laravel::Result<Option<RecordPage>> {
+        if !self.actions.view {
+            return Ok(None);
+        }
+        let Some(parsed) = R::parse_key(key) else {
+            return Ok(None);
+        };
+        let table = self.view_layout.as_ref().map_or(&self.table, |(_, _, table)| table);
+        let shape = Shape::new(table, self.facts().await?);
+        let state = ListState::default();
+        let parent = (&self.info, self.relations.as_slice());
+        let related = relation_query::<R::Model>(request, &shape, &state, parent, true, cx).await?;
+        let name = <R::Model as Model>::META.key.name();
+        let base = R::scoped(request).await?.filter(laravel::db::col(name).eq(parsed));
+        let page = list::first(base, &shape, &state, related).await?;
+        let Some(record) = page.rows.first() else {
+            return Ok(None);
+        };
+        if !policy_allows::<R>(request, Operation::View(record)).await? {
+            return Err(laravel::abort(403));
+        }
+        let title = R::title(record);
+        let editable = self.edits && policy_allows::<R>(request, Operation::Update(record)).await?;
+        let deletable = self.actions.delete && policy_allows::<R>(request, Operation::Delete(record)).await?;
+        let lists = self.bases(record, &cx.panel.resources);
+
+        // The edit form, every control disabled, in place of the values, when asked for.
+        let style = self.view_style.unwrap_or(cx.panel.view_style);
+        if style == crate::record_view::ViewStyle::DisabledForm
+            && let Some(form) = &self.form
+        {
+            let reader = Reader {
+                i18n: cx.i18n,
+                lang: cx.lang,
+                zone: cx.zone,
+                panel: cx.panel,
+                visible: cx.visible,
+                sent: None,
+            };
+            let mut sections = form::view(form, Some(record), &reader.names(), cx.zone);
+            self.fill_pickers(request, form, Some(record), None, &mut sections, reader)
+                .await?;
+            self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
+                .await;
+            return Ok(Some(RecordPage {
+                title,
+                sections: Vec::new(),
+                editable,
+                deletable,
+                lists,
+                form: Some(sections),
+                record: Box::new(record.clone()),
+            }));
+        }
+
+        let many = many_values(&shape, &page.rows, cx);
+        let titles = page_titles(request, &shape, &page.rows, &many, cx).await?;
+        let rights = [RowRights {
+            title: title.clone(),
+            edit: false,
+            view: false,
+            actions: Vec::new(),
+            selectable: false,
+        }];
+        let related = list::PageRelated {
+            titles,
+            many,
+            filters: HashMap::new(),
+        };
+        let shown = list::view(&shape, &page, &rights, &[], &related, &state, cx);
+        let mut cells: HashMap<String, cell::Cell> = shown
+            .rows
+            .into_iter()
+            .next()
+            .map(|row| row.cells.into_iter().map(|cell| (cell.name.clone(), cell)).collect())
+            .unwrap_or_default();
+        let names = cx.names();
+        let hide_empty = self.view_empty.unwrap_or(cx.panel.view_empty) == crate::record_view::Empty::Hide;
+
+        let Some((columns, entries, _)) = &self.view_layout else {
+            // Without a layout: the table's columns, under their headings.
+            let entries = shown
+                .columns
+                .iter()
+                .filter_map(|header| {
+                    let cell = cells.remove(&header.name)?;
+                    (!(cell.empty && hide_empty))
+                        .then(|| crate::record_view::cell_entry(header.label.clone(), "1", cell))
+                })
+                .collect();
+            return Ok(Some(RecordPage {
+                title,
+                sections: vec![EntrySection {
+                    heading: None,
+                    description: None,
+                    columns: None,
+                    collapsible: false,
+                    collapsed: false,
+                    aside: false,
+                    entries,
+                }],
+                editable,
+                deletable,
+                lists,
+                form: None,
+                record: Box::new(record.clone()),
+            }));
+        };
+
+        // What the form shows of the record, for the fields drawn as their kind asks.
+        let mut fields: HashMap<&'static str, form::FieldView> = HashMap::new();
+        if let Some(form) = &self.form {
+            let mut sections = form::view(form, Some(record), &names, cx.zone);
+            self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
+                .await;
+            fields.extend(
+                sections
+                    .into_iter()
+                    .flat_map(|section| section.fields)
+                    .map(|field| (field.name, field)),
+            );
+        }
+        let form_columns = columns.map(form::Columns::count);
+        let mut sections = vec![EntrySection {
+            heading: None,
+            description: None,
+            columns: form_columns,
+            collapsible: false,
+            collapsed: false,
+            aside: false,
+            entries: Vec::new(),
+        }];
+        for entry in entries {
+            if let Some(section) = &entry.section {
+                sections.push(EntrySection {
+                    heading: Some(names.text(&section.heading)),
+                    description: section.description.as_deref().map(|text| names.text(text)),
+                    columns: section.columns.map(form::Columns::count).or(form_columns),
+                    collapsible: section.collapsible,
+                    collapsed: section.collapsed,
+                    aside: section.aside,
+                    entries: Vec::new(),
+                });
+            }
+            let label = names.field(entry.name, entry.label.as_deref());
+            let span = crate::record_view::span_of(entry.span, entry.wide);
+            let field = fields.remove(entry.name);
+            // A password never shows; a field the form shows only on a condition, only then.
+            if let Some(field) = &field {
+                let hidden = field
+                    .when
+                    .as_ref()
+                    .is_some_and(|when| !when.values.contains(&when.current));
+                if field.control == "password" || hidden {
+                    continue;
+                }
+            }
+            // A many-to-many the form links shows its records, as a table's column of them does.
+            let linked = self
+                .form
+                .as_ref()
+                .is_some_and(|form| form.link_fields().contains(&entry.name));
+            let shown = match field {
+                Some(field) if !linked && crate::record_view::FIELD_KINDS.contains(&field.control) => {
+                    Some(crate::record_view::field_entry(entry.name, label, span, field))
+                }
+                _ => shape
+                    .columns()
+                    .into_iter()
+                    .find(|column| column.shows(entry.name))
+                    .and_then(|column| cells.remove(column.name.as_ref()))
+                    .map(|cell| crate::record_view::cell_entry(label, span, cell)),
+            };
+            // A value with a placeholder of its own shows it, unless it says otherwise.
+            let hide = match entry.empty {
+                Some(empty) => empty == crate::record_view::Empty::Hide,
+                None => hide_empty && entry.placeholder.is_none(),
+            };
+            if shown.as_ref().is_some_and(|shown| shown.empty && hide) {
+                continue;
+            }
+            if let (Some(shown), Some(section)) = (shown, sections.last_mut()) {
+                section.entries.push(shown.dressed(entry, self.view_labels, &names));
+            }
+        }
+        sections.retain(|section| !section.entries.is_empty());
+        Ok(Some(RecordPage {
+            title,
+            sections,
+            editable,
+            deletable,
+            lists,
+            form: None,
+            record: Box::new(record.clone()),
+        }))
+    }
+
+    /// What is known about the columns, asking the table for one row the first time.
+    pub(super) async fn facts(&self) -> laravel::Result<Option<&Facts>> {
+        if self.facts.get().is_none()
+            && let Some(row) = R::query().first().await?
+        {
+            // Another request may have got here first; either answer is the same.
+            let _ = self.facts.set(Facts::learn(&row));
+        }
+        Ok(self.facts.get())
+    }
+}

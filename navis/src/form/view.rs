@@ -1,0 +1,428 @@
+//! A form as the template draws it: its sections and fields, with their values.
+
+use super::*;
+
+/// One field, as the form template draws it.
+#[derive(Debug, Serialize)]
+pub(crate) struct FieldView {
+    pub name: &'static str,
+    pub id: String,
+    pub label: String,
+    /// `text`, `textarea`, `number`, `date`, `password`, `checkbox` or `select`.
+    pub control: &'static str,
+    /// The record's value; empty for a new record and always for a password.
+    pub value: String,
+    pub required: bool,
+    /// A number's step: `any` for fractions.
+    pub step: Option<&'static str>,
+    pub options: Vec<Choice>,
+    /// A select picked in a list with a search box; for an enum's values to tick, a select of
+    /// several instead of boxes.
+    pub searchable: bool,
+    pub helper: Option<String>,
+    pub placeholder: Option<String>,
+    pub rows: Option<u8>,
+    /// `full` for its section's whole width, else how many of its columns it takes: `1` to `4`.
+    pub span: &'static str,
+    /// Shown, but neither changed nor sent: [`Form::disabled`].
+    pub disabled: bool,
+    /// For a file field: the kinds of file offered, and the file stored now.
+    pub accept: Option<String>,
+    pub file: Option<upload::FileView>,
+    /// For a field of several files: the files stored now.
+    pub files: Vec<upload::FileView>,
+    /// What stands before and after the box, such as a money field's `$`.
+    pub prefix: Option<String>,
+    pub suffix: Option<String>,
+    /// Actions on buttons at the box's start and end.
+    pub prefix_action: Option<AffixView>,
+    pub suffix_action: Option<AffixView>,
+    /// A list's items or a map's entries, as JSON.
+    pub items: serde_json::Value,
+    /// Shown only while another field holds one of some values.
+    pub when: Option<WhenView>,
+    /// For a list of rows: the fields of a row.
+    pub columns: Vec<ColumnView>,
+    /// For the key of a belongs-to: how it picks the related record.
+    pub picker: Option<PickerView>,
+}
+
+/// A run of fields under one heading; the fields before the first section have none.
+#[derive(Debug, Serialize)]
+pub(crate) struct SectionView {
+    pub heading: Option<String>,
+    pub description: Option<String>,
+    /// How many columns its fields are laid out in, when the section or the form says; the
+    /// panel's otherwise.
+    pub columns: Option<u8>,
+    pub fields: Vec<FieldView>,
+    /// Blocks among its fields, each before the field at its index, or at its end.
+    #[serde(skip)]
+    pub blocks: Vec<(usize, crate::block::Block)>,
+}
+
+/// The form for `record`, or for a new record when there is none. Fields the form can't draw
+/// yet (lists, nested structs) are left out.
+pub(crate) fn view<M: Model>(
+    form: &Form<M>,
+    record: Option<&M>,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> Vec<SectionView> {
+    starting(form, record, None, names, zone)
+}
+
+/// [`view`], each field starting from its value in `start`, what the resource's `create` or
+/// `edit` gave, when it is there; from the record otherwise, or empty.
+pub(crate) fn starting<M: Model>(
+    form: &Form<M>,
+    record: Option<&M>,
+    start: Option<&serde_json::Map<String, serde_json::Value>>,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> Vec<SectionView> {
+    let read = |spec: &FieldSpec| {
+        if let Some(value) = start.and_then(|start| start.get(spec.field.name)) {
+            return start_scalar(value, &spec.field.kind);
+        }
+        record.and_then(|record| column_value(record, spec.field.name))
+    };
+    drawn(form, record.is_some(), &read, names, zone)
+}
+
+/// The form for a new record filled from `source`, a record to copy: each field that is a
+/// column of the model starts from the source's value, but those `except` names and file
+/// fields, which a copy never shares; any other field from its value in `start`, what the
+/// resource's `create` gave, or empty.
+pub(crate) fn replica<M: Model>(
+    form: &Form<M>,
+    source: &M,
+    except: &[&'static str],
+    start: Option<&serde_json::Map<String, serde_json::Value>>,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> Vec<SectionView> {
+    let read = |spec: &FieldSpec| {
+        let name = spec.field.name;
+        let copied = !except.contains(&name) && !is_file(&spec.field.kind);
+        let column = M::META.columns.iter().any(|column| column.name == name);
+        if copied && column {
+            return column_value(source, name);
+        }
+        start
+            .and_then(|start| start.get(name))
+            .and_then(|value| start_scalar(value, &spec.field.kind))
+    };
+    drawn(form, false, &read, names, zone)
+}
+
+/// The value of `record`'s column `name`, when the model has such a column.
+fn column_value<M: Model>(record: &M, name: &str) -> Option<Scalar> {
+    let column = M::META.columns.iter().find(|column| column.name == name)?;
+    cell::read((column.value)(record)).1
+}
+
+/// The form for a record, when `editing`, or for a new record, each field's value as `read`
+/// gives it: the fields that form shows, some of them disabled.
+fn drawn<M: Model>(
+    form: &Form<M>,
+    editing: bool,
+    read: &dyn Fn(&FieldSpec) -> Option<Scalar>,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> Vec<SectionView> {
+    let hidden = form.hidden_in(editing);
+    let disabled = form.disabled_in(editing);
+    sections_of(
+        &form.fields,
+        (&form.blocks, &hidden, &disabled),
+        form.columns,
+        read,
+        names,
+        zone,
+    )
+}
+
+/// The sections of a form of `fields` but those `hidden`, those `disabled` shown so, with
+/// `blocks` at its end, each field's value as `read` gives it.
+pub(super) fn sections_of(
+    fields: &[FieldSpec],
+    (blocks, hidden, disabled): (&[crate::block::Block], &[&'static str], &[&'static str]),
+    columns: Option<Columns>,
+    read: &dyn Fn(&FieldSpec) -> Option<Scalar>,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> Vec<SectionView> {
+    let form_columns = columns.map(Columns::count);
+    let mut sections = vec![SectionView {
+        heading: None,
+        description: None,
+        columns: form_columns,
+        fields: Vec::new(),
+        blocks: Vec::new(),
+    }];
+    let place = |sections: &mut Vec<SectionView>, blocks: &[crate::block::Block]| {
+        if let Some(section) = sections.last_mut() {
+            let before = section.fields.len();
+            section
+                .blocks
+                .extend(blocks.iter().map(|block| (before, block.clone())));
+        }
+    };
+    for spec in fields {
+        if let Some((heading, description, columns)) = &spec.section {
+            let text = |text: &str| names.text(text);
+            sections.push(SectionView {
+                heading: Some(text(heading)),
+                description: description.as_deref().map(text),
+                columns: columns.map(Columns::count).or(form_columns),
+                fields: Vec::new(),
+                blocks: Vec::new(),
+            });
+        }
+        place(&mut sections, &spec.blocks);
+        if control(&spec.field).is_none() || hidden.contains(&spec.field.name) {
+            continue;
+        }
+        if let Some(section) = sections.last_mut() {
+            let mut view = field_view(spec, read(spec), names, zone);
+            if disabled.contains(&spec.field.name) {
+                // Nothing to fill in: it is never sent.
+                view.disabled = true;
+                view.required = false;
+            }
+            section.fields.push(view);
+        }
+    }
+    place(&mut sections, blocks);
+    sections.retain(|section| !section.fields.is_empty() || !section.blocks.is_empty());
+    // A field shown while another holds a value starts from that field's value in the record.
+    let values: std::collections::HashMap<&str, String> = sections
+        .iter()
+        .flat_map(|section| &section.fields)
+        .map(|field| (field.name, field.value.clone()))
+        .collect();
+    let whens: std::collections::HashMap<&str, &(&'static str, Vec<String>)> = fields
+        .iter()
+        .filter_map(|spec| Some((spec.field.name, spec.when.as_ref()?)))
+        .collect();
+    for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
+        if let Some((other, shown)) = whens.get(field.name) {
+            field.when = Some(WhenView {
+                field: other,
+                values: shown.clone(),
+                current: values.get(other).cloned().unwrap_or_default(),
+            });
+        }
+    }
+    sections
+}
+
+fn field_view(spec: &FieldSpec, read: Option<Scalar>, names: &Names<'_>, zone: &TimeZone) -> FieldView {
+    let field = &spec.field;
+    let control = if spec.markdown {
+        "markdown"
+    } else if spec.money.is_some() {
+        "money"
+    } else if spec.rows.is_some() && field.kind == FieldKind::Text {
+        "textarea"
+    } else {
+        control(field).unwrap_or("text")
+    };
+    let formats = Formats::new(names.lang);
+    let affixes = spec
+        .money
+        .as_ref()
+        .map(|money| formats.currency_affixes(money.currency.code()));
+    let minor_money = spec.money.as_ref().filter(|money| money.minor);
+    // A list or map, as the template walks it.
+    let items = match (&read, &field.kind) {
+        (Some(Scalar::Json(json)), FieldKind::List(_) | FieldKind::Map(_)) => json.clone(),
+        (_, FieldKind::Map(_)) => serde_json::Value::Object(serde_json::Map::new()),
+        (_, FieldKind::List(_)) => serde_json::Value::Array(Vec::new()),
+        _ => serde_json::Value::Null,
+    };
+    let value = match read {
+        // A password is never shown, whatever the field is drawn as.
+        Some(_) if control == "password" || field.kind == FieldKind::Password => String::new(),
+        Some(Scalar::Json(_)) => String::new(),
+        // Money kept in its smallest unit is edited in whole units, with the language's decimal
+        // separator: 1999 cents as 19.99, or 19,99.
+        Some(Scalar::Integer(amount)) if let Some(money) = minor_money => minor_as_shown(amount, money, &formats),
+        // Money kept in whole units is edited the same way: 19.99 as 19,99 in uk.
+        Some(value @ (Scalar::Integer(_) | Scalar::Number(_) | Scalar::Text(_)))
+            if let Some(money) = spec.money.as_ref().filter(|money| !money.minor) =>
+        {
+            whole_as_shown(&value.plain(), money, &formats)
+        }
+        Some(Scalar::Boolean(flag)) => if flag { "1" } else { "0" }.to_owned(),
+        // What the browser's date and time controls take: the panel's clock, to the minute.
+        Some(Scalar::Moment(moment)) => zone.to_datetime(moment).strftime(LOCAL).to_string(),
+        Some(Scalar::DateTime(moment)) => moment.strftime(LOCAL).to_string(),
+        Some(Scalar::Time(time)) => time.strftime("%H:%M").to_string(),
+        Some(value) => value.plain(),
+        None => String::new(),
+    };
+    FieldView {
+        name: field.name,
+        id: format!("nv-field-{}", field.name),
+        label: names.field(field.name, spec.label.as_deref()),
+        control,
+        value,
+        // A list may be left empty; its own rules say otherwise.
+        required: !field.optional && !matches!(control, "checkbox" | "tags" | "choices" | "rows" | "pairs" | "files"),
+        step: (field.kind == FieldKind::Number).then_some("any"),
+        options: match &field.kind {
+            FieldKind::Choice(values) => choices(names, values, &spec.marks),
+            FieldKind::List(item) => match &**item {
+                FieldKind::Choice(values) => choices(names, values, &spec.marks),
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        },
+        searchable: match &field.kind {
+            FieldKind::Choice(values) => spec.searchable || values.len() > SEARCH_ABOVE,
+            FieldKind::List(item) => match &**item {
+                FieldKind::Choice(values) => spec.searchable || values.len() > TICK_UP_TO,
+                _ => false,
+            },
+            _ => false,
+        },
+        items,
+        when: None,
+        columns: columns(field, names),
+        picker: None,
+        helper: spec.helper.as_deref().map(|text| names.text(text)),
+        placeholder: spec.placeholder.as_deref().map(|text| names.text(text)),
+        rows: spec.rows,
+        // Rows and named values need the room.
+        span: if spec.wide || matches!(control, "rows" | "pairs") {
+            "full"
+        } else {
+            match spec.span {
+                Some(Columns::Two) => "2",
+                Some(Columns::Three) => "3",
+                Some(Columns::Four) => "4",
+                _ => "1",
+            }
+        },
+        disabled: false,
+        accept: (!spec.accept.is_empty())
+            .then(|| spec.accept.iter().map(FileKind::accept).collect::<Vec<_>>().join(",")),
+        file: None,
+        files: Vec::new(),
+        prefix: affixes
+            .as_ref()
+            .map(|(before, _)| before.clone())
+            .filter(|text| !text.is_empty()),
+        suffix: affixes.map(|(_, after)| after).filter(|text| !text.is_empty()),
+        prefix_action: None,
+        suffix_action: None,
+    }
+}
+
+/// An enum's values to choose from, each in words, translated, with the icon and colour the
+/// table's column gives it.
+fn choices(names: &Names<'_>, values: &[&'static str], marks: &Marks) -> Vec<Choice> {
+    values
+        .iter()
+        .map(|value| Choice {
+            value: (*value).to_owned(),
+            label: names.value(|| words(value)),
+            icon: marks.icon(value),
+            color: marks.color(value),
+            edit: None,
+        })
+        .collect()
+}
+
+/// The fields of each row of a list of rows. A row field's label and values are the
+/// application's messages `{resource}-{list}-{field}`, as in `bundles-parts-quantity`.
+fn columns(field: &Field, names: &Names<'_>) -> Vec<ColumnView> {
+    let FieldKind::List(item) = &field.kind else {
+        return Vec::new();
+    };
+    let FieldKind::Group(fields) = &**item else {
+        return Vec::new();
+    };
+    fields
+        .iter()
+        .map(|column| {
+            let label = names.field(column.name, None);
+            let control = control(column).unwrap_or("text");
+            ColumnView {
+                name: column.name,
+                label,
+                control,
+                required: !column.optional && control != "checkbox",
+                step: (column.kind == FieldKind::Number).then_some("any"),
+                options: match &column.kind {
+                    FieldKind::Choice(values) => choices(names, values, &Marks::default()),
+                    _ => Vec::new(),
+                },
+                width: match control {
+                    "checkbox" => "max-content",
+                    "text" => "minmax(0, 2fr)",
+                    _ => "minmax(0, 1fr)",
+                },
+            }
+        })
+        .collect()
+}
+
+/// The control a field is edited with.
+/// The control a field is edited with, or `None` for one a form can't edit yet, such as a
+/// struct inside the input struct.
+pub(super) fn control(field: &Field) -> Option<&'static str> {
+    Some(match &field.kind {
+        FieldKind::Boolean => "checkbox",
+        FieldKind::Integer | FieldKind::Number => "number",
+        FieldKind::Choice(_) => "select",
+        FieldKind::File => "file",
+        FieldKind::Date => "date",
+        FieldKind::Time => "time",
+        FieldKind::DateTime | FieldKind::Moment => "datetime-local",
+        FieldKind::List(item) if **item == FieldKind::File => "files",
+        FieldKind::List(_) | FieldKind::Map(_) => match list_shape(&field.kind)? {
+            ListShape::Tags => "tags",
+            ListShape::Choices => "choices",
+            ListShape::Rows { .. } => "rows",
+            ListShape::Pairs => "pairs",
+        },
+        FieldKind::Group(_) | FieldKind::Other => return None,
+        FieldKind::Password => "password",
+        FieldKind::Text if field.name.ends_with("password") => "password",
+        FieldKind::Text => "text",
+    })
+}
+
+/// A field of one file or of several.
+pub(super) fn is_file(kind: &FieldKind) -> bool {
+    match kind {
+        FieldKind::File => true,
+        FieldKind::List(item) => **item == FieldKind::File,
+        _ => false,
+    }
+}
+
+/// When a field is shown: while `field` holds one of `values`. `current` is that field's value
+/// in the record, for a form that hasn't been sent back.
+#[derive(Debug, Serialize)]
+pub(crate) struct WhenView {
+    pub field: &'static str,
+    pub values: Vec<String>,
+    pub current: String,
+}
+
+/// One field of a row in a list of rows, as the template draws it.
+#[derive(Debug, Serialize)]
+pub(crate) struct ColumnView {
+    pub name: &'static str,
+    pub label: String,
+    pub control: &'static str,
+    pub required: bool,
+    pub step: Option<&'static str>,
+    pub options: Vec<Choice>,
+    /// Its share of the row: text the most, numbers and dates less, a box to tick its own size.
+    pub width: &'static str,
+}
