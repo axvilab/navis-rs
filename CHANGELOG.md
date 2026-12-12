@@ -125,6 +125,10 @@ All notable changes to Navis are written down here. The format follows
   still shows a lone action as a button and more than one in the menu.
 - `.on_record(true)` on a bulk action, which did nothing, stops the panel at start with a message
   naming the resource and the action: only a row action is offered on the record.
+- An action's form that says what only a resource's form does, and which did nothing there, stops
+  the panel at start with a message naming the action: a field's `suffix_action`/`prefix_action`,
+  a `.block(..)` among its fields, `create_in`/`edit_in`/`open_in`, `after_create`/`after_update`,
+  `without_create_another`, `creatable_pickers`/`editable_pickers`.
 
 ### Deprecated
 

@@ -524,7 +524,10 @@ impl<M: Model + Send + Sync + 'static> Action<M, Replicate> {
 impl<M: Model + Send + Sync + 'static, T: Send + 'static> Action<M, WithInput<T>> {
     /// Changes the form of what the action asks: labels, help, sections, as a resource's form.
     /// It comes after [`run`](Action::run), whose closure's last argument the form is generated
-    /// from.
+    /// from. What only a resource's form does stops the panel at start: a field's
+    /// `suffix_action`/`prefix_action`, a `.block(..)` among the fields, `create_in`, `edit_in`,
+    /// `open_in`, `after_create`, `after_update`, `without_create_another` and the pickers'
+    /// settings.
     pub fn form(mut self, change: impl FnOnce(Form<M>) -> Form<M>) -> Self {
         if let Some(form) = self.spec.form.take() {
             self.spec.form = Some(change(form).checked());

@@ -1720,6 +1720,49 @@ impl<M: Model> Form<M> {
         self
     }
 
+    /// Stops at start when an action's form, `of` naming the action and its resource, says what
+    /// only a resource's form can do: a field's action, a block among its fields, where it opens,
+    /// where it goes once saved, "Create & create another" or its pickers' buttons. An action's
+    /// form draws its fields only, in the action's own dialog or page.
+    pub(crate) fn check_action_form(&self, of: &str) {
+        if let Some(affix) = self.affixes.first() {
+            let side = if affix.prefix { "prefix_action" } else { "suffix_action" };
+            panic!(
+                "Navis: {of} gives the field `{}` of its form a `{side}`, which an action's form doesn't show; \
+                 give the field's action to the resource's own form",
+                affix.field
+            );
+        }
+        let blocks = !self.blocks.is_empty() || self.fields.iter().any(|spec| !spec.blocks.is_empty());
+        assert!(
+            !blocks,
+            "Navis: {of} puts a `.block(..)` among its form's fields, which an action's form doesn't show; \
+             say it in the action's `.confirm(..)` question or a field's `.helper(..)`"
+        );
+        let resource_only = [
+            (
+                "`create_in`/`edit_in`/`open_in`",
+                self.create_in != Place::Page || self.edit_in != Place::Page,
+            ),
+            (
+                "`after_create`/`after_update`",
+                self.after_create.is_some() || self.after_update.is_some(),
+            ),
+            ("`without_create_another`", !self.create_another),
+            (
+                "`creatable_pickers`/`editable_pickers`",
+                self.creatable.is_some() || self.editable.is_some(),
+            ),
+        ];
+        for (method, set) in resource_only {
+            assert!(
+                !set,
+                "Navis: {of} sets {method} on its form, which only a resource's form has; an action's form opens \
+                 where the action does and saves nothing; leave it out"
+            );
+        }
+    }
+
     /// Each field takes the icons and colours of the values of the table's column of the same
     /// name.
     pub(crate) fn borrow_marks(mut self, columns: &[ColumnSpec<M>]) -> Self {

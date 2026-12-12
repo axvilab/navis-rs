@@ -3408,6 +3408,7 @@ fn checked_actions<R: Queries + Access + Writes>(
                 spec.label
             );
             if let Some(form) = &spec.form {
+                form.check_action_form(&format!("the action `{}` of `{resource}`", spec.label));
                 assert!(
                     form.files().next().is_none(),
                     "Navis: the action `{}` of `{resource}` asks for a file, which an action's form can't take yet",
