@@ -16,6 +16,44 @@ All notable changes to Navis are written down here. The format follows
   makes sense for one kind of value asks for its trait, so on another type it doesn't compile,
   with a message that says what fits. A newtype opts in with one line:
   `impl navis::WholeNumber for Cents {}`.
+- **A table knows, as a type, the item its chain is on** (`Table<M, C>`, `navis::table::cursor`):
+  a column's option exists only right after a column, and an option about a kind of value only
+  on a column of that kind. Mistakes that compiled and quietly changed the wrong column or did
+  nothing are compile errors that say what fits. Zero cost: the state is a zero-sized marker,
+  and the table is still built once, at start.
+- `.color_for(value, Color)` and `.icon_for(value, Icon)` take a value of the column's own type,
+  or of the type inside its `Option`; a text column takes a `&str`.
+- `.helper(|row| ..)`, the line under a value; it, `.tooltip(..)` and `.link(..)` may return
+  `None` (any `impl Into<Option<String>>`) for a row that has none.
+- `.row_link(|row| ..)`, where a click on a row leads, `None` for a row that leads where it would
+  without it.
+- `.searchable()` on a column the search can't look in, a date, a time, a yes or no or a number
+  with a fraction, stops the application at start and says to filter by it instead; before, it
+  did nothing.
+
+### Changed
+
+What to change when upgrading from 0.4:
+
+| 0.4 | 0.5 | |
+|---|---|---|
+| `fn table(t: Table<Product>) -> Table<Product>` in a resource | unchanged: `#[navis::resource]` writes the state the chain ends on | — |
+| a function of your own `fn x(t: Table<Order>) -> Table<Order>` | `fn x<C: navis::Cursor>(t: Table<Order, C>) -> Table<Order, impl navis::Complete>` | breaking |
+| an option after `.filter(..)`, a table's setting or `.group(..)`, or before any column | compile error: put it right after its column | breaking (it changed the column before, or stopped the application) |
+| `.money(..)`, `.numeric(..)` on a column that isn't a number; `.money_minor(..)` on one that isn't a whole number; `.date()`, `.since()` on one that isn't a date; `.time()`, `.with_seconds()` on one without a time of day; `.date_time()` without both; `.limit(..)`, `.wrap(..)` on one that isn't text | compile error | breaking (it was ignored) |
+| `.sortable()` or `.searchable()` after `.computed(..)` | compile error | breaking (it stopped the application at start) |
+| `.searchable()` after `.count()`, `.sum(..)` or another aggregate | compile error | breaking (it was ignored) |
+| `.searchable()` on a date, time, yes-or-no or fraction column | stops the application at start | breaking (it was ignored); filter by it instead |
+| `.show(..)` after a column that isn't a belongs-to's, or of another model than the relation's | compile error | breaking (it stopped the application, or was ignored on a many-to-many) |
+| `.count()`, `.exists()`, `.at_most(..)`, `.expandable(..)` after a column that isn't a relation's; `.sum(..)`, `.max(..)`, `.min(..)`, `.avg(..)` of another model's column | compile error | breaking (it stopped the application at start) |
+| `.color(value, Color)` | `.color_for(value, Color)` | deprecated; the value has the column's type |
+| `.icon_for("draft", Icon)` on an enum column, or a value of another enum | `.icon_for(Status::Draft, Icon)` | breaking: a text no longer compiles there (a misspelt one never matched) |
+| `.description(\|row\| ..)` | `.helper(\|row\| ..)` | deprecated |
+| `.row_url(\|row\| ..)` | `.row_link(\|row\| ..)` | deprecated; an empty text no longer counts as a link |
+| `.row_actions(..)`, `.row_action_content(..)` in a `const` | call them where the table is built | breaking (no longer `const fn`) |
+
+No option changed its arguments here, so nothing compiles with a different meaning: every
+change above is a compile error that names the fix, or a deprecation warning.
 
 ## [0.4.1] - 2026-12-12
 

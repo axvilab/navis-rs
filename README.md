@@ -78,7 +78,7 @@ impl Resource for Posts {
     fn table(t: Table<Post>) -> Table<Post> {
         t.column(Post::title).searchable().sortable()
             .column(Post::status).badge()
-                .color(Status::Published, Color::Success)
+                .color_for(Status::Published, Color::Success)
             .column(Post::published_at).since()
             .filter(Post::status)
             .export_csv()
