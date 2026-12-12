@@ -1,0 +1,622 @@
+//! The blocks a page of the panel is built of, written in Rust: no HTML, no CSS.
+//!
+//! ```
+//! use navis::block::{Grid, Heading, Section, Text};
+//! use navis::{Columns, Space, Weight};
+//!
+//! let body = Grid::new(Columns::Two)
+//!     .gap(Space::Large)
+//!     .add(Section::new("Shipping").add(Text::new("Within two days.")))
+//!     .add(Section::new("Returns").add(Text::new("Thirty days.").weight(Weight::Bold)));
+//! # let _ = Heading::new("Help");
+//! # let _ = body;
+//! ```
+//!
+//! Every block takes the same settings: `padding`, `margin` and their sides, `width`,
+//! `height`, `span`, `align`, `visible_from`, `hidden_on` and `class`.
+//!
+//! The captions of a block are translated by the panel's languages as it is drawn: headings,
+//! labels, descriptions, tooltips, a button's question, a step's name and note. What it shows
+//! as a value is not, as it may be data: a `Text`'s content, a badge, a stat's figure, a
+//! detail's value. `cx.text(..)` translates those.
+
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+use crate::Icon;
+use crate::form::Columns;
+use crate::look::{Align, ButtonContent, Color, Height, Justify, Look, Screen, Side, Size, Space, Span, Weight, Width};
+use crate::record_view::LabelPosition;
+
+mod content;
+mod figures;
+mod input;
+mod layout;
+
+pub use self::content::*;
+pub use self::figures::*;
+pub use self::input::*;
+pub use self::layout::*;
+
+/// One block of a page, as any of its kinds turns into: [`Page::add`](crate::Page) takes
+/// anything that does.
+#[derive(Clone, Debug, Serialize)]
+pub struct Block {
+    kind: &'static str,
+    props: Map<String, Value>,
+    children: Vec<Block>,
+    style: String,
+    class: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hide_on: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    span: Option<String>,
+    /// A page's form, whose fields are drawn when the page is.
+    #[serde(skip)]
+    form: Option<std::sync::Arc<crate::form::PageForm>>,
+}
+
+impl Block {
+    fn new(kind: &'static str) -> Self {
+        Self {
+            kind,
+            props: Map::new(),
+            children: Vec::new(),
+            style: String::new(),
+            class: String::new(),
+            from: None,
+            hide_on: None,
+            span: None,
+            form: None,
+        }
+    }
+
+    /// Draws the fields of every page form in `blocks` and points it at `action`, the page's
+    /// address. A form with a handler is named by its place among the page's forms, `form-2`,
+    /// which it sends as `_form`; one without sends to the page's `submit`. Each form shows only
+    /// its own errors of those `flashed`, and what was typed only when it was the one sent back.
+    /// Gives back each field's name and its label, which the messages under the fields name it
+    /// by.
+    pub(crate) fn draw_forms(
+        blocks: &mut [Self],
+        action: &str,
+        names: &crate::i18n::Names<'_>,
+        zone: &laravel::time::tz::TimeZone,
+        columns: u8,
+        flashed: &Flashed,
+    ) -> Vec<(&'static str, String)> {
+        let mut labels = Vec::new();
+        let mut drawn = std::collections::HashMap::new();
+        let drawing = Drawing {
+            action,
+            names,
+            zone,
+            columns,
+            flashed,
+        };
+        Self::draw_forms_in(blocks, &drawing, &mut drawn, &mut labels);
+        labels
+    }
+
+    fn draw_forms_in(
+        blocks: &mut [Self],
+        drawing: &Drawing<'_>,
+        drawn: &mut std::collections::HashMap<String, usize>,
+        labels: &mut Vec<(&'static str, String)>,
+    ) {
+        for block in blocks {
+            if let Some(form) = block.form.clone() {
+                form.check_columns(drawing.columns);
+                let name = form.key.as_deref().map(|key| form_name(key, drawn));
+                let mut sections = form.view(drawing.names, drawing.zone);
+                if let Some(name) = &name {
+                    // Two forms may have fields of the same name; their boxes keep apart.
+                    for field in sections.iter_mut().flat_map(|section| &mut section.fields) {
+                        field.id = format!("{}-{name}", field.id);
+                    }
+                }
+                block.children = form_blocks(&sections, drawing.columns);
+                block.set("action", drawing.action);
+                block.set("submit", drawing.names.text(form.submit.as_deref().unwrap_or("Save")));
+                let fields = sections.iter().flat_map(|section| &section.fields);
+                let multipart = fields.clone().any(|field| matches!(field.control, "file" | "files"));
+                block.set("multipart", multipart);
+                let own: Vec<_> = fields.map(|field| (field.name, field.label.clone())).collect();
+                block.set(
+                    "errors",
+                    drawing.flashed.errors_of(name.as_deref(), &own, drawing.names),
+                );
+                block.set("fresh", drawing.flashed.sent.as_deref() != name.as_deref());
+                if let Some(name) = name {
+                    block.set("name", name);
+                }
+                labels.extend(own);
+            }
+            Self::draw_forms_in(&mut block.children, drawing, drawn, labels);
+        }
+    }
+
+    /// The handler of the page's form named `name`, as [`draw_forms`](Self::draw_forms) names
+    /// them; none when no form of that name has one.
+    pub(crate) fn form_run(blocks: &[Self], name: &str) -> Option<crate::page::Run> {
+        let mut seen = std::collections::HashMap::new();
+        Self::form_run_in(blocks, name, &mut seen)
+    }
+
+    fn form_run_in(
+        blocks: &[Self],
+        name: &str,
+        seen: &mut std::collections::HashMap<String, usize>,
+    ) -> Option<crate::page::Run> {
+        for block in blocks {
+            if let Some(form) = &block.form
+                && let Some(key) = &form.key
+                && form_name(key, seen) == name
+            {
+                return form.run.clone();
+            }
+            if let Some(run) = Self::form_run_in(&block.children, name, seen) {
+                return Some(run);
+            }
+        }
+        None
+    }
+
+    fn set(&mut self, name: &str, value: impl Into<Value>) {
+        self.props.insert(name.to_owned(), value.into());
+    }
+
+    fn css(&mut self, property: &str, value: Option<String>) {
+        if let Some(value) = value {
+            self.style.push_str(&format!("{property}: {value}; "));
+        }
+    }
+}
+
+/// The name a page's form with a handler sends as `_form`: its handler's name, so a form shown
+/// only sometimes doesn't move the others; a second form with the same handler is `name-2`.
+fn form_name(key: &str, seen: &mut std::collections::HashMap<String, usize>) -> String {
+    let count = seen.entry(key.to_owned()).or_insert(0);
+    *count += 1;
+    if *count == 1 {
+        key.to_owned()
+    } else {
+        format!("{key}-{count}")
+    }
+}
+
+/// A handler's name from its type's: `send_message` for `crate::pages::send_message`; a closure
+/// takes the name of the function it is written in.
+fn handler_key(type_name: &str) -> String {
+    let segment = type_name
+        .split("::")
+        .filter(|segment| !segment.contains('{') && !segment.contains('<'))
+        .last()
+        .unwrap_or("form");
+    let key: String = segment
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '_' {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    if key.is_empty() { "form".to_owned() } else { key }
+}
+
+/// What the session flashed for a page's forms when one was sent back with what is wrong.
+#[derive(Default)]
+pub(crate) struct Flashed {
+    /// The errors of every form: `{form: {field: [message]}}`.
+    pub errors: Option<Value>,
+    /// The `_form` of the form sent back; none for a form without a handler.
+    pub sent: Option<String>,
+}
+
+impl Flashed {
+    /// The errors of the form named `name`, or of a form without a handler, each field named by
+    /// its label in `labels`, in the reader's language.
+    fn errors_of(&self, name: Option<&str>, labels: &[(&str, String)], names: &crate::i18n::Names<'_>) -> Value {
+        let bag = name.unwrap_or("default");
+        let Some(errors) = self.errors.as_ref().and_then(|forms| forms.get(bag)) else {
+            return Value::Object(Map::new());
+        };
+        let forms = Value::Object(Map::from_iter([(bag.to_owned(), errors.clone())]));
+        crate::i18n::relabel_flashed(forms, labels, names.i18n, names.lang)
+            .get(bag)
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Map::new()))
+    }
+}
+
+/// What every form of a page is drawn with.
+struct Drawing<'a> {
+    action: &'a str,
+    names: &'a crate::i18n::Names<'a>,
+    zone: &'a laravel::time::tz::TimeZone,
+    columns: u8,
+    flashed: &'a Flashed,
+}
+
+/// The settings every block takes, written once for each kind.
+macro_rules! settings {
+    ($($kind:ident),* $(,)?) => {$(
+        impl $kind {
+            /// The room inside it, on every side.
+            pub fn padding(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding", space.into().css());
+                self
+            }
+            /// The room inside it, left and right.
+            pub fn padding_x(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding-inline", space.into().css());
+                self
+            }
+            /// The room inside it, above and below.
+            pub fn padding_y(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding-block", space.into().css());
+                self
+            }
+            /// The room inside it, above.
+            pub fn padding_top(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding-block-start", space.into().css());
+                self
+            }
+            /// The room inside it, below.
+            pub fn padding_bottom(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding-block-end", space.into().css());
+                self
+            }
+            /// The room inside it, at the start: left in left-to-right languages.
+            pub fn padding_start(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding-inline-start", space.into().css());
+                self
+            }
+            /// The room inside it, at the end.
+            pub fn padding_end(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("padding-inline-end", space.into().css());
+                self
+            }
+            /// The room around it, on every side.
+            pub fn margin(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin", space.into().css());
+                self
+            }
+            /// The room around it, left and right.
+            pub fn margin_x(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin-inline", space.into().css());
+                self
+            }
+            /// The room around it, above and below.
+            pub fn margin_y(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin-block", space.into().css());
+                self
+            }
+            /// The room around it, above.
+            pub fn margin_top(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin-block-start", space.into().css());
+                self
+            }
+            /// The room around it, below.
+            pub fn margin_bottom(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin-block-end", space.into().css());
+                self
+            }
+            /// The room around it, at the start.
+            pub fn margin_start(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin-inline-start", space.into().css());
+                self
+            }
+            /// The room around it, at the end.
+            pub fn margin_end(mut self, space: impl Into<Space>) -> Self {
+                self.0.css("margin-inline-end", space.into().css());
+                self
+            }
+            /// How wide it is: `Narrow` is 20 rem, `Medium` 32, `Wide` 48, `Full` all the
+            /// room; or a [`Length`](crate::Length). A share or `Auto` leaves it as it is.
+            pub fn width(mut self, width: impl Into<Width>) -> Self {
+                self.0.css("width", width.into().css(["20rem", "32rem", "48rem", "100%"]));
+                self
+            }
+            /// How high it is: `Small` is 8 rem, `Medium` 16, `Large` 24; or a
+            /// [`Length`](crate::Length).
+            pub fn height(mut self, height: impl Into<Height>) -> Self {
+                self.0.css("height", height.into().css(["8rem", "16rem", "24rem"]));
+                self
+            }
+            /// How many columns of the grid it is in it takes.
+            pub fn span(mut self, span: Span) -> Self {
+                self.0.span = Some(match span {
+                    Span::Full => "full".to_owned(),
+                    Span::Columns(columns) => columns.max(1).to_string(),
+                });
+                self
+            }
+            /// Where its text sits.
+            pub fn align(mut self, align: Align) -> Self {
+                self.0.css("text-align", Some(align.as_str().to_owned()));
+                self
+            }
+            /// Shown only on this screen and wider ones.
+            pub fn visible_from(mut self, screen: Screen) -> Self {
+                self.0.from = screen.as_str();
+                self
+            }
+            /// Hidden on this screen only.
+            pub fn hidden_on(mut self, screen: Screen) -> Self {
+                self.0.hide_on = Some(screen_range(screen));
+                self
+            }
+            /// A class of the application's own stylesheet, for what the settings don't cover.
+            /// Letters, digits, dashes and underscores; several separated by spaces.
+            pub fn class(mut self, class: &str) -> Self {
+                let clean: String = class
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ' '))
+                    .collect();
+                self.0.class.push_str(&clean);
+                self.0.class.push(' ');
+                self
+            }
+        }
+
+        impl From<$kind> for Block {
+            fn from(block: $kind) -> Self {
+                block.0
+            }
+        }
+    )*};
+}
+
+/// The name `navis.css` gives the screens `screen` covers alone.
+#[allow(deprecated)]
+const fn screen_range(screen: Screen) -> &'static str {
+    match screen {
+        Screen::Phone | Screen::Small => "phone",
+        Screen::Tablet | Screen::Medium => "tablet",
+        Screen::Laptop | Screen::Large => "laptop",
+        Screen::Desktop | Screen::ExtraLarge => "desktop",
+        _ => "wide",
+    }
+}
+
+impl From<&str> for Block {
+    fn from(text: &str) -> Self {
+        Text::new(text).into()
+    }
+}
+
+impl From<String> for Block {
+    fn from(text: String) -> Self {
+        Text::new(text).into()
+    }
+}
+
+/// A record's page, as blocks: its sections, each a grid of its values drawn as the table and
+/// the form draw them.
+pub(crate) fn record_blocks(sections: &[crate::record_view::EntrySection], columns: u8) -> Vec<Block> {
+    sections
+        .iter()
+        .map(|section| {
+            let mut grid = Block::new("entries");
+            grid.set("columns", section.columns.unwrap_or(columns));
+            for entry in &section.entries {
+                let mut block = Block::new("entry");
+                block.set("label", entry.label.clone());
+                block.set("label_position", entry.label_position);
+                block.set("kind", entry.kind);
+                let notes = [
+                    ("hint", &entry.hint),
+                    ("helper", &entry.helper),
+                    ("prefix", &entry.prefix),
+                    ("suffix", &entry.suffix),
+                ];
+                for (name, text) in notes {
+                    if let Some(text) = text {
+                        block.set(name, text.clone());
+                    }
+                }
+                if let Some(color) = entry.color {
+                    block.set("color", color);
+                }
+                block.span = Some(entry.span.to_owned());
+                let mut value = Block::new("value");
+                value
+                    .props
+                    .insert("entry".to_owned(), serde_json::to_value(entry).unwrap_or_default());
+                block.children.push(value);
+                grid.children.push(block);
+            }
+            if section.heading.is_none() && section.description.is_none() {
+                return grid;
+            }
+            let mut wrapper = Block::new("section");
+            if let Some(heading) = &section.heading {
+                wrapper.set("heading", heading.clone());
+            }
+            if let Some(description) = &section.description {
+                wrapper.set("description", description.clone());
+            }
+            wrapper.set("collapsible", section.collapsible);
+            wrapper.set("collapsed", section.collapsed);
+            wrapper.set("aside", section.aside);
+            wrapper.children.push(grid);
+            wrapper
+        })
+        .collect()
+}
+
+/// A form's sections as blocks: each a grid of its fields, with the blocks the form put among
+/// them; a block takes the grid's whole width unless it says otherwise.
+pub(crate) fn form_blocks(sections: &[crate::form::SectionView], columns: u8) -> Vec<Block> {
+    sections
+        .iter()
+        .map(|section| {
+            let mut grid = Block::new("form-grid");
+            grid.set("columns", section.columns.unwrap_or(columns));
+            let mut placed = section.blocks.iter().peekable();
+            for (at, field) in section.fields.iter().enumerate() {
+                while let Some((_, block)) = placed.next_if(|(before, _)| *before == at) {
+                    grid.children.push(among_fields(block));
+                }
+                let mut block = Block::new("field");
+                block
+                    .props
+                    .insert("field".to_owned(), serde_json::to_value(field).unwrap_or_default());
+                grid.children.push(block);
+            }
+            for (_, block) in placed {
+                grid.children.push(among_fields(block));
+            }
+            if section.heading.is_none() && section.description.is_none() {
+                return grid;
+            }
+            let mut wrapper = Block::new("section");
+            if let Some(heading) = &section.heading {
+                wrapper.set("heading", heading.clone());
+            }
+            if let Some(description) = &section.description {
+                wrapper.set("description", description.clone());
+            }
+            wrapper.children.push(grid);
+            wrapper
+        })
+        .collect()
+}
+
+/// The texts of each kind of block a developer writes as captions, which the panel translates
+/// as it translates a column's label: headings, labels, descriptions, notes. Values and free
+/// text (a `Text`'s content, a badge, a stat's figure, a detail's value) are left as they are:
+/// they may be data.
+const CAPTIONS: &[(&str, &[&str])] = &[
+    ("section", &["heading", "description"]),
+    ("callout", &["heading", "description"]),
+    ("empty", &["heading", "description"]),
+    ("heading", &["text"]),
+    ("button", &["label", "tooltip", "confirm"]),
+    ("text", &["tooltip"]),
+    ("badge", &["tooltip"]),
+    ("stat", &["label", "description"]),
+    ("entry", &["label", "hint", "helper", "placeholder"]),
+];
+
+/// Translates the captions of `blocks`, serialized, and of the blocks inside them, into the
+/// reader's language. A text with no translation stays as it is, so a caption the developer
+/// translated already, or a name from the database, comes through unchanged.
+pub(crate) fn translate_captions(blocks: &mut Value, names: &crate::i18n::Names<'_>) {
+    match blocks {
+        Value::Array(blocks) => {
+            for block in blocks {
+                translate_captions(block, names);
+            }
+        }
+        Value::Object(block) => {
+            let kind = block.get("kind").and_then(Value::as_str).unwrap_or_default().to_owned();
+            if let Some(Value::Object(props)) = block.get_mut("props") {
+                translate_props(&kind, props, names);
+            }
+            if let Some(children) = block.get_mut("children") {
+                translate_captions(children, names);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Translates the captions among the `props` of a block of `kind`, and the blocks it holds
+/// among them: a section's actions and footer, a callout's actions.
+fn translate_props(kind: &str, props: &mut Map<String, Value>, names: &crate::i18n::Names<'_>) {
+    let captions = CAPTIONS
+        .iter()
+        .find(|(of, _)| *of == kind)
+        .map_or(&[][..], |(_, captions)| *captions);
+    for caption in captions {
+        translate_text(props.get_mut(*caption), names);
+    }
+    if kind == "steps"
+        && let Some(Value::Array(steps)) = props.get_mut("steps")
+    {
+        for step in steps {
+            translate_text(step.get_mut("label"), names);
+            translate_text(step.get_mut("note"), names);
+        }
+    }
+    for held in ["actions", "footer"] {
+        if let Some(blocks) = props.get_mut(held) {
+            translate_captions(blocks, names);
+        }
+    }
+}
+
+/// `text` in the reader's language, when it is text and not empty.
+fn translate_text(text: Option<&mut Value>, names: &crate::i18n::Names<'_>) {
+    if let Some(Value::String(text)) = text
+        && !text.is_empty()
+    {
+        *text = names.text(text);
+    }
+}
+
+/// A block among a form's fields: the whole row, unless it takes columns of its own.
+fn among_fields(block: &Block) -> Block {
+    let mut block = block.clone();
+    if block.span.is_none() {
+        block.span = Some("full".to_owned());
+    }
+    block.class.push_str("nv-form-item ");
+    block
+}
+
+settings!(
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps
+);
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_page_form_is_known_by_its_handler() {
+        assert_eq!(super::handler_key("demo::packing::send_message"), "send_message");
+        assert_eq!(super::handler_key("demo::pages::people::{{closure}}"), "people");
+        let mut seen = std::collections::HashMap::new();
+        assert_eq!(super::form_name("invite", &mut seen), "invite");
+        assert_eq!(super::form_name("invite", &mut seen), "invite-2");
+    }
+
+    use super::*;
+    use crate::look::Length;
+
+    #[test]
+    fn settings_become_css() {
+        let block: Block = Card::new()
+            .padding(Space::Large)
+            .margin_top(Length::px(20))
+            .width(Width::Medium)
+            .span(Span::Columns(2))
+            .visible_from(Screen::Tablet)
+            .hidden_on(Screen::Wide)
+            .class("promo \"><script>")
+            .into();
+        assert_eq!(
+            block.style,
+            "padding: var(--nv-space-7); margin-block-start: 20px; width: 32rem; "
+        );
+        assert_eq!(block.span.as_deref(), Some("2"));
+        assert_eq!((block.from, block.hide_on), (Some("md"), Some("wide")));
+        assert_eq!(block.class, "promo script ");
+    }
+
+    #[test]
+    fn blocks_nest() {
+        let block: Block = Grid::new(Columns::Two)
+            .add(Section::new("Shipping").description("Fast").add(Text::new("Two days")))
+            .into();
+        let json = serde_json::to_value(&block).expect("a block serializes");
+        assert_eq!(json["kind"], "grid");
+        assert_eq!(json["children"][0]["props"]["heading"], "Shipping");
+        assert_eq!(json["children"][0]["children"][0]["props"]["text"], "Two days");
+    }
+}
