@@ -319,7 +319,11 @@ After a filter of a has-many or many-to-many:
 
 - `.presence()` makes a many-to-many's filter ask "Some" or "None" too;
 - `.records()` makes a has-many's filter pick records, as a many-to-many's does;
-- `.at_least()` asks for a number and keeps the rows with at least that many related records.
+- `.at_least()` asks for a number and keeps the rows with at least that many related records;
+  `.debounce(..)` may follow it, as it follows a filter of text.
+
+On a belongs-to's filter, which picks the one record a row leads to, they stop the application
+at start.
 
 ```rust
 .filter(Customer::orders)

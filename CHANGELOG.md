@@ -11,14 +11,14 @@ All notable changes to Navis are written down here. The format follows
 - **Value traits**, in `navis::value` and at the crate's root: `Numerical` (whole numbers,
   `f32`, `f64`, `Decimal`), `WholeNumber`, `Dated` (`Timestamp`, `ZonedDateTime`, `Date`,
   `DateTime`), `Timed` (`Timestamp`, `ZonedDateTime`, `DateTime`, `Time`), `Textual` (`String`),
-  `Uploaded` (`UploadedFile`, `Vec<UploadedFile>`), `Holds<V>` (a value of `V`, or `Option<V>`; a `&str` for text)
-  and `Typed` (text and numbers), each also for an `Option` of its types. An option that only
+  `Uploaded` (`UploadedFile`, `Vec<UploadedFile>`), `Holds<V>` (a value of `V`, or `Option<V>`; a `&str` for text),
+  each also for an `Option` of its types. An option that only
   makes sense for one kind of value asks for its trait, so on another type it doesn't compile,
   with a message that says what fits. A newtype opts in with one line:
   `impl navis::WholeNumber for Cents {}`.
 - **A table knows, as a type, the item its chain is on** (`Table<M, C>`, `navis::table::cursor`):
   a column's option exists only right after a column, and an option about a kind of value only
-  on a column of that kind. Mistakes that compiled and quietly changed the wrong column or did
+  on a column of that kind; a filter's option only right after a filter that takes it. Mistakes that compiled and quietly changed the wrong column or did
   nothing are compile errors that say what fits. Zero cost: the state is a zero-sized marker,
   and the table is still built once, at start.
 - `.color_for(value, Color)` and `.icon_for(value, Icon)` take a value of the column's own type,
@@ -48,6 +48,8 @@ What to change when upgrading from 0.4:
 | `.searchable()` on a date, time, yes-or-no or fraction column | stops the application at start | breaking (it was ignored); filter by it instead |
 | `.show(..)` after a column that isn't a belongs-to's, or of another model than the relation's | compile error | breaking (it stopped the application, or was ignored on a many-to-many) |
 | `.count()`, `.exists()`, `.at_most(..)`, `.expandable(..)` after a column that isn't a relation's; `.sum(..)`, `.max(..)`, `.min(..)`, `.avg(..)` of another model's column | compile error | breaking (it stopped the application at start) |
+| `.debounce(..)` after anything but a filter of text or `.at_least()`: a filter of values to tick, a range, a relation's records, a column or a setting | compile error: it follows a filter with a box to type in | breaking (it was ignored, or set the pause of a filter named earlier) |
+| `.presence()`, `.records()`, `.at_least()` after anything but a relation's filter, or after `.at_least()` | compile error | breaking (it stopped the application at start or changed a filter named earlier; after `.at_least()` the last one won) |
 | `.color(value, Color)` | `.color_for(value, Color)` | deprecated; the value has the column's type |
 | `.icon_for("draft", Icon)` on an enum column, or a value of another enum | `.icon_for(Status::Draft, Icon)` | breaking: a text no longer compiles there (a misspelt one never matched) |
 | `.description(\|row\| ..)` | `.helper(\|row\| ..)` | deprecated |

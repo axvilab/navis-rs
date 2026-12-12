@@ -36,7 +36,7 @@ impl Resource for Users {
 
 #[tokio::test]
 #[should_panic(
-    expected = "Navis: the table of `Note` counts in its filter `author`, which isn't a has-many or many-to-many"
+    expected = "Navis: the table of `Note` sets `.at_least()` on its filter `author`, a belongs-to's, which picks the one record a row leads to; `.presence()`, `.records()` and `.at_least()` follow the filter of a has-many, a relation through others or a many-to-many"
 )]
 async fn a_belongs_to_filter_by_count_stops_the_application() {
     let _ = support::app(sqlite()).await;

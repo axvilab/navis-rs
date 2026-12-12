@@ -63,9 +63,9 @@ mod spec;
 mod table_options;
 
 pub use self::cursor::{
-    AfterSetting, ColumnCursor, Complete, Cursor, NoItem, OnAggregate, OnColumn, OnComputed, OnFilter, OnManyToMany,
-    OnManyToManyFilter, OnRelated, OnRelatedFilter, RelatedRecord, RelationCursor, RelationTo, SearchableCursor,
-    ShowsRecord, SortableCursor,
+    AfterSetting, ColumnCursor, Complete, Cursor, NoItem, OnAggregate, OnColumn, OnComputed, OnCountFilter, OnFilter,
+    OnManyToMany, OnManyToManyFilter, OnRelated, OnRelatedFilter, RelatedRecord, RelationCursor, RelationFilterCursor,
+    RelationTo, SearchableCursor, ShowsRecord, SortableCursor, TypedFilterCursor,
 };
 pub(crate) use self::many::*;
 pub(crate) use self::spec::*;

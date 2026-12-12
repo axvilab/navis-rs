@@ -1,0 +1,17 @@
+error[E0277]: `.debounce(..)` follows a filter the user types in, but here it follows `OnFilter<i64>`
+  --> tests/compile-fail/table_debounce_on_range.rs:58:38
+   |
+58 |     table.filter(Order::total_cents).debounce(Duration::ZERO)
+   |                                      ^^^^^^^^ needs a filter of text, or one `.at_least()` counts, right before it
+   |
+   = help: the trait `TypedFilterCursor` is not implemented for `OnFilter<i64>`
+   = note: a pause applies to a box the user types in: a filter of text, or the number `.at_least()` asks for; values to tick apply at once, and a range of numbers or dates when the user is done with both its ends
+note: required by a bound in `table::table_options::<impl navis::Table<M, C>>::debounce`
+  --> src/table/table_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn debounce(mut self, pause: Duration) -> Self
+   |     where
+   |         C: TypedFilterCursor,
+   |            ^^^^^^^^^^^^^^^^^ required by this bound in `table::table_options::<impl Table<M, C>>::debounce`

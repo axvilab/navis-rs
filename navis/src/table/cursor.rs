@@ -23,6 +23,7 @@ use serde::de::DeserializeOwned;
 use crate::cursor::cursor;
 pub use crate::cursor::{AfterSetting, Complete, Cursor, NoItem};
 use crate::form::probe::{self, FieldKind};
+use crate::value::Textual;
 
 /// A column of the model holding values of `T`, or the column of the related model a
 /// belongs-to's column [shows](super::Table::show).
@@ -51,6 +52,10 @@ pub struct OnRelatedFilter<N>(PhantomData<fn() -> N>);
 
 /// A filter through a many-to-many relation to records of `N`.
 pub struct OnManyToManyFilter<N>(PhantomData<fn() -> N>);
+
+/// A filter through a relation that keeps the rows with at least the number of related
+/// records the user types: [`at_least`](super::Table::at_least).
+pub struct OnCountFilter;
 
 /// What a relation's column holds, the related records of `N`, which it shows by their titles:
 /// text, so `.limit(..)` and `.wrap(..)` take it, and no other option about a kind of value.
@@ -117,6 +122,22 @@ pub trait RelationTo<N>: RelationCursor<Related = N> {}
 )]
 pub trait ShowsRecord<N>: RelationTo<N> {}
 
+/// A filter of one box the user types in: a pause before what is typed applies follows it.
+#[diagnostic::on_unimplemented(
+    message = "`.debounce(..)` follows a filter the user types in, but here it follows `{Self}`",
+    label = "needs a filter of text, or one `.at_least()` counts, right before it",
+    note = "a pause applies to a box the user types in: a filter of text, or the number `.at_least()` asks for; values to tick apply at once, and a range of numbers or dates when the user is done with both its ends"
+)]
+pub trait TypedFilterCursor: Cursor {}
+
+/// A relation's filter: the options that choose what it asks of the related records follow it.
+#[diagnostic::on_unimplemented(
+    message = "`.presence()`, `.records()` and `.at_least()` follow a relation's filter, but here they follow `{Self}`",
+    label = "needs a has-many's or a many-to-many's filter right before it",
+    note = "they choose, once, what the filter of a relation the resource lists asks of its records: `.filter(Customer::orders).at_least()`; a column's filter asks what its type does"
+)]
+pub trait RelationFilterCursor: Cursor {}
+
 cursor! {
     OnColumn<T>, T => AfterSetting;
     OnComputed<T>, T => AfterSetting;
@@ -126,6 +147,7 @@ cursor! {
     OnFilter<T>, T => AfterSetting;
     OnRelatedFilter<N>, N => AfterSetting;
     OnManyToManyFilter<N>, N => AfterSetting;
+    OnCountFilter => AfterSetting;
 }
 
 #[diagnostic::do_not_recommend]
@@ -185,4 +207,17 @@ impl<N> RelationTo<N> for OnManyToMany<N> {}
 impl<N> ShowsRecord<N> for OnRelated<N> {}
 
 #[diagnostic::do_not_recommend]
-impl<N> crate::value::Textual for RelatedRecord<N> {}
+impl<N> Textual for RelatedRecord<N> {}
+
+#[diagnostic::do_not_recommend]
+impl<T: Textual> TypedFilterCursor for OnFilter<T> {}
+#[diagnostic::do_not_recommend]
+impl TypedFilterCursor for OnCountFilter {}
+
+// A relation whose method returns a query may be a belongs-to, which has one record a row
+// leads to and nothing to count: its type is the same as a has-many's, so the table checks
+// that at start (`TableSpec::last_to_many_filter`).
+#[diagnostic::do_not_recommend]
+impl<N> RelationFilterCursor for OnRelatedFilter<N> {}
+#[diagnostic::do_not_recommend]
+impl<N> RelationFilterCursor for OnManyToManyFilter<N> {}

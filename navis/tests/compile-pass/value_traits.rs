@@ -3,7 +3,7 @@ use laravel::http::UploadedFile;
 use laravel::numeric::Decimal;
 use laravel::time::civil::{Date, DateTime, Time};
 use laravel::time::{Timestamp, ZonedDateTime};
-use navis::{Dated, Holds, Numerical, Textual, Timed, Typed, Uploaded, WholeNumber};
+use navis::{Dated, Holds, Numerical, Textual, Timed, Uploaded, WholeNumber};
 
 fn number<T: Numerical>() {}
 fn whole<T: WholeNumber>() {}
@@ -11,7 +11,6 @@ fn dated<T: Dated>() {}
 fn timed<T: Timed>() {}
 fn text<T: Textual>() {}
 fn upload<T: Uploaded>() {}
-fn typed<T: Typed>() {}
 fn holds<C: Holds<V>, V>(_value: V) {}
 
 #[derive(Clone, Copy)]
@@ -48,9 +47,6 @@ fn main() {
     upload::<UploadedFile>();
     upload::<Option<UploadedFile>>();
     upload::<Vec<UploadedFile>>();
-    typed::<String>();
-    typed::<Option<i64>>();
-    typed::<Decimal>();
     holds::<Status, _>(Status::Active);
     holds::<Option<Status>, _>(Status::Active);
     holds::<String, _>("draft");

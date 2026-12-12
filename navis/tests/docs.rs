@@ -10,6 +10,8 @@ use support::sqlite;
 /// The shop the guides describe: customers, their orders and the orders' lines, products and the
 /// collections they are shown in, reviews that name their customer by email.
 mod shop {
+    use std::time::Duration;
+
     use laravel::Enum;
     use laravel::db::Builder;
     use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasManyThrough, HasOneThrough, join_row, joined, model};
@@ -261,6 +263,8 @@ mod shop {
                 .row_action_content(ButtonContent::IconAndLabel)
                 .filter(Order::customer)
                 .filter(Order::lines)
+                .filter(Order::number)
+                .debounce(Duration::from_millis(300))
         }
 
         fn actions(actions: Actions<Order>) -> Actions<Order> {
