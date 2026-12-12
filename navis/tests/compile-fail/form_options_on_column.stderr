@@ -1,0 +1,17 @@
+error[E0277]: `.options(..)` and `.record_title(..)` follow a relation's field, but here they follow `OnField<i64>`
+  --> tests/compile-fail/form_options_on_column.rs:48:36
+   |
+48 |     form.field(Order::customer_id).options(|customers: Builder<Customer>| customers)
+   |                                    ^^^^^^^ needs a belongs-to's or a many-to-many's field right before it
+   |
+   = help: the trait `PickerCursor` is not implemented for `OnField<i64>`
+   = note: name the field by its relation, which the resource lists in `relations(..)`: `.field(Order::customer).options(..)`; a field named by the key column, `Order::customer_id`, picks too, but takes these options only through the relation
+note: required by a bound in `form::build::<impl navis::Form<M, C>>::options`
+  --> src/form/build.rs
+   |
+   | impl<M: Model, C> Form<M, C> {
+...
+   |     pub fn options(
+...
+   |         C: PickerCursor,
+   |            ^^^^^^^^^^^^ required by this bound in `form::build::<impl Form<M, C>>::options`

@@ -1,0 +1,10 @@
+error[E0277]: a definition can't end on `OnSection`, an item that isn't finished
+  --> tests/compile-fail/form_section_at_end.rs:47:43
+   |
+47 | fn form(form: Form<Order>) -> Form<Order, impl Complete> {
+   |                                           ^^^^^^^^^^^^^ the definition ends on an unfinished item
+48 |     form.field(Order::number).section("Money")
+   |     ------------------------------------------ return type was inferred to be `navis::Form<Order, OnSection>` here
+   |
+   = help: the trait `navis::Complete` is not implemented for `OnSection`
+   = note: a section needs a field after it: `.section("Price").field(Product::price_cents)`; leave out a section with no field

@@ -1,0 +1,17 @@
+error[E0277]: a field's option follows its field, but here it follows `NoItem`
+  --> tests/compile-fail/form_option_before_field.rs:48:10
+   |
+48 |     form.label("Number").field(Order::number)
+   |          ^^^^^ needs a field right before it
+   |
+   = help: the trait `FieldCursor` is not implemented for `NoItem`
+   = note: name the field first, `.field(Product::name).label(..)`; after `.section(..)`, `.block(..)` or a form's setting there is no field to change
+note: required by a bound in `form::build::<impl navis::Form<M, C>>::label`
+  --> src/form/build.rs
+   |
+   | impl<M: Model, C> Form<M, C> {
+...
+   |     pub fn label(mut self, label: impl Into<String>) -> Self
+   |     where
+   |         C: FieldCursor,
+   |            ^^^^^^^^^^^ required by this bound in `form::build::<impl Form<M, C>>::label`

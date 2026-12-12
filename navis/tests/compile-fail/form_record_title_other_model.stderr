@@ -1,0 +1,17 @@
+error[E0631]: type mismatch in closure arguments
+  --> tests/compile-fail/form_record_title_other_model.rs:48:33
+   |
+48 |     form.field(Order::customer).record_title(|tag: &Tag| tag.name.clone())
+   |                                 ^^^^^^^^^^^^ ----------- found signature defined here
+   |                                 |
+   |                                 expected due to this
+   |
+   = note: expected closure signature `for<'a> fn(&'a Customer) -> _`
+              found closure signature `fn(&Tag) -> _`
+note: required by a bound in `form::build::<impl navis::Form<M, C>>::record_title`
+  --> src/form/build.rs
+   |
+   | impl<M: Model, C> Form<M, C> {
+...
+   |     pub fn record_title(mut self, title: impl Fn(&C::Related) -> String + Send + Sync + 'static) -> Self
+   |                                               ^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `form::build::<impl Form<M, C>>::record_title`
