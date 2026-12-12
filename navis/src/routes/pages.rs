@@ -1,0 +1,552 @@
+//! The dashboard, the application's own pages and pages of a record, and the component gallery.
+
+use super::*;
+
+/// The resource's own blocks on screen `which` drawn into the page's places: its header, above,
+/// below and beside its content. Nothing when it has none, or the screen is in a dialog.
+pub(super) async fn place_blocks<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    (which, record): (crate::screen::Which, Option<&crate::resource::Record>),
+    request: &Request,
+    data: &mut Value,
+) -> laravel::Result<()> {
+    let user: Arc<dyn std::any::Any + Send + Sync> = visit.user.clone();
+    let seed = crate::resource::ScreenSeed {
+        user,
+        record,
+        lang: visit.lang.clone(),
+        query: form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+            .into_owned()
+            .collect(),
+        i18n: state.0.i18n.clone(),
+        zone: state.0.timezone.clone(),
+    };
+    let Some(placed) = resource.screen(which, seed).await? else {
+        return Ok(());
+    };
+    let names = crate::i18n::Names {
+        i18n: &state.0.i18n,
+        lang: &visit.lang,
+    };
+    let html = |blocks: &[crate::block::Block]| -> laravel::Result<String> {
+        if blocks.is_empty() {
+            return Ok(String::new());
+        }
+        let mut nodes = serde_json::to_value(blocks)?;
+        crate::block::translate_captions(&mut nodes, &names);
+        Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes }))
+            .render()?
+            .into_string())
+    };
+    data["screen"] = serde_json::json!({
+        "above": html(&placed.above)?,
+        "below": html(&placed.below)?,
+        "aside": html(&placed.aside)?,
+        "aside_width": placed.aside_width,
+    });
+    if !placed.header.is_empty() {
+        data["slots"]["page_actions"] = Value::from(html(&placed.header)?);
+    }
+    Ok(())
+}
+
+/// `GET {panel}/{page}`: one of the application's own pages, built of blocks.
+pub(super) async fn own_page<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    slug: &str,
+    page: &crate::page::PageRegistration,
+    (parts, request): (Parts, &Request),
+) -> laravel::Result<Response> {
+    if !visit.pages.iter().any(|seen| seen == slug) {
+        return Err(laravel::abort(403));
+    }
+    page_of_blocks(
+        state,
+        visit,
+        &format!("/{slug}"),
+        page,
+        (None, Value::Null),
+        serde_json::json!({}),
+        (parts, request),
+    )
+    .await
+}
+
+/// `GET {panel}/{resource}/{page}` and `GET {panel}/{resource}/{key}/{page}`: a page the
+/// application wrote for a resource, or for one of its records, under the resource's breadcrumbs.
+pub(super) async fn resource_page<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    resource: &dyn AnyResource,
+    page: &crate::page::PageRegistration,
+    key: Option<&str>,
+    (parts, request): (Parts, &Request),
+) -> laravel::Result<Response> {
+    let info = resource.info();
+    let table = state.0.url(&format!("/{}", info.slug));
+    let mut crumbs = vec![serde_json::json!({ "label": info.plural(&state.0.i18n, &visit.lang), "url": table })];
+    let mut title = String::new();
+    let record = match key {
+        Some(key) => {
+            let Some((record, record_title)) = resource.record_for_page(request, key).await? else {
+                return Err(laravel::abort(404));
+            };
+            title = record_title;
+            let url = resource.view_place().map(|_| {
+                state
+                    .0
+                    .url(&format!("/{}/{}", info.slug, crate::table::list::encode_segment(key)))
+            });
+            crumbs.push(serde_json::json!({ "label": &title, "url": url }));
+            Some(record)
+        }
+        None => None,
+    };
+    let context = crate::page::ErasedPage::current(request)?;
+    if !page.lets_in(&context, record.as_deref().map(|record| record as &dyn std::any::Any)) {
+        return Err(laravel::abort(403));
+    }
+    let current = format!("/{}", info.slug);
+    let mut head = serde_json::json!({});
+    if let (Some(key), Some(record)) = (key, &record) {
+        // The record's header, as on its own page, with the page's own actions after it.
+        let (back, listed) = opened_from(state, resource, key, back_param(request).as_deref(), request);
+        let path = format!(
+            "/{}/{}/{}",
+            info.slug,
+            crate::table::list::encode_segment(key),
+            page.slug
+        );
+        let here = if listed {
+            format!("{}?back={}", state.0.url(&path), crate::table::list::encode(&back))
+        } else {
+            state.0.url(&path)
+        };
+        let header = HeaderOf {
+            key,
+            title: &title,
+            record,
+            rights: resource.record_rights(request, record).await?,
+            limits: None,
+        };
+        record_header(
+            state,
+            &visit,
+            request,
+            resource,
+            header,
+            false,
+            (&back, &here),
+            &mut head,
+        )
+        .await?;
+        if listed {
+            let page_of = |other: &str| {
+                Some(state.0.url(&format!(
+                    "/{}/{}/{}",
+                    info.slug,
+                    crate::table::list::encode_segment(other),
+                    page.slug
+                )))
+            };
+            let walk = Walk {
+                key,
+                back: &back,
+                open_in: Place::Page,
+                page_of: &page_of,
+            };
+            head["neighbours"] = neighbours(state, &visit, request, resource, walk).await?;
+        }
+        head["back_url"] = Value::from(back.clone());
+        head["record_tabs"] = record_tabs(
+            state,
+            &visit,
+            resource,
+            key,
+            request,
+            (page.slug, listed.then_some(back.as_str())),
+        )
+        .await?;
+    }
+    page_of_blocks(
+        state,
+        visit,
+        &current,
+        page,
+        (record, Value::Array(crumbs)),
+        head,
+        (parts, request),
+    )
+    .await
+}
+
+/// A page of blocks the application wrote, in the panel's layout: `current` is the address the
+/// menu marks, `about` the record it is about and the breadcrumbs above its own name, `head` what
+/// the page of a record shows of it besides: its header and its tabs.
+async fn page_of_blocks<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    current: &str,
+    page: &crate::page::PageRegistration,
+    about: (Option<crate::resource::Record>, Value),
+    head: Value,
+    (mut parts, request): (Parts, &Request),
+) -> laravel::Result<Response> {
+    let (record, crumbs) = about;
+    let label = state.0.i18n.get(&visit.lang, page.label, &[]);
+    let mut data = shell::context(&state.0, &visit.visitor(), &Page { title: label, current });
+    let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .into_owned()
+        .collect();
+    let lang = visit.lang.clone();
+    let mut context = crate::page::ErasedPage::new(
+        visit.user,
+        visit.lang,
+        query,
+        (state.0.i18n.clone(), state.0.timezone.clone()),
+    );
+    if let Some(record) = record {
+        context = context.about(record);
+    }
+    parts.extensions.insert(context);
+    let mut built = (page.render)(parts).await?;
+    let names = crate::i18n::Names {
+        i18n: &state.0.i18n,
+        lang: &lang,
+    };
+    let action = request.path().to_owned();
+    // What was wrong with what a form of the page sent, and which form sent it: each form shows
+    // its own.
+    let session = request.session()?;
+    let flashed = crate::block::Flashed {
+        errors: session.get::<Value>("errors"),
+        sent: session.old::<String>("_form"),
+    };
+    let labels = crate::block::Block::draw_forms(
+        &mut built.blocks,
+        &action,
+        &names,
+        &state.0.timezone,
+        state.0.form_columns.count(),
+        &flashed,
+    );
+    // What was wrong with what the page's form sent, said of each field by its label, in the
+    // reader's language, in place of the framework's English the session flashed.
+    if !labels.is_empty()
+        && let Some(flashed) = flashed.errors
+    {
+        let forms = crate::i18n::relabel_flashed(flashed, &labels, &state.0.i18n, &lang);
+        data["errors"] = forms.get("default").cloned().unwrap_or_else(|| serde_json::json!({}));
+        data["form_errors"] = forms;
+    }
+    // The page's captions, as the developer wrote them in English, in the reader's language.
+    let title = names.text(&built.title);
+    data["title"] = Value::from(title.clone());
+    data["heading"] = Value::from(title.clone());
+    if let Value::Object(head) = head {
+        for (name, value) in head {
+            data[name] = value;
+        }
+    }
+    if let Value::Array(mut crumbs) = crumbs {
+        let back = crumbs.last().cloned().unwrap_or(Value::Null);
+        crumbs.push(serde_json::json!({ "label": title, "url": null }));
+        data["breadcrumbs"] = Value::Array(crumbs);
+        data["back"] = back;
+    }
+    data["subheading"] = built
+        .description
+        .as_deref()
+        .map_or(Value::Null, |description| Value::from(names.text(description)));
+    let mut blocks = serde_json::to_value(&built.blocks)?;
+    crate::block::translate_captions(&mut blocks, &names);
+    data["blocks"] = blocks;
+    data["header_widgets"] = Value::Array(Vec::new());
+    data["footer_widgets"] = Value::Array(Vec::new());
+    if !built.actions.is_empty() {
+        let mut actions = serde_json::to_value(&built.actions)?;
+        crate::block::translate_captions(&mut actions, &names);
+        let actions = view("navis::partials.blocks", serde_json::json!({ "nodes": actions }))
+            .render()?
+            .into_string();
+        data["slots"]["page_actions"] = Value::from(actions);
+    }
+    if let Some(width) = built.width {
+        data["content_width"] = width
+            .css(["64rem", "72rem", "80rem", "100%"])
+            .map_or(Value::Null, Value::from);
+    }
+    Ok(view("navis::own-page", data).into_response())
+}
+
+/// The tabs of a record whose resource has pages of a record the application wrote: its own
+/// page, as "Overview", and those pages the user may open, `current` marked; `null` without such
+/// pages. Its form is the header's Edit button, not a tab. Opened from the table, `back`, each
+/// tab still leads back to it and walks it.
+pub(super) async fn record_tabs<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    key: &str,
+    request: &Request,
+    (current, back): (&str, Option<&str>),
+) -> laravel::Result<Value> {
+    let info = resource.info();
+    let pages: Vec<_> = state
+        .0
+        .resource_pages
+        .iter()
+        .filter(|((owner, _), page)| *owner == info.slug && page.record.is_some())
+        .map(|(_, page)| *page)
+        .collect();
+    if pages.is_empty() {
+        return Ok(Value::Null);
+    }
+    let Some((record, _)) = resource.record_for_page(request, key).await? else {
+        return Ok(Value::Null);
+    };
+    let base = format!("/{}/{}", info.slug, crate::table::list::encode_segment(key));
+    let text = |text: &str| state.0.i18n.get(&visit.lang, text, &[]);
+    let address = |path: String| match back {
+        Some(back) => format!("{}?back={}", state.0.url(&path), crate::table::list::encode(back)),
+        None => state.0.url(&path),
+    };
+    let tab = |label: String, path: String, name: &str| serde_json::json!({ "label": label, "url": address(path), "active": name == current });
+    let mut tabs = Vec::new();
+    // Editing is the header's button, not a part of the record.
+    if resource.view_place().is_some() {
+        tabs.push(tab(text("Overview"), base.clone(), "view"));
+    }
+    let context = crate::page::ErasedPage::current(request)?;
+    let record: &dyn std::any::Any = record.as_ref();
+    for page in pages {
+        if page.lets_in(&context, Some(record)) {
+            tabs.push(tab(text(page.label), format!("{base}/{}", page.slug), page.slug));
+        }
+    }
+    Ok(Value::Array(tabs))
+}
+
+/// `GET {panel}/{resource}/{key}/{page}`: a page the application wrote for one record.
+pub(crate) async fn record_page<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key, name)): Params<(String, String, String)>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    let (parts, request) = split(raw).await?;
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let Some(page) = state
+        .0
+        .resource_pages
+        .get(&(slug.clone(), name))
+        .filter(|page| page.record.is_some())
+    else {
+        return Err(laravel::abort(404));
+    };
+    resource_page(&state, visit, resource.as_ref(), page, Some(&key), (parts, &request)).await
+}
+
+/// What a page's form sent, given to the page's `submit`, then back to the page with its notice,
+/// or where the answer leads. A page without a `submit` takes nothing but what its forms with a
+/// handler send.
+pub(super) async fn page_submit<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    page: &crate::page::PageRegistration,
+    record: Option<crate::resource::Record>,
+    sent: (Parts, &Request),
+) -> laravel::Result<Response> {
+    page_form_submit(state, visit, page, (record, None), sent).await
+}
+
+/// Which of a page's forms sent the request: the `_form` of a form with a handler.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct SentForm {
+    #[serde(default, rename = "_form")]
+    form: Option<String>,
+}
+
+/// What a page's form sent, given to its handler: the page's function runs again to build its
+/// forms, and the form the request names takes it. A form without a handler sends to the page's
+/// `submit`. Then back to the page with its notice, or where the answer leads. `records` is the
+/// record of a record's page, read twice: for the page's function and for the form's handler.
+async fn page_form_submit<U: PanelUser>(
+    state: &State,
+    visit: Visit<U>,
+    page: &crate::page::PageRegistration,
+    records: (Option<crate::resource::Record>, Option<crate::resource::Record>),
+    (mut parts, request): (Parts, &Request),
+) -> laravel::Result<Response> {
+    let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .into_owned()
+        .collect();
+    let context = crate::page::ErasedPage::new(
+        visit.user.clone(),
+        visit.lang.clone(),
+        query,
+        (state.0.i18n.clone(), state.0.timezone.clone()),
+    );
+    let about = |context: crate::page::ErasedPage, record: Option<crate::resource::Record>| match record {
+        Some(record) => context.about(record),
+        None => context,
+    };
+    let (record, again) = records;
+    let done = match request.validate::<SentForm>().await?.form {
+        Some(name) => {
+            let mut built_from = parts.clone();
+            built_from.extensions.insert(about(context.clone(), again));
+            let built = (page.render)(built_from).await?;
+            let Some(run) = crate::block::Block::form_run(&built.blocks, &name) else {
+                return Err(laravel::abort(404));
+            };
+            parts.extensions.insert(about(context, record));
+            run(parts, request).await?
+        }
+        None => {
+            let Some(submit) = page.submit else {
+                return Err(laravel::abort(405));
+            };
+            parts.extensions.insert(about(context, record));
+            submit(parts, request).await?
+        }
+    };
+    let notices = done
+        .notice
+        .iter()
+        .map(|notice| shown_notice(state, &visit.lang, notice))
+        .collect();
+    let next = done.redirect.unwrap_or_else(|| request.path().to_owned());
+    back_with(&state.0, request, notices, next)
+}
+
+/// The record a page of a resource is about, allowed for the user, or why not.
+pub(super) async fn page_record(
+    resource: &dyn AnyResource,
+    page: &crate::page::PageRegistration,
+    key: Option<&str>,
+    request: &Request,
+) -> laravel::Result<Option<crate::resource::Record>> {
+    let record = match key {
+        Some(key) => match resource.record_for_page(request, key).await? {
+            Some((record, _)) => Some(record),
+            None => return Err(laravel::abort(404)),
+        },
+        None => None,
+    };
+    let context = crate::page::ErasedPage::current(request)?;
+    if !page.lets_in(&context, record.as_deref().map(|record| record as &dyn std::any::Any)) {
+        return Err(laravel::abort(403));
+    }
+    Ok(record)
+}
+
+/// `POST {panel}/{resource}/{key}/{page}`: what a record's page's form sent.
+pub(crate) async fn record_page_submit<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, key, name)): Params<(String, String, String)>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    let (parts, request) = split(raw).await?;
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(&state, &visit, &slug)?;
+    let Some(page) = state
+        .0
+        .resource_pages
+        .get(&(slug.clone(), name))
+        .filter(|page| page.record.is_some())
+    else {
+        return Err(laravel::abort(404));
+    };
+    let record = page_record(resource.as_ref(), page, Some(&key), &request).await?;
+    // A form with a handler is found by running the page's function again, which takes a
+    // record of its own.
+    let again = if request.validate::<SentForm>().await?.form.is_some() {
+        page_record(resource.as_ref(), page, Some(&key), &request).await?
+    } else {
+        None
+    };
+    page_form_submit(&state, visit, page, (record, again), (parts, &request)).await
+}
+
+/// `GET {panel}/`: the dashboard.
+pub(crate) async fn dashboard<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let title = state.0.i18n.get(&visit.lang, "Dashboard", &[]);
+    let mut data = shell::context(&state.0, &visit.visitor(), &Page { title, current: "/" });
+    data["widgets"] = Value::Array(Vec::new());
+    data["shortcuts"] = Value::Array(shortcuts(&state, &visit, &request).await?);
+    data["dashboard_columns"] = Value::from(2);
+    Ok(view("navis::dashboard", data).into_response())
+}
+
+/// The dashboard's shortcuts, while it has no widgets: each resource of the menu the user may
+/// see, in the menu's order, with how many records they see (one count query each) and, when
+/// they may create one, the address of its form.
+async fn shortcuts<U>(state: &State, visit: &Visit<U>, request: &Request) -> laravel::Result<Vec<Value>> {
+    let i18n = &state.0.i18n;
+    // Ungrouped first, as in the menu.
+    let mut groups: Vec<(Option<&str>, Vec<Value>)> = vec![(None, Vec::new())];
+    for resource in state.0.resources.values() {
+        let info = resource.info();
+        if !info.in_menu || !visit.resources.contains(&info.slug) {
+            continue;
+        }
+        let url = state.0.url(&format!("/{}", info.slug));
+        let count = resource.count(request).await?;
+        let create = match resource.may_create(request).await? {
+            true => {
+                serde_json::json!({ "url": format!("{url}/create"), "label": info.create_label(i18n, &visit.lang) })
+            }
+            false => Value::Null,
+        };
+        let shortcut = serde_json::json!({
+            "label": info.plural(i18n, &visit.lang),
+            "icon": info.icon.svg("nv-icon"),
+            "url": url,
+            "count": crate::format::Formats::new(&visit.lang).number(count as f64, 0),
+            "create": create,
+        });
+        match groups.iter_mut().find(|(group, _)| *group == info.group) {
+            Some((_, shortcuts)) => shortcuts.push(shortcut),
+            None => groups.push((info.group, vec![shortcut])),
+        }
+    }
+    Ok(groups.into_iter().flat_map(|(_, shortcuts)| shortcuts).collect())
+}
+
+/// `GET {panel}/components`: every component, for checking the look. Debug builds only.
+pub(crate) async fn gallery<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let page = Page {
+        title: "Components".into(),
+        current: "/components",
+    };
+    Ok(view("navis::gallery", shell::context(&state.0, &visit.visitor(), &page)).into_response())
+}

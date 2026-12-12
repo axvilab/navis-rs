@@ -1,0 +1,222 @@
+//! Where a request came from and where a page goes back to: the addresses the routes build.
+
+use super::*;
+
+/// The `back` of the request's own query: the table a record's page was opened from.
+pub(super) fn back_param(request: &Request) -> Option<String> {
+    form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .find(|(name, _)| name == "back")
+        .map(|(_, value)| value.into_owned())
+}
+
+/// Whether the request came from a form in a modal or a drawer: the script fetches the form into
+/// the page's overlay and sends it from there.
+pub(super) fn from_dialog(request: &Request) -> bool {
+    request.header("hx-request") == Some("true")
+        && matches!(
+            request.header("hx-target"),
+            Some("nv-overlay" | "nv-dialog-form" | "nv-overlay-pick" | "nv-pick-form")
+        )
+}
+
+/// Whether the script sent a form on its own page: one with a file field, so that a form sent
+/// back with what is wrong keeps the files chosen. It wants the form alone back, or where to go.
+pub(super) fn from_page_script(request: &Request) -> bool {
+    request.header("hx-request") == Some("true") && request.header("hx-target") == Some("nv-page-form")
+}
+
+/// The table to come back to after a form: the address in `back` when it is this resource's
+/// table, with its search, sort and page; else the plain table.
+pub(super) fn back_to(state: &State, resource: &dyn AnyResource, back: Option<&str>) -> String {
+    let table = state.0.url(&format!("/{}", resource.info().slug));
+    back.map(local_part)
+        .filter(|local| {
+            *local == table
+                || local.starts_with(&format!("{table}?"))
+                || is_view_page(&table, local)
+                || lists_here(state, resource, local)
+        })
+        .map_or(table, str::to_owned)
+}
+
+/// Whether `local` is the own page of one of the records of the table at `table`, which its
+/// form goes back to when opened from there.
+fn is_view_page(table: &str, local: &str) -> bool {
+    let Some(rest) = local.strip_prefix(&format!("{table}/")) else {
+        return false;
+    };
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    !path.is_empty() && !path.contains('/') && !matches!(path, "create" | "export")
+}
+
+/// The key, as an address writes it, of the record whose edit page or own page `local` is, in
+/// the table at `table`.
+fn record_page_key<'a>(table: &str, local: &'a str) -> Option<&'a str> {
+    let rest = local.strip_prefix(&format!("{table}/"))?;
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    match path.split('/').collect::<Vec<_>>().as_slice() {
+        [key, "edit"] if !key.is_empty() => Some(key),
+        [key] if !key.is_empty() && !matches!(*key, "create" | "export") => Some(key),
+        _ => None,
+    }
+}
+
+/// The key, as an address writes it, of the record whose edit page, own page or a page the
+/// application wrote for it `local` is, in the table at `table`.
+pub(super) fn any_record_page_key<'a>(state: &State, table: &str, local: &'a str) -> Option<&'a str> {
+    record_page_key(table, local).or_else(|| written_record_page_key(state, table, local))
+}
+
+/// The key, as an address writes it, of the record whose page the application wrote `local` is,
+/// in the table at `table`: `/{resource}/{key}/{page}`.
+fn written_record_page_key<'a>(state: &State, table: &str, local: &'a str) -> Option<&'a str> {
+    let rest = local.strip_prefix(&format!("{table}/"))?;
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    let slug = table.rsplit('/').next()?;
+    match path.split('/').collect::<Vec<_>>().as_slice() {
+        [key, page] if !key.is_empty() => state
+            .0
+            .resource_pages
+            .get(&(slug.to_owned(), (*page).to_owned()))
+            .filter(|page| page.record.is_some())
+            .map(|_| *key),
+        _ => None,
+    }
+}
+
+/// The address in the `back` of `local`'s own query: the table a record's page was opened from.
+pub(super) fn back_of(local: &str) -> Option<String> {
+    let query = local.split_once('?')?.1;
+    let query = query.split('#').next().unwrap_or(query);
+    form_urlencoded::parse(query.as_bytes())
+        .find(|(name, _)| name == "back")
+        .map(|(_, value)| value.into_owned())
+}
+
+/// Whether the panel's page at `local` shows a related list of `resource`'s records: another
+/// resource's edit page, or the list's own page.
+pub(super) fn lists_here(state: &State, resource: &dyn AnyResource, local: &str) -> bool {
+    let Some(rest) = local.strip_prefix(&state.0.url("/")) else {
+        return false;
+    };
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    let model = resource.info().model;
+    let lists = |slug: &str, relation: Option<&str>| {
+        state.0.resources.get(slug).is_some_and(|parent| {
+            parent
+                .lists()
+                .iter()
+                .any(|list| list.related == model && relation.is_none_or(|name| name == list.relation))
+        })
+    };
+    match path.split('/').collect::<Vec<_>>().as_slice() {
+        [slug, _, "edit"] => lists(slug, None),
+        ["related", slug, _, relation] => lists(slug, Some(relation)),
+        [slug, key] => !matches!(*key, "create" | "export") && lists(slug, None),
+        _ => false,
+    }
+}
+
+/// The address of the related list `relation` of the record with this key of the resource at
+/// `slug`: the list's own page.
+pub(super) fn related_url(state: &State, slug: &str, key: &str, relation: &str) -> String {
+    state.0.url(&format!(
+        "/related/{slug}/{}/{relation}",
+        crate::table::list::encode_segment(key)
+    ))
+}
+
+/// The address of the own page of the record with this key of the resource at `slug`; none
+/// for a key its page can't have (see [`crate::table::list::view_url`]).
+pub(super) fn view_url(state: &State, slug: &str, key: &str) -> Option<String> {
+    crate::table::list::view_url(&state.0.url(&format!("/{slug}")), key)
+}
+
+/// The address of the form of the record with this key of the resource at `slug`.
+pub(super) fn edit_url(state: &State, slug: &str, key: &str) -> String {
+    state
+        .0
+        .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key)))
+}
+
+/// Where the records of `resource` open on their own page: as the resource says; else, when it
+/// has no cards or related lists, which a dialog leaves out, in the kind of dialog its form edits
+/// them in; else as the panel does.
+pub(super) fn view_place(state: &State, resource: &dyn AnyResource) -> Place {
+    if let Some(place) = resource.view_place().flatten() {
+        return place;
+    }
+    match resource.place(true) {
+        Place::Page => state.0.view_in,
+        dialog if resource.lists().is_empty() => dialog,
+        _ => state.0.view_in,
+    }
+}
+
+/// What opens a form: a link to its page, which the script fetches into the overlay when the
+/// form opens in a dialog.
+pub(super) fn opener(url: &str, place: Place) -> Value {
+    match place {
+        Place::Page => serde_json::json!({}),
+        Place::Modal | Place::Drawer => serde_json::json!({
+            "hx-get": url,
+            "hx-target": "#nv-overlay",
+            "hx-swap": "innerHTML",
+            "hx-push-url": "false",
+        }),
+    }
+}
+
+/// The address the user came to a form from: the page that fetched it, else the one that linked
+/// to it.
+pub(super) fn came_from(request: &Request) -> Option<&str> {
+    request.header("hx-current-url").or_else(|| request.header("referer"))
+}
+
+/// The path and query of the address `url`, without its scheme and host.
+pub(super) fn local_part(url: &str) -> &str {
+    match url.split_once("://") {
+        Some((_, rest)) => rest.find('/').map_or("/", |at| &rest[at..]),
+        None => url,
+    }
+}
+
+/// Whether `local`, a path with an optional query, is a page of the panel at `path`. Never one
+/// with a backslash or a control character: browsers read `/\host` as `//host`, another site.
+pub(super) fn inside_panel(local: &str, path: &str) -> bool {
+    !local.contains("://")
+        && !local.starts_with("//")
+        && !local.contains('\\')
+        && !local.chars().any(char::is_control)
+        && (local == path || local.starts_with(&format!("{path}/")) || local.starts_with(&format!("{path}?")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{inside_panel, local_part};
+
+    #[test]
+    fn only_panel_pages_are_followed_after_sign_in() {
+        assert_eq!(
+            local_part("http://localhost/admin/products?page=2"),
+            "/admin/products?page=2"
+        );
+        assert_eq!(local_part("http://localhost"), "/");
+        assert!(inside_panel("/admin/products?page=2", "/admin"));
+        assert!(inside_panel("/admin", "/admin"));
+        assert!(!inside_panel("/administrator", "/admin"));
+        assert!(!inside_panel("/", "/admin"));
+        assert!(!inside_panel("https://evil.example/admin/x", "/admin"));
+        assert!(!inside_panel("//evil.example/admin", "/admin"));
+        // A panel at the root of its host takes every local address, and still no other host.
+        assert!(inside_panel("/products?page=2", ""));
+        assert!(inside_panel("/", ""));
+        assert!(!inside_panel("//evil.example/x", ""));
+        assert!(!inside_panel("https://evil.example/x", ""));
+        // Browsers read `/\` as `//`.
+        assert!(!inside_panel("/\\evil.example", ""));
+        assert!(!inside_panel("/\\/evil.example", ""));
+        assert!(!inside_panel("/admin/\\evil", "/admin"));
+        assert!(!inside_panel("/\tevil.example", ""));
+    }
+}
