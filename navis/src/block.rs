@@ -98,6 +98,7 @@ impl Block {
     ) {
         for block in blocks {
             if let Some(form) = block.form.clone() {
+                form.check_columns(drawing.columns);
                 let name = form.key.as_deref().map(|key| form_name(key, drawn));
                 let mut sections = form.view(drawing.names, drawing.zone);
                 if let Some(name) = &name {
@@ -1223,12 +1224,20 @@ impl<T: serde::de::DeserializeOwned> InputForm<T> {
     }
 
     /// The field takes this many of its section's columns.
+    ///
+    /// # Panics
+    ///
+    /// When the page is drawn, if the field spans more columns than the form has.
     pub fn span(mut self, columns: crate::Columns) -> Self {
         self.form.span(columns);
         self
     }
 
     /// Starts a section at the field named next, under this heading.
+    ///
+    /// # Panics
+    ///
+    /// When the form is put on the page, if no field is named after it.
     pub fn section(mut self, heading: impl Into<String>) -> Self {
         self.form.section(heading.into());
         self
@@ -1275,6 +1284,7 @@ impl<T: serde::de::DeserializeOwned> Default for InputForm<T> {
 
 impl<T> From<InputForm<T>> for Block {
     fn from(form: InputForm<T>) -> Self {
+        form.form.check_sections();
         let mut block = form.settings;
         block.form = Some(std::sync::Arc::new(form.form));
         block

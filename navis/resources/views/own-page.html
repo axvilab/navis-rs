@@ -3,4 +3,5 @@
 {% block page %}
 {% include "navis::partials.record-tabs" %}
 <div class="nv-blocks">{% for node in blocks %}{% include "navis::partials.block" %}{% endfor %}</div>
+{% include "navis::resources._record-forms" %}
 {% endblock page %}

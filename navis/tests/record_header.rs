@@ -3,7 +3,7 @@
 mod support;
 
 use laravel::testing::prelude::*;
-use navis::{Action, Actions, Done, Form, Icon, RecordContext, Resource, Shown};
+use navis::{Action, Actions, Color, Done, Form, Icon, RecordContext, Resource, Shown};
 use support::{Product, User, app, products, sqlite};
 
 #[laravel::input(fills = Product)]
@@ -109,6 +109,25 @@ impl Resource for SeveralFree {
     }
 }
 
+/// One dangerous action that asks first, without Delete.
+pub struct LoneDanger;
+
+#[navis::resource(input = StoreProduct)]
+impl Resource for LoneDanger {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("lone-danger");
+
+    fn form(form: Form<Product>) -> Form<Product> {
+        form.field(Product::name)
+    }
+
+    fn actions(actions: Actions<Product>) -> Actions<Product> {
+        actions
+            .without_delete()
+            .row(act("Purge").color(Color::Danger).confirm("Purge :title?"))
+    }
+}
+
 /// The opening tags of the page that send the action at `url`.
 fn tags<'a>(html: &'a str, url: &str) -> Vec<&'a str> {
     let needle = format!("formaction=\"{url}\"");
@@ -208,6 +227,27 @@ async fn without_shown_the_header_keeps_its_rule() -> laravel::Result<()> {
             let polish = html.find("/admin/several-free/actions/polish").unwrap_or(usize::MAX);
             let delete = html.find("form=\"nv-delete-record\" class=\"nv-dd-item\"").unwrap_or(0);
             assert!(polish < delete, "{at} {dialog}");
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lone_button_keeps_its_actions_color() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 1).await?;
+    for at in PAGES {
+        for dialog in [false, true] {
+            // The button and its question are in the action's colour, as in a row.
+            let html = page(&app, &admin, "lone-danger", at, dialog).await;
+            let tags = tags(&html, "/admin/lone-danger/actions/purge");
+            assert_eq!(tags.len(), 1, "{at} {dialog}");
+            assert!(tags[0].contains("data-color=\"danger\""), "{at} {dialog}: {}", tags[0]);
+            assert!(
+                tags[0].contains("data-confirm-color=\"danger\""),
+                "{at} {dialog}: {}",
+                tags[0]
+            );
         }
     }
     Ok(())

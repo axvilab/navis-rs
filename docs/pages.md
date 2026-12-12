@@ -148,7 +148,9 @@ fn packable(cx: &RecordContext<User, Order>) -> bool {
 The record is read through the resource's scope and allowed by its policy's `view`; `allowed`
 then takes the user and the record. Once a resource has pages of a record, the record's own
 page, as "Overview", and those pages show as tabs above them, each tab for those who may open
-it; editing stays the header's button. A
+it. Each of those pages has the record's header, as its Overview does: **Edit**, the actions
+offered on the record, **Delete** and, opened from the table, the arrows to the same page of the
+records before and after it there; the page's own `.actions(..)` follow. A
 page of the resource itself takes a `PageContext` and is at `/admin/orders/import`. A resource's
 pages aren't in the menu, so they take no `group`, `sort` or `badge`; `create`, `export` and
 `edit` are the panel's own addresses.

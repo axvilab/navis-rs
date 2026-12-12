@@ -2683,6 +2683,9 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
   cursor: pointer;
 }
 .nv-affix-button:hover { background: var(--nv-surface-2); color: var(--nv-ink); }
+/* A field's action in a colour of its own, such as a danger one, says so on its icon. */
+.nv-affix-button[data-color],
+.nv-affix-button[data-color]:hover { color: var(--nv-c-fg); }
 .nv-affix-button:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: -2px; }
 .nv-affix-button svg { width: 1.15em; height: 1.15em; }
 .nv-affix-button .is-hide,

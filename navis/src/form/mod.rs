@@ -510,6 +510,8 @@ pub(crate) struct PageForm {
     current: Option<usize>,
     /// A section announced, waiting for the field named next.
     pending_section: Option<(String, Option<String>, Option<Columns>)>,
+    /// Its input struct's name, for what stops it.
+    input: &'static str,
 }
 
 impl PageForm {
@@ -527,6 +529,7 @@ impl PageForm {
             key: None,
             current: None,
             pending_section: None,
+            input: std::any::type_name::<T>().rsplit("::").next().unwrap_or_default(),
         }
     }
 
@@ -588,10 +591,48 @@ impl PageForm {
         }
     }
 
+    /// Stops when the form can't be shown as written: a section started with no field after it.
+    pub(crate) fn check_sections(&self) {
+        assert!(
+            self.pending_section.is_none(),
+            "Navis: the page's form of `{}` starts a section and names no field after it",
+            self.input
+        );
+    }
+
+    /// Stops when a field spans more columns than the form has, `panel` being the panel's.
+    pub(crate) fn check_columns(&self, panel: u8) {
+        let form = format!("the page's form of `{}`", self.input);
+        check_spans(&self.fields, self.columns.map_or(panel, Columns::count), &form);
+    }
+
     /// Its sections, as the panel's forms draw them.
     pub(crate) fn view(&self, names: &Names<'_>, zone: &TimeZone) -> Vec<SectionView> {
         let read = |spec: &FieldSpec| self.values.get(spec.field.name).and_then(json_scalar);
         sections_of(&self.fields, (&[], &[], &[]), self.columns, &read, names, zone)
+    }
+}
+
+/// Stops when a field of `fields` spans more columns than its section has; `columns` is the
+/// form's, for a section that sets none, and `form` names the form.
+fn check_spans(fields: &[FieldSpec], columns: u8, form: &str) {
+    let mut section: Option<&(String, Option<String>, Option<Columns>)> = None;
+    for spec in fields {
+        if spec.section.is_some() {
+            section = spec.section.as_ref();
+        }
+        let Some(span) = spec.span else { continue };
+        let columns = section.and_then(|section| section.2).map_or(columns, Columns::count);
+        let place = section.map_or_else(
+            || "the form".to_owned(),
+            |section| format!("its section “{}”", section.0),
+        );
+        assert!(
+            span.count() <= columns,
+            "Navis: the field `{}` of {form} spans {} columns, but {place} has {columns}; give it fewer, or give the section more with `.columns(..)`",
+            spec.field.name,
+            span.count(),
+        );
     }
 }
 
@@ -644,6 +685,8 @@ pub(crate) struct AffixView {
     pub icon: Option<Icon>,
     /// The question asked before it runs.
     pub confirm: Option<String>,
+    /// What running it does, said under the question.
+    pub explain: Option<String>,
     pub color: &'static str,
 }
 
@@ -1602,25 +1645,7 @@ impl<M: Model> Form<M> {
     /// Stops at start when a field spans more columns than its section has, `panel` being the
     /// panel's columns.
     pub(crate) fn check_columns(&self, panel: Columns, form: &str) {
-        let mut section: Option<&(String, Option<String>, Option<Columns>)> = None;
-        for spec in &self.fields {
-            if spec.section.is_some() {
-                section = spec.section.as_ref();
-            }
-            let Some(span) = spec.span else { continue };
-            let columns = section.and_then(|section| section.2).or(self.columns).unwrap_or(panel);
-            let place = section.map_or_else(
-                || "the form".to_owned(),
-                |section| format!("its section “{}”", section.0),
-            );
-            assert!(
-                span <= columns,
-                "Navis: the field `{}` of {form} spans {} columns, but {place} has {}; give it fewer, or give the section more with `.columns(..)`",
-                spec.field.name,
-                span.count(),
-                columns.count()
-            );
-        }
+        check_spans(&self.fields, self.columns.map_or(panel.count(), Columns::count), form);
     }
 
     /// A button at the end of the field's box that runs `action` on the form as it is now,
@@ -1631,7 +1656,8 @@ impl<M: Model> Form<M> {
     /// `update` for the record, or its `create` in the form for a new record. An action that
     /// names its own `.policy(..)` is allowed by it for a record being edited, and in the form
     /// for a new record only with [`Action::policy_for_new`] as well, which `create` and it
-    /// must both allow.
+    /// must both allow. The form for a new record has no record yet, so the action's
+    /// [`allowed`](Action::allowed), asked of a record, isn't asked there; those two are.
     #[must_use]
     pub fn suffix_action(self, action: Action<M, ()>) -> Self
     where
@@ -1716,6 +1742,49 @@ impl<M: Model> Form<M> {
             );
         }
         self
+    }
+
+    /// Stops at start when an action's form, `of` naming the action and its resource, says what
+    /// only a resource's form can do: a field's action, a block among its fields, where it opens,
+    /// where it goes once saved, "Create & create another" or its pickers' buttons. An action's
+    /// form draws its fields only, in the action's own dialog or page.
+    pub(crate) fn check_action_form(&self, of: &str) {
+        if let Some(affix) = self.affixes.first() {
+            let side = if affix.prefix { "prefix_action" } else { "suffix_action" };
+            panic!(
+                "Navis: {of} gives the field `{}` of its form a `{side}`, which an action's form doesn't show; \
+                 give the field's action to the resource's own form",
+                affix.field
+            );
+        }
+        let blocks = !self.blocks.is_empty() || self.fields.iter().any(|spec| !spec.blocks.is_empty());
+        assert!(
+            !blocks,
+            "Navis: {of} puts a `.block(..)` among its form's fields, which an action's form doesn't show; \
+             say it in the action's `.confirm(..)` question or a field's `.helper(..)`"
+        );
+        let resource_only = [
+            (
+                "`create_in`/`edit_in`/`open_in`",
+                self.create_in != Place::Page || self.edit_in != Place::Page,
+            ),
+            (
+                "`after_create`/`after_update`",
+                self.after_create.is_some() || self.after_update.is_some(),
+            ),
+            ("`without_create_another`", !self.create_another),
+            (
+                "`creatable_pickers`/`editable_pickers`",
+                self.creatable.is_some() || self.editable.is_some(),
+            ),
+        ];
+        for (method, set) in resource_only {
+            assert!(
+                !set,
+                "Navis: {of} sets {method} on its form, which only a resource's form has; an action's form opens \
+                 where the action does and saves nothing; leave it out"
+            );
+        }
     }
 
     /// Each field takes the icons and colours of the values of the table's column of the same

@@ -157,7 +157,7 @@ fn actions(actions: Actions<Post>) -> Actions<Post> {
   fields they fill, and `create`'s fill the rest.
 - It is offered where the user may create a record and see this one: the policy's or
   `allowed`'s `Create` and `View`. `.allowed(..)` narrows it, `.label(..)`, `.icon(..)` and
-  `.shown(..)` change its button ("Replicate", with a copy icon), and `.on_record(true)` offers
+  `.shown(..)` change its button ("Duplicate", with a copy icon), and `.on_record(true)` offers
   it on the record's page and form too.
 
 ## Taking the built-in ones away

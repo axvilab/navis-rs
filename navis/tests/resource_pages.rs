@@ -3,8 +3,8 @@
 mod support;
 
 use laravel::testing::prelude::*;
-use navis::block::{Detail, Text};
-use navis::{Page, PageContext, RecordContext, Resource};
+use navis::block::{Button, Detail, Text};
+use navis::{Action, Actions, Done, Page, PageContext, RecordContext, Resource, Table};
 use support::{Product, User, app, products, sqlite};
 
 #[laravel::input(fills = Product)]
@@ -27,6 +27,18 @@ impl Resource for Products {
     fn title(product: &Product) -> String {
         product.name.clone()
     }
+
+    fn table(table: Table<Product>) -> Table<Product> {
+        table.column(Product::name).sortable()
+    }
+
+    fn actions(actions: Actions<Product>) -> Actions<Product> {
+        actions.row(
+            Action::new("Restock")
+                .on_record(true)
+                .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Restocked"))),
+        )
+    }
 }
 
 /// A page of the resource, at `/admin/products/import`.
@@ -39,7 +51,9 @@ async fn import(cx: PageContext<User>) -> navis::Result<Page> {
 #[navis::page(resource = Products, slug = "stock", label = "Stock", allowed = in_stock)]
 async fn stock(cx: RecordContext<User, Product>) -> navis::Result<Page> {
     let product = cx.record();
-    Ok(Page::new(format!("Stock of {}", product.name)).add(Detail::new("SKU", product.sku.clone())))
+    Ok(Page::new(format!("Stock of {}", product.name))
+        .actions([Button::link("Count stock", "/admin/count")])
+        .add(Detail::new("SKU", product.sku.clone())))
 }
 
 fn in_stock(_user: &User, product: &Product) -> bool {
@@ -112,5 +126,61 @@ async fn a_record_has_pages_of_its_own_behind_its_tabs() -> laravel::Result<()> 
         .acting_as(&admin)
         .await
         .assert_not_found();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_records_page_has_the_records_header() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 3).await?;
+
+    // The record's header, as on its Overview: Edit, the actions offered on the record and
+    // Delete, with the forms they send; then the page's own actions.
+    let html = app
+        .get("/admin/products/2/stock")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&[
+            "nv-page-header",
+            "href=\"/admin/products/2/edit\"",
+            "formaction=\"/admin/products/actions/restock\"",
+            "form=\"nv-delete-record\"",
+            "Count stock",
+            "nv-record-tabs",
+        ])
+        .assert_see("<form method=\"post\" action=\"/admin/products/actions/delete\" id=\"nv-delete-record\" hidden>")
+        .assert_see("<input type=\"hidden\" name=\"back\" value=\"/admin/products/2/stock\">")
+        .text();
+    assert!(
+        !html.contains("Previous record"),
+        "no walk without the table it came from"
+    );
+
+    // Opened from the table, it walks the table to the same page of the records beside it, and
+    // its tabs keep the table.
+    let back = "back=%2Fadmin%2Fproducts%3Fsort%3Dname";
+    app.get(&format!("/admin/products/2/stock?{back}"))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&[
+            "aria-label=\"Previous record\"",
+            &format!("href=\"/admin/products/1/stock?{back}"),
+            "aria-label=\"Next record\"",
+            &format!("href=\"/admin/products/3/stock?{back}"),
+        ])
+        .assert_see(&format!("href=\"/admin/products/2?{back}\""));
+
+    // An action run from the page comes back to it.
+    app.post("/admin/products/actions/restock")
+        .acting_as(&admin)
+        .form([
+            ("records[]", "2"),
+            ("back", "/admin/products/2/stock"),
+            ("_confirmed", "1"),
+        ])
+        .await
+        .assert_redirect_to("/admin/products/2/stock");
     Ok(())
 }

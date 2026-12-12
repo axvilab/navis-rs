@@ -259,7 +259,7 @@ pub(crate) struct Spec<M: Model> {
     pub run: Run<M>,
     /// Where a row shows its button, when the action says.
     pub shown: Option<Shown>,
-    /// Offered on the record's own form too: [`Action::on_record`].
+    /// Offered in the record's header too: [`Action::on_record`].
     pub on_record: bool,
 }
 
@@ -495,10 +495,13 @@ impl<M: Model + Send + Sync + 'static> Action<M, Replicate> {
     ///
     /// It is offered where the user may create a record and see this one (the policy's or
     /// `allowed`'s `Create` and `View`), and [`allowed`](Action::allowed) may narrow it. Its
-    /// button says "Replicate" with a copy icon; [`on_record`](Action::on_record) offers it on
+    /// button says "Duplicate" with a copy icon; [`on_record`](Action::on_record) offers it on
     /// the record's form too.
     pub fn replicate() -> Self {
-        let mut spec = Action::<M, ()>::new("replicate").icon(Icon::Copy).into_spec();
+        let mut spec = Action::<M, ()>::new("replicate")
+            .label("Duplicate")
+            .icon(Icon::Copy)
+            .into_spec();
         spec.gate = Gate::Replicate;
         spec.run = Run::Replicate(Vec::new());
         Self {
@@ -524,7 +527,10 @@ impl<M: Model + Send + Sync + 'static> Action<M, Replicate> {
 impl<M: Model + Send + Sync + 'static, T: Send + 'static> Action<M, WithInput<T>> {
     /// Changes the form of what the action asks: labels, help, sections, as a resource's form.
     /// It comes after [`run`](Action::run), whose closure's last argument the form is generated
-    /// from.
+    /// from. What only a resource's form does stops the panel at start: a field's
+    /// `suffix_action`/`prefix_action`, a `.block(..)` among the fields, `create_in`, `edit_in`,
+    /// `open_in`, `after_create`, `after_update`, `without_create_another` and the pickers'
+    /// settings.
     pub fn form(mut self, change: impl FnOnce(Form<M>) -> Form<M>) -> Self {
         if let Some(form) = self.spec.form.take() {
             self.spec.form = Some(change(form).checked());
@@ -618,10 +624,13 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
         self
     }
 
-    /// Offers a row action on the record itself too: in the header of its own page, of its edit
-    /// page and of their dialogs, beside Delete, or in their "⋯" menu when the record has more
-    /// than one action; [`shown`](Action::shown) puts it in either place instead. It runs on that
-    /// record and comes back to the page it was run from.
+    /// Offers a row action on the record itself too: in the header of the record's view page and
+    /// view dialog, of its edit page and edit dialog, and of the pages the application wrote
+    /// for it, beside Delete, or in
+    /// their "⋯" menu when the record has more than one action; [`shown`](Action::shown) puts it
+    /// in either place instead. It runs on that record and comes back to the page it was run
+    /// from. Only a row action is offered on the record: a bulk action with `.on_record(true)`
+    /// stops the panel at start.
     pub fn on_record(mut self, on: bool) -> Self {
         self.spec.on_record = on;
         self
@@ -652,7 +661,10 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
 
     /// Allows the action only on the records this says yes to, for the user of the context:
     /// it shows only for them, and the server refuses it otherwise with a 403. The same word
-    /// as a page's and a resource's `allowed`; a policy, if any, must allow it too.
+    /// as a page's and a resource's `allowed`; a policy, if any, must allow it too. A field's
+    /// action in the form for a new record has no record to ask about, so this isn't asked
+    /// there: the policy's `create` is, and [`policy_for_new`](Action::policy_for_new) when the
+    /// action names its own policy.
     ///
     /// ```ignore
     /// Action::new("Publish").allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)

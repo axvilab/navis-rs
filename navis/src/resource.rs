@@ -661,6 +661,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// `None` when the user doesn't see it, a 403 when the policy doesn't let them read it.
     fn record_for_page<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<(Record, String)>>;
 
+    /// Whether the user of `request` may change `record`, and delete it, as its own page asks.
+    fn record_rights<'a>(&'a self, request: &'a Request, record: &'a Record) -> Boxed<'a, (bool, bool)>;
+
     /// Whether the user of `request` may change the record with this key: it is theirs to see
     /// and the policy agrees.
     fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
@@ -680,11 +683,14 @@ pub(crate) trait AnyResource: Send + Sync {
     fn badge<'a>(&'a self, seed: ScreenSeed<'a>) -> Boxed<'a, Option<crate::block::Badge>>;
 
     /// The row actions offered on the record's own form that the user of `request` may run on
-    /// `record`, as its edit form or page read it, as buttons; Delete is the form's own.
+    /// `record`, as its edit form or page read it, as buttons; Delete is the form's own. Without
+    /// `deletes`, as when opened from a related list without delete, those allowed as deleting
+    /// is are left out.
     fn record_actions<'a>(
         &'a self,
         request: &'a Request,
         record: &'a Record,
+        deletes: bool,
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Vec<ActionButton>>;
 
@@ -1006,6 +1012,8 @@ pub(crate) struct ActionInfo {
     /// It is [`Action::replicate`](crate::Action::replicate): it opens the form for a new
     /// record instead of running.
     pub replicate: bool,
+    /// It is allowed as deleting is: the built-in delete, or `.permission(Permission::Delete)`.
+    pub deletes: bool,
 }
 
 /// An action's page or dialog: its question and form, and the records it runs on.
@@ -1032,11 +1040,13 @@ pub(crate) struct FieldSent {
 /// What a field's action did.
 pub(crate) enum FieldRan {
     Done(Done),
-    /// It asks first: its question and its label, as the application wrote them, and what the
-    /// record is called (none in the form for a new record).
+    /// It asks first: its question, what running it does and its label, as the application
+    /// wrote them, its colour, and what the record is called (none in the form for a new record).
     Asks {
         question: String,
+        explain: Option<String>,
         label: String,
+        color: &'static str,
         title: Option<String>,
     },
 }
@@ -1386,7 +1396,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             list::load(scoped, &shape, state, related, cx).await?
         };
         // A card's record has no actions: only whether it may be changed is asked.
-        let allowed = |spec: &&Spec<R::Model>| !limits.one && (limits.delete || !is_delete(spec));
+        let allowed = |spec: &&Spec<R::Model>| !limits.one && (limits.delete || !deletes(spec));
         let mut rights = Vec::with_capacity(page.rows.len());
         let mut bulk = vec![false; self.actions.bulk.len()];
         for row in &page.rows {
@@ -1498,6 +1508,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         reader: Reader<'_>,
     ) -> laravel::Result<()> {
         let title = record.map_or_else(|| self.info.new_title(reader.i18n, reader.lang), R::title);
+        // The question names the record as a row's does: `:title`, `:label` and `:plural`.
+        let args = [
+            ("title", title),
+            ("label", self.info.label(reader.i18n, reader.lang).to_lowercase()),
+            ("plural", self.info.plural(reader.i18n, reader.lang).to_lowercase()),
+        ];
         for affix in form.affixes() {
             let spec = &affix.spec;
             if !self.may_run_in_form(request, spec, record).await? {
@@ -1510,7 +1526,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 confirm: spec
                     .confirm
                     .as_deref()
-                    .map(|question| reader.i18n.get(reader.lang, question, &[("title", title.clone())])),
+                    .map(|question| reader.i18n.get(reader.lang, question, &args)),
+                explain: spec
+                    .explain
+                    .as_deref()
+                    .filter(|_| spec.confirm.is_some())
+                    .map(|text| reader.i18n.get(reader.lang, text, &[])),
                 color: spec.color.as_str(),
             };
             let field = sections
@@ -2710,10 +2731,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         &'a self,
         request: &'a Request,
         record: &'a Record,
+        may_delete: bool,
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Vec<ActionButton>> {
         Box::pin(async move {
-            let offered = |spec: &&Spec<R::Model>| spec.on_record && !is_delete(spec);
+            let offered = |spec: &&Spec<R::Model>| spec.on_record && !is_delete(spec) && (may_delete || !deletes(spec));
             let Some(record) = record.downcast_ref::<R::Model>() else {
                 return Ok(Vec::new());
             };
@@ -2730,6 +2752,17 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn sees<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool> {
         Box::pin(async move { Ok(self.find(request, key).await?.is_some()) })
+    }
+
+    fn record_rights<'a>(&'a self, request: &'a Request, record: &'a Record) -> Boxed<'a, (bool, bool)> {
+        Box::pin(async move {
+            let Some(record) = record.downcast_ref::<R::Model>() else {
+                return Ok((false, false));
+            };
+            let editable = self.edits && policy_allows::<R>(request, Operation::Update(record)).await?;
+            let deletable = self.actions.delete && policy_allows::<R>(request, Operation::Delete(record)).await?;
+            Ok((editable, deletable))
+        })
     }
 
     fn record_for_page<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<(Record, String)>> {
@@ -3138,6 +3171,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             asks: spec.form.is_some(),
             guards: spec.form.as_ref().map(Form::guards).unwrap_or_default(),
             replicate: matches!(spec.run, Run::Replicate(_)),
+            deletes: deletes(spec),
         })
     }
 
@@ -3217,7 +3251,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if let Some(question) = spec.confirm.as_deref().filter(|_| !sent.confirmed) {
                 return Ok(FieldRan::Asks {
                     question: question.to_owned(),
+                    explain: spec.explain.clone(),
                     label: spec.label.clone(),
+                    color: spec.color.as_str(),
                     title: record.as_ref().map(R::title),
                 });
             }
@@ -3324,8 +3360,16 @@ fn is_delete<M: Model>(spec: &Spec<M>) -> bool {
     spec.slug() == "delete" && matches!(spec.gate, Gate::Permission(Permission::Delete))
 }
 
+/// Whether `spec` is allowed as deleting is, by the policy's `delete`: the built-in delete, and
+/// an action with `.permission(Permission::Delete)`. A related list without delete leaves them
+/// all out.
+fn deletes<M: Model>(spec: &Spec<M>) -> bool {
+    matches!(spec.gate, Gate::Permission(Permission::Delete))
+}
+
 /// The resource's actions, checked, with the built-in delete last. A row action runs on one
-/// record and a bulk action on several, and two of a kind can't share an address.
+/// record and a bulk action on several, two of a kind can't share an address, and only a row
+/// action is offered on the record.
 fn checked_actions<R: Queries + Access + Writes>(
     mut actions: Actions<R::Model>,
     shelves: &[Shelf],
@@ -3357,7 +3401,14 @@ fn checked_actions<R: Queries + Access + Writes>(
                 "Navis: two {kind} actions of `{resource}` have the address `{}`; give one another name",
                 spec.slug()
             );
+            assert!(
+                kind == "row" || !spec.on_record,
+                "Navis: the bulk action `{}` of `{resource}` is offered on the record with `.on_record(true)`, \
+                 which works on row actions only; offer a row action on the record instead",
+                spec.label
+            );
             if let Some(form) = &spec.form {
+                form.check_action_form(&format!("the action `{}` of `{resource}`", spec.label));
                 assert!(
                     form.files().next().is_none(),
                     "Navis: the action `{}` of `{resource}` asks for a file, which an action's form can't take yet",

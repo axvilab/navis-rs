@@ -123,6 +123,14 @@ All notable changes to Navis are written down here. The format follows
 - `Action::shown(..)` places an action offered with `.on_record(true)` in the record's header too:
   `Shown::Inline` is a button there, `Shown::Menu` an item of its "⋯" menu. Without it the header
   still shows a lone action as a button and more than one in the menu.
+- `.on_record(true)` on a bulk action, which did nothing, stops the panel at start with a message
+  naming the resource and the action: only a row action is offered on the record.
+- An action's form that says what only a resource's form does, and which did nothing there, stops
+  the panel at start with a message naming the action: a field's `suffix_action`/`prefix_action`,
+  a `.block(..)` among its fields, `create_in`/`edit_in`/`open_in`, `after_create`/`after_update`,
+  `without_create_another`, `creatable_pickers`/`editable_pickers`.
+- The built-in `Action::replicate()` says "Duplicate" on its button, the plain word; its name and
+  address stay `replicate`.
 
 ### Deprecated
 
@@ -155,6 +163,25 @@ All notable changes to Navis are written down here. The format follows
   the user menu, once.
 - A column group's line under its name is a plain line exactly as wide as its columns, no longer
   a coloured mark that looked like a tab.
+- A lone action in a record's header is drawn in its own colour, as in a row, and so is its
+  question: a `Color::Danger` action is no longer a gray button.
+- A field's `suffix_action` and `prefix_action` are drawn in their colour, and so is their
+  question, also on the page that asks it without the script; the question fills `:label` and
+  `:plural` as a row action's does.
+- A record's own pages, the tabs beside its Overview, have the record's header too: Edit, the
+  actions offered on the record, Delete and, opened from the table, the arrows to the same page
+  of the records beside it, then the page's own actions. An action run there comes back to the
+  page, and the tabs keep the table the record was opened from.
+- A related list's `.without_delete()` and `.read_only()` hold on the record's page, dialog and
+  form opened from its rows: they no longer offer Delete, or Edit for a read-only list, and the
+  panel refuses a delete or a save sent from there. An action with
+  `.permission(Permission::Delete)` is left out there, and from the list's rows, as the built-in
+  delete is.
+- A relation's card leads from its first value where the related table's `row_url` sends a
+  row's click, as a row does, instead of always to the record's page or form.
+- A page's `InputForm` is checked as a resource's form is: a section with no field after it, or
+  a field spanning more columns than the form has, stops with a message naming the input struct
+  and the field, instead of being drawn wrong.
 
 ## [0.3.0] - 2026-12-10
 

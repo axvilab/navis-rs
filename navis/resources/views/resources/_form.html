@@ -27,8 +27,9 @@
   {%- endif %}
   {%- if asking is defined and asking %}
   {#- A field's action asks first, without the script: its button answers, keeping the form. -#}
-  {% set answer %}{{ nv.button(label=asking.label, type="submit", size="sm", attrs={"formaction": asking.url, "formnovalidate": "", "name": "_confirmed", "value": "1"}) }}{% endset %}
-  {{ nv.callout(color="warning", heading=asking.question, actions=answer) }}
+  {%- set answer_color = asking.color | default("primary") %}
+  {% set answer %}{{ nv.button(label=asking.label, type="submit", size="sm", color="primary" if answer_color == "gray" else answer_color, attrs={"formaction": asking.url, "formnovalidate": "", "name": "_confirmed", "value": "1"}) }}{% endset %}
+  {{ nv.callout(color="warning", heading=asking.question, description=asking.explain | default(none), actions=answer) }}
   {%- endif %}
   {%- set nodes = form_blocks %}{% include "navis::partials.blocks" %}
   <div class="nv-form-actions">
@@ -50,6 +51,7 @@
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
   <input type="hidden" name="records[]" value="{{ delete.key }}">
   <input type="hidden" name="back" value="{{ back_url }}">
+  {%- if via is defined and via %}<input type="hidden" name="_via" value="{{ via }}">{% endif %}
 </form>
 {%- endif %}
 {%- if record_actions is defined and record_actions %}
@@ -58,5 +60,6 @@
 <form method="post" action="{{ record_actions.url }}" id="nv-record-actions" hx-post="{{ record_actions.url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" hidden>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
   <input type="hidden" name="back" value="{{ record_actions.back }}">
+  {%- if via is defined and via %}<input type="hidden" name="_via" value="{{ via }}">{% endif %}
 </form>
 {%- endif %}

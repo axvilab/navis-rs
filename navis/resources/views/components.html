@@ -276,9 +276,10 @@
 {#- A button inside an input's box, for `suffix_action`: an icon with its label for screen
     readers and a tooltip. `pressed_icon_alias` makes it a toggle that shows that icon while
     pressed (`aria-pressed`), such as the eye that shows a password; a toggle has no tooltip,
-    which would go on saying what it did before it was pressed. -#}
-{% macro affix_button(label=none, icon=none, icon_alias=none, pressed_icon_alias=none, type="button", attrs={}) -%}
-<button type="{{ type }}" class="nv-affix-button" aria-label="{{ label }}"
+    which would go on saying what it did before it was pressed. `color` tints its icon, as an
+    action's colour does. -#}
+{% macro affix_button(label=none, icon=none, icon_alias=none, pressed_icon_alias=none, type="button", color=none, attrs={}) -%}
+<button type="{{ type }}" class="nv-affix-button" aria-label="{{ label }}"{% if color and color != "gray" %} data-color="{{ color }}"{% endif %}
   {%- if pressed_icon_alias %} aria-pressed="false"{% else %} data-tooltip="{{ label }}"{% endif %}
   {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
   {%- set own_icon %}{% if icon_alias %}{{ svg_icon(alias=icon_alias) }}{% else %}{{ svg_icon(name=icon) }}{% endif %}{% endset %}
@@ -595,7 +596,7 @@
 {%- set menu_delete = delete and crowded %}
 {%- set fold = ns.menu or menu_delete or ns.buttons | length > 1 %}
 {%- for action in ns.buttons %}
-{{ button(label=action.label, type="submit", color="gray", variant="outlined", size=size, icon=action.icon, class="is-folding" if fold else none, attrs={"form": "nv-record-actions", "formaction": action.url, "name": "records[]", "value": actions.key}, confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label if action.confirm else none) }}
+{{ button(label=action.label, type="submit", color=action.color, variant="outlined", size=size, icon=action.icon, class="is-folding" if fold else none, attrs={"form": "nv-record-actions", "formaction": action.url, "name": "records[]", "value": actions.key, "data-confirm-color": action.color}, confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label if action.confirm else none) }}
 {%- endfor %}
 {%- if fold %}
 {%- set more_label = __("More actions", lang=lang) %}

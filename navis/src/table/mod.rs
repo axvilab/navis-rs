@@ -1808,8 +1808,9 @@ impl<M: Model> Table<M> {
         self
     }
 
-    /// Where a click on a row leads, worked out from the row. Without it a row the user may
-    /// change opens its form, as its edit button does.
+    /// Where a click on a row leads, worked out from the row, and the first value of the
+    /// record's card under another record ([`Relations::card`](crate::Relations::card)). Without
+    /// it a row the user may change opens its form, as its edit button does.
     #[must_use]
     pub fn row_url(mut self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
         self.row_url = Some(Arc::new(address));
@@ -2038,6 +2039,8 @@ impl<M: Model> Table<M> {
     /// needed, CRLF; UTF-8 with a byte order mark, which Excel needs to read anything but
     /// English, and other programs skip. A text that a spreadsheet would run as a formula
     /// (`=`, `+`, `-`, `@` first) starts with `'`. Whoever may see the table may export it.
+    /// The resource's own table only: the same table as a related list under another record
+    /// has no "Export" button.
     #[must_use]
     pub fn export_csv(mut self) -> Self {
         self.export = true;

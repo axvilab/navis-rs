@@ -140,7 +140,10 @@ impl Resource for Bios {
     }
 
     fn table(table: Table<Bio>) -> Table<Bio> {
-        table.column(Bio::text).column(Bio::author)
+        table
+            .column(Bio::text)
+            .column(Bio::author)
+            .row_url(|bio| format!("/bios/{}/print", bio.id))
     }
 }
 
@@ -375,7 +378,25 @@ async fn a_record_with_cards_opens_on_its_own_page(connection: ConnectionConfig)
     Ok(())
 }
 
+async fn a_cards_first_value_leads_where_a_rows_click_does(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app).await?;
+    let page = app.get("/admin/authors/1/edit").acting_as(&admin).await;
+    page.assert_ok();
+    let bio = card(&page, "bio");
+    // The bios' table sends a row's click to its `row_url`: so does the card's first value, while
+    // its buttons still lead to the bio's page and form.
+    assert!(
+        bio.contains("<a class=\"nv-cell-link\" href=\"/bios/1/print\" hx-boost=\"false\"><span class=\"nv-cell-text\">Sails in winter</span></a>"),
+        "{bio}"
+    );
+    assert!(bio.contains("href=\"/admin/bios/1\""), "{bio}");
+    assert!(bio.contains("href=\"/admin/bios/1/edit\""), "{bio}");
+    Ok(())
+}
+
 on_each_database! {
+    a_cards_first_value_leads_where_a_rows_click_does => "navis_related_cards_7",
     a_belongs_to_is_a_card_with_a_link => "navis_related_cards_1",
     a_has_one_is_a_card_without_its_way_back => "navis_related_cards_2",
     a_card_reads_its_record_once => "navis_related_cards_3",
