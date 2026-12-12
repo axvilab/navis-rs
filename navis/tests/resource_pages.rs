@@ -160,7 +160,7 @@ async fn a_records_page_has_the_records_header() -> laravel::Result<()> {
     // Opened from the table, it walks the table to the same page of the records beside it, and
     // its tabs keep the table.
     let back = "back=%2Fadmin%2Fproducts%3Fsort%3Dname";
-    app.get(&format!("/admin/products/2/stock?{back}"))
+    app.get(format!("/admin/products/2/stock?{back}"))
         .acting_as(&admin)
         .await
         .assert_ok()

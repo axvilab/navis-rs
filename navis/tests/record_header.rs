@@ -158,7 +158,7 @@ fn items(html: &str, url: &str) -> usize {
 const PAGES: [&str; 2] = ["/1", "/1/edit"];
 
 async fn page(app: &Application, admin: &User, slug: &str, at: &str, dialog: bool) -> String {
-    let mut request = app.get(&format!("/admin/{slug}{at}")).acting_as(admin);
+    let mut request = app.get(format!("/admin/{slug}{at}")).acting_as(admin);
     if dialog {
         request = request.header("HX-Request", "true").header("HX-Target", "nv-overlay");
     }
