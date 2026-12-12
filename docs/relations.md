@@ -445,8 +445,8 @@ relations
 ```
 
 Cards come before the lists, and only for relations `fn relations` names. A card links to its
-record's form, and `.without_edit()` takes that link away; a list's other options don't compile
-after `.card(..)`, and neither does a card of a many-to-many.
+record's form, and `.without_edit()` or `.read_only()` takes that link away; a list's other
+options don't compile after `.card(..)`, and neither does a card of a many-to-many.
 
 ## Relations through others
 

@@ -60,6 +60,7 @@ impl Resource for Customers {
             .layout(RelatedLayout::Stacked)
             .card(Customer::address)
             .without_edit()
+            .read_only()
             .list(Customer::orders)
             .without_create()
             .without_edit()

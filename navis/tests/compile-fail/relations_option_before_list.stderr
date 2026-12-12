@@ -1,11 +1,11 @@
-error[E0277]: `.without_create()`, `.without_delete()` and `.read_only()` follow a related list, but here they follow `NoItem`
+error[E0277]: `.without_create()` and `.without_delete()` follow a related list, but here they follow `NoItem`
   --> tests/compile-fail/relations_option_before_list.rs:45:15
    |
 45 |     relations.without_delete().list(Customer::orders)
    |               ^^^^^^^^^^^^^^ needs `.list(..)` right before it
    |
    = help: the trait `ListCursor` is not implemented for `NoItem`
-   = note: a card shows one record and creates or deletes nothing, so only `.without_edit()` follows it; name the list first: `.list(Customer::orders).without_create()`
+   = note: a card shows one record and creates or deletes nothing, so only `.without_edit()` and `.read_only()` follow it; name the list first: `.list(Customer::orders).without_create()`
 note: required by a bound in `Relations::<M, C>::without_delete`
   --> src/relation.rs
    |

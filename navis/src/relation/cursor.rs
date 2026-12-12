@@ -5,7 +5,7 @@
 //! ```ignore
 //! relations                                // Relations<Customer, NoItem>
 //!     .card(Customer::last_purchase)       // Relations<Customer, OnCard<Order>>
-//!     .without_edit()                      // a card's or a list's
+//!     .read_only()                         // a card's or a list's
 //!     .list(Customer::orders)              // Relations<Customer, OnList<Order>>
 //!     .without_create()                    // a list's only
 //!     .list(Customer::groups)              // Relations<Customer, OnManyToManyList<Group, Membership>>
@@ -40,15 +40,16 @@ pub struct OnCard<N>(PhantomData<fn() -> N>);
 
 /// A state whose last item is a related list: what the list offers follows it.
 #[diagnostic::on_unimplemented(
-    message = "`.without_create()`, `.without_delete()` and `.read_only()` follow a related list, but here they follow `{Self}`",
+    message = "`.without_create()` and `.without_delete()` follow a related list, but here they follow `{Self}`",
     label = "needs `.list(..)` right before it",
-    note = "a card shows one record and creates or deletes nothing, so only `.without_edit()` follows it; name the list first: `.list(Customer::orders).without_create()`"
+    note = "a card shows one record and creates or deletes nothing, so only `.without_edit()` and `.read_only()` follow it; name the list first: `.list(Customer::orders).without_create()`"
 )]
 pub trait ListCursor: Cursor {}
 
-/// A state whose last item is a related list or a card: both lead to their records' forms.
+/// A state whose last item is a related list or a card: both lead to their records' forms, and
+/// both can be made to change nothing.
 #[diagnostic::on_unimplemented(
-    message = "`.without_edit()` follows a related list or a card, but here it follows `{Self}`",
+    message = "`.without_edit()` and `.read_only()` follow a related list or a card, but here they follow `{Self}`",
     label = "needs `.list(..)` or `.card(..)` right before it",
     note = "name the list or the card first: `.card(Order::customer).without_edit()`; after a setting there is no list to change"
 )]

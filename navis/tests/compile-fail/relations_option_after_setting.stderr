@@ -1,4 +1,4 @@
-error[E0277]: `.without_edit()` follows a related list or a card, but here it follows `AfterSetting`
+error[E0277]: `.without_edit()` and `.read_only()` follow a related list or a card, but here they follow `AfterSetting`
   --> tests/compile-fail/relations_option_after_setting.rs:45:69
    |
 45 |     relations.list(Customer::orders).layout(RelatedLayout::Stacked).without_edit()

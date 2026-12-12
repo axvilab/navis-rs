@@ -71,9 +71,9 @@ All notable changes to Navis are written down here. The format follows
 - **A record's cards and related lists know, as a type, the item their chain is on**
   (`Relations<M, C>`, `navis::relations::cursor`), as a table does: a list's option exists only
   right after `.list(..)`, `.without_attach()`, `.without_detach()` and `.join_toggle(..)` only
-  after a many-to-many's list, and a card takes only `.without_edit()`. `.join_toggle(..)` takes a
-  column of the relation's own join row only, and `.card(..)` only a relation whose method
-  returns a query of one model.
+  after a many-to-many's list, and a card takes only `.without_edit()` and `.read_only()`.
+  `.join_toggle(..)` takes a column of the relation's own join row only, and `.card(..)` only a
+  relation whose method returns a query of one model.
 - `.span(..)` takes a `Span` wherever it is offered, on a form's field, a page form's field, a
   record's detail and a block: `.span(Columns::Two)` as before, or `.span(Span::Full)` for the
   whole row, as `.wide()` says it.
@@ -137,7 +137,7 @@ What to change when upgrading from 0.4:
 | `RecordView::open_in(..)`, `style(..)` in a `const` | call them where the page is built | breaking (no longer `const fn`) |
 | `fn relations(r: Relations<Order>) -> Relations<Order>` in a resource | unchanged: `#[navis::resource]` writes the state the chain ends on | — |
 | a function of your own `fn x(r: Relations<Order>) -> Relations<Order>` | `fn x<C: navis::Cursor>(r: Relations<Order, C>) -> Relations<Order, impl navis::Complete>` | breaking |
-| `.without_create()`, `.without_delete()`, `.read_only()` after `.card(..)` | compile error: a card takes `.without_edit()` | breaking (it was ignored, or changed the list named before the card) |
+| `.without_create()`, `.without_delete()` after `.card(..)` | compile error: a card takes `.without_edit()` or `.read_only()` | breaking (it was ignored, or changed the list named before the card) |
 | a list's option before any `.list(..)` or after `.layout(..)` | compile error: put it right after its list | breaking (it stopped the application at start, or changed the list named earlier) |
 | `.without_attach()`, `.without_detach()`, `.join_toggle(..)` after a list that isn't a many-to-many's | compile error | breaking (it stopped the application at start) |
 | `.join_toggle(..)` with a column of another join row than the relation declares | compile error | breaking (it stopped the application at start) |

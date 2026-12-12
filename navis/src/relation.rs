@@ -586,7 +586,8 @@ impl<M: Model> MorphDeclaration<M> {
 /// `relations(..)`; naming any list or card replaces that.
 ///
 /// `C` is the item the chain is on ([`cursor`]): a list's options exist only after a list, a
-/// many-to-many's only after a many-to-many's list, and a card takes only `.without_edit()`.
+/// many-to-many's only after a many-to-many's list, and a card takes only `.without_edit()` and
+/// `.read_only()`.
 ///
 /// ```ignore
 /// fn relations(relations: Relations<Customer>) -> Relations<Customer> {
@@ -764,8 +765,8 @@ impl<M: Model, C> Relations<M, C> {
     /// the values of the related resource's table that the user shows, and a link to the
     /// record's form when the related resource's policy lets the user change it. For a
     /// belongs-to, such as an order's customer, or a relation of one record, such as a
-    /// customer's address. `.without_edit()` takes the link away; a list's other options don't
-    /// compile after it.
+    /// customer's address. `.without_edit()` or `.read_only()` takes the link away; a list's other
+    /// options don't compile after it.
     ///
     /// # Panics
     ///
@@ -820,11 +821,12 @@ impl<M: Model, C> Relations<M, C> {
 
     /// The list only shows its records: it neither creates, changes, deletes, links nor unlinks
     /// them, nor does the record's page or dialog opened from it offer Edit or Delete. Its rows
-    /// still run the related resource's own actions.
+    /// still run the related resource's own actions. On a card it takes the link to the
+    /// record's form away, as `.without_edit()` does.
     #[must_use]
     pub fn read_only(mut self) -> Self
     where
-        C: ListCursor,
+        C: OpensRecords,
     {
         self.spec.read_only();
         self
@@ -1016,7 +1018,7 @@ impl<M: Model> RelationsSpec<M> {
         self.last().create = false;
     }
 
-    /// The last list only shows its records.
+    /// The last list or card only shows its records.
     fn read_only(&mut self) {
         let list = self.last();
         list.create = false;
