@@ -1,0 +1,520 @@
+//! The query behind a table's page: its shape, search, sort and filters, and the rows it loads.
+
+use super::*;
+
+/// A table with what is known about its columns: which are shown, searched and sorted.
+pub(crate) struct Shape<'a, M: Model> {
+    pub(super) table: &'a Table<M>,
+    facts: Option<&'a Facts>,
+    /// What a related list leaves out as leading back to its record: the column its belongs-to
+    /// back fills, or its to-many back; the list shows neither its columns nor its filter.
+    left_out: Option<&'a str>,
+}
+
+impl<'a, M: Model> Shape<'a, M> {
+    pub(crate) fn new(table: &'a Table<M>, facts: Option<&'a Facts>) -> Self {
+        Self {
+            table,
+            facts,
+            left_out: None,
+        }
+    }
+
+    /// The table without the column `column` (a belongs-to whose key it is included), or the
+    /// columns of the to-many relation of that name, and its filter, as a related list shows it.
+    pub(crate) const fn without(mut self, column: Option<&'a str>) -> Self {
+        self.left_out = column;
+        self
+    }
+
+    /// The filters the table offers.
+    pub(crate) fn filters(&self) -> impl Iterator<Item = &'a FilterSpec> + use<'a, M> {
+        let left_out = self.left_out;
+        self.table.filters.iter().filter(move |filter| {
+            let held = match &filter.relation {
+                Some(filter::FilterRelation::BelongsTo { foreign_key, .. }) => *foreign_key,
+                _ => filter.name,
+            };
+            left_out != Some(held)
+        })
+    }
+
+    /// The table's definition.
+    pub(crate) const fn table(&self) -> &'a Table<M> {
+        self.table
+    }
+
+    pub(crate) fn kind(&self, column: &ColumnSpec<M>) -> Option<Kind> {
+        self.facts
+            .and_then(|facts| facts.kinds.get(column.name.as_ref()).copied())
+    }
+
+    /// The columns shown: the named ones, or of the generated ones those the model exposes and
+    /// that don't hold a secret. Until a row has told what the model exposes, a generated table
+    /// shows none: nothing is shown that might be hidden.
+    pub(crate) fn columns(&self) -> Vec<&'a ColumnSpec<M>> {
+        let left_out = |column: &&ColumnSpec<M>| {
+            self.left_out.is_some_and(|left_out| {
+                left_out == column.field() || column.many.as_ref().is_some_and(|many| many.relation == left_out)
+            })
+        };
+        if self.table.is_named() {
+            return self.table.columns().iter().filter(|column| !left_out(column)).collect();
+        }
+        let Some(facts) = self.facts else {
+            return Vec::new();
+        };
+        self.table
+            .columns()
+            .iter()
+            .filter(|column| facts.exposed.contains(column.field()) && !is_secret(column.field()) && !left_out(column))
+            .collect()
+    }
+
+    /// A named table searches the columns it marked; a generated one searches the columns a row
+    /// showed to hold text.
+    pub(crate) fn is_searched(&self, column: &ColumnSpec<M>) -> bool {
+        match column.searchable {
+            Some(searched) => searched,
+            None => !self.table.is_named() && self.kind(column) == Some(Kind::Text),
+        }
+    }
+
+    /// A named table sorts by the columns it marked; a generated one by the columns a row showed
+    /// to have an order.
+    pub(super) fn is_sorted(&self, column: &ColumnSpec<M>) -> bool {
+        match column.sortable {
+            Some(sorted) => sorted,
+            None => !self.table.is_named() && self.kind(column).is_some_and(|kind| kind != Kind::Other),
+        }
+    }
+
+    /// The conditions, one per searched column, of which a row must match one. An enum's column
+    /// is searched by the words its values show in, in `names`' language or in English, and
+    /// matches the values found.
+    pub(crate) fn search(&self, term: &str, names: &Names<'_>) -> Vec<Condition> {
+        let mut conditions = Vec::new();
+        for column in self.columns() {
+            // A relation's column is searched through its related records: `RelationQuery`.
+            if !self.is_searched(column) || column.relation.is_some() || column.many.is_some() {
+                continue;
+            }
+            if let Some(values) = &column.choices {
+                let found = values_shown_with(values, term, names);
+                if !found.is_empty() {
+                    conditions.push(col(&column.name).is_in(found));
+                }
+                continue;
+            }
+            match self.kind(column) {
+                Some(Kind::Text) => conditions.push(col(&column.name).contains(term)),
+                // A whole number is found by the number itself, such as an id.
+                Some(Kind::Integer) => {
+                    if let Ok(number) = term.parse::<i64>() {
+                        conditions.push(col(&column.name).eq(number));
+                    }
+                }
+                _ => {}
+            }
+        }
+        conditions
+    }
+
+    /// The conditions that find `term` in the model's column `name`, by what a row showed it to
+    /// hold: text holding the term, or a whole number equal to it; an enum's values by the words
+    /// they show in, as [`search`](Self::search) finds them.
+    pub(crate) fn search_column(&self, name: &str, term: &str, names: &Names<'_>) -> Vec<Condition> {
+        if let Some(values) = self.table.spec(name).and_then(|column| column.choices.as_ref()) {
+            let found = values_shown_with(values, term, names);
+            return if found.is_empty() {
+                Vec::new()
+            } else {
+                vec![col(name).is_in(found)]
+            };
+        }
+        match self.facts.and_then(|facts| facts.kinds.get(name)) {
+            Some(Kind::Text) => vec![col(name).contains(term)],
+            Some(Kind::Integer) => term
+                .parse::<i64>()
+                .map(|number| col(name).eq(number))
+                .into_iter()
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The relation's column the table is sorted by in `state`, if it is.
+    pub(crate) fn sorted_relation(&self, state: &ListState) -> Option<&'a ColumnSpec<M>> {
+        let (name, _) = self.order(state);
+        self.columns()
+            .into_iter()
+            .find(|column| column.name == name && (column.relation.is_some() || column.many.is_some()))
+    }
+
+    /// `state` with only the filters this table has, each written as the table understood it.
+    pub(crate) fn clean(&self, state: &ListState) -> ListState {
+        let filters = self
+            .chosen(state)
+            .into_iter()
+            .map(|(filter, chosen)| (filter.name.to_owned(), chosen.text()))
+            .collect();
+        ListState {
+            filters,
+            ..state.clone()
+        }
+    }
+
+    /// The filters `state` sets, in the table's order.
+    pub(crate) fn chosen(&self, state: &ListState) -> Vec<(&'a FilterSpec, Chosen)> {
+        self.filters()
+            .filter_map(|filter| {
+                let (_, text) = state.filters.iter().find(|(name, _)| name == filter.name)?;
+                Some((filter, filter::read(filter, text)?))
+            })
+            .collect()
+    }
+
+    /// The table's column of the filter's name, which lends it a heading and its money.
+    pub(super) fn column_of(&self, filter: &FilterSpec) -> Option<&'a ColumnSpec<M>> {
+        self.table.columns().iter().find(|column| column.name == filter.name)
+    }
+
+    fn units(&self, filter: &FilterSpec, formats: &Formats) -> Units {
+        let minor_digits = self.column_of(filter).and_then(|column| match &column.show {
+            Show::Money { currency, minor: true } => Some(formats.currency_digits(currency.code())),
+            _ => None,
+        });
+        Units {
+            whole: matches!(filter.kind, FilterKind::Number { whole: true }),
+            minor_digits,
+        }
+    }
+
+    /// The order asked for when the column may be sorted by, else the table's own, else newest
+    /// first.
+    pub(crate) fn order(&self, state: &ListState) -> (&'a str, Direction) {
+        let asked = state.sort.as_ref().and_then(|(name, direction)| {
+            let column = self.columns().into_iter().find(|column| column.name == name.as_str())?;
+            self.is_sorted(column).then_some((column.name.as_ref(), *direction))
+        });
+        asked
+            .or(self.table.default_sort)
+            .unwrap_or((M::META.key.name(), Direction::Descending))
+    }
+}
+
+/// The values of an enum whose words hold `term`, in any case: as stored, in English, or in
+/// `names`' language. So "norw" and "норв" both find `norway`, and the database is asked for
+/// those values, not for words it doesn't hold.
+fn values_shown_with(values: &[&'static str], term: &str, names: &Names<'_>) -> Vec<&'static str> {
+    let term = term.to_lowercase();
+    values
+        .iter()
+        .copied()
+        .filter(|value| {
+            let english = crate::resource::words(value);
+            let shown = names.value(|| english.clone());
+            [*value, english.as_str(), shown.as_str()]
+                .iter()
+                .any(|text| text.to_lowercase().contains(&term))
+        })
+        .collect()
+}
+
+/// One page of a table's rows.
+pub(crate) struct Page<M> {
+    pub rows: Vec<M>,
+    /// How many rows match, when the table counts them.
+    pub total: Option<u64>,
+    pub has_more: bool,
+    /// The page shown: the one asked for, or the last one when that is past the end.
+    pub number: u64,
+    pub per_page: u64,
+}
+
+/// The rows of `query`, the records the user sees, that `state` asks for, every page of them,
+/// unordered: its search and filters.
+pub(crate) fn query<M: Model>(
+    mut query: Builder<M>,
+    shape: &Shape<'_, M>,
+    state: &ListState,
+    related: &RelationQuery<M>,
+    cx: &ViewContext<'_>,
+) -> Builder<M> {
+    let zone = cx.zone;
+    if !state.search.is_empty() {
+        let names = Names {
+            i18n: cx.i18n,
+            lang: cx.lang,
+        };
+        let mut found = shape.search(&state.search, &names);
+        found.extend(related.search.iter().cloned());
+        // `db::any` of nothing matches no row, which is right: nothing can be searched.
+        query = query.filter(db::any(found));
+    }
+    // In a block of its own: the formatter isn't sent between threads, as the queries are.
+    let conditions: Vec<_> = {
+        let formats = Formats::new("en");
+        shape
+            .chosen(state)
+            .into_iter()
+            .filter_map(|(filter, chosen)| filter::condition(filter, &chosen, shape.units(filter, &formats), zone))
+            .collect()
+    };
+    for condition in conditions.into_iter().chain(related.filters.iter().cloned()) {
+        query = query.filter(condition);
+    }
+    query
+}
+
+/// What a table's columns of relations add to its query: the conditions that find rows by
+/// their related records, the related value the rows are sorted by, when they are, and what
+/// loads the to-many columns' values with the rows, each with the condition that keeps the
+/// related records the user sees.
+pub(crate) struct RelationQuery<M> {
+    pub search: Vec<Condition>,
+    /// What the relations' filters set keep.
+    pub filters: Vec<Condition>,
+    pub sort: Option<Expr>,
+    pub loads: Vec<(Load<M>, Condition)>,
+}
+
+impl<M> Default for RelationQuery<M> {
+    fn default() -> Self {
+        Self {
+            search: Vec::new(),
+            filters: Vec::new(),
+            sort: None,
+            loads: Vec::new(),
+        }
+    }
+}
+
+impl<M: Model> RelationQuery<M> {
+    /// `query` loading the to-many columns' values with its rows.
+    pub(crate) fn loaded(&self, mut query: Builder<M>) -> Builder<M> {
+        for (load, condition) in &self.loads {
+            query = load(query, condition.clone());
+        }
+        query
+    }
+}
+
+/// `query` in the order `state` asks for: by the column, empty values last whichever way, and by
+/// the key where values are equal, so every row has one place from page to page.
+pub(crate) fn ordered<M: Model>(shape: &Shape<'_, M>, state: &ListState, query: Builder<M>) -> Builder<M> {
+    in_order(query, shape.order(state), None)
+}
+
+/// `query` in `order`; `sort` is what a relation's column sorts by, in place of a column of the
+/// model.
+fn in_order<M: Model>(query: Builder<M>, (name, direction): (&str, Direction), sort: Option<Expr>) -> Builder<M> {
+    // By the table's name too: a relation's rows may come joined with another table that has
+    // a column of the same name, such as `id`.
+    let own = |column: &str| col(format!("{}.{column}", M::META.table));
+    let key = M::META.key.name();
+    if name == key && sort.is_none() {
+        return query.order_by(by(own(key), direction));
+    }
+    let target = sort.unwrap_or_else(|| own(name));
+    query
+        .order_by(db::expr(target.clone().is_null()).asc())
+        .order_by(by(target, direction))
+        .order_by(own(key).asc())
+}
+
+fn by(target: Expr, direction: Direction) -> db::Order {
+    if direction == Direction::Descending {
+        target.desc()
+    } else {
+        target.asc()
+    }
+}
+
+/// The rows of `query` in `order`, `size` at a time, each chunk read after the last row of the
+/// one before (by its value and key), not by an offset: every chunk costs the same however far
+/// into the table it is, and a row isn't read twice or skipped when rows before it come or go.
+/// Sorted by a relation's value (`sort`), which the rows don't hold, the chunks go by offset.
+pub(crate) fn in_chunks<M: Model>(
+    query: Builder<M>,
+    order: (String, Direction),
+    sort: Option<Expr>,
+    size: u64,
+) -> BoxStream<'static, laravel::Result<Vec<M>>> {
+    if let Some(sort) = sort {
+        return Box::pin(try_stream! {
+            let mut offset = 0;
+            loop {
+                let rows = in_order(query.clone(), (&order.0, order.1), Some(sort.clone())).offset(offset).limit(size).get().await?;
+                let full = rows.len() as u64 == size;
+                if rows.is_empty() {
+                    break;
+                }
+                yield rows;
+                if !full {
+                    break;
+                }
+                offset += size;
+            }
+        });
+    }
+    let (name, direction) = order;
+    let key = M::META.key.name();
+    let read = |row: &M, column: &str| -> Option<db::Value<'static>> {
+        let field = M::META.columns.iter().find(|field| field.name == column)?;
+        Some((field.value)(row).into_owned())
+    };
+    Box::pin(try_stream! {
+        let mut after: Option<(Option<db::Value<'static>>, db::Value<'static>)> = None;
+        loop {
+            let mut page = query.clone();
+            if let Some((value, last_key)) = after.clone() {
+                page = page.filter(past(&name, direction, key, value, last_key));
+            }
+            let rows = in_order(page, (&name, direction), None).limit(size).get().await?;
+            let full = rows.len() as u64 == size;
+            let Some(last) = rows.last() else { break };
+            let Some(last_key) = read(last, key) else { break };
+            let value = if name == key { None } else { read(last, &name) };
+            after = Some((value.filter(|value| cell::read(value.clone()).1.is_some()), last_key));
+            yield rows;
+            if !full {
+                break;
+            }
+        }
+    })
+}
+
+/// The rows after the one whose column `name` holds `value` (`None` when empty) and whose key is
+/// `last_key`, in the order [`in_order`] reads them.
+fn past(
+    name: &str,
+    direction: Direction,
+    key: &'static str,
+    value: Option<db::Value<'static>>,
+    last_key: db::Value<'static>,
+) -> Condition {
+    let beyond = |column: &str, value: db::Value<'static>| {
+        if direction == Direction::Descending {
+            col(column).lt(value)
+        } else {
+            col(column).gt(value)
+        }
+    };
+    if name == key {
+        return beyond(key, last_key);
+    }
+    let later_key = col(key).gt(last_key);
+    match value {
+        // Among the empty values, which come last: only those with a later key.
+        None => col(name).is_null() & later_key,
+        Some(value) => col(name).is_null() | beyond(name, value.clone()) | (col(name).eq(value) & later_key),
+    }
+}
+
+/// A record's key as text, as an address or a form names the record: `12`.
+pub(crate) fn key_of<M: Model>(model: &M) -> String {
+    M::META
+        .columns
+        .iter()
+        .find(|field| field.name == M::META.key.name())
+        .and_then(|field| cell::read((field.value)(model)).1)
+        .map(|key| key.plain())
+        .unwrap_or_default()
+}
+
+/// Loads the page of rows that `state` asks for.
+pub(crate) async fn load<M: Model>(
+    base: Builder<M>,
+    shape: &Shape<'_, M>,
+    state: &ListState,
+    related: RelationQuery<M>,
+    cx: &ViewContext<'_>,
+) -> laravel::Result<Page<M>> {
+    let (sizes, first) = page_sizes(shape.table, cx.panel);
+    let per_page = state.per_page.filter(|size| sizes.contains(size)).unwrap_or(first);
+    let query = query(base, shape, state, &related, cx);
+
+    // An offset the database can hold, whatever page the address asks for.
+    let last_possible = u64::try_from(i64::MAX).unwrap_or(u64::MAX) / per_page;
+    let mut number = state.page.clamp(1, last_possible.max(1));
+    let mut total = None;
+    if shape.table.counted {
+        let count = query.clone().count().await?;
+        // A page past the end shows the last one instead of an empty table.
+        number = number.min(count.div_ceil(per_page).max(1));
+        total = Some(count);
+    }
+
+    let query = related.loaded(in_order(query, shape.order(state), related.sort.clone()));
+    // One row more than the page holds tells whether another page follows.
+    let offset = (number - 1).saturating_mul(per_page);
+    let mut rows = query.offset(offset).limit(per_page.saturating_add(1)).get().await?;
+    let has_more = rows.len() as u64 > per_page;
+    rows.truncate(usize::try_from(per_page).unwrap_or(usize::MAX));
+    Ok(Page {
+        rows,
+        total,
+        has_more,
+        number,
+        per_page,
+    })
+}
+
+/// The records on either side of the one with `key` in the table `state` asks for: one query
+/// of the page it shows, with a row more on each side. A record not on that page has none.
+pub(crate) async fn neighbours<M: Model>(
+    base: Builder<M>,
+    shape: &Shape<'_, M>,
+    state: &ListState,
+    related: RelationQuery<M>,
+    cx: &ViewContext<'_>,
+    key: &str,
+) -> laravel::Result<Neighbours> {
+    let (sizes, first) = page_sizes(shape.table, cx.panel);
+    let per_page = state.per_page.filter(|size| sizes.contains(size)).unwrap_or(first);
+    let query = query(base, shape, state, &related, cx);
+    let query = in_order(query, shape.order(state), related.sort.clone());
+    let last_possible = u64::try_from(i64::MAX).unwrap_or(u64::MAX) / per_page;
+    let page_start = (state.page.clamp(1, last_possible.max(1)) - 1).saturating_mul(per_page);
+    let start = page_start.saturating_sub(1);
+    let take = per_page.saturating_add(1).saturating_add(page_start - start);
+    let keys: Vec<String> = query
+        .offset(start)
+        .limit(take)
+        .get()
+        .await?
+        .iter()
+        .map(key_of)
+        .collect();
+    let Some(at) = keys.iter().position(|found| found == key) else {
+        return Ok(Neighbours::default());
+    };
+    let placed = |index: usize| {
+        keys.get(index)
+            .map(|key| (key.clone(), (start + index as u64) / per_page + 1))
+    };
+    Ok(Neighbours {
+        previous: at.checked_sub(1).and_then(placed),
+        next: placed(at + 1),
+    })
+}
+
+/// The first row of `base` in the order `state` asks for, as a card shows it: one query, with
+/// the to-many columns' values, and no count.
+pub(crate) async fn first<M: Model>(
+    base: Builder<M>,
+    shape: &Shape<'_, M>,
+    state: &ListState,
+    related: RelationQuery<M>,
+) -> laravel::Result<Page<M>> {
+    let query = related.loaded(in_order(base, shape.order(state), related.sort.clone()));
+    let rows = query.limit(1).get().await?;
+    Ok(Page {
+        rows,
+        total: None,
+        has_more: false,
+        number: 1,
+        per_page: 1,
+    })
+}
