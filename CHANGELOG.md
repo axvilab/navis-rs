@@ -27,6 +27,8 @@ All notable changes to Navis are written down here. The format follows
   `None` (any `impl Into<Option<String>>`) for a row that has none.
 - `.row_link(|row| ..)`, where a click on a row leads, `None` for a row that leads where it would
   without it.
+- A record page's `.tooltip(..)` and `.link(..)` may return `None` too, as the table's do; an
+  empty text shows no tooltip and no link there as well.
 - `.searchable()` on a column the search can't look in, a date, a time, a yes or no or a number
   with a fraction, stops the application at start and says to filter by it instead; before, it
   did nothing.

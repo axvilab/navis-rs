@@ -5,7 +5,7 @@ use laravel::time::civil::{Date, DateTime, Time};
 use laravel::time::{Timestamp, tz::TimeZone};
 use serde::Serialize;
 
-use super::{Align, Color, ColumnSpec, Look, Show};
+use super::{Align, Color, ColumnSpec, Look, Show, text_of};
 use crate::format::Formats;
 use crate::i18n::I18n;
 use crate::icon::{IconSet, alias};
@@ -249,22 +249,10 @@ fn shown<M>(
         placeholder: false,
         empty: false,
         copy: None,
-        description: column
-            .description
-            .as_ref()
-            .and_then(|text| text(model))
-            .filter(|text| !text.is_empty()),
-        url: column
-            .url
-            .as_ref()
-            .and_then(|address| address(model))
-            .filter(|address| !address.is_empty()),
+        description: text_of(&column.description, model),
+        url: text_of(&column.url, model),
         new_tab: column.new_tab,
-        tooltip: column
-            .tooltip
-            .as_ref()
-            .and_then(|text| text(model))
-            .filter(|text| !text.is_empty()),
+        tooltip: text_of(&column.tooltip, model),
         lead: None,
     };
     let Some(value) = value else {

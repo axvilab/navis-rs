@@ -16,7 +16,7 @@ use super::{
     ButtonContent, ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, RowActions, Screen, Show, TableSpec,
     Titled, Width,
 };
-use super::{COLUMN_WIDTHS, COMMITTED, typing};
+use super::{COLUMN_WIDTHS, COMMITTED, text_of, typing};
 use crate::format::Formats;
 use crate::i18n::{I18n, Names};
 use crate::icon::IconSet;

@@ -117,7 +117,7 @@ impl<M: Model, C: Cursor> Table<M, C> {
         self,
         address: impl Fn(&M) -> R + Send + Sync + 'static,
     ) -> Table<M, C::Settled> {
-        self.setting(|table| table.row_url = Some(Arc::new(move |model| address(model).into())))
+        self.setting(|table| table.row_url = Some(row_text(address)))
     }
 
     /// Where a click on a row leads, worked out from the row.

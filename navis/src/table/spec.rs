@@ -77,6 +77,17 @@ impl<'a> Look<'a> {
 /// Text worked out from a row, such as a helper or an address; `None` when the row has none.
 pub(crate) type RowText<M> = Arc<dyn Fn(&M) -> Option<String> + Send + Sync>;
 
+/// The text `text` works out from a row, as an option that takes such text keeps it: `None`, or
+/// an empty text, is none for that row.
+pub(crate) fn row_text<M, R: Into<Option<String>>>(text: impl Fn(&M) -> R + Send + Sync + 'static) -> RowText<M> {
+    Arc::new(move |model| text(model).into().filter(|text| !text.is_empty()))
+}
+
+/// The text `text`, if set, works out from the row `model`.
+pub(crate) fn text_of<M>(text: &Option<RowText<M>>, model: &M) -> Option<String> {
+    text.as_ref().and_then(|text| text(model))
+}
+
 /// Where a column's value comes from.
 pub(crate) enum Read<M> {
     /// A column of the model.

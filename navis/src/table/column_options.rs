@@ -371,7 +371,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.spec.last().description = Some(Arc::new(move |model| text(model).into()));
+        self.spec.last().description = Some(row_text(text));
         self
     }
 
@@ -392,7 +392,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.spec.last().url = Some(Arc::new(move |model| address(model).into()));
+        self.spec.last().url = Some(row_text(address));
         self
     }
 
@@ -433,7 +433,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.spec.last().tooltip = Some(Arc::new(move |model| text(model).into()));
+        self.spec.last().tooltip = Some(row_text(text));
         self
     }
 
