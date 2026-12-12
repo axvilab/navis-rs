@@ -340,7 +340,7 @@ async fn a_dialog_names_its_own_page_to_its_requests() -> laravel::Result<()> {
         .assert_see(r#"id="nv-record-dialog""#)
         .assert_see(r#"hx-headers='{"Navis-Page":"/admin/desk/1"}'"#)
         // Its delete is a plain form, which sends no header: its address names the page.
-        .assert_see(r#"delete?from=/admin/desk/1" id="nv-delete-record""#);
+        .assert_see(r#"delete?from=/admin/desk/1" id="nv-dialog-delete-record""#);
     app.get("/admin/desk/1")
         .acting_as(&admin)
         .await

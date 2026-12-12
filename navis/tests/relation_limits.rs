@@ -160,15 +160,21 @@ async fn a_record_opened_from_the_list_keeps_its_limits() -> laravel::Result<()>
     let (app, admin, _) = app(sqlite()).await?;
     blog(&app).await?;
     for dialog in [false, true] {
+        // A dialog's forms have ids of their own.
+        let delete_form = if dialog {
+            "nv-dialog-delete-record"
+        } else {
+            "nv-delete-record"
+        };
         // On its own, the record offers everything.
         let html = get(&app, &admin, "/admin/posts/1", dialog).await;
-        assert!(html.contains("id=\"nv-delete-record\""), "{dialog}");
+        assert!(html.contains(&format!("id=\"{delete_form}\"")), "{dialog}");
         assert!(html.contains("/admin/posts/actions/shred"), "{dialog}");
         assert!(html.contains("href=\"/admin/posts/1/edit\""), "{dialog}");
 
         // From the list without delete: Edit, still in that list, but nothing that deletes.
         let html = get(&app, &admin, &format!("/admin/posts/1?{POSTS}"), dialog).await;
-        assert!(!html.contains("nv-delete-record"), "{dialog}");
+        assert!(!html.contains(delete_form), "{dialog}");
         assert!(!html.contains("/admin/posts/actions/shred"), "{dialog}");
         assert!(
             html.contains(&format!("href=\"/admin/posts/1/edit?{POSTS}\"")),
@@ -177,14 +183,14 @@ async fn a_record_opened_from_the_list_keeps_its_limits() -> laravel::Result<()>
 
         // Its form, the same.
         let html = get(&app, &admin, &format!("/admin/posts/1/edit?{POSTS}"), dialog).await;
-        assert!(!html.contains("nv-delete-record"), "{dialog}");
+        assert!(!html.contains(delete_form), "{dialog}");
         assert!(!html.contains("/admin/posts/actions/shred"), "{dialog}");
         assert!(html.contains("name=\"_via\" value=\"authors/1/posts\""), "{dialog}");
 
         // From the read-only list: no Edit, no Delete, and no form.
         let html = get(&app, &admin, &format!("/admin/posts/1?{SHOWN}"), dialog).await;
         assert!(!html.contains("/admin/posts/1/edit"), "{dialog}");
-        assert!(!html.contains("nv-delete-record"), "{dialog}");
+        assert!(!html.contains(delete_form), "{dialog}");
     }
     app.get(format!("/admin/posts/1/edit?{SHOWN}"))
         .acting_as(&admin)
