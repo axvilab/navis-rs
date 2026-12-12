@@ -177,6 +177,9 @@ All notable changes to Navis are written down here. The format follows
   delete is.
 - A relation's card leads from its first value where the related table's `row_url` sends a
   row's click, as a row does, instead of always to the record's page or form.
+- A page's `InputForm` is checked as a resource's form is: a section with no field after it, or
+  a field spanning more columns than the form has, stops with a message naming the input struct
+  and the field, instead of being drawn wrong.
 
 ## [0.3.0] - 2026-12-10
 

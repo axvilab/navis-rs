@@ -510,6 +510,8 @@ pub(crate) struct PageForm {
     current: Option<usize>,
     /// A section announced, waiting for the field named next.
     pending_section: Option<(String, Option<String>, Option<Columns>)>,
+    /// Its input struct's name, for what stops it.
+    input: &'static str,
 }
 
 impl PageForm {
@@ -527,6 +529,7 @@ impl PageForm {
             key: None,
             current: None,
             pending_section: None,
+            input: std::any::type_name::<T>().rsplit("::").next().unwrap_or_default(),
         }
     }
 
@@ -588,10 +591,48 @@ impl PageForm {
         }
     }
 
+    /// Stops when the form can't be shown as written: a section started with no field after it.
+    pub(crate) fn check_sections(&self) {
+        assert!(
+            self.pending_section.is_none(),
+            "Navis: the page's form of `{}` starts a section and names no field after it",
+            self.input
+        );
+    }
+
+    /// Stops when a field spans more columns than the form has, `panel` being the panel's.
+    pub(crate) fn check_columns(&self, panel: u8) {
+        let form = format!("the page's form of `{}`", self.input);
+        check_spans(&self.fields, self.columns.map_or(panel, Columns::count), &form);
+    }
+
     /// Its sections, as the panel's forms draw them.
     pub(crate) fn view(&self, names: &Names<'_>, zone: &TimeZone) -> Vec<SectionView> {
         let read = |spec: &FieldSpec| self.values.get(spec.field.name).and_then(json_scalar);
         sections_of(&self.fields, (&[], &[], &[]), self.columns, &read, names, zone)
+    }
+}
+
+/// Stops when a field of `fields` spans more columns than its section has; `columns` is the
+/// form's, for a section that sets none, and `form` names the form.
+fn check_spans(fields: &[FieldSpec], columns: u8, form: &str) {
+    let mut section: Option<&(String, Option<String>, Option<Columns>)> = None;
+    for spec in fields {
+        if spec.section.is_some() {
+            section = spec.section.as_ref();
+        }
+        let Some(span) = spec.span else { continue };
+        let columns = section.and_then(|section| section.2).map_or(columns, Columns::count);
+        let place = section.map_or_else(
+            || "the form".to_owned(),
+            |section| format!("its section “{}”", section.0),
+        );
+        assert!(
+            span.count() <= columns,
+            "Navis: the field `{}` of {form} spans {} columns, but {place} has {columns}; give it fewer, or give the section more with `.columns(..)`",
+            spec.field.name,
+            span.count(),
+        );
     }
 }
 
@@ -1604,25 +1645,7 @@ impl<M: Model> Form<M> {
     /// Stops at start when a field spans more columns than its section has, `panel` being the
     /// panel's columns.
     pub(crate) fn check_columns(&self, panel: Columns, form: &str) {
-        let mut section: Option<&(String, Option<String>, Option<Columns>)> = None;
-        for spec in &self.fields {
-            if spec.section.is_some() {
-                section = spec.section.as_ref();
-            }
-            let Some(span) = spec.span else { continue };
-            let columns = section.and_then(|section| section.2).or(self.columns).unwrap_or(panel);
-            let place = section.map_or_else(
-                || "the form".to_owned(),
-                |section| format!("its section “{}”", section.0),
-            );
-            assert!(
-                span <= columns,
-                "Navis: the field `{}` of {form} spans {} columns, but {place} has {}; give it fewer, or give the section more with `.columns(..)`",
-                spec.field.name,
-                span.count(),
-                columns.count()
-            );
-        }
+        check_spans(&self.fields, self.columns.map_or(panel.count(), Columns::count), form);
     }
 
     /// A button at the end of the field's box that runs `action` on the form as it is now,
