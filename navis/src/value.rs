@@ -70,7 +70,8 @@ pub trait Textual {}
 pub trait Uploaded: sealed::Stored {}
 
 /// A column or field whose values are `V`: `V` itself, or `Option<V>` for a nullable one. A
-/// value given for one of its values, such as a badge's colour for a status, has its type.
+/// value given for one of its values, such as a badge's colour for a status, has its type; a
+/// text's value may be given as a `&str`.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` can't hold a value of `{V}`",
     label = "a value of another type",
@@ -116,6 +117,10 @@ impl<T: Uploaded> Uploaded for Option<T> {}
 impl<V> Holds<V> for V {}
 #[diagnostic::do_not_recommend]
 impl<V> Holds<V> for Option<V> {}
+#[diagnostic::do_not_recommend]
+impl Holds<&str> for String {}
+#[diagnostic::do_not_recommend]
+impl Holds<&str> for Option<String> {}
 
 /// The supertraits that keep [`Uploaded`] and [`Holds`] to Navis's own impls.
 mod sealed {
@@ -141,4 +146,6 @@ mod sealed {
     pub trait OwnValue<V> {}
     impl<V> OwnValue<V> for V {}
     impl<V> OwnValue<V> for Option<V> {}
+    impl OwnValue<&str> for String {}
+    impl OwnValue<&str> for Option<String> {}
 }

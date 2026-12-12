@@ -53,4 +53,7 @@ fn main() {
     typed::<Decimal>();
     holds::<Status, _>(Status::Active);
     holds::<Option<Status>, _>(Status::Active);
+    holds::<String, _>("draft");
+    holds::<Option<String>, _>("draft");
+    holds::<String, _>(String::from("draft"));
 }
