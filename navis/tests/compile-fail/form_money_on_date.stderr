@@ -1,0 +1,17 @@
+error[E0277]: `std::option::Option<laravel::time::civil::Date>` can't hold an amount of money
+  --> tests/compile-fail/form_money_on_date.rs:48:35
+   |
+48 |     form.field(Order::shipped_on).money(Currency::USD)
+   |                                   ^^^^^ needs a field of numbers or text
+   |
+   = help: the trait `Monetary` is not implemented for `std::option::Option<laravel::time::civil::Date>`
+   = note: money is a number (`i8` to `u64`, `f32`, `f64`, `Decimal`) or text a decimal is read from (`String`), or an `Option` of one; a newtype over text says so with `impl navis::Monetary for Amount {}`
+note: required by a bound in `form::options::<impl navis::Form<M, C>>::money`
+  --> src/form/options.rs
+   |
+   | impl<M: Model, C> Form<M, C> {
+...
+   |     pub fn money(mut self, currency: Currency) -> Self
+...
+   |         C::Value: Monetary,
+   |                   ^^^^^^^^ required by this bound in `form::options::<impl Form<M, C>>::money`

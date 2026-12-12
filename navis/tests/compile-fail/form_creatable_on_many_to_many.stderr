@@ -1,0 +1,17 @@
+error[E0277]: `.creatable(..)` and `.editable(..)` follow a belongs-to's field, but here they follow `OnManyToManyField<Tag>`
+  --> tests/compile-fail/form_creatable_on_many_to_many.rs:48:29
+   |
+48 |     form.field(Order::tags).creatable(true)
+   |                             ^^^^^^^^^ needs a belongs-to's field right before it
+   |
+   = help: the trait `BelongsToCursor` is not implemented for `OnManyToManyField<Tag>`
+   = note: a belongs-to's field picks one record, which may be created or changed from it: `.field(Order::customer).creatable(true)`; a many-to-many's field picks several and has neither button
+note: required by a bound in `form::build::<impl navis::Form<M, C>>::creatable`
+  --> src/form/build.rs
+   |
+   | impl<M: Model, C> Form<M, C> {
+...
+   |     pub fn creatable(mut self, on: bool) -> Self
+   |     where
+   |         C: BelongsToCursor,
+   |            ^^^^^^^^^^^^^^^ required by this bound in `form::build::<impl Form<M, C>>::creatable`

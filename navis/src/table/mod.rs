@@ -156,8 +156,8 @@ impl<M: Model, T> ColumnOf<M, ByColumn<T>> for Column<M, T> {
     }
 }
 
-/// The relation `F` of `relations`, or why a column can't name it.
-fn listed(relations: &[RelationSpec], method: TypeId) -> Result<&RelationSpec, String> {
+/// The relation `F` of `relations`, or why a column, a filter or a field can't name it.
+pub(crate) fn listed(relations: &[RelationSpec], method: TypeId) -> Result<&RelationSpec, String> {
     RelationSpec::find(relations, method)
         .ok_or_else(|| "names a relation its resource doesn't list; name it in the attribute: `relations(..)`".into())
 }

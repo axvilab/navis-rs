@@ -70,7 +70,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-use crate::form::Form;
+use crate::form::{Complete, Form, FormSpec};
 use crate::icon::Icon;
 use crate::page::PageContext;
 use crate::table::Color;
@@ -248,7 +248,7 @@ pub(crate) struct Spec<M: Model> {
     /// What running it does, said under its question.
     pub explain: Option<String>,
     /// The form of what the action asks, generated from its input struct.
-    pub form: Option<Form<M>>,
+    pub form: Option<FormSpec<M>>,
     pub read: Read,
     /// The input struct its closure takes, by type and name.
     pub input: Option<(TypeId, &'static str)>,
@@ -319,7 +319,7 @@ impl<M: Model> Spec<M> {
         match (self.input, asked) {
             (None, None) => {}
             (None, Some(asked)) => {
-                self.form = Some(Form::generated(asked.fields, None));
+                self.form = Some(FormSpec::generated(asked.fields, None, vec![asked.name]));
                 self.read = asked.read;
                 self.input = Some((asked.id, asked.name));
             }
@@ -531,9 +531,9 @@ impl<M: Model + Send + Sync + 'static, T: Send + 'static> Action<M, WithInput<T>
     /// `suffix_action`/`prefix_action`, a `.block(..)` among the fields, `create_in`, `edit_in`,
     /// `open_in`, `after_create`, `after_update`, `without_create_another` and the pickers'
     /// settings.
-    pub fn form(mut self, change: impl FnOnce(Form<M>) -> Form<M>) -> Self {
+    pub fn form<C: Complete>(mut self, change: impl FnOnce(Form<M>) -> Form<M, C>) -> Self {
         if let Some(form) = self.spec.form.take() {
-            self.spec.form = Some(change(form).checked());
+            self.spec.form = Some(change(Form::at(form)).finished().checked());
         }
         self
     }

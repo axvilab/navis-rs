@@ -44,6 +44,65 @@ fn form(form: Form<Product>) -> Form<Product> {
 }
 ```
 
+## Each option after its item
+
+The methods that follow a field change that field, and those that follow `.section(..)` that
+section; the form's settings, such as `.create_in(..)` or `.after_create(..)`, may come anywhere.
+The form knows, as a type, which item its chain is on and what that field holds, so an option
+that can't apply doesn't compile:
+
+- before the first field, right after `.section(..)` or `.block(..)`, or after a setting, a
+  field's option has no field to change;
+- `.textarea()` and `.markdown()` take a field of text, `.money_minor(..)` one of whole numbers,
+  `.money(..)` one of numbers or text, and `.accept(..)`, `.disk(..)` and `.directory(..)` a
+  file field (see [Files](#files));
+- `.options(..)` and `.record_title(..)` follow a belongs-to's or a many-to-many's field and take
+  the model it leads to, and `.creatable(..)` and `.editable(..)` a belongs-to's;
+- `.description(..)` follows `.section(..)`, the line under its heading; `.columns(..)` comes
+  before the first field, for the form, or right after `.section(..)`, for the section;
+- a section starts with a field, so one at the form's end, or right before another, doesn't
+  compile.
+
+```text
+error[E0277]: `i64` isn't text
+   |     .field(Order::total_cents).textarea()
+   |                                ^^^^^^^^ needs a column or field of text
+```
+
+What a type can't say is checked when the application starts. A field named by the model's
+column is saved through the input struct, whose field may be of another type, so
+`.markdown()`, `.money(..)` and `.money_minor(..)` are checked against it too; `.searchable()`
+asks for an enum's values, which carry no mark of their own; and a field of another input
+struct than the form saves through stops the application, naming both.
+
+## Files
+
+A file field is named through the input struct, whose field holds the upload, not through the
+model, whose column holds the file's path. `#[derive(navis::Fields)]` on the input struct names
+its fields:
+
+```rust
+#[laravel::input(fills = Manual)]
+#[validate(anyone)]
+#[derive(navis::Fields)]
+pub struct StoreManual {
+    pub title: String,
+    #[fill(skip)]
+    #[validate(max_kilobytes(8192))]
+    pub file: Option<UploadedFile>,
+}
+```
+
+```rust
+form.field(StoreManual::file)
+    .accept(FileKind::Pdf)
+    .directory("manuals")
+```
+
+The resource names the field in `files(file)`. `.accept(..)` offers the kinds of file the
+browser shows first; the input's rules decide what is kept. `.disk(..)` and `.directory(..)` say
+where the files go: the `public` disk, in a directory named as the resource's address, by default.
+
 ## Columns
 
 Fields lie on a grid of one to four columns, two by default. The nearest setting wins:
@@ -59,8 +118,8 @@ Fields lie on a grid of one to four columns, two by default. The nearest setting
 - a section's `.columns(..)`, right after `.section(..)`;
 - a field's `.span(..)` takes several columns of its section, and `.wide()` the whole row.
 
-A field spanning more columns than its section has stops the application at start, as does
-`.columns(..)` after a field. The grid follows the form's own width, so a form in a dialog or a
+A field spanning more columns than its section has stops the application at start, and
+`.columns(..)` after a field doesn't compile. The grid follows the form's own width, so a form in a dialog or a
 drawer, or on a narrow window, has fewer columns: two below about 48rem, one below 30rem. The
 forms of actions follow the same settings.
 
@@ -251,16 +310,14 @@ A resource with one input struct, `input = PostInput`, draws both its forms from
 methods say how a field differs between them:
 
 ```rust
-fn form(form: Form<Post>) -> Form<Post> {
-    form.field(Post::slug)
-        .disabled_on_edit()
-        .field(Post::author)
-        .disabled()
-        .field(Post::password)
-        .only_on_create()
-        .field(Post::notes)
-        .only_on_edit()
-}
+form.field(Post::slug)
+    .disabled_on_edit()
+    .field(Post::author)
+    .disabled()
+    .field(Post::password)
+    .only_on_create()
+    .field(Post::notes)
+    .only_on_edit()
 ```
 
 - `.disabled_on_edit()`: filled in the form for a new record, then shown but not changed in the

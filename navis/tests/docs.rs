@@ -658,10 +658,10 @@ mod per_form_guide {
 
     mod fields {
         use super::Post;
-        use navis::Form;
+        use navis::{Complete, Form};
 
         #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
-        fn form(form: Form<Post>) -> Form<Post> {
+        fn form(form: Form<Post>) -> Form<Post, impl Complete> {
             form.field(Post::slug)
                 .disabled_on_edit()
                 .field(Post::author)
@@ -691,16 +691,45 @@ mod per_form_guide {
 
 /// The block among a form's fields, from `docs/forms.md`.
 mod form_block {
-    use navis::Form;
     use navis::block::Callout;
+    use navis::{Complete, Form};
 
     use super::shop::Product;
 
     #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
-    fn form(form: Form<Product>) -> Form<Product> {
+    fn form(form: Form<Product>) -> Form<Product, impl Complete> {
         form.field(Product::name)
             .block(Callout::new("Prices include tax"))
             .field(Product::price_cents)
+    }
+}
+
+/// A file field, named through the input struct, from `docs/forms.md`.
+mod files_guide {
+    use laravel::http::UploadedFile;
+    use laravel::model::model;
+    use navis::{Complete, FileKind, Form};
+
+    #[model]
+    pub struct Manual {
+        pub id: i64,
+        pub title: String,
+        pub file: Option<String>,
+    }
+
+    #[laravel::input(fills = Manual)]
+    #[validate(anyone)]
+    #[derive(navis::Fields)]
+    pub struct StoreManual {
+        pub title: String,
+        #[fill(skip)]
+        #[validate(max_kilobytes(8192))]
+        pub file: Option<UploadedFile>,
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn form(form: Form<Manual>) -> Form<Manual, impl Complete> {
+        form.field(StoreManual::file).accept(FileKind::Pdf).directory("manuals")
     }
 }
 

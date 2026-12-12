@@ -2,10 +2,15 @@
 
 use super::*;
 
-impl<M: Model> Form<M> {
-    /// The form generated from the input struct's fields. The key of a listed belongs-to is
-    /// labelled by its relation: `author_id` reads "Author".
-    pub(crate) fn generated(fields: Vec<Field>, relations: Option<Vec<RelationSpec>>) -> Self {
+impl<M: Model> FormSpec<M> {
+    /// The form generated from the input struct's fields, of the structs `inputs` names by type
+    /// name. The key of a listed belongs-to is labelled by its relation: `author_id` reads
+    /// "Author".
+    pub(crate) fn generated(
+        fields: Vec<Field>,
+        relations: Option<Vec<RelationSpec>>,
+        inputs: Vec<&'static str>,
+    ) -> Self {
         let relation_label = |name: &str| {
             relations.iter().flatten().find_map(|relation| match relation.kind {
                 RelationKind::BelongsTo { foreign_key, .. } if foreign_key == name => Some(words(relation.name)),
@@ -36,9 +41,9 @@ impl<M: Model> Form<M> {
             create_another: true,
             affixes: Vec::new(),
             relations,
+            inputs,
             create_only: Vec::new(),
             edit_only: Vec::new(),
-            model: PhantomData,
         }
     }
 
@@ -59,57 +64,9 @@ impl<M: Model> Form<M> {
             .collect()
     }
 
-    /// Where the form for a new record opens. A page by default.
-    #[must_use]
-    pub fn create_in(mut self, place: Place) -> Self {
-        self.create_in = place;
-        self
-    }
-
-    /// Where the form for an existing record opens. A page by default.
-    #[must_use]
-    pub fn edit_in(mut self, place: Place) -> Self {
-        self.edit_in = place;
-        self
-    }
-
-    /// Where both forms open.
-    #[must_use]
-    pub fn open_in(self, place: Place) -> Self {
-        self.create_in(place).edit_in(place)
-    }
-
     /// Where the form opens: for an existing record when `editing`.
     pub(crate) const fn place(&self, editing: bool) -> Place {
         if editing { self.edit_in } else { self.create_in }
-    }
-
-    /// Where the form for a new record goes once the record is created: back where it was
-    /// opened from by default, or as the panel's
-    /// [`after_create`](crate::Panel::after_create) says.
-    ///
-    /// ```ignore
-    /// form.after_create(AfterSave::View).after_update(AfterSave::Back)
-    /// ```
-    #[must_use]
-    pub const fn after_create(mut self, after: AfterSave) -> Self {
-        self.after_create = Some(after);
-        self
-    }
-
-    /// Where the form for a record goes once it is saved: back where it was opened from by
-    /// default, or as the panel's [`after_update`](crate::Panel::after_update) says.
-    #[must_use]
-    pub const fn after_update(mut self, after: AfterSave) -> Self {
-        self.after_update = Some(after);
-        self
-    }
-
-    /// Takes "Create & create another" away from the form for a new record.
-    #[must_use]
-    pub const fn without_create_another(mut self) -> Self {
-        self.create_another = false;
-        self
     }
 
     /// Where the form goes once saved, when it says: for an existing record when `editing`.
@@ -122,206 +79,64 @@ impl<M: Model> Form<M> {
         self.create_another
     }
 
-    /// Names the field that fills this column, `.field(Post::title)`, or the foreign key of a
-    /// belongs-to the resource lists in `relations(..)`, `.field(Post::author)`. The methods that
-    /// follow change this field.
-    ///
-    /// # Panics
-    ///
-    /// When the input struct has no field of that name, or the relation isn't listed or isn't a
-    /// belongs-to.
-    #[must_use]
+    /// What the form says of [`close_on_click_away`](Form::close_on_click_away) and
+    /// [`warn_unsaved`](Form::warn_unsaved), if anything.
+    pub(crate) fn guards(&self) -> (Option<bool>, Option<bool>) {
+        (self.click_away, self.unsaved)
+    }
+
+    /// Names the field `column` names; it takes a section announced before it.
     #[track_caller]
-    pub fn field<C: FieldOf<M, K>, K>(self, column: C) -> Self {
-        let (name, label) = match column.field(self.relations.as_deref()) {
+    fn field<X: FieldOf<M, K>, K>(self, column: X) -> Self {
+        let (name, label) = match column.field(self.relations.as_deref(), &self.inputs) {
             Ok(found) => found,
             Err(problem) if self.relations.is_none() => {
                 panic!("Navis: an action's form on `{}` {problem}", M::META.name)
             }
             Err(problem) => panic!("Navis: the form of `{}` {problem}", M::META.name),
         };
-        let form = self.field_named(name);
-        match label {
-            Some(label) => form.default_label(label),
-            None => form,
+        let mut form = self.field_named(name);
+        if let Some(label) = label {
+            form.default_label(label);
         }
+        form
     }
 
-    /// Which of the related records the belongs-to's field offers, from the related resource's
-    /// own, which its scope already narrows:
-    ///
-    /// ```ignore
-    /// form.field(Post::author).options(|users: Builder<User>| users.filter(User::is_admin.eq(true)))
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When the field isn't the key of a belongs-to the resource lists, or `N` isn't the model the
-    /// relation leads to.
-    #[must_use]
+    /// Names the input struct's field `name`; it takes a section announced before it, and the
+    /// blocks waiting for it.
     #[track_caller]
-    pub fn options<N: Model>(mut self, narrow: impl Fn(Builder<N>) -> Builder<N> + Send + Sync + 'static) -> Self {
-        self.check_related::<N>("options");
-        let narrow: Narrow<N> = Arc::new(narrow);
-        self.last().options = Some(Narrowing(Arc::new(narrow)));
-        self
-    }
-
-    /// What the field calls each related record it offers, in its list, its search results, the
-    /// page it is chosen on without the script, and where it is only shown; the related
-    /// resource's title otherwise:
-    ///
-    /// ```ignore
-    /// form.field(Order::customer).record_title(|customer: &Customer| format!("{} — {}", customer.name, customer.city))
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When the field isn't the key of a belongs-to the resource lists, or `N` isn't the model the
-    /// relation leads to.
-    #[must_use]
-    #[track_caller]
-    pub fn record_title<N: Model>(mut self, title: impl Fn(&N) -> String + Send + Sync + 'static) -> Self {
-        self.check_related::<N>("record titles");
-        let title: TitleOf<N> = Arc::new(title);
-        self.last().record_title = Some(Titling(Arc::new(title)));
-        self
-    }
-
-    /// Whether the belongs-to's field offers a button that creates a related record, in the
-    /// related resource's own form (a dialog over this one, a page of its own without the
-    /// script), and picks it, keeping what this form holds. It shows only to users who may
-    /// create such a record. The field's word wins over the form's
-    /// ([`creatable_pickers`](Self::creatable_pickers)), which wins over the panel's.
-    ///
-    /// ```ignore
-    /// form.field(Order::customer).creatable(true)
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When the field isn't the key of a belongs-to the resource lists.
-    #[must_use]
-    #[track_caller]
-    pub fn creatable(mut self, on: bool) -> Self {
-        self.check_picker("creatable");
-        self.last().creatable = Some(on);
-        self
-    }
-
-    /// Whether the belongs-to's field offers a button that changes the picked record in the
-    /// related resource's own form (a dialog over this one, a page of its own without the
-    /// script); once saved, the picker shows the record's new title, and this form keeps what
-    /// it holds. It shows while the record picked is one the user may change. The field's word
-    /// wins over the form's ([`editable_pickers`](Self::editable_pickers)), which wins over the
-    /// panel's.
-    ///
-    /// ```ignore
-    /// form.field(Order::customer).editable(true)
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When the field isn't the key of a belongs-to the resource lists.
-    #[must_use]
-    #[track_caller]
-    pub fn editable(mut self, on: bool) -> Self {
-        self.check_picker("editable");
-        self.last().editable = Some(on);
-        self
-    }
-
-    /// Whether the form's pickers create related records ([`creatable`](Self::creatable)),
-    /// unless a field says; the panel's
-    /// [`creatable_pickers`](crate::Panel::creatable_pickers) otherwise.
-    #[must_use]
-    pub fn creatable_pickers(mut self, on: bool) -> Self {
-        self.creatable = Some(on);
-        self
-    }
-
-    /// Whether a click on the dimmed page beside the form's dialog or drawer closes it, as
-    /// Escape does: on by default, or as the panel's
-    /// [`close_on_click_away`](crate::Panel::close_on_click_away) says. A form with changes asks
-    /// before it closes, when it [warns](Self::warn_unsaved).
-    #[must_use]
-    pub fn close_on_click_away(mut self, on: bool) -> Self {
-        self.click_away = Some(on);
-        self
-    }
-
-    /// Whether leaving the form with changes not saved asks first: closing its dialog, following
-    /// a link, going back, reloading or closing the tab. On by default, or as the panel's
-    /// [`warn_unsaved`](crate::Panel::warn_unsaved) says.
-    #[must_use]
-    pub fn warn_unsaved(mut self, on: bool) -> Self {
-        self.unsaved = Some(on);
-        self
-    }
-
-    /// What the form says of [`close_on_click_away`](Self::close_on_click_away) and
-    /// [`warn_unsaved`](Self::warn_unsaved), if anything.
-    pub(crate) fn guards(&self) -> (Option<bool>, Option<bool>) {
-        (self.click_away, self.unsaved)
-    }
-
-    /// Whether the form's pickers change the picked record ([`editable`](Self::editable)),
-    /// unless a field says; the panel's [`editable_pickers`](crate::Panel::editable_pickers)
-    /// otherwise.
-    #[must_use]
-    pub fn editable_pickers(mut self, on: bool) -> Self {
-        self.editable = Some(on);
-        self
-    }
-
-    /// Stops at start unless the field being described is the key of a listed belongs-to, which
-    /// `what` the form makes it.
-    #[track_caller]
-    fn check_picker(&mut self, what: &str) {
-        let field = self.last().field.name;
-        let picks = self.relations.iter().flatten().any(
-            |relation| matches!(&relation.kind, RelationKind::BelongsTo { foreign_key, .. } if *foreign_key == field),
-        );
-        assert!(
-            picks,
-            "Navis: the form of `{}` makes `{field}` {what}, which only the key of a belongs-to in `relations(..)` is",
-            M::META.name
-        );
-    }
-
-    /// Stops at start unless the field being described is the key of a listed belongs-to to `N`,
-    /// which `what` is given for.
-    #[track_caller]
-    fn check_related<N: Model>(&mut self, what: &str) {
-        let model_name = M::META.name;
-        let field = self.last().field.name;
-        let related = self
-            .relations
-            .iter()
-            .flatten()
-            .find_map(|relation| match (&relation.kind, relation.related) {
-                (RelationKind::BelongsTo { foreign_key, .. }, Related::Model { model, name })
-                    if *foreign_key == field =>
-                {
-                    Some((model, name))
-                }
-                (RelationKind::ManyToMany { synced: true, .. }, Related::Model { model, name })
-                    if relation.name == field =>
-                {
-                    Some((model, name))
-                }
-                _ => None,
-            });
-        let Some((model, name)) = related else {
+    fn field_named(mut self, name: &str) -> Self {
+        let at = self.fields.iter().position(|spec| spec.field.name == name);
+        let Some(at) = at else {
             panic!(
-                "Navis: the form of `{model_name}` gives `{field}` {what}, which only the key of a belongs-to in `relations(..)` or a many-to-many in `sync(..)` takes"
+                "Navis: the form of `{}` names the field `{name}`, which its input struct doesn't have",
+                M::META.name
             );
         };
-        assert!(
-            model == std::any::TypeId::of::<N>(),
-            "Navis: the form of `{model_name}` gives `{field}` {what} of `{}`; its relation leads to `{name}`",
-            N::META.name
-        );
+        if let Some(section) = self.pending_section.take() {
+            self.fields[at].section = Some(section);
+        }
+        self.fields[at].blocks.append(&mut self.blocks);
+        self.current = Some(at);
+        self
+    }
+
+    /// The field being described: the last one named. The cursor keeps every field's option
+    /// after a field, so one is always named here.
+    pub(super) fn last(&mut self) -> &mut FieldSpec {
+        let model = M::META.name;
+        let at = self
+            .current
+            .unwrap_or_else(|| panic!("Navis: the form of `{model}` sets a field option before naming a field"));
+        &mut self.fields[at]
+    }
+
+    /// The label of the field being described, unless it has one.
+    fn default_label(&mut self, label: String) {
+        let field = self.last();
+        if field.label.is_none() {
+            field.label = Some(label);
+        }
     }
 
     /// The fields that pick a related record.
@@ -383,139 +198,13 @@ impl<M: Model> Form<M> {
             .collect()
     }
 
-    /// The label of the field being described, unless it has one.
-    fn default_label(mut self, label: String) -> Self {
-        let field = self.last();
-        if field.label.is_none() {
-            field.label = Some(label);
-        }
-        self
-    }
-
-    /// Names a field of the input struct that isn't a column of the model.
-    ///
-    /// # Panics
-    ///
-    /// When the input struct has no field of that name.
-    #[must_use]
-    #[track_caller]
-    pub fn field_named(mut self, name: &str) -> Self {
-        let at = self.fields.iter().position(|spec| spec.field.name == name);
-        let Some(at) = at else {
-            panic!(
-                "Navis: the form of `{}` names the field `{name}`, which its input struct doesn't have",
-                M::META.name
-            );
-        };
-        if let Some(section) = self.pending_section.take() {
-            self.fields[at].section = Some(section);
-        }
-        self.fields[at].blocks.append(&mut self.blocks);
-        self.current = Some(at);
-        self
-    }
-
-    pub(super) fn last(&mut self) -> &mut FieldSpec {
-        let model = M::META.name;
-        let at = self
-            .current
-            .unwrap_or_else(|| panic!("Navis: the form of `{model}` sets a field option before naming a field"));
-        &mut self.fields[at]
-    }
-
-    /// The field's label. Without it the label is the field's name in words.
-    #[must_use]
-    pub fn label(mut self, label: impl Into<String>) -> Self {
-        self.last().label = Some(label.into());
-        self
-    }
-
-    /// A line of help under the field: text, or the id of a message in the application's
-    /// translations, as are a section's heading and description and a field's placeholder.
-    #[must_use]
-    pub fn helper(mut self, text: impl Into<String>) -> Self {
-        self.last().helper = Some(text.into());
-        self
-    }
-
-    /// What the empty field shows.
-    #[must_use]
-    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
-        self.last().placeholder = Some(text.into());
-        self
-    }
-
-    /// Shows the field in both forms but never sends it: the form for a record shows the
-    /// record's value, the form for a new record what it starts with. For a value only the
-    /// application writes, such as an order's number. A value sent for it anyway is dropped
-    /// before the input struct reads it, so it is never saved; the input struct must let it be
-    /// left out, as an `Option` or a `Sometimes`, which is checked at start.
-    ///
-    /// ```ignore
-    /// form.field(Order::number).disabled()
-    /// ```
+    /// Says where the field being described is in the resource's two forms.
     ///
     /// # Panics
     ///
     /// On an action's form, which has one form only.
-    #[must_use]
     #[track_caller]
-    pub fn disabled(self) -> Self {
-        self.on_forms(PerForm::Disabled)
-    }
-
-    /// Set in the form for a new record, then shown but not sent in the form for a record:
-    /// a slug, a SKU, an email that never changes. A value sent for it from the form for a
-    /// record is dropped before the input struct reads it, so the update's input struct must let
-    /// it be left out: a `Sometimes`, which keeps the record's value (an `Option` would write
-    /// `None`), or no field of that name at all. That is checked at start.
-    ///
-    /// ```ignore
-    /// form.field(Post::slug).disabled_on_edit()
-    /// ```
-    ///
-    /// With two input structs, a field only the store's has is left out of the form for a
-    /// record; this shows it there, disabled.
-    ///
-    /// # Panics
-    ///
-    /// On an action's form, which has one form only.
-    #[must_use]
-    #[track_caller]
-    pub fn disabled_on_edit(self) -> Self {
-        self.on_forms(PerForm::DisabledOnEdit)
-    }
-
-    /// Only in the form for a new record, such as a first password. The form for a record
-    /// neither shows nor sends it, and a value sent for it there anyway is dropped, so the
-    /// update's input struct must let it be left out (`Option` or `Sometimes`), as is checked
-    /// at start. With two input structs a field only the store's has is there already.
-    ///
-    /// # Panics
-    ///
-    /// On an action's form, which has one form only.
-    #[must_use]
-    #[track_caller]
-    pub fn only_on_create(self) -> Self {
-        self.on_forms(PerForm::OnlyOnCreate)
-    }
-
-    /// Only in the form for a record, such as notes about it. The form for a new record
-    /// neither shows nor sends it, and a value sent for it there anyway is dropped, so the
-    /// store's input struct must let it be left out (`Option` or `Sometimes`), as is checked at
-    /// start.
-    ///
-    /// # Panics
-    ///
-    /// On an action's form, which has one form only.
-    #[must_use]
-    #[track_caller]
-    pub fn only_on_edit(self) -> Self {
-        self.on_forms(PerForm::OnlyOnEdit)
-    }
-
-    #[track_caller]
-    fn on_forms(mut self, per_form: PerForm) -> Self {
+    fn on_forms(&mut self, per_form: PerForm) {
         if self.relations.is_none() {
             let field = self.last().field.name;
             panic!(
@@ -525,7 +214,6 @@ impl<M: Model> Form<M> {
             );
         }
         self.last().per_form = Some(per_form);
-        self
     }
 
     /// Whether the form for a record, when `editing`, or for a new record, shows the field.
@@ -583,5 +271,307 @@ impl<M: Model> Form<M> {
         } else {
             self.create_only.contains(&name)
         }
+    }
+}
+
+impl<M: Model, C: Cursor> Form<M, C> {
+    /// Where the form for a new record opens. A page by default.
+    #[must_use]
+    pub fn create_in(self, place: Place) -> Form<M, C::Settled> {
+        self.setting(|form| form.create_in = place)
+    }
+
+    /// Where the form for an existing record opens. A page by default.
+    #[must_use]
+    pub fn edit_in(self, place: Place) -> Form<M, C::Settled> {
+        self.setting(|form| form.edit_in = place)
+    }
+
+    /// Where both forms open.
+    #[must_use]
+    pub fn open_in(self, place: Place) -> Form<M, C::Settled> {
+        self.setting(|form| (form.create_in, form.edit_in) = (place, place))
+    }
+
+    /// Where the form for a new record goes once the record is created: back where it was
+    /// opened from by default, or as the panel's
+    /// [`after_create`](crate::Panel::after_create) says.
+    ///
+    /// ```ignore
+    /// form.after_create(AfterSave::View).after_update(AfterSave::Back)
+    /// ```
+    #[must_use]
+    pub fn after_create(self, after: AfterSave) -> Form<M, C::Settled> {
+        self.setting(|form| form.after_create = Some(after))
+    }
+
+    /// Where the form for a record goes once it is saved: back where it was opened from by
+    /// default, or as the panel's [`after_update`](crate::Panel::after_update) says.
+    #[must_use]
+    pub fn after_update(self, after: AfterSave) -> Form<M, C::Settled> {
+        self.setting(|form| form.after_update = Some(after))
+    }
+
+    /// Takes "Create & create another" away from the form for a new record.
+    #[must_use]
+    pub fn without_create_another(self) -> Form<M, C::Settled> {
+        self.setting(|form| form.create_another = false)
+    }
+
+    /// Whether the form's pickers create related records ([`creatable`](Self::creatable)),
+    /// unless a field says; the panel's
+    /// [`creatable_pickers`](crate::Panel::creatable_pickers) otherwise.
+    #[must_use]
+    pub fn creatable_pickers(self, on: bool) -> Form<M, C::Settled> {
+        self.setting(|form| form.creatable = Some(on))
+    }
+
+    /// Whether the form's pickers change the picked record ([`editable`](Self::editable)),
+    /// unless a field says; the panel's [`editable_pickers`](crate::Panel::editable_pickers)
+    /// otherwise.
+    #[must_use]
+    pub fn editable_pickers(self, on: bool) -> Form<M, C::Settled> {
+        self.setting(|form| form.editable = Some(on))
+    }
+
+    /// Whether a click on the dimmed page beside the form's dialog or drawer closes it, as
+    /// Escape does: on by default, or as the panel's
+    /// [`close_on_click_away`](crate::Panel::close_on_click_away) says. A form with changes asks
+    /// before it closes, when it [warns](Self::warn_unsaved).
+    #[must_use]
+    pub fn close_on_click_away(self, on: bool) -> Form<M, C::Settled> {
+        self.setting(|form| form.click_away = Some(on))
+    }
+
+    /// Whether leaving the form with changes not saved asks first: closing its dialog, following
+    /// a link, going back, reloading or closing the tab. On by default, or as the panel's
+    /// [`warn_unsaved`](crate::Panel::warn_unsaved) says.
+    #[must_use]
+    pub fn warn_unsaved(self, on: bool) -> Form<M, C::Settled> {
+        self.setting(|form| form.unsaved = Some(on))
+    }
+}
+
+impl<M: Model, C> Form<M, C> {
+    /// Names the field that fills this column, `.field(Post::title)`; the foreign key of a
+    /// belongs-to the resource lists in `relations(..)`, `.field(Post::author)`; the links of a
+    /// many-to-many in `sync(..)`, `.field(Post::tags)`; or a field of the input struct,
+    /// `.field(StorePost::cover)`, which `#[derive(navis::Fields)]` names. The methods that
+    /// follow change this field; those about a kind of value take only a field of that kind.
+    ///
+    /// # Panics
+    ///
+    /// When the input struct has no field of that name, the relation isn't listed or isn't a
+    /// belongs-to or a many-to-many in `sync(..)`, or the field is of another struct than the
+    /// input the form saves through (a resource may save through two, so its type can't say
+    /// which).
+    #[must_use]
+    #[track_caller]
+    pub fn field<X: FieldOf<M, K>, K>(self, column: X) -> Form<M, X::Cursor> {
+        Form::at(self.spec.field(column))
+    }
+
+    /// Names a field of the input struct by its text. Its type isn't known, so the options
+    /// about text and numbers are checked at start instead, and a file's options don't
+    /// compile; `#[derive(navis::Fields)]` on the input struct names the field with its type:
+    /// `.field(Restock::note)`.
+    ///
+    /// # Panics
+    ///
+    /// When the input struct has no field of that name.
+    #[must_use]
+    #[track_caller]
+    pub fn field_named(self, name: &str) -> Form<M, OnField<Unchecked>> {
+        Form::at(self.spec.field_named(name))
+    }
+
+    /// Which of the related records the field offers, from the related resource's own, which
+    /// its scope already narrows:
+    ///
+    /// ```ignore
+    /// form.field(Post::author).options(|users| users.filter(User::is_admin.eq(true)))
+    /// ```
+    #[must_use]
+    pub fn options(
+        mut self,
+        narrow: impl Fn(Builder<C::Related>) -> Builder<C::Related> + Send + Sync + 'static,
+    ) -> Self
+    where
+        C: PickerCursor,
+        C::Related: Model,
+    {
+        self.spec.last().options = Some(Narrowing::new::<C::Related>(Arc::new(narrow)));
+        self
+    }
+
+    /// What the field calls each related record it offers, in its list, its search results, the
+    /// page it is chosen on without the script, and where it is only shown; the related
+    /// resource's title otherwise:
+    ///
+    /// ```ignore
+    /// form.field(Order::customer).record_title(|customer| format!("{} — {}", customer.name, customer.city))
+    /// ```
+    #[must_use]
+    pub fn record_title(mut self, title: impl Fn(&C::Related) -> String + Send + Sync + 'static) -> Self
+    where
+        C: PickerCursor,
+        C::Related: Model,
+    {
+        let title: TitleOf<C::Related> = Arc::new(title);
+        self.spec.last().record_title = Some(Titling(Arc::new(title)));
+        self
+    }
+
+    /// Whether the belongs-to's field offers a button that creates a related record, in the
+    /// related resource's own form (a dialog over this one, a page of its own without the
+    /// script), and picks it, keeping what this form holds. It shows only to users who may
+    /// create such a record. The field's word wins over the form's
+    /// ([`creatable_pickers`](Self::creatable_pickers)), which wins over the panel's.
+    ///
+    /// ```ignore
+    /// form.field(Order::customer).creatable(true)
+    /// ```
+    #[must_use]
+    pub fn creatable(mut self, on: bool) -> Self
+    where
+        C: BelongsToCursor,
+    {
+        self.spec.last().creatable = Some(on);
+        self
+    }
+
+    /// Whether the belongs-to's field offers a button that changes the picked record in the
+    /// related resource's own form (a dialog over this one, a page of its own without the
+    /// script); once saved, the picker shows the record's new title, and this form keeps what
+    /// it holds. It shows while the record picked is one the user may change. The field's word
+    /// wins over the form's ([`editable_pickers`](Self::editable_pickers)), which wins over the
+    /// panel's.
+    ///
+    /// ```ignore
+    /// form.field(Order::customer).editable(true)
+    /// ```
+    #[must_use]
+    pub fn editable(mut self, on: bool) -> Self
+    where
+        C: BelongsToCursor,
+    {
+        self.spec.last().editable = Some(on);
+        self
+    }
+
+    /// The field's label. Without it the label is the field's name in words.
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.spec.last().label = Some(label.into());
+        self
+    }
+
+    /// A line of help under the field: text, or the id of a message in the application's
+    /// translations, as are a section's heading and description and a field's placeholder.
+    #[must_use]
+    pub fn helper(mut self, text: impl Into<String>) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.spec.last().helper = Some(text.into());
+        self
+    }
+
+    /// What the empty field shows.
+    #[must_use]
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.spec.last().placeholder = Some(text.into());
+        self
+    }
+
+    /// Shows the field in both forms but never sends it: the form for a record shows the
+    /// record's value, the form for a new record what it starts with. For a value only the
+    /// application writes, such as an order's number. A value sent for it anyway is dropped
+    /// before the input struct reads it, so it is never saved; the input struct must let it be
+    /// left out, as an `Option` or a `Sometimes`, which is checked at start.
+    ///
+    /// ```ignore
+    /// form.field(Order::number).disabled()
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// On an action's form, which has one form only.
+    #[must_use]
+    #[track_caller]
+    pub fn disabled(mut self) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.spec.on_forms(PerForm::Disabled);
+        self
+    }
+
+    /// Set in the form for a new record, then shown but not sent in the form for a record:
+    /// a slug, a SKU, an email that never changes. A value sent for it from the form for a
+    /// record is dropped before the input struct reads it, so the update's input struct must let
+    /// it be left out: a `Sometimes`, which keeps the record's value (an `Option` would write
+    /// `None`), or no field of that name at all. That is checked at start.
+    ///
+    /// ```ignore
+    /// form.field(Post::slug).disabled_on_edit()
+    /// ```
+    ///
+    /// With two input structs, a field only the store's has is left out of the form for a
+    /// record; this shows it there, disabled.
+    ///
+    /// # Panics
+    ///
+    /// On an action's form, which has one form only.
+    #[must_use]
+    #[track_caller]
+    pub fn disabled_on_edit(mut self) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.spec.on_forms(PerForm::DisabledOnEdit);
+        self
+    }
+
+    /// Only in the form for a new record, such as a first password. The form for a record
+    /// neither shows nor sends it, and a value sent for it there anyway is dropped, so the
+    /// update's input struct must let it be left out (`Option` or `Sometimes`), as is checked
+    /// at start. With two input structs a field only the store's has is there already.
+    ///
+    /// # Panics
+    ///
+    /// On an action's form, which has one form only.
+    #[must_use]
+    #[track_caller]
+    pub fn only_on_create(mut self) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.spec.on_forms(PerForm::OnlyOnCreate);
+        self
+    }
+
+    /// Only in the form for a record, such as notes about it. The form for a new record
+    /// neither shows nor sends it, and a value sent for it there anyway is dropped, so the
+    /// store's input struct must let it be left out (`Option` or `Sometimes`), as is checked at
+    /// start.
+    ///
+    /// # Panics
+    ///
+    /// On an action's form, which has one form only.
+    #[must_use]
+    #[track_caller]
+    pub fn only_on_edit(mut self) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.spec.on_forms(PerForm::OnlyOnEdit);
+        self
     }
 }

@@ -1,0 +1,17 @@
+error[E0277]: `std::string::String` isn't a whole number
+  --> tests/compile-fail/form_money_minor_on_text.rs:48:31
+   |
+48 |     form.field(Order::number).money_minor(Currency::USD)
+   |                               ^^^^^^^^^^^ needs a column or field of whole numbers
+   |
+   = help: the trait `WholeNumber` is not implemented for `std::string::String`
+   = note: whole numbers are `i8` to `u64`, or an `Option` of one; a newtype over one says so with `impl navis::WholeNumber for Cents {}`; money kept as a decimal or text takes `.money(..)`
+note: required by a bound in `form::options::<impl navis::Form<M, C>>::money_minor`
+  --> src/form/options.rs
+   |
+   | impl<M: Model, C> Form<M, C> {
+...
+   |     pub fn money_minor(mut self, currency: Currency) -> Self
+...
+   |         C::Value: WholeNumber,
+   |                   ^^^^^^^^^^^ required by this bound in `form::options::<impl Form<M, C>>::money_minor`

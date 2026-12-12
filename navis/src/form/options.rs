@@ -2,24 +2,12 @@
 //! passes at start.
 
 use super::*;
+use crate::value::{Monetary, Textual, Uploaded, WholeNumber};
 
-impl<M: Model> Form<M> {
-    /// Edits the text in a box of several lines that grows with it.
-    #[must_use]
-    pub fn textarea(mut self) -> Self {
-        self.last().rows = Some(4);
-        self
-    }
-
-    /// Edits the text as markdown: a box with buttons for bold, links, lists and the rest, their
-    /// keys (Ctrl+B, Ctrl+I, Ctrl+K), and a preview of how it reads. The field takes the form's
-    /// whole width.
-    ///
-    /// # Panics
-    ///
-    /// When the field isn't text.
-    #[must_use]
-    pub fn markdown(mut self) -> Self {
+impl<M: Model> FormSpec<M> {
+    /// Stops at start when the input struct's field isn't text: the model's column may be.
+    #[track_caller]
+    fn markdown(&mut self) {
         let model = M::META.name;
         let spec = self.last();
         assert!(
@@ -30,18 +18,11 @@ impl<M: Model> Form<M> {
         spec.markdown = true;
         spec.rows = Some(10);
         spec.wide = true;
-        self
     }
 
-    /// Picks the field's value in a list with a search box, as a select of more than ten values
-    /// is anyway; a list of an enum's values, ticked in boxes up to seven, becomes such a list
-    /// too.
-    ///
-    /// # Panics
-    ///
-    /// When the field isn't one or several of an enum's values.
-    #[must_use]
-    pub fn searchable(mut self) -> Self {
+    /// Stops at start when the field isn't one or several of an enum's values.
+    #[track_caller]
+    fn searchable(&mut self) {
         let model = M::META.name;
         let spec = self.last();
         let choices = match &spec.field.kind {
@@ -55,24 +36,11 @@ impl<M: Model> Form<M> {
             spec.field.name
         );
         spec.searchable = true;
-        self
     }
 
-    /// Gives the field the form's whole width.
-    #[must_use]
-    pub fn wide(mut self) -> Self {
-        self.last().wide = true;
-        self
-    }
-
-    /// Edits an amount of money in `currency`, such as [`Currency::USD`], with its code
-    /// beside the box. The field holds the amount: a decimal, or text a decimal is read from.
-    ///
-    /// # Panics
-    ///
-    /// When the field holds neither a number nor text.
-    #[must_use]
-    pub fn money(mut self, currency: Currency) -> Self {
+    /// Stops at start when the input struct's field holds neither a number nor text.
+    #[track_caller]
+    fn money(&mut self, currency: Currency) {
         let model = M::META.name;
         let spec = self.last();
         assert!(
@@ -88,17 +56,11 @@ impl<M: Model> Form<M> {
             currency,
             minor: false,
         });
-        self
     }
 
-    /// Edits money the field keeps in the currency's smallest unit, such as cents: the user
-    /// types `19.99` and the field gets `1999`; yen have no smaller unit, so `500` stays `500`.
-    ///
-    /// # Panics
-    ///
-    /// When the field isn't a whole number.
-    #[must_use]
-    pub fn money_minor(mut self, currency: Currency) -> Self {
+    /// Stops at start when the input struct's field isn't a whole number.
+    #[track_caller]
+    fn money_minor(&mut self, currency: Currency) {
         let model = M::META.name;
         let spec = self.last();
         assert!(
@@ -111,10 +73,8 @@ impl<M: Model> Form<M> {
             currency,
             minor: true,
         });
-        self
     }
 
-    /// The money fields.
     /// Each field's name and its label in the reader's language, as the form shows it.
     pub(crate) fn labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(&'static str, String)> {
         self.fields
@@ -123,24 +83,15 @@ impl<M: Model> Form<M> {
             .collect()
     }
 
+    /// The money fields.
     pub(crate) fn money_fields(&self) -> Vec<Money> {
         self.fields.iter().filter_map(|spec| spec.money.clone()).collect()
     }
 
-    /// Shows the field only while another field holds `value`: a box ticked (`true`), a choice
-    /// made (`Status::Draft`), a word typed. Called again for the same field, any of the values
-    /// shows it. While hidden the field isn't sent, so the input struct must let it be missing:
-    /// an `Option`, or a rule such as `required_if`.
-    ///
-    /// ```ignore
-    /// form.field(Product::released_on).visible_when(Product::status, Status::Active)
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When the input struct has no field for that column, or the field shows itself.
-    #[must_use]
-    pub fn visible_when<T: Serialize>(mut self, column: Column<M, T>, value: T) -> Self {
+    /// Stops at start when the input struct has no field for `column`, or the field shows
+    /// itself.
+    #[track_caller]
+    fn visible_when<T: Serialize>(&mut self, column: Column<M, T>, value: T) {
         let model = M::META.name;
         let other = column.name();
         let Some(other) = self
@@ -170,60 +121,14 @@ impl<M: Model> Form<M> {
             Some((field, values)) if *field == other => values.push(sent),
             when => *when = Some((other, vec![sent])),
         }
-        self
     }
 
-    fn file_field(&mut self, option: &str) -> &mut FieldSpec {
+    /// Stops at start when a [`FileKind::custom`] kind is neither a MIME type nor an extension:
+    /// the type can't tell what a text holds.
+    #[track_caller]
+    fn accept(&mut self, kind: FileKind) {
         let model = M::META.name;
         let spec = self.last();
-        assert!(
-            is_file(&spec.field.kind),
-            "Navis: the form of `{model}` sets `{option}` on `{}`, which isn't a file field",
-            spec.field.name
-        );
-        spec
-    }
-
-    /// The disk a file field keeps its files on. `public` by default, whose files the
-    /// application serves at `/storage`.
-    ///
-    /// # Panics
-    ///
-    /// When the field isn't a file field.
-    #[must_use]
-    pub fn disk(mut self, disk: impl Into<String>) -> Self {
-        self.file_field("disk").disk = disk.into();
-        self
-    }
-
-    /// The directory on the disk a file field keeps its files in. The resource's address, such
-    /// as `products`, by default.
-    ///
-    /// # Panics
-    ///
-    /// When the field isn't a file field.
-    #[must_use]
-    pub fn directory(mut self, directory: impl Into<String>) -> Self {
-        self.file_field("directory").directory = Some(directory.into());
-        self
-    }
-
-    /// The kind of file the browser offers to choose, such as [`FileKind::Image`]; called again,
-    /// any of the kinds. It only helps the user pick: the input struct's rules decide what is
-    /// accepted.
-    ///
-    /// ```ignore
-    /// form.field(Product::manual).accept(FileKind::Pdf).accept(FileKind::custom(".docx"))
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When the field isn't a file field, or a [`FileKind::custom`] kind is neither a MIME type
-    /// nor an extension.
-    #[must_use]
-    pub fn accept(mut self, kind: FileKind) -> Self {
-        let model = M::META.name;
-        let spec = self.file_field("accept");
         if let FileKind::Custom(written) = &kind {
             assert!(
                 FileKind::is_well_formed(written),
@@ -233,7 +138,6 @@ impl<M: Model> Form<M> {
             );
         }
         spec.accept.push(kind);
-        self
     }
 
     /// Where each file field keeps its files; `slug` is the default directory.
@@ -299,78 +203,31 @@ impl<M: Model> Form<M> {
             .map(|spec| spec.field.name)
     }
 
-    /// A block among the fields, before the field named next, in its section; at the form's
-    /// end when none follows: `.field(Product::price).block(Callout::new("Prices include
-    /// tax")).field(Product::stock)`. A field's settings name a field first.
-    #[must_use]
-    pub fn block(mut self, block: impl Into<crate::block::Block>) -> Self {
-        self.blocks.push(block.into());
+    /// A block before the field named next; no field is being described after it.
+    fn block(&mut self, block: crate::block::Block) {
+        self.blocks.push(block);
         self.current = None;
-        self
     }
 
-    /// Starts a section at the field named next; it runs to the next section or the form's end.
-    #[must_use]
-    pub fn section(mut self, heading: impl Into<String>) -> Self {
-        self.pending_section = Some((heading.into(), None, None));
-        self
+    /// Starts a section at the field named next.
+    fn section(&mut self, heading: String) {
+        self.pending_section = Some((heading, None, None));
     }
 
-    /// A line under the heading of the section just started.
-    ///
-    /// # Panics
-    ///
-    /// When no section was just started.
-    #[must_use]
-    pub fn section_description(mut self, text: impl Into<String>) -> Self {
-        let Some(section) = &mut self.pending_section else {
-            panic!(
-                "Navis: the form of `{}` describes a section before starting one",
-                M::META.name
-            );
-        };
-        section.1 = Some(text.into());
-        self
-    }
-
-    /// How many columns the fields are laid out in: the form's, when given before any field
-    /// or section is named, or the section's, right after [`section`](Self::section). The
-    /// panel's [`form_columns`](crate::Panel::form_columns) otherwise.
-    ///
-    /// ```ignore
-    /// form.columns(Columns::One)                          // this form
-    ///     .section("Price and stock").columns(Columns::Three)  // this section
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When a field was named since the last section started, so it isn't clear what the
-    /// columns are for.
-    #[must_use]
-    pub fn columns(mut self, columns: Columns) -> Self {
+    /// The line under the heading of the section just started: the cursor allows it only there.
+    fn describe_section(&mut self, text: String) {
         if let Some(section) = &mut self.pending_section {
-            section.2 = Some(columns);
-            return self;
+            section.1 = Some(text);
         }
-        assert!(
-            self.current.is_none(),
-            "Navis: the form of `{}` sets columns after naming a field; give the form's before its first field, or a section's right after `.section(..)`",
-            M::META.name
-        );
-        self.columns = Some(columns);
-        self
     }
 
-    /// How many of its section's columns the field takes; one by default.
-    /// [`wide`](Self::wide) takes them all, however many there are.
-    ///
-    /// # Panics
-    ///
-    /// At start, when the field spans more columns than its section has.
-    #[must_use]
-    pub fn span(mut self, columns: Columns) -> Self {
-        self.last().span = Some(columns);
-        self
+    /// The columns of the section just started, or the form's before its first field: the
+    /// cursor allows `columns` only there.
+    fn columns(&mut self, columns: Columns) {
+        match &mut self.pending_section {
+            Some(section) => section.2 = Some(columns),
+            None => self.columns = Some(columns),
+        }
     }
 
     /// Stops at start when a field spans more columns than its section has, `panel` being the
@@ -379,35 +236,8 @@ impl<M: Model> Form<M> {
         check_spans(&self.fields, self.columns.map_or(panel.count(), Columns::count), form);
     }
 
-    /// A button at the end of the field's box that runs `action` on the form as it is now,
-    /// such as one that generates a code. Its [`Done::set`](crate::Done::set) fills fields of
-    /// the form, which the user then saves or not; with the script the form changes in place,
-    /// without it the form is sent and comes back with the values and what the user typed. The
-    /// action runs with [`Action::run_form`] and is allowed as the form is: by the policy's
-    /// `update` for the record, or its `create` in the form for a new record. An action that
-    /// names its own `.policy(..)` is allowed by it for a record being edited, and in the form
-    /// for a new record only with [`Action::policy_for_new`] as well, which `create` and it
-    /// must both allow. The form for a new record has no record yet, so the action's
-    /// [`allowed`](Action::allowed), asked of a record, isn't asked there; those two are.
-    #[must_use]
-    pub fn suffix_action(self, action: Action<M, ()>) -> Self
-    where
-        M: Send + Sync + 'static,
-    {
-        self.affix(action, false)
-    }
-
-    /// A button at the start of the field's box that runs `action`; see
-    /// [`suffix_action`](Self::suffix_action).
-    #[must_use]
-    pub fn prefix_action(self, action: Action<M, ()>) -> Self
-    where
-        M: Send + Sync + 'static,
-    {
-        self.affix(action, true)
-    }
-
-    fn affix(mut self, action: Action<M, ()>, prefix: bool) -> Self
+    /// A button in the box of the field being described, at its start when `prefix`.
+    fn affix(&mut self, action: Action<M, ()>, prefix: bool)
     where
         M: Send + Sync + 'static,
     {
@@ -417,7 +247,6 @@ impl<M: Model> Form<M> {
             prefix,
             spec: action.into_spec(),
         });
-        self
     }
 
     /// The action at `slug` of the field `field`.
@@ -433,13 +262,10 @@ impl<M: Model> Form<M> {
         &self.affixes
     }
 
-    /// Stops the application when the definition can't be shown as written.
+    /// Stops the application when the definition can't be shown as written. A section with no
+    /// field doesn't compile: its cursor isn't one a form may end on.
     pub(crate) fn checked(self) -> Self {
         let model = M::META.name;
-        assert!(
-            self.pending_section.is_none(),
-            "Navis: the form of `{model}` starts a section and names no field after it",
-        );
         for (at, affix) in self.affixes.iter().enumerate() {
             let label = &affix.spec.label;
             assert!(
@@ -577,5 +403,278 @@ impl<M: Model> Form<M> {
     /// The names of the input struct's fields.
     pub(crate) fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.fields.iter().map(|spec| spec.field.name)
+    }
+}
+
+impl<M: Model, C: Cursor> Form<M, C> {
+    /// A block among the fields, before the field named next, in its section; at the form's
+    /// end when none follows: `.field(Product::price).block(Callout::new("Prices include
+    /// tax")).field(Product::stock)`. A field's options don't follow it: name a field first.
+    #[must_use]
+    pub fn block(mut self, block: impl Into<crate::block::Block>) -> Form<M, C::Settled> {
+        self.spec.block(block.into());
+        Form::at(self.spec)
+    }
+}
+
+impl<M: Model, C> Form<M, C> {
+    /// Edits the text in a box of several lines that grows with it.
+    #[must_use]
+    pub fn textarea(mut self) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Textual,
+    {
+        self.spec.last().rows = Some(4);
+        self
+    }
+
+    /// Edits the text as markdown: a box with buttons for bold, links, lists and the rest, their
+    /// keys (Ctrl+B, Ctrl+I, Ctrl+K), and a preview of how it reads. The field takes the form's
+    /// whole width.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the input struct's field isn't text: a field named by the model's column
+    /// is saved through the input struct, whose field may be of another type.
+    #[must_use]
+    #[track_caller]
+    pub fn markdown(mut self) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Textual,
+    {
+        self.spec.markdown();
+        self
+    }
+
+    /// Picks the field's value in a list with a search box, as a select of more than ten values
+    /// is anyway; a list of an enum's values, ticked in boxes up to seven, becomes such a list
+    /// too.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the field isn't one or several of an enum's values: an enum carries no
+    /// mark of its own in its type.
+    #[must_use]
+    #[track_caller]
+    pub fn searchable(mut self) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.spec.searchable();
+        self
+    }
+
+    /// Gives the field the form's whole width.
+    #[must_use]
+    pub fn wide(mut self) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.spec.last().wide = true;
+        self
+    }
+
+    /// How many of its section's columns the field takes; one by default.
+    /// [`wide`](Self::wide) takes them all, however many there are.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the field spans more columns than its section has.
+    #[must_use]
+    pub fn span(mut self, columns: Columns) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.spec.last().span = Some(columns);
+        self
+    }
+
+    /// Edits an amount of money in `currency`, such as [`Currency::USD`], with its code
+    /// beside the box. The field holds the amount: a number, or text a decimal is read from.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the input struct's field holds neither a number nor text.
+    #[must_use]
+    #[track_caller]
+    pub fn money(mut self, currency: Currency) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Monetary,
+    {
+        self.spec.money(currency);
+        self
+    }
+
+    /// Edits money the field keeps in the currency's smallest unit, such as cents: the user
+    /// types `19.99` and the field gets `1999`; yen have no smaller unit, so `500` stays `500`.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the input struct's field isn't a whole number.
+    #[must_use]
+    #[track_caller]
+    pub fn money_minor(mut self, currency: Currency) -> Self
+    where
+        C: FieldCursor,
+        C::Value: WholeNumber,
+    {
+        self.spec.money_minor(currency);
+        self
+    }
+
+    /// Shows the field only while another field holds `value`: a box ticked (`true`), a choice
+    /// made (`Status::Draft`), a word typed. Called again for the same field, any of the values
+    /// shows it. While hidden the field isn't sent, so the input struct must let it be missing:
+    /// an `Option`, or a rule such as `required_if`.
+    ///
+    /// ```ignore
+    /// form.field(Product::released_on).visible_when(Product::status, Status::Active)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the input struct has no field for that column, or the field shows itself.
+    #[must_use]
+    #[track_caller]
+    pub fn visible_when<T: Serialize>(mut self, column: Column<M, T>, value: T) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.spec.visible_when(column, value);
+        self
+    }
+
+    /// The disk a file field keeps its files on. `public` by default, whose files the
+    /// application serves at `/storage`. A file field is named through the input struct, whose
+    /// field holds the `UploadedFile`: `.field(StoreProduct::photo).disk("s3")`.
+    #[must_use]
+    #[track_caller]
+    pub fn disk(mut self, disk: impl Into<String>) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Uploaded,
+    {
+        self.spec.last().disk = disk.into();
+        self
+    }
+
+    /// The directory on the disk a file field keeps its files in. The resource's address, such
+    /// as `products`, by default.
+    #[must_use]
+    #[track_caller]
+    pub fn directory(mut self, directory: impl Into<String>) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Uploaded,
+    {
+        self.spec.last().directory = Some(directory.into());
+        self
+    }
+
+    /// The kind of file the browser offers to choose, such as [`FileKind::Image`]; called again,
+    /// any of the kinds. It only helps the user pick: the input struct's rules decide what is
+    /// accepted.
+    ///
+    /// ```ignore
+    /// form.field(StoreProduct::manual).accept(FileKind::Pdf).accept(FileKind::custom(".docx"))
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// At start, when a [`FileKind::custom`] kind is neither a MIME type nor an extension.
+    #[must_use]
+    #[track_caller]
+    pub fn accept(mut self, kind: FileKind) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Uploaded,
+    {
+        self.spec.accept(kind);
+        self
+    }
+
+    /// A button at the end of the field's box that runs `action` on the form as it is now,
+    /// such as one that generates a code. Its [`Done::set`](crate::Done::set) fills fields of
+    /// the form, which the user then saves or not; with the script the form changes in place,
+    /// without it the form is sent and comes back with the values and what the user typed. The
+    /// action runs with [`Action::run_form`] and is allowed as the form is: by the policy's
+    /// `update` for the record, or its `create` in the form for a new record. An action that
+    /// names its own `.policy(..)` is allowed by it for a record being edited, and in the form
+    /// for a new record only with [`Action::policy_for_new`] as well, which `create` and it
+    /// must both allow. The form for a new record has no record yet, so the action's
+    /// [`allowed`](Action::allowed), asked of a record, isn't asked there; those two are.
+    #[must_use]
+    pub fn suffix_action(mut self, action: Action<M, ()>) -> Self
+    where
+        C: FieldCursor,
+        M: Send + Sync + 'static,
+    {
+        self.spec.affix(action, false);
+        self
+    }
+
+    /// A button at the start of the field's box that runs `action`; see
+    /// [`suffix_action`](Self::suffix_action).
+    #[must_use]
+    pub fn prefix_action(mut self, action: Action<M, ()>) -> Self
+    where
+        C: FieldCursor,
+        M: Send + Sync + 'static,
+    {
+        self.spec.affix(action, true);
+        self
+    }
+
+    /// Starts a section at the field named next; it runs to the next section or the form's end.
+    /// A field follows it: a section with no field doesn't compile, at the form's end or before
+    /// another section.
+    #[must_use]
+    pub fn section(mut self, heading: impl Into<String>) -> Form<M, OnSection>
+    where
+        C: NotSection,
+    {
+        self.spec.section(heading.into());
+        Form::at(self.spec)
+    }
+
+    /// A line under the heading of the section just started.
+    #[must_use]
+    pub fn description(mut self, text: impl Into<String>) -> Self
+    where
+        C: SectionCursor,
+    {
+        self.spec.describe_section(text.into());
+        self
+    }
+
+    /// A line under the heading of the section just started.
+    #[deprecated(since = "0.5.0", note = "use `.description(..)` right after `.section(..)`")]
+    #[must_use]
+    pub fn section_description(self, text: impl Into<String>) -> Self
+    where
+        C: SectionCursor,
+    {
+        self.description(text)
+    }
+
+    /// How many columns the fields are laid out in: the form's, before its first field, or the
+    /// section's, right after [`section`](Self::section). The panel's
+    /// [`form_columns`](crate::Panel::form_columns) otherwise. After a field it doesn't compile:
+    /// a field takes [`span`](Self::span) or [`wide`](Self::wide).
+    ///
+    /// ```ignore
+    /// form.columns(Columns::One)                               // this form
+    ///     .section("Price and stock").columns(Columns::Three)  // this section
+    /// ```
+    #[must_use]
+    pub fn columns(mut self, columns: Columns) -> Self
+    where
+        C: TakesColumns,
+    {
+        self.spec.columns(columns);
+        self
     }
 }

@@ -227,7 +227,7 @@ impl<M: Model> RecordView<M> {
     #[must_use]
     #[track_caller]
     pub fn detail<C: FieldOf<M, K>, K>(mut self, column: C) -> Self {
-        let (name, label) = match column.field(Some(&self.relations)) {
+        let (name, label) = match column.field(Some(&self.relations), &[]) {
             Ok(found) => found,
             Err(problem) => panic!("Navis: the record page of `{}` {problem}", M::META.name),
         };

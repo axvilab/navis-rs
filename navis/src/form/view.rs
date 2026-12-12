@@ -64,7 +64,7 @@ pub(crate) struct SectionView {
 /// The form for `record`, or for a new record when there is none. Fields the form can't draw
 /// yet (lists, nested structs) are left out.
 pub(crate) fn view<M: Model>(
-    form: &Form<M>,
+    form: &FormSpec<M>,
     record: Option<&M>,
     names: &Names<'_>,
     zone: &TimeZone,
@@ -75,7 +75,7 @@ pub(crate) fn view<M: Model>(
 /// [`view`], each field starting from its value in `start`, what the resource's `create` or
 /// `edit` gave, when it is there; from the record otherwise, or empty.
 pub(crate) fn starting<M: Model>(
-    form: &Form<M>,
+    form: &FormSpec<M>,
     record: Option<&M>,
     start: Option<&serde_json::Map<String, serde_json::Value>>,
     names: &Names<'_>,
@@ -95,7 +95,7 @@ pub(crate) fn starting<M: Model>(
 /// fields, which a copy never shares; any other field from its value in `start`, what the
 /// resource's `create` gave, or empty.
 pub(crate) fn replica<M: Model>(
-    form: &Form<M>,
+    form: &FormSpec<M>,
     source: &M,
     except: &[&'static str],
     start: Option<&serde_json::Map<String, serde_json::Value>>,
@@ -125,7 +125,7 @@ fn column_value<M: Model>(record: &M, name: &str) -> Option<Scalar> {
 /// The form for a record, when `editing`, or for a new record, each field's value as `read`
 /// gives it: the fields that form shows, some of them disabled.
 fn drawn<M: Model>(
-    form: &Form<M>,
+    form: &FormSpec<M>,
     editing: bool,
     read: &dyn Fn(&FieldSpec) -> Option<Scalar>,
     names: &Names<'_>,

@@ -40,7 +40,7 @@ impl Resource for Products {
             .label("Price")
             .helper("In cents.")
             .section("Availability")
-            .section_description("Stock and dates.")
+            .description("Stock and dates.")
             .field(Product::in_stock)
             .section("Notes")
             .field(Product::notes)

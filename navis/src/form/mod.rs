@@ -14,40 +14,52 @@
 //!     form.field(Product::price_cents).label("Price").helper("In cents.")
 //!         .section("Description")
 //!         .field(Product::description).textarea().wide()
+//!         .field(StoreProduct::photo).accept(FileKind::Image)
 //! }
 //! ```
+//!
+//! A field's option follows its field, and an option about a kind of value takes only a field
+//! of that kind ([`cursor`]): `.textarea()` a field of text, `.money_minor(..)` one of whole
+//! numbers. A file field is named through the input struct, whose field holds the
+//! `UploadedFile`: `#[derive(navis::Fields)]` on it gives `StoreProduct::photo`.
 
 pub(crate) mod json;
 pub(crate) mod probe;
 pub(crate) mod upload;
 
-use std::any::Any;
+use std::any::{Any, TypeId};
 use std::marker::PhantomData;
 use std::sync::Arc;
 
 use laravel::db::Builder;
-use laravel::model::{Column, IntoHas, Model};
+use laravel::model::{Column, JoinItem, ManyToMany, Model};
 use laravel::time::tz::TimeZone;
 use serde::Serialize;
 
 use self::probe::{Field, FieldKind};
 use crate::Currency;
 use crate::action::{Action, Run, Spec};
+use crate::block::InputField;
 use crate::format::Formats;
 use crate::i18n::Names;
 use crate::icon::Icon;
 use crate::relation::{Related, RelationKind, RelationSpec};
-use crate::resource::words;
+use crate::resource::{short_name, words};
 use crate::table::cell::{self, Scalar};
 use crate::table::list::Choice;
-use crate::table::{ColumnSpec, Marks};
+use crate::table::{ByJoin, ByQuery, ColumnSpec, Marks, listed};
 
 mod build;
+pub mod cursor;
 mod options;
 mod spec;
 mod values;
 mod view;
 
+pub use self::cursor::{
+    AfterSetting, BelongsToCursor, Complete, Cursor, FieldCursor, NoItem, NotSection, OnBelongsToField, OnField,
+    OnManyToManyField, OnSection, PickerCursor, SectionCursor, TakesColumns, Unchecked,
+};
 pub(crate) use self::spec::*;
 pub(crate) use self::values::*;
 pub(crate) use self::view::*;
@@ -183,13 +195,26 @@ impl FileKind {
 }
 
 /// The definition of a resource's form. See the [module](self) for how it is written.
-pub struct Form<M: Model> {
+///
+/// `C` is the item the chain is on ([`cursor`]): a field's options exist only after a field,
+/// an option about a kind of value only after a field of that kind, and a section's only right
+/// after the section.
+pub struct Form<M: Model, C = NoItem> {
+    /// What the definition holds so far, whatever item the chain is on.
+    spec: FormSpec<M>,
+    /// The item the chain is on: a marker, nothing at run time.
+    cursor: PhantomData<fn() -> C>,
+}
+
+/// What a form's definition holds, as the panel keeps it. Every option's work is done here,
+/// once per model; [`Form`] only adds the cursor, so its methods stay one line each.
+pub(crate) struct FormSpec<M: Model> {
     fields: Vec<FieldSpec>,
     /// Blocks waiting for the field named next; at the form's end when none follows.
     blocks: Vec<crate::block::Block>,
     /// The field being described: the last one named.
     current: Option<usize>,
-    /// A section announced with [`section`](Self::section), waiting for its first field.
+    /// A section announced with [`section`](Form::section), waiting for its first field.
     pending_section: Option<(String, Option<String>, Option<Columns>)>,
     /// The form's columns, when it sets them; the panel's otherwise.
     columns: Option<Columns>,
@@ -210,50 +235,155 @@ pub struct Form<M: Model> {
     create_another: bool,
     /// Buttons in fields' boxes that run actions.
     affixes: Vec<Affix<M>>,
-    /// The relations the resource names, which [`field`](Self::field) may name a field by;
+    /// The relations the resource names, which [`field`](Form::field) may name a field by;
     /// `None` for an action's form, which edits no record's relations.
     relations: Option<Vec<RelationSpec>>,
+    /// The input structs the form saves through, by type name: a field named through one of
+    /// them, `StoreProduct::photo`, must be theirs.
+    inputs: Vec<&'static str>,
     /// The fields only the form for a new record has, and those only the form for a record
     /// has, when the resource saves them through two input structs.
     create_only: Vec<&'static str>,
     edit_only: Vec<&'static str>,
-    model: PhantomData<fn() -> M>,
 }
 
-/// What [`Form::field`] takes: a column of the model, `Post::title`, or a relation of the model
-/// the resource lists in `relations(..)`, `Post::author`. `K` tells the two apart and is never
-/// written.
+impl<M: Model, C> Form<M, C> {
+    /// The definition `spec`, its chain on the item `C`.
+    #[inline]
+    pub(crate) const fn at(spec: FormSpec<M>) -> Self {
+        Self {
+            spec,
+            cursor: PhantomData,
+        }
+    }
+
+    /// The finished form, as the panel keeps it.
+    pub(crate) fn finished(self) -> FormSpec<M> {
+        self.spec
+    }
+}
+
+impl<M: Model, C: Cursor> Form<M, C> {
+    /// A setting of the whole form: `set` changes it, and the chain leaves the item it was on.
+    #[inline]
+    fn setting(mut self, set: impl FnOnce(&mut FormSpec<M>)) -> Form<M, C::Settled> {
+        set(&mut self.spec);
+        Form::at(self.spec)
+    }
+}
+
+/// What [`Form::field`] takes: a column of the model, `Post::title`; a relation of the model the
+/// resource lists in `relations(..)`, `Post::author`; or a field of the input struct,
+/// `StorePost::cover`, which `#[derive(navis::Fields)]` names. `K` tells them apart and is
+/// never written.
 pub trait FieldOf<M: Model, K> {
-    /// The input struct's field it names, and the label the field gets unless it has one.
+    /// The state of the form's chain once it is named.
+    type Cursor: Cursor;
+
+    /// The input struct's field it names, and the label the field gets unless it has one;
+    /// `relations` are the resource's, none for an action's form, and `inputs` the type names
+    /// of the input structs the form saves through.
     #[doc(hidden)]
-    fn field(self, relations: Option<&[RelationSpec]>) -> Result<(&'static str, Option<String>), String>;
+    fn field(
+        self,
+        relations: Option<&[RelationSpec]>,
+        inputs: &[&'static str],
+    ) -> Result<(&'static str, Option<String>), String>;
 }
 
 /// Tells [`FieldOf`] a column of the model.
 pub struct ByColumn<T>(PhantomData<fn() -> T>);
 
-/// Tells [`FieldOf`] a relation of the model.
-pub struct ByRelation;
+/// Tells [`FieldOf`] a field of the input struct, holding values of `V`.
+pub struct ByInputField<V>(PhantomData<fn() -> V>);
 
 impl<M: Model, T> FieldOf<M, ByColumn<T>> for Column<M, T> {
-    fn field(self, _relations: Option<&[RelationSpec]>) -> Result<(&'static str, Option<String>), String> {
+    type Cursor = OnField<T>;
+
+    fn field(
+        self,
+        _relations: Option<&[RelationSpec]>,
+        _inputs: &[&'static str],
+    ) -> Result<(&'static str, Option<String>), String> {
         Ok((self.name(), None))
     }
 }
 
-impl<M: Model, F: IntoHas<M> + 'static> FieldOf<M, ByRelation> for F {
-    fn field(self, relations: Option<&[RelationSpec]>) -> Result<(&'static str, Option<String>), String> {
-        let Some(relations) = relations else {
-            return Err("names a relation, which only a resource's own form picks from; name the input's field with `field_named(..)`".into());
-        };
-        let Some(relation) = RelationSpec::find(relations, std::any::TypeId::of::<F>()) else {
-            return Err("names a relation its resource doesn't list; name it in the attribute: `relations(..)`".into());
-        };
+// A resource may save through two input structs, `store`'s and `update`'s, so the form's type
+// can't name "its" input: a field of another struct is checked at start.
+impl<M: Model, I, V> FieldOf<M, ByInputField<V>> for InputField<I, V> {
+    type Cursor = OnField<V>;
+
+    fn field(
+        self,
+        _relations: Option<&[RelationSpec]>,
+        inputs: &[&'static str],
+    ) -> Result<(&'static str, Option<String>), String> {
+        let input = std::any::type_name::<I>();
+        if inputs.contains(&input) {
+            return Ok((self.name(), None));
+        }
+        let field = format!("`{}::{}`", short_name(input), self.name());
+        if inputs.is_empty() {
+            return Err(format!(
+                "names {field}, a field of an input struct, which only a form takes; name the model's column"
+            ));
+        }
+        let saved: Vec<String> = inputs.iter().map(|name| format!("`{}`", short_name(name))).collect();
+        let which = if saved.len() == 1 { "that struct" } else { "one of them" };
+        Err(format!(
+            "names {field}, but it saves through {}; name a field of {which}",
+            saved.join(" and ")
+        ))
+    }
+}
+
+/// The resource's relations, or why an action's form, which edits no record's relations, can't
+/// name one.
+fn relations_of(relations: Option<&[RelationSpec]>) -> Result<&[RelationSpec], String> {
+    relations.ok_or_else(|| {
+        "names a relation, which only a resource's own form picks from; name the input's field with `field_named(..)`".into()
+    })
+}
+
+impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static> FieldOf<M, ByQuery<N>> for F {
+    type Cursor = OnBelongsToField<N>;
+
+    fn field(
+        self,
+        relations: Option<&[RelationSpec]>,
+        _inputs: &[&'static str],
+    ) -> Result<(&'static str, Option<String>), String> {
+        let relation = listed(relations_of(relations)?, TypeId::of::<F>())?;
         match relation.kind {
             RelationKind::BelongsTo { foreign_key, .. } => Ok((foreign_key, Some(words(relation.name)))),
+            _ => Err(format!(
+                "names `{}`, which isn't a belongs-to: a field holds the key a belongs-to sets, or the keys a many-to-many in `sync(..)` links to",
+                relation.name
+            )),
+        }
+    }
+}
+
+impl<M, N, J, F> FieldOf<M, ByJoin<N, J>> for F
+where
+    M: Model,
+    N: Model,
+    J: JoinItem<N>,
+    F: Fn(&M) -> ManyToMany<M, N, J> + Copy + Send + Sync + 'static,
+{
+    type Cursor = OnManyToManyField<N>;
+
+    fn field(
+        self,
+        relations: Option<&[RelationSpec]>,
+        _inputs: &[&'static str],
+    ) -> Result<(&'static str, Option<String>), String> {
+        let relation = listed(relations_of(relations)?, TypeId::of::<F>())?;
+        match relation.kind {
             RelationKind::ManyToMany { synced: true, .. } => Ok((relation.name, None)),
             _ => Err(format!(
-                "names `{}`, which is neither a belongs-to nor a many-to-many in `sync(..)`: a field holds the key a belongs-to sets, or the keys a many-to-many links to",
+                "names `{}`, a many-to-many not in `sync(..)`: name it there for the form to pick its links, or list it under the record",
                 relation.name
             )),
         }

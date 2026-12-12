@@ -71,7 +71,7 @@ pub(super) fn checked_actions<R: Queries + Access + Writes>(
 /// Stops at start when a form of the resource doesn't send a field that the form's input struct
 /// can't do without: it is neither an `Option` nor a `Sometimes`, so every save from that form
 /// would fail. Also when a field is said to be in the one form that hasn't it.
-pub(super) fn check_unsent<R: Queries + Access + Writes>(form: &Form<R::Model>, creates: bool, edits: bool) {
+pub(super) fn check_unsent<R: Queries + Access + Writes>(form: &FormSpec<R::Model>, creates: bool, edits: bool) {
     let resource = short_name(std::any::type_name::<R>());
     let (store_input, update_input) = R::inputs();
     let forms = [
@@ -250,9 +250,12 @@ pub(super) fn checked_form<R: Queries + Access + Writes>(
     fields: Vec<Field>,
     (create_only, edit_only): Apart,
     relations: &[RelationSpec],
-) -> Form<R::Model> {
-    let generated = Form::generated(fields, Some(relations.to_vec())).apart(create_only, edit_only);
-    let form = R::form(generated).checked();
+) -> FormSpec<R::Model> {
+    let (store_input, update_input) = R::inputs();
+    let mut inputs: Vec<&'static str> = store_input.into_iter().chain(update_input).collect();
+    inputs.dedup();
+    let generated = FormSpec::generated(fields, Some(relations.to_vec()), inputs).apart(create_only, edit_only);
+    let form = R::form(Form::at(generated)).finished().checked();
     let resource = short_name(std::any::type_name::<R>());
     // A file field the attribute doesn't name would be dropped without a word, and a name that
     // isn't a file field can't be stored.

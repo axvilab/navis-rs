@@ -140,7 +140,8 @@ impl<T: serde::de::DeserializeOwned> InputForm<T> {
 }
 
 /// A field of an input struct `T`, holding a `V`, by its name: what `#[derive(navis::Fields)]`
-/// gives the struct, as `Message::body`, for [`InputForm::field`].
+/// gives the struct, as `Message::body`, for [`InputForm::field`] and a resource's
+/// [`Form::field`](crate::Form::field).
 pub struct InputField<T, V> {
     name: &'static str,
     of: std::marker::PhantomData<fn() -> (T, V)>,
@@ -154,6 +155,11 @@ impl<T, V> InputField<T, V> {
             name,
             of: std::marker::PhantomData,
         }
+    }
+
+    /// The field's name in the input struct.
+    pub(crate) const fn name(self) -> &'static str {
+        self.name
     }
 }
 
