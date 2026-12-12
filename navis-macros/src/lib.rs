@@ -212,18 +212,22 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// Writes the return type `Table<Product>` of the resource's `fn table` as the trait declares
-/// it, `Table<Product, impl Complete>`, so the chain may end on any finished item. A return type
-/// that names the state already is left as written. The added bound keeps the span of the
-/// written type, so an error about it points there.
+/// The resource's functions that return a container with a cursor, and the container's type:
+/// a container whose chain gets a cursor is one more entry here.
+const WITH_CURSOR: &[(&str, &str)] = &[("table", "Table")];
+
+/// Writes the return type `Table<Product>` of the resource's `fn table`, and of each function
+/// [`WITH_CURSOR`] names, as the trait declares it, `Table<Product, impl Complete>`, so the chain
+/// may end on any finished item. A return type that names the state already is left as written.
+/// The added bound keeps the span of the written type, so an error about it points there.
 fn with_cursor(item: &mut ItemImpl) {
     for entry in &mut item.items {
         let ImplItem::Fn(function) = entry else {
             continue;
         };
-        if function.sig.ident != "table" {
+        let Some((_, container)) = WITH_CURSOR.iter().find(|(name, _)| function.sig.ident == *name) else {
             continue;
-        }
+        };
         let syn::ReturnType::Type(_, returned) = &mut function.sig.output else {
             continue;
         };
@@ -234,7 +238,7 @@ fn with_cursor(item: &mut ItemImpl) {
         let Some(last) = path.path.segments.last_mut() else {
             continue;
         };
-        if last.ident != "Table" {
+        if last.ident != container {
             continue;
         }
         let syn::PathArguments::AngleBracketed(arguments) = &mut last.arguments else {
