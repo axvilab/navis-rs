@@ -59,7 +59,12 @@ fn view(view: RecordView<Order>) -> RecordView<Order> {
 
 `.detail(..)` takes a column of the model, a belongs-to the resource lists, or a many-to-many in
 `sync(..)`; `.label(..)`, `.span(..)` and `.wide()` change the value named last, and
-`.section(..)`, `.section_description(..)` and `.columns(..)` work as in a form.
+`.section(..)`, `.description(..)` and `.columns(..)` work as in a form. As there, each is
+checked when the code compiles: a detail's option follows its detail right away,
+`.description(..)` right after `.section(..)`, `.columns(..)` before the first detail (the
+page's) or right after `.section(..)` (the section's), and a section with no detail after it
+doesn't compile. `.open_in(..)` and `.style(..)` are the page's own settings and go anywhere but
+between a detail and its options.
 
 ### What a value shows besides itself
 
@@ -78,7 +83,10 @@ After `.detail(..)`, these change that value:
 | `.icon(Icon::Receipt)` | an icon before the value |
 | `.color(Color::Success)` | the value in a colour of the panel's palette |
 
-`.labels(LabelPosition::Inline)` puts every label of the page beside its value; a value's own
+A many-to-many's detail shows its records as chips, each leading to its own page, so
+`.tooltip(..)`, `.link(..)`, `.new_tab()`, `.copyable()` and `.icon(..)` don't compile after it.
+
+`.label_position(..)` before the first detail puts every label of the page there; a value's own
 `.label_position(..)` wins. After `.section(..)`, `.collapsible()` lets the user fold the
 section, `.collapsed()` starts it folded, and `.aside()` puts its heading and description
 beside its values on a wide window.
@@ -110,17 +118,15 @@ page:
 Panel::<User>::new().view_empty(Empty::Hide)
 ```
 
-and a page's `.empty(..)` says it for its resource before the first value, or for one value
-after it:
+and a page's `.empty(..)` says it for its resource before the first detail, or for one value
+right after its detail:
 
 ```rust
-fn view(view: RecordView<Product>) -> RecordView<Product> {
-    view.empty(Empty::Hide)
-        .detail(Product::name)
-        .detail(Product::released_on)
-        .detail(Product::sale_ends_at)
-        .empty(Empty::Placeholder)
-}
+view.empty(Empty::Hide)
+    .detail(Product::name)
+    .detail(Product::released_on)
+    .detail(Product::sale_ends_at)
+    .empty(Empty::Placeholder)
 ```
 
 A value given its own `.placeholder(..)` shows it unless its own `.empty(Empty::Hide)` says otherwise.

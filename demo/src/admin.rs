@@ -585,7 +585,7 @@ impl Resource for Orders {
             .label("Placed")
             .placeholder("Not placed yet")
             .section("Payment")
-            .section_description("What the customer paid, tax included.")
+            .description("What the customer paid, tax included.")
             .aside()
             .detail(Order::total_cents)
             .label("Total")

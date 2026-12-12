@@ -1,0 +1,17 @@
+error[E0277]: `.label_position(..)` and `.empty(..)` set the page's before its first detail, or a detail's right after it, but here they follow `OnSection`
+  --> tests/compile-fail/view_empty_after_section.rs:40:49
+   |
+40 |     view.detail(Order::number).section("Money").empty(Empty::Hide).detail(Order::total_cents)
+   |                                                 ^^^^^ needs the page's start or a detail right before it
+   |
+   = help: the trait `PageOrDetail` is not implemented for `OnSection`
+   = note: before the first `.detail(..)` they set every value's, `view.empty(Empty::Hide)`; right after a detail, that value's, `.detail(Order::placed_at).empty(Empty::Placeholder)`; a section takes neither
+note: required by a bound in `RecordView::<M, C>::empty`
+  --> src/record_view/mod.rs
+   |
+   | impl<M: Model, C> RecordView<M, C> {
+...
+   |     pub fn empty(mut self, empty: Empty) -> Self
+   |     where
+   |         C: PageOrDetail,
+   |            ^^^^^^^^^^^^ required by this bound in `RecordView::<M, C>::empty`

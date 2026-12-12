@@ -136,7 +136,7 @@ fn drawn<M: Model>(
     sections_of(
         &form.fields,
         (&form.blocks, &hidden, &disabled),
-        form.columns,
+        form.sections.columns,
         read,
         names,
         zone,
@@ -170,12 +170,12 @@ pub(super) fn sections_of(
         }
     };
     for spec in fields {
-        if let Some((heading, description, columns)) = &spec.section {
+        if let Some(section) = &spec.section {
             let text = |text: &str| names.text(text);
             sections.push(SectionView {
-                heading: Some(text(heading)),
-                description: description.as_deref().map(text),
-                columns: columns.map(Columns::count).or(form_columns),
+                heading: Some(text(&section.heading)),
+                description: section.description.as_deref().map(text),
+                columns: section.columns.map(Columns::count).or(form_columns),
                 fields: Vec::new(),
                 blocks: Vec::new(),
             });

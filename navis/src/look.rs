@@ -13,6 +13,8 @@
 //! # let _ = (column, logo, dialog);
 //! ```
 
+use crate::form::Columns;
+
 /// What a colour means, wherever the panel shows one: a badge, a button, an icon, a notice. The
 /// theme decides which colour each is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -357,14 +359,33 @@ impl From<Length> for Space {
     }
 }
 
-/// How many of a grid's columns a block takes. On a phone every block takes the whole row.
+/// How many of its grid's or section's columns a block, a form's field or a record's detail
+/// takes: `.span(Columns::Two)`, as a [`Columns`] is one, or `.span(Span::Full)`. On a phone
+/// every one takes the whole row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Span {
     /// This many columns.
-    Columns(u8),
+    Columns(Columns),
     /// The whole row.
     Full,
+}
+
+impl From<Columns> for Span {
+    fn from(columns: Columns) -> Self {
+        Self::Columns(columns)
+    }
+}
+
+impl Span {
+    /// Sets a field's or a detail's width: `columns` for a number of them, `wide` for the whole
+    /// row, which wins over any number.
+    pub(crate) fn apply(self, columns: &mut Option<Columns>, wide: &mut bool) {
+        match self {
+            Self::Columns(count) => *columns = Some(count),
+            Self::Full => *wide = true,
+        }
+    }
 }
 
 /// How a button or a badge is drawn.

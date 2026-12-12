@@ -28,8 +28,7 @@ impl<M: Model> FormSpec<M> {
             fields,
             blocks: Vec::new(),
             current: None,
-            pending_section: None,
-            columns: None,
+            sections: Sections::default(),
             creatable: None,
             editable: None,
             click_away: None,
@@ -121,7 +120,7 @@ impl<M: Model> FormSpec<M> {
                 M::META.name
             );
         };
-        if let Some(section) = self.pending_section.take() {
+        if let Some(section) = self.sections.take() {
             self.fields[at].section = Some(section);
         }
         self.fields[at].blocks.append(&mut self.blocks);

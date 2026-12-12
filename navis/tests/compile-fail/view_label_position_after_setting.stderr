@@ -1,0 +1,17 @@
+error[E0277]: `.label_position(..)` and `.empty(..)` set the page's before its first detail, or a detail's right after it, but here they follow `AfterSetting`
+  --> tests/compile-fail/view_label_position_after_setting.rs:40:54
+   |
+40 |     view.detail(Order::number).open_in(Place::Modal).label_position(LabelPosition::Inline)
+   |                                                      ^^^^^^^^^^^^^^ needs the page's start or a detail right before it
+   |
+   = help: the trait `PageOrDetail` is not implemented for `AfterSetting`
+   = note: before the first `.detail(..)` they set every value's, `view.empty(Empty::Hide)`; right after a detail, that value's, `.detail(Order::placed_at).empty(Empty::Placeholder)`; a section takes neither
+note: required by a bound in `RecordView::<M, C>::label_position`
+  --> src/record_view/mod.rs
+   |
+   | impl<M: Model, C> RecordView<M, C> {
+...
+   |     pub fn label_position(mut self, position: LabelPosition) -> Self
+   |     where
+   |         C: PageOrDetail,
+   |            ^^^^^^^^^^^^ required by this bound in `RecordView::<M, C>::label_position`

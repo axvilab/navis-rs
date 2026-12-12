@@ -141,8 +141,10 @@ pub trait Resource: Send + Sync + 'static {
 
     /// The record's own page, read only. It arrives laid out like the form, or like the table
     /// for a resource without a form; name its values to lay it out another way, or say where it
-    /// opens. See [`RecordView`]. [`Actions::without_view`] takes the page away.
-    fn view(view: RecordView<Self::Model>) -> RecordView<Self::Model> {
+    /// opens. See [`RecordView`]. [`Actions::without_view`] takes the page away. Under
+    /// `#[navis::resource]` the return type is written `RecordView<Order>`: the attribute adds
+    /// the state the chain ends on, `impl Complete`.
+    fn view(view: RecordView<Self::Model>) -> RecordView<Self::Model, impl crate::record_view::Complete> {
         view
     }
 

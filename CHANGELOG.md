@@ -61,6 +61,16 @@ All notable changes to Navis are written down here. The format follows
   too, and on an action's form a field of its input struct.
 - `#[derive(navis::Fields)]` names each field as serde reads it: after `#[serde(rename = "..")]`
   and the struct's `#[serde(rename_all = "..")]`; a field serde skips has no name.
+- **A record's page knows, as a type, the item its chain is on** (`RecordView<M, C>`,
+  `navis::record_view::cursor`), as a form does: a detail's option exists only right after a
+  detail, `.tooltip(..)`, `.link(..)`, `.new_tab()`, `.copyable()` and `.icon(..)` only after a
+  detail of one value (a column or a belongs-to, not a many-to-many's chips), a section's options
+  only right after `.section(..)`, and a section with no detail doesn't compile.
+- `.label_position(..)` before the first detail sets where every label of the page sits, as
+  `.columns(..)` and `.empty(..)` do there; right after a detail it is that value's.
+- `.span(..)` takes a `Span` wherever it is offered, on a form's field, a page form's field, a
+  record's detail and a block: `.span(Columns::Two)` as before, or `.span(Span::Full)` for the
+  whole row, as `.wide()` says it.
 
 ### Changed
 
@@ -107,6 +117,19 @@ What to change when upgrading from 0.4:
 | on a page's form, `.columns(..)` after a field, or after a setting that follows one | compile error: before the first field for the form's, right after `.section(..)` for the section's | breaking (it set the form's columns) |
 | a page form's `.section_description(..)` | `.description(..)`, right after `.section(..)` | deprecated; elsewhere a compile error (it panicked when the page was drawn) |
 | a function of your own `fn x() -> InputForm<Message>` | `fn x() -> InputForm<Message, impl navis::Complete>` | breaking |
+| `fn view(v: RecordView<Order>) -> RecordView<Order>` in a resource | unchanged: `#[navis::resource]` writes the state the chain ends on | — |
+| a function of your own `fn x(v: RecordView<Order>) -> RecordView<Order>` | `fn x<C: navis::Cursor>(v: RecordView<Order, C>) -> RecordView<Order, impl navis::Complete>` | breaking |
+| on a record's page, a detail's option before any detail, right after `.section(..)`, or after `.open_in(..)` or `.style(..)` | compile error: put it right after its detail | breaking (it stopped the application at start, or changed the detail named earlier) |
+| `.tooltip(..)`, `.link(..)`, `.new_tab()`, `.copyable()`, `.icon(..)` after a many-to-many's detail | compile error | breaking (it was ignored) |
+| on a record's page, `.section(..)` at the end or right before another `.section(..)` | compile error: give the section a detail, or leave it out | breaking (the section was dropped) |
+| `.collapsible()`, `.collapsed()`, `.aside()` anywhere but right after `.section(..)` | compile error | breaking (it stopped the application at start) |
+| on a record's page, `.columns(..)` after a detail | compile error: before the first detail, or right after `.section(..)`; a detail takes `.span(..)` | breaking (it stopped the application at start) |
+| on a record's page, `.empty(..)` or `.label_position(..)` right after `.section(..)` or after a page's setting | compile error | breaking (`.empty(..)` changed the detail named earlier) |
+| a record page's `.section_description(..)` | `.description(..)`, right after `.section(..)` | deprecated; elsewhere a compile error (it stopped the application at start) |
+| `RecordView::labels(..)` | `.label_position(..)` before the first detail | deprecated |
+| `.detail(StoreOrder::number)`, a field of an input struct | compile error: name the model's column, `.detail(Order::number)` | breaking (it stopped the application at start) |
+| `RecordView::open_in(..)`, `style(..)` in a `const` | call them where the page is built | breaking (no longer `const fn`) |
+| `Span::Columns(2)` on a block | `.span(Columns::Two)`, or `Span::Columns(Columns::Two)` | breaking: a grid has one to four columns, as a form's |
 
 No option changed its arguments here, so nothing compiles with a different meaning: every
 change above is a compile error that names the fix, or a deprecation warning.

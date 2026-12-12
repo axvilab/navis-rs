@@ -5,5 +5,5 @@ error[E0277]: a definition can't end on `OnSection`, an item that isn't finished
    |             ^^^^^ the definition ends on an unfinished item
    |
    = help: the trait `navis::Complete` is not implemented for `OnSection`
-   = note: a section needs a field after it: `.section("Price").field(Product::price_cents)`; leave out a section with no field
+   = note: a section needs a field or a detail after it: `.section("Price").field(Product::price_cents)`; leave out a section with nothing in it
    = note: required for `navis::block::Block` to implement `From<InputForm<Message, OnSection>>`

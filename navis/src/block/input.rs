@@ -117,7 +117,7 @@ impl<T, C> InputForm<T, C> {
     where
         C: NotSection,
     {
-        self.form.section(heading.into());
+        self.form.sections.start(heading.into());
         self.at()
     }
 
@@ -128,7 +128,7 @@ impl<T, C> InputForm<T, C> {
     where
         C: TakesColumns,
     {
-        self.form.columns(columns);
+        self.form.sections.columns(columns);
         self
     }
 
@@ -137,7 +137,7 @@ impl<T, C> InputForm<T, C> {
     where
         C: SectionCursor,
     {
-        self.form.describe_section(text.into());
+        self.form.sections.describe(text.into());
         self
     }
 
@@ -196,17 +196,19 @@ impl<T, C> InputForm<T, C> {
         self
     }
 
-    /// The field takes this many of its section's columns.
+    /// The field takes this many of its section's columns, `.span(Columns::Two)`;
+    /// `.span(Span::Full)`, or [`wide`](Self::wide), takes them all.
     ///
     /// # Panics
     ///
     /// When the page is drawn, if the field spans more columns than its section has: the
     /// panel's columns, which a form that sets none takes, are known only then.
-    pub fn span(mut self, columns: crate::Columns) -> Self
+    pub fn span(mut self, span: impl Into<crate::Span>) -> Self
     where
         C: FieldCursor,
     {
-        self.form.last().span = Some(columns);
+        let field = self.form.last();
+        span.into().apply(&mut field.span, &mut field.wide);
         self
     }
 }

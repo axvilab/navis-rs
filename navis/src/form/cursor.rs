@@ -12,9 +12,9 @@
 //!     .field(Product::status)              // the section's first field
 //! ```
 //!
-//! The states every container shares, [`NoItem`] and [`AfterSetting`], and the traits
-//! [`Cursor`] and [`Complete`] are the panel's own; the items and the traits here are the
-//! form's. A cursor is a zero-sized marker kept in `PhantomData`: it costs nothing when the
+//! The states every container shares, [`NoItem`] and [`AfterSetting`], a section's
+//! [`OnSection`], and the traits [`Cursor`], [`Complete`] and those about sections and columns
+//! are the panel's own; the items and the traits here are the form's. A cursor is a zero-sized marker kept in `PhantomData`: it costs nothing when the
 //! form is built and is gone before a request is served. An application never names one: a
 //! resource's `fn form` returns `Form<Product>` and `#[navis::resource]` adds `impl Complete`,
 //! and a helper writes `fn prices<C: Cursor>(f: Form<Order, C>) -> Form<Order, impl Complete>`.
@@ -22,7 +22,7 @@
 use std::marker::PhantomData;
 
 use crate::cursor::cursor;
-pub use crate::cursor::{AfterSetting, Complete, Cursor, NoItem};
+pub use crate::cursor::{AfterSetting, Complete, Cursor, NoItem, NotSection, OnSection, SectionCursor, TakesColumns};
 
 /// A field holding values of `T`: named by a column of the model, `Product::price_cents`, or by
 /// a field of the input struct, `StoreProduct::photo`.
@@ -34,9 +34,6 @@ pub struct OnBelongsToField<N>(PhantomData<fn() -> N>);
 /// The field of a many-to-many in `sync(..)`, which picks records of `N`:
 /// `.field(Product::collections)`.
 pub struct OnManyToManyField<N>(PhantomData<fn() -> N>);
-
-/// A section just started, waiting for its first field: `.section("Visibility")`.
-pub struct OnSection;
 
 /// The value of a field named by its text, with the deprecated `.field_named("note")`: its type
 /// isn't known, so the options about text and numbers compile after it and are checked at start
@@ -76,42 +73,10 @@ pub trait PickerCursor: FieldCursor {
 )]
 pub trait BelongsToCursor: PickerCursor {}
 
-/// A section just started: its own options follow it.
-#[diagnostic::on_unimplemented(
-    message = "`.description(..)` follows a section, but here it follows `{Self}`",
-    label = "needs `.section(..)` right before it",
-    note = "a description is the line under a section's heading: `.section(\"Visibility\").description(\"Who sees it.\")`; a field takes `.helper(..)`"
-)]
-pub trait SectionCursor: Cursor {}
-
-/// A state where columns may be set: the form's, before its first field, or a section's, right
-/// after it starts.
-#[diagnostic::on_unimplemented(
-    message = "`.columns(..)` sets the form's columns before its first field, or a section's right after `.section(..)`, but here it follows `{Self}`",
-    label = "a field or a setting comes before it",
-    note = "move it before the first field, or right after the section's `.section(..)`; a field takes several columns with `.span(..)`, or the whole row with `.wide()`"
-)]
-pub trait TakesColumns: Cursor {}
-
-/// A state a section may start after: not a section still waiting for its first field.
-#[diagnostic::on_unimplemented(
-    message = "a section starts with a field, but `.section(..)` follows `{Self}`",
-    label = "a section with no field before it",
-    note = "name the earlier section's fields before the next `.section(..)`, or leave the empty one out"
-)]
-pub trait NotSection: Cursor {}
-
 cursor! {
     OnField<T>, T => AfterSetting;
     OnBelongsToField<N>, N => AfterSetting;
     OnManyToManyField<N>, N => AfterSetting;
-}
-
-// A section isn't finished until a field follows it, so it isn't `Complete`, and a setting or a
-// block after it leaves the chain waiting for that field.
-#[diagnostic::do_not_recommend]
-impl Cursor for OnSection {
-    type Settled = OnSection;
 }
 
 #[diagnostic::do_not_recommend]
@@ -140,18 +105,6 @@ impl<N> PickerCursor for OnManyToManyField<N> {
 #[diagnostic::do_not_recommend]
 impl<N> BelongsToCursor for OnBelongsToField<N> {}
 
-#[diagnostic::do_not_recommend]
-impl SectionCursor for OnSection {}
-
-#[diagnostic::do_not_recommend]
-impl TakesColumns for NoItem {}
-#[diagnostic::do_not_recommend]
-impl TakesColumns for OnSection {}
-
-#[diagnostic::do_not_recommend]
-impl NotSection for NoItem {}
-#[diagnostic::do_not_recommend]
-impl NotSection for AfterSetting {}
 #[diagnostic::do_not_recommend]
 impl<T> NotSection for OnField<T> {}
 #[diagnostic::do_not_recommend]
