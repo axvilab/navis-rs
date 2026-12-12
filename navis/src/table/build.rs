@@ -439,7 +439,9 @@ impl<M: Model, C> Table<M, C> {
     ///
     /// # Panics
     ///
-    /// When the column being described doesn't show a belongs-to of `N`.
+    /// At start, after a has-many or a relation through others, which shows titles or an
+    /// aggregate: its type doesn't tell it from a belongs-to's. After any other column, or with
+    /// a column of another model, it doesn't compile.
     #[must_use]
     #[track_caller]
     pub fn show<N: Model, T>(self, column: Column<N, T>) -> Table<M, OnColumn<T>>
@@ -457,7 +459,8 @@ impl<M: Model, C> Table<M, C> {
     ///
     /// # Panics
     ///
-    /// When the column being described isn't a has-many or many-to-many relation.
+    /// At start, after a belongs-to, whose type doesn't tell it from a has-many's. After a
+    /// column that isn't a relation's it doesn't compile.
     #[must_use]
     #[track_caller]
     pub fn count(self) -> Table<M, OnAggregate<i64>>
@@ -471,7 +474,8 @@ impl<M: Model, C> Table<M, C> {
     ///
     /// # Panics
     ///
-    /// When the column being described isn't a has-many or many-to-many relation.
+    /// At start, after a belongs-to, whose type doesn't tell it from a has-many's. After a
+    /// column that isn't a relation's it doesn't compile.
     #[must_use]
     #[track_caller]
     pub fn exists(self) -> Table<M, OnAggregate<bool>>
@@ -489,7 +493,8 @@ impl<M: Model, C> Table<M, C> {
     ///
     /// # Panics
     ///
-    /// When the column being described isn't a to-many relation to `N`.
+    /// At start, after a belongs-to, whose type doesn't tell it from a has-many's. After a
+    /// column that isn't a relation's, or with a column of another model, it doesn't compile.
     #[must_use]
     #[track_caller]
     pub fn sum<N: Model, T: Numeric + 'static>(self, column: Column<N, T>) -> Table<M, OnAggregate<T::Sum>>
@@ -505,7 +510,8 @@ impl<M: Model, C> Table<M, C> {
     ///
     /// # Panics
     ///
-    /// When the column being described isn't a to-many relation to `N`.
+    /// At start, after a belongs-to, whose type doesn't tell it from a has-many's. After a
+    /// column that isn't a relation's, or with a column of another model, it doesn't compile.
     #[must_use]
     #[track_caller]
     pub fn max<N: Model, T: Ordered + 'static>(self, column: Column<N, T>) -> Table<M, OnAggregate<Option<T::Value>>>
@@ -521,7 +527,8 @@ impl<M: Model, C> Table<M, C> {
     ///
     /// # Panics
     ///
-    /// When the column being described isn't a to-many relation to `N`.
+    /// At start, after a belongs-to, whose type doesn't tell it from a has-many's. After a
+    /// column that isn't a relation's, or with a column of another model, it doesn't compile.
     #[must_use]
     #[track_caller]
     pub fn min<N: Model, T: Ordered + 'static>(self, column: Column<N, T>) -> Table<M, OnAggregate<Option<T::Value>>>
@@ -536,7 +543,8 @@ impl<M: Model, C> Table<M, C> {
     ///
     /// # Panics
     ///
-    /// When the column being described isn't a to-many relation to `N`.
+    /// At start, after a belongs-to, whose type doesn't tell it from a has-many's. After a
+    /// column that isn't a relation's, or with a column of another model, it doesn't compile.
     #[must_use]
     #[track_caller]
     pub fn avg<N: Model, T: Numeric + 'static>(self, column: Column<N, T>) -> Table<M, OnAggregate<Option<f64>>>
@@ -555,7 +563,7 @@ impl<M: Model, C> Table<M, C> {
     ///
     /// # Panics
     ///
-    /// When `titles` is 0, or the column being described isn't a to-many column showing titles.
+    /// At start, when `titles` is 0, or after a belongs-to.
     #[must_use]
     #[track_caller]
     pub fn at_most(self, titles: u8) -> Self
@@ -575,7 +583,7 @@ impl<M: Model, C> Table<M, C> {
     ///
     /// # Panics
     ///
-    /// When the column being described isn't a to-many column.
+    /// At start, after a belongs-to, whose type doesn't tell it from a has-many's.
     #[must_use]
     #[track_caller]
     pub fn expandable(self, expandable: bool) -> Self
