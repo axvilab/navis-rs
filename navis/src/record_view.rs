@@ -413,14 +413,14 @@ impl<M: Model> RecordView<M> {
     /// Text shown when the pointer rests on the value, worked out from the record.
     #[must_use]
     pub fn tooltip(mut self, text: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
-        self.look().tooltip = Some(Arc::new(text));
+        self.look().tooltip = Some(Arc::new(move |record| Some(text(record))));
         self
     }
 
     /// Makes the value a link to the address worked out from the record.
     #[must_use]
     pub fn link(mut self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
-        self.look().url = Some(Arc::new(address));
+        self.look().url = Some(Arc::new(move |record| Some(address(record))));
         self
     }
 

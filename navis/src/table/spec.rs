@@ -74,8 +74,8 @@ impl<'a> Look<'a> {
     }
 }
 
-/// Text worked out from a row, such as a description or an address.
-pub(crate) type RowText<M> = Arc<dyn Fn(&M) -> String + Send + Sync>;
+/// Text worked out from a row, such as a helper or an address; `None` when the row has none.
+pub(crate) type RowText<M> = Arc<dyn Fn(&M) -> Option<String> + Send + Sync>;
 
 /// Where a column's value comes from.
 pub(crate) enum Read<M> {

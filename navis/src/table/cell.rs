@@ -252,18 +252,18 @@ fn shown<M>(
         description: column
             .description
             .as_ref()
-            .map(|text| text(model))
+            .and_then(|text| text(model))
             .filter(|text| !text.is_empty()),
         url: column
             .url
             .as_ref()
-            .map(|address| address(model))
+            .and_then(|address| address(model))
             .filter(|address| !address.is_empty()),
         new_tab: column.new_tab,
         tooltip: column
             .tooltip
             .as_ref()
-            .map(|text| text(model))
+            .and_then(|text| text(model))
             .filter(|text| !text.is_empty()),
         lead: None,
     };

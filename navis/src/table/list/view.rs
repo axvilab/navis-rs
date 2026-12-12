@@ -416,7 +416,12 @@ pub(crate) fn view<M: Model>(
             editable: rights.edit,
             actions: rights.actions.clone(),
             selectable: rights.selectable,
-            url: shape.table.row_url.as_ref().map(|address| address(model)),
+            url: shape
+                .table
+                .row_url
+                .as_ref()
+                .and_then(|address| address(model))
+                .filter(|address| !address.is_empty()),
         })
         .collect();
 

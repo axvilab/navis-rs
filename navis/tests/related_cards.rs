@@ -143,7 +143,7 @@ impl Resource for Bios {
         table
             .column(Bio::text)
             .column(Bio::author)
-            .row_url(|bio| format!("/bios/{}/print", bio.id))
+            .row_link(|bio| format!("/bios/{}/print", bio.id))
     }
 }
 
@@ -384,7 +384,7 @@ async fn a_cards_first_value_leads_where_a_rows_click_does(connection: Connectio
     let page = app.get("/admin/authors/1/edit").acting_as(&admin).await;
     page.assert_ok();
     let bio = card(&page, "bio");
-    // The bios' table sends a row's click to its `row_url`: so does the card's first value, while
+    // The bios' table sends a row's click to its `row_link`: so does the card's first value, while
     // its buttons still lead to the bio's page and form.
     assert!(
         bio.contains("<a class=\"nv-cell-link\" href=\"/bios/1/print\" hx-boost=\"false\"><span class=\"nv-cell-text\">Sails in winter</span></a>"),

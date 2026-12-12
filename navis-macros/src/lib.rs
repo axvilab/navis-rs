@@ -102,6 +102,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         Ok(handlers) => handlers,
         Err(error) => return error.to_compile_error().into(),
     };
+    with_cursor(&mut item);
     let resource = &item.self_ty;
     let model = item.items.iter().find_map(|item| match item {
         ImplItem::Type(alias) if alias.ident == "Model" => Some(&alias.ty),
@@ -209,6 +210,42 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         }
     }
     .into()
+}
+
+/// Writes the return type `Table<Product>` of the resource's `fn table` as the trait declares
+/// it, `Table<Product, impl Complete>`, so the chain may end on any finished item. A return type
+/// that names the state already is left as written. The added bound keeps the span of the
+/// written type, so an error about it points there.
+fn with_cursor(item: &mut ItemImpl) {
+    for entry in &mut item.items {
+        let ImplItem::Fn(function) = entry else {
+            continue;
+        };
+        if function.sig.ident != "table" {
+            continue;
+        }
+        let syn::ReturnType::Type(_, returned) = &mut function.sig.output else {
+            continue;
+        };
+        let span = returned.span();
+        let Type::Path(path) = returned.as_mut() else {
+            continue;
+        };
+        let Some(last) = path.path.segments.last_mut() else {
+            continue;
+        };
+        if last.ident != "Table" {
+            continue;
+        }
+        let syn::PathArguments::AngleBracketed(arguments) = &mut last.arguments else {
+            continue;
+        };
+        if arguments.args.len() == 1 {
+            arguments
+                .args
+                .push(syn::parse_quote_spanned!(span=> impl ::navis::Complete));
+        }
+    }
 }
 
 /// Takes the resource's `fn query(query, user: &User)` out of the trait's `impl`, with the

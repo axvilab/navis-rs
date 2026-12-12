@@ -42,6 +42,7 @@ impl<M: Model> Table<M> {
             row_actions: None,
             action_content: None,
             relations,
+            cursor: PhantomData,
         }
     }
 
@@ -149,23 +150,8 @@ impl<M: Model> Table<M> {
         self
     }
 
-    /// Shows a column of the model, or the record a belongs-to leads to: its title, as its
-    /// resource gives it, or the column [`show`](Self::show) names, linked to the record; or the
-    /// records a has-many or many-to-many relation leads to: their titles, or
-    /// [`count`](Self::count), [`sum`](Self::sum) and their kin. The methods that follow change
-    /// this column.
-    ///
-    /// ```ignore
-    /// table.column(Order::number).column(Order::customer)
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When the relation isn't one the resource lists, or isn't one a column shows. A column
-    /// named twice stops the application at start.
-    #[must_use]
     #[track_caller]
-    pub fn column<C: ColumnOf<M, K>, K>(mut self, column: C) -> Self {
+    fn column_in<C: ColumnOf<M, K>, K>(mut self, column: C) -> Self {
         let named = match column.named(&self.relations) {
             Ok(Named(named)) => named,
             Err(problem) => panic!("Navis: the table of `{}` {problem}", M::META.name),
@@ -211,39 +197,19 @@ impl<M: Model> Table<M> {
         self
     }
 
-    /// What a belongs-to's column shows of the related record: the related model's `column`
-    /// instead of its title. Searching and sorting the column look at it. Its value shows as the
-    /// options that follow say (money, a date, a badge), and else as the related resource's
-    /// table shows that column: an enum in words with its icons and colours, a moment on the
-    /// panel's clock.
-    ///
-    /// ```ignore
-    /// table.column(Order::customer).show(Customer::email).searchable().sortable()
-    /// table.column(Order::customer).show(Customer::balance_cents).money_minor(Currency::USD)
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When the column being described doesn't show a belongs-to of `N`.
-    #[must_use]
     #[track_caller]
-    pub fn show<N: Model, T>(mut self, column: Column<N, T>) -> Self {
+    fn show_in<N: Model, T>(mut self, column: Column<N, T>) -> Self {
         let model = M::META.name;
         let last = self.last();
+        // The cursor took only a relation to `N` whose method returns a query: a belongs-to,
+        // or a to-many relation, which the types don't tell apart.
         let Some(relation) = last.relation.as_mut() else {
             panic!(
-                "Navis: the table of `{model}` shows a column of `{}` in `{}`, which isn't a relation",
+                "Navis: the table of `{model}` shows a column of `{}` in `{}`, a to-many relation, which shows titles, `.count()` or another aggregate; `.show(..)` names what a belongs-to shows",
                 N::META.name,
                 last.name
             );
         };
-        assert!(
-            relation.related == TypeId::of::<N>(),
-            "Navis: the table of `{model}` shows a column of `{}` in `{}`, which leads to `{}`",
-            N::META.name,
-            last.name,
-            relation.related_name
-        );
         relation.show = Some(column.name());
         self
     }
@@ -256,8 +222,10 @@ impl<M: Model> Table<M> {
         let name = last.name.clone();
         match last.many.as_mut() {
             Some(many) => many,
+            // The cursor took only a relation's column; a belongs-to looks like a has-many in
+            // its type.
             None => panic!(
-                "Navis: the table of `{model}` {what} in `{name}`, which isn't a has-many or many-to-many relation"
+                "Navis: the table of `{model}` {what} in `{name}`, a belongs-to, which shows one record: its title, or its column `.show(..)` names"
             ),
         }
     }
@@ -278,46 +246,20 @@ impl<M: Model> Table<M> {
         }
     }
 
-    /// How many related records a to-many column's row has, of those the user sees.
-    ///
-    /// ```ignore
-    /// table.column(Customer::orders).count().sortable()
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When the column being described isn't a has-many or many-to-many relation.
-    #[must_use]
     #[track_caller]
-    pub fn count(mut self) -> Self {
+    fn count_in(mut self) -> Self {
         self.many("counts").shows = Many::Count;
         self.renamed()
     }
 
-    /// Whether a to-many column's row has any related record the user sees, as a boolean.
-    ///
-    /// # Panics
-    ///
-    /// When the column being described isn't a has-many or many-to-many relation.
-    #[must_use]
     #[track_caller]
-    pub fn exists(mut self) -> Self {
+    fn exists_in(mut self) -> Self {
         self.many("asks whether records exist").shows = Many::Exists;
         self.renamed()
     }
 
-    /// The total of the related records' `column` that the user sees: 0 without any.
-    ///
-    /// ```ignore
-    /// table.column(Customer::orders).sum(Order::total_cents).money_minor(Currency::USD)
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When the column being described isn't a to-many relation to `N`.
-    #[must_use]
     #[track_caller]
-    pub fn sum<N: Model, T: Numeric + 'static>(mut self, column: Column<N, T>) -> Self
+    fn sum_in<N: Model, T: Numeric + 'static>(mut self, column: Column<N, T>) -> Self
     where
         T::Sum: Into<Value<'static>>,
     {
@@ -326,15 +268,8 @@ impl<M: Model> Table<M> {
         self.aggregate(Function::Sum, column.name(), load, from_json::<T::Sum>())
     }
 
-    /// The largest of the related records' `column` that the user sees: a number, text, a date
-    /// or a moment; empty without any.
-    ///
-    /// # Panics
-    ///
-    /// When the column being described isn't a to-many relation to `N`.
-    #[must_use]
     #[track_caller]
-    pub fn max<N: Model, T: Ordered + 'static>(mut self, column: Column<N, T>) -> Self
+    fn max_in<N: Model, T: Ordered + 'static>(mut self, column: Column<N, T>) -> Self
     where
         T::Value: Into<Value<'static>>,
     {
@@ -343,15 +278,8 @@ impl<M: Model> Table<M> {
         self.aggregate(Function::Max, column.name(), load, from_json::<T::Value>())
     }
 
-    /// The smallest of the related records' `column` that the user sees, as [`max`](Self::max)
-    /// picks the largest.
-    ///
-    /// # Panics
-    ///
-    /// When the column being described isn't a to-many relation to `N`.
-    #[must_use]
     #[track_caller]
-    pub fn min<N: Model, T: Ordered + 'static>(mut self, column: Column<N, T>) -> Self
+    fn min_in<N: Model, T: Ordered + 'static>(mut self, column: Column<N, T>) -> Self
     where
         T::Value: Into<Value<'static>>,
     {
@@ -360,14 +288,8 @@ impl<M: Model> Table<M> {
         self.aggregate(Function::Min, column.name(), load, from_json::<T::Value>())
     }
 
-    /// The average of the related records' `column` that the user sees; empty without any.
-    ///
-    /// # Panics
-    ///
-    /// When the column being described isn't a to-many relation to `N`.
-    #[must_use]
     #[track_caller]
-    pub fn avg<N: Model, T: Numeric + 'static>(mut self, column: Column<N, T>) -> Self {
+    fn avg_in<N: Model, T: Numeric + 'static>(mut self, column: Column<N, T>) -> Self {
         let eager = self.eager_of::<N>("averages a column");
         let load: Load<M> = Arc::new(move |query, condition| query.with_avg(eager(condition), column));
         self.aggregate(Function::Avg, column.name(), load, from_json::<f64>())
@@ -393,19 +315,8 @@ impl<M: Model> Table<M> {
         self
     }
 
-    /// How many of the related records' titles a to-many column shows before "+2": three by
-    /// default. A click on "+2" shows the rest (see [`expandable`](Self::expandable)).
-    ///
-    /// ```ignore
-    /// table.column(Post::tags).at_most(2)
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When `titles` is 0, or the column being described isn't a to-many column showing titles.
-    #[must_use]
     #[track_caller]
-    pub fn at_most(mut self, titles: u8) -> Self {
+    fn at_most_in(mut self, titles: u8) -> Self {
         let model = M::META.name;
         let many = self.many("shows at most some titles");
         assert!(
@@ -416,20 +327,8 @@ impl<M: Model> Table<M> {
         self
     }
 
-    /// Whether a click on "+2" after a to-many column's titles shows all of them in the cell,
-    /// and "Show less" hides them again: on by default. Off, the rest are named where the
-    /// pointer rests.
-    ///
-    /// ```ignore
-    /// table.column(Post::tags).expandable(false)
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When the column being described isn't a to-many column.
-    #[must_use]
     #[track_caller]
-    pub fn expandable(mut self, expandable: bool) -> Self {
+    fn expandable_in(mut self, expandable: bool) -> Self {
         self.many("expands its titles").expandable = expandable;
         self
     }
@@ -490,6 +389,202 @@ impl<M: Model> Table<M> {
             .collect()
     }
 
+    fn computed_in<V>(mut self, name: &'static str, value: impl Fn(&M) -> V + Send + Sync + 'static) -> Self
+    where
+        V: Into<Value<'static>>,
+    {
+        assert!(
+            self.named.iter().all(|named| named.name != name)
+                && self.generated.iter().all(|generated| generated.name != name),
+            "Navis: the table of `{}` names the column `{name}` twice",
+            M::META.name
+        );
+        let read: Arc<dyn Fn(&M) -> Value<'static> + Send + Sync> = Arc::new(move |model| value(model).into());
+        self.named.push(ColumnSpec::new(name, Read::Computed(read)));
+        self
+    }
+}
+
+impl<M: Model, C> Table<M, C> {
+    /// Shows a column of the model, or the record a belongs-to leads to: its title, as its
+    /// resource gives it, or the column [`show`](Self::show) names, linked to the record; or the
+    /// records a has-many or many-to-many relation leads to: their titles, or
+    /// [`count`](Self::count), [`sum`](Self::sum) and their kin. The methods that follow change
+    /// this column.
+    ///
+    /// ```ignore
+    /// table.column(Order::number).column(Order::customer)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the relation isn't one the resource lists, or isn't one a column shows. A column
+    /// named twice stops the application at start.
+    #[must_use]
+    #[track_caller]
+    pub fn column<X: ColumnOf<M, K>, K>(self, column: X) -> Table<M, X::Cursor> {
+        self.recast::<NoItem>().column_in(column).recast()
+    }
+
+    /// What a belongs-to's column shows of the related record: the related model's `column`
+    /// instead of its title. Searching and sorting the column look at it. Its value shows as the
+    /// options that follow say (money, a date, a badge), and else as the related resource's
+    /// table shows that column: an enum in words with its icons and colours, a moment on the
+    /// panel's clock.
+    ///
+    /// ```ignore
+    /// table.column(Order::customer).show(Customer::email).searchable().sortable()
+    /// table.column(Order::customer).show(Customer::balance_cents).money_minor(Currency::USD)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the column being described doesn't show a belongs-to of `N`.
+    #[must_use]
+    #[track_caller]
+    pub fn show<N: Model, T>(self, column: Column<N, T>) -> Table<M, OnColumn<T>>
+    where
+        C: ShowsRecord<N>,
+    {
+        self.recast::<NoItem>().show_in(column).recast()
+    }
+
+    /// How many related records a to-many column's row has, of those the user sees.
+    ///
+    /// ```ignore
+    /// table.column(Customer::orders).count().sortable()
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a has-many or many-to-many relation.
+    #[must_use]
+    #[track_caller]
+    pub fn count(self) -> Table<M, OnAggregate<i64>>
+    where
+        C: RelationCursor,
+    {
+        self.recast::<NoItem>().count_in().recast()
+    }
+
+    /// Whether a to-many column's row has any related record the user sees, as a boolean.
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a has-many or many-to-many relation.
+    #[must_use]
+    #[track_caller]
+    pub fn exists(self) -> Table<M, OnAggregate<bool>>
+    where
+        C: RelationCursor,
+    {
+        self.recast::<NoItem>().exists_in().recast()
+    }
+
+    /// The total of the related records' `column` that the user sees: 0 without any.
+    ///
+    /// ```ignore
+    /// table.column(Customer::orders).sum(Order::total_cents).money_minor(Currency::USD)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a to-many relation to `N`.
+    #[must_use]
+    #[track_caller]
+    pub fn sum<N: Model, T: Numeric + 'static>(self, column: Column<N, T>) -> Table<M, OnAggregate<T::Sum>>
+    where
+        C: RelationTo<N>,
+        T::Sum: Into<Value<'static>>,
+    {
+        self.recast::<NoItem>().sum_in(column).recast()
+    }
+
+    /// The largest of the related records' `column` that the user sees: a number, text, a date
+    /// or a moment; empty without any.
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a to-many relation to `N`.
+    #[must_use]
+    #[track_caller]
+    pub fn max<N: Model, T: Ordered + 'static>(self, column: Column<N, T>) -> Table<M, OnAggregate<Option<T::Value>>>
+    where
+        C: RelationTo<N>,
+        T::Value: Into<Value<'static>>,
+    {
+        self.recast::<NoItem>().max_in(column).recast()
+    }
+
+    /// The smallest of the related records' `column` that the user sees, as [`max`](Self::max)
+    /// picks the largest.
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a to-many relation to `N`.
+    #[must_use]
+    #[track_caller]
+    pub fn min<N: Model, T: Ordered + 'static>(self, column: Column<N, T>) -> Table<M, OnAggregate<Option<T::Value>>>
+    where
+        C: RelationTo<N>,
+        T::Value: Into<Value<'static>>,
+    {
+        self.recast::<NoItem>().min_in(column).recast()
+    }
+
+    /// The average of the related records' `column` that the user sees; empty without any.
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a to-many relation to `N`.
+    #[must_use]
+    #[track_caller]
+    pub fn avg<N: Model, T: Numeric + 'static>(self, column: Column<N, T>) -> Table<M, OnAggregate<Option<f64>>>
+    where
+        C: RelationTo<N>,
+    {
+        self.recast::<NoItem>().avg_in(column).recast()
+    }
+
+    /// How many of the related records' titles a to-many column shows before "+2": three by
+    /// default. A click on "+2" shows the rest (see [`expandable`](Self::expandable)).
+    ///
+    /// ```ignore
+    /// table.column(Post::tags).at_most(2)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When `titles` is 0, or the column being described isn't a to-many column showing titles.
+    #[must_use]
+    #[track_caller]
+    pub fn at_most(self, titles: u8) -> Self
+    where
+        C: RelationCursor,
+    {
+        self.recast::<NoItem>().at_most_in(titles).recast()
+    }
+
+    /// Whether a click on "+2" after a to-many column's titles shows all of them in the cell,
+    /// and "Show less" hides them again: on by default. Off, the rest are named where the
+    /// pointer rests.
+    ///
+    /// ```ignore
+    /// table.column(Post::tags).expandable(false)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When the column being described isn't a to-many column.
+    #[must_use]
+    #[track_caller]
+    pub fn expandable(self, expandable: bool) -> Self
+    where
+        C: RelationCursor,
+    {
+        self.recast::<NoItem>().expandable_in(expandable).recast()
+    }
+
     /// Shows a value worked out from the row rather than read from a column, such as a total
     /// or a name put together; text, a number, a flag, a date or an `Option` of one. The
     /// options that show values apply to it as to any column, but it can't be searched or
@@ -505,19 +600,15 @@ impl<M: Model> Table<M> {
     ///
     /// When the name is taken by another column of the table.
     #[must_use]
-    pub fn computed<V>(mut self, name: &'static str, value: impl Fn(&M) -> V + Send + Sync + 'static) -> Self
+    pub fn computed<V>(
+        self,
+        name: &'static str,
+        value: impl Fn(&M) -> V + Send + Sync + 'static,
+    ) -> Table<M, OnComputed<V>>
     where
         V: Into<Value<'static>>,
     {
-        assert!(
-            self.named.iter().all(|named| named.name != name)
-                && self.generated.iter().all(|generated| generated.name != name),
-            "Navis: the table of `{}` names the column `{name}` twice",
-            M::META.name
-        );
-        let read: Arc<dyn Fn(&M) -> Value<'static> + Send + Sync> = Arc::new(move |model| value(model).into());
-        self.named.push(ColumnSpec::new(name, Read::Computed(read)));
-        self
+        self.recast::<NoItem>().computed_in(name, value).recast()
     }
 
     /// The column being described: the last one named.
@@ -526,16 +617,5 @@ impl<M: Model> Table<M> {
         self.named
             .last_mut()
             .unwrap_or_else(|| panic!("Navis: the table of `{model}` sets a column option before naming a column"))
-    }
-
-    /// Stops at start when the column being described is computed, so can't be `done`.
-    pub(super) fn stored(&mut self, done: &str) {
-        let model = M::META.name;
-        let column = self.last();
-        assert!(
-            !column.is_computed(),
-            "Navis: the computed column `{}` of the table of `{model}` can't be {done}: the database doesn't hold it",
-            column.name
-        );
     }
 }

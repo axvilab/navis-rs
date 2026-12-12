@@ -16,8 +16,8 @@ mod shop {
     use laravel::time::Timestamp;
     use laravel::time::civil::Date;
     use navis::{
-        Action, Actions, ButtonContent, Columns, Currency, Done, Form, Icon, Length, PageSize, Place, RecordContext,
-        RecordView, Relations, Resource, RowActions, Screen, Shown, Table, Values, Width,
+        Action, Actions, ButtonContent, Color, Columns, Complete, Currency, Cursor, Done, Form, Icon, Length, PageSize,
+        Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Shown, Table, Values, Width,
     };
     use serde::{Deserialize, Serialize};
 
@@ -223,20 +223,34 @@ mod shop {
 
     pub struct Orders;
 
+    /// The order's total, as more than one table shows it.
+    fn totals<C: Cursor>(table: Table<Order, C>) -> Table<Order, impl Complete> {
+        table
+            .column(Order::total_cents)
+            .label("Total")
+            .money_minor(Currency::USD)
+    }
+
     #[navis::resource(input = StoreOrder, relations(customer, lines))]
     impl Resource for Orders {
         type Model = Order;
 
         fn table(table: Table<Order>) -> Table<Order> {
-            table
+            let table = table
                 .column(Order::number)
                 .searchable()
+                .tooltip(|order: &Order| {
+                    (order.status == OrderStatus::Cancelled).then(|| "Cancelled orders aren't shipped".to_owned())
+                })
                 .column(Order::customer)
                 .show(Customer::name)
                 .searchable()
                 .sortable()
                 .column(Order::status)
                 .badge()
+                .color_for(OrderStatus::Paid, Color::Success)
+                .icon_for(OrderStatus::Shipped, Icon::Truck);
+            totals(table)
                 .column(Order::placed_at)
                 .label("Placed")
                 .with_seconds()

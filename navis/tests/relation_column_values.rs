@@ -73,7 +73,7 @@ impl Resource for Sailors {
             .column(Sailor::name)
             .column(Sailor::rank)
             .badge()
-            .color(Rank::Captain, Color::Success)
+            .color_for(Rank::Captain, Color::Success)
             .icon_for(Rank::Captain, Icon::Anchor)
     }
 }

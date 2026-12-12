@@ -59,6 +59,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             })
             .collect();
         let table = R::table(Table::generated(relations.clone()))
+            .finished()
             .checked()
             .mark_choices(&choices);
         let form = fields.map(|fields| checked_form::<R>(fields, apart, &relations).borrow_marks(table.columns()));
@@ -80,6 +81,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .map(|(columns, entries)| {
                 let names: Vec<&'static str> = entries.iter().map(|entry| entry.name).collect();
                 let table = R::table(Table::generated(relations.clone()))
+                    .finished()
                     .checked()
                     .mark_choices(&choices)
                     .for_record(&names)

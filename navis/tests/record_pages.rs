@@ -33,7 +33,7 @@ impl Resource for Products {
         table
             .column(Product::name)
             .sortable()
-            .description(|_| "Ships today".to_owned())
+            .helper(|_| "Ships today".to_owned())
             .column(Product::price_cents)
             .label("Price")
             .money_minor(Currency::USD)

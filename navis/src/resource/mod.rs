@@ -110,8 +110,10 @@ pub trait Resource: Send + Sync + 'static {
         default_title(record)
     }
 
-    /// The table. It arrives generated from the model; return it changed.
-    fn table(table: Table<Self::Model>) -> Table<Self::Model> {
+    /// The table. It arrives generated from the model; return it changed. Under
+    /// `#[navis::resource]` the return type is written `Table<Product>`: the attribute adds the
+    /// state the chain ends on, `impl Complete`.
+    fn table(table: Table<Self::Model>) -> Table<Self::Model, impl crate::table::Complete> {
         table
     }
 
