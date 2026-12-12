@@ -175,6 +175,8 @@ All notable changes to Navis are written down here. The format follows
   panel refuses a delete or a save sent from there. An action with
   `.permission(Permission::Delete)` is left out there, and from the list's rows, as the built-in
   delete is.
+- A relation's card leads from its first value where the related table's `row_url` sends a
+  row's click, as a row does, instead of always to the record's page or form.
 
 ## [0.3.0] - 2026-12-10
 

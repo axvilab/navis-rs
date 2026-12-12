@@ -1318,8 +1318,13 @@ async fn card_view<U: PanelUser>(
             "attrs": opener(url, view_place(state, child.as_ref())),
         })
     });
-    // Its first value leads to the record as a row does: its page, else its form.
-    let link = view.clone().or_else(|| edit.clone());
+    // Its first value leads where a row's click does: the table's `row_url`, else the record's
+    // page, else its form.
+    let own = row
+        .url
+        .as_ref()
+        .map(|url| serde_json::json!({ "url": url, "attrs": { "hx-boost": "false" } }));
+    let link = own.or_else(|| view.clone()).or_else(|| edit.clone());
     Ok(Some(serde_json::json!({
         "id": format!("nv-card-{relation}"),
         "heading": heading,
