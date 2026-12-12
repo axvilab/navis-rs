@@ -168,6 +168,11 @@ async fn page(app: &Application, admin: &User, slug: &str, at: &str, dialog: boo
     html
 }
 
+/// The start of the ids of the record's forms: a dialog's are its own.
+fn ids(dialog: bool) -> &'static str {
+    if dialog { "nv-dialog-" } else { "nv-" }
+}
+
 #[tokio::test]
 async fn shown_places_an_action_in_the_records_header() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;
@@ -186,7 +191,9 @@ async fn shown_places_an_action_in_the_records_header() -> laravel::Result<()> {
             assert_eq!(buttons(&html, "/admin/pinned/actions/archive"), 0, "{at} {dialog}");
             assert_eq!(items(&html, "/admin/pinned/actions/archive"), 1, "{at} {dialog}");
             let archive = html.find("/admin/pinned/actions/archive").unwrap_or(usize::MAX);
-            let delete = html.find("form=\"nv-delete-record\" class=\"nv-dd-item\"").unwrap_or(0);
+            let delete = html
+                .find(&format!("form=\"{}delete-record\" class=\"nv-dd-item\"", ids(dialog)))
+                .unwrap_or(0);
             assert!(archive < delete, "{at} {dialog}");
             assert!(!html.contains("data-folded-only"), "{at} {dialog}");
 
@@ -225,7 +232,9 @@ async fn without_shown_the_header_keeps_its_rule() -> laravel::Result<()> {
                 assert_eq!(items(&html, &url), 1, "{at} {dialog} {action}");
             }
             let polish = html.find("/admin/several-free/actions/polish").unwrap_or(usize::MAX);
-            let delete = html.find("form=\"nv-delete-record\" class=\"nv-dd-item\"").unwrap_or(0);
+            let delete = html
+                .find(&format!("form=\"{}delete-record\" class=\"nv-dd-item\"", ids(dialog)))
+                .unwrap_or(0);
             assert!(polish < delete, "{at} {dialog}");
         }
     }

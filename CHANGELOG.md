@@ -4,6 +4,18 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [0.4.1] - unreleased
+
+### Fixed
+
+- **A dialog over a record's page acts on its own record.** A record opened in a dialog or a
+  drawer from a page that shows another record (a related record from the list on a record's
+  page, for example) sent the page's forms instead of its own: Delete, after asking about the
+  record in the dialog, deleted the page's record, and the dialog's other actions carried the
+  page's way back. The dialog's Delete and actions now send the dialog's record.
+- A field's action in the form that creates or changes a record for a picker sends that form,
+  not the form under its dialog.
+
 ## [0.4.0] - 2026-12-12
 
 ### Added

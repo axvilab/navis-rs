@@ -8,8 +8,13 @@
 {%- set ns = namespace(columns=form_columns) %}
 {%- for section in sections %}{% if section.columns and section.columns > ns.columns %}{% set ns.columns = section.columns %}{% endif %}{% endfor %}
 {%- set record_extra = record_actions if record_actions is defined else none %}
-{%- set header_actions %}{% if delete is defined or record_extra %}{{ nv.record_actions(delete=delete if delete is defined else none, actions=record_extra, size="sm", lang=lang) }}{% endif %}{% endset %}
+{#- The record's forms have ids of their own, as the page under the dialog, and the dialog under
+    a picker's, have theirs. -#}
+{%- set record_ids = "nv-pick-" if picking else "nv-dialog-" %}
+{%- set header_actions %}{% if delete is defined or record_extra %}{{ nv.record_actions(delete=delete if delete is defined else none, actions=record_extra, size="sm", lang=lang, ids=record_ids) }}{% endif %}{% endset %}
 {% call nv.modal(id="nv-pick-dialog" if picking else "nv-form-dialog", heading=title, header_actions=header_actions, width="xl" if drawer else ("4xl" if ns.columns >= 3 else "2xl"), slide_over=drawer, sticky_header=true, open=true, close_by_clicking_away=click_away | default(true), page=picking["for"] if picking else page) %}
+{#- The body doesn't see what is set above it: the forms' ids again. -#}
+{%- set record_ids = "nv-pick-" if picking else "nv-dialog-" %}
 {#- The dialog's own page, for the plain delete form, which sends no header. -#}
 {%- set dialog_page = picking["for"] if picking else page %}
 {% include "navis::resources._form" %}
