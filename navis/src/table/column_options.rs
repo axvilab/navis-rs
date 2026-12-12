@@ -6,6 +6,16 @@ use crate::form::probe::FieldKind;
 use crate::value::{Dated, Holds, Numerical, Textual, Timed, WholeNumber};
 
 impl<M: Model> TableSpec<M> {
+    /// The badge's colour for the value written as `value`.
+    fn colored(&mut self, value: String, color: Color) {
+        self.last().colors.push((value, color));
+    }
+
+    /// The icon before the value written as `value`.
+    fn icon_for(&mut self, value: String, icon: Icon) {
+        self.last().icons.push((value, icon));
+    }
+
     /// Stops at start when the column's values, of `kind`, are of a kind the search can't look
     /// in.
     #[track_caller]
@@ -178,8 +188,7 @@ impl<M: Model, C> Table<M, C> {
         C::Value: Holds<V>,
         V: serde::Serialize,
     {
-        let text = value_text(value);
-        self.spec.last().colors.push((text, color));
+        self.spec.colored(value_text(value), color);
         self
     }
 
@@ -197,8 +206,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        let text = value_text(value);
-        self.spec.last().colors.push((text, color));
+        self.spec.colored(value_text(value), color);
         self
     }
 
@@ -484,8 +492,7 @@ impl<M: Model, C> Table<M, C> {
         C::Value: Holds<V>,
         V: serde::Serialize,
     {
-        let text = value_text(value);
-        self.spec.last().icons.push((text, icon));
+        self.spec.icon_for(value_text(value), icon);
         self
     }
 
