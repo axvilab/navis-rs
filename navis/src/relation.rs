@@ -793,7 +793,9 @@ impl<M: Model> Relations<M> {
         self.change("without_edit", |list| list.edit = false)
     }
 
-    /// The list offers no way to delete its records.
+    /// The list offers no way to delete its records: no Delete and no action allowed as deleting
+    /// is (`.permission(Permission::Delete)`), in its rows nor on the record's page, dialog and
+    /// form opened from them.
     #[must_use]
     #[track_caller]
     pub fn without_delete(self) -> Self {
@@ -801,7 +803,8 @@ impl<M: Model> Relations<M> {
     }
 
     /// The list only shows its records: it neither creates, changes, deletes, links nor unlinks
-    /// them. Its rows still run the related resource's own actions.
+    /// them, nor does the record's page or dialog opened from it offer Edit or Delete. Its rows
+    /// still run the related resource's own actions.
     #[must_use]
     #[track_caller]
     pub fn read_only(self) -> Self {

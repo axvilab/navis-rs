@@ -355,6 +355,10 @@ record already filled in and locked. After `.list(..)`:
 - `.read_only()` does all of these, and for a many-to-many also attaching and detaching; the
   rows still run the related resource's own actions.
 
+What a list takes away stays away on the record's page, dialog and form opened from its rows:
+without delete they offer no Delete and no action with `.permission(Permission::Delete)`, and
+read only they offer no Edit either. The panel refuses such a delete or save sent from there.
+
 A list shows to users who may read the record on its page or change it, and see the related
 resource; its buttons that add records to it, Create and Attach, only to those who may change
 it. Each list also

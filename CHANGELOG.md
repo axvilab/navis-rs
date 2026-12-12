@@ -166,6 +166,11 @@ All notable changes to Navis are written down here. The format follows
   actions offered on the record, Delete and, opened from the table, the arrows to the same page
   of the records beside it, then the page's own actions. An action run there comes back to the
   page, and the tabs keep the table the record was opened from.
+- A related list's `.without_delete()` and `.read_only()` hold on the record's page, dialog and
+  form opened from its rows: they no longer offer Delete, or Edit for a read-only list, and the
+  panel refuses a delete or a save sent from there. An action with
+  `.permission(Permission::Delete)` is left out there, and from the list's rows, as the built-in
+  delete is.
 
 ## [0.3.0] - 2026-12-10
 

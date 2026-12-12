@@ -364,6 +364,7 @@ async fn resource_page<U: PanelUser>(
             title: &title,
             record,
             rights: resource.record_rights(request, record).await?,
+            limits: None,
         };
         record_header(
             state,
@@ -1178,6 +1179,23 @@ async fn related_view<U: PanelUser>(
         .await?;
     let mut table = serde_json::to_value(table)?;
     crate::table::list::place_row_actions(&mut table);
+    // A list that takes editing or deleting away says so to the pages its rows open.
+    if !base.list.edit || !base.list.delete {
+        let limits = RelationLimits {
+            via: format!("{parent_slug}/{}/{relation}", crate::table::list::encode_segment(key)),
+            edit: base.list.edit,
+            delete: base.list.delete,
+        };
+        if let Some(rows) = table["rows"].as_array_mut() {
+            for row in rows {
+                for link in ["view_url", "edit_url"] {
+                    if let Some(url) = row[link].as_str() {
+                        row[link] = Value::from(with_via(url, Some(&limits)));
+                    }
+                }
+            }
+        }
+    }
     // The related resource's own table downloads its records.
     table["export_url"] = Value::Null;
     let mut attach = Value::Null;
@@ -1718,6 +1736,103 @@ async fn via_of<U>(
         attach,
     };
     Ok((shown, query))
+}
+
+/// What a related list lets be done with its records, carried to the record's page, dialog and
+/// form opened from it, and to what they send: `via` names the list (`customers/5/orders`).
+#[derive(Clone)]
+struct RelationLimits {
+    via: String,
+    edit: bool,
+    delete: bool,
+}
+
+/// The limits of the related list `via` names (`customers/5/orders`), when it lists `child`'s
+/// records and takes something away: `None` for no such list or one that takes nothing away.
+async fn relation_limits<U>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    child: &dyn AnyResource,
+    via: Option<&str>,
+) -> laravel::Result<Option<RelationLimits>> {
+    let Some([slug, key, relation]) = via
+        .map(|via| via.split('/').collect::<Vec<_>>())
+        .and_then(|parts| <[&str; 3]>::try_from(parts).ok())
+    else {
+        return Ok(None);
+    };
+    let key = form_urlencoded::parse(format!("k={key}").as_bytes())
+        .next()
+        .map(|(_, key)| key.into_owned())
+        .unwrap_or_default();
+    let parent = resource_of(state, visit, slug)?;
+    let Some((lists, _, _)) = parent.lists_of(request, &key, &state.0.resources).await? else {
+        return Ok(None);
+    };
+    let found = lists
+        .into_iter()
+        .find(|base| base.list.relation == relation && base.list.related == child.info().model);
+    Ok(found
+        .filter(|base| !base.list.edit || !base.list.delete)
+        .map(|base| RelationLimits {
+            via: format!("{slug}/{}/{relation}", crate::table::list::encode_segment(&key)),
+            edit: base.list.edit,
+            delete: base.list.delete,
+        }))
+}
+
+/// The related list a request from a record's page, dialog or form names in `_via`, or, sent
+/// from a related list's own row, its address in `back` (`/admin/related/customers/5/orders`).
+fn sent_via(state: &State, via: Option<&str>, back: Option<&str>) -> Option<String> {
+    if let Some(via) = via {
+        return Some(via.to_owned());
+    }
+    let rest = local_part(back?).strip_prefix(&state.0.url("/related/"))?;
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    Some(path.to_owned())
+}
+
+/// What a record's form sent again, such as after a field's action, names of the related list
+/// the form was opened from.
+#[laravel::input]
+#[validate(anyone)]
+pub(crate) struct ViaSent {
+    #[serde(default, rename = "_via")]
+    via: Option<String>,
+}
+
+/// A record's form drawn again, as opened from the related list its `_via` names: without
+/// Delete when that list takes deleting away, and naming the list again.
+async fn limit_form<U>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    resource: &dyn AnyResource,
+    data: &mut Value,
+) -> laravel::Result<()> {
+    let sent: ViaSent = request.validate().await?;
+    let Some(limits) = relation_limits(state, visit, request, resource, sent.via.as_deref()).await? else {
+        return Ok(());
+    };
+    if !limits.delete
+        && let Some(data) = data.as_object_mut()
+    {
+        data.remove("delete");
+    }
+    data["via"] = Value::from(limits.via);
+    Ok(())
+}
+
+/// `url` with the related list it was opened from, when that list takes something away.
+fn with_via(url: &str, limits: Option<&RelationLimits>) -> String {
+    match limits {
+        Some(limits) => {
+            let join = if url.contains('?') { '&' } else { '?' };
+            format!("{url}{join}via={}", crate::table::list::encode(&limits.via))
+        }
+        None => url.to_owned(),
+    }
 }
 
 /// The related list a form creates a record from, as the form shows it.
@@ -2791,11 +2906,18 @@ pub(crate) async fn edit<U: PanelUser>(
     let Some(form) = resource.edit_form(&request, &key, reader(&state, &visit)).await? else {
         return Err(laravel::abort(404));
     };
+    // Opened from a related list that takes editing away there is no form; one that takes
+    // deleting away offers no delete.
+    let limits = relation_limits(&state, &visit, &request, resource.as_ref(), query.via.as_deref()).await?;
+    if limits.as_ref().is_some_and(|limits| !limits.edit) {
+        return Err(laravel::abort(403));
+    }
+    let deletes = limits.as_ref().is_none_or(|limits| limits.delete);
     let back = back_to(&state, resource.as_ref(), came_from(&request));
     let editing = Editing {
         key: &key,
         title: &form.title,
-        deletable: form.deletable,
+        deletable: form.deletable && deletes,
     };
     let dialog = from_dialog(&request);
     let (template, mut data) = form_data(
@@ -2808,13 +2930,16 @@ pub(crate) async fn edit<U: PanelUser>(
         dialog,
     )?;
     data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
-    let page = edit_url(&state, &slug, &key);
+    if let Some(limits) = &limits {
+        data["via"] = Value::from(limits.via.clone());
+    }
+    let page = with_via(&edit_url(&state, &slug, &key), limits.as_ref());
     data["record_actions"] = record_actions(
         &state,
         &visit,
         &request,
         resource.as_ref(),
-        (&key, &form.record),
+        (&key, &form.record, deletes),
         dialog,
         (&back, &page),
     )
@@ -2971,12 +3096,15 @@ pub(crate) async fn show<U: PanelUser>(
     } else {
         Value::Null
     };
+    // Opened from a related list that takes editing or deleting away, the page doesn't offer them.
+    let limits = relation_limits(&state, &visit, &request, resource.as_ref(), query.via.as_deref()).await?;
     // The page the dialog shows, on its own, still leading back to the table.
     let full_page = if listed {
         format!("{own}?back={}", crate::table::list::encode(&back))
     } else {
         own.clone()
     };
+    let full_page = with_via(&full_page, limits.as_ref());
     let mut data = if dialog {
         serde_json::json!({
             "lang": visit.lang,
@@ -3031,6 +3159,7 @@ pub(crate) async fn show<U: PanelUser>(
         title: &page.title,
         record: &page.record,
         rights: (page.editable, page.deletable),
+        limits: limits.as_ref(),
     };
     // Run from the page, an action comes back to it still walking the table it was opened from.
     record_header(
@@ -3073,12 +3202,14 @@ pub(crate) async fn show<U: PanelUser>(
 }
 
 /// The record a header is of: its key, as an address writes it, what it is called, the record
-/// itself, and whether the user may change it and delete it.
+/// itself, whether the user may change it and delete it, and the related list it was opened
+/// from, which may take either away.
 struct HeaderOf<'a> {
     key: &'a str,
     title: &'a str,
     record: &'a crate::resource::Record,
     rights: (bool, bool),
+    limits: Option<&'a RelationLimits>,
 }
 
 /// A record's header, the same on its own page, in its dialog and on the pages the application
@@ -3097,9 +3228,14 @@ async fn record_header<U>(
     data: &mut Value,
 ) -> laravel::Result<()> {
     let slug = &resource.info().slug;
-    let (editable, deletable) = of.rights;
+    let (mut editable, mut deletable) = of.rights;
+    if let Some(limits) = of.limits {
+        editable &= limits.edit;
+        deletable &= limits.delete;
+        data["via"] = Value::from(limits.via.clone());
+    }
     data["edit"] = if editable {
-        let url = edit_url(state, slug, of.key);
+        let url = with_via(&edit_url(state, slug, of.key), of.limits);
         serde_json::json!({ "url": url, "attrs": opener(&url, resource.place(true)) })
     } else {
         Value::Null
@@ -3116,7 +3252,7 @@ async fn record_header<U>(
         visit,
         request,
         resource,
-        (of.key, of.record),
+        (of.key, of.record, of.limits.is_none_or(|limits| limits.delete)),
         dialog,
         (back, here),
     )
@@ -3214,7 +3350,7 @@ async fn record_actions<U>(
     visit: &Visit<U>,
     request: &Request,
     resource: &dyn AnyResource,
-    (key, record): (&str, &crate::resource::Record),
+    (key, record, deletes): (&str, &crate::resource::Record, bool),
     dialog: bool,
     (back, page): (&str, &str),
 ) -> laravel::Result<Value> {
@@ -3236,7 +3372,7 @@ async fn record_actions<U>(
         panel: &state.0,
         visible: &visit.resources,
     };
-    let buttons = resource.record_actions(request, record, &cx).await?;
+    let buttons = resource.record_actions(request, record, deletes, &cx).await?;
     if buttons.is_empty() {
         return Ok(Value::Null);
     }
@@ -3698,6 +3834,9 @@ async fn field_action<U: PanelUser>(
         &back,
         from_dialog(&request),
     )?;
+    if key.is_some() {
+        limit_form(state, &visit, &request, resource.as_ref(), &mut data).await?;
+    }
     data["asking"] = asking;
     if !from_dialog(&request) {
         let which = if key.is_some() {
@@ -3890,6 +4029,11 @@ pub(crate) async fn update<U: PanelUser>(
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
     without_unsent(&mut request, resource.unsent_fields(true));
     let sent: Sent = request.validate().await?;
+    // Sent from a page opened from a related list that takes editing away, nothing is saved.
+    let limits = relation_limits(&state, &visit, &request, resource.as_ref(), sent.via.as_deref()).await?;
+    if limits.is_some_and(|limits| !limits.edit) {
+        return Err(laravel::abort(403));
+    }
     let picking = pick_target(
         &state,
         &visit,
@@ -4191,6 +4335,9 @@ async fn answer<U: PanelUser>(
                 deletable: *deletable,
             });
             let (template, mut data) = form_data(state, visit, resource, sections, editing, &back, dialog)?;
+            if key.is_some() {
+                limit_form(state, visit, request, resource, &mut data).await?;
+            }
             if !dialog {
                 let which = if key.is_some() {
                     crate::screen::Which::Edit
@@ -4305,6 +4452,9 @@ pub(crate) struct ActionSent {
     confirmed: Option<String>,
     #[serde(default, rename = "_run")]
     run: Option<String>,
+    /// The related list the record's page, dialog or form it is sent from was opened from.
+    #[serde(default, rename = "_via")]
+    via: Option<String>,
 }
 
 /// `POST {panel}/{resource}/actions/{action}`: a row action on its record.
@@ -4355,6 +4505,15 @@ async fn run_action<U: PanelUser>(
     };
     let typed = as_the_input_struct_reads_it(&mut request, &resource.action_shapes(kind, action), &state.0.timezone);
     let sent: ActionSent = request.validate().await?;
+    // Sent from a related list without delete, or from a page opened from one, nothing that
+    // deletes runs.
+    if info.deletes {
+        let via = sent_via(state, sent.via.as_deref(), sent.back.as_deref());
+        let limits = relation_limits(state, &visit, &request, resource.as_ref(), via.as_deref()).await?;
+        if limits.is_some_and(|limits| !limits.delete) {
+            return Err(laravel::abort(403));
+        }
+    }
     // A row action run from a record's own form comes back to that form's page.
     let table = state.0.url(&format!("/{slug}"));
     let back = match sent.back.as_deref().map(local_part) {

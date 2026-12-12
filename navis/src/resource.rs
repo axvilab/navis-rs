@@ -683,11 +683,14 @@ pub(crate) trait AnyResource: Send + Sync {
     fn badge<'a>(&'a self, seed: ScreenSeed<'a>) -> Boxed<'a, Option<crate::block::Badge>>;
 
     /// The row actions offered on the record's own form that the user of `request` may run on
-    /// `record`, as its edit form or page read it, as buttons; Delete is the form's own.
+    /// `record`, as its edit form or page read it, as buttons; Delete is the form's own. Without
+    /// `deletes`, as when opened from a related list without delete, those allowed as deleting
+    /// is are left out.
     fn record_actions<'a>(
         &'a self,
         request: &'a Request,
         record: &'a Record,
+        deletes: bool,
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Vec<ActionButton>>;
 
@@ -1009,6 +1012,8 @@ pub(crate) struct ActionInfo {
     /// It is [`Action::replicate`](crate::Action::replicate): it opens the form for a new
     /// record instead of running.
     pub replicate: bool,
+    /// It is allowed as deleting is: the built-in delete, or `.permission(Permission::Delete)`.
+    pub deletes: bool,
 }
 
 /// An action's page or dialog: its question and form, and the records it runs on.
@@ -1391,7 +1396,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             list::load(scoped, &shape, state, related, cx).await?
         };
         // A card's record has no actions: only whether it may be changed is asked.
-        let allowed = |spec: &&Spec<R::Model>| !limits.one && (limits.delete || !is_delete(spec));
+        let allowed = |spec: &&Spec<R::Model>| !limits.one && (limits.delete || !deletes(spec));
         let mut rights = Vec::with_capacity(page.rows.len());
         let mut bulk = vec![false; self.actions.bulk.len()];
         for row in &page.rows {
@@ -2726,10 +2731,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         &'a self,
         request: &'a Request,
         record: &'a Record,
+        may_delete: bool,
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Vec<ActionButton>> {
         Box::pin(async move {
-            let offered = |spec: &&Spec<R::Model>| spec.on_record && !is_delete(spec);
+            let offered = |spec: &&Spec<R::Model>| spec.on_record && !is_delete(spec) && (may_delete || !deletes(spec));
             let Some(record) = record.downcast_ref::<R::Model>() else {
                 return Ok(Vec::new());
             };
@@ -3165,6 +3171,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             asks: spec.form.is_some(),
             guards: spec.form.as_ref().map(Form::guards).unwrap_or_default(),
             replicate: matches!(spec.run, Run::Replicate(_)),
+            deletes: deletes(spec),
         })
     }
 
@@ -3351,6 +3358,13 @@ fn bound_links<M: Model + Clone>(links: &Linking<M>, record: &M) -> LinkOps {
 /// Whether `spec` is the built-in delete.
 fn is_delete<M: Model>(spec: &Spec<M>) -> bool {
     spec.slug() == "delete" && matches!(spec.gate, Gate::Permission(Permission::Delete))
+}
+
+/// Whether `spec` is allowed as deleting is, by the policy's `delete`: the built-in delete, and
+/// an action with `.permission(Permission::Delete)`. A related list without delete leaves them
+/// all out.
+fn deletes<M: Model>(spec: &Spec<M>) -> bool {
+    matches!(spec.gate, Gate::Permission(Permission::Delete))
 }
 
 /// The resource's actions, checked, with the built-in delete last. A row action runs on one
