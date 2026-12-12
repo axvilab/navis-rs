@@ -1,0 +1,19 @@
+error[E0277]: `.join_toggle(..)` switches a column of a many-to-many's join row, but here it follows `OnList<Order>`
+  --> tests/compile-fail/relations_join_toggle_on_has_many.rs:47:22
+   |
+47 |         .join_toggle(Membership::admin, |admin| joined!(Membership { admin }))
+   |          ----------- ^^^^^^^^^^^^^^^^^ needs a many-to-many's `.list(..)` right before it
+   |          |
+   |          required by a bound introduced by this call
+   |
+   = help: the trait `LinksThrough<_>` is not implemented for `OnList<Order>`
+   = note: the join row is the one the model's relation declares, `BelongsToMany<Product, Placement>`, and the attribute names: `relations(products(join = Placement))`; name the list first: `.list(Collection::products).join_toggle(Placement::featured, |featured| joined!(Placement { featured }))`
+note: required by a bound in `Relations::<M, C>::join_toggle`
+  --> src/relation.rs
+   |
+   | impl<M: Model, C> Relations<M, C> {
+...
+   |     pub fn join_toggle<J: JoinRow, W>(mut self, column: Column<J, bool>, write: W) -> Self
+   |     where
+   |         C: LinksThrough<J>,
+   |            ^^^^^^^^^^^^^^^ required by this bound in `Relations::<M, C>::join_toggle`

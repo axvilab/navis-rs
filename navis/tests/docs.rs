@@ -233,6 +233,12 @@ mod shop {
             .money_minor(Currency::USD)
     }
 
+    /// The order's lines, as a function of its own adds them (docs/relations.md).
+    #[allow(dead_code)]
+    fn order_lists<C: Cursor>(relations: Relations<Order, C>) -> Relations<Order, impl Complete> {
+        relations.list(Order::lines).without_delete()
+    }
+
     #[navis::resource(input = StoreOrder, relations(customer, lines))]
     impl Resource for Orders {
         type Model = Order;

@@ -1,0 +1,17 @@
+error[E0277]: `.without_edit()` and `.read_only()` follow a related list or a card, but here they follow `AfterSetting`
+  --> tests/compile-fail/relations_option_after_setting.rs:45:69
+   |
+45 |     relations.list(Customer::orders).layout(RelatedLayout::Stacked).without_edit()
+   |                                                                     ^^^^^^^^^^^^ needs `.list(..)` or `.card(..)` right before it
+   |
+   = help: the trait `OpensRecords` is not implemented for `AfterSetting`
+   = note: name the list or the card first: `.card(Order::customer).without_edit()`; after a setting there is no list to change
+note: required by a bound in `Relations::<M, C>::without_edit`
+  --> src/relation.rs
+   |
+   | impl<M: Model, C> Relations<M, C> {
+...
+   |     pub fn without_edit(mut self) -> Self
+   |     where
+   |         C: OpensRecords,
+   |            ^^^^^^^^^^^^ required by this bound in `Relations::<M, C>::without_edit`

@@ -1,0 +1,25 @@
+error[E0308]: mismatched types
+  --> tests/compile-fail/relations_join_toggle_other_join.rs:47:44
+   |
+47 |         .join_toggle(Badge::shown, |shown| joined!(Badge { shown }))
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^^ expected `JoinValues<Membership>`, found `JoinValues<Badge>`
+   |
+   = note: expected struct `JoinValues<Membership>`
+              found struct `JoinValues<Badge>`
+   = note: this error originates in the macro `joined` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0308]: mismatched types
+  --> tests/compile-fail/relations_join_toggle_other_join.rs:47:22
+   |
+47 |         .join_toggle(Badge::shown, |shown| joined!(Badge { shown }))
+   |          ----------- ^^^^^^^^^^^^ expected `Column<Membership, bool>`, found `Column<Badge, bool>`
+   |          |
+   |          arguments to this method are incorrect
+   |
+   = note: expected struct `Column<Membership, bool>`
+              found struct `Column<Badge, bool>`
+note: method defined here
+  --> src/relation.rs
+   |
+   |     pub fn join_toggle<J: JoinRow, W>(mut self, column: Column<J, bool>, write: W) -> Self
+   |            ^^^^^^^^^^^

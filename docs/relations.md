@@ -359,6 +359,20 @@ record already filled in and locked. After `.list(..)`:
 - `.read_only()` does all of these, and for a many-to-many also attaching and detaching; the
   rows still run the related resource's own actions.
 
+Each option follows the list it changes, right after its `.list(..)`: before any list, after a
+card or after `.layout(..)` it doesn't compile, and the error says what fits. A list through
+others creates nothing, so `.without_create()` on it stops the application at start (only the
+attribute's `through = ..` tells it from a has-many).
+
+`fn relations` keeps the signature `Relations<Order>`: `#[navis::resource]` adds the state the
+chain ends on. A function of your own that adds lists takes the chain in any state:
+
+```rust
+fn order_lists<C: Cursor>(relations: Relations<Order, C>) -> Relations<Order, impl Complete> {
+    relations.list(Order::lines).without_delete()
+}
+```
+
 What a list takes away stays away on the record's page, dialog and form opened from its rows:
 without delete they offer no Delete and no action with `.permission(Permission::Delete)`, and
 read only they offer no Edit either. The panel refuses such a delete or save sent from there.
@@ -404,6 +418,12 @@ fn relations(relations: Relations<Collection>) -> Relations<Collection> {
   state.
 - `.without_attach()` and `.without_detach()` take the first two away.
 
+These options follow a many-to-many's list only; after a has-many's list they don't compile.
+`.join_toggle(..)` takes a column of the join row the relation declares
+(`BelongsToMany<Product, Placement>`), so another join row's doesn't compile either; the
+attribute names that row too, `relations(products(join = Placement))`, or the application stops
+at start.
+
 Attaching, detaching and switching run in one transaction each, for users who may change the
 record, and only with records the related resource lets them see. A relation's links are
 managed in one place: a relation in `sync(..)` is a field of the form, and naming it in
@@ -424,7 +444,9 @@ relations
     .list(Customer::lines)
 ```
 
-Cards come before the lists, and only for relations `fn relations` names.
+Cards come before the lists, and only for relations `fn relations` names. A card links to its
+record's form, and `.without_edit()` or `.read_only()` takes that link away; a list's other
+options don't compile after `.card(..)`, and neither does a card of a many-to-many.
 
 ## Relations through others
 
