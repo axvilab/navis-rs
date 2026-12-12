@@ -9,22 +9,20 @@
 //!     .default_sort(Product::name, Direction::Ascending)   // Table<Product, AfterSetting>
 //! ```
 //!
-//! A cursor is a zero-sized marker kept in `PhantomData`: it costs nothing when the table is
-//! built and is gone before a request is served. An application never names one: a resource's
-//! `fn table` returns `Table<Product>` and `#[navis::resource]` adds `impl Complete`, and a
-//! helper writes `fn prices<C: Cursor>(t: Table<Order, C>) -> Table<Order, impl Complete>`.
+//! The states every container shares, [`NoItem`] and [`AfterSetting`], and the traits
+//! [`Cursor`] and [`Complete`] are the panel's own; the items and the traits here are the
+//! table's. A cursor is a zero-sized marker kept in `PhantomData`: it costs nothing when the
+//! table is built and is gone before a request is served. An application never names one: a
+//! resource's `fn table` returns `Table<Product>` and `#[navis::resource]` adds
+//! `impl Complete`, and a helper writes `fn prices<C: Cursor>(t: Table<Order, C>) -> Table<Order, impl Complete>`.
 
 use std::marker::PhantomData;
 
 use serde::de::DeserializeOwned;
 
+pub use crate::cursor::{AfterSetting, Complete, Cursor, NoItem};
+use crate::cursor::cursor;
 use crate::form::probe::{self, FieldKind};
-
-/// Nothing named yet.
-pub struct NoItem;
-
-/// A setting of the whole table after its items: an item's option doesn't follow it.
-pub struct AfterSetting;
 
 /// A column of the model holding values of `T`, or the column of the related model a
 /// belongs-to's column [shows](super::Table::show).
@@ -57,19 +55,6 @@ pub struct OnManyToManyFilter<N>(PhantomData<fn() -> N>);
 /// What a relation's column holds, the related records of `N`, which it shows by their titles:
 /// text, so `.limit(..)` and `.wrap(..)` take it, and no other option about a kind of value.
 pub struct RelatedRecord<N>(PhantomData<fn() -> N>);
-
-/// Any state of a table's chain. A plugin's own item implements it, with [`Complete`].
-pub trait Cursor {
-    /// The state after a setting of the whole table.
-    type Settled: Cursor;
-}
-
-/// A state a table's definition may end on.
-#[diagnostic::on_unimplemented(
-    message = "a table can't end on `{Self}`",
-    label = "the definition ends on an unfinished item"
-)]
-pub trait Complete: Cursor {}
 
 /// A state whose last item is a column: the column's options follow it.
 #[diagnostic::on_unimplemented(
@@ -130,20 +115,7 @@ pub trait RelationTo<N>: RelationCursor<Related = N> {}
 )]
 pub trait ShowsRecord<N>: RelationTo<N> {}
 
-macro_rules! cursor {
-    ($($state:ty $(, $param:ident)* => $settled:ty;)*) => {
-        $(
-            impl<$($param),*> Cursor for $state {
-                type Settled = $settled;
-            }
-            impl<$($param),*> Complete for $state {}
-        )*
-    };
-}
-
 cursor! {
-    NoItem => NoItem;
-    AfterSetting => AfterSetting;
     OnColumn<T>, T => AfterSetting;
     OnComputed<T>, T => AfterSetting;
     OnAggregate<T>, T => AfterSetting;
