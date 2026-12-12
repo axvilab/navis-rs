@@ -329,10 +329,10 @@ macro_rules! settings {
                 self
             }
             /// How many columns of the grid it is in it takes.
-            pub fn span(mut self, span: Span) -> Self {
-                self.0.span = Some(match span {
+            pub fn span(mut self, span: impl Into<Span>) -> Self {
+                self.0.span = Some(match span.into() {
                     Span::Full => "full".to_owned(),
-                    Span::Columns(columns) => columns.max(1).to_string(),
+                    Span::Columns(columns) => columns.count().to_string(),
                 });
                 self
             }
@@ -595,7 +595,7 @@ mod tests {
             .padding(Space::Large)
             .margin_top(Length::px(20))
             .width(Width::Medium)
-            .span(Span::Columns(2))
+            .span(Columns::Two)
             .visible_from(Screen::Tablet)
             .hidden_on(Screen::Wide)
             .class("promo \"><script>")

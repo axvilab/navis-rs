@@ -56,6 +56,7 @@ use crate::table::{ByJoin, ByQuery, ColumnSpec, Marks, listed};
 mod build;
 pub mod cursor;
 mod options;
+mod section;
 mod spec;
 mod values;
 mod view;
@@ -64,6 +65,7 @@ pub use self::cursor::{
     AfterSetting, BelongsToCursor, Complete, Cursor, FieldCursor, NoItem, NotSection, OnBelongsToField, OnField,
     OnManyToManyField, OnSection, PickerCursor, SectionCursor, TakesColumns, Unchecked,
 };
+pub(crate) use self::section::*;
 pub(crate) use self::spec::*;
 pub(crate) use self::values::*;
 pub(crate) use self::view::*;
@@ -237,10 +239,9 @@ pub(crate) struct FormSpec<M: Model> {
     blocks: Vec<crate::block::Block>,
     /// The field being described: the last one named.
     current: Option<usize>,
-    /// A section announced with [`section`](Form::section), waiting for its first field.
-    pending_section: Option<(String, Option<String>, Option<Columns>)>,
-    /// The form's columns, when it sets them; the panel's otherwise.
-    columns: Option<Columns>,
+    /// The form's columns, and a section announced with [`section`](Form::section), waiting for
+    /// its first field.
+    sections: Sections,
     /// Whether its pickers create related records and change the picked one, when the form
     /// says; the panel's otherwise.
     creatable: Option<bool>,

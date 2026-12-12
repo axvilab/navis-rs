@@ -17,8 +17,8 @@ pub(crate) struct FieldSpec {
     pub(crate) wide: bool,
     /// Takes this many of its section's columns.
     pub(crate) span: Option<Columns>,
-    /// A section that starts with this field: its heading, description and columns.
-    pub(super) section: Option<(String, Option<String>, Option<Columns>)>,
+    /// A section that starts with this field.
+    pub(super) section: Option<Section>,
     /// For a file field: the disk and directory its files go to (the resource's address by
     /// default), and the kinds of file the browser offers.
     pub(super) disk: String,
@@ -253,7 +253,8 @@ impl FieldSpec {
 pub(crate) struct PageForm {
     pub fields: Vec<FieldSpec>,
     pub values: serde_json::Map<String, serde_json::Value>,
-    pub columns: Option<Columns>,
+    /// Its columns, and a section announced, waiting for the field named next.
+    pub sections: Sections,
     pub submit: Option<String>,
     /// The handler that takes what it sends; without one, the page's `submit` does.
     pub run: Option<crate::page::Run>,
@@ -261,8 +262,6 @@ pub(crate) struct PageForm {
     pub key: Option<String>,
     /// The field being described: the last one named.
     current: Option<usize>,
-    /// A section announced, waiting for the field named next.
-    pending_section: Option<(String, Option<String>, Option<Columns>)>,
     /// Its input struct's name, for what stops it.
     input: &'static str,
 }
@@ -276,12 +275,11 @@ impl PageForm {
                 .map(|field| FieldSpec::of(field, None))
                 .collect(),
             values: serde_json::Map::new(),
-            columns: None,
+            sections: Sections::default(),
             submit: None,
             run: None,
             key: None,
             current: None,
-            pending_section: None,
             input: std::any::type_name::<T>().rsplit("::").next().unwrap_or_default(),
         }
     }
@@ -296,7 +294,7 @@ impl PageForm {
         let Some(at) = self.fields.iter().position(|spec| spec.field.name == name) else {
             panic!("Navis: the form of `{input}` names the field `{name}`, which it doesn't have");
         };
-        if let Some(section) = self.pending_section.take() {
+        if let Some(section) = self.sections.take() {
             self.fields[at].section = Some(section);
         }
         self.current = Some(at);
@@ -311,53 +309,34 @@ impl PageForm {
         &mut self.fields[at]
     }
 
-    /// Starts a section at the field named next.
-    pub(crate) fn section(&mut self, heading: String) {
-        self.pending_section = Some((heading, None, None));
-    }
-
-    /// The line under the heading of the section just started: the cursor allows it only there.
-    pub(crate) fn describe_section(&mut self, text: String) {
-        if let Some(section) = &mut self.pending_section {
-            section.1 = Some(text);
-        }
-    }
-
-    /// The columns of the section just started, or the form's before its first field: the
-    /// cursor allows `columns` only there.
-    pub(crate) fn columns(&mut self, columns: Columns) {
-        match &mut self.pending_section {
-            Some(section) => section.2 = Some(columns),
-            None => self.columns = Some(columns),
-        }
-    }
-
     /// Stops when a field spans more columns than the form has, `panel` being the panel's.
     pub(crate) fn check_columns(&self, panel: u8) {
         let form = format!("the page's form of `{}`", self.input);
-        check_spans(&self.fields, self.columns.map_or(panel, Columns::count), &form);
+        check_spans(&self.fields, self.sections.columns.map_or(panel, Columns::count), &form);
     }
 
     /// Its sections, as the panel's forms draw them.
     pub(crate) fn view(&self, names: &Names<'_>, zone: &TimeZone) -> Vec<SectionView> {
         let read = |spec: &FieldSpec| self.values.get(spec.field.name).and_then(json_scalar);
-        sections_of(&self.fields, (&[], &[], &[]), self.columns, &read, names, zone)
+        sections_of(&self.fields, (&[], &[], &[]), self.sections.columns, &read, names, zone)
     }
 }
 
 /// Stops when a field of `fields` spans more columns than its section has; `columns` is the
 /// form's, for a section that sets none, and `form` names the form.
 pub(super) fn check_spans(fields: &[FieldSpec], columns: u8, form: &str) {
-    let mut section: Option<&(String, Option<String>, Option<Columns>)> = None;
+    let mut section: Option<&Section> = None;
     for spec in fields {
         if spec.section.is_some() {
             section = spec.section.as_ref();
         }
         let Some(span) = spec.span else { continue };
-        let columns = section.and_then(|section| section.2).map_or(columns, Columns::count);
+        let columns = section
+            .and_then(|section| section.columns)
+            .map_or(columns, Columns::count);
         let place = section.map_or_else(
             || "the form".to_owned(),
-            |section| format!("its section “{}”", section.0),
+            |section| format!("its section “{}”", section.heading),
         );
         assert!(
             span.count() <= columns,

@@ -214,7 +214,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
 
 /// The resource's functions that return a container with a cursor, and the container's type:
 /// a container whose chain gets a cursor is one more entry here.
-const WITH_CURSOR: &[(&str, &str)] = &[("table", "Table"), ("form", "Form")];
+const WITH_CURSOR: &[(&str, &str)] = &[("table", "Table"), ("form", "Form"), ("view", "RecordView")];
 
 /// Writes the return type `Table<Product>` of the resource's `fn table`, and of each function
 /// [`WITH_CURSOR`] names, as the trait declares it, `Table<Product, impl Complete>`, so the chain

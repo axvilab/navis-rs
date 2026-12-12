@@ -29,7 +29,7 @@ pub mod look;
 mod markdown;
 pub mod page;
 mod panel;
-mod record_view;
+pub mod record_view;
 mod relation;
 mod resource;
 mod routes;

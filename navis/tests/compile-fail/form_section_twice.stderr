@@ -1,11 +1,11 @@
-error[E0277]: a section starts with a field, but `.section(..)` follows `OnSection`
+error[E0277]: a section starts with a field or a detail, but `.section(..)` follows `OnSection`
   --> tests/compile-fail/form_section_twice.rs:48:27
    |
 48 |     form.section("Order").section("Money").field(Order::total_cents)
-   |                           ^^^^^^^ a section with no field before it
+   |                           ^^^^^^^ a section with nothing in it before it
    |
    = help: the trait `NotSection` is not implemented for `OnSection`
-   = note: name the earlier section's fields before the next `.section(..)`, or leave the empty one out
+   = note: name the earlier section's fields or details before the next `.section(..)`, or leave the empty one out
 note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::section`
   --> src/form/options.rs
    |

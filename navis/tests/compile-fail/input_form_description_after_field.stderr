@@ -1,11 +1,11 @@
-error[E0277]: `.description(..)` follows a section, but here it follows `OnField<std::string::String>`
+error[E0277]: a section's option follows `.section(..)`, but here it follows `OnField<std::string::String>`
   --> tests/compile-fail/input_form_description_after_field.rs:26:76
    |
 26 |     let _ = Block::from(InputForm::new().run(send).field(Message::subject).description("What it is about"));
    |                                                                            ^^^^^^^^^^^ needs `.section(..)` right before it
    |
    = help: the trait `SectionCursor` is not implemented for `OnField<std::string::String>`
-   = note: a description is the line under a section's heading: `.section("Visibility").description("Who sees it.")`; a field takes `.helper(..)`
+   = note: `.description(..)` is the line under a section's heading, and a record's page folds a section or sets it aside with `.collapsible()`, `.collapsed()` and `.aside()`: `.section("Payment").description("Tax included.")`; a field or a detail takes `.helper(..)`
 note: required by a bound in `InputForm::<T, C>::description`
   --> src/block/input.rs
    |

@@ -116,7 +116,8 @@ Fields lie on a grid of one to four columns, two by default. The nearest setting
 
 - a form's `.columns(..)`, before its first field;
 - a section's `.columns(..)`, right after `.section(..)`;
-- a field's `.span(..)` takes several columns of its section, and `.wide()` the whole row.
+- a field's `.span(Columns::Two)` takes several columns of its section, and `.wide()`, or
+  `.span(Span::Full)`, the whole row.
 
 A field spanning more columns than its section has stops the application at start, and
 `.columns(..)` after a field doesn't compile. The grid follows the form's own width, so a form in a dialog or a

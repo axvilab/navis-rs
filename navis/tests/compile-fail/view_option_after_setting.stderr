@@ -1,0 +1,17 @@
+error[E0277]: a detail's option follows its detail, but here it follows `AfterSetting`
+  --> tests/compile-fail/view_option_after_setting.rs:40:54
+   |
+40 |     view.detail(Order::number).open_in(Place::Modal).hint("On the invoice")
+   |                                                      ^^^^ needs a detail right before it
+   |
+   = help: the trait `DetailCursor` is not implemented for `AfterSetting`
+   = note: name the detail first, `.detail(Order::number).label(..)`; after `.section(..)` or a page's setting there is no detail to change
+note: required by a bound in `RecordView::<M, C>::hint`
+  --> src/record_view/mod.rs
+   |
+   | impl<M: Model, C> RecordView<M, C> {
+...
+   |     pub fn hint(mut self, text: impl Into<String>) -> Self
+   |     where
+   |         C: DetailCursor,
+   |            ^^^^^^^^^^^^ required by this bound in `RecordView::<M, C>::hint`

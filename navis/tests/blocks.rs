@@ -23,7 +23,7 @@ fn tree() -> Block {
                 .icon(Icon::Truck)
                 .collapsible(true)
                 .padding(Space::Small)
-                .span(Span::Columns(2))
+                .span(Columns::Two)
                 .add(
                     Text::new("Within two days <b>")
                         .weight(Weight::Bold)
@@ -35,6 +35,7 @@ fn tree() -> Block {
             Card::new()
                 .link("/admin/orders")
                 .compact(true)
+                .span(Span::Full)
                 .add(Heading::new("Orders").size(Size::Large)),
         )
         .add(
@@ -70,6 +71,7 @@ async fn blocks_draw_themselves_with_their_settings() -> laravel::Result<()> {
         .assert_see("class=\"nv-block nv-grid \"")
         .assert_see("--nv-grid-columns: 3; gap: var(--nv-space-7);")
         .assert_see("data-span=\"2\"")
+        .assert_see("data-span=\"full\"")
         .assert_see("<details class=\"nv-section\" style=\"padding: var(--nv-space-4);\" open>")
         .assert_see("How orders travel")
         .assert_see("Within two days &lt;b&gt;")

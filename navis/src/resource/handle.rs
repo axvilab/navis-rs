@@ -74,7 +74,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let named = R::relations(Relations::generated(relations.clone()));
         let related_layout = named.layout_asked();
         let lists = named.lists();
-        let view = R::view(RecordView::generated(relations.clone()));
+        let view = R::view(RecordView::generated(relations.clone())).finished();
         let view_layout = view
             .named()
             .or_else(|| form.as_ref().map(FormSpec::entries))

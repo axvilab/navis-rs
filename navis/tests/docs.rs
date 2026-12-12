@@ -548,7 +548,7 @@ mod settings {
 
 /// Empty values on a record's page, for the panel and for a page.
 mod empty_values {
-    use navis::{Empty, Panel, RecordView};
+    use navis::{Complete, Empty, Panel, RecordView};
 
     use crate::shop::Product;
     use crate::support::User;
@@ -557,7 +557,7 @@ mod empty_values {
         Panel::<User>::new().view_empty(Empty::Hide)
     }
 
-    fn view(view: RecordView<Product>) -> RecordView<Product> {
+    fn view(view: RecordView<Product>) -> RecordView<Product, impl Complete> {
         view.empty(Empty::Hide)
             .detail(Product::name)
             .detail(Product::released_on)

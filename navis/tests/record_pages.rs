@@ -101,7 +101,7 @@ impl Resource for Journal {
     const SLUG: Option<&'static str> = Some("journal");
 
     fn view(view: RecordView<Order>) -> RecordView<Order> {
-        view.labels(LabelPosition::Inline)
+        view.label_position(LabelPosition::Inline)
             .detail(Order::reference)
             .label("Number")
             .label_position(LabelPosition::Above)

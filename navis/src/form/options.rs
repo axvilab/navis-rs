@@ -208,31 +208,14 @@ impl<M: Model> FormSpec<M> {
         self.current = None;
     }
 
-    /// Starts a section at the field named next.
-    fn section(&mut self, heading: String) {
-        self.pending_section = Some((heading, None, None));
-    }
-
-    /// The line under the heading of the section just started: the cursor allows it only there.
-    fn describe_section(&mut self, text: String) {
-        if let Some(section) = &mut self.pending_section {
-            section.1 = Some(text);
-        }
-    }
-
-    /// The columns of the section just started, or the form's before its first field: the
-    /// cursor allows `columns` only there.
-    fn columns(&mut self, columns: Columns) {
-        match &mut self.pending_section {
-            Some(section) => section.2 = Some(columns),
-            None => self.columns = Some(columns),
-        }
-    }
-
     /// Stops at start when a field spans more columns than its section has, `panel` being the
     /// panel's columns.
     pub(crate) fn check_columns(&self, panel: Columns, form: &str) {
-        check_spans(&self.fields, self.columns.map_or(panel.count(), Columns::count), form);
+        check_spans(
+            &self.fields,
+            self.sections.columns.map_or(panel.count(), Columns::count),
+            form,
+        );
     }
 
     /// A button in the box of the field being described, at its start when `prefix`.
@@ -333,27 +316,20 @@ impl<M: Model> FormSpec<M> {
     /// What a record's page shows of the form, when the resource doesn't say: each field it
     /// draws, in its section and with its label and width, and the form's columns.
     pub(crate) fn entries(&self) -> (Option<Columns>, Vec<crate::record_view::EntrySpec>) {
-        let entries =
-            self.fields
-                .iter()
-                .filter_map(|spec| {
-                    let control = control(&spec.field)?;
-                    Some(crate::record_view::EntrySpec {
-                        span: spec.span,
-                        wide: spec.wide || matches!(control, "rows" | "pairs") || spec.markdown,
-                        section: spec.section.clone().map(|(heading, description, columns)| {
-                            crate::record_view::Section {
-                                heading,
-                                description,
-                                columns,
-                                ..crate::record_view::Section::default()
-                            }
-                        }),
-                        ..crate::record_view::EntrySpec::named(spec.field.name, spec.label.clone())
-                    })
+        let entries = self
+            .fields
+            .iter()
+            .filter_map(|spec| {
+                let control = control(&spec.field)?;
+                Some(crate::record_view::EntrySpec {
+                    span: spec.span,
+                    wide: spec.wide || matches!(control, "rows" | "pairs") || spec.markdown,
+                    section: spec.section.clone(),
+                    ..crate::record_view::EntrySpec::named(spec.field.name, spec.label.clone())
                 })
-                .collect();
-        (self.columns, entries)
+            })
+            .collect();
+        (self.sections.columns, entries)
     }
 
     /// The names of the input struct's fields.
@@ -436,18 +412,20 @@ impl<M: Model, C, I> Form<M, C, I> {
         self
     }
 
-    /// How many of its section's columns the field takes; one by default.
-    /// [`wide`](Self::wide) takes them all, however many there are.
+    /// How many of its section's columns the field takes, `.span(Columns::Two)`; one by
+    /// default. `.span(Span::Full)`, or [`wide`](Self::wide), takes them all, however many
+    /// there are.
     ///
     /// # Panics
     ///
     /// At start, when the field spans more columns than its section has.
     #[must_use]
-    pub fn span(mut self, columns: Columns) -> Self
+    pub fn span(mut self, span: impl Into<crate::Span>) -> Self
     where
         C: FieldCursor,
     {
-        self.spec.last().span = Some(columns);
+        let field = self.spec.last();
+        span.into().apply(&mut field.span, &mut field.wide);
         self
     }
 
@@ -603,7 +581,7 @@ impl<M: Model, C, I> Form<M, C, I> {
     where
         C: NotSection,
     {
-        self.spec.section(heading.into());
+        self.spec.sections.start(heading.into());
         Form::at(self.spec)
     }
 
@@ -613,7 +591,7 @@ impl<M: Model, C, I> Form<M, C, I> {
     where
         C: SectionCursor,
     {
-        self.spec.describe_section(text.into());
+        self.spec.sections.describe(text.into());
         self
     }
 
@@ -641,7 +619,7 @@ impl<M: Model, C, I> Form<M, C, I> {
     where
         C: TakesColumns,
     {
-        self.spec.columns(columns);
+        self.spec.sections.columns(columns);
         self
     }
 }

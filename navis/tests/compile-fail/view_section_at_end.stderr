@@ -1,0 +1,10 @@
+error[E0277]: a definition can't end on `OnSection`, an item that isn't finished
+  --> tests/compile-fail/view_section_at_end.rs:39:55
+   |
+39 | fn view(view: RecordView<Order>) -> RecordView<Order, impl Complete> {
+   |                                                       ^^^^^^^^^^^^^ the definition ends on an unfinished item
+40 |     view.detail(Order::number).section("Money")
+   |     ------------------------------------------- return type was inferred to be `RecordView<Order, OnSection>` here
+   |
+   = help: the trait `navis::Complete` is not implemented for `OnSection`
+   = note: a section needs a field or a detail after it: `.section("Price").field(Product::price_cents)`; leave out a section with nothing in it

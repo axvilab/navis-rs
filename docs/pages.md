@@ -103,7 +103,7 @@ options, and every block takes the same settings:
 | `margin` and the same sides | a `Space` |
 | `width` | a `Width`: `Narrow`, `Medium`, `Wide`, `Full`, or a `Length` |
 | `height` | a `Height`: `Small`, `Medium`, `Large`, or a `Length` |
-| `span` | how many columns of its grid: `Span::Columns(2)`, `Span::Full` |
+| `span` | how many columns of its grid: `Columns::Two`, or `Span::Full` for the whole row |
 | `align` | `Align::Start`, `Center`, `End` |
 | `visible_from`, `hidden_on` | a `Screen`: `Phone`, `Tablet`, `Laptop`, `Desktop`, `Wide` |
 | `class` | a class of your own stylesheet, for what the settings don't cover |

@@ -2,9 +2,11 @@
 //! only after the item it describes, and a definition ends only on a finished item.
 //!
 //! What every container shares lives here: the traits [`Cursor`] and [`Complete`], the two
-//! neutral states [`NoItem`] and [`AfterSetting`], and `cursor!`, which makes a container's
-//! item states. A container's own items and the traits that gate its options live with the
-//! container ([`table::cursor`](crate::table::cursor), [`form::cursor`](crate::form::cursor)).
+//! neutral states [`NoItem`] and [`AfterSetting`], `cursor!`, which makes a container's item
+//! states, and a section's state [`OnSection`] with the traits about sections and columns, which
+//! a form, a page's form and a record's page share. A container's own items and the traits that
+//! gate its options live with the container ([`table::cursor`](crate::table::cursor),
+//! [`form::cursor`](crate::form::cursor), [`record_view::cursor`](crate::record_view::cursor)).
 //!
 //! A cursor is a zero-sized marker kept in `PhantomData`: it costs nothing when a definition is
 //! built and is gone before a request is served.
@@ -27,7 +29,7 @@ pub trait Cursor {
 #[diagnostic::on_unimplemented(
     message = "a definition can't end on `{Self}`, an item that isn't finished",
     label = "the definition ends on an unfinished item",
-    note = "a section needs a field after it: `.section(\"Price\").field(Product::price_cents)`; leave out a section with no field"
+    note = "a section needs a field or a detail after it: `.section(\"Price\").field(Product::price_cents)`; leave out a section with nothing in it"
 )]
 pub trait Complete: Cursor {}
 
@@ -51,3 +53,52 @@ cursor! {
     NoItem => NoItem;
     AfterSetting => AfterSetting;
 }
+
+/// A section just started, waiting for its first field or detail: `.section("Visibility")`.
+pub struct OnSection;
+
+/// A section just started: its own options follow it.
+#[diagnostic::on_unimplemented(
+    message = "a section's option follows `.section(..)`, but here it follows `{Self}`",
+    label = "needs `.section(..)` right before it",
+    note = "`.description(..)` is the line under a section's heading, and a record's page folds a section or sets it aside with `.collapsible()`, `.collapsed()` and `.aside()`: `.section(\"Payment\").description(\"Tax included.\")`; a field or a detail takes `.helper(..)`"
+)]
+pub trait SectionCursor: Cursor {}
+
+/// A state where columns may be set: the container's, before its first field or detail, or a
+/// section's, right after it starts.
+#[diagnostic::on_unimplemented(
+    message = "`.columns(..)` sets the columns of the form or the page before its first field or detail, or a section's right after `.section(..)`, but here it follows `{Self}`",
+    label = "a field, a detail or a setting comes before it",
+    note = "move it before the first field or detail, or right after the section's `.section(..)`; a field or a detail takes several columns with `.span(..)`, or the whole row with `.wide()`"
+)]
+pub trait TakesColumns: Cursor {}
+
+/// A state a section may start after: not a section still waiting for its first field or
+/// detail.
+#[diagnostic::on_unimplemented(
+    message = "a section starts with a field or a detail, but `.section(..)` follows `{Self}`",
+    label = "a section with nothing in it before it",
+    note = "name the earlier section's fields or details before the next `.section(..)`, or leave the empty one out"
+)]
+pub trait NotSection: Cursor {}
+
+// A section isn't finished until a field or a detail follows it, so it isn't `Complete`, and a
+// setting or a block after it leaves the chain waiting for one.
+#[diagnostic::do_not_recommend]
+impl Cursor for OnSection {
+    type Settled = OnSection;
+}
+
+#[diagnostic::do_not_recommend]
+impl SectionCursor for OnSection {}
+
+#[diagnostic::do_not_recommend]
+impl TakesColumns for NoItem {}
+#[diagnostic::do_not_recommend]
+impl TakesColumns for OnSection {}
+
+#[diagnostic::do_not_recommend]
+impl NotSection for NoItem {}
+#[diagnostic::do_not_recommend]
+impl NotSection for AfterSetting {}
