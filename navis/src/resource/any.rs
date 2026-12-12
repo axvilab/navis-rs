@@ -1,0 +1,684 @@
+//! The face of a resource the panel's routes use, whatever its model, and the values it trades in.
+
+use super::*;
+
+pub(super) type Boxed<'a, T> = Pin<Box<dyn Future<Output = laravel::Result<T>> + Send + 'a>>;
+
+/// A resource of any model, as the panel's routes use it.
+pub(crate) trait AnyResource: Send + Sync {
+    fn info(&self) -> &Info;
+
+    /// The relations the resource names.
+    fn relations(&self) -> &[RelationSpec];
+
+    /// The related lists under a record's form.
+    fn lists(&self) -> &[ListSpec];
+
+    /// How the related lists show when there are several, when the resource says.
+    fn related_layout(&self) -> Option<crate::relation::RelatedLayout>;
+
+    /// How many of `base`'s records, another record's related records of this resource's model,
+    /// the user sees: the count a related list's tab shows.
+    fn related_count<'a>(&'a self, request: &'a Request, base: Box<dyn Any + Send>) -> Boxed<'a, u64>;
+
+    /// Whether the resource's form has a field of this name.
+    fn has_field(&self, name: &str) -> bool;
+
+    /// The related lists of the record with this key, when the user may read it on its own
+    /// page or change it, and whether they may read it there and change it: `None` when there
+    /// is no such record, or neither page; a 403 when the policy refuses both.
+    fn lists_of<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
+    ) -> Boxed<'a, Option<(Vec<ListBase>, bool, bool)>>;
+
+    /// The table of the records of `base`, another record's related records of this resource's
+    /// model, at the state the address asks for: a related list, which shows neither the column
+    /// `left_out` that ties them to that record nor its filter, and whose rows do no more than
+    /// `limits` allow.
+    fn related_list<'a>(
+        &'a self,
+        request: &'a Request,
+        base: Box<dyn Any + Send>,
+        left_out: Option<&'static str>,
+        limits: Limits,
+        state: &'a ListState,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, TableView>;
+
+    /// The to-many columns of its table sorted by a sum or another value of a column of the
+    /// related records, by the relation's name: such a sort follows the relation back.
+    fn sorted_aggregates(&self) -> Vec<&'static str>;
+
+    /// Whether the resource names a policy.
+    fn has_policy(&self) -> bool;
+
+    /// Asks the database which of the model's columns is unique, for its records' default
+    /// titles; once per table.
+    fn learn_title(&self) -> Boxed<'_, ()>;
+
+    /// Stops at start when a field of its form or an action's form spans more columns than
+    /// its section has, `panel` being the panel's columns.
+    fn check_columns(&self, panel: crate::form::Columns);
+
+    /// Whether the user of `request` may see the resource.
+    fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
+
+    /// How many records the user of `request` sees: one count query.
+    fn count<'a>(&'a self, request: &'a Request) -> Boxed<'a, u64>;
+
+    /// The table at the state the address asks for, with what the user may do to each row.
+    fn list<'a>(&'a self, request: &'a Request, state: &'a ListState, cx: &'a ViewContext<'a>) -> Boxed<'a, TableView>;
+
+    /// What the user chose in the table's column manager after it was sent as a form, from
+    /// what they had chosen before.
+    fn choose_columns<'a>(&'a self, kept: &'a Choices, sent: &'a Sent) -> Boxed<'a, Choices>;
+
+    /// The table at the state the address asks for, every page of it, as a CSV download;
+    /// `None` when the table isn't offered for download.
+    fn export<'a>(
+        &'a self,
+        request: &'a Request,
+        state: &'a ListState,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<Download>>;
+
+    /// Whether the resource has a form to create and edit records with.
+    fn has_form(&self) -> bool;
+
+    /// What another table's columns of relations to this resource's model show, for a download:
+    /// the records the user of `request` sees, by their value in `owner` (the key by default),
+    /// with the resource's title and their columns `shows`.
+    fn titles<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        shows: Vec<&'static str>,
+    ) -> Boxed<'a, TitleLookup>;
+
+    /// What another table's columns of relations to this resource's model show on a page: the
+    /// records the user of `request` sees whose value in `owner` (the key by default) is one of
+    /// `values`, with the resource's title, their columns `shows`, and whether the user may
+    /// change them.
+    fn records<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        shows: &'a [&'static str],
+        values: Vec<laravel::db::Value<'static>>,
+    ) -> Boxed<'a, HashMap<String, Titled>>;
+
+    /// How the resource's table shows its model's column `column`, which another table's column
+    /// of a relation showing that column borrows.
+    fn look(&self, column: &str) -> Option<Look<'_>>;
+
+    /// The condition that keeps the records of this resource's model the user of `request` sees,
+    /// and that a search for the term finds, when one is given, by the resource's own search:
+    /// for a query that reaches them through another table's relation.
+    fn keeps<'a>(
+        &'a self,
+        request: &'a Request,
+        search: Option<(&'a str, &'a crate::i18n::Names<'a>)>,
+    ) -> Boxed<'a, laravel::db::Condition>;
+
+    /// What a related query of this model keeps of the records the user of `request` sees
+    /// among those `keys` name, as an address writes them: what a to-many filter by records
+    /// asks of a row's related records.
+    fn keeps_picked<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, laravel::db::Condition>;
+
+    /// The condition that keeps the records of this resource's model a picker offers the user
+    /// of `request`: those they see, narrowed as the field asks. The links a field of many may
+    /// change; the others stay as they are.
+    fn keeps_offered<'a>(&'a self, request: &'a Request, picker: &'a form::Picker)
+    -> Boxed<'a, laravel::db::Condition>;
+
+    /// The name the model's key goes by in its JSON.
+    fn key_field(&self) -> &'static str;
+
+    /// The aggregate `function` of the column `column` over the records the user of `request`
+    /// sees whose `foreign_key` holds the value in the column `outer` of another table's row,
+    /// to sort its rows by.
+    fn aggregate_value<'a>(
+        &'a self,
+        request: &'a Request,
+        foreign_key: &'static str,
+        function: Function,
+        column: &'static str,
+        outer: String,
+    ) -> Boxed<'a, laravel::db::Expr>;
+
+    /// The values in `owner` (the key by default) of the records the user of `request` sees
+    /// that a search for `term` finds, by their column `show` or by the resource's own search:
+    /// a query another table's key column is compared with.
+    fn found<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        show: Option<&'static str>,
+        term: &'a str,
+        names: &'a crate::i18n::Names<'a>,
+    ) -> Boxed<'a, Builder>;
+
+    /// The values in `owner` (the key by default) of the records the user of `request` sees
+    /// among those `keys` name, as an address writes them: what a filter by records keeps.
+    fn picked<'a>(&'a self, request: &'a Request, owner: Option<Owner>, keys: &'a [String]) -> Boxed<'a, Builder>;
+
+    /// The records the user of `request` sees among those `keys` name, titled by the resource:
+    /// what a filter by records says it is set to. One query.
+    fn picked_records<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<Owner>,
+        keys: &'a [String],
+    ) -> Boxed<'a, Vec<Offered>>;
+
+    /// The column `show` of the record the user of `request` sees whose value in `owner` (the
+    /// key by default) is in the column `outer` of another table's row, to sort its rows by.
+    fn sort_value<'a>(
+        &'a self,
+        request: &'a Request,
+        owner: Option<&'static str>,
+        show: &'static str,
+        outer: String,
+    ) -> Boxed<'a, laravel::db::Expr>;
+
+    /// Where the form opens: for an existing record when `editing`.
+    fn place(&self, editing: bool) -> Place;
+
+    /// What the resource's form says of closing on a click beside its dialog and of warning
+    /// about changes not saved.
+    fn form_guards(&self) -> (Option<bool>, Option<bool>);
+
+    /// Where the resource's form goes once saved, when it says: for an existing record when
+    /// `editing`.
+    fn after_save(&self, editing: bool) -> Option<form::AfterSave>;
+
+    /// Whether the resource's form for a new record offers "Create & create another".
+    fn creates_another(&self) -> bool;
+
+    /// Whether the user of `request` may create a record: the resource has a form and its policy
+    /// agrees.
+    fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
+
+    /// Whether the user of `request` sees the record with this key: it exists and is in their
+    /// scope. One query.
+    fn sees<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
+
+    /// The record with this key and its title, for a page of its own the application wrote:
+    /// `None` when the user doesn't see it, a 403 when the policy doesn't let them read it.
+    fn record_for_page<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<(Record, String)>>;
+
+    /// Whether the user of `request` may change `record`, and delete it, as its own page asks.
+    fn record_rights<'a>(&'a self, request: &'a Request, record: &'a Record) -> Boxed<'a, (bool, bool)>;
+
+    /// Whether the user of `request` may change the record with this key: it is theirs to see
+    /// and the policy agrees.
+    fn may_update<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
+
+    /// Whether the user of `request` may open the own page of the record with this key: records
+    /// have one, it is theirs to see and the policy agrees.
+    fn may_view_record<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
+
+    /// The resource's own blocks on screen `which` for one visit, `None` when it has none.
+    fn screen<'a>(
+        &'a self,
+        which: crate::screen::Which,
+        seed: ScreenSeed<'a>,
+    ) -> Boxed<'a, Option<crate::screen::Placed>>;
+
+    /// The resource's badge in the menu for one visit, `None` when it has none.
+    fn badge<'a>(&'a self, seed: ScreenSeed<'a>) -> Boxed<'a, Option<crate::block::Badge>>;
+
+    /// The row actions offered on the record's own form that the user of `request` may run on
+    /// `record`, as its edit form or page read it, as buttons; Delete is the form's own. Without
+    /// `deletes`, as when opened from a related list without delete, those allowed as deleting
+    /// is are left out.
+    fn record_actions<'a>(
+        &'a self,
+        request: &'a Request,
+        record: &'a Record,
+        deletes: bool,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Vec<ActionButton>>;
+
+    /// The picker of the form's field `field`, the key of a belongs-to the resource lists;
+    /// `defaults` are the panel's.
+    fn picker(&self, field: &str, defaults: form::PickerDefaults) -> Option<form::Picker>;
+
+    /// The form's fields that pick a related record.
+    fn picker_fields(&self) -> Vec<&'static str>;
+
+    /// The related model and column of the table's filter `name`, when it filters by the
+    /// records of a belongs-to.
+    fn records_filter(&self, name: &str) -> Option<(TypeId, Option<Owner>)>;
+
+    /// A page of the records a picker of this resource's model offers: those the user of
+    /// `request` sees, narrowed as the field asks, found by the resource's search.
+    fn pick<'a>(&'a self, request: &'a Request, asked: Pick<'a>) -> Boxed<'a, Picked>;
+
+    /// What a picker of this resource's model shows in a form: every record it offers when they
+    /// are few, else only the one picked now, `current`, by its value.
+    fn offer<'a>(
+        &'a self,
+        request: &'a Request,
+        picker: &'a form::Picker,
+        current: Option<&'a str>,
+    ) -> Boxed<'a, Offering>;
+
+    /// Whether a picker of this resource's model offers the record whose value is `value`.
+    fn offers<'a>(&'a self, request: &'a Request, picker: &'a form::Picker, value: &'a str) -> Boxed<'a, bool>;
+
+    /// Whether a picker of this resource's model offers every record whose key is among
+    /// `values`. One query.
+    fn offers_all<'a>(
+        &'a self,
+        request: &'a Request,
+        picker: &'a form::Picker,
+        values: &'a [String],
+    ) -> Boxed<'a, bool>;
+
+    /// The value the record with this key holds in the column `column`, as a form sends it.
+    fn stored<'a>(&'a self, request: &'a Request, key: &'a str, column: &'a str) -> Boxed<'a, Option<String>>;
+
+    /// The form for a new record.
+    fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>>;
+
+    /// The form for a new record filled from the record with this key, by the resource's
+    /// [`Action::replicate`](crate::Action::replicate): a 404 when the resource has no such
+    /// action, creates no records or the user doesn't see the record, a 403 when they may not
+    /// copy it.
+    fn replica_form<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        reader: Reader<'a>,
+    ) -> Boxed<'a, Vec<SectionView>>;
+
+    /// The form for the record with this key. `None` when there is no such record; a 403 when
+    /// the user may not change it.
+    fn edit_form<'a>(&'a self, request: &'a Request, key: &'a str, reader: Reader<'a>) -> Boxed<'a, Option<EditForm>>;
+
+    /// Where the record's own page opens, when records have one.
+    fn view_place(&self) -> Option<Option<Place>>;
+
+    /// The record with this key on its own page; `None` when there is none the user sees, or
+    /// no such page, a 403 when the policy doesn't let the user read it.
+    fn record_page<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<RecordPage>>;
+
+    /// The records before and after the one with `key` in the resource's table at `state`.
+    fn neighbours<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        state: &'a ListState,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, list::Neighbours>;
+
+    /// The form's fields that hold a moment in time: the browser sends them on the panel's clock,
+    /// without a zone.
+    fn moment_fields(&self) -> Vec<&'static str>;
+    /// The fields that hold money.
+    fn money_fields(&self) -> Vec<Money>;
+    /// Each field of the form and its label, as `names` words it.
+    fn field_labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(&'static str, String)>;
+    /// The lists and maps the form edits, and how.
+    fn list_shapes(&self) -> Vec<(&'static str, ListShape)>;
+    /// The fields of several files.
+    fn file_lists(&self) -> Vec<&'static str>;
+    /// The fields a form's draft never keeps: passwords, secrets and files.
+    fn unkept_fields(&self) -> Vec<&'static str>;
+    /// The password fields of the form for a record, which a browser sends empty when nobody
+    /// typed a new password.
+    fn password_fields(&self) -> Vec<&'static str>;
+    /// The fields the form for a record, when `editing`, or for a new record, doesn't send:
+    /// what comes for them anyway is dropped.
+    fn unsent_fields(&self, editing: bool) -> Vec<&'static str>;
+
+    /// Creates a record from the request's input when the user may.
+    ///
+    /// `picking` is the picker of another form the record is created for: the record saved comes
+    /// back as that picker offers it. `via` is the related list of another record it is created
+    /// from: the record is kept only when that list then holds it.
+    fn store<'a>(
+        &'a self,
+        request: &'a Request,
+        picking: Option<&'a form::Picker>,
+        seen: Seen<'a>,
+        via: Option<Via>,
+    ) -> Boxed<'a, Saved>;
+
+    /// Updates the record with this key from the request's input; `removed` names the file
+    /// fields whose file the user asked to remove. `picking` is the picker of another form the
+    /// record was changed from: the record saved comes back as that picker offers it.
+    fn update<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        removed: Removed,
+        picking: Option<&'a form::Picker>,
+        seen: Seen<'a>,
+    ) -> Boxed<'a, Saved>;
+
+    /// The action of this kind at `slug`, as the routes need to know it.
+    fn action(&self, kind: Kind, slug: &str) -> Option<ActionInfo>;
+
+    /// What a field of the action's form needs before its input struct reads what was sent.
+    fn action_shapes(&self, kind: Kind, slug: &str) -> Shapes;
+
+    /// The records with these keys that the user may run the action on, with the action's form:
+    /// what its page or dialog shows, and how many were refused or gone. `None` when the resource
+    /// has no such action.
+    fn action_page<'a>(
+        &'a self,
+        request: &'a Request,
+        kind: Kind,
+        slug: &'a str,
+        keys: &'a [String],
+        reader: Reader<'a>,
+    ) -> Boxed<'a, Option<ActionPage>>;
+
+    /// Runs the action at `slug` of the form's field `field`, for the record with this key or
+    /// for a new one, on what the form holds now; its closure's arguments are extracted from
+    /// `parts`, the visit's context in their extensions.
+    fn field_action<'a>(
+        &'a self,
+        sent: (&'a Request, Parts),
+        key: Option<&'a str>,
+        field: &'a str,
+        slug: &'a str,
+        sent: FieldSent,
+    ) -> Boxed<'a, FieldRan>;
+
+    /// The most records a bulk action runs on at once.
+    fn bulk_limit(&self) -> usize;
+
+    /// Runs the action on the records with these keys that exist and that the user may run it
+    /// on, with what its form sent; its closure's arguments are extracted from `parts`, the
+    /// visit's context in their extensions.
+    fn run_action<'a>(
+        &'a self,
+        sent: (&'a Request, Parts),
+        kind: Kind,
+        slug: &'a str,
+        keys: &'a [String],
+    ) -> Boxed<'a, Ran>;
+}
+
+/// A related list under a record, ready to be read.
+pub(crate) struct ListBase {
+    pub list: ListSpec,
+    /// What the record is called.
+    pub title: String,
+    /// The relation's own query of the related model, boxed: the list's records.
+    pub query: Box<dyn Any + Send>,
+    /// What the list leaves out as leading back to the record: the related model's column that
+    /// holds the record's value (its belongs-to back), or its many-to-many back.
+    pub left_out: Option<&'static str>,
+    /// What ties a new record to the record, when the list creates them.
+    pub fill: Option<Fill>,
+    /// How a many-to-many's list links records to the record and unlinks them.
+    pub links: Option<LinkOps>,
+}
+
+/// The keys of related records, as an address sends them, and the work done with them.
+pub(crate) type KeysDo<T> = Arc<dyn Fn(Vec<String>) -> Pending<T> + Send + Sync>;
+
+/// Changes the join row of one related record, by key, with a toggle's values.
+pub(crate) type UpdateOne = Arc<dyn Fn(String, Box<dyn Any + Send>) -> Pending<u64> + Send + Sync>;
+
+/// What a many-to-many's related list does with the links of one record.
+#[derive(Clone)]
+pub(crate) struct LinkOps {
+    /// Links the records of these keys.
+    pub attach: KeysDo<()>,
+    /// Unlinks them.
+    pub detach: KeysDo<u64>,
+    /// Changes the join row of the record of this key with a toggle's values.
+    pub update: UpdateOne,
+    /// The join rows of these records, by key, when the list shows any of their columns.
+    pub joins: Option<KeysDo<HashMap<String, serde_json::Value>>>,
+    /// The related records linked to the record.
+    pub linked: form::Narrowing,
+    /// The related records not linked to it.
+    pub unlinked: form::Narrowing,
+}
+
+/// The column of a related record that ties it to its parent, and the parent's value it holds.
+#[derive(Clone, Debug)]
+pub(crate) struct Fill {
+    pub foreign_key: &'static str,
+    pub value: String,
+}
+
+/// What a related list's rows may do, besides what the related resource's policy allows.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Limits {
+    pub edit: bool,
+    pub delete: bool,
+    /// Only the first record, as a card shows it: no count, actions or filters.
+    pub one: bool,
+}
+
+/// A record created from a related list of another record: the list's records, as the
+/// relation's own query, boxed, and the column that ties the record to the other, or, for a
+/// many-to-many's list, what links the new record to the other.
+pub(crate) struct Via {
+    pub query: Box<dyn Any + Send>,
+    pub foreign_key: &'static str,
+    pub attach: Option<KeysDo<()>>,
+}
+
+/// The panel's resources and those the user sees, which saving a form's links needs.
+#[derive(Clone, Copy)]
+pub(crate) struct Seen<'a> {
+    pub resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
+    pub visible: &'a [String],
+}
+
+/// What a picker asks a resource for.
+pub(crate) struct Pick<'a> {
+    /// The related column the picked value is, the key by default.
+    pub owner: Option<&'static str>,
+    pub search: &'a str,
+    /// Counted from 1.
+    pub page: u64,
+    pub narrowing: Option<&'a form::Narrowing>,
+    /// What the field calls each record, when not the resource's title.
+    pub title: Option<&'a form::Titling>,
+    /// Whether the field changes the picked record: each record says whether the user may.
+    pub editable: bool,
+    pub names: crate::i18n::Names<'a>,
+}
+
+/// One record a picker offers.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct Offered {
+    pub key: String,
+    pub title: String,
+    /// The record's own key, when the picker changes records and the user may change this one.
+    pub edit: Option<String>,
+}
+
+/// A page of the records a picker offers.
+#[derive(Debug)]
+pub(crate) struct Picked {
+    pub records: Vec<Offered>,
+    /// Another page follows.
+    pub more: bool,
+}
+
+/// How many records a picker shows at a time.
+pub(crate) const PICK_PAGE: u64 = 20;
+
+/// A picker lists every record it offers up to this many; above, it asks for them as the user
+/// types.
+pub(crate) const PRELOAD: u64 = 50;
+
+/// What a picker shows in a form.
+pub(crate) struct Offering {
+    /// Every record it offers, when they are few.
+    pub all: Option<Vec<Offered>>,
+    /// The record picked now, when it is offered.
+    pub current: Option<Offered>,
+}
+
+/// Where an action runs: on one record, or on the selected ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Row,
+    Bulk,
+}
+
+impl Kind {
+    /// The part of the address the actions of this kind are under.
+    pub(crate) const fn path(self) -> &'static str {
+        match self {
+            Self::Row => "actions",
+            Self::Bulk => "bulk",
+        }
+    }
+}
+
+/// An action, as the routes need to know it.
+pub(crate) struct ActionInfo {
+    /// Its label, as the application wrote it.
+    pub label: String,
+    pub color: Color,
+    pub confirm: Option<String>,
+    /// What running it does, said under the question.
+    pub explain: Option<String>,
+    /// It asks for something in a form first.
+    pub asks: bool,
+    /// What its form says of closing on a click beside it and of warning about changes.
+    pub guards: (Option<bool>, Option<bool>),
+    /// It is [`Action::replicate`](crate::Action::replicate): it opens the form for a new
+    /// record instead of running.
+    pub replicate: bool,
+    /// It is allowed as deleting is: the built-in delete, or `.permission(Permission::Delete)`.
+    pub deletes: bool,
+}
+
+/// An action's page or dialog: its question and form, and the records it runs on.
+pub(crate) struct ActionPage {
+    /// What the records are called; one for a row action.
+    pub titles: Vec<String>,
+    /// The keys of the records the user may run it on.
+    pub keys: Vec<String>,
+    pub sections: Vec<SectionView>,
+    /// How many of the records the user may not run it on.
+    pub refused: u64,
+    /// How many of the keys name no record, such as one deleted meanwhile.
+    pub gone: u64,
+}
+
+/// What a form sent to one of its fields' actions.
+pub(crate) struct FieldSent {
+    /// Everything the form holds, as typed.
+    pub values: serde_json::Map<String, serde_json::Value>,
+    /// Its question was answered.
+    pub confirmed: bool,
+}
+
+/// What a field's action did.
+pub(crate) enum FieldRan {
+    Done(Done),
+    /// It asks first: its question, what running it does and its label, as the application
+    /// wrote them, its colour, and what the record is called (none in the form for a new record).
+    Asks {
+        question: String,
+        explain: Option<String>,
+        label: String,
+        color: &'static str,
+        title: Option<String>,
+    },
+}
+
+/// What running an action did.
+pub(crate) enum Ran {
+    /// It ran on `ran` records; `refused` were left out, as the user may not run it on them, and
+    /// `gone` keys named no record.
+    Done {
+        done: Done,
+        ran: u64,
+        refused: u64,
+        gone: u64,
+    },
+    /// What the action's form sent broke its input struct's rules; nothing ran.
+    Invalid(InvalidInput),
+}
+
+/// What the user asked to remove from a record's file fields: the file of a field of one, and
+/// stored files of a field of several.
+#[derive(Debug, Default)]
+pub(crate) struct Removed {
+    pub fields: Vec<String>,
+    pub files: Vec<String>,
+}
+
+/// The form for an existing record.
+pub(crate) struct EditForm {
+    /// What the record is called.
+    pub title: String,
+    pub sections: Vec<SectionView>,
+    /// Whether the user may delete the record, so the form offers it.
+    pub deletable: bool,
+    /// Whether the record has its own page the user may open, which its breadcrumbs lead to.
+    pub viewable: bool,
+    /// The related lists under the form.
+    pub lists: Vec<ListBase>,
+    /// The record itself, for the actions offered on it.
+    pub record: Record,
+}
+
+/// What a screen's blocks are worked out from: the user, the record when there is one, the
+/// language and the page's address.
+pub(crate) struct ScreenSeed<'a> {
+    pub user: Arc<dyn Any + Send + Sync>,
+    pub record: Option<&'a Record>,
+    pub lang: String,
+    pub query: Vec<(String, String)>,
+    pub i18n: Arc<crate::i18n::I18n>,
+    /// The panel's time zone, whose clock moments are shown by.
+    pub zone: laravel::time::tz::TimeZone,
+}
+
+/// A record of whichever model a resource shows, kept to be asked about again in the same
+/// request instead of being read once more.
+pub(crate) type Record = Box<dyn Any + Send + Sync>;
+
+/// A record's own page.
+pub(crate) struct RecordPage {
+    /// What the record is called.
+    pub title: String,
+    pub sections: Vec<EntrySection>,
+    /// Whether the user may change the record, and delete it.
+    pub editable: bool,
+    pub deletable: bool,
+    /// The cards and related lists under its values.
+    pub lists: Vec<ListBase>,
+    /// Its edit form, to show disabled in place of its values.
+    pub form: Option<Vec<SectionView>>,
+    /// The record itself, for the actions offered on it.
+    pub record: Record,
+}
+
+/// What saving a form did.
+pub(crate) enum Saved {
+    /// Written: the record's key, as an address writes it, and a record created for a picker,
+    /// as that picker offers it.
+    Done(String, Option<Offered>),
+    /// The input broke the input struct's rules; nothing was written.
+    Invalid(InvalidInput),
+    /// There is no record with that key.
+    Missing,
+    /// Created from a related list that then didn't hold it: nothing was written. The column
+    /// that tied it to the list's record.
+    Outside(&'static str),
+}

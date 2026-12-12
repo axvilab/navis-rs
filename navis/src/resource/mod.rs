@@ -1,0 +1,436 @@
+//! Resources: a model's screens in the panel.
+//!
+//! ```ignore
+//! pub struct Products;
+//!
+//! #[navis::resource]
+//! impl Resource for Products {
+//!     type Model = Product;
+//! }
+//! ```
+//!
+//! That is a working table of products in the menu. Everything else is an override in the same
+//! `impl`.
+
+use std::any::{Any, TypeId};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, OnceLock};
+
+use laravel::axum::http::request::Parts;
+use laravel::db::Builder;
+use laravel::http::{Download, Request};
+use laravel::model::Model;
+use laravel::validation::InvalidInput;
+use serde::Serialize;
+
+use crate::action::{self, Actions, Done, Gate, Permission, Run, Spec};
+use crate::form::probe::Field;
+use crate::form::upload::Shelf;
+use crate::form::upload::{FileView, Uploads};
+use crate::form::{self, Form, ListShape, Money, Place, SectionView, Shapes};
+use crate::i18n::Reader;
+use crate::record_view::{EntrySection, EntrySpec, RecordView};
+use crate::relation::{
+    Linker, Linking, ListSpec, Owner, Pending, Related, RelatedQuery, RelationKind, RelationSpec, Relations,
+};
+use crate::table::columns::{Arranged, Choices, Sent};
+use crate::table::filter::{Chosen, FilterKind, FilterRelation};
+use crate::table::list::{
+    self, ActionButton, Facts, ListState, RelationQuery, RowRights, Shape, TableView, ViewContext,
+};
+use crate::table::{
+    ColumnSpec, ColumnTitles, Function, Look, Many, ManyCell, RelationColumn, Table, TitleLookup, Titled, cell, export,
+};
+use crate::{Color, Icon};
+
+mod any;
+mod checks;
+mod handle;
+mod handle_any;
+mod pickers;
+mod related;
+mod traits;
+
+pub(crate) use self::any::*;
+use self::checks::*;
+use self::handle::*;
+use self::pickers::*;
+pub(crate) use self::related::*;
+pub use self::traits::*;
+
+/// A model's screens in the panel. Implement it on a unit struct, with `#[navis::resource]` on
+/// the `impl`.
+///
+/// Which records a user sees at all is the resource's `fn query`, written in the same `impl`
+/// with the application's own user type (the attribute takes it out of the trait's `impl`):
+///
+/// ```ignore
+/// fn query(query: Builder<Order>, user: &User) -> Builder<Order> {
+///     if user.is_admin { query } else { query.filter(Order::customer_id.eq(user.id)) }
+/// }
+/// ```
+///
+/// It always gets the model's whole table. The table, its count, search, filters and download,
+/// the forms and saving, and every action read records through it; a record outside it is a
+/// 404. Related lists and cards keep to the records it returns, by key, within the relation.
+/// Without it a user sees every record the policy's `view_any` lets them see the table of.
+pub trait Resource: Send + Sync + 'static {
+    /// The model the resource shows.
+    type Model: Model + Serialize + Send + Sync;
+
+    /// The name of one record, such as "Product". The model's name in words by default.
+    const LABEL: Option<&'static str> = None;
+
+    /// The name of many records, such as "Products", shown in the menu and as the table's title.
+    /// The resource's name in words by default.
+    const PLURAL_LABEL: Option<&'static str> = None;
+
+    /// The part of the address after the panel's path, such as `products`. The resource's name
+    /// in lower case with dashes by default.
+    const SLUG: Option<&'static str> = None;
+
+    /// The icon in the menu.
+    const ICON: Icon = Icon::Table;
+
+    /// The heading of the menu group the resource sits in. Without one it sits at the top.
+    const GROUP: Option<&'static str> = None;
+
+    /// Whether the resource has an entry in the menu. `false` keeps out of it a resource whose
+    /// records are reached through other records, such as an order's lines; its pages still
+    /// open for whoever may see them.
+    const IN_MENU: bool = true;
+
+    /// What a record is called in the panel: in the question before deleting it, in its form's
+    /// title. By default the first of its `name`, `title`, `label`, `subject`, `reference`, `sku`
+    /// or `email` columns that has text, else the first column with a unique index of its own
+    /// that has text (an order's `number`), else its key.
+    fn title(record: &Self::Model) -> String {
+        default_title(record)
+    }
+
+    /// The table. It arrives generated from the model; return it changed.
+    fn table(table: Table<Self::Model>) -> Table<Self::Model> {
+        table
+    }
+
+    /// The form, when the resource names an input struct. It arrives generated from that struct;
+    /// return it changed.
+    fn form(form: Form<Self::Model>) -> Form<Self::Model> {
+        form
+    }
+
+    /// The actions on a record and on the selected records, besides the built-in delete. See
+    /// [`crate::action`].
+    fn actions(actions: Actions<Self::Model>) -> Actions<Self::Model> {
+        actions
+    }
+
+    /// The related lists under a record's form. They arrive generated, one for each has-many,
+    /// has-one, through or many-to-many relation the resource names in `relations(..)`, except a
+    /// many-to-many in `sync(..)`, whose links the form edits; return them changed. See
+    /// [`Relations`].
+    fn relations(relations: Relations<Self::Model>) -> Relations<Self::Model> {
+        relations
+    }
+
+    /// The record's own page, read only. It arrives laid out like the form, or like the table
+    /// for a resource without a form; name its values to lay it out another way, or say where it
+    /// opens. See [`RecordView`]. [`Actions::without_view`] takes the page away.
+    fn view(view: RecordView<Self::Model>) -> RecordView<Self::Model> {
+        view
+    }
+
+    /// Blocks of your own on the resource's screens: in the header, above, below or beside
+    /// the list, the create and edit pages and a record's page. See [`Screens`](crate::Screens).
+    fn screens(screens: crate::Screens<Self::Model>) -> crate::Screens<Self::Model> {
+        screens
+    }
+
+    /// A badge beside the resource in the menu, such as how many records wait; `None` shows
+    /// none. It is worked out for every page of the panel that shows the menu, so keep it quick.
+    fn badge(
+        cx: crate::ScreenContext<Self::Model>,
+    ) -> impl Future<Output = laravel::Result<Option<crate::block::Badge>>> + Send {
+        drop(cx);
+        async { Ok(None) }
+    }
+}
+
+/// A resource added to the panel with `#[navis::resource]`.
+#[doc(hidden)]
+pub struct Registration {
+    build: fn() -> Arc<dyn AnyResource>,
+}
+
+impl Registration {
+    #[must_use]
+    pub const fn of<R: Queries + Access + Writes + Relating>() -> Self {
+        Self {
+            build: || Arc::new(Handle::<R>::new()),
+        }
+    }
+}
+
+inventory::collect!(Registration);
+
+impl Info {
+    /// The name of one record in `lang`, such as "Product", translated.
+    pub(crate) fn label(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
+        i18n.get(lang, &self.label, &[])
+    }
+
+    /// What creates a record, on buttons and as the new record's form's title: the phrase the
+    /// panel's texts in `lang` give for "Create " and the label in lower case, such as
+    /// "Create customer": "Створити клієнта"; else the label and "new record", which reads
+    /// right in every language: "Customer: new record", "Клієнт: новий запис".
+    pub(crate) fn create_label(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
+        let phrase = format!("Create {}", self.label.to_lowercase());
+        i18n.own(lang, &phrase)
+            .unwrap_or_else(|| i18n.get(lang, ":Label: new record", &[("label", self.label(i18n, lang))]))
+    }
+
+    /// What changes a picked record, on a picker's edit button: the phrase the panel's texts in
+    /// `lang` give for "Edit " and the label in lower case, such as "Edit customer": "Kunden
+    /// bearbeiten"; else the label and "edit", which reads right in every language:
+    /// "Customer: edit", "Клієнт: редагування".
+    pub(crate) fn edit_label(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
+        let phrase = format!("Edit {}", self.label.to_lowercase());
+        i18n.own(lang, &phrase)
+            .unwrap_or_else(|| i18n.get(lang, ":Label: edit", &[("label", self.label(i18n, lang))]))
+    }
+
+    /// What a question's `:title` names in the form for a new record, which has no title yet:
+    /// "the new product", translated.
+    pub(crate) fn new_title(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
+        let label = self.label(i18n, lang).to_lowercase();
+        i18n.get(lang, "the new :label", &[("label", label)])
+    }
+
+    /// The name of many records in `lang`, such as "Products", translated.
+    pub(crate) fn plural(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
+        i18n.get(lang, &self.plural, &[])
+    }
+}
+
+/// A menu group's heading in `lang`, such as "Shop", translated.
+pub(crate) fn group_label(group: &str, i18n: &crate::i18n::I18n, lang: &str) -> String {
+    i18n.get(lang, group, &[])
+}
+
+/// What the panel shows of a resource outside its own screens.
+#[derive(Clone, Debug)]
+pub(crate) struct Info {
+    pub slug: String,
+    pub label: String,
+    pub plural: String,
+    pub icon: Icon,
+    pub group: Option<&'static str>,
+    pub in_menu: bool,
+    /// The model it shows, by its type, its name and the name a polymorphic relation's type
+    /// column stores for it.
+    pub model: TypeId,
+    /// The resource's own type, as `#[navis::page(resource = ..)]` names it.
+    pub resource: TypeId,
+    pub model_name: &'static str,
+    pub morph: &'static str,
+}
+
+/// The parts of an address right under the panel's path that are the panel's own pages, which no
+/// resource's `SLUG` may take.
+pub(crate) const RESERVED: [&str; 10] = [
+    "login",
+    "logout",
+    "language",
+    "theme",
+    "density",
+    "markdown",
+    "components",
+    "columns",
+    "pick",
+    "related",
+];
+
+/// Every resource of the application, by slug.
+///
+/// # Panics
+///
+/// When two resources have the same slug, or a slug is one of the panel's own pages or isn't
+/// lower-case letters, digits, `-` and `_`.
+pub(crate) fn all() -> BTreeMap<String, Arc<dyn AnyResource>> {
+    let mut resources = BTreeMap::new();
+    for registration in inventory::iter::<Registration> {
+        let resource = (registration.build)();
+        let slug = resource.info().slug.clone();
+        assert!(
+            !slug.is_empty()
+                && slug
+                    .chars()
+                    .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' || ch == '_'),
+            "Navis: the resource `{}` has the address `{slug}`; a `SLUG` is lower-case letters, digits, `-` and `_`",
+            resource.info().plural
+        );
+        assert!(
+            !RESERVED.contains(&slug.as_str()),
+            "Navis: the resource `{}` has the address `{slug}`, which is the panel's own page; give it another `SLUG`",
+            resource.info().plural
+        );
+        assert!(
+            resources.insert(slug.clone(), resource).is_none(),
+            "Navis: two resources have the address `{slug}`; give one of them another `SLUG`"
+        );
+    }
+    resources
+}
+
+/// The resource of the model of type `model`: none when no resource shows it, an error naming
+/// them when more than one does, as a relation to the model can't tell which to use.
+pub(crate) fn of_model(
+    resources: &BTreeMap<String, Arc<dyn AnyResource>>,
+    model: TypeId,
+) -> Result<Option<&Arc<dyn AnyResource>>, String> {
+    let found = only(resources.values().map(|resource| resource.info()), |info| {
+        info.model == model
+    })?;
+    Ok(found.and_then(|info| resources.get(&info.slug)))
+}
+
+/// The resource of the model a polymorphic relation's type column names `morph`, such as
+/// `post`: none when no resource shows such a model, an error when more than one does.
+#[expect(dead_code, reason = "relations look resources up by morph name")]
+pub(crate) fn of_morph<'a>(
+    resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
+    morph: &str,
+) -> Result<Option<&'a Arc<dyn AnyResource>>, String> {
+    let found = only(resources.values().map(|resource| resource.info()), |info| {
+        info.morph == morph
+    })?;
+    Ok(found.and_then(|info| resources.get(&info.slug)))
+}
+
+/// The one resource `wanted` picks: none, or an error naming them when it picks several.
+fn only<'a>(infos: impl Iterator<Item = &'a Info>, wanted: impl Fn(&Info) -> bool) -> Result<Option<&'a Info>, String> {
+    let found: Vec<&Info> = infos.filter(|info| wanted(info)).collect();
+    match found.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(one)),
+        many => Err(format!(
+            "`{}` is shown by more than one resource ({}), so a relation to it can't tell which to use",
+            many[0].model_name,
+            many.iter()
+                .map(|info| format!("`{}`", info.plural))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+}
+
+/// A record's title when the resource gives none: a column that usually names a record, else the
+/// table's first unique column, else the key, as `#12`.
+fn default_title<M: Model>(record: &M) -> String {
+    const NAMING: [&str; 7] = ["name", "title", "label", "subject", "reference", "sku", "email"];
+    let text = |name: &str| {
+        let column = M::META.columns.iter().find(|column| column.name == name)?;
+        match crate::table::cell::read((column.value)(record)).1? {
+            crate::table::cell::Scalar::Text(text) if !text.trim().is_empty() => Some(text),
+            _ => None,
+        }
+    };
+    let unique = || crate::title::unique_column::<M>().and_then(text);
+    NAMING
+        .iter()
+        .find_map(|name| text(name))
+        .or_else(unique)
+        .unwrap_or_else(|| {
+            let key = M::META.columns.iter().find(|column| column.name == M::META.key.name());
+            let key = key.and_then(|column| crate::table::cell::read((column.value)(record)).1);
+            format!("#{}", key.map(|key| key.plain()).unwrap_or_default())
+        })
+}
+
+/// The last part of a type's path: `app::admin::OrderItems` is `OrderItems`.
+fn short_name(path: &'static str) -> &'static str {
+    path.rsplit("::").next().unwrap_or(path)
+}
+
+/// A name in code as words: `OrderItems` and `order_items` are both "Order items".
+pub(crate) fn words(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() + 4);
+    for ch in name.chars() {
+        if ch == '_' {
+            out.push(' ');
+        } else if ch.is_uppercase() && !out.is_empty() {
+            out.push(' ');
+            out.extend(ch.to_lowercase());
+        } else if out.is_empty() {
+            out.extend(ch.to_uppercase());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::any::TypeId;
+
+    use super::{Info, only, short_name, words};
+    use crate::Icon;
+
+    fn info<M: 'static>(plural: &str, model_name: &'static str, morph: &'static str) -> Info {
+        Info {
+            slug: plural.to_lowercase(),
+            label: model_name.into(),
+            plural: plural.into(),
+            icon: Icon::Table,
+            group: None,
+            in_menu: true,
+            model: TypeId::of::<M>(),
+            resource: TypeId::of::<M>(),
+            model_name,
+            morph,
+        }
+    }
+
+    #[test]
+    fn a_resource_is_found_by_its_model_and_its_morph_name() {
+        let infos = [
+            info::<u8>("Posts", "Post", "post"),
+            info::<u16>("Users", "User", "user"),
+        ];
+        let by_model = only(infos.iter(), |info| info.model == TypeId::of::<u16>());
+        assert_eq!(
+            by_model.map(|found| found.map(|info| info.plural.as_str())),
+            Ok(Some("Users"))
+        );
+        let by_morph = only(infos.iter(), |info| info.morph == "post");
+        assert_eq!(
+            by_morph.map(|found| found.map(|info| info.plural.as_str())),
+            Ok(Some("Posts"))
+        );
+        let none = only(infos.iter(), |info| info.model == TypeId::of::<u32>());
+        assert_eq!(none.map(|found| found.is_some()), Ok(false));
+    }
+
+    #[test]
+    fn two_resources_of_one_model_are_named_when_looked_up() {
+        let infos = [
+            info::<u8>("Orders", "Order", "order"),
+            info::<u8>("Shipments", "Order", "order"),
+        ];
+        assert_eq!(
+            only(infos.iter(), |info| info.model == TypeId::of::<u8>()).map(|found| found.is_some()),
+            Err("`Order` is shown by more than one resource (`Orders`, `Shipments`), so a relation to it can't tell which to use".to_owned())
+        );
+    }
+
+    #[test]
+    fn names_in_code_become_words() {
+        assert_eq!(words("OrderItems"), "Order items");
+        assert_eq!(words("price_cents"), "Price cents");
+        assert_eq!(words("id"), "Id");
+        assert_eq!(short_name("app::admin::OrderItems"), "OrderItems");
+    }
+}
