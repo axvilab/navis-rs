@@ -658,7 +658,10 @@ impl<M: Model + Send + Sync + 'static, I> Action<M, I> {
 
     /// Allows the action only on the records this says yes to, for the user of the context:
     /// it shows only for them, and the server refuses it otherwise with a 403. The same word
-    /// as a page's and a resource's `allowed`; a policy, if any, must allow it too.
+    /// as a page's and a resource's `allowed`; a policy, if any, must allow it too. A field's
+    /// action in the form for a new record has no record to ask about, so this isn't asked
+    /// there: the policy's `create` is, and [`policy_for_new`](Action::policy_for_new) when the
+    /// action names its own policy.
     ///
     /// ```ignore
     /// Action::new("Publish").allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)

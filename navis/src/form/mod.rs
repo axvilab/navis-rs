@@ -1656,7 +1656,8 @@ impl<M: Model> Form<M> {
     /// `update` for the record, or its `create` in the form for a new record. An action that
     /// names its own `.policy(..)` is allowed by it for a record being edited, and in the form
     /// for a new record only with [`Action::policy_for_new`] as well, which `create` and it
-    /// must both allow.
+    /// must both allow. The form for a new record has no record yet, so the action's
+    /// [`allowed`](Action::allowed), asked of a record, isn't asked there; those two are.
     #[must_use]
     pub fn suffix_action(self, action: Action<M, ()>) -> Self
     where
