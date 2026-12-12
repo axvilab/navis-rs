@@ -38,6 +38,7 @@ pub mod table;
 pub mod theme;
 mod title;
 mod user;
+pub mod value;
 
 #[allow(deprecated)]
 pub use crate::action::Tone;
@@ -58,6 +59,7 @@ pub use crate::screen::{Places, ScreenContext, Screens};
 #[allow(deprecated)]
 pub use crate::table::ActionLook;
 pub use crate::table::{Direction, PageSize, RowActions, Table, Trigger};
+pub use crate::value::{Dated, Holds, Numerical, Textual, Timed, Typed, Uploaded, WholeNumber};
 /// What a page and other code of the panel return: the framework's own result.
 pub use laravel::Result;
 pub use navis_macros::{Fields, page, resource};

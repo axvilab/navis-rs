@@ -1,0 +1,13 @@
+error[E0277]: `i64` isn't text
+ --> tests/compile-fail/value_not_text.rs:5:12
+  |
+5 |     text::<i64>();
+  |            ^^^ needs a column or field of text
+  |
+  = help: the trait `Textual` is not implemented for `i64`
+  = note: text is a `String`, or an `Option` of one; a newtype over one says so with `impl navis::Textual for Slug {}`
+note: required by a bound in `text`
+ --> tests/compile-fail/value_not_text.rs:2:12
+  |
+2 | fn text<T: navis::Textual>() {}
+  |            ^^^^^^^^^^^^^^ required by this bound in `text`

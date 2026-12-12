@@ -1,0 +1,22 @@
+error[E0277]: `Scan` can't be an uploaded file
+ --> tests/compile-fail/value_upload_sealed.rs:4:26
+  |
+4 | impl navis::Uploaded for Scan {}
+  |                          ^^^^ not the framework's `UploadedFile`
+  |
+help: the trait `value::sealed::Stored` is not implemented for `Scan`
+ --> tests/compile-fail/value_upload_sealed.rs:2:1
+  |
+2 | struct Scan;
+  | ^^^^^^^^^^^
+  = note: only the framework's `UploadedFile` is stored, so only it, `Vec<UploadedFile>` and an `Option` of one are uploads
+note: required by a bound in `Uploaded`
+ --> src/value.rs
+  |
+  | pub trait Uploaded: sealed::Stored {}
+  |                     ^^^^^^^^^^^^^^ required by this bound in `Uploaded`
+  = note: `Uploaded` is a "sealed trait", because to implement it you also need to implement `navis::value::sealed::Stored`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
+  = help: the following types implement the trait:
+            laravel::http::upload::UploadedFile
+            std::vec::Vec<laravel::http::upload::UploadedFile>
+            std::option::Option<T>

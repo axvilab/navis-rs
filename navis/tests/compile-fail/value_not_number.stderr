@@ -1,0 +1,13 @@
+error[E0277]: `String` isn't a number
+ --> tests/compile-fail/value_not_number.rs:5:14
+  |
+5 |     number::<String>();
+  |              ^^^^^^ needs a column or field of numbers
+  |
+  = help: the trait `Numerical` is not implemented for `String`
+  = note: numbers are `i8` to `u64`, `f32`, `f64` and `Decimal`, or an `Option` of one; a newtype over one says so with `impl navis::Numerical for Price {}`
+note: required by a bound in `number`
+ --> tests/compile-fail/value_not_number.rs:2:14
+  |
+2 | fn number<T: navis::Numerical>() {}
+  |              ^^^^^^^^^^^^^^^^ required by this bound in `number`
