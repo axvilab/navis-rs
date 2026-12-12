@@ -4,7 +4,7 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
-## [0.4.0] - 2026-12-10
+## [0.4.0] - 2026-12-12
 
 ### Added
 
