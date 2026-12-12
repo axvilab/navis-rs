@@ -2,9 +2,34 @@
 //! and groups.
 
 use super::*;
+use crate::form::probe::FieldKind;
 use crate::value::{Dated, Holds, Numerical, Textual, Timed, WholeNumber};
 
 impl<M: Model> TableSpec<M> {
+    /// Stops at start when the column's values, of `kind`, are of a kind the search can't look
+    /// in.
+    #[track_caller]
+    fn searchable(&mut self, kind: Option<FieldKind>) {
+        let model = M::META.name;
+        let column = self.last();
+        if let Some(kind) = kind
+            && kind.search().is_none()
+        {
+            let what = match kind {
+                FieldKind::Number => "a number with a fraction",
+                FieldKind::Boolean => "a yes or no",
+                FieldKind::Date | FieldKind::DateTime | FieldKind::Moment => "a date",
+                FieldKind::Time => "a time of day",
+                _ => "a kind of value the search can't look in",
+            };
+            panic!(
+                "Navis: the table of `{model}` searches `{}`, {what}; search text, whole numbers or an enum's values, and filter by the others: `.filter(..)`",
+                column.name
+            );
+        }
+        column.searchable = Some(true);
+    }
+
     /// Stops at start when `width` isn't one a column can take.
     #[track_caller]
     fn width(&mut self, width: Width) {
@@ -100,9 +125,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: SearchableCursor,
     {
-        let column = self.spec.last();
-        C::check_search(M::META.name, &column.name);
-        column.searchable = Some(true);
+        self.spec.searchable(C::kind());
         self
     }
 

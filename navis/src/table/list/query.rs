@@ -99,23 +99,8 @@ impl<'a, M: Model> Shape<'a, M> {
             if !self.is_searched(column) || column.relation.is_some() || column.many.is_some() {
                 continue;
             }
-            if let Some(values) = &column.choices {
-                let found = values_shown_with(values, term, names);
-                if !found.is_empty() {
-                    conditions.push(col(&column.name).is_in(found));
-                }
-                continue;
-            }
-            match self.kind(column) {
-                Some(Kind::Text) => conditions.push(col(&column.name).contains(term)),
-                // A whole number is found by the number itself, such as an id.
-                Some(Kind::Integer) => {
-                    if let Ok(number) = term.parse::<i64>() {
-                        conditions.push(col(&column.name).eq(number));
-                    }
-                }
-                _ => {}
-            }
+            let choices = column.choices.as_deref();
+            conditions.extend(found(&column.name, choices, self.kind(column), term, names));
         }
         conditions
     }
@@ -124,23 +109,9 @@ impl<'a, M: Model> Shape<'a, M> {
     /// hold: text holding the term, or a whole number equal to it; an enum's values by the words
     /// they show in, as [`search`](Self::search) finds them.
     pub(crate) fn search_column(&self, name: &str, term: &str, names: &Names<'_>) -> Vec<Condition> {
-        if let Some(values) = self.table.spec(name).and_then(|column| column.choices.as_ref()) {
-            let found = values_shown_with(values, term, names);
-            return if found.is_empty() {
-                Vec::new()
-            } else {
-                vec![col(name).is_in(found)]
-            };
-        }
-        match self.facts.and_then(|facts| facts.kinds.get(name)) {
-            Some(Kind::Text) => vec![col(name).contains(term)],
-            Some(Kind::Integer) => term
-                .parse::<i64>()
-                .map(|number| col(name).eq(number))
-                .into_iter()
-                .collect(),
-            _ => Vec::new(),
-        }
+        let choices = self.table.spec(name).and_then(|column| column.choices.as_deref());
+        let kind = self.facts.and_then(|facts| facts.kinds.get(name).copied());
+        found(name, choices, kind, term, names).into_iter().collect()
     }
 
     /// The relation's column the table is sorted by in `state`, if it is.
@@ -200,6 +171,29 @@ impl<'a, M: Model> Shape<'a, M> {
         asked
             .or(self.table.default_sort)
             .unwrap_or((M::META.key.name(), Direction::Descending))
+    }
+}
+
+/// The condition that finds `term` in the model's column `name`, as the search looks in its
+/// kind: an enum's `choices` by the words they show in, else what a row showed it to hold.
+fn found(
+    name: &str,
+    choices: Option<&[&'static str]>,
+    kind: Option<Kind>,
+    term: &str,
+    names: &Names<'_>,
+) -> Option<Condition> {
+    let search = match choices {
+        Some(_) => Search::Words,
+        None => kind?.field_kind().search()?,
+    };
+    match search {
+        Search::Contains => Some(col(name).contains(term)),
+        Search::Equals => term.parse::<i64>().ok().map(|number| col(name).eq(number)),
+        Search::Words => {
+            let found = values_shown_with(choices?, term, names);
+            (!found.is_empty()).then(|| col(name).is_in(found))
+        }
     }
 }
 

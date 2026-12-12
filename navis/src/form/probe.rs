@@ -57,6 +57,30 @@ pub struct Field {
     pub sometimes: bool,
 }
 
+/// How the table's search finds a term in a column of a kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Search {
+    /// Text holding the term.
+    Contains,
+    /// A whole number equal to the term, such as an id.
+    Equals,
+    /// An enum's values whose words, as the panel shows them, hold the term.
+    Words,
+}
+
+impl FieldKind {
+    /// How the table's search looks in a column of this kind: text, a whole number and an enum's
+    /// values; `None` for any other kind, which a filter narrows instead.
+    pub(crate) const fn search(&self) -> Option<Search> {
+        match self {
+            Self::Text => Some(Search::Contains),
+            Self::Integer => Some(Search::Equals),
+            Self::Choice(_) => Some(Search::Words),
+            _ => None,
+        }
+    }
+}
+
 impl Field {
     /// Whether a form may leave the field out: it is an `Option` or a `Sometimes`.
     #[must_use]

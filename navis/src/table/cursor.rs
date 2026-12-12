@@ -82,10 +82,12 @@ pub trait SortableCursor: ColumnCursor {}
     note = "the search looks in text, whole numbers and an enum's values of the model's columns, and in a relation's records; a computed column, a count or a sum isn't held where the search looks"
 )]
 pub trait SearchableCursor: ColumnCursor {
-    /// Stops at start when the column's values are of a kind the search can't look in.
+    /// The kind of the column's values, for the table to check at start, when the type tells
+    /// it: an enum carries no mark of its own in its type.
     #[doc(hidden)]
-    #[track_caller]
-    fn check_search(_model: &str, _column: &str) {}
+    fn kind() -> Option<FieldKind> {
+        None
+    }
 }
 
 /// A relation's column: the options about related records follow it.
@@ -158,18 +160,8 @@ impl<N> SortableCursor for OnManyToMany<N> {}
 
 #[diagnostic::do_not_recommend]
 impl<T: DeserializeOwned> SearchableCursor for OnColumn<T> {
-    fn check_search(model: &str, column: &str) {
-        let what = match probe::kind_of::<T>().0 {
-            FieldKind::Text | FieldKind::Integer | FieldKind::Choice(_) => return,
-            FieldKind::Number => "a number with a fraction",
-            FieldKind::Boolean => "a yes or no",
-            FieldKind::Date | FieldKind::DateTime | FieldKind::Moment => "a date",
-            FieldKind::Time => "a time of day",
-            _ => "a kind of value the search can't look in",
-        };
-        panic!(
-            "Navis: the table of `{model}` searches `{column}`, {what}; search text, whole numbers or an enum's values, and filter by the others: `.filter(..)`"
-        );
+    fn kind() -> Option<FieldKind> {
+        Some(probe::kind_of::<T>().0)
     }
 }
 #[diagnostic::do_not_recommend]
