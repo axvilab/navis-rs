@@ -2,146 +2,47 @@
 //! and groups.
 
 use super::*;
+use crate::form::probe::FieldKind;
+use crate::value::{Dated, Holds, Numerical, Textual, Timed, WholeNumber};
 
-impl<M: Model> Table<M> {
-    fn shown_as(mut self, show: Show) -> Self {
-        self.last().show = show;
-        self
+impl<M: Model> TableSpec<M> {
+    /// The badge's colour for the value written as `value`.
+    fn colored(&mut self, value: String, color: Color) {
+        self.last().colors.push((value, color));
     }
 
-    /// The column's heading. Without it the heading is the column's name in words.
-    #[must_use]
-    pub fn label(mut self, label: impl Into<String>) -> Self {
-        self.last().label = Some(label.into());
-        self
+    /// The icon before the value written as `value`.
+    fn icon_for(&mut self, value: String, icon: Icon) {
+        self.last().icons.push((value, icon));
     }
 
-    /// Lets the table's search look in this column.
-    ///
-    /// # Panics
-    ///
-    /// On a [computed](Self::computed) column.
-    #[must_use]
-    pub fn searchable(mut self) -> Self {
-        self.stored("searched");
-        self.last().searchable = Some(true);
-        self
-    }
-
-    /// Lets the table be sorted by this column.
-    ///
-    /// # Panics
-    ///
-    /// On a [computed](Self::computed) column.
-    #[must_use]
-    pub fn sortable(mut self) -> Self {
-        self.stored("sorted by");
-        self.last().sortable = Some(true);
-        self
-    }
-
-    /// Adds a button that copies the cell's value.
-    #[must_use]
-    pub fn copyable(mut self) -> Self {
-        self.last().copyable = true;
-        self
-    }
-
-    /// Shows the value as a badge. Give its colours with [`color`](Self::color).
-    #[must_use]
-    pub fn badge(self) -> Self {
-        self.shown_as(Show::Badge)
-    }
-
-    /// The badge's colour for a value: `.color("active", Color::Success)`, or with the model's
-    /// enum, `.color(Status::Active, Color::Success)`. In an enum's column without a badge it
-    /// colours the value's icon.
-    ///
-    /// # Panics
-    ///
-    /// When the value doesn't serialize to text or a number.
-    #[must_use]
-    pub fn color(mut self, value: impl serde::Serialize, color: Color) -> Self {
-        let text = value_text(value);
-        self.last().colors.push((text, color));
-        self
-    }
-
-    /// Shows the value as money in `currency`, such as [`Currency::USD`].
-    #[must_use]
-    pub fn money(self, currency: Currency) -> Self {
-        self.shown_as(Show::Money { currency, minor: false })
-    }
-
-    /// Money kept in the currency's smallest unit, such as cents: `1999` shows as `$19.99`.
-    #[must_use]
-    pub fn money_minor(self, currency: Currency) -> Self {
-        self.shown_as(Show::Money { currency, minor: true })
-    }
-
-    /// Shows a number with thousands separators and `decimals` digits after the decimal point.
-    #[must_use]
-    pub fn numeric(self, decimals: u8) -> Self {
-        self.shown_as(Show::Number { decimals })
-    }
-
-    /// Shows only the date of a date or a moment.
-    #[must_use]
-    pub fn date(self) -> Self {
-        self.shown_as(Show::Date)
-    }
-
-    /// Shows the date and the time.
-    #[must_use]
-    pub fn date_time(self) -> Self {
-        self.shown_as(Show::DateTime)
-    }
-
-    /// Shows only the time of day.
-    #[must_use]
-    pub fn time(self) -> Self {
-        self.shown_as(Show::Time)
-    }
-
-    /// Shows a time, or a date and time, to the second; to the minute by default.
-    #[must_use]
-    pub fn with_seconds(mut self) -> Self {
-        self.last().seconds = true;
-        self
-    }
-
-    /// Shows how long ago the moment was: "3 hours ago".
-    #[must_use]
-    pub fn since(self) -> Self {
-        self.shown_as(Show::Since)
-    }
-
-    /// Where the text sits in the cell.
-    #[must_use]
-    pub fn align(mut self, align: Align) -> Self {
-        self.last().align = Some(align);
-        self
-    }
-
-    /// Shows the column only in a window at least as wide as `screen`, leaving room for the
-    /// others on a narrower one: `.visible_from(Screen::Laptop)`.
-    #[must_use]
-    pub fn visible_from(mut self, screen: Screen) -> Self {
-        self.last().visible_from = Some(screen);
-        self
-    }
-
-    /// How wide the column is: `.width(Width::Fr(2))`, `.width(Width::Medium)` (`Narrow` is
-    /// 6 rem, `Medium` 12, `Wide` 20) or `.width(Width::exact(Length::px(160)))`. Without it a
-    /// column of text shares the room to spare and the others keep to their values' width.
-    ///
-    /// # Panics
-    ///
-    /// At start, for `Width::Fr(0)`, `Width::Full`, or a length of nothing or past 100 percent.
-    #[must_use]
+    /// Stops at start when the column's values, of `kind`, are of a kind the search can't look
+    /// in.
     #[track_caller]
-    pub fn width(mut self, width: impl Into<Width>) -> Self {
-        let width = width.into();
+    fn searchable(&mut self, kind: Option<FieldKind>) {
+        let model = M::META.name;
+        let column = self.last();
+        if let Some(kind) = kind
+            && kind.search().is_none()
+        {
+            let what = match kind {
+                FieldKind::Number => "a number with a fraction",
+                FieldKind::Boolean => "a yes or no",
+                FieldKind::Date | FieldKind::DateTime | FieldKind::Moment => "a date",
+                FieldKind::Time => "a time of day",
+                _ => "a kind of value the search can't look in",
+            };
+            panic!(
+                "Navis: the table of `{model}` searches `{}`, {what}; search text, whole numbers or an enum's values, and filter by the others: `.filter(..)`",
+                column.name
+            );
+        }
+        column.searchable = Some(true);
+    }
+
+    /// Stops at start when `width` isn't one a column can take.
+    #[track_caller]
+    fn width(&mut self, width: Width) {
         let model = M::META.name;
         let column = self.last();
         let fits = match width {
@@ -156,19 +57,10 @@ impl<M: Model> Table<M> {
             column.name
         );
         column.width = Some(width);
-        self
     }
 
-    /// The narrowest the column gets: `.min_width(Width::Narrow)` or
-    /// `.min_width(Length::rem(8.0))`.
-    ///
-    /// # Panics
-    ///
-    /// At start, for a share, `Auto`, `Full`, a percent, or a length of nothing.
-    #[must_use]
     #[track_caller]
-    pub fn min_width(mut self, width: impl Into<Width>) -> Self {
-        let width = width.into();
+    fn min_width(&mut self, width: Width) {
         let model = M::META.name;
         let column = self.last();
         assert!(
@@ -177,19 +69,10 @@ impl<M: Model> Table<M> {
             column.name
         );
         column.min_width = Some(width);
-        self
     }
 
-    /// The widest the column gets: a longer value ends in an ellipsis, its whole text where the
-    /// pointer rests. `.max_width(Width::Wide)` or `.max_width(Length::rem(20.0))`.
-    ///
-    /// # Panics
-    ///
-    /// At start, for a share, `Auto`, `Full`, a percent, or a length of nothing.
-    #[must_use]
     #[track_caller]
-    pub fn max_width(mut self, width: impl Into<Width>) -> Self {
-        let width = width.into();
+    fn max_width(&mut self, width: Width) {
         let model = M::META.name;
         let column = self.last();
         assert!(
@@ -198,125 +81,9 @@ impl<M: Model> Table<M> {
             column.name
         );
         column.max_width = Some(width);
-        self
     }
 
-    /// Whether a long value goes on over more lines rather than ending in an ellipsis; off by
-    /// default.
-    #[must_use]
-    pub fn wrap(mut self, wrap: bool) -> Self {
-        self.last().wrap = wrap;
-        self
-    }
-
-    /// Shows at most `characters` characters of a long text.
-    #[must_use]
-    pub fn limit(mut self, characters: usize) -> Self {
-        self.last().limit = Some(characters);
-        self
-    }
-
-    /// What an empty value shows as, translated as the panel's other texts are. A dash by
-    /// default.
-    #[must_use]
-    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
-        self.last().placeholder = Some(text.into());
-        self
-    }
-
-    /// A second, quieter line under the value, worked out from the row:
-    /// `.description(|product: &Product| product.sku.clone())`.
-    #[must_use]
-    pub fn description(mut self, text: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
-        self.last().description = Some(Arc::new(text));
-        self
-    }
-
-    /// Makes the value a link to the address worked out from the row.
-    #[must_use]
-    pub fn link(mut self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
-        self.last().url = Some(Arc::new(address));
-        self
-    }
-
-    /// Makes the value a link to the address worked out from the row.
-    #[deprecated(since = "0.4.0", note = "use `.link(..)`")]
-    #[must_use]
-    pub fn url(self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
-        self.link(address)
-    }
-
-    /// Opens the column's [link](Self::link) in a new tab.
-    #[must_use]
-    pub fn new_tab(mut self) -> Self {
-        self.last().new_tab = true;
-        self
-    }
-
-    /// Opens the column's [link](Self::link) in a new tab.
-    #[deprecated(since = "0.4.0", note = "use `.new_tab()`")]
-    #[must_use]
-    pub fn open_in_new_tab(self) -> Self {
-        self.new_tab()
-    }
-
-    /// Text shown when the pointer rests on the value, worked out from the row.
-    #[must_use]
-    pub fn tooltip(mut self, text: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
-        self.last().tooltip = Some(Arc::new(text));
-        self
-    }
-
-    /// An icon before every value of the column.
-    #[must_use]
-    pub fn icon(mut self, icon: Icon) -> Self {
-        self.last().icon = Some(icon);
-        self
-    }
-
-    /// The icon before one value, given as for [`color`](Self::color):
-    /// `.icon_for(Status::Draft, Icon::Pencil)`. Other values show [`icon`](Self::icon), if any.
-    ///
-    /// # Panics
-    ///
-    /// When the value doesn't serialize to text or a number.
-    #[must_use]
-    pub fn icon_for(mut self, value: impl serde::Serialize, icon: Icon) -> Self {
-        let text = value_text(value);
-        self.last().icons.push((text, icon));
-        self
-    }
-
-    /// Lets users hide the column in the column manager.
-    #[must_use]
-    pub fn toggleable(mut self) -> Self {
-        self.last().toggle = Toggle::Shown;
-        self
-    }
-
-    /// Hides the column until a user shows it in the column manager: for details that only some
-    /// people need.
-    #[must_use]
-    pub fn hidden_by_default(mut self) -> Self {
-        self.last().toggle = Toggle::Hidden;
-        self
-    }
-
-    /// Puts the columns `columns` names under one heading, which users may also hide and move
-    /// as one in the column manager:
-    ///
-    /// ```ignore
-    /// table
-    ///     .column(Product::name)
-    ///     .group("Stock", |group| group.column(Product::stock).column(Product::reserved))
-    /// ```
-    ///
-    /// # Panics
-    ///
-    /// When a group is put inside another, or names no column.
-    #[must_use]
-    pub fn group(mut self, heading: impl Into<String>, columns: impl FnOnce(Self) -> Self) -> Self {
-        let heading = heading.into();
+    fn group(mut self, heading: String, columns: impl FnOnce(Self) -> Self) -> Self {
         let model = M::META.name;
         let from = self.named.len();
         let group = self.groups.len();
@@ -334,5 +101,440 @@ impl<M: Model> Table<M> {
             column.group = Some(group);
         }
         table
+    }
+}
+
+impl<M: Model, C> Table<M, C> {
+    fn shown_as(mut self, show: Show) -> Self {
+        self.spec.last().show = show;
+        self
+    }
+
+    /// The column's heading. Without it the heading is the column's name in words.
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.last().label = Some(label.into());
+        self
+    }
+
+    /// Lets the table's search look in this column: text, a whole number such as an id, an
+    /// enum's values by the words they show in, or a relation's records. A computed column, a
+    /// count or a sum isn't held where the search looks, so it takes no `searchable()`.
+    ///
+    /// # Panics
+    ///
+    /// At start, on a column of another kind of value, such as a date or a yes or no: filter by
+    /// it instead. An enum carries no mark of its own in its type, so this is checked when the
+    /// table is built.
+    #[must_use]
+    #[track_caller]
+    pub fn searchable(mut self) -> Self
+    where
+        C: SearchableCursor,
+    {
+        self.spec.searchable(C::kind());
+        self
+    }
+
+    /// Lets the table be sorted by this column. A computed column isn't held by the database, so
+    /// it takes no `sortable()`.
+    ///
+    /// # Panics
+    ///
+    /// At start, on a relation's column that shows titles: name the related column to sort by
+    /// with [`show`](Self::show), or sort a to-many relation by its [`count`](Self::count).
+    #[must_use]
+    pub fn sortable(mut self) -> Self
+    where
+        C: SortableCursor,
+    {
+        self.spec.last().sortable = Some(true);
+        self
+    }
+
+    /// Adds a button that copies the cell's value.
+    #[must_use]
+    pub fn copyable(mut self) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.last().copyable = true;
+        self
+    }
+
+    /// Shows the value as a badge. Give its colours with [`color_for`](Self::color_for).
+    #[must_use]
+    pub fn badge(self) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.shown_as(Show::Badge)
+    }
+
+    /// The badge's colour for one value of the column's own type:
+    /// `.color_for(Status::Active, Color::Success)`. A nullable column takes the value inside its
+    /// `Option`. In an enum's column without a badge it colours the value's icon.
+    ///
+    /// # Panics
+    ///
+    /// When the value doesn't serialize to text or a number.
+    #[must_use]
+    pub fn color_for<V>(mut self, value: V, color: Color) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: Holds<V>,
+        V: serde::Serialize,
+    {
+        self.spec.colored(value_text(value), color);
+        self
+    }
+
+    /// The badge's colour for a value, of any type.
+    ///
+    /// # Panics
+    ///
+    /// When the value doesn't serialize to text or a number.
+    #[deprecated(
+        since = "0.5.0",
+        note = "use `.color_for(value, color)`, which takes a value of the column's own type"
+    )]
+    #[must_use]
+    pub fn color(mut self, value: impl serde::Serialize, color: Color) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.colored(value_text(value), color);
+        self
+    }
+
+    /// Shows the value as money in `currency`, such as [`Currency::USD`].
+    #[must_use]
+    pub fn money(self, currency: Currency) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: Numerical,
+    {
+        self.shown_as(Show::Money { currency, minor: false })
+    }
+
+    /// Money kept in the currency's smallest unit, such as cents: `1999` shows as `$19.99`.
+    #[must_use]
+    pub fn money_minor(self, currency: Currency) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: WholeNumber,
+    {
+        self.shown_as(Show::Money { currency, minor: true })
+    }
+
+    /// Shows a number with thousands separators and `decimals` digits after the decimal point.
+    #[must_use]
+    pub fn numeric(self, decimals: u8) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: Numerical,
+    {
+        self.shown_as(Show::Number { decimals })
+    }
+
+    /// Shows only the date of a date or a moment.
+    #[must_use]
+    pub fn date(self) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: Dated,
+    {
+        self.shown_as(Show::Date)
+    }
+
+    /// Shows the date and the time.
+    #[must_use]
+    pub fn date_time(self) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: Dated + Timed,
+    {
+        self.shown_as(Show::DateTime)
+    }
+
+    /// Shows only the time of day.
+    #[must_use]
+    pub fn time(self) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: Timed,
+    {
+        self.shown_as(Show::Time)
+    }
+
+    /// Shows a time, or a date and time, to the second; to the minute by default.
+    #[must_use]
+    pub fn with_seconds(mut self) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: Timed,
+    {
+        self.spec.last().seconds = true;
+        self
+    }
+
+    /// Shows how long ago the moment was: "3 hours ago".
+    #[must_use]
+    pub fn since(self) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: Dated,
+    {
+        self.shown_as(Show::Since)
+    }
+
+    /// Where the text sits in the cell.
+    #[must_use]
+    pub fn align(mut self, align: Align) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.last().align = Some(align);
+        self
+    }
+
+    /// Shows the column only in a window at least as wide as `screen`, leaving room for the
+    /// others on a narrower one: `.visible_from(Screen::Laptop)`.
+    #[must_use]
+    pub fn visible_from(mut self, screen: Screen) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.last().visible_from = Some(screen);
+        self
+    }
+
+    /// How wide the column is: `.width(Width::Fr(2))`, `.width(Width::Medium)` (`Narrow` is
+    /// 6 rem, `Medium` 12, `Wide` 20) or `.width(Width::exact(Length::px(160)))`. Without it a
+    /// column of text shares the room to spare and the others keep to their values' width.
+    ///
+    /// # Panics
+    ///
+    /// At start, for `Width::Fr(0)`, `Width::Full`, or a length of nothing or past 100 percent.
+    #[must_use]
+    #[track_caller]
+    pub fn width(mut self, width: impl Into<Width>) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.width(width.into());
+        self
+    }
+
+    /// The narrowest the column gets: `.min_width(Width::Narrow)` or
+    /// `.min_width(Length::rem(8.0))`.
+    ///
+    /// # Panics
+    ///
+    /// At start, for a share, `Auto`, `Full`, a percent, or a length of nothing.
+    #[must_use]
+    #[track_caller]
+    pub fn min_width(mut self, width: impl Into<Width>) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.min_width(width.into());
+        self
+    }
+
+    /// The widest the column gets: a longer value ends in an ellipsis, its whole text where the
+    /// pointer rests. `.max_width(Width::Wide)` or `.max_width(Length::rem(20.0))`.
+    ///
+    /// # Panics
+    ///
+    /// At start, for a share, `Auto`, `Full`, a percent, or a length of nothing.
+    #[must_use]
+    #[track_caller]
+    pub fn max_width(mut self, width: impl Into<Width>) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.max_width(width.into());
+        self
+    }
+
+    /// Whether a long value goes on over more lines rather than ending in an ellipsis; off by
+    /// default.
+    #[must_use]
+    pub fn wrap(mut self, wrap: bool) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: Textual,
+    {
+        self.spec.last().wrap = wrap;
+        self
+    }
+
+    /// Shows at most `characters` characters of a long text.
+    #[must_use]
+    pub fn limit(mut self, characters: usize) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: Textual,
+    {
+        self.spec.last().limit = Some(characters);
+        self
+    }
+
+    /// What an empty value shows as, translated as the panel's other texts are. A dash by
+    /// default.
+    #[must_use]
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.last().placeholder = Some(text.into());
+        self
+    }
+
+    /// A second, quieter line under the value, worked out from the row; `None`, or an empty
+    /// text, shows none for that row: `.helper(|product: &Product| product.sku.clone())`.
+    #[must_use]
+    pub fn helper<R: Into<Option<String>>>(mut self, text: impl Fn(&M) -> R + Send + Sync + 'static) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.last().description = Some(row_text(text));
+        self
+    }
+
+    /// A second, quieter line under the value, worked out from the row.
+    #[deprecated(since = "0.5.0", note = "use `.helper(..)`")]
+    #[must_use]
+    pub fn description(self, text: impl Fn(&M) -> String + Send + Sync + 'static) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.helper(text)
+    }
+
+    /// Makes the value a link to the address worked out from the row; `None`, or an empty
+    /// text, leaves that row's value without one.
+    #[must_use]
+    pub fn link<R: Into<Option<String>>>(mut self, address: impl Fn(&M) -> R + Send + Sync + 'static) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.last().url = Some(row_text(address));
+        self
+    }
+
+    /// Makes the value a link to the address worked out from the row.
+    #[deprecated(since = "0.4.0", note = "use `.link(..)`")]
+    #[must_use]
+    pub fn url(self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.link(address)
+    }
+
+    /// Opens the column's [link](Self::link) in a new tab.
+    #[must_use]
+    pub fn new_tab(mut self) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.last().new_tab = true;
+        self
+    }
+
+    /// Opens the column's [link](Self::link) in a new tab.
+    #[deprecated(since = "0.4.0", note = "use `.new_tab()`")]
+    #[must_use]
+    pub fn open_in_new_tab(self) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.new_tab()
+    }
+
+    /// Text shown when the pointer rests on the value, worked out from the row; `None`, or an
+    /// empty text, shows none for that row.
+    #[must_use]
+    pub fn tooltip<R: Into<Option<String>>>(mut self, text: impl Fn(&M) -> R + Send + Sync + 'static) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.last().tooltip = Some(row_text(text));
+        self
+    }
+
+    /// An icon before every value of the column.
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.last().icon = Some(icon);
+        self
+    }
+
+    /// The icon before one value of the column's own type, given as for
+    /// [`color_for`](Self::color_for): `.icon_for(Status::Draft, Icon::Pencil)`. Other values
+    /// show [`icon`](Self::icon), if any.
+    ///
+    /// # Panics
+    ///
+    /// When the value doesn't serialize to text or a number.
+    #[must_use]
+    pub fn icon_for<V>(mut self, value: V, icon: Icon) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: Holds<V>,
+        V: serde::Serialize,
+    {
+        self.spec.icon_for(value_text(value), icon);
+        self
+    }
+
+    /// Lets users hide the column in the column manager.
+    #[must_use]
+    pub fn toggleable(mut self) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.last().toggle = Toggle::Shown;
+        self
+    }
+
+    /// Hides the column until a user shows it in the column manager: for details that only some
+    /// people need.
+    #[must_use]
+    pub fn hidden_by_default(mut self) -> Self
+    where
+        C: ColumnCursor,
+    {
+        self.spec.last().toggle = Toggle::Hidden;
+        self
+    }
+
+    /// Puts the columns `columns` names under one heading, which users may also hide and move
+    /// as one in the column manager:
+    ///
+    /// ```ignore
+    /// table
+    ///     .column(Product::name)
+    ///     .group("Stock", |group| group.column(Product::stock).column(Product::reserved))
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When a group is put inside another, or names no column.
+    #[must_use]
+    pub fn group<D: Complete>(
+        self,
+        heading: impl Into<String>,
+        columns: impl FnOnce(Table<M>) -> Table<M, D>,
+    ) -> Table<M, AfterSetting> {
+        Table::at(self.spec.group(heading.into(), |spec| columns(Table::at(spec)).spec))
     }
 }

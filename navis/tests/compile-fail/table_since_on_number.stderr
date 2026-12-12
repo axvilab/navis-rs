@@ -1,0 +1,17 @@
+error[E0277]: `i64` isn't a date
+  --> tests/compile-fail/table_since_on_number.rs:55:38
+   |
+55 |     table.column(Order::total_cents).since()
+   |                                      ^^^^^ needs a column or field of dates
+   |
+   = help: the trait `Dated` is not implemented for `i64`
+   = note: dates are `Timestamp`, `ZonedDateTime`, `civil::Date` and `civil::DateTime` from `laravel::time`, or an `Option` of one; a newtype over one says so with `impl navis::Dated for Birthday {}`
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::since`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn since(self) -> Self
+...
+   |         C::Value: Dated,
+   |                   ^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::since`

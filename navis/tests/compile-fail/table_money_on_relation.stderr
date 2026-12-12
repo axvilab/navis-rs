@@ -1,0 +1,17 @@
+error[E0277]: `RelatedRecord<Customer>` isn't a number
+  --> tests/compile-fail/table_money_on_relation.rs:56:35
+   |
+56 |     table.column(Order::customer).money(Currency::USD)
+   |                                   ^^^^^ needs a column or field of numbers
+   |
+   = help: the trait `Numerical` is not implemented for `RelatedRecord<Customer>`
+   = note: numbers are `i8` to `u64`, `f32`, `f64` and `Decimal`, or an `Option` of one; a newtype over one says so with `impl navis::Numerical for Price {}`
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::money`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn money(self, currency: Currency) -> Self
+...
+   |         C::Value: Numerical,
+   |                   ^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::money`

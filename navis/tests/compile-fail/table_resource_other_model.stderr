@@ -1,0 +1,11 @@
+error[E0053]: method `table` has an incompatible return type for trait
+  --> tests/compile-fail/table_resource_other_model.rs:24:38
+   |
+24 |     fn table(table: Table<Order>) -> Table<Order> {
+   |                                      ^^^^^^^^^^^^
+   |                                      |
+   |                                      expected `Product`, found `Order`
+   |                                      return type in trait
+   |
+   = note: expected struct `Table<Product, _>`
+              found struct `Table<Order, impl navis::Complete>`

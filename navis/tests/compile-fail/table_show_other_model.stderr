@@ -1,0 +1,35 @@
+error[E0308]: mismatched types
+  --> tests/compile-fail/table_show_other_model.rs:56:40
+   |
+56 |     table.column(Order::customer).show(Product::name)
+   |                                   ---- ^^^^^^^^^^^^^ expected `Column<Customer, _>`, found `Column<Product, String>`
+   |                                   |
+   |                                   arguments to this method are incorrect
+   |
+   = note: expected struct `Column<Customer, _>`
+              found struct `Column<Product, std::string::String>`
+note: method defined here
+  --> src/table/build.rs
+   |
+   |     pub fn show<N: Model, T>(self, column: Column<N, T>) -> Table<M, OnColumn<T>>
+   |            ^^^^
+
+error[E0277]: `.show(..)` follows a belongs-to's column, but here it follows `OnColumn<std::string::String>`
+  --> tests/compile-fail/table_show_other_model.rs:60:38
+   |
+60 |     table.column(Order::number).show(Customer::name)
+   |                                 ---- ^^^^^^^^^^^^^^ needs a belongs-to's column right before it
+   |                                 |
+   |                                 required by a bound introduced by this call
+   |
+   = help: the trait `ShowsRecord<_>` is not implemented for `OnColumn<std::string::String>`
+   = note: `.show(..)` names what a belongs-to's column shows of its record, a column of the model it leads to: `.column(Order::customer).show(Customer::name)`; a many-to-many's column shows titles, `.count()` or another aggregate
+note: required by a bound in `table::build::<impl navis::Table<M, C>>::show`
+  --> src/table/build.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn show<N: Model, T>(self, column: Column<N, T>) -> Table<M, OnColumn<T>>
+   |     where
+   |         C: ShowsRecord<N>,
+   |            ^^^^^^^^^^^^^^ required by this bound in `table::build::<impl Table<M, C>>::show`

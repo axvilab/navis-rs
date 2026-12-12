@@ -1,0 +1,188 @@
+//! The item a table's chain is on, as a type: an option exists only after the item it
+//! describes, and an option about a kind of value takes only a column of that kind.
+//!
+//! ```ignore
+//! table                                    // Table<Product, NoItem>
+//!     .column(Product::price_cents)        // Table<Product, OnColumn<i64>>
+//!     .money_minor(Currency::USD)          // a column of whole numbers only
+//!     .filter(Product::status)             // Table<Product, OnFilter<Status>>
+//!     .default_sort(Product::name, Direction::Ascending)   // Table<Product, AfterSetting>
+//! ```
+//!
+//! The states every container shares, [`NoItem`] and [`AfterSetting`], and the traits
+//! [`Cursor`] and [`Complete`] are the panel's own; the items and the traits here are the
+//! table's. A cursor is a zero-sized marker kept in `PhantomData`: it costs nothing when the
+//! table is built and is gone before a request is served. An application never names one: a
+//! resource's `fn table` returns `Table<Product>` and `#[navis::resource]` adds
+//! `impl Complete`, and a helper writes `fn prices<C: Cursor>(t: Table<Order, C>) -> Table<Order, impl Complete>`.
+
+use std::marker::PhantomData;
+
+use serde::de::DeserializeOwned;
+
+use crate::cursor::cursor;
+pub use crate::cursor::{AfterSetting, Complete, Cursor, NoItem};
+use crate::form::probe::{self, FieldKind};
+
+/// A column of the model holding values of `T`, or the column of the related model a
+/// belongs-to's column [shows](super::Table::show).
+pub struct OnColumn<T>(PhantomData<fn() -> T>);
+
+/// A column worked out from the row, holding values of `T`: the database doesn't hold it, so
+/// it can't be sorted by or searched.
+pub struct OnComputed<T>(PhantomData<fn() -> T>);
+
+/// A count, a sum or another value of a to-many column's related records, of type `T`.
+pub struct OnAggregate<T>(PhantomData<fn() -> T>);
+
+/// The column of a relation whose method returns a query, leading to records of `N`: a
+/// belongs-to, a has-one, a has-many or a relation through others, which look alike in their
+/// type.
+pub struct OnRelated<N>(PhantomData<fn() -> N>);
+
+/// The column of a many-to-many relation, leading to records of `N`.
+pub struct OnManyToMany<N>(PhantomData<fn() -> N>);
+
+/// A filter by a column holding values of `T`.
+pub struct OnFilter<T>(PhantomData<fn() -> T>);
+
+/// A filter through a relation whose method returns a query, to records of `N`.
+pub struct OnRelatedFilter<N>(PhantomData<fn() -> N>);
+
+/// A filter through a many-to-many relation to records of `N`.
+pub struct OnManyToManyFilter<N>(PhantomData<fn() -> N>);
+
+/// What a relation's column holds, the related records of `N`, which it shows by their titles:
+/// text, so `.limit(..)` and `.wrap(..)` take it, and no other option about a kind of value.
+pub struct RelatedRecord<N>(PhantomData<fn() -> N>);
+
+/// A state whose last item is a column: the column's options follow it.
+#[diagnostic::on_unimplemented(
+    message = "a column's option follows its column, but here it follows `{Self}`",
+    label = "needs a column right before it",
+    note = "name the column first, `.column(Model::field).label(..)`, and put the column's options before `.filter(..)` and the table's settings"
+)]
+pub trait ColumnCursor: Cursor {
+    /// The type of the column's values.
+    type Value;
+}
+
+/// A column the database holds, so the table may be sorted by it.
+#[diagnostic::on_unimplemented(
+    message = "`.sortable()` follows a column the database holds, but here it follows `{Self}`",
+    label = "needs a column of the model, a relation's or an aggregate right before it",
+    note = "a computed column is worked out from each row, so the database can't sort by it; after `.filter(..)` or a table's setting, name the column first: `.column(Model::field).sortable()`"
+)]
+pub trait SortableCursor: ColumnCursor {}
+
+/// A column the table's search may look in.
+#[diagnostic::on_unimplemented(
+    message = "`.searchable()` follows a column the database holds, but here it follows `{Self}`",
+    label = "needs a column of the model or a relation's right before it",
+    note = "the search looks in text, whole numbers and an enum's values of the model's columns, and in a relation's records; a computed column, a count or a sum isn't held where the search looks"
+)]
+pub trait SearchableCursor: ColumnCursor {
+    /// The kind of the column's values, for the table to check at start, when the type tells
+    /// it: an enum carries no mark of its own in its type.
+    #[doc(hidden)]
+    fn kind() -> Option<FieldKind> {
+        None
+    }
+}
+
+/// A relation's column: the options about related records follow it.
+#[diagnostic::on_unimplemented(
+    message = "a relation's option follows a relation's column, but here it follows `{Self}`",
+    label = "needs a relation's column right before it",
+    note = "`.count()`, `.exists()`, `.at_most(..)` and `.expandable(..)` follow a relation the resource lists in `relations(..)`: `.column(Customer::orders).count()`"
+)]
+pub trait RelationCursor: ColumnCursor {
+    /// The related model.
+    type Related;
+}
+
+/// A relation's column leading to records of `N`: an aggregate of a column of `N` follows it.
+#[diagnostic::on_unimplemented(
+    message = "an aggregate of a column follows a relation's column, but here it follows `{Self}`",
+    label = "needs a relation's column right before it",
+    note = "a sum, a largest, a smallest or an average takes a column of the records the relation leads to: `.column(Customer::orders).sum(Order::total_cents)`"
+)]
+pub trait RelationTo<N>: RelationCursor<Related = N> {}
+
+/// A relation's column that shows one record of `N`, whose column `.show(..)` may name.
+#[diagnostic::on_unimplemented(
+    message = "`.show(..)` follows a belongs-to's column, but here it follows `{Self}`",
+    label = "needs a belongs-to's column right before it",
+    note = "`.show(..)` names what a belongs-to's column shows of its record, a column of the model it leads to: `.column(Order::customer).show(Customer::name)`; a many-to-many's column shows titles, `.count()` or another aggregate"
+)]
+pub trait ShowsRecord<N>: RelationTo<N> {}
+
+cursor! {
+    OnColumn<T>, T => AfterSetting;
+    OnComputed<T>, T => AfterSetting;
+    OnAggregate<T>, T => AfterSetting;
+    OnRelated<N>, N => AfterSetting;
+    OnManyToMany<N>, N => AfterSetting;
+    OnFilter<T>, T => AfterSetting;
+    OnRelatedFilter<N>, N => AfterSetting;
+    OnManyToManyFilter<N>, N => AfterSetting;
+}
+
+#[diagnostic::do_not_recommend]
+impl<T> ColumnCursor for OnColumn<T> {
+    type Value = T;
+}
+#[diagnostic::do_not_recommend]
+impl<T> ColumnCursor for OnComputed<T> {
+    type Value = T;
+}
+#[diagnostic::do_not_recommend]
+impl<T> ColumnCursor for OnAggregate<T> {
+    type Value = T;
+}
+#[diagnostic::do_not_recommend]
+impl<N> ColumnCursor for OnRelated<N> {
+    type Value = RelatedRecord<N>;
+}
+#[diagnostic::do_not_recommend]
+impl<N> ColumnCursor for OnManyToMany<N> {
+    type Value = RelatedRecord<N>;
+}
+
+#[diagnostic::do_not_recommend]
+impl<T> SortableCursor for OnColumn<T> {}
+#[diagnostic::do_not_recommend]
+impl<T> SortableCursor for OnAggregate<T> {}
+#[diagnostic::do_not_recommend]
+impl<N> SortableCursor for OnRelated<N> {}
+#[diagnostic::do_not_recommend]
+impl<N> SortableCursor for OnManyToMany<N> {}
+
+#[diagnostic::do_not_recommend]
+impl<T: DeserializeOwned> SearchableCursor for OnColumn<T> {
+    fn kind() -> Option<FieldKind> {
+        Some(probe::kind_of::<T>().0)
+    }
+}
+#[diagnostic::do_not_recommend]
+impl<N> SearchableCursor for OnRelated<N> {}
+#[diagnostic::do_not_recommend]
+impl<N> SearchableCursor for OnManyToMany<N> {}
+
+#[diagnostic::do_not_recommend]
+impl<N> RelationCursor for OnRelated<N> {
+    type Related = N;
+}
+#[diagnostic::do_not_recommend]
+impl<N> RelationCursor for OnManyToMany<N> {
+    type Related = N;
+}
+#[diagnostic::do_not_recommend]
+impl<N> RelationTo<N> for OnRelated<N> {}
+#[diagnostic::do_not_recommend]
+impl<N> RelationTo<N> for OnManyToMany<N> {}
+#[diagnostic::do_not_recommend]
+impl<N> ShowsRecord<N> for OnRelated<N> {}
+
+#[diagnostic::do_not_recommend]
+impl<N> crate::value::Textual for RelatedRecord<N> {}

@@ -30,7 +30,7 @@ impl Resource for Products {
             .sortable()
             .column(Product::status)
             .badge()
-            .color("active", Color::Success)
+            .color_for("active", Color::Success)
             .column(Product::in_stock)
             .column(Product::released_on)
             .placeholder("Not released")

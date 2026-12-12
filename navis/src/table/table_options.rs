@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl<M: Model> Table<M> {
+impl<M: Model, C> Table<M, C> {
     /// Lets users narrow the rows by this column of the model, with what its type asks for: any
     /// of an enum's values, yes or no, a range of dates or of numbers, or words in a text. The
     /// filter takes its heading and its money from the table's column of the same name, if the
@@ -30,141 +30,8 @@ impl<M: Model> Table<M> {
     /// relation isn't one the resource lists, or the name is filtered by twice.
     #[must_use]
     #[track_caller]
-    pub fn filter<C: FilterOf<M, K>, K>(mut self, column: C) -> Self {
-        let spec = match column.filter(&self.relations) {
-            Ok(Filtered(spec)) => spec,
-            Err(problem) => panic!("Navis: the table of `{}` {problem}", M::META.name),
-        };
-        let name = spec.name;
-        assert!(
-            self.filters.iter().all(|filter| filter.name != name),
-            "Navis: the table of `{}` filters by `{name}` twice",
-            M::META.name
-        );
-        self.filters.push(spec);
-        self
-    }
-
-    /// Where a click on a row leads, worked out from the row, and the first value of the
-    /// record's card under another record ([`Relations::card`](crate::Relations::card)). Without
-    /// it a row the user may change opens its form, as its edit button does.
-    #[must_use]
-    pub fn row_url(mut self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
-        self.row_url = Some(Arc::new(address));
-        self
-    }
-
-    /// Lets users put the columns in their own order in the column manager.
-    #[must_use]
-    pub fn reorderable_columns(mut self) -> Self {
-        self.reorderable = true;
-        self
-    }
-
-    /// Lays the column manager's list out in more than one column, for a table with many
-    /// columns: `.column_manager_columns(Columns::Two)`. One column, in the table's order, by
-    /// default; a long list scrolls inside the menu.
-    #[must_use]
-    pub fn column_manager_columns(mut self, columns: crate::form::Columns) -> Self {
-        self.manager_columns = columns;
-        self
-    }
-
-    /// How many rows a page shows until the user picks another size; the panel's
-    /// [`per_page`](crate::Panel::per_page), 25, by default. It is one of the
-    /// [`page_sizes`](Self::page_sizes).
-    #[must_use]
-    pub fn per_page(mut self, rows: u64) -> Self {
-        self.per_page = Some(rows);
-        self
-    }
-
-    /// The page sizes the user may pick: `.page_sizes([PageSize::Rows(20), PageSize::Rows(50),
-    /// PageSize::All])`. The panel's [`page_sizes`](crate::Panel::page_sizes), 10, 25, 50 and
-    /// 100, by default.
-    #[must_use]
-    pub fn page_sizes(mut self, sizes: impl IntoIterator<Item = PageSize>) -> Self {
-        self.page_sizes = Some(sizes.into_iter().collect());
-        self
-    }
-
-    /// Whether the table shows its rows a page at a time: on by default. Off, it shows every
-    /// row, up to a thousand, with no page size to pick: for a table that stays small.
-    #[must_use]
-    pub fn paginated(mut self, paginated: bool) -> Self {
-        self.paginated = paginated;
-        self
-    }
-
-    /// Whether the pages have links to the first and the last page beside previous and next;
-    /// the panel's [`extreme_page_links`](crate::Panel::extreme_page_links), off, by default.
-    #[must_use]
-    pub fn extreme_page_links(mut self, shown: bool) -> Self {
-        self.extreme_links = Some(shown);
-        self
-    }
-
-    /// The order of the rows until the user sorts them. Newest first by default.
-    #[must_use]
-    pub fn default_sort<T>(mut self, column: Column<M, T>, direction: Direction) -> Self {
-        self.default_sort = Some((column.name(), direction));
-        self
-    }
-
-    /// How long typing in the search box pauses before it searches, for this table; the
-    /// panel's [`debounce`](crate::Panel::debounce) otherwise. `Duration::ZERO` searches on
-    /// every key.
-    ///
-    /// ```ignore
-    /// table.search_debounce(Duration::from_millis(800))
-    /// ```
-    #[must_use]
-    pub fn search_debounce(mut self, pause: Duration) -> Self {
-        self.search_debounce = Some(pause);
-        self
-    }
-
-    /// Where the rows' actions show besides edit: `RowActions::Menu`, `RowActions::Inline` or
-    /// `RowActions::FirstInline(2)`. An action's own [`shown`](crate::Action::shown) wins; the
-    /// panel's [`row_actions`](crate::Panel::row_actions) otherwise.
-    #[must_use]
-    pub const fn row_actions(mut self, placement: RowActions) -> Self {
-        self.row_actions = Some(placement);
-        self
-    }
-
-    /// How the rows' action buttons look: the icon alone (by default) or with its label.
-    #[must_use]
-    pub const fn row_action_content(mut self, content: ButtonContent) -> Self {
-        self.action_content = Some(content);
-        self
-    }
-
-    /// How the rows' action buttons look.
-    #[deprecated(since = "0.4.0", note = "use `.row_action_content(..)`")]
-    #[must_use]
-    pub const fn row_action_look(self, content: ButtonContent) -> Self {
-        self.row_action_content(content)
-    }
-
-    /// How many of the values a filter is set to its chip names before it counts the rest;
-    /// the panel's [`chip_values`](crate::Panel::chip_values) otherwise, two by default.
-    #[must_use]
-    pub fn chip_values(mut self, count: usize) -> Self {
-        self.chip_values = Some(count.max(1));
-        self
-    }
-
-    /// When the search box searches: as the user types (the default), only on Enter, or when
-    /// the box loses the focus.
-    ///
-    /// ```ignore
-    /// table.search_on(Trigger::Enter)
-    /// ```
-    #[must_use]
-    pub fn search_on(mut self, on: Trigger) -> Self {
-        self.search_on = on;
-        self
+    pub fn filter<X: FilterOf<M, K>, K>(self, column: X) -> Table<M, X::Cursor> {
+        Table::at(self.spec.filter(column))
     }
 
     /// How long typing in the boxes of the filter named last pauses before it applies; the
@@ -181,12 +48,7 @@ impl<M: Model> Table<M> {
     /// When the table names no filter before it.
     #[must_use]
     pub fn debounce(mut self, pause: Duration) -> Self {
-        let model = M::META.name;
-        let filter = self
-            .filters
-            .last_mut()
-            .unwrap_or_else(|| panic!("Navis: the table of `{model}` sets a debounce before naming a filter"));
-        filter.debounce = Some(pause);
+        self.spec.debounce(pause);
         self
     }
 
@@ -204,7 +66,7 @@ impl<M: Model> Table<M> {
     #[must_use]
     #[track_caller]
     pub fn presence(mut self) -> Self {
-        self.last_to_many_filter("asks whether there are any").kind = filter::FilterKind::Has;
+        self.spec.last_to_many_filter("asks whether there are any").kind = filter::FilterKind::Has;
         self
     }
 
@@ -222,7 +84,7 @@ impl<M: Model> Table<M> {
     #[must_use]
     #[track_caller]
     pub fn records(mut self) -> Self {
-        self.last_to_many_filter("picks records").kind = filter::FilterKind::Records;
+        self.spec.last_to_many_filter("picks records").kind = filter::FilterKind::Records;
         self
     }
 
@@ -240,30 +102,137 @@ impl<M: Model> Table<M> {
     #[must_use]
     #[track_caller]
     pub fn at_least(mut self) -> Self {
-        self.last_to_many_filter("counts").kind = filter::FilterKind::AtLeast;
+        self.spec.last_to_many_filter("counts").kind = filter::FilterKind::AtLeast;
         self
     }
+}
 
-    /// The filter just named, which `what` changes: one of a has-many or many-to-many.
-    #[track_caller]
-    fn last_to_many_filter(&mut self, what: &str) -> &mut filter::FilterSpec {
-        let model = M::META.name;
-        match self.filters.last_mut() {
-            Some(spec) if matches!(spec.relation, Some(filter::FilterRelation::Many { .. })) => spec,
-            Some(spec) => panic!(
-                "Navis: the table of `{model}` {what} in its filter `{}`, which isn't a has-many or many-to-many",
-                spec.name
-            ),
-            None => panic!("Navis: the table of `{model}` {what} in a filter before naming one"),
-        }
+impl<M: Model, C: Cursor> Table<M, C> {
+    /// Where a click on a row leads, worked out from the row, and the first value of the
+    /// record's card under another record ([`Relations::card`](crate::Relations::card)); `None`,
+    /// or an empty text, for a row that leads where it would without it. Without it a row the
+    /// user may change opens its form, as its edit button does.
+    #[must_use]
+    pub fn row_link<R: Into<Option<String>>>(
+        self,
+        address: impl Fn(&M) -> R + Send + Sync + 'static,
+    ) -> Table<M, C::Settled> {
+        self.setting(|table| table.row_url = Some(row_text(address)))
+    }
+
+    /// Where a click on a row leads, worked out from the row.
+    #[deprecated(since = "0.5.0", note = "use `.row_link(..)`")]
+    #[must_use]
+    pub fn row_url(self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Table<M, C::Settled> {
+        self.row_link(address)
+    }
+
+    /// Lets users put the columns in their own order in the column manager.
+    #[must_use]
+    pub fn reorderable_columns(self) -> Table<M, C::Settled> {
+        self.setting(|table| table.reorderable = true)
+    }
+
+    /// Lays the column manager's list out in more than one column, for a table with many
+    /// columns: `.column_manager_columns(Columns::Two)`. One column, in the table's order, by
+    /// default; a long list scrolls inside the menu.
+    #[must_use]
+    pub fn column_manager_columns(self, columns: crate::form::Columns) -> Table<M, C::Settled> {
+        self.setting(|table| table.manager_columns = columns)
+    }
+
+    /// How many rows a page shows until the user picks another size; the panel's
+    /// [`per_page`](crate::Panel::per_page), 25, by default. It is one of the
+    /// [`page_sizes`](Self::page_sizes).
+    #[must_use]
+    pub fn per_page(self, rows: u64) -> Table<M, C::Settled> {
+        self.setting(|table| table.per_page = Some(rows))
+    }
+
+    /// The page sizes the user may pick: `.page_sizes([PageSize::Rows(20), PageSize::Rows(50),
+    /// PageSize::All])`. The panel's [`page_sizes`](crate::Panel::page_sizes), 10, 25, 50 and
+    /// 100, by default.
+    #[must_use]
+    pub fn page_sizes(self, sizes: impl IntoIterator<Item = PageSize>) -> Table<M, C::Settled> {
+        self.setting(|table| table.page_sizes = Some(sizes.into_iter().collect()))
+    }
+
+    /// Whether the table shows its rows a page at a time: on by default. Off, it shows every
+    /// row, up to a thousand, with no page size to pick: for a table that stays small.
+    #[must_use]
+    pub fn paginated(self, paginated: bool) -> Table<M, C::Settled> {
+        self.setting(|table| table.paginated = paginated)
+    }
+
+    /// Whether the pages have links to the first and the last page beside previous and next;
+    /// the panel's [`extreme_page_links`](crate::Panel::extreme_page_links), off, by default.
+    #[must_use]
+    pub fn extreme_page_links(self, shown: bool) -> Table<M, C::Settled> {
+        self.setting(|table| table.extreme_links = Some(shown))
+    }
+
+    /// The order of the rows until the user sorts them. Newest first by default.
+    #[must_use]
+    pub fn default_sort<T>(self, column: Column<M, T>, direction: Direction) -> Table<M, C::Settled> {
+        self.setting(|table| table.default_sort = Some((column.name(), direction)))
+    }
+
+    /// How long typing in the search box pauses before it searches, for this table; the
+    /// panel's [`debounce`](crate::Panel::debounce) otherwise. `Duration::ZERO` searches on
+    /// every key.
+    ///
+    /// ```ignore
+    /// table.search_debounce(Duration::from_millis(800))
+    /// ```
+    #[must_use]
+    pub fn search_debounce(self, pause: Duration) -> Table<M, C::Settled> {
+        self.setting(|table| table.search_debounce = Some(pause))
+    }
+
+    /// Where the rows' actions show besides edit: `RowActions::Menu`, `RowActions::Inline` or
+    /// `RowActions::FirstInline(2)`. An action's own [`shown`](crate::Action::shown) wins; the
+    /// panel's [`row_actions`](crate::Panel::row_actions) otherwise.
+    #[must_use]
+    pub fn row_actions(self, placement: RowActions) -> Table<M, C::Settled> {
+        self.setting(|table| table.row_actions = Some(placement))
+    }
+
+    /// How the rows' action buttons look: the icon alone (by default) or with its label.
+    #[must_use]
+    pub fn row_action_content(self, content: ButtonContent) -> Table<M, C::Settled> {
+        self.setting(|table| table.action_content = Some(content))
+    }
+
+    /// How the rows' action buttons look.
+    #[deprecated(since = "0.4.0", note = "use `.row_action_content(..)`")]
+    #[must_use]
+    pub fn row_action_look(self, content: ButtonContent) -> Table<M, C::Settled> {
+        self.row_action_content(content)
+    }
+
+    /// How many of the values a filter is set to its chip names before it counts the rest;
+    /// the panel's [`chip_values`](crate::Panel::chip_values) otherwise, two by default.
+    #[must_use]
+    pub fn chip_values(self, count: usize) -> Table<M, C::Settled> {
+        self.setting(|table| table.chip_values = Some(count.max(1)))
+    }
+
+    /// When the search box searches: as the user types (the default), only on Enter, or when
+    /// the box loses the focus.
+    ///
+    /// ```ignore
+    /// table.search_on(Trigger::Enter)
+    /// ```
+    #[must_use]
+    pub fn search_on(self, on: Trigger) -> Table<M, C::Settled> {
+        self.setting(|table| table.search_on = on)
     }
 
     /// Doesn't count the rows: the table shows "previous" and "next" without page numbers or a
     /// total, which saves a query that is slow on very large tables.
     #[must_use]
-    pub fn without_count(mut self) -> Self {
-        self.counted = false;
-        self
+    pub fn without_count(self) -> Table<M, C::Settled> {
+        self.setting(|table| table.counted = false)
     }
 
     /// An "Export" button in the toolbar that downloads the table as it is shown, as CSV: its
@@ -279,8 +248,50 @@ impl<M: Model> Table<M> {
     /// The resource's own table only: the same table as a related list under another record
     /// has no "Export" button.
     #[must_use]
-    pub fn export_csv(mut self) -> Self {
-        self.export = true;
+    pub fn export_csv(self) -> Table<M, C::Settled> {
+        self.setting(|table| table.export = true)
+    }
+}
+
+impl<M: Model> TableSpec<M> {
+    #[track_caller]
+    fn filter<X: FilterOf<M, K>, K>(mut self, column: X) -> Self {
+        let spec = match column.filter(&self.relations) {
+            Ok(Filtered(spec)) => spec,
+            Err(problem) => panic!("Navis: the table of `{}` {problem}", M::META.name),
+        };
+        let name = spec.name;
+        assert!(
+            self.filters.iter().all(|filter| filter.name != name),
+            "Navis: the table of `{}` filters by `{name}` twice",
+            M::META.name
+        );
+        self.filters.push(spec);
         self
+    }
+
+    /// Stops at start when the table names no filter before the debounce.
+    #[track_caller]
+    fn debounce(&mut self, pause: Duration) {
+        let model = M::META.name;
+        let filter = self
+            .filters
+            .last_mut()
+            .unwrap_or_else(|| panic!("Navis: the table of `{model}` sets a debounce before naming a filter"));
+        filter.debounce = Some(pause);
+    }
+
+    /// The filter just named, which `what` changes: one of a has-many or many-to-many.
+    #[track_caller]
+    fn last_to_many_filter(&mut self, what: &str) -> &mut filter::FilterSpec {
+        let model = M::META.name;
+        match self.filters.last_mut() {
+            Some(spec) if matches!(spec.relation, Some(filter::FilterRelation::Many { .. })) => spec,
+            Some(spec) => panic!(
+                "Navis: the table of `{model}` {what} in its filter `{}`, which isn't a has-many or many-to-many",
+                spec.name
+            ),
+            None => panic!("Navis: the table of `{model}` {what} in a filter before naming one"),
+        }
     }
 }

@@ -13,10 +13,11 @@ use super::cell::{self, Cell, CellContext, Kind};
 use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::filter::{self, Chosen, FilterKind, FilterSpec, Units};
 use super::{
-    ButtonContent, ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, RowActions, Screen, Show, Table, Titled,
-    Width,
+    ButtonContent, ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, RowActions, Screen, Show, TableSpec,
+    Titled, Width,
 };
-use super::{COLUMN_WIDTHS, COMMITTED, typing};
+use super::{COLUMN_WIDTHS, COMMITTED, text_of, typing};
+use crate::form::probe::Search;
 use crate::format::Formats;
 use crate::i18n::{I18n, Names};
 use crate::icon::IconSet;
@@ -48,7 +49,7 @@ fn size_text(size: u64) -> String {
 /// The page sizes a user may pick from `table` in `panel`, and the one a page starts with:
 /// the table's own, else the panel's. A table that isn't paginated offers none and shows them
 /// all.
-pub(crate) fn page_sizes<M: Model>(table: &Table<M>, panel: &crate::panel::Settings) -> (Vec<u64>, u64) {
+pub(crate) fn page_sizes<M: Model>(table: &TableSpec<M>, panel: &crate::panel::Settings) -> (Vec<u64>, u64) {
     if !table.paginated {
         return (Vec::new(), ALL_ROWS);
     }

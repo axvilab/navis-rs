@@ -17,6 +17,7 @@ pub mod action;
 mod answers;
 pub mod block;
 pub mod csp;
+mod cursor;
 mod error_page;
 pub mod form;
 mod format;
@@ -58,7 +59,7 @@ pub use crate::resource::{Operation, Resource};
 pub use crate::screen::{Places, ScreenContext, Screens};
 #[allow(deprecated)]
 pub use crate::table::ActionLook;
-pub use crate::table::{Direction, PageSize, RowActions, Table, Trigger};
+pub use crate::table::{Complete, Cursor, Direction, PageSize, RowActions, Table, Trigger};
 pub use crate::value::{Dated, Holds, Numerical, Textual, Timed, Typed, Uploaded, WholeNumber};
 /// What a page and other code of the panel return: the framework's own result.
 pub use laravel::Result;

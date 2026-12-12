@@ -5,7 +5,7 @@ use super::*;
 /// One resource with its definitions, built once.
 pub(super) struct Handle<R: Queries + Access + Writes + Relating> {
     pub(super) info: Info,
-    pub(super) table: Table<R::Model>,
+    pub(super) table: TableSpec<R::Model>,
     /// The form, when the resource names an input struct: for a new record and for a record,
     /// each field shown in the forms of the input structs that have it.
     pub(super) form: Option<Form<R::Model>>,
@@ -40,7 +40,7 @@ pub(super) struct Handle<R: Queries + Access + Writes + Relating> {
 }
 
 /// A record page's columns and values, and the table that reads them.
-type ViewLayout<M> = (Option<form::Columns>, Vec<EntrySpec>, Table<M>);
+type ViewLayout<M> = (Option<form::Columns>, Vec<EntrySpec>, TableSpec<M>);
 
 impl<R: Queries + Access + Writes + Relating> Handle<R> {
     pub(super) fn new() -> Self {
@@ -59,6 +59,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             })
             .collect();
         let table = R::table(Table::generated(relations.clone()))
+            .finished()
             .checked()
             .mark_choices(&choices);
         let form = fields.map(|fields| checked_form::<R>(fields, apart, &relations).borrow_marks(table.columns()));
@@ -80,6 +81,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .map(|(columns, entries)| {
                 let names: Vec<&'static str> = entries.iter().map(|entry| entry.name).collect();
                 let table = R::table(Table::generated(relations.clone()))
+                    .finished()
                     .checked()
                     .mark_choices(&choices)
                     .for_record(&names)

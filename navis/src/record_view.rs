@@ -17,7 +17,6 @@
 //! column of as its kind asks: Markdown as formatted text, lists as chips, files as pictures.
 
 use std::marker::PhantomData;
-use std::sync::Arc;
 
 use laravel::model::Model;
 use serde::Serialize;
@@ -27,7 +26,7 @@ use crate::i18n::Names;
 use crate::icon::Icon;
 use crate::relation::RelationSpec;
 use crate::table::cell::Cell;
-use crate::table::{Color, RowText, Table};
+use crate::table::{Color, RowText, TableSpec, row_text};
 
 /// Where a value's label sits on a record's page.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -410,17 +409,19 @@ impl<M: Model> RecordView<M> {
         self
     }
 
-    /// Text shown when the pointer rests on the value, worked out from the record.
+    /// Text shown when the pointer rests on the value, worked out from the record; `None`, or
+    /// an empty text, shows none.
     #[must_use]
-    pub fn tooltip(mut self, text: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
-        self.look().tooltip = Some(Arc::new(text));
+    pub fn tooltip<R: Into<Option<String>>>(mut self, text: impl Fn(&M) -> R + Send + Sync + 'static) -> Self {
+        self.look().tooltip = Some(row_text(text));
         self
     }
 
-    /// Makes the value a link to the address worked out from the record.
+    /// Makes the value a link to the address worked out from the record; `None`, or an empty
+    /// text, leaves the value without one.
     #[must_use]
-    pub fn link(mut self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self {
-        self.look().url = Some(Arc::new(address));
+    pub fn link<R: Into<Option<String>>>(mut self, address: impl Fn(&M) -> R + Send + Sync + 'static) -> Self {
+        self.look().url = Some(row_text(address));
         self
     }
 
@@ -537,7 +538,7 @@ impl<M: Model> RecordView<M> {
     }
 
     /// The page's table, its columns given what the page's values show besides themselves.
-    pub(crate) fn dress(&self, mut table: Table<M>) -> Table<M> {
+    pub(crate) fn dress(&self, mut table: TableSpec<M>) -> TableSpec<M> {
         for (name, look) in &self.looks {
             let Some(column) = table.record_column_mut(name) else {
                 continue;

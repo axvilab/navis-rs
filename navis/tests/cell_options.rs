@@ -16,7 +16,7 @@ impl Resource for Products {
     fn table(table: Table<Product>) -> Table<Product> {
         table
             .column(Product::name)
-            .description(|product: &Product| format!("Code {}", product.sku))
+            .helper(|product: &Product| format!("Code {}", product.sku))
             .tooltip(|product: &Product| format!("About {}", product.name))
             .link(|product: &Product| format!("https://shop.example/{}", product.sku))
             .new_tab()
@@ -38,7 +38,7 @@ impl Resource for Products {
             .min_width(Length::rem(10.0))
             .column(Product::updated_at)
             .label("Last changed on")
-            .row_url(|product: &Product| format!("/shop/{}", product.sku))
+            .row_link(|product: &Product| format!("/shop/{}", product.sku))
     }
 }
 

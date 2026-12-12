@@ -1,0 +1,33 @@
+error[E0308]: mismatched types
+  --> tests/compile-fail/table_aggregate_other_model.rs:56:40
+   |
+56 |     table.column(Customer::orders).sum(Product::id)
+   |                                    --- ^^^^^^^^^^^ expected `Column<Order, _>`, found `Column<Product, i64>`
+   |                                    |
+   |                                    arguments to this method are incorrect
+   |
+   = note: expected struct `Column<Order, _>`
+              found struct `Column<Product, i64>`
+note: method defined here
+  --> src/table/build.rs
+   |
+   |     pub fn sum<N: Model, T: Numeric + 'static>(self, column: Column<N, T>) -> Table<M, OnAggregate<T::Sum>>
+   |            ^^^
+
+error[E0277]: a relation's option follows a relation's column, but here it follows `OnColumn<std::string::String>`
+  --> tests/compile-fail/table_aggregate_other_model.rs:60:34
+   |
+60 |     table.column(Customer::name).count()
+   |                                  ^^^^^ needs a relation's column right before it
+   |
+   = help: the trait `RelationCursor` is not implemented for `OnColumn<std::string::String>`
+   = note: `.count()`, `.exists()`, `.at_most(..)` and `.expandable(..)` follow a relation the resource lists in `relations(..)`: `.column(Customer::orders).count()`
+note: required by a bound in `table::build::<impl navis::Table<M, C>>::count`
+  --> src/table/build.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn count(self) -> Table<M, OnAggregate<i64>>
+   |     where
+   |         C: RelationCursor,
+   |            ^^^^^^^^^^^^^^ required by this bound in `table::build::<impl Table<M, C>>::count`

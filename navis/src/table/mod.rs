@@ -9,7 +9,7 @@
 //!     table
 //!         .column(Product::name).searchable().sortable()
 //!         .column(Product::price_cents).label("Price").money_minor(Currency::USD).sortable()
-//!         .column(Product::status).badge().color("active", Color::Success)
+//!         .column(Product::status).badge().color_for(Status::Active, Color::Success)
 //! }
 //! ```
 //!
@@ -57,10 +57,16 @@ use crate::relation::{Related, RelationKind, RelationSpec};
 
 mod build;
 mod column_options;
+pub mod cursor;
 mod many;
 mod spec;
 mod table_options;
 
+pub use self::cursor::{
+    AfterSetting, ColumnCursor, Complete, Cursor, NoItem, OnAggregate, OnColumn, OnComputed, OnFilter, OnManyToMany,
+    OnManyToManyFilter, OnRelated, OnRelatedFilter, RelatedRecord, RelationCursor, RelationTo, SearchableCursor,
+    ShowsRecord, SortableCursor,
+};
 pub(crate) use self::many::*;
 pub(crate) use self::spec::*;
 
@@ -116,6 +122,9 @@ pub enum Direction {
 /// `relations(..)`: a belongs-to shows the related record, a to-many relation the related
 /// records' titles or an aggregate of them.
 pub trait ColumnOf<M: Model, K> {
+    /// The state of the table's chain once it is named.
+    type Cursor: Cursor;
+
     /// The column of the table it names: the model's column `name`, or the relation `name`.
     #[doc(hidden)]
     fn named(self, relations: &[RelationSpec]) -> Result<Named<M>, String>;
@@ -140,6 +149,8 @@ pub struct ByQuery<N>(PhantomData<fn() -> N>);
 pub struct ByJoin<N, J>(PhantomData<fn() -> (N, J)>);
 
 impl<M: Model, T> ColumnOf<M, ByColumn<T>> for Column<M, T> {
+    type Cursor = OnColumn<T>;
+
     fn named(self, _relations: &[RelationSpec]) -> Result<Named<M>, String> {
         Ok(Named(NamedKind::Plain(self.name())))
     }
@@ -152,6 +163,8 @@ fn listed(relations: &[RelationSpec], method: TypeId) -> Result<&RelationSpec, S
 }
 
 impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static> ColumnOf<M, ByQuery<N>> for F {
+    type Cursor = OnRelated<N>;
+
     fn named(self, relations: &[RelationSpec]) -> Result<Named<M>, String> {
         let relation = listed(relations, TypeId::of::<F>())?;
         match relation.kind {
@@ -172,6 +185,8 @@ where
     J: JoinItem<N>,
     F: Fn(&M) -> ManyToMany<M, N, J> + Copy + Send + Sync + 'static,
 {
+    type Cursor = OnManyToMany<N>;
+
     fn named(self, relations: &[RelationSpec]) -> Result<Named<M>, String> {
         let relation = listed(relations, TypeId::of::<F>())?;
         Ok(Named(NamedKind::Many(
@@ -185,6 +200,9 @@ where
 /// `relations(..)`: a belongs-to or many-to-many filters by the related records picked, a
 /// has-many by whether there are any.
 pub trait FilterOf<M: Model, K> {
+    /// The state of the table's chain once it is named.
+    type Cursor: Cursor;
+
     /// The filter it names, or why it can't be one.
     #[doc(hidden)]
     fn filter(self, relations: &[RelationSpec]) -> Result<Filtered, String>;
@@ -195,12 +213,16 @@ pub trait FilterOf<M: Model, K> {
 pub struct Filtered(filter::FilterSpec);
 
 impl<M: Model, T: serde::de::DeserializeOwned> FilterOf<M, ByColumn<T>> for Column<M, T> {
+    type Cursor = OnFilter<T>;
+
     fn filter(self, _relations: &[RelationSpec]) -> Result<Filtered, String> {
         Ok(Filtered(filter::FilterSpec::of::<T>(self.name(), M::META.name)))
     }
 }
 
 impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static> FilterOf<M, ByQuery<N>> for F {
+    type Cursor = OnRelatedFilter<N>;
+
     fn filter(self, relations: &[RelationSpec]) -> Result<Filtered, String> {
         let relation = listed(relations, TypeId::of::<F>())?;
         let (by, kind) = match relation.kind {
@@ -243,6 +265,8 @@ where
     J: JoinItem<N>,
     F: Fn(&M) -> ManyToMany<M, N, J> + Copy + Send + Sync + 'static,
 {
+    type Cursor = OnManyToManyFilter<N>;
+
     fn filter(self, relations: &[RelationSpec]) -> Result<Filtered, String> {
         let relation = listed(relations, TypeId::of::<F>())?;
         let by = filter::FilterRelation::Many {
@@ -313,7 +337,19 @@ impl Trigger {
 }
 
 /// The definition of a resource's table. See the [module](self) for how it is written.
-pub struct Table<M: Model> {
+///
+/// `C` is the item the chain is on ([`cursor`]): the options that follow an item exist only
+/// there, and an option about a kind of value takes only a column of that kind.
+pub struct Table<M: Model, C = NoItem> {
+    /// What the definition holds so far, whatever item the chain is on.
+    spec: TableSpec<M>,
+    /// The item the chain is on: a marker, nothing at run time.
+    cursor: PhantomData<fn() -> C>,
+}
+
+/// What a table's definition holds, as the panel keeps it. Every option's work is done here,
+/// once per model; [`Table`] only adds the cursor, so its methods stay one line each.
+pub(crate) struct TableSpec<M> {
     /// A column for every column of the model.
     generated: Vec<ColumnSpec<M>>,
     /// The columns the resource named; when there are none the generated ones are shown.
@@ -348,8 +384,33 @@ pub struct Table<M: Model> {
     /// Where the rows' actions show and how they look; the panel's when not set.
     pub(crate) row_actions: Option<RowActions>,
     pub(crate) action_content: Option<ButtonContent>,
-    /// The relations the resource lists, which [`column`](Self::column) may name.
+    /// The relations the resource lists, which [`Table::column`] may name.
     relations: Vec<RelationSpec>,
+}
+
+impl<M: Model, C> Table<M, C> {
+    /// The definition `spec`, its chain on the item `C`.
+    #[inline]
+    const fn at(spec: TableSpec<M>) -> Self {
+        Self {
+            spec,
+            cursor: PhantomData,
+        }
+    }
+
+    /// The finished table, as the panel keeps it.
+    pub(crate) fn finished(self) -> TableSpec<M> {
+        self.spec
+    }
+}
+
+impl<M: Model, C: Cursor> Table<M, C> {
+    /// A setting of the whole table: `set` changes it, and the chain leaves the item it was on.
+    #[inline]
+    fn setting(mut self, set: impl FnOnce(&mut TableSpec<M>)) -> Table<M, C::Settled> {
+        set(&mut self.spec);
+        Table::at(self.spec)
+    }
 }
 
 /// A value given for a badge's colour or an icon, as the text its column's values are

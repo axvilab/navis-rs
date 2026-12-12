@@ -416,7 +416,7 @@ pub(crate) fn view<M: Model>(
             editable: rights.edit,
             actions: rights.actions.clone(),
             selectable: rights.selectable,
-            url: shape.table.row_url.as_ref().map(|address| address(model)),
+            url: text_of(&shape.table.row_url, model),
         })
         .collect();
 
@@ -690,7 +690,7 @@ fn to_many<M>(
 }
 
 fn pagination<M: Model>(
-    table: &Table<M>,
+    table: &TableSpec<M>,
     page: &Page<M>,
     state: &ListState,
     cx: &ViewContext<'_>,

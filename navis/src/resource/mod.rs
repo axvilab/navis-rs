@@ -41,7 +41,8 @@ use crate::table::list::{
     self, ActionButton, Facts, ListState, RelationQuery, RowRights, Shape, TableView, ViewContext,
 };
 use crate::table::{
-    ColumnSpec, ColumnTitles, Function, Look, Many, ManyCell, RelationColumn, Table, TitleLookup, Titled, cell, export,
+    ColumnSpec, ColumnTitles, Function, Look, Many, ManyCell, RelationColumn, Table, TableSpec, TitleLookup, Titled,
+    cell, export,
 };
 use crate::{Color, Icon};
 
@@ -110,8 +111,10 @@ pub trait Resource: Send + Sync + 'static {
         default_title(record)
     }
 
-    /// The table. It arrives generated from the model; return it changed.
-    fn table(table: Table<Self::Model>) -> Table<Self::Model> {
+    /// The table. It arrives generated from the model; return it changed. Under
+    /// `#[navis::resource]` the return type is written `Table<Product>`: the attribute adds the
+    /// state the chain ends on, `impl Complete`.
+    fn table(table: Table<Self::Model>) -> Table<Self::Model, impl crate::table::Complete> {
         table
     }
 

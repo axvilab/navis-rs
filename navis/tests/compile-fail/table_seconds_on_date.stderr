@@ -1,0 +1,17 @@
+error[E0277]: `std::option::Option<laravel::time::civil::Date>` has no time of day
+  --> tests/compile-fail/table_seconds_on_date.rs:55:37
+   |
+55 |     table.column(Order::shipped_on).with_seconds()
+   |                                     ^^^^^^^^^^^^ needs a column or field with a time of day
+   |
+   = help: the trait `Timed` is not implemented for `std::option::Option<laravel::time::civil::Date>`
+   = note: times are `Timestamp`, `ZonedDateTime`, `civil::DateTime` and `civil::Time` from `laravel::time`, or an `Option` of one; a `civil::Date` has no time; a newtype over one says so with `impl navis::Timed for OpensAt {}`
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::with_seconds`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn with_seconds(mut self) -> Self
+...
+   |         C::Value: Timed,
+   |                   ^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::with_seconds`

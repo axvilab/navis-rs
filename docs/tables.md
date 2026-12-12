@@ -27,6 +27,56 @@ fn table(table: Table<Product>) -> Table<Product> {
 }
 ```
 
+## Each option after its item
+
+The methods that follow a column change that column, and those that follow a filter that filter;
+the table's settings, such as `.per_page(..)` or `.default_sort(..)`, may come anywhere. The table
+knows, as a type, which item its chain is on and what that column holds, so an option that can't
+apply doesn't compile:
+
+- after `.filter(..)` or a setting, a column's option has no column to change;
+- `.money_minor(..)` takes a column of whole numbers, `.money(..)` and `.numeric(..)` of numbers,
+  `.date()` and `.since()` of dates or moments, `.time()` and `.with_seconds()` of values with a
+  time of day, `.date_time()` of both, and `.limit(..)` and `.wrap(..)` of text;
+- `.sortable()` and `.searchable()` don't follow a computed column, which the database doesn't
+  hold, and `.searchable()` doesn't follow a count or a sum either;
+- `.show(..)`, `.count()` and the other aggregates follow a relation's column, and `.show(..)`,
+  `.sum(..)` and their kin take a column of the model the relation leads to.
+
+```text
+error[E0277]: `String` isn't a whole number
+   |     .column(Product::name).money_minor(Currency::USD)
+   |                            ^^^^^^^^^^^ needs a column or field of whole numbers
+```
+
+A type of your own opts in with one line, such as `impl navis::WholeNumber for Cents {}`. What a
+type can't say is checked when the application starts: `.searchable()` on a column the search
+can't look in, a date or a yes or no (an enum carries no mark of its own), and `.show(..)` on a
+has-many or `.count()` on a belongs-to, which look alike in their types.
+
+A text worked out from the row, `.helper(..)` under the value, `.tooltip(..)`, `.link(..)` and the
+table's `.row_link(..)`, may be `None` for a row that has none:
+
+```rust
+.column(Order::number)
+.searchable()
+.tooltip(|order: &Order| {
+    (order.status == OrderStatus::Cancelled).then(|| "Cancelled orders aren't shipped".to_owned())
+})
+```
+
+## A table in a function of its own
+
+Columns that more than one table shows can live in a function. It takes the table in any state
+and returns it in the state it ends on, which `#[navis::resource]` writes for a resource's own
+`fn table`:
+
+```rust
+fn totals<C: Cursor>(table: Table<Order, C>) -> Table<Order, impl Complete> {
+    table.column(Order::total_cents).label("Total").money_minor(Currency::USD)
+}
+```
+
 ## Narrow windows
 
 A table wider than its card scrolls sideways inside it, and on a phone each row becomes a card.
@@ -138,8 +188,17 @@ it was ("3 days ago").
 ## Enums
 
 An enum column shows its values in words, translated, with the icons (`.icon_for(..)`) and
-colours (`.color(..)`) the column gives them, as a badge with `.badge()`. The search finds rows
-by those words too. Forms and filters of the same column show the same words, icons and colours.
+colours (`.color_for(..)`) the column gives them, as a badge with `.badge()`. Each takes a value
+of the column's own type, or of the type inside its `Option` (a text column takes a `&str`), so a
+misspelt value or one of another enum doesn't compile. The search finds rows by those words too.
+Forms and filters of the same column show the same words, icons and colours.
+
+```rust
+.column(Order::status)
+.badge()
+.color_for(OrderStatus::Paid, Color::Success)
+.icon_for(OrderStatus::Shipped, Icon::Truck)
+```
 
 ## Filters
 

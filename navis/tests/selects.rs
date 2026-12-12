@@ -80,7 +80,7 @@ impl Resource for Boats {
             .icon_for(Harbour::Odesa, Icon::Anchor)
             .column(Boat::rig)
             .badge()
-            .color(Rig::Sloop, Color::Success)
+            .color_for(Rig::Sloop, Color::Success)
             .filter(Boat::harbour)
             .filter(Boat::rig)
     }

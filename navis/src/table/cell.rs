@@ -5,7 +5,8 @@ use laravel::time::civil::{Date, DateTime, Time};
 use laravel::time::{Timestamp, tz::TimeZone};
 use serde::Serialize;
 
-use super::{Align, Color, ColumnSpec, Look, Show};
+use super::{Align, Color, ColumnSpec, Look, Show, text_of};
+use crate::form::probe::FieldKind;
 use crate::format::Formats;
 use crate::i18n::I18n;
 use crate::icon::{IconSet, alias};
@@ -27,6 +28,23 @@ pub(crate) enum Kind {
     Moment,
     /// Bytes, JSON, vectors: shown as text when they can be, never searched or sorted.
     Other,
+}
+
+impl Kind {
+    /// The same kind as an input's field has it: what the search and the filters decide by.
+    pub(crate) const fn field_kind(self) -> FieldKind {
+        match self {
+            Self::Text => FieldKind::Text,
+            Self::Integer => FieldKind::Integer,
+            Self::Number => FieldKind::Number,
+            Self::Boolean => FieldKind::Boolean,
+            Self::Date => FieldKind::Date,
+            Self::Time => FieldKind::Time,
+            Self::DateTime => FieldKind::DateTime,
+            Self::Moment => FieldKind::Moment,
+            Self::Other => FieldKind::Other,
+        }
+    }
 }
 
 /// A value read from a model.
@@ -249,22 +267,10 @@ fn shown<M>(
         placeholder: false,
         empty: false,
         copy: None,
-        description: column
-            .description
-            .as_ref()
-            .map(|text| text(model))
-            .filter(|text| !text.is_empty()),
-        url: column
-            .url
-            .as_ref()
-            .map(|address| address(model))
-            .filter(|address| !address.is_empty()),
+        description: text_of(&column.description, model),
+        url: text_of(&column.url, model),
         new_tab: column.new_tab,
-        tooltip: column
-            .tooltip
-            .as_ref()
-            .map(|text| text(model))
-            .filter(|text| !text.is_empty()),
+        tooltip: text_of(&column.tooltip, model),
         lead: None,
     };
     let Some(value) = value else {
