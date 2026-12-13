@@ -4,19 +4,19 @@ use super::*;
 
 /// An amount a field keeps in its currency's smallest unit as its box shows it: in whole units,
 /// with the language's decimal separator, 1999 cents as `19.99`, or `19,99`.
-pub(crate) fn minor_as_shown(amount: i128, money: &Money, formats: &Formats) -> String {
-    let digits = formats.currency_digits(money.currency.code());
+pub(crate) fn minor_as_shown(amount: i128, currency: Currency, formats: &Formats) -> String {
+    let digits = formats.currency_digits(currency.code());
     in_whole_units(amount, digits).replace('.', &formats.decimal_separator().to_string())
 }
 
 /// An amount kept in whole units, as the record or an action holds it (`19.99`, `20`), as a money
 /// field shows it: with the currency's decimals and the language's separator (`19,99`, `20,00`).
 /// What isn't an amount of the currency is shown as it is.
-pub(crate) fn whole_as_shown(amount: &str, money: &Money, formats: &Formats) -> String {
-    let digits = formats.currency_digits(money.currency.code());
+pub(crate) fn whole_as_shown(amount: &str, currency: Currency, formats: &Formats) -> String {
+    let digits = formats.currency_digits(currency.code());
     in_smallest_units(amount, digits).map_or_else(
         || amount.to_owned(),
-        |amount| minor_as_shown(i128::from(amount), money, formats),
+        |amount| minor_as_shown(i128::from(amount), currency, formats),
     )
 }
 

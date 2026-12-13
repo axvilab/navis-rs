@@ -350,7 +350,7 @@ pub(super) async fn page_submit<U: PanelUser>(
     visit: Visit<U>,
     page: &crate::page::PageRegistration,
     record: Option<crate::resource::Record>,
-    sent: (Parts, &Request),
+    sent: (Parts, &mut Request),
 ) -> laravel::Result<Response> {
     page_form_submit(state, visit, page, (record, None), sent).await
 }
@@ -372,7 +372,7 @@ async fn page_form_submit<U: PanelUser>(
     visit: Visit<U>,
     page: &crate::page::PageRegistration,
     records: (Option<crate::resource::Record>, Option<crate::resource::Record>),
-    (mut parts, request): (Parts, &Request),
+    (mut parts, request): (Parts, &mut Request),
 ) -> laravel::Result<Response> {
     let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
         .into_owned()
@@ -394,11 +394,28 @@ async fn page_form_submit<U: PanelUser>(
     let mut built_from = parts.clone();
     built_from.extensions.insert(about(context.clone(), again));
     let built = (page.render)(built_from).await?;
-    let Some(run) = crate::block::Block::form_run(&built.blocks, &name) else {
+    let Some((run, kinds)) = crate::block::Block::form_run(&built.blocks, &name)
+        .and_then(|form| Some((form.run.clone()?, form::kinds(&form.fields))))
+    else {
         return Err(laravel::abort(404));
     };
+    let shapes = Shapes {
+        kinds,
+        ..Shapes::default()
+    };
+    let typed = as_the_input_struct_reads_it(request, &shapes, (state, &visit.lang));
+    if let Some(errors) = typed.refused() {
+        typed.put_back(request);
+        return Err(ValidationError::Invalid(errors).into());
+    }
     parts.extensions.insert(about(context, record));
-    let done = run(parts, request).await?;
+    let done = match run(parts, request).await {
+        Ok(done) => done,
+        Err(error) => {
+            typed.put_back(request);
+            return Err(error);
+        }
+    };
     let notices = done
         .notice
         .iter()
@@ -436,7 +453,7 @@ pub(crate) async fn record_page_submit<U: PanelUser>(
     Params((slug, key, name)): Params<(String, String, String)>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
-    let (parts, request) = split(raw).await?;
+    let (parts, mut request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
@@ -458,7 +475,7 @@ pub(crate) async fn record_page_submit<U: PanelUser>(
     } else {
         None
     };
-    page_form_submit(&state, visit, page, (record, again), (parts, &request)).await
+    page_form_submit(&state, visit, page, (record, again), (parts, &mut request)).await
 }
 
 /// `GET {panel}/`: the dashboard.

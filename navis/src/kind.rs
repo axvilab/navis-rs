@@ -1,5 +1,5 @@
-//! Kinds: how a column, a record page's detail and a related card show a value, and what a
-//! table's filter asks for.
+//! Kinds: how a column, a record page's detail and a related card show a value, what a table's
+//! filter asks for, and how a form's field is edited.
 //!
 //! A kind is a value that implements [`ColumnKind<T>`] for the values of `T` it can show. The
 //! column's options `.money(..)`, `.date()` or `.badge()` are short for `.kind(..)` with one of
@@ -29,7 +29,8 @@
 //! column's link, tooltip, icon, copy button and helper go around what the kind shows.
 //!
 //! A filter's kind is a value that implements [`FilterKind<T>`]: `table.filter(Product::stock)
-//! .kind(LowStock { few: 5 })`.
+//! .kind(LowStock { few: 5 })`. A field's kind is a value that implements [`FieldKind<T>`]:
+//! `form.field(Product::weight).kind(Weight)`.
 
 use std::any::Any;
 use std::sync::Arc;
@@ -46,6 +47,8 @@ use crate::value::{Dated, Numerical, Timed, WholeNumber};
 use crate::{Currency, resource};
 
 pub use crate::table::cell::CellValue;
+pub use field::{Control, FieldContext, FieldKind, InputType, MarkdownKind, PasswordKind, Sent, TextareaKind};
+pub(crate) use field::{Drawn, Fills, Reading, by_type};
 #[cfg(test)]
 pub(crate) use filter::in_minor_units;
 pub use filter::{
@@ -54,6 +57,7 @@ pub use filter::{
 };
 pub(crate) use filter::{ControlShape, Filters};
 
+mod field;
 mod filter;
 
 /// How a column, a record page's detail and a related card show a value of `T`.

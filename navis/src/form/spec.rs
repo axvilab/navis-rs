@@ -11,8 +11,9 @@ pub(crate) struct FieldSpec {
     pub(crate) label: Option<String>,
     pub(crate) helper: Option<String>,
     pub(crate) placeholder: Option<String>,
-    /// Edited in a box of this many lines instead of one line.
-    pub(crate) rows: Option<u8>,
+    /// How it is edited, when not as the type of its value says: `.kind(..)`, `.money(..)`,
+    /// `.textarea()`.
+    pub(crate) kind: Option<crate::kind::Fills>,
     /// Takes the form's whole width.
     pub(crate) wide: bool,
     /// Takes this many of its section's columns.
@@ -24,12 +25,8 @@ pub(crate) struct FieldSpec {
     pub(super) disk: String,
     pub(super) directory: Option<String>,
     pub(super) accept: Vec<FileKind>,
-    /// Money in this currency; `minor` when the field takes the currency's smallest unit.
-    pub(super) money: Option<Money>,
     /// Shown only while another field holds one of these values, as the form sends them.
     pub(super) when: Option<(&'static str, Vec<String>)>,
-    /// Edited as markdown, with buttons for its marks and a preview.
-    pub(super) markdown: bool,
     /// A select with search whatever the number of its values.
     pub(super) searchable: bool,
     /// The icons and colours of its values, borrowed from the table's column of the same name.
@@ -192,12 +189,12 @@ pub(crate) const SEARCH_ABOVE: usize = 10;
 /// search.
 pub(super) const TICK_UP_TO: usize = 7;
 
-/// What a form's fields need before the input struct reads what was sent: moments on the
-/// panel's clock, money typed people's way, lists and maps tidied, fields of several files.
+/// What a form's fields need before the input struct reads what was sent: each field read by
+/// its kind (moments on the panel's clock, money typed people's way), lists and maps tidied,
+/// fields of several files.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Shapes {
-    pub moments: Vec<&'static str>,
-    pub money: Vec<Money>,
+    pub kinds: Vec<(&'static str, crate::kind::Fills)>,
     pub lists: Vec<(&'static str, ListShape)>,
     pub file_lists: Vec<&'static str>,
 }
@@ -218,7 +215,49 @@ pub(crate) struct Affix<M: Model> {
     pub spec: Spec<M>,
 }
 
+/// Each field and the kind it is read by, as the input struct reads what was sent.
+pub(crate) fn kinds(fields: &[FieldSpec]) -> Vec<(&'static str, crate::kind::Fills)> {
+    fields
+        .iter()
+        .filter_map(|spec| Some((spec.field.name, spec.fills()?)))
+        .collect()
+}
+
 impl FieldSpec {
+    /// The kind it is edited by: its own, or the one the type of its value takes; none for a
+    /// field the form draws in its own way, such as files and lists.
+    pub(crate) fn fills(&self) -> Option<crate::kind::Fills> {
+        self.kind
+            .clone()
+            .or_else(|| crate::kind::by_type(self.field.name, &self.field.kind))
+    }
+
+    /// Edited as `kind` says; markdown takes the form's whole width.
+    ///
+    /// # Panics
+    ///
+    /// When the field is one the form draws in its own way: a file, a list, a map.
+    #[track_caller]
+    pub(crate) fn set_kind(&mut self, kind: crate::kind::Fills, form: &str) {
+        assert!(
+            crate::kind::by_type(self.field.name, &self.field.kind).is_some(),
+            "Navis: the form of `{form}` gives `{}` a kind, but the form draws a file, a list or a map in its own way",
+            self.field.name
+        );
+        self.wide |= kind.markdown;
+        self.kind = Some(kind);
+    }
+
+    /// Its money, when its kind is money.
+    pub(crate) fn money(&self) -> Option<Money> {
+        let (currency, minor) = self.kind.as_ref()?.money?;
+        Some(Money {
+            field: self.field.name,
+            currency,
+            minor,
+        })
+    }
+
     /// A field shown as its kind asks, under `label` or its name in words.
     pub(super) fn of(field: Field, label: Option<String>) -> Self {
         FieldSpec {
@@ -226,7 +265,7 @@ impl FieldSpec {
             field,
             helper: None,
             placeholder: None,
-            rows: None,
+            kind: None,
             wide: false,
             span: None,
             section: None,
@@ -234,9 +273,7 @@ impl FieldSpec {
             disk: "public".into(),
             directory: None,
             accept: Vec::new(),
-            money: None,
             when: None,
-            markdown: false,
             searchable: false,
             marks: Marks::default(),
             options: None,
@@ -263,7 +300,7 @@ pub(crate) struct PageForm {
     /// The field being described: the last one named.
     current: Option<usize>,
     /// Its input struct's name, for what stops it.
-    input: &'static str,
+    pub(crate) input: &'static str,
 }
 
 impl PageForm {

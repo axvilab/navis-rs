@@ -8,13 +8,21 @@ pub(crate) struct FieldView {
     pub name: &'static str,
     pub id: String,
     pub label: String,
-    /// `text`, `textarea`, `number`, `date`, `password`, `checkbox` or `select`.
+    /// `text`, `textarea`, `number`, `date`, `password`, `checkbox`, `select`, a browser's
+    /// own box such as `color`, or a control drawn in its own way, such as `files`.
     pub control: &'static str,
     /// The record's value; empty for a new record and always for a password.
     pub value: String,
     pub required: bool,
     /// A number's step: `any` for fractions.
-    pub step: Option<&'static str>,
+    pub step: Option<String>,
+    /// A number's or a slider's smallest and largest value.
+    pub min: Option<String>,
+    pub max: Option<String>,
+    /// An amount typed as people write it: the keys for decimals, nothing offered from before.
+    pub decimal_keys: bool,
+    /// Attributes `data-*` a kind put on its control, for a script of its own.
+    pub data: std::collections::BTreeMap<String, String>,
     pub options: Vec<Choice>,
     /// A select picked in a list with a search box; for an enum's values to tick, a select of
     /// several instead of boxes.
@@ -220,21 +228,21 @@ pub(super) fn sections_of(
 
 fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone: &TimeZone) -> FieldView {
     let field = &spec.field;
-    let control = if spec.markdown {
-        "markdown"
-    } else if spec.money.is_some() {
-        "money"
-    } else if spec.rows.is_some() && field.kind == ValueShape::Text {
-        "textarea"
-    } else {
-        control(field).unwrap_or("text")
-    };
     let formats = Formats::new(names.lang);
-    let affixes = spec
-        .money
+    let cx = FieldContext {
+        name: field.name,
+        lang: names.lang,
+        i18n: names.i18n,
+        formats: &formats,
+        zone,
+        now: laravel::time::Timestamp::now(),
+    };
+    // Files, lists and maps are drawn in their own way; every other field by its kind.
+    let kind = spec.fills();
+    let drawn = kind.as_ref().map(|kind| kind.control(&cx));
+    let control = drawn
         .as_ref()
-        .map(|money| formats.currency_affixes(money.currency.code()));
-    let minor_money = spec.money.as_ref().filter(|money| money.minor);
+        .map_or_else(|| control(field).unwrap_or("text"), |drawn| drawn.shape.name());
     // A list or map, as the template walks it.
     let items = match (&read, &field.kind) {
         (Some(CellValue::Json(json)), ValueShape::List(_) | ValueShape::Map(_)) => json.clone(),
@@ -242,26 +250,18 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
         (_, ValueShape::List(_)) => serde_json::Value::Array(Vec::new()),
         _ => serde_json::Value::Null,
     };
-    let value = match read {
+    let value = match (read, &kind) {
         // A password is never shown, whatever the field is drawn as.
-        Some(_) if control == "password" || field.kind == ValueShape::Password => String::new(),
-        Some(CellValue::Json(_)) => String::new(),
-        // Money kept in its smallest unit is edited in whole units, with the language's decimal
-        // separator: 1999 cents as 19.99, or 19,99.
-        Some(CellValue::Integer(amount)) if let Some(money) = minor_money => minor_as_shown(amount, money, &formats),
-        // Money kept in whole units is edited the same way: 19.99 as 19,99 in uk.
-        Some(value @ (CellValue::Integer(_) | CellValue::Number(_) | CellValue::Text(_)))
-            if let Some(money) = spec.money.as_ref().filter(|money| !money.minor) =>
-        {
-            whole_as_shown(&value.plain(), money, &formats)
-        }
-        Some(CellValue::Boolean(flag)) => if flag { "1" } else { "0" }.to_owned(),
-        // What the browser's date and time controls take: the panel's clock, to the minute.
-        Some(CellValue::Moment(moment)) => zone.to_datetime(moment).strftime(LOCAL).to_string(),
-        Some(CellValue::DateTime(moment)) => moment.strftime(LOCAL).to_string(),
-        Some(CellValue::Time(time)) => time.strftime("%H:%M").to_string(),
-        Some(value) => value.plain(),
-        None => String::new(),
+        (Some(_), _) if control == "password" || field.kind == ValueShape::Password => String::new(),
+        (Some(CellValue::Json(_)), _) => String::new(),
+        (Some(value), Some(kind)) => kind.fill(&value, &cx),
+        (Some(value), None) => value.plain(),
+        (None, _) => String::new(),
+    };
+    let drawn = drawn.unwrap_or_else(|| Control::of(Drawn::Text));
+    let own_choices = match &drawn.shape {
+        Drawn::Select(Some(choices)) => Some(choices),
+        _ => None,
     };
     FieldView {
         name: field.name,
@@ -271,8 +271,22 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
         value,
         // A list may be left empty; its own rules say otherwise.
         required: !field.optional && !matches!(control, "checkbox" | "tags" | "choices" | "rows" | "pairs" | "files"),
-        step: (field.kind == ValueShape::Number).then_some("any"),
+        step: drawn.step.clone(),
+        min: drawn.min.clone(),
+        max: drawn.max.clone(),
+        decimal_keys: drawn.decimal_keys,
+        data: drawn.data.iter().cloned().collect(),
         options: match &field.kind {
+            _ if let Some(choices) = own_choices => choices
+                .iter()
+                .map(|(value, label)| Choice {
+                    value: value.clone(),
+                    label: label.clone(),
+                    icon: None,
+                    color: None,
+                    edit: None,
+                })
+                .collect(),
             ValueShape::Choice(values) => choices(names, values, &spec.marks),
             ValueShape::List(item) => match &**item {
                 ValueShape::Choice(values) => choices(names, values, &spec.marks),
@@ -281,6 +295,7 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
             _ => Vec::new(),
         },
         searchable: match &field.kind {
+            _ if let Some(choices) = own_choices => spec.searchable || choices.len() > SEARCH_ABOVE,
             ValueShape::Choice(values) => spec.searchable || values.len() > SEARCH_ABOVE,
             ValueShape::List(item) => match &**item {
                 ValueShape::Choice(values) => spec.searchable || values.len() > TICK_UP_TO,
@@ -294,7 +309,11 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
         picker: None,
         helper: spec.helper.as_deref().map(|text| names.text(text)),
         placeholder: spec.placeholder.as_deref().map(|text| names.text(text)),
-        rows: spec.rows,
+        rows: match drawn.shape {
+            Drawn::Textarea(rows) => Some(rows),
+            Drawn::Markdown => Some(10),
+            _ => None,
+        },
         // Rows and named values need the room.
         span: if spec.wide || matches!(control, "rows" | "pairs") {
             "full"
@@ -311,11 +330,8 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
             .then(|| spec.accept.iter().map(FileKind::accept).collect::<Vec<_>>().join(",")),
         file: None,
         files: Vec::new(),
-        prefix: affixes
-            .as_ref()
-            .map(|(before, _)| before.clone())
-            .filter(|text| !text.is_empty()),
-        suffix: affixes.map(|(_, after)| after).filter(|text| !text.is_empty()),
+        prefix: drawn.prefix.clone(),
+        suffix: drawn.suffix.clone(),
         prefix_action: None,
         suffix_action: None,
     }

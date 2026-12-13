@@ -48,6 +48,7 @@ use crate::block::InputField;
 use crate::format::Formats;
 use crate::i18n::Names;
 use crate::icon::Icon;
+use crate::kind::{Control, Drawn, FieldContext};
 use crate::relation::{Related, RelationKind, RelationSpec};
 use crate::resource::{short_name, words};
 use crate::table::cell::{self, CellValue};

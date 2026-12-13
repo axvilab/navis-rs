@@ -138,9 +138,9 @@ impl Block {
         }
     }
 
-    /// The handler of the page's form named `name`, as [`draw_forms`](Self::draw_forms) names
-    /// them; none when no form of that name has one.
-    pub(crate) fn form_run(blocks: &[Self], name: &str) -> Option<crate::page::Run> {
+    /// The page's form named `name`, as [`draw_forms`](Self::draw_forms) names them, for its
+    /// handler and its fields' kinds; none when no form of that name has a handler.
+    pub(crate) fn form_run(blocks: &[Self], name: &str) -> Option<std::sync::Arc<crate::form::PageForm>> {
         let mut seen = std::collections::HashMap::new();
         Self::form_run_in(blocks, name, &mut seen)
     }
@@ -149,13 +149,13 @@ impl Block {
         blocks: &[Self],
         name: &str,
         seen: &mut std::collections::HashMap<String, usize>,
-    ) -> Option<crate::page::Run> {
+    ) -> Option<std::sync::Arc<crate::form::PageForm>> {
         for block in blocks {
             if let Some(form) = &block.form
                 && let Some(key) = &form.key
                 && form_name(key, seen) == name
             {
-                return form.run.clone();
+                return form.run.is_some().then(|| std::sync::Arc::clone(form));
             }
             if let Some(run) = Self::form_run_in(&block.children, name, seen) {
                 return Some(run);
