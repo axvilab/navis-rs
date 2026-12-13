@@ -144,10 +144,9 @@ pub trait Writes: Resource {
         uploads: &Uploads,
         links: &Links,
     ) -> impl Future<Output = laravel::Result<Checked<Self::Model>>> + Send;
-    /// Validates the request's input as the form for a record, when `editing`, or for a new
-    /// record reads it, and nothing else: what is wrong, or `None`. A step of a form checks
-    /// its fields with it before the next one opens.
-    fn check(request: &Request, editing: bool) -> impl Future<Output = laravel::Result<Option<InvalidInput>>> + Send;
+    /// Validates the request's input as the form for a new record reads it, and nothing else:
+    /// what is wrong, or `None`. A step's "Next" checks its fields with it.
+    fn check(request: &Request) -> impl Future<Output = laravel::Result<Option<InvalidInput>>> + Send;
     /// Deletes `record`: through the resource's `destroy`, with `parts`, or the model's delete.
     fn destroy(parts: Option<Parts>, record: Self::Model) -> impl Future<Output = laravel::Result<()>> + Send;
     /// What the form for a new record starts with: the resource's `create`, by field name, or
