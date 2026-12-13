@@ -792,7 +792,16 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             self.login_attempts != Some(0),
             "Navis: `login_attempts(0)` allows no sign-in; give at least 1, or `.without_login_limit()` for a panel limited elsewhere"
         );
+        // A resource's screens may link with `navis::url` as they are built.
+        crate::url::start(&self.path);
         let resources = resource::all();
+        crate::url::without_view(
+            resources
+                .values()
+                .filter(|resource| resource.view_place().is_none())
+                .map(|resource| resource.info().resource)
+                .collect(),
+        );
         crate::relation::check(&resources);
         for resource in resources.values() {
             resource.check_columns(self.form_columns);

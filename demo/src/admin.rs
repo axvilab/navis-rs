@@ -515,7 +515,7 @@ impl Resource for Orders {
     fn screens(screens: Screens<Order>) -> Screens<Order> {
         screens.list(|list| {
             list.header(
-                Button::link("Reports", "/admin/reports")
+                Button::link("Reports", navis::url::page::<crate::reports::reports>())
                     .look(navis::Look::Outline)
                     .color(Color::Neutral)
                     .icon(Icon::ChartColumn),

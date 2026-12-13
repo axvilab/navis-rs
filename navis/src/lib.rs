@@ -62,6 +62,7 @@ pub mod state;
 pub mod table;
 pub mod theme;
 mod title;
+pub mod url;
 mod user;
 pub mod value;
 
@@ -87,6 +88,7 @@ pub use crate::screen::{Places, Screens};
 #[allow(deprecated)]
 pub use crate::table::ActionLook;
 pub use crate::table::{Complete, Cursor, Direction, PageSize, RowActions, Table, Trigger};
+pub use crate::url::PanelAddress;
 pub use crate::value::{Dated, Holds, Monetary, Numerical, Textual, Timed, Uploaded, WholeNumber};
 /// What a page and other code of the panel return: the framework's own result.
 pub use laravel::Result;
