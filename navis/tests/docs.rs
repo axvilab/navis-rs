@@ -681,6 +681,75 @@ mod plugin_guide {
             table.column(Product::name).column(Product::stock).stock_level(5)
         }
     }
+
+    /// The filter kind and its option of the guide.
+    mod filters {
+        use super::Product;
+        use laravel::model::Model;
+        use navis::{Resource, Table};
+
+        use laravel::db::{Condition, Expr};
+        use navis::WholeNumber;
+        use navis::kind::{FilterContext, FilterControl, FilterKind};
+
+        /// The rows with `low` or fewer left: `?stock=low`.
+        pub struct LowStock {
+            low: i64,
+        }
+
+        impl<T: WholeNumber> FilterKind<T> for LowStock {
+            type Chosen = bool;
+
+            fn read(&self, text: &str) -> Option<bool> {
+                (text == "low").then_some(true)
+            }
+
+            fn write(&self, _: &bool) -> String {
+                "low".to_owned()
+            }
+
+            fn condition(&self, column: Expr, _: &bool, _: &FilterContext<'_>) -> Option<Condition> {
+                Some(column.le(self.low))
+            }
+
+            fn control(&self, chosen: Option<&bool>, cx: &FilterContext<'_>) -> FilterControl {
+                FilterControl::choices([("low", cx.text("Few left"))]).ticked(chosen.map(|_| "low"))
+            }
+
+            fn chip(&self, _: &bool, cx: &FilterContext<'_>) -> String {
+                cx.text("Few left")
+            }
+        }
+
+        use navis::table::FilterCursor;
+
+        pub trait StockLevelFilters<T> {
+            #[must_use]
+            fn low_stock(self, low: u32) -> Self
+            where
+                T: WholeNumber;
+        }
+
+        impl<M: Model, C: FilterCursor<Value = T>, T> StockLevelFilters<T> for Table<M, C> {
+            fn low_stock(self, low: u32) -> Self
+            where
+                T: WholeNumber,
+            {
+                self.kind(LowStock { low: i64::from(low) })
+            }
+        }
+
+        pub struct LowProducts;
+
+        #[navis::resource]
+        impl Resource for LowProducts {
+            type Model = Product;
+
+            fn table(table: Table<Product>) -> Table<Product> {
+                table.column(Product::name).filter(Product::stock).low_stock(5)
+            }
+        }
+    }
 }
 
 /// Every Rust block of the guides is code of this file, compared without white space.

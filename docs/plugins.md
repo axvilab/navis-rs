@@ -7,7 +7,7 @@ order: 6
 
 A plugin is a crate that adds to the panel through the same public API the panel's own parts
 use. This guide adds a **kind**: how a column of a table, a detail of a record's page and a value
-of a related card show a value.
+of a related card show a value, and what a table's filter asks for.
 
 The panel's own kinds work this way. `.money(Currency::USD)` is short for
 `.kind(MoneyKind::new(Currency::USD))`, `.date()` for `.kind(DateKind)`, and so on for
@@ -123,5 +123,99 @@ One renderer draws a cell in a table's row, on a record's page and on a related 
 looks the same in all three. A kind is kept once per column, when the panel starts, and shows a
 cell with one call: no query and no work per request beyond its own.
 
-A whole example plugin, `navis-stock-level`, is in the repository's `examples/` folder; the demo
-uses it on its products.
+## Filter kinds
+
+A filter's kind says what a table's filter asks for: how it reads what it is set to from the
+list's address, writes it back, narrows the list, and what its form and chip show. It is a value
+that implements `FilterKind<T>` for the types `T` of the columns it can filter. The panel's own
+filters are kinds too: `ChoiceFilter` for an enum, `YesNoFilter` for `bool`, `DateRangeFilter`,
+`NumberRangeFilter`, `TextFilter`, and `MoneyKind` and `MinorMoneyKind`, which a filter takes
+from its column's money.
+
+```rust
+use laravel::db::{Condition, Expr};
+use navis::WholeNumber;
+use navis::kind::{FilterContext, FilterControl, FilterKind};
+
+/// The rows with `low` or fewer left: `?stock=low`.
+pub struct LowStock {
+    low: i64,
+}
+
+impl<T: WholeNumber> FilterKind<T> for LowStock {
+    type Chosen = bool;
+
+    fn read(&self, text: &str) -> Option<bool> {
+        (text == "low").then_some(true)
+    }
+
+    fn write(&self, _: &bool) -> String {
+        "low".to_owned()
+    }
+
+    fn condition(&self, column: Expr, _: &bool, _: &FilterContext<'_>) -> Option<Condition> {
+        Some(column.le(self.low))
+    }
+
+    fn control(&self, chosen: Option<&bool>, cx: &FilterContext<'_>) -> FilterControl {
+        FilterControl::choices([("low", cx.text("Few left"))]).ticked(chosen.map(|_| "low"))
+    }
+
+    fn chip(&self, _: &bool, cx: &FilterContext<'_>) -> String {
+        cx.text("Few left")
+    }
+}
+```
+
+- `read` gets the filter's text from the address, `?stock=low`, and says what the filter is set
+  to, its `Chosen`; `None` leaves the list unfiltered by it. The two boxes of a range arrive
+  joined, `from..to`, so a form without the script works the same. `write` gives the text back:
+  a list's address is readable and can be bookmarked.
+- `condition` gets the column as the framework's `Expr` and returns the framework's `Condition`,
+  as application code writes them. The list adds it to its one query: a filter adds no query
+  of its own.
+- `control` says which form the panel draws: `FilterControl::choices(..)` with `.ticked(..)`,
+  `yes_no(..)`, `range(RangeOf::Number)` or `range(RangeOf::Date)` with `.between(..)`, or
+  `text(..)`; `.prefix(..)` and `.suffix(..)` go beside a range's boxes. Values to tick apply at
+  once, a range when the user is done with both ends, a text once typing pauses.
+- `chip` is what the filter's chip says. A filter of choices shows as many of the ticked as fit
+  and counts the rest; the chip's words are then its tooltip.
+
+`FilterContext` writes values as the panel does (`cx.number(..)`, `cx.money(..)`, `cx.date(..)`,
+`cx.text(..)`) and has the panel's time zone, whose days a range of dates counts.
+
+An application writes `.filter(Product::stock).kind(LowStock { low: 5 })`; on a column that
+doesn't hold whole numbers it doesn't compile. A plugin adds its option as for a column, on a
+table after a filter:
+
+```rust
+use navis::table::FilterCursor;
+
+pub trait StockLevelFilters<T> {
+    #[must_use]
+    fn low_stock(self, low: u32) -> Self
+    where
+        T: WholeNumber;
+}
+
+impl<M: Model, C: FilterCursor<Value = T>, T> StockLevelFilters<T> for Table<M, C> {
+    fn low_stock(self, low: u32) -> Self
+    where
+        T: WholeNumber,
+    {
+        self.kind(LowStock { low: i64::from(low) })
+    }
+}
+```
+
+```rust
+fn table(table: Table<Product>) -> Table<Product> {
+    table.column(Product::name).filter(Product::stock).low_stock(5)
+}
+```
+
+A kind is kept once per filter, when the panel starts. What a filter is set to is read once a
+request, for the list, its chip and its form.
+
+A whole example plugin, `navis-stock-level`, is in the repository's `examples/` folder, with a
+column kind and a filter kind; the demo uses both on its products.
