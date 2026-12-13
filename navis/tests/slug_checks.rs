@@ -1,22 +1,60 @@
-//! A resource whose address is one of the panel's own pages would hide that page, so the
-//! application doesn't start. In a binary of its own: the resource below breaks every app built
-//! here.
+//! `#[navis::resource]` and `#[navis::page]` refuse, as the code compiles, an address the panel
+//! takes itself. The attributes keep their own lists of those; this holds them to the panel's
+//! routes, so a route added to one is added to the other.
 
-mod support;
+use std::collections::BTreeSet;
 
-use navis::Resource;
-use support::{Product, sqlite};
-
-pub struct Columns;
-
-#[navis::resource]
-impl Resource for Columns {
-    type Model = Product;
-    const SLUG: Option<&'static str> = Some("columns");
+/// The text of every `"/.."` in the routes the panel writes.
+fn routes() -> Vec<String> {
+    let panel = include_str!("../src/panel.rs");
+    let (_, routing) = panel.split_once(".routing().web(").expect("the panel's routes");
+    let (routing, _) = routing.split_once("route.fallback(").expect("the routes' end");
+    routing
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .filter(|text| text.starts_with('/'))
+        .map(str::to_owned)
+        .collect()
 }
 
-#[tokio::test]
-#[should_panic(expected = "has the address `columns`, which is the panel's own page; give it another `SLUG`")]
-async fn a_slug_of_the_panels_own_page_stops_the_application() {
-    let _ = support::app(sqlite()).await;
+/// The words of the macros' `const name: [&str; _] = [..];`.
+fn macro_list(name: &str) -> BTreeSet<String> {
+    let macros = include_str!("../../navis-macros/src/lib.rs");
+    let (_, rest) = macros
+        .split_once(&format!("const {name}: [&str; "))
+        .expect("the list in navis-macros");
+    let (_, rest) = rest.split_once("= [").expect("the list's start");
+    let (list, _) = rest.split_once("];").expect("the list's end");
+    list.split('"').skip(1).step_by(2).map(str::to_owned).collect()
+}
+
+#[test]
+fn the_panels_own_addresses_are_the_ones_its_routes_take() {
+    let mut own = BTreeSet::new();
+    let mut taken = BTreeSet::new();
+    for route in routes() {
+        let parts: Vec<&str> = route.split('/').skip(1).collect();
+        let under_resource = match parts.as_slice() {
+            ["{resource}", "{key}", part, ..] | ["{resource}", part, ..] => Some(*part),
+            [part, ..] if !part.is_empty() && !part.starts_with('{') => {
+                own.insert((*part).to_owned());
+                None
+            }
+            _ => None,
+        };
+        if let Some(part) = under_resource.filter(|part| !part.starts_with('{')) {
+            taken.insert(part.to_owned());
+        }
+    }
+    assert_eq!(
+        macro_list("RESERVED"),
+        own,
+        "navis-macros' RESERVED against the panel's routes"
+    );
+    assert_eq!(
+        macro_list("TAKEN"),
+        taken,
+        "navis-macros' TAKEN against the routes under a resource"
+    );
 }

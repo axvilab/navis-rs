@@ -1,0 +1,13 @@
+error: `related` is the panel's own address; it is made from the resource's name, so give the resource a `const SLUG`
+  --> tests/compile-fail/resource_slug_from_name.rs:13:19
+   |
+13 | impl Resource for Related {
+   |                   ^^^^^^^
+
+warning: unused import: `navis::Resource`
+ --> tests/compile-fail/resource_slug_from_name.rs:3:5
+  |
+3 | use navis::Resource;
+  |     ^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

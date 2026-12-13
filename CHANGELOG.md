@@ -134,6 +134,12 @@ All notable changes to Navis are written down here. The format follows
   bulk actions name the list they come from (`?via=customers/5/orders`, `_via`), whatever it
   takes away; before, only a list that took editing or deleting away did, and the actions of a
   list drawn under its record's form named it to none.
+- **Addresses are checked as the code compiles.** `#[navis::resource]` checks a resource's
+  `SLUG`, and `#[navis::page]` a page's `slug`, given or made from the name: lower-case letters,
+  digits, `-` and `_`, beginning and ending with a letter or a digit, and none of the panel's own
+  addresses (`login`, `columns`, `pick`, `related` and the like; under a resource `create`,
+  `edit`, `export`, `actions`, `bulk` and `fields`). The error points at the address and says
+  what to change. Two resources or pages with one address still stop the application at start.
 
 ### Changed
 
@@ -229,6 +235,10 @@ What to change when upgrading from 0.4:
 | `Resource::badge` called or named as the trait's method | the resource's own function, taken out of the trait's `impl` | breaking |
 | `Places<Order>` in a function of your own | `Places<InListScreen<Order>>` (or `InCreateScreen`, `InEditScreen`, `InRecordScreen`, from `navis::state`) | breaking |
 | a related list's row links `/admin/posts/1/edit` | `/admin/posts/1/edit?via=authors%2F1%2Fposts` for every list, not only one that takes something away | behaviour |
+| a resource's `SLUG` or a page's `slug` that isn't lower-case letters, digits, `-` and `_`, or is one of the panel's own addresses | compile error that names the fix | breaking (it stopped the application at start) |
+| an address beginning or ending with `-` or `_`; a page at one of the panel's own addresses, `#[navis::page(slug = "login")]` | compile error | breaking (it was accepted; the page was never reached) |
+| `const SLUG: Option<&'static str> = Some(ORDERS)`, a constant or other expression | write the text out, `Some("orders")` | breaking |
+| `Orders::SLUG` of a resource without one is `None` | `Some("orders")`: the attribute writes the address it makes from the name | behaviour |
 
 Only `.on_record(..)` lost an argument: rustc says to remove it, which is right for `true` and
 wrong for `false`, so delete a call that said `false`. An action's `allowed` lost its second one:

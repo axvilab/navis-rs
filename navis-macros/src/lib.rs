@@ -19,7 +19,10 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 ///
 /// The model's `query` and `delete` are generated per model and aren't on a trait, so the
 /// attribute, which sees the concrete model, writes the few lines that call them. It also adds the
-/// resource to the panel's list, so there is nowhere else to name it.
+/// resource to the panel's list, so there is nowhere else to name it. It checks the resource's
+/// address, its `SLUG` or, without one, the one it makes from its name and writes into the
+/// `impl`: lower-case letters, digits, `-` and `_`, beginning and ending with a letter or a
+/// digit, and none of the panel's own pages.
 ///
 /// The settings that go in the attribute:
 ///
@@ -105,6 +108,9 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         Err(error) => return error.to_compile_error().into(),
     };
     with_cursor(&mut item);
+    if let Err(error) = resource_slug(&mut item) {
+        return error.to_compile_error().into();
+    }
     let resource = &item.self_ty;
     let model = item.items.iter().find_map(|item| match item {
         ImplItem::Type(alias) if alias.ident == "Model" => Some(&alias.ty),
@@ -1364,10 +1370,126 @@ fn access(
     }
 }
 
+/// The addresses right under the panel's path that are its own pages, which no resource and no
+/// page of the panel may have. A test in `navis` holds them to the panel's routes.
+const RESERVED: [&str; 10] = [
+    "login",
+    "logout",
+    "language",
+    "theme",
+    "density",
+    "markdown",
+    "components",
+    "columns",
+    "pick",
+    "related",
+];
+
+/// The addresses under a resource, and under one of its records, that the panel takes itself,
+/// which no page of the resource may have.
+const TAKEN: [&str; 6] = ["create", "export", "edit", "actions", "bulk", "fields"];
+
+/// Checks an address as it compiles, against its format and the panel's own addresses `own`;
+/// the error, at `span`, ends with `fix`. Two resources or pages with one address stay a check
+/// at start: the attribute sees one item at a time.
+fn check_slug(slug: &str, own: &[&str], span: proc_macro2::Span, fix: &str) -> syn::Result<()> {
+    let letter_or_digit = |ch: char| ch.is_ascii_lowercase() || ch.is_ascii_digit();
+    let problem = if slug.is_empty() {
+        "an address isn't empty".to_owned()
+    } else if !slug.chars().all(|ch| letter_or_digit(ch) || ch == '-' || ch == '_')
+        || !slug.starts_with(letter_or_digit)
+        || !slug.ends_with(letter_or_digit)
+    {
+        format!(
+            "`{slug}` can't be an address: lower-case letters, digits, `-` and `_` only, beginning and ending with a letter or a digit"
+        )
+    } else if own.contains(&slug) {
+        format!("`{slug}` is the panel's own address")
+    } else {
+        return Ok(());
+    };
+    Err(syn::Error::new(span, format!("{problem}; {fix}")))
+}
+
+/// Checks the resource's `SLUG`, or, without one, makes it from the resource's name, checks it
+/// and writes it into the `impl`: `OrderItems` is `order-items`.
+fn resource_slug(item: &mut ItemImpl) -> syn::Result<()> {
+    let given = item.items.iter_mut().find_map(|item| match item {
+        ImplItem::Const(constant) if constant.ident == "SLUG" => Some(constant),
+        _ => None,
+    });
+    if let Some(constant) = &given
+        && let Some(slug) = written_slug(&constant.expr)?
+    {
+        return check_slug(
+            &slug.value(),
+            &RESERVED,
+            slug.span(),
+            "give the resource another `SLUG`",
+        );
+    }
+    let name = match &*item.self_ty {
+        Type::Path(path) => path.path.segments.last().map(|segment| &segment.ident),
+        _ => None,
+    };
+    let Some(name) = name else {
+        return Err(syn::Error::new_spanned(
+            &item.self_ty,
+            "a resource's address is made from its name: give this one a `const SLUG`",
+        ));
+    };
+    let mut slug = String::new();
+    for ch in name.to_string().chars() {
+        if ch == '_' || (ch.is_uppercase() && !slug.is_empty()) {
+            slug.push('-');
+        }
+        if ch != '_' {
+            slug.extend(ch.to_lowercase());
+        }
+    }
+    check_slug(
+        &slug,
+        &RESERVED,
+        name.span(),
+        "it is made from the resource's name, so give the resource a `const SLUG`",
+    )?;
+    let value: syn::Expr = syn::parse_quote!(::std::option::Option::Some(#slug));
+    match given {
+        Some(constant) => constant.expr = value,
+        None => item
+            .items
+            .push(syn::parse_quote!(const SLUG: ::std::option::Option<&'static str> = #value;)),
+    }
+    Ok(())
+}
+
+/// The text of a `SLUG` written `Some("orders")`, or none for `None`.
+fn written_slug(expr: &syn::Expr) -> syn::Result<Option<syn::LitStr>> {
+    let last = |path: &syn::ExprPath| path.path.segments.last().map(|segment| segment.ident.to_string());
+    match expr {
+        syn::Expr::Path(path) if last(path).as_deref() == Some("None") => return Ok(None),
+        syn::Expr::Call(call) if call.args.len() == 1 => {
+            if let (syn::Expr::Path(path), Some(syn::Expr::Lit(literal))) = (&*call.func, call.args.first())
+                && last(path).as_deref() == Some("Some")
+                && let syn::Lit::Str(slug) = &literal.lit
+            {
+                return Ok(Some(slug.clone()));
+            }
+        }
+        _ => {}
+    }
+    Err(syn::Error::new_spanned(
+        expr,
+        "write the `SLUG` out, `Some(\"orders\")`, so the address is checked as the code compiles",
+    ))
+}
+
 /// An application's own page of the panel: `#[navis::page(icon = Icon::ChartBar, group =
 /// "Sales", allowed = can_see_reports)]` on `async fn reports(cx: PageContext<User>) ->
 /// navis::Result<Page>`. `slug` and `label` default to the function's name; `sort` orders the
-/// pages of a group.
+/// pages of a group. The address is checked as it compiles: lower-case letters, digits, `-` and
+/// `_`, beginning and ending with a letter or a digit, and none of the panel's own pages, or
+/// under a resource none of its own addresses (`create`, `edit` and the like).
 #[proc_macro_attribute]
 pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let function = parse_macro_input!(item as syn::ItemFn);
@@ -1435,7 +1557,18 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         .into();
     }
     let words = name.to_string();
-    let slug = slug.map_or_else(|| words.replace('_', "-"), |slug| slug.value());
+    let (slug, span, fix) = match slug {
+        Some(slug) => (slug.value(), slug.span(), "give the page another `slug`"),
+        None => (
+            words.replace('_', "-"),
+            name.span(),
+            "it is made from the page's name, so give the page a `slug`",
+        ),
+    };
+    let own: &[&str] = if resource.is_some() { &TAKEN } else { &RESERVED };
+    if let Err(error) = check_slug(&slug, own, span, fix) {
+        return error.to_compile_error().into();
+    }
     let label = label.map_or_else(
         || {
             let spaced = words.replace('_', " ");

@@ -1,0 +1,13 @@
+error: `login` is the panel's own address; give the page another `slug`
+  --> tests/compile-fail/page_slug_panels_own.rs:15:22
+   |
+15 | #[navis::page(slug = "login")]
+   |                      ^^^^^^^
+
+warning: unused imports: `PageContext` and `Page`
+ --> tests/compile-fail/page_slug_panels_own.rs:3:13
+  |
+3 | use navis::{Page, PageContext};
+  |             ^^^^  ^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

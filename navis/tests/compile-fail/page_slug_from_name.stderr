@@ -1,0 +1,13 @@
+error: `columns` is the panel's own address; it is made from the page's name, so give the page a `slug`
+  --> tests/compile-fail/page_slug_from_name.rs:16:10
+   |
+16 | async fn columns(_cx: PageContext<User>) -> navis::Result<Page> {
+   |          ^^^^^^^
+
+warning: unused imports: `PageContext` and `Page`
+ --> tests/compile-fail/page_slug_from_name.rs:3:13
+  |
+3 | use navis::{Page, PageContext};
+  |             ^^^^  ^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

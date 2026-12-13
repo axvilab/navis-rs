@@ -36,7 +36,7 @@ fn admins(cx: &PageContext<User>) -> bool {
 
 | Setting | What it does | Default |
 |---|---|---|
-| `slug = "reports"` | the page's address, `/admin/reports` | the function's name, `sales_report` → `sales-report` |
+| `slug = "reports"` | the page's address, `/admin/reports`: lower-case letters, digits, `-` and `_`, beginning and ending with a letter or a digit. One of the panel's own addresses (`login`, `columns`, `pick`, `related` and the like) doesn't compile | the function's name, `sales_report` → `sales-report` |
 | `label = "Reports"` | its name in the menu, translated | the function's name, `Sales report` |
 | `icon = Icon::ChartColumn` | its icon in the menu | a page |
 | `group = "Sales"` | the menu group it is in, after that group's resources | no group |
@@ -155,8 +155,9 @@ it. Each of those pages has the record's header, as its Overview does: **Edit**,
 offered on the record, **Delete** and, opened from the table, the arrows to the same page of the
 records before and after it there; the page's own `.actions(..)` follow. A
 page of the resource itself takes a `PageContext` and is at `/admin/orders/import`. A resource's
-pages aren't in the menu, so they take no `group`, `sort` or `badge`; `create`, `export` and
-`edit` are the panel's own addresses.
+pages aren't in the menu, so they take no `group`, `sort` or `badge`. Under a resource `create`,
+`export`, `edit`, `actions`, `bulk` and `fields` are the panel's own addresses, so a page there
+doesn't compile.
 
 ## A form on a page
 

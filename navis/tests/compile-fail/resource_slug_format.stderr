@@ -1,0 +1,13 @@
+error: `products-` can't be an address: lower-case letters, digits, `-` and `_` only, beginning and ending with a letter or a digit; give the resource another `SLUG`
+  --> tests/compile-fail/resource_slug_format.rs:15:45
+   |
+15 |     const SLUG: Option<&'static str> = Some("products-");
+   |                                             ^^^^^^^^^^^
+
+warning: unused import: `navis::Resource`
+ --> tests/compile-fail/resource_slug_format.rs:3:5
+  |
+3 | use navis::Resource;
+  |     ^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
