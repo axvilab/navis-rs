@@ -217,5 +217,29 @@ fn table(table: Table<Product>) -> Table<Product> {
 A kind is kept once per filter, when the panel starts. What a filter is set to is read once a
 request, for the list, its chip and its form.
 
+## A copy of a record
+
+The built-in Duplicate, `Action::replicate()`, is made of public parts a plugin or an
+application uses on its own: the address of a copy, `url::replicate::<R>(&record)`, which opens
+the form for a new record of `R` filled from the record, `.except(..)` to leave columns out of
+it, and `Permission::Replicate`, which allows an action where the policy allows creating a record
+and viewing this one. A row action's `.link(..)` leads to an address of its record:
+
+```rust
+fn actions(actions: Actions<Product>) -> Actions<Product> {
+    actions.row(
+        Action::new("copy")
+            .label("Duplicate")
+            .icon(Icon::Copy)
+            .permission(Permission::Replicate)
+            .link(|product: &Product| url::replicate::<CopiedProducts>(product).except([Product::name])),
+    )
+}
+```
+
+The address works anywhere a link does, `Button::link(..)` on a page or `Done::redirect(..)`,
+for any resource that creates records: the form asks the policy again, and saving it is creating
+a record like any other, through the store's input struct.
+
 A whole example plugin, `navis-stock-level`, is in the repository's `examples/` folder, with a
 column kind and a filter kind; the demo uses both on its products.

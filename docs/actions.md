@@ -187,6 +187,10 @@ fn actions(actions: Actions<Post>) -> Actions<Post> {
 - `.except(..)` leaves columns out of the copy, as the framework's `post.replicate().except(..)`
   does: of one type as an array, of several as a tuple. Their fields start as in a new
   record's form.
+- The address of a copy is `url::replicate::<Posts>(&post)`, with the same `.except(..)`: a
+  link or `Done::redirect(..)` opens it for any resource that creates records, where the policy
+  allows creating one and viewing this one. [Writing a plugin](plugins.md) builds Duplicate from
+  these parts.
 - A file field starts empty: a copy never shares its source's files, which go when either
   record is deleted.
 - When the resource's `create` gives the new form values, the record's values win for the

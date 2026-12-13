@@ -598,7 +598,7 @@ async fn the_guides_resources_start_the_panel() -> laravel::Result<()> {
 /// The kind and its option of `docs/plugins.md`, as a plugin crate writes them.
 mod plugin_guide {
     use laravel::model::model;
-    use navis::Resource;
+    use navis::{Action, Actions, Icon, Permission, Resource, url};
 
     #[model]
     pub struct Product {
@@ -679,6 +679,24 @@ mod plugin_guide {
 
         fn table(table: Table<Product>) -> Table<Product> {
             table.column(Product::name).column(Product::stock).stock_level(5)
+        }
+    }
+
+    /// A copy of a record from the guide's public parts.
+    pub struct CopiedProducts;
+
+    #[navis::resource]
+    impl Resource for CopiedProducts {
+        type Model = Product;
+
+        fn actions(actions: Actions<Product>) -> Actions<Product> {
+            actions.row(
+                Action::new("copy")
+                    .label("Duplicate")
+                    .icon(Icon::Copy)
+                    .permission(Permission::Replicate)
+                    .link(|product: &Product| url::replicate::<CopiedProducts>(product).except([Product::name])),
+            )
         }
     }
 
