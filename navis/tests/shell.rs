@@ -67,6 +67,25 @@ async fn too_many_tries_say_how_long_to_wait() -> laravel::Result<()> {
 }
 
 #[tokio::test]
+async fn a_panel_without_a_login_limit_takes_every_try() -> laravel::Result<()> {
+    let (app, _, _) = app_with(sqlite(), |panel| panel.without_login_limit()).await?;
+    for _ in 0..7 {
+        app.post("/admin/login")
+            .from("/admin/login")
+            .form([("email", "demo@example.com"), ("password", "wrong")])
+            .await
+            .assert_redirect_back_with_errors(&["email"]);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[should_panic(expected = "Navis: `login_attempts(0)` allows no sign-in; give at least 1, or `.without_login_limit()`")]
+async fn no_login_attempts_stop_the_application() {
+    let _ = app_with(sqlite(), |panel| panel.login_attempts(0)).await;
+}
+
+#[tokio::test]
 async fn a_signed_in_customer_may_not_enter() -> laravel::Result<()> {
     let (app, _, customer) = app(sqlite()).await?;
     app.get("/admin").acting_as(&customer).await.assert_forbidden();

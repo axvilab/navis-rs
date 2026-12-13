@@ -458,7 +458,7 @@ mod shop {
                 .count()
                 .label("Products")
                 .page_sizes([PageSize::Rows(20), PageSize::Rows(50), PageSize::All])
-                .per_page(20)
+                .per_page(PageSize::Rows(20))
                 .extreme_page_links(true)
                 .filter(Collection::products)
                 .presence()

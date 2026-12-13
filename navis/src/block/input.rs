@@ -90,6 +90,7 @@ impl<T, C: Cursor> InputForm<T, C> {
     /// # Panics
     ///
     /// When `values` doesn't serialize to a map of fields.
+    #[track_caller]
     pub fn fill(self, values: impl serde::Serialize) -> InputForm<T, C::Settled> {
         let Ok(Value::Object(values)) = serde_json::to_value(values) else {
             panic!("Navis: a form is filled from something with fields, such as a struct");

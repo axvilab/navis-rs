@@ -13,7 +13,7 @@
 
 use laravel::model::Model;
 
-use super::{Action, Finished};
+use super::{Action, Finished, Spec};
 
 /// Not given a run yet: [`Action::new`].
 pub struct NotRun;
@@ -181,20 +181,63 @@ pub trait FieldAction<M: Model> {
 #[diagnostic::do_not_recommend]
 impl<M: Model, I, G> RowAction<M> for Action<M, RowReady, I, G> {
     fn finished(self) -> Finished<M> {
-        Finished(self.spec)
+        Finished(asked(self.spec, "a row action", &["title", "count", "label", "plural"]))
     }
 }
 
 #[diagnostic::do_not_recommend]
 impl<M: Model, I, G> BulkAction<M> for Action<M, BulkReady, I, G> {
     fn finished(self) -> Finished<M> {
-        Finished(self.spec)
+        Finished(asked(self.spec, "a bulk action", &["count", "label", "plural"]))
     }
 }
 
 #[diagnostic::do_not_recommend]
 impl<M: Model, G> FieldAction<M> for Action<M, FieldReady, (), G> {
     fn finished(self) -> Finished<M> {
-        Finished(self.spec)
+        Finished(asked(self.spec, "a field's action", &["title", "label", "plural"]))
+    }
+}
+
+/// `spec`, stopped at start when its question names a placeholder its kind doesn't fill
+/// (`"Restock :titel?"`), which would show as written. Only the text's contents can tell, so
+/// it is checked as the resource is listed, at start.
+fn asked<M: Model>(spec: Spec<M>, kind: &str, fills: &[&str]) -> Spec<M> {
+    if let Some(question) = &spec.confirm
+        && let Some(name) = unfilled(question, fills)
+    {
+        panic!(
+            "Navis: the action `{}` asks “{question}”, but `:{name}` names nothing; {kind}'s question may name :{}",
+            spec.label,
+            fills.join(", :")
+        );
+    }
+    spec
+}
+
+/// The first placeholder of `question`, `:name` in any case, that isn't one of `fills`.
+fn unfilled<'a>(question: &'a str, fills: &[&str]) -> Option<&'a str> {
+    question.match_indices(':').find_map(|(at, _)| {
+        let rest = &question[at + 1..];
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphabetic() || c == '_'))
+            .unwrap_or(rest.len());
+        let name = &rest[..end];
+        let known = name.is_empty() || fills.iter().any(|fill| fill.eq_ignore_ascii_case(name));
+        (!known).then_some(name)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unfilled;
+
+    #[test]
+    fn a_question_names_only_what_its_kind_fills() {
+        let fills = ["title", "count"];
+        assert_eq!(unfilled("Refund :title?", &fills), None);
+        assert_eq!(unfilled(":Title, :COUNT of them at 10:30: sure?", &fills), None);
+        assert_eq!(unfilled("Restock :titel?", &fills), Some("titel"));
+        assert_eq!(unfilled("Archive :count :plural?", &fills), Some("plural"));
     }
 }

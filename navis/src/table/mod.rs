@@ -356,7 +356,7 @@ pub(crate) struct TableSpec<M> {
     named: Vec<ColumnSpec<M>>,
     /// How many rows a page shows to begin with, and which sizes the user may pick; the
     /// panel's when not set.
-    pub(crate) per_page: Option<u64>,
+    pub(crate) per_page: Option<PageSize>,
     pub(crate) page_sizes: Option<Vec<PageSize>>,
     /// Pages at all: without them the table shows every row, up to a thousand.
     pub(crate) paginated: bool,
@@ -427,12 +427,12 @@ fn value_text(value: impl serde::Serialize) -> String {
 /// Stops at start when the page sizes of a table or the panel (`whose`) are none, hold a size
 /// of no rows or more than "All" shows, or leave out the size a page starts with.
 #[track_caller]
-pub(crate) fn pages_checked(owner: &str, whose: &str, sizes: &[PageSize], first: Option<u64>) {
+pub(crate) fn pages_checked(owner: &str, whose: &str, sizes: &[PageSize], first: Option<PageSize>) {
     assert!(
         !sizes.is_empty(),
         "Navis: the {whose} of `{owner}` offers no page size; name at least one, or `.without_pages()`"
     );
-    for size in sizes {
+    for size in sizes.iter().chain(first.as_ref()) {
         if let PageSize::Rows(rows) = size {
             assert!(
                 (1..=list::ALL_ROWS).contains(&u64::from(*rows)),
@@ -443,8 +443,9 @@ pub(crate) fn pages_checked(owner: &str, whose: &str, sizes: &[PageSize], first:
     }
     if let Some(first) = first {
         assert!(
-            sizes.iter().any(|size| size.rows() == first),
-            "Navis: the {whose} of `{owner}` starts with pages of {first} rows, which isn't one of its page sizes {sizes:?}"
+            sizes.iter().any(|size| size.rows() == first.rows()),
+            "Navis: the {whose} of `{owner}` starts with pages of {} rows, which isn't one of its page sizes {sizes:?}",
+            first.rows()
         );
     }
 }
@@ -456,8 +457,6 @@ pub(crate) const COLUMN_WIDTHS: [&str; 4] = ["6rem", "12rem", "20rem", "100%"];
 fn fixed(width: Width) -> bool {
     match width {
         Width::Narrow | Width::Medium | Width::Wide => true,
-        _ => width
-            .length()
-            .is_some_and(|length| !length.is_percent() && length.css().is_some()),
+        _ => width.length().is_some_and(|length| !length.is_percent()),
     }
 }

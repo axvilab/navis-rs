@@ -2152,8 +2152,9 @@ document.addEventListener("DOMContentLoaded", function () {
     // A select of several keeps to a line or two: the first few picked show as chips, the
     // others are counted in a "+N" that shows them all, and its list ticks every option picked,
     // those picked first when it opens (Tom Select's checkbox_options plugin).
-    var chipValues = multiple ? parseInt(select.dataset.chipValues || "0", 10) : 0;
-    var compact = chipValues > 0 && window.TomSelect.plugins && window.TomSelect.plugins.checkbox_options ? {
+    // `0` names no chip and only counts them.
+    var chipValues = multiple && select.dataset.chipValues ? parseInt(select.dataset.chipValues, 10) : -1;
+    var compact = chipValues >= 0 && window.TomSelect.plugins && window.TomSelect.plugins.checkbox_options ? {
       plugins: (remote.plugins || []).concat([{ name: "checkbox_options", options: { className: "nv-checkbox" } }]),
       hideSelected: false,
       sortField: [{ field: "nv_unpicked" }, { field: "$score", direction: "desc" }, { field: "$order" }],

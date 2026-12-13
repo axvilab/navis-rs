@@ -55,7 +55,7 @@ pub(crate) fn page_sizes<M: Model>(table: &TableSpec<M>, panel: &crate::panel::S
     }
     let sizes = table.page_sizes.as_deref().unwrap_or(&panel.page_sizes);
     let mut sizes: Vec<u64> = sizes.iter().map(|size| size.rows()).collect();
-    let first = table.per_page.unwrap_or(panel.per_page);
+    let first = table.per_page.map_or(panel.per_page, super::PageSize::rows);
     if !sizes.contains(&first) {
         sizes.push(first);
     }

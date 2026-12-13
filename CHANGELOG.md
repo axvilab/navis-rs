@@ -156,6 +156,13 @@ All notable changes to Navis are written down here. The format follows
   block, `Step`, `Page`, `Table`, `Form`, `InputForm`, `RecordView`, `Relations`, `Action`,
   `Actions`, `Notice`, `Screens`, `Places`, `Theme` and `Panel` take them:
   `Button::new("Ship").when(!order.can_ship(), Button::disabled)`.
+- `Rgb::hex("#16a34a")` is a `const fn`: a colour kept in a `const` is checked as the code
+  compiles.
+- `Panel::without_login_limit()`, for a panel whose sign-in is limited elsewhere, such as by a
+  proxy.
+- `Badge::new(..)` and `Text::new(..)` take any value that displays, `Badge::new(product.stock)`,
+  as `Stat::new(..)` does.
+- `chip_values(0)` only counts a filter's values: "Author +5".
 
 ### Changed
 
@@ -264,6 +271,13 @@ What to change when upgrading from 0.4:
 | a column's `.wrap(true)` | `.wrap()` | breaking |
 | `Button::new_tab(true)`, `disabled(true)`; `Badge::dot(true)`; `Callout::dismissible(true)`; `Section::collapsible(true)`, `collapsed(true)`, `aside(true)`, `compact(true)`, `secondary(true)`; `Card::compact(true)`, `EmptyState::compact(true)`; `Text::mono(true)`; `Steps::vertical(true)` | the same method without the argument: `.disabled()` | breaking |
 | a condition given to one of them, `Button::disabled(!order.can_ship())` | `.when(!order.can_ship(), Button::disabled)` | breaking |
+| a table's or the panel's `.per_page(25)` | `.per_page(PageSize::Rows(25))`, or `PageSize::All` | breaking |
+| `Length::px(0)`, `Length::percent(0)`, `Length::percent(150)` | written as they are, `0px`, `0%`, `150%` | behaviour (they were left out) |
+| `Length::rem(-1.0)`, or not a number | panics where it is called; in a `const`, a compile error | breaking (it was left out) |
+| `chip_values(0)` | the chip only counts the values | behaviour (it named one) |
+| `.class("btn.primary")` on a block, a character a class can't hold | a debug build panics at the page that shows it; a release build leaves the character out and logs it once | behaviour (it was left out) |
+| an action's `.confirm(..)` naming a placeholder its kind doesn't fill, `":titel"`, `:title` on a bulk action, `:count` on a field's action | stops the application at start | breaking (it showed as written) |
+| `Panel::login_attempts(0)` | stops the application at start, naming `.without_login_limit()` for no limit | message (the framework's throttle stopped it, saying only that a limit can't be zero) |
 
 `.on_record(..)` and the options in the two rows above lost an argument: rustc says to remove
 it, which is right for `true` and wrong for anything else. Delete a call that said `false`, and

@@ -244,6 +244,9 @@ Panel::<User>::new()
         .stylesheet("/css/admin.css"))
 ```
 
+A colour the code keeps in a `const` is written `Rgb::hex("#16a34a")` (`navis::theme::Rgb`),
+so a mistyped one doesn't compile; a text given to the theme is checked at start.
+
 Sizes are said the same way everywhere: a named step first, `Width::Medium` or
 `Height::Large`, and an exact length only when it must be, `Width::exact(Length::px(480))`
 or `Length::rem(2.0)` wherever a width or a height is taken.

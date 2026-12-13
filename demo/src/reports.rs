@@ -62,7 +62,7 @@ async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
             Row::new()
                 .justify(Justify::Between)
                 .add(Text::new(product.name.clone()))
-                .add(Badge::new(product.stock.to_string()).color(left)),
+                .add(Badge::new(product.stock).color(left)),
         );
     }
 

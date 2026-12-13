@@ -1,0 +1,11 @@
+error[E0080]: evaluation panicked: Navis: `Length::rem(..)` takes a number of rem, zero or more
+ --> tests/compile-fail/length_rem_below_zero.rs:4:21
+  |
+4 | const GAP: Length = Length::rem(-1.0);
+  |                     ^^^^^^^^^^^^^^^^^ evaluation of `GAP` failed here
+
+note: erroneous constant encountered
+ --> tests/compile-fail/length_rem_below_zero.rs:7:13
+  |
+7 |     let _ = GAP;
+  |             ^^^

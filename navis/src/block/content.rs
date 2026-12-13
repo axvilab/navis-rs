@@ -104,10 +104,10 @@ impl Button {
 pub struct Badge(pub(super) Block);
 
 impl Badge {
-    /// A badge of this text, neutral.
-    pub fn new(text: impl Into<String>) -> Self {
+    /// A badge of this text or value, neutral: `Badge::new("Paid")`, `Badge::new(product.stock)`.
+    pub fn new(text: impl std::fmt::Display) -> Self {
         let mut block = Block::new("badge");
-        block.set("text", text.into());
+        block.set("text", text.to_string());
         block.set("color", Color::Neutral.as_str());
         block.set("size", Size::Medium.as_str());
         Self(block)

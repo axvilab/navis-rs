@@ -388,6 +388,7 @@ impl<M: Model + Send + Sync + 'static> Action<M> {
     ///
     /// When the name has no Latin letter or digit, which its address is made of: name it in
     /// them and give the button any words with `.label(..)`.
+    #[track_caller]
     pub fn new(name: impl Into<String>) -> Self {
         let name = name.into();
         assert!(
@@ -655,8 +656,14 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
     /// Asks this question in the panel's dialog before running. `:title` is the record's title
     /// ("the new product" in the form for a new record, which has none yet) and `:count` the
     /// number of selected records (`"Refund :title?"`, `"Archive :count
-    /// products?|..."` with the language's count forms). Without the script the question is a
-    /// page of its own. An action with an input asks it above its form instead.
+    /// products?|..."` with the language's count forms); `:label` and `:plural` the resource's
+    /// names. Without the script the question is a page of its own. An action with an input
+    /// asks it above its form instead.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the question names another placeholder, or one its kind doesn't fill:
+    /// `:count` on a field's action, `:title` on a bulk action.
     pub fn confirm(mut self, question: impl Into<String>) -> Self {
         self.spec.confirm = Some(question.into());
         self

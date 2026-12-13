@@ -355,12 +355,14 @@ macro_rules! settings {
             }
             /// A class of the application's own stylesheet, for what the settings don't cover.
             /// Letters, digits, dashes and underscores; several separated by spaces.
+            ///
+            /// # Panics
+            ///
+            /// In a debug build, when the class holds another character, `"btn.primary"`; a
+            /// release build leaves the character out and logs it once.
+            #[track_caller]
             pub fn class(mut self, class: &str) -> Self {
-                let clean: String = class
-                    .chars()
-                    .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ' '))
-                    .collect();
-                self.0.class.push_str(&clean);
+                self.0.class.push_str(&class_checked(class));
                 self.0.class.push(' ');
                 self
             }
@@ -372,6 +374,28 @@ macro_rules! settings {
             }
         }
     )*};
+}
+
+/// `class` with only the characters a class may hold. A block is built for each request, so
+/// the type can't refuse a text and a panic would fail a page in production: a debug build
+/// stops at the page that shows it, a release build drops the rest and logs it once.
+#[track_caller]
+fn class_checked(class: &str) -> std::borrow::Cow<'_, str> {
+    let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ' ');
+    if class.chars().all(allowed) {
+        return std::borrow::Cow::Borrowed(class);
+    }
+    let message = format!(
+        "Navis: the class `{class}` holds a character a class can't; use letters, digits, `-` and `_`, several separated by spaces"
+    );
+    if cfg!(debug_assertions) {
+        panic!("{message}");
+    }
+    static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        tracing::warn!("{message} (at {})", std::panic::Location::caller());
+    }
+    std::borrow::Cow::Owned(class.chars().filter(|c| allowed(*c)).collect())
 }
 
 /// The name `navis.css` gives the screens `screen` covers alone.
@@ -600,7 +624,7 @@ mod tests {
             .span(Columns::Two)
             .visible_from(Screen::Tablet)
             .hidden_on(Screen::Wide)
-            .class("promo \"><script>")
+            .class("promo")
             .into();
         assert_eq!(
             block.style,
@@ -608,7 +632,13 @@ mod tests {
         );
         assert_eq!(block.span.as_deref(), Some("2"));
         assert_eq!((block.from, block.hide_on), (Some("md"), Some("wide")));
-        assert_eq!(block.class, "promo script ");
+        assert_eq!(block.class, "promo ");
+    }
+
+    #[test]
+    #[should_panic(expected = "the class `promo \"><script>` holds a character a class can't")]
+    fn a_class_with_other_characters_is_refused_in_a_debug_build() {
+        let _ = Card::new().class("promo \"><script>");
     }
 
     #[test]
