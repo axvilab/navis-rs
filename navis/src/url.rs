@@ -19,7 +19,7 @@ use std::fmt;
 use std::sync::OnceLock;
 
 use crate::Resource;
-use crate::table::list::{encode_segment, key_of};
+use crate::table::list::{encode_segment, key_of, view_url};
 
 /// The panel's path, such as `/admin`, empty at the root: the first panel's, set as it starts.
 static PATH: OnceLock<String> = OnceLock::new();
@@ -82,13 +82,13 @@ pub fn create<R: Resource>() -> PanelAddress {
 /// The record's own page, `/admin/orders/7`, or its form when `R` has no such page
 /// (`without_view()`).
 pub fn record<R: Resource>(record: &R::Model) -> PanelAddress {
-    let key = key_of(record);
-    // A key spelt as one of the resource's own pages can't have a page of its own.
     let viewless = WITHOUT_VIEW.get().is_some_and(|ids| ids.contains(&TypeId::of::<R>()));
-    if viewless || matches!(key.as_str(), "create" | "export") {
-        return edit::<R>(record);
+    let (list, key) = (list::<R>().0, key_of(record));
+    // `view_url` leaves out a key spelt as one of the resource's own pages.
+    match view_url(&list, &key).filter(|_| !viewless) {
+        Some(page) => PanelAddress(page),
+        None => PanelAddress(format!("{list}/{}/edit", encode_segment(&key))),
     }
-    PanelAddress::of(&format!("/{}/{}", slug::<R>(), encode_segment(&key)))
 }
 
 /// The record's form: `/admin/orders/7/edit`.
@@ -156,10 +156,10 @@ fn slug<R: Resource>() -> &'static str {
 /// Keeps the panel's path for the addresses, before anything that may build one. A second panel
 /// at another path doesn't change it.
 pub(crate) fn start(path: &str) {
-    if PATH.get_or_init(|| path.to_owned()) != path {
+    let first = PATH.get_or_init(|| path.to_owned());
+    if first != path {
         tracing::warn!(
-            "Navis: a second panel at `{path}`; `navis::url` builds addresses in the first one's, `{}`",
-            PATH.get().map_or("", String::as_str)
+            "Navis: a second panel at `{path}`; `navis::url` builds addresses in the first one's, `{first}`"
         );
     }
 }
