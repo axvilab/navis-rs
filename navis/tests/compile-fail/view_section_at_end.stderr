@@ -7,4 +7,4 @@ error[E0277]: a definition can't end on `OnSection`, an item that isn't finished
    |     ------------------------------------------- return type was inferred to be `RecordView<Order, OnSection>` here
    |
    = help: the trait `navis::Complete` is not implemented for `OnSection`
-   = note: a section needs a field or a detail after it: `.section("Price").field(Product::price_cents)`; leave out a section with nothing in it
+   = note: a section, a tab, a step or a fieldset needs a field or a detail after it: `.section("Price").field(Product::price_cents)`; leave out one with nothing in it

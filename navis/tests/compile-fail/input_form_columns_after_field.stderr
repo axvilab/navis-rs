@@ -1,4 +1,4 @@
-error[E0277]: `.columns(..)` sets the columns of the form or the page before its first field or detail, or a section's right after `.section(..)`, but here it follows `OnField<std::string::String>`
+error[E0277]: `.columns(..)` sets the columns of the form or the page before its first field or detail, or a section's or a fieldset's right after it starts, but here it follows `OnField<std::string::String>`
   --> tests/compile-fail/input_form_columns_after_field.rs:31:76
    |
 31 |     let _ = Block::from(InputForm::new().run(send).field(Message::subject).columns(Columns::Two));

@@ -29,7 +29,7 @@ pub trait Cursor {
 #[diagnostic::on_unimplemented(
     message = "a definition can't end on `{Self}`, an item that isn't finished",
     label = "the definition ends on an unfinished item",
-    note = "a section needs a field or a detail after it: `.section(\"Price\").field(Product::price_cents)`; leave out a section with nothing in it"
+    note = "a section, a tab, a step or a fieldset needs a field or a detail after it: `.section(\"Price\").field(Product::price_cents)`; leave out one with nothing in it"
 )]
 pub trait Complete: Cursor {}
 
@@ -61,14 +61,14 @@ pub struct OnSection;
 #[diagnostic::on_unimplemented(
     message = "a section's option follows `.section(..)`, but here it follows `{Self}`",
     label = "needs `.section(..)` right before it",
-    note = "`.description(..)` is the line under a section's heading, and a record's page folds a section or sets it aside with `.collapsible()`, `.collapsed()` and `.aside()`: `.section(\"Payment\").description(\"Tax included.\")`; a field or a detail takes `.helper(..)`"
+    note = "a section folds or sits aside with `.collapsible()`, `.collapsed()` and `.aside()` right after it: `.section(\"Payment\").collapsible()`; a field or a detail takes `.helper(..)`"
 )]
 pub trait SectionCursor: Cursor {}
 
 /// A state where columns may be set: the container's, before its first field or detail, or a
 /// section's, right after it starts.
 #[diagnostic::on_unimplemented(
-    message = "`.columns(..)` sets the columns of the form or the page before its first field or detail, or a section's right after `.section(..)`, but here it follows `{Self}`",
+    message = "`.columns(..)` sets the columns of the form or the page before its first field or detail, or a section's or a fieldset's right after it starts, but here it follows `{Self}`",
     label = "a field, a detail or a setting comes before it",
     note = "move it before the first field or detail, or right after the section's `.section(..)`; a field or a detail takes several columns with `.span(..)`, or the whole row with `.wide()`"
 )]
@@ -126,6 +126,14 @@ impl Cursor for OnFieldset {
     type Settled = OnFieldset;
 }
 
+/// A state a step may start after: nothing waiting.
+#[diagnostic::on_unimplemented(
+    message = "a step starts with a field, but `.step(..)` follows `{Self}`",
+    label = "a step, a tab, a section or a fieldset with nothing in it before it",
+    note = "name the earlier part's fields before the next `.step(..)`, or leave the empty one out"
+)]
+pub trait StartsStep: Cursor {}
+
 /// A state a tab may start after: nothing waiting, or a step just started, whose first part
 /// the tab is.
 #[diagnostic::on_unimplemented(
@@ -168,6 +176,9 @@ pub trait TabCursor: Cursor {}
     note = "`.description(..)` is the line under a section's heading or a step's name: `.section(\"Payment\").description(\"Tax included.\")`; a field or a detail takes `.helper(..)`"
 )]
 pub trait TakesDescription: Cursor {}
+
+#[diagnostic::do_not_recommend]
+impl<C: NotSection> StartsStep for C {}
 
 #[diagnostic::do_not_recommend]
 impl<C: NotSection> StartsTab for C {}

@@ -1,0 +1,9 @@
+error[E0277]: a definition can't end on `OnStep`, an item that isn't finished
+  --> tests/compile-fail/input_form_step_at_end.rs:31:13
+   |
+31 |     let _ = Block::from(InputForm::new().run(send).field(Message::subject).step("More"));
+   |             ^^^^^ the definition ends on an unfinished item
+   |
+   = help: the trait `navis::Complete` is not implemented for `OnStep`
+   = note: a section, a tab, a step or a fieldset needs a field or a detail after it: `.section("Price").field(Product::price_cents)`; leave out one with nothing in it
+   = note: required for `navis::block::Block` to implement `From<InputForm<Message, OnStep>>`

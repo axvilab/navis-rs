@@ -1,0 +1,17 @@
+error[E0277]: an icon follows `.tab(..)` or `.step(..)`, but here it follows `OnField<std::string::String>`
+  --> tests/compile-fail/form_icon_after_field.rs:48:31
+   |
+48 |     form.field(Order::number).icon(Icon::Tag)
+   |                               ^^^^ needs `.tab(..)` or `.step(..)` right before it
+   |
+   = help: the trait `TabCursor` is not implemented for `OnField<std::string::String>`
+   = note: name the tab or the step first: `.tab("Pricing").icon(Icon::Tag)`
+note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::icon`
+  --> src/form/options.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn icon(mut self, icon: Icon) -> Self
+   |     where
+   |         C: TabCursor,
+   |            ^^^^^^^^^ required by this bound in `form::options::<impl Form<M, C, I>>::icon`

@@ -603,7 +603,7 @@ impl<M: Model, C, I> Form<M, C, I> {
     #[must_use]
     pub fn step(mut self, label: impl Into<String>) -> Form<M, OnStep, I>
     where
-        C: NotSection,
+        C: StartsStep,
     {
         self.spec.sections.start_step(label.into());
         Form::at(self.spec)

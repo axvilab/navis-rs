@@ -5,8 +5,8 @@ use std::marker::PhantomData;
 use super::*;
 pub use crate::action::kind::NotRun;
 use crate::form::cursor::{
-    Complete, Cursor, FieldCursor, NoItem, NotSection, OnField, OnFieldset, OnSection, OnStep, OnTab, SectionCursor,
-    StartsFieldset, StartsSection, StartsTab, TabCursor, TakesColumns, TakesDescription,
+    Complete, Cursor, FieldCursor, NoItem, OnField, OnFieldset, OnSection, OnStep, OnTab, SectionCursor,
+    StartsFieldset, StartsSection, StartsStep, StartsTab, TabCursor, TakesColumns, TakesDescription,
 };
 use crate::value::Textual;
 
@@ -163,7 +163,7 @@ impl<T, C, R> InputForm<T, C, R> {
     /// [`Form::step`](crate::Form::step) does. A field follows it.
     pub fn step(mut self, label: impl Into<String>) -> InputForm<T, OnStep, R>
     where
-        C: NotSection,
+        C: StartsStep,
     {
         self.form.sections.start_step(label.into());
         self.at()

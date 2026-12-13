@@ -5,7 +5,7 @@ error[E0277]: a section's option follows `.section(..)`, but here it follows `On
    |                                ^^^^^^^^^^^ needs `.section(..)` right before it
    |
    = help: the trait `SectionCursor` is not implemented for `OnDetail<std::string::String>`
-   = note: `.description(..)` is the line under a section's heading, and a record's page folds a section or sets it aside with `.collapsible()`, `.collapsed()` and `.aside()`: `.section("Payment").description("Tax included.")`; a field or a detail takes `.helper(..)`
+   = note: a section folds or sits aside with `.collapsible()`, `.collapsed()` and `.aside()` right after it: `.section("Payment").collapsible()`; a field or a detail takes `.helper(..)`
 note: required by a bound in `RecordView::<M, C>::description`
   --> src/record_view/mod.rs
    |

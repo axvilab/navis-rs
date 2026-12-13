@@ -24,7 +24,7 @@ use std::marker::PhantomData;
 use crate::cursor::cursor;
 pub use crate::cursor::{
     AfterSetting, Complete, Cursor, NoItem, NotSection, OnFieldset, OnSection, OnStep, OnTab, SectionCursor,
-    StartsFieldset, StartsSection, StartsTab, TabCursor, TakesColumns, TakesDescription,
+    StartsFieldset, StartsSection, StartsStep, StartsTab, TabCursor, TakesColumns, TakesDescription,
 };
 
 /// A field holding values of `T`: named by a column of the model, `Product::price_cents`, or by

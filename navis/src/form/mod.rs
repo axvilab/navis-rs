@@ -66,7 +66,7 @@ mod view;
 pub use self::cursor::{
     AfterSetting, BelongsToCursor, Complete, Cursor, FieldCursor, NoItem, NotSection, OnBelongsToField, OnField,
     OnFieldset, OnManyToManyField, OnSection, OnStep, OnTab, PickerCursor, SectionCursor, StartsFieldset,
-    StartsSection, StartsTab, TabCursor, TakesColumns, TakesDescription, Unchecked,
+    StartsSection, StartsStep, StartsTab, TabCursor, TakesColumns, TakesDescription, Unchecked,
 };
 pub(crate) use self::section::*;
 pub(crate) use self::spec::*;
