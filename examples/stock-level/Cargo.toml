@@ -1,0 +1,10 @@
+[package]
+name = "navis-stock-level"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "An example plugin for Navis: a column kind for stock levels"
+
+[dependencies]
+laravel-rust = { version = "0.3", default-features = false }
+navis = { path = "../../navis" }
