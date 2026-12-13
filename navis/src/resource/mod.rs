@@ -92,6 +92,11 @@ pub use self::traits::*;
 ///
 /// It is worked out for every page of the panel that shows the menu, so keep it to one quick
 /// query, or cache it.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't a resource",
+    label = "not a resource",
+    note = "a resource is a type with `#[navis::resource] impl navis::Resource for ..`"
+)]
 pub trait Resource: Send + Sync + 'static {
     /// The model the resource shows.
     type Model: Model + Serialize + Send + Sync;

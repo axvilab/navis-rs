@@ -812,14 +812,16 @@ mod notice_guide {
 
     use navis::{Color, Icon, Notice, Size};
 
+    use super::shop::{Order, Orders};
+
     #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
-    fn tell() {
+    fn tell(order: &Order) {
         Notice::new("Ship delayed")
             .body("Storm in the bay")
             .color(Color::Warning)
             .icon(Icon::Ship)
             .closes_after(Duration::from_secs(10))
-            .link("Track it", "/admin/orders/3/delivery")
+            .link("Track it", navis::url::record::<Orders>(order))
             .size(Size::Large)
             .send();
     }
@@ -929,6 +931,7 @@ mod record_page_guide {
     use navis::block::{Button, Detail};
     use navis::{Page, RecordContext};
 
+    use super::pages_guide::reports;
     use super::shop::{Order, OrderStatus, Orders};
     use crate::support::User;
 
@@ -942,8 +945,19 @@ mod record_page_guide {
         cx.record().status == OrderStatus::Paid
     }
 
+    fn links(order: &Order) -> Vec<Button> {
+        vec![
+            Button::link("Orders", navis::url::list::<Orders>()),
+            Button::link("New order", navis::url::create::<Orders>()),
+            Button::link("Open", navis::url::record::<Orders>(order)),
+            Button::link("Edit", navis::url::edit::<Orders>(order)),
+            Button::link("Pack", navis::url::record_page::<packing>(order)),
+            Button::link("Reports", navis::url::page::<reports>()),
+        ]
+    }
+
     fn ship(order: &Order, tracking: Option<String>) -> Button {
-        Button::link("Ship", "/admin/orders")
+        Button::link("Ship", navis::url::record_page::<packing>(order))
             .when(order.status != OrderStatus::Paid, Button::disabled)
             .when_some(tracking, |button, number| button.tooltip(number))
     }
@@ -951,6 +965,7 @@ mod record_page_guide {
 
 /// The example of `docs/pages.md`.
 mod pages_guide {
+    use super::screens_guide::Orders;
     use super::support::{Order, User};
 
     use navis::block::{Button, Grid, Section, Stat, Text, Trend};
@@ -959,11 +974,11 @@ mod pages_guide {
     pub const SALES: MenuGroup = MenuGroup::new("Sales").icon(Icon::Wallet).sort(1);
 
     #[navis::page(icon = Icon::ChartColumn, group = SALES, allowed = admins)]
-    async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
+    pub async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
         let orders = Order::query().count().await?;
         Ok(Page::new("Reports")
             .description("How the shop is doing")
-            .actions([Button::link("All orders", "/admin/orders").look(Look::Outline)])
+            .actions([Button::link("All orders", navis::url::list::<Orders>()).look(Look::Outline)])
             .add(
                 Grid::new(Columns::Three)
                     .gap(Space::Large)
@@ -1011,6 +1026,8 @@ mod screens_guide {
     use navis::block::{Button, Callout, Stat};
     use navis::{Color, RecordContext, Resource, Screens, Width};
 
+    use super::pages_guide::reports;
+
     pub struct Orders;
 
     #[navis::resource]
@@ -1021,7 +1038,7 @@ mod screens_guide {
         fn screens(screens: Screens<Order>) -> Screens<Order> {
             screens
                 .list(|list| {
-                    list.header(Button::link("Reports", "/admin/reports"))
+                    list.header(Button::link("Reports", navis::url::page::<reports>()))
                         .above_using(async || {
                             let placed = Order::query().count().await?;
                             Ok(vec![Stat::new("Orders", placed).into()])

@@ -5,7 +5,7 @@
 //! fn screens(screens: Screens<Order>) -> Screens<Order> {
 //!     screens
 //!         .list(|list| list
-//!             .header(Button::link("Import", "/admin/orders/import"))
+//!             .header(Button::link("Import", navis::url::page::<import>()))
 //!             .above_using(async || Ok(vec![Stat::new("Today", today().await?).into()])))
 //!         .record(|record| record.aside_using(async |cx: RecordContext<User, Order>| {
 //!             Ok(vec![Callout::new(cx.record().number.clone()).into()])

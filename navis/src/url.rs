@@ -120,7 +120,7 @@ pub fn record_page<P: RecordPageRoute>(record: &<P::Resource as Resource>::Model
 /// A page of your own that isn't about one record, as `#[navis::page]` marks it.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` isn't a page with an address of its own",
-    label = "not a page of the panel, or a page of one record",
+    label = "a page of one record, or not a page",
     note = "`url::page::<P>()` takes the name of an `async fn` marked `#[navis::page]`; a page that takes a `RecordContext` is about one record: `url::record_page::<{Self}>(&record)`"
 )]
 pub trait PageRoute {
