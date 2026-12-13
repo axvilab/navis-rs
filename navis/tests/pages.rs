@@ -5,7 +5,7 @@ use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::date;
 use navis::block::{Badge, Button, Grid, Stat, Text};
-use navis::{Color, Columns, Currency, Icon, Page, PageContext, Resource, ScreenContext, Width};
+use navis::{Color, Columns, Currency, Icon, Page, PageContext, Resource, Width};
 use support::{Product, User, app, products, sqlite};
 
 pub struct Products;
@@ -14,9 +14,13 @@ pub struct Products;
 impl Resource for Products {
     type Model = Product;
 
-    async fn badge(_cx: ScreenContext<Product>) -> navis::Result<Option<Badge>> {
+    async fn badge(cx: PageContext<User>) -> navis::Result<Option<Badge>> {
         let count = Product::query().count().await?;
-        Ok((count > 0).then(|| Badge::new(count.to_string()).color(Color::Warning).tooltip("In stock")))
+        Ok((count > 0).then(|| {
+            Badge::new(count.to_string())
+                .color(Color::Warning)
+                .tooltip(cx.text("In stock"))
+        }))
     }
 }
 
@@ -42,8 +46,8 @@ async fn help_badge(cx: PageContext<User>) -> navis::Result<Option<Badge>> {
     Ok(Some(Badge::new(cx.text("New")).color(Color::Info).dot(true)))
 }
 
-fn admins(user: &User) -> bool {
-    user.is_admin
+fn admins(cx: &PageContext<User>) -> bool {
+    cx.user().is_admin
 }
 
 /// A page everyone who enters the panel opens, at an address of its own choosing.

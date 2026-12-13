@@ -87,7 +87,7 @@ impl Resource for Posts {
     fn actions(a: Actions<Post>) -> Actions<Post> {
         a.row(Action::new("Publish").icon(Icon::Send)
             .confirm("Publish :title?")
-            .allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
+            .allowed(|cx: &RecordContext<User, Post>| cx.record().author_id == cx.user().id)
             .run(async |cx: RecordContext<User, Post>| {
                 let mut post = cx.into_record();
                 post.update().status(Status::Published).await?;

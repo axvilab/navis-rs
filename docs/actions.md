@@ -27,8 +27,8 @@ fn actions(actions: Actions<Product>) -> Actions<Product> {
         .row(
             Action::new("Archive")
                 .color(Color::Danger)
-                .allowed(|cx: &PageContext<User>, product: &Product| {
-                    cx.user().is_admin || product.status == Status::Draft
+                .allowed(|cx: &RecordContext<User, Product>| {
+                    cx.user().is_admin || cx.record().status == Status::Draft
                 })
                 .run(async |cx: RecordContext<User, Product>| {
                     let mut product = cx.into_record();
@@ -133,12 +133,17 @@ the struct's rules comes back under its fields.
 An action is allowed where the resource's policy allows changing the record (`update`).
 `.policy(OrderPolicy::refund)` names another method of a policy; `.permission(Permission::Delete)`
 asks the resource's policy for deleting instead. An action names one of the two, once: a second
-doesn't compile. `.allowed(..)` narrows it further, for the user and the record, the same word as
-a page's and a resource's; given twice, both must allow:
+doesn't compile. `.allowed(..)` narrows it further, for the user and the record. It takes the
+record's context by reference, as a record page's `allowed` does: every `allowed` in the panel
+takes the context of where it is asked, `&PageContext<User>` about no record and
+`&RecordContext<User, Post>` about one. Given twice, both must allow:
 
 ```rust
-Action::new("Publish").allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
+Action::new("Publish").allowed(|cx: &RecordContext<User, Post>| cx.record().author_id == cx.user().id)
 ```
+
+`cx.operation()` there says `Delete` for an action allowed as deleting is
+(`.permission(Permission::Delete)`) and `Update` for any other.
 
 A user who may not run an action doesn't see its button, and the server refuses it with a 403
 when it is sent anyway. Of the selected records, a bulk action runs on those the user may run it
@@ -247,6 +252,8 @@ words in `.label(..)`.
 Actions took the record alone, `.run(async |product: Product| ..)`, named their input with
 `.input::<T>()` and were narrowed with `.visible(|product| ..)`. Since 0.5 `.input::<T>()` and
 `.visible(..)` are gone: the input struct is the closure's last argument, and `.allowed(..)`
-narrows. A row action's closure that takes the model itself stops the application at start: a
+narrows. In 0.4 `.allowed(..)` took the page's context and the record,
+`|cx: &PageContext<User>, post: &Post|`; since 0.5 it takes the record's context alone,
+`|cx: &RecordContext<User, Post>|`, and reads the record with `cx.record()`. A row action's closure that takes the model itself stops the application at start: a
 model is an extractor of its own (the framework binds it from the route, not the record the
 action runs on), so take the record through `RecordContext` instead.

@@ -64,6 +64,7 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 /// async fn update(cx: RecordContext<User, Post>, input: &UpdatePost, update: UpdateBuilder<'_, Post>) -> navis::Result<()>;
 /// async fn destroy(cx: RecordContext<User, Post>, post: Post) -> navis::Result<()>;
 /// async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>) -> bool;
+/// async fn badge(cx: PageContext<User>) -> navis::Result<Option<Badge>>;
 /// ```
 ///
 /// `create` and `edit` say what the form for a new record and the form for a record start with:
@@ -73,6 +74,7 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 /// input is checked, its files stored and the builder filled before the handler runs, and the
 /// whole save, the links of `sync(..)` with it, is one transaction. `destroy` deletes for the
 /// delete button and bulk delete. `allowed` answers for every operation in place of a policy.
+/// `badge` puts a badge beside the resource in the menu, as a page's `badge = ..` does.
 ///
 /// In the `impl`, besides the trait's own items, a resource may write which records a user sees
 /// at all, from the model's whole table and the signed-in user, of the application's own type:
@@ -127,7 +129,11 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let access = access(
         resource,
         model,
-        (settings.policy.as_ref(), handlers.allowed.as_ref()),
+        (
+            settings.policy.as_ref(),
+            handlers.allowed.as_ref(),
+            handlers.badge.as_ref(),
+        ),
         (&users, &needs),
     );
     // `fn query` always gets the model's whole table; any other query, such as a relation's,
@@ -301,6 +307,7 @@ struct Handlers {
     update: Option<Handler>,
     destroy: Option<Handler>,
     allowed: Option<Allowed>,
+    badge: Option<Badge>,
 }
 
 /// A resource's `create`, `edit`, `store`, `update` or `destroy`.
@@ -319,6 +326,12 @@ struct Handler {
 
 /// A resource's `allowed`, with the panel's user type from its `&PageContext<User>`.
 struct Allowed {
+    function: syn::ImplItemFn,
+    user: Type,
+}
+
+/// A resource's `badge` in the menu, with the panel's user type from its `PageContext<User>`.
+struct Badge {
     function: syn::ImplItemFn,
     user: Type,
 }
@@ -410,6 +423,7 @@ impl Handlers {
                 "update" => handlers.update = Some(Handler::parse(function, Action::Update)?),
                 "destroy" => handlers.destroy = Some(Handler::parse(function, Action::Destroy)?),
                 "allowed" => handlers.allowed = Some(Allowed::parse(function)?),
+                "badge" => handlers.badge = Some(Badge::parse(function)?),
                 _ => kept.push(ImplItem::Fn(function)),
             }
         }
@@ -424,8 +438,9 @@ impl Handlers {
             .iter()
             .filter_map(|handler| handler.as_ref())
             .map(|handler| &handler.function)
-            .chain(self.allowed.as_ref().map(|allowed| &allowed.function));
-        if handlers.iter().all(|handler| handler.is_none()) && self.allowed.is_none() {
+            .chain(self.allowed.as_ref().map(|allowed| &allowed.function))
+            .chain(self.badge.as_ref().map(|badge| &badge.function));
+        if handlers.iter().all(|handler| handler.is_none()) && self.allowed.is_none() && self.badge.is_none() {
             return quote! {};
         }
         quote! {
@@ -444,6 +459,7 @@ impl Handlers {
             .filter_map(|handler| handler.as_ref())
             .map(|handler| (handler.action.name(), &handler.user))
             .chain(self.allowed.as_ref().map(|allowed| ("allowed", &allowed.user)))
+            .chain(self.badge.as_ref().map(|badge| ("badge", &badge.user)))
             .chain(scope.map(|user| ("query", user)))
             .map(|(name, user)| quote!((#name, ::navis::__private::UserType::of::<#user>())));
         quote! {
@@ -630,6 +646,38 @@ impl Allowed {
             _ => return Err(syn::Error::new(function.sig.ident.span(), shape)),
         };
         Ok(Self { function, user })
+    }
+}
+
+impl Badge {
+    fn parse(function: syn::ImplItemFn) -> syn::Result<Self> {
+        let shape = "a resource's badge is `async fn badge(cx: PageContext<User>) -> navis::Result<Option<Badge>>`, as a page's";
+        if function.sig.asyncness.is_none() || function.sig.inputs.len() != 1 {
+            return Err(syn::Error::new(function.sig.ident.span(), shape));
+        }
+        let user = match function.sig.inputs.first() {
+            Some(syn::FnArg::Typed(argument)) => match context_of(&argument.ty) {
+                Some((user, None)) => user,
+                _ => return Err(syn::Error::new(argument.ty.span(), shape)),
+            },
+            _ => return Err(syn::Error::new(function.sig.ident.span(), shape)),
+        };
+        Ok(Self { function, user })
+    }
+
+    /// The `Access` function that asks it with the visit's context.
+    fn menu_badge(&self, resource: &Type) -> proc_macro2::TokenStream {
+        let user = &self.user;
+        quote! {
+            fn menu_badge(
+                cx: &::navis::__private::ErasedPage,
+            ) -> impl ::std::future::Future<
+                Output = ::navis::__private::Result<::std::option::Option<::navis::block::Badge>>,
+            > + Send + 'static {
+                let cx = cx.clone().typed::<#user>();
+                async move { #resource::badge(cx?).await }
+            }
+        }
     }
 }
 
@@ -1264,9 +1312,10 @@ fn relations(resource: &Type, model: &Type, relations: &[Relation]) -> proc_macr
 fn access(
     resource: &Type,
     model: &Type,
-    (policy, allowed): (Option<&Path>, Option<&Allowed>),
+    (policy, allowed, badge): (Option<&Path>, Option<&Allowed>, Option<&Badge>),
     (users, needs): (&proc_macro2::TokenStream, &proc_macro2::TokenStream),
 ) -> proc_macro2::TokenStream {
+    let badge = badge.map(|badge| badge.menu_badge(resource));
     let (has_policy, answer) = match (policy, allowed) {
         (_, Some(allowed)) => {
             let user = &allowed.user;
@@ -1309,6 +1358,8 @@ fn access(
             #users
 
             #needs
+
+            #badge
         }
     }
 }
@@ -1405,10 +1456,10 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             let check = match &record {
                 Some(record) => quote! {
                     record.is_some_and(|record| {
-                        ::navis::__private::record_allowed::<#user, #record, _>(&#allowed, cx, record)
+                        ::navis::__private::record_allowed::<#user, #record>(#allowed, cx, record)
                     })
                 },
-                None => quote!(::navis::__private::page_allowed::<#user, _>(&#allowed, cx)),
+                None => quote!(::navis::__private::page_allowed::<#user>(#allowed, cx)),
             };
             quote!(Some({
                 fn __navis_allowed(

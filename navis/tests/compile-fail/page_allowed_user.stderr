@@ -1,0 +1,23 @@
+error[E0631]: type mismatch in function arguments
+  --> tests/compile-fail/page_allowed_user.rs:28:43
+   |
+28 | #[navis::page(slug = "reports", allowed = admins)]
+   | ------------------------------------------^^^^^^--
+   | |                                         |
+   | |                                         expected due to this
+   | required by a bound introduced by this call
+...
+33 | fn admins(user: &User) -> bool {
+   | ------------------------------ found signature defined here
+   |
+   = note: expected function signature `for<'a> fn(&'a PageContext<User>) -> _`
+              found function signature `fn(&User) -> _`
+note: required by a bound in `navis::page::page_allowed`
+  --> src/page.rs
+   |
+   | pub fn page_allowed<U: PanelUser>(allowed: impl Fn(&PageContext<U>) -> bool, cx: &ErasedPage) -> bool {
+   |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `page_allowed`
+help: consider wrapping the function in a closure
+   |
+28 | #[navis::page(slug = "reports", allowed = |arg0: &PageContext<User>| admins(/* &User */))]
+   |                                           ++++++++++++++++++++++++++       +++++++++++++

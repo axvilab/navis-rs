@@ -236,15 +236,18 @@ pub(crate) trait AnyResource: Send + Sync {
     /// have one, it is theirs to see and the policy agrees.
     fn may_view_record<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
 
-    /// The resource's own blocks on screen `which` for one visit, `None` when it has none.
+    /// The resource's own blocks on screen `which` for one visit of `request`, about `record` on
+    /// the edit page and a record's page, `None` when it has none.
     fn screen<'a>(
         &'a self,
         which: crate::screen::Which,
-        seed: ScreenSeed<'a>,
+        record: Option<&'a Record>,
+        request: &'a Request,
     ) -> Boxed<'a, Option<crate::screen::Placed>>;
 
-    /// The resource's badge in the menu for one visit, `None` when it has none.
-    fn badge<'a>(&'a self, seed: ScreenSeed<'a>) -> Boxed<'a, Option<crate::block::Badge>>;
+    /// The resource's badge in the menu for one visit, asked with its context, `None` when it
+    /// has none.
+    fn badge(&self, cx: &crate::page::ErasedPage) -> Boxed<'static, Option<crate::block::Badge>>;
 
     /// The row actions offered on the record's own form that the user of `request` may run on
     /// `record`, as its edit form or page read it, as buttons; Delete is the form's own. Without
@@ -675,18 +678,6 @@ pub(crate) struct EditForm {
     pub lists: Vec<ListBase>,
     /// The record itself, for the actions offered on it.
     pub record: Record,
-}
-
-/// What a screen's blocks are worked out from: the user, the record when there is one, the
-/// language and the page's address.
-pub(crate) struct ScreenSeed<'a> {
-    pub user: Arc<dyn Any + Send + Sync>,
-    pub record: Option<&'a Record>,
-    pub lang: String,
-    pub query: Vec<(String, String)>,
-    pub i18n: Arc<crate::i18n::I18n>,
-    /// The panel's time zone, whose clock moments are shown by.
-    pub zone: laravel::time::tz::TimeZone,
 }
 
 /// A record of whichever model a resource shows, kept to be asked about again in the same

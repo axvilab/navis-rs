@@ -41,17 +41,17 @@ fn admins(cx: &PageContext<User>) -> bool {
 | `icon = Icon::ChartColumn` | its icon in the menu | a page |
 | `group = "Sales"` | the menu group it is in, after that group's resources | no group |
 | `sort = 2` | its order among the pages of its group | `0` |
-| `allowed = admins` | `fn(cx: &PageContext<User>) -> bool`, on a record's page `fn(cx: &RecordContext<User, Order>) -> bool`: who sees it in the menu and may open it; anyone else gets a 403. The word and the context are those of an action's and a resource's `allowed` | everyone who enters the panel |
+| `allowed = admins` | `fn(cx: &PageContext<User>) -> bool`, on a record's page `fn(cx: &RecordContext<User, Order>) -> bool`: who sees it in the menu and may open it; anyone else gets a 403. Every `allowed` takes the context of where it is asked, by reference: an action's takes the record's, a resource's the page's and the operation | everyone who enters the panel |
 | `badge = waiting` | `async fn(PageContext<User>) -> navis::Result<Option<Badge>>`: a badge beside it in the menu | none |
 
 The panel stops at start when a page shares its address with a resource or another page, or
 when its `PageContext` is of another type of user than the panel's.
 
-A resource puts a badge beside itself the same way, with `async fn badge(cx:
-ScreenContext<Self::Model>) -> navis::Result<Option<Badge>>` in its `impl Resource`. A badge is
-the `Badge` block: `Badge::new("5").color(Color::Warning).tooltip("New orders")`, with an icon or
-a dot if you like. It is worked out on every page that shows the menu, so keep it to one quick
-query, or cache it.
+A resource puts a badge beside itself the same way, with `async fn badge(cx: PageContext<User>)
+-> navis::Result<Option<Badge>>` in its `impl Resource`, the same context as a page's badge. A
+badge is the `Badge` block: `Badge::new("5").color(Color::Warning).tooltip("New orders")`, with an
+icon or a dot if you like. It is worked out on every page that shows the menu, so keep it to one
+quick query, or cache it.
 
 ## The context
 
@@ -149,7 +149,7 @@ fn packable(cx: &RecordContext<User, Order>) -> bool {
 ```
 
 The record is read through the resource's scope and allowed by its policy's `view`; `allowed`
-then takes the user and the record. Once a resource has pages of a record, the record's own
+then takes the page's context by reference, with the user and the record. Once a resource has pages of a record, the record's own
 page, as "Overview", and those pages show as tabs above them, each tab for those who may open
 it. Each of those pages has the record's header, as its Overview does: **Edit**, the actions
 offered on the record, **Delete** and, opened from the table, the arrows to the same page of the
@@ -290,23 +290,27 @@ fn screens(screens: Screens<Order>) -> Screens<Order> {
     screens
         .list(|list| {
             list.header(Button::link("Reports", "/admin/reports"))
-                .above_using(async |_cx| {
+                .above_using(async || {
                     let placed = Order::query().count().await?;
                     Ok(vec![Stat::new("Orders", placed).into()])
                 })
         })
         .record(|record| {
-            record.aside_width(Width::Medium).aside_using(async |cx| {
-                let number = cx.record().map(|order| order.reference.clone()).unwrap_or_default();
-                Ok(vec![Callout::new(number).color(Color::Info).into()])
-            })
+            record
+                .aside_width(Width::Medium)
+                .aside_using(async |cx: RecordContext<User, Order>| {
+                    let number = cx.record().reference.clone();
+                    Ok(vec![Callout::new(number).color(Color::Info).into()])
+                })
         })
 }
 ```
 
-`.above(block)` shows the same block on every visit; `.above_using(async |cx| ..)` works its
+`.above(block)` shows the same block on every visit; `.above_using(async |..| ..)` works its
 blocks out on each one. The same pair exists for every place: `header` and `header_using`,
-`below` and `below_using`, `aside` and `aside_using`. The context gives `cx.record()` on the
-edit page and the record's page, `cx.user::<User>()`, and `cx.text`, `cx.money`, `cx.number`,
-`cx.date`, `cx.date_time`, `cx.query` and `cx.lang` as a page's does. A screen opened in a dialog shows its own content
+`below` and `below_using`, `aside` and `aside_using`. Its closure is a handler, as a page is: it
+takes any extractors, such as `PageContext<User>` or `Inject<Stats>`, or none at all. On the edit
+page and the record's page `RecordContext<User, Order>` gives the record (`cx.operation()` says
+`Update` and `View`); on the list and the create page there is no record, and a `RecordContext`
+doesn't compile, nor does one of another model. A screen opened in a dialog shows its own content
 only.

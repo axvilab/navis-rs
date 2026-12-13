@@ -6,139 +6,118 @@
 //!     screens
 //!         .list(|list| list
 //!             .header(Button::link("Import", "/admin/orders/import"))
-//!             .above_using(async |cx| Ok(vec![Stat::new("Today", today().await?).into()])))
-//!         .record(|record| record.aside(Callout::new("Ships within two days")))
+//!             .above_using(async || Ok(vec![Stat::new("Today", today().await?).into()])))
+//!         .record(|record| record.aside_using(async |cx: RecordContext<User, Order>| {
+//!             Ok(vec![Callout::new(cx.record().number.clone()).into()])
+//!         }))
 //! }
 //! ```
 //!
-//! `.above(block)` shows the same block every time; `.above_using(async |cx| ..)` works its
-//! blocks out on every visit, from the database or the record.
+//! `.above(block)` shows the same block every time; `.above_using(async |..| ..)` works its
+//! blocks out on every visit, from the database or the record. Its closure is a handler, as a
+//! page's: its arguments are extractors, such as `PageContext<User>` or `Inject<Stats>`, and on
+//! the edit page and a record's page `RecordContext<User, Order>` holds the record; on the list
+//! and the create page a `RecordContext` doesn't compile ([`state`](crate::state)).
 //! The captions of the blocks are translated as the screen is drawn, as on a page of your own.
 
-use std::any::Any;
 use std::future::Future;
+use std::marker::PhantomData;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use laravel::time::Timestamp;
-use laravel::time::tz::TimeZone;
+use laravel::axum::http::request::Parts;
 
 use crate::block::Block;
-use crate::i18n::I18n;
 use crate::look::Width;
-use crate::page::IntoDate;
+use crate::state::{Extract, InCreateScreen, InEditScreen, InListScreen, InRecordScreen, extract};
+use crate::user::UserType;
 
-/// What blocks worked out on a visit know: the user, the record of an edit or a record page,
-/// the language and the page's address.
-pub struct ScreenContext<M> {
-    user: Arc<dyn Any + Send + Sync>,
-    record: Option<M>,
-    lang: String,
-    query: Vec<(String, String)>,
-    i18n: Arc<I18n>,
-    zone: TimeZone,
+type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+
+/// Blocks worked out on a visit: the closure, its arguments extracted from the request's parts.
+type Live = Arc<dyn Fn(Parts) -> Boxed<laravel::Result<Vec<Block>>> + Send + Sync>;
+
+/// What a place's `*_using` takes: an async closure returning `navis::Result<Vec<Block>>` whose
+/// arguments are extractors, extracted in the screen's state `S`.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` can't work out a screen's blocks in `{S}`",
+    label = "not blocks of this screen",
+    note = "a screen's `*_using` takes an async closure returning `navis::Result<Vec<Block>>`, whose arguments are \
+            extractors, such as `PageContext<User>` or `Inject<Stats>`; `RecordContext<User, Model>` gives the record \
+            on the edit page and a record's page (`InEditScreen`, `InRecordScreen`) of the resource's own model, and \
+            doesn't fit the list and the page that creates one, about no record; a screen answers the same wherever \
+            it is opened from, so `Parent` doesn't fit either"
+)]
+pub trait BlocksHandler<S, Args>: Send + Sync + Sized + 'static {
+    /// The types of user its contexts are written for.
+    fn users() -> Vec<UserType>;
+
+    /// Extracts the arguments and works the blocks out.
+    fn call(self: Arc<Self>, parts: Parts) -> Boxed<laravel::Result<Vec<Block>>>;
 }
 
-impl<M> ScreenContext<M> {
-    pub(crate) fn new(
-        user: Arc<dyn Any + Send + Sync>,
-        record: Option<M>,
-        lang: String,
-        query: Vec<(String, String)>,
-        (i18n, zone): (Arc<I18n>, TimeZone),
-    ) -> Self {
-        Self {
-            user,
-            record,
-            lang,
-            query,
-            i18n,
-            zone,
+/// `BlocksHandler` for closures of so many extractors, as the framework's own `Handler` is
+/// written for each number of arguments.
+macro_rules! blocks_handler {
+    ($($kind:ident $name:ident),*) => {
+        impl<F, Fut, S, $($kind,)*> BlocksHandler<S, ($($kind,)*)> for F
+        where
+            F: Fn($($kind),*) -> Fut + Send + Sync + 'static,
+            Fut: Future<Output = laravel::Result<Vec<Block>>> + Send + 'static,
+            S: 'static,
+            $($kind: Extract<S> + 'static,)*
+        {
+            fn users() -> Vec<UserType> {
+                let users: &[Option<UserType>] = &[$(<$kind as Extract<S>>::user()),*];
+                users.iter().flatten().copied().collect()
+            }
+
+            #[allow(unused_mut, unused_variables, reason = "a closure of no arguments extracts nothing")]
+            fn call(self: Arc<Self>, mut parts: Parts) -> Boxed<laravel::Result<Vec<Block>>> {
+                Box::pin(async move {
+                    $(let $name = extract::<$kind, S>(&mut parts).await?;)*
+                    (*self)($($name),*).await
+                })
+            }
         }
-    }
-
-    /// The signed-in user, as the panel's type of user: `cx.user::<User>()`; `None` for another
-    /// type.
-    pub fn user<U: 'static>(&self) -> Option<&U> {
-        self.user.downcast_ref::<U>()
-    }
-
-    /// The record of an edit page or a record's own page; `None` on the list and the create page.
-    pub const fn record(&self) -> Option<&M> {
-        self.record.as_ref()
-    }
-
-    /// The language the page is shown in, such as `uk`.
-    pub fn lang(&self) -> &str {
-        &self.lang
-    }
-
-    /// A value of the page's address.
-    pub fn query(&self, name: &str) -> Option<&str> {
-        self.query
-            .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.as_str())
-    }
-
-    /// `text` in the user's language, from the application's translations, for free text:
-    /// the captions of the blocks are translated as the screen is drawn anyway.
-    pub fn text(&self, text: &str) -> String {
-        self.i18n.get(&self.lang, text, &[])
-    }
-
-    /// An amount of money as the user's language writes it: `$2,061.50`.
-    pub fn money(&self, amount: f64, currency: crate::Currency) -> String {
-        crate::format::Formats::new(&self.lang).money(amount, currency.code())
-    }
-
-    /// A number as the user's language writes it, with this many decimals: `12,480`.
-    pub fn number(&self, value: f64, decimals: u8) -> String {
-        crate::format::Formats::new(&self.lang).number(value, decimals)
-    }
-
-    /// A date as the user's language writes it: `Jan 5, 2026`. A moment gives its day on the
-    /// panel's time zone's clock: `cx.date(order.placed_at)`.
-    pub fn date(&self, date: impl IntoDate) -> String {
-        crate::format::Formats::new(&self.lang).date(date.into_date(&self.zone))
-    }
-
-    /// A moment as the user's language writes it, to the minute, on the panel's time zone's
-    /// clock: `Jan 5, 2026, 4:09 PM`.
-    pub fn date_time(&self, moment: Timestamp) -> String {
-        crate::format::Formats::new(&self.lang).date_time(self.zone.to_datetime(moment), false)
-    }
+    };
 }
 
-type Live<M> =
-    Arc<dyn Fn(ScreenContext<M>) -> Pin<Box<dyn Future<Output = laravel::Result<Vec<Block>>> + Send>> + Send + Sync>;
+blocks_handler!();
+blocks_handler!(A1 a1);
+blocks_handler!(A1 a1, A2 a2);
+blocks_handler!(A1 a1, A2 a2, A3 a3);
+blocks_handler!(A1 a1, A2 a2, A3 a3, A4 a4);
+blocks_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5);
+blocks_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6);
+blocks_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6, A7 a7);
+blocks_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6, A7 a7, A8 a8);
 
 /// A block of a place: the same every time, or worked out on each visit.
-enum Fill<M> {
+enum Fill {
     Fixed(Box<Block>),
-    Live(Live<M>),
+    Live(Live),
 }
 
-impl<M> Clone for Fill<M> {
-    fn clone(&self) -> Self {
-        match self {
-            Self::Fixed(block) => Self::Fixed(block.clone()),
-            Self::Live(live) => Self::Live(live.clone()),
-        }
+impl Fill {
+    fn fixed(block: impl Into<Block>) -> Self {
+        Self::Fixed(Box::new(block.into()))
     }
 }
 
-/// The places of one screen where blocks of your own go.
-#[must_use]
-pub struct Places<M> {
-    header: Vec<Fill<M>>,
-    above: Vec<Fill<M>>,
-    below: Vec<Fill<M>>,
-    aside: Vec<Fill<M>>,
+/// What a screen's places hold, whichever screen it is.
+pub(crate) struct Placing {
+    header: Vec<Fill>,
+    above: Vec<Fill>,
+    below: Vec<Fill>,
+    aside: Vec<Fill>,
     aside_width: Width,
+    /// The types of user the closures' contexts are written for, which the panel checks at start.
+    users: Vec<UserType>,
 }
 
-impl<M> Default for Places<M> {
+impl Default for Placing {
     fn default() -> Self {
         Self {
             header: Vec::new(),
@@ -146,45 +125,118 @@ impl<M> Default for Places<M> {
             below: Vec::new(),
             aside: Vec::new(),
             aside_width: Width::Narrow,
+            users: Vec::new(),
         }
     }
 }
 
-/// The places' methods, one pair for each place: the block itself, and blocks worked out on
-/// each visit.
-macro_rules! places {
-    ($($place:ident, $using:ident, $what:literal;)*) => {$(
-        #[doc = concat!("A block ", $what, ", the same every time.")]
-        pub fn $place(mut self, block: impl Into<Block>) -> Self {
-            self.$place.push(Fill::Fixed(Box::new(block.into())));
-            self
-        }
-
-        #[doc = concat!("Blocks ", $what, ", worked out on each visit: `async |cx| Ok(vec![..])`.")]
-        pub fn $using<F, Fut>(mut self, blocks: F) -> Self
-        where
-            F: Fn(ScreenContext<M>) -> Fut + Send + Sync + 'static,
-            Fut: Future<Output = laravel::Result<Vec<Block>>> + Send + 'static,
-        {
-            self.$place.push(Fill::Live(Arc::new(move |cx| Box::pin(blocks(cx)))));
-            self
-        }
-    )*};
+/// The places of one screen where blocks of your own go. `S` is the screen's state, which says
+/// what the closures of its `*_using` may take: [`InListScreen`], [`InCreateScreen`],
+/// [`InEditScreen`] or [`InRecordScreen`].
+#[must_use]
+pub struct Places<S> {
+    placing: Placing,
+    screen: PhantomData<fn() -> S>,
 }
 
-impl<M> Places<M> {
-    places! {
-        header, header_using, "in the header, after the screen's own buttons";
-        above, above_using, "above the screen's content";
-        below, below_using, "below the screen's content";
-        aside, aside_using, "beside the screen's content on a wide screen, under it on a phone";
+impl<S> Places<S> {
+    /// A block in the header, after the screen's own buttons, the same every time.
+    pub fn header(mut self, block: impl Into<Block>) -> Self {
+        self.placing.header.push(Fill::fixed(block));
+        self
+    }
+
+    /// A block above the screen's content, the same every time.
+    pub fn above(mut self, block: impl Into<Block>) -> Self {
+        self.placing.above.push(Fill::fixed(block));
+        self
+    }
+
+    /// A block below the screen's content, the same every time.
+    pub fn below(mut self, block: impl Into<Block>) -> Self {
+        self.placing.below.push(Fill::fixed(block));
+        self
+    }
+
+    /// A block beside the screen's content on a wide screen, under it on a phone, the same
+    /// every time.
+    pub fn aside(mut self, block: impl Into<Block>) -> Self {
+        self.placing.aside.push(Fill::fixed(block));
+        self
+    }
+
+    /// Blocks in the header, after the screen's own buttons, worked out on each visit by a
+    /// handler: `async |cx: PageContext<User>| Ok(vec![..])`, with any extractors, or
+    /// `RecordContext<User, Order>` on the edit page and a record's page.
+    ///
+    /// # Panics
+    ///
+    /// At start, when a context names another type of user than the panel's.
+    pub fn header_using<F: BlocksHandler<S, Args>, Args>(mut self, blocks: F) -> Self {
+        let fill = self.placing.live(blocks);
+        self.placing.header.push(fill);
+        self
+    }
+
+    /// Blocks above the screen's content, worked out on each visit by a handler, as
+    /// [`header_using`](Self::header_using)'s.
+    ///
+    /// # Panics
+    ///
+    /// At start, when a context names another type of user than the panel's.
+    pub fn above_using<F: BlocksHandler<S, Args>, Args>(mut self, blocks: F) -> Self {
+        let fill = self.placing.live(blocks);
+        self.placing.above.push(fill);
+        self
+    }
+
+    /// Blocks below the screen's content, worked out on each visit by a handler, as
+    /// [`header_using`](Self::header_using)'s.
+    ///
+    /// # Panics
+    ///
+    /// At start, when a context names another type of user than the panel's.
+    pub fn below_using<F: BlocksHandler<S, Args>, Args>(mut self, blocks: F) -> Self {
+        let fill = self.placing.live(blocks);
+        self.placing.below.push(fill);
+        self
+    }
+
+    /// Blocks beside the screen's content on a wide screen, under it on a phone, worked out on
+    /// each visit by a handler, as [`header_using`](Self::header_using)'s.
+    ///
+    /// # Panics
+    ///
+    /// At start, when a context names another type of user than the panel's.
+    pub fn aside_using<F: BlocksHandler<S, Args>, Args>(mut self, blocks: F) -> Self {
+        let fill = self.placing.live(blocks);
+        self.placing.aside.push(fill);
+        self
     }
 
     /// How wide the column beside the content is: `Narrow` (20 rem) by default, `Medium` 28,
     /// `Wide` 36, or a [`Length`](crate::Length).
     pub fn aside_width(mut self, width: impl Into<Width>) -> Self {
-        self.aside_width = width.into();
+        self.placing.aside_width = width.into();
         self
+    }
+
+    /// The screen `placing` holds, changed by `change`.
+    fn changed(placing: &mut Placing, change: impl FnOnce(Self) -> Self) {
+        let places = Self {
+            placing: std::mem::take(placing),
+            screen: PhantomData,
+        };
+        *placing = change(places).placing;
+    }
+}
+
+impl Placing {
+    /// Blocks worked out by `blocks`, its contexts' types of user noted for the start's check.
+    fn live<F: BlocksHandler<S, Args>, S, Args>(&mut self, blocks: F) -> Fill {
+        self.users.extend(F::users());
+        let blocks = Arc::new(blocks);
+        Fill::Live(Arc::new(move |parts| blocks.clone().call(parts)))
     }
 
     /// Whether the screen has blocks of its own.
@@ -192,13 +244,14 @@ impl<M> Places<M> {
         self.header.is_empty() && self.above.is_empty() && self.below.is_empty() && self.aside.is_empty()
     }
 
-    /// The screen's blocks for one visit, each place's in order.
-    pub(crate) async fn placed(&self, cx: impl Fn() -> ScreenContext<M>) -> laravel::Result<Placed> {
+    /// The screen's blocks for one visit, each place's in order; each closure takes its
+    /// arguments from parts of its own, `parts()`.
+    pub(crate) async fn placed(&self, parts: impl Fn() -> Parts) -> laravel::Result<Placed> {
         Ok(Placed {
-            header: fill(&self.header, &cx).await?,
-            above: fill(&self.above, &cx).await?,
-            below: fill(&self.below, &cx).await?,
-            aside: fill(&self.aside, &cx).await?,
+            header: fill(&self.header, &parts).await?,
+            above: fill(&self.above, &parts).await?,
+            below: fill(&self.below, &parts).await?,
+            aside: fill(&self.aside, &parts).await?,
             aside_width: self
                 .aside_width
                 .css(["20rem", "28rem", "36rem", "100%"])
@@ -207,13 +260,13 @@ impl<M> Places<M> {
     }
 }
 
-/// The blocks of `fills`, those worked out each with a context of their own.
-async fn fill<M>(fills: &[Fill<M>], cx: &impl Fn() -> ScreenContext<M>) -> laravel::Result<Vec<Block>> {
+/// The blocks of `fills`, those worked out each from parts of their own.
+async fn fill(fills: &[Fill], parts: &impl Fn() -> Parts) -> laravel::Result<Vec<Block>> {
     let mut blocks = Vec::new();
     for fill in fills {
         match fill {
             Fill::Fixed(block) => blocks.push((**block).clone()),
-            Fill::Live(live) => blocks.extend(live(cx()).await?),
+            Fill::Live(live) => blocks.extend(live(parts()).await?),
         }
     }
     Ok(blocks)
@@ -241,54 +294,64 @@ pub(crate) enum Which {
 /// A resource's screens: [`Resource::screens`](crate::Resource::screens).
 #[must_use]
 pub struct Screens<M> {
-    list: Places<M>,
-    create: Places<M>,
-    edit: Places<M>,
-    record: Places<M>,
+    list: Placing,
+    create: Placing,
+    edit: Placing,
+    record: Placing,
+    model: PhantomData<fn() -> M>,
 }
 
 impl<M> Default for Screens<M> {
     fn default() -> Self {
         Self {
-            list: Places::default(),
-            create: Places::default(),
-            edit: Places::default(),
-            record: Places::default(),
+            list: Placing::default(),
+            create: Placing::default(),
+            edit: Placing::default(),
+            record: Placing::default(),
+            model: PhantomData,
         }
     }
 }
 
 impl<M> Screens<M> {
-    /// The list: `.list(|list| list.above(..))`.
-    pub fn list(mut self, change: impl FnOnce(Places<M>) -> Places<M>) -> Self {
-        self.list = change(self.list);
+    /// The list: `.list(|list| list.above(..))`. Its blocks' closures take a `PageContext`.
+    pub fn list(mut self, change: impl FnOnce(Places<InListScreen<M>>) -> Places<InListScreen<M>>) -> Self {
+        Places::changed(&mut self.list, change);
         self
     }
 
-    /// The page that creates a record.
-    pub fn create(mut self, change: impl FnOnce(Places<M>) -> Places<M>) -> Self {
-        self.create = change(self.create);
+    /// The page that creates a record. Its blocks' closures take a `PageContext`.
+    pub fn create(mut self, change: impl FnOnce(Places<InCreateScreen<M>>) -> Places<InCreateScreen<M>>) -> Self {
+        Places::changed(&mut self.create, change);
         self
     }
 
-    /// The page that edits a record.
-    pub fn edit(mut self, change: impl FnOnce(Places<M>) -> Places<M>) -> Self {
-        self.edit = change(self.edit);
+    /// The page that edits a record. Its blocks' closures may take the record's
+    /// `RecordContext`.
+    pub fn edit(mut self, change: impl FnOnce(Places<InEditScreen<M>>) -> Places<InEditScreen<M>>) -> Self {
+        Places::changed(&mut self.edit, change);
         self
     }
 
-    /// A record's own page.
-    pub fn record(mut self, change: impl FnOnce(Places<M>) -> Places<M>) -> Self {
-        self.record = change(self.record);
+    /// A record's own page. Its blocks' closures may take the record's `RecordContext`.
+    pub fn record(mut self, change: impl FnOnce(Places<InRecordScreen<M>>) -> Places<InRecordScreen<M>>) -> Self {
+        Places::changed(&mut self.record, change);
         self
     }
 
-    pub(crate) const fn of(&self, which: Which) -> &Places<M> {
+    pub(crate) const fn of(&self, which: Which) -> &Placing {
         match which {
             Which::List => &self.list,
             Which::Create => &self.create,
             Which::Edit => &self.edit,
             Which::Record => &self.record,
         }
+    }
+
+    /// The types of user the closures of every screen are written for.
+    pub(crate) fn users(&self) -> impl Iterator<Item = UserType> + '_ {
+        [&self.list, &self.create, &self.edit, &self.record]
+            .into_iter()
+            .flat_map(|placing| placing.users.iter().copied())
     }
 }

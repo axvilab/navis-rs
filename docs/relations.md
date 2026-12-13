@@ -414,8 +414,8 @@ Action::new("Refund").run(
   and one the policy keeps from them a 403: never a parent quietly missing. Without a list,
   from the resource's own table, `Parent<Customer>` is a 404 and `Option<Parent<Customer>>`
   `None`.
-- A page, `allowed` and `fn query` answer the same wherever they are opened from: a parent there
-  doesn't compile. A handler that takes the parent of a list no resource shows stops the
+- A page, a screen's blocks, a badge, `allowed` and `fn query` answer the same wherever they are
+  opened from: a parent there doesn't compile. A handler that takes the parent of a list no resource shows stops the
   application at start.
 - The rows of a related list, the pages and forms they open, and what those send name the list
   (`?via=customers/5/orders`), whatever it takes away; a `via` that leads nowhere shapes nothing

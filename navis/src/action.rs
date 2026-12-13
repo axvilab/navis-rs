@@ -10,7 +10,7 @@
 //!         .row(
 //!             Action::new("Restock")
 //!                 .icon(Icon::PackagePlus)
-//!                 .allowed(|_: &PageContext<User>, product: &Product| product.status != Status::Archived)
+//!                 .allowed(|cx: &RecordContext<User, Product>| cx.record().status != Status::Archived)
 //!                 .run(async |cx: RecordContext<User, Product>, stock: Inject<Stock>, restock: Restock| {
 //!                     stock.add(cx.record(), restock.quantity).await?;
 //!                     Ok(Done::notice(cx.text("Restocked")))
@@ -73,7 +73,7 @@ use serde_json::{Map, Value};
 use crate::block::InputField;
 use crate::form::{Complete, Form, FormSpec, NoItem};
 use crate::icon::Icon;
-use crate::page::PageContext;
+use crate::page::{Doing, RecordContext};
 use crate::table::Color;
 use crate::user::{PanelUser, UserType};
 
@@ -109,8 +109,9 @@ pub(crate) type RunMany<M> =
 pub(crate) type RunForm<M> =
     Arc<dyn Fn(Parts, Option<M>, Values<M>) -> Boxed<'static, laravel::Result<Done>> + Send + Sync>;
 
-/// Whether the user of a request may run an action on a record.
-pub(crate) type Allows<M> = Arc<dyn Fn(&Request, &M) -> laravel::Result<bool> + Send + Sync>;
+/// Whether the user of a request may run an action on a record, doing to it what the action is
+/// allowed as.
+pub(crate) type Allows<M> = Arc<dyn Fn(&Request, &M, Doing) -> laravel::Result<bool> + Send + Sync>;
 
 /// The actions of a resource: its row actions and its bulk actions. Delete is built in.
 pub struct Actions<M: Model> {
@@ -312,11 +313,21 @@ impl<M: Model> Spec<M> {
         }
     }
 
+    /// What the action does to a record, as it is allowed: deleting it for an action allowed as
+    /// deleting is, else changing it.
+    pub(crate) const fn doing(&self) -> Doing {
+        if matches!(self.gate, Gate::Permission(Permission::Delete)) {
+            Doing::Delete
+        } else {
+            Doing::Update
+        }
+    }
+
     /// Whether the user of `request` may run the action on `record`, as its `allowed` says.
     pub(crate) fn allows(&self, request: &Request, record: &M) -> laravel::Result<bool> {
         self.allowed
             .as_ref()
-            .map_or(Ok(true), |allowed| allowed(request, record))
+            .map_or(Ok(true), |allowed| allowed(request, record, self.doing()))
     }
 
     /// The same action, asking what its closure takes last, `asked`: a form generated from the
@@ -654,15 +665,16 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
         self
     }
 
-    /// Allows the action only on the records this says yes to, for the user of the context:
-    /// it shows only for them, and the server refuses it otherwise with a 403. The same word
-    /// as a page's and a resource's `allowed`; a policy, if any, must allow it too, and so must
-    /// an `allowed` given before. A field's action in the form for a new record has no record to
-    /// ask about, so this isn't asked there: the policy's `create` is, and
-    /// [`policy_for_new`](Action::policy_for_new) when the action names its own policy.
+    /// Allows the action only on the records this says yes to: it shows only for them, and the
+    /// server refuses it otherwise with a 403. The same word and the same context as a record
+    /// page's `allowed`: the record's `RecordContext`, by reference, whose `operation()` says
+    /// `Delete` for an action allowed as deleting is and `Update` otherwise. A policy, if any,
+    /// must allow it too, and so must an `allowed` given before. A field's action in the form for
+    /// a new record has no record to ask about, so this isn't asked there: the policy's `create`
+    /// is, and [`policy_for_new`](Action::policy_for_new) when the action names its own policy.
     ///
     /// ```ignore
-    /// Action::new("Publish").allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
+    /// Action::new("Publish").allowed(|cx: &RecordContext<User, Post>| cx.record().author_id == cx.user().id)
     /// ```
     ///
     /// # Panics
@@ -670,18 +682,19 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
     /// At start, when `U` isn't the panel's type of user.
     pub fn allowed<U: PanelUser>(
         mut self,
-        allowed: impl Fn(&PageContext<U>, &M) -> bool + Send + Sync + 'static,
+        allowed: impl Fn(&RecordContext<U, M>) -> bool + Send + Sync + 'static,
     ) -> Self {
         self.spec.users.push(UserType::of::<U>());
         let before = self.spec.allowed.take();
-        self.spec.allowed = Some(Arc::new(move |request: &Request, record: &M| {
+        self.spec.allowed = Some(Arc::new(move |request: &Request, record: &M, doing: Doing| {
             if let Some(before) = &before
-                && !before(request, record)?
+                && !before(request, record, doing)?
             {
                 return Ok(false);
             }
-            let cx = crate::page::ErasedPage::current(request)?.typed::<U>()?;
-            Ok(allowed(&cx, record))
+            // The context holds its record: the row is lent to it as a copy.
+            let cx = crate::page::ErasedPage::current(request)?.about_record::<U, M>(record.clone(), doing)?;
+            Ok(allowed(&cx))
         }));
         self
     }

@@ -1,8 +1,9 @@
 mod support;
 
+use laravel::prelude::Authenticated;
 use laravel::testing::prelude::*;
 use navis::block::{Button, Callout, Stat, Text};
-use navis::{Resource, Screens, Width};
+use navis::{Operation, PageContext, RecordContext, Resource, Screens, Width};
 use support::{Product, User, app, products, sqlite};
 
 #[laravel::input(fills = Product)]
@@ -19,7 +20,7 @@ pub struct StoreProduct {
 pub struct Products;
 
 /// Blocks of its own on each of its screens: fixed ones and ones worked out on each visit,
-/// from the database, the record and the user.
+/// from the database, the record and the user, through the contexts a handler takes.
 #[navis::resource(input = StoreProduct)]
 impl Resource for Products {
     type Model = Product;
@@ -28,25 +29,39 @@ impl Resource for Products {
         screens
             .list(|list| {
                 list.header(Button::link("Import", "/admin/imports"))
-                    .above_using(async |cx| {
+                    .above_using(async |cx: PageContext<User>, user: Authenticated<User>| {
                         let count = Product::query().count().await?;
-                        Ok(vec![Stat::new(cx.text("In the shop"), count).into()])
+                        Ok(vec![
+                            Stat::new(cx.text("In the shop"), count).into(),
+                            Text::new(format!("Counted for {}", user.name)).into(),
+                        ])
                     })
                     .below(Text::new("Prices include tax."))
             })
-            .create(|create| create.above(Callout::new("New products start as drafts")))
+            .create(|create| {
+                create
+                    .above(Callout::new("New products start as drafts"))
+                    .below_using(async || Ok(vec![Text::new("Saved as a draft").into()]))
+            })
             .edit(|edit| {
-                edit.below_using(async |cx| {
-                    let name = cx.record().map(|product| product.name.clone()).unwrap_or_default();
-                    Ok(vec![Text::new(format!("Editing {name}")).into()])
+                edit.below_using(async |cx: RecordContext<User, Product>| {
+                    let doing = match cx.operation() {
+                        Operation::Update(_) => "Editing",
+                        _ => "Not editing",
+                    };
+                    Ok(vec![Text::new(format!("{doing} {}", cx.record().name)).into()])
                 })
             })
             .record(|record| {
-                record.aside_width(Width::Medium).aside_using(async |cx| {
-                    let by = cx.user::<User>().map(|user| user.name.clone()).unwrap_or_default();
-                    let sku = cx.record().map(|product| product.sku.clone()).unwrap_or_default();
-                    Ok(vec![Callout::new(format!("{sku}, seen by {by}")).into()])
-                })
+                record
+                    .aside_width(Width::Medium)
+                    .aside_using(async |cx: RecordContext<User, Product>| {
+                        let seen = matches!(cx.operation(), Operation::View(_));
+                        let sku = &cx.record().sku;
+                        Ok(vec![
+                            Callout::new(format!("{sku}, seen by {} ({seen})", cx.user().name)).into(),
+                        ])
+                    })
             })
     }
 }
@@ -63,6 +78,7 @@ async fn a_resource_puts_blocks_of_its_own_on_its_screens() -> laravel::Result<(
             "nv-screen-above",
             "In the shop",
             "<div class=\"nv-stat-value\">2</div>",
+            "Counted for Demo Admin",
             "<table",
             "nv-screen-below",
             "Prices include tax.",
@@ -72,7 +88,7 @@ async fn a_resource_puts_blocks_of_its_own_on_its_screens() -> laravel::Result<(
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see_in_order(&["New products start as drafts", "<form"]);
+        .assert_see_in_order(&["New products start as drafts", "<form", "Saved as a draft"]);
 
     app.get("/admin/products/1/edit")
         .acting_as(&admin)
@@ -85,7 +101,7 @@ async fn a_resource_puts_blocks_of_its_own_on_its_screens() -> laravel::Result<(
         .await
         .assert_ok()
         .assert_see("style=\"--nv-aside-width: 28rem\"")
-        .assert_see("SKU-001, seen by Demo Admin");
+        .assert_see("SKU-001, seen by Demo Admin (true)");
     Ok(())
 }
 

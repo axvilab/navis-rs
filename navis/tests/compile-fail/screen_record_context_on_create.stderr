@@ -1,0 +1,17 @@
+error[E0277]: `{async closure@$DIR/tests/compile-fail/screen_record_context_on_create.rs:28:52: 28:93}` can't work out a screen's blocks in `InCreateScreen<Product>`
+  --> tests/compile-fail/screen_record_context_on_create.rs:28:52
+   |
+28 |         screens.create(|create| create.above_using(async |_cx: RecordContext<User, Product>| Ok(Vec::new())))
+   |                                        ----------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not blocks of this screen
+   |                                        |
+   |                                        required by a bound introduced by this call
+   |
+   = help: the trait `navis::screen::BlocksHandler<InCreateScreen<Product>, _>` is not implemented for `{async closure@$DIR/tests/compile-fail/screen_record_context_on_create.rs:28:52: 28:93}`
+   = note: a screen's `*_using` takes an async closure returning `navis::Result<Vec<Block>>`, whose arguments are extractors, such as `PageContext<User>` or `Inject<Stats>`; `RecordContext<User, Model>` gives the record on the edit page and a record's page (`InEditScreen`, `InRecordScreen`) of the resource's own model, and doesn't fit the list and the page that creates one, about no record; a screen answers the same wherever it is opened from, so `Parent` doesn't fit either
+note: required by a bound in `Places::<S>::above_using`
+  --> src/screen.rs
+   |
+   | impl<S> Places<S> {
+...
+   |     pub fn above_using<F: BlocksHandler<S, Args>, Args>(mut self, blocks: F) -> Self {
+   |                           ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Places::<S>::above_using`

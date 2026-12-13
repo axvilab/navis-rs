@@ -147,13 +147,13 @@ async fn enter<U: PanelUser>(
         .filter(|(_, page)| page.lets_in(&context, None))
         .map(|(slug, _)| slug.clone())
         .collect();
-    context.remember(request);
     // A piece of a page that HTMX asked for doesn't draw the menu, so it needs no badges.
     let badges = if request.header("hx-request") == Some("true") {
         BTreeMap::new()
     } else {
-        badges(state, request, &user, &lang, (&resources, &pages)).await?
+        badges(state, &context, (&resources, &pages)).await?
     };
+    context.remember(request);
     Ok(Ok(Visit {
         user,
         pages,
@@ -165,32 +165,19 @@ async fn enter<U: PanelUser>(
     }))
 }
 
-/// The badges the resources and pages the user sees put beside themselves in the menu.
-async fn badges<U: PanelUser>(
+/// The badges the resources and pages the user sees put beside themselves in the menu, each
+/// asked with the visit's context, `cx`.
+async fn badges(
     state: &State,
-    request: &Request,
-    user: &Arc<U>,
-    lang: &str,
+    cx: &crate::page::ErasedPage,
     (resources, pages): (&[String], &[String]),
 ) -> laravel::Result<BTreeMap<String, Value>> {
-    let query: Vec<(String, String)> = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
-        .into_owned()
-        .collect();
-    let erased: Arc<dyn std::any::Any + Send + Sync> = user.clone();
     let mut badges = BTreeMap::new();
     for slug in resources {
         let Some(resource) = state.0.resources.get(slug) else {
             continue;
         };
-        let seed = crate::resource::ScreenSeed {
-            user: erased.clone(),
-            record: None,
-            lang: lang.to_owned(),
-            query: query.clone(),
-            i18n: state.0.i18n.clone(),
-            zone: state.0.timezone.clone(),
-        };
-        if let Some(badge) = resource.badge(seed).await? {
+        if let Some(badge) = resource.badge(cx).await? {
             badges.insert(format!("/{slug}"), badge.menu());
         }
     }
@@ -198,13 +185,7 @@ async fn badges<U: PanelUser>(
         let Some(badge_of) = state.0.pages.get(slug).and_then(|page| page.badge) else {
             continue;
         };
-        let cx = crate::page::ErasedPage::new(
-            erased.clone(),
-            lang.to_owned(),
-            query.clone(),
-            (state.0.i18n.clone(), state.0.timezone.clone()),
-        );
-        if let Some(badge) = badge_of(cx).await? {
+        if let Some(badge) = badge_of(cx.clone()).await? {
             badges.insert(format!("/{slug}"), badge.menu());
         }
     }

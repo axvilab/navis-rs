@@ -11,8 +11,8 @@
 //!         .add(Grid::new(Columns::Three).add(Stat::new("Orders", orders))))
 //! }
 //!
-//! fn can_see_reports(user: &User) -> bool {
-//!     user.is_admin
+//! fn can_see_reports(cx: &PageContext<User>) -> bool {
+//!     cx.user().is_admin
 //! }
 //! ```
 //!
@@ -66,8 +66,9 @@ impl IntoDate for Timestamp {
 }
 
 /// What a page knows about the request it answers. Every handler of the panel may take it: a
-/// page, a page form's handler, a resource's handlers and an action's closure. `U` is the panel's
-/// type of user.
+/// page, a page form's handler, a resource's handlers, an action's closure, the blocks of a
+/// resource's screens and a badge in the menu; an `allowed` without a record takes it by
+/// reference. `U` is the panel's type of user.
 pub struct PageContext<U: PanelUser> {
     user: Arc<U>,
     lang: String,
@@ -130,7 +131,9 @@ impl<U: PanelUser> PageContext<U> {
 /// What a page of one record knows: the page's context, and the record, read through its
 /// resource's scope and allowed by its policy's `view`. Only a handler about one record of `M`
 /// takes it: a record's page and its form's handler, a resource's `edit`, `update` and `destroy`,
-/// and a row action's closure; anywhere else it doesn't compile ([`state`](crate::state)).
+/// a row action's closure and the blocks of a resource's edit page and record's page; anywhere
+/// else it doesn't compile ([`state`](crate::state)). An `allowed` about one record, a record
+/// page's or an action's, takes it by reference.
 pub struct RecordContext<U: PanelUser, M> {
     page: PageContext<U>,
     record: M,
@@ -143,9 +146,10 @@ impl<U: PanelUser, M> RecordContext<U, M> {
         &self.record
     }
 
-    /// What the request does to the record, as the policy names it: `View` on a record's page
-    /// and in its form's handler; `Update` in `edit`, `update` and a row action; `Delete` in
-    /// `destroy` and a row action allowed as deleting is (`.permission(Permission::Delete)`).
+    /// What the request does to the record, as the policy names it: `View` on a record's page,
+    /// in its form's handler and its blocks; `Update` in `edit`, `update`, the edit page's blocks
+    /// and an action; `Delete` in `destroy` and an action allowed as deleting is
+    /// (`.permission(Permission::Delete)`).
     /// Never `ViewAny` or `Create`, which are about no record.
     pub fn operation(&self) -> Operation<'_, M> {
         match self.doing {
@@ -344,9 +348,19 @@ impl ErasedPage {
             .take()
             .and_then(|record| record.downcast::<M>().ok())
             .ok_or_else(|| laravel::Error::msg("Navis: a record page got no record of its resource's model"))?;
+        self.about_record(*record, doing)
+    }
+
+    /// The context of a page about `record`, written for users of type `U`, that does `doing`
+    /// to it: what an `allowed` about one record is asked with.
+    ///
+    /// # Errors
+    ///
+    /// When the panel's users are of another type, which the panel refuses at start.
+    pub(crate) fn about_record<U: PanelUser, M>(self, record: M, doing: Doing) -> laravel::Result<RecordContext<U, M>> {
         Ok(RecordContext {
             page: self.typed::<U>()?,
-            record: *record,
+            record,
             doing,
         })
     }
@@ -560,80 +574,24 @@ submit_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6, A7 a7, A8 a8);
 #[doc(hidden)]
 pub type Allowed = fn(&ErasedPage, Option<&dyn Any>) -> bool;
 
-/// Marks a page's `allowed` that takes the user alone, `fn(&User) -> bool`: the shape before
-/// 0.4, kept working.
+/// Asks a page's `allowed`, `fn(cx: &PageContext<User>) -> bool`; what `#[navis::page]` writes.
 #[doc(hidden)]
-pub struct ByUser;
+pub fn page_allowed<U: PanelUser>(allowed: impl Fn(&PageContext<U>) -> bool, cx: &ErasedPage) -> bool {
+    cx.clone().typed::<U>().is_ok_and(|cx| allowed(&cx))
+}
 
-/// Marks a page's `allowed` that takes the page's context, `fn(&PageContext<User>) -> bool`.
+/// Asks a record page's `allowed`, `fn(cx: &RecordContext<User, Order>) -> bool`, about
+/// `record`; what `#[navis::page]` writes.
 #[doc(hidden)]
-pub struct ByContext;
-
-/// What `allowed = ..` on a page names: `fn(cx: &PageContext<User>) -> bool`, as an action's and a
-/// resource's `allowed` take the context too.
-#[doc(hidden)]
-#[diagnostic::on_unimplemented(
-    message = "a page's `allowed` is `fn(cx: &PageContext<User>) -> bool`",
-    label = "not a page's `allowed`"
-)]
-pub trait PageAllowed<U, By> {
-    fn allows(&self, cx: &ErasedPage) -> bool;
-}
-
-impl<U: PanelUser, F: Fn(&U) -> bool> PageAllowed<U, ByUser> for F {
-    fn allows(&self, cx: &ErasedPage) -> bool {
-        cx.user.downcast_ref::<U>().is_some_and(self)
-    }
-}
-
-impl<U: PanelUser, F: Fn(&PageContext<U>) -> bool> PageAllowed<U, ByContext> for F {
-    fn allows(&self, cx: &ErasedPage) -> bool {
-        cx.clone().typed::<U>().is_ok_and(|cx| self(&cx))
-    }
-}
-
-/// What `allowed = ..` on a record's page names: `fn(cx: &RecordContext<User, Order>) -> bool`.
-#[doc(hidden)]
-#[diagnostic::on_unimplemented(
-    message = "a record page's `allowed` is `fn(cx: &RecordContext<User, Model>) -> bool`",
-    label = "not a record page's `allowed`"
-)]
-pub trait RecordAllowed<U, M, By> {
-    fn allows(&self, cx: &ErasedPage, record: &dyn Any) -> bool;
-}
-
-impl<U: PanelUser, M: 'static, F: Fn(&U, &M) -> bool> RecordAllowed<U, M, ByUser> for F {
-    fn allows(&self, cx: &ErasedPage, record: &dyn Any) -> bool {
-        match (cx.user.downcast_ref::<U>(), record.downcast_ref::<M>()) {
-            (Some(user), Some(record)) => self(user, record),
-            _ => false,
-        }
-    }
-}
-
-impl<U: PanelUser, M: Clone + 'static, F: Fn(&RecordContext<U, M>) -> bool> RecordAllowed<U, M, ByContext> for F {
-    fn allows(&self, cx: &ErasedPage, record: &dyn Any) -> bool {
-        let (Ok(page), Some(record)) = (cx.clone().typed::<U>(), record.downcast_ref::<M>()) else {
-            return false;
-        };
-        self(&RecordContext {
-            page,
-            record: record.clone(),
-            doing: Doing::View,
-        })
-    }
-}
-
-/// Asks a page's `allowed`; what `#[navis::page]` writes.
-#[doc(hidden)]
-pub fn page_allowed<U, By>(allowed: &impl PageAllowed<U, By>, cx: &ErasedPage) -> bool {
-    allowed.allows(cx)
-}
-
-/// Asks a record page's `allowed`; what `#[navis::page]` writes.
-#[doc(hidden)]
-pub fn record_allowed<U, M, By>(allowed: &impl RecordAllowed<U, M, By>, cx: &ErasedPage, record: &dyn Any) -> bool {
-    allowed.allows(cx, record)
+pub fn record_allowed<U: PanelUser, M: Clone + 'static>(
+    allowed: impl Fn(&RecordContext<U, M>) -> bool,
+    cx: &ErasedPage,
+    record: &dyn Any,
+) -> bool {
+    record
+        .downcast_ref::<M>()
+        .and_then(|record| cx.clone().about_record::<U, M>(record.clone(), Doing::View).ok())
+        .is_some_and(|cx| allowed(&cx))
 }
 
 /// What `#[navis::page]` writes down about a page.

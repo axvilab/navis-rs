@@ -45,6 +45,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 user.check(panel, &format!("`{plural}`'s action “{}”", spec.label));
             }
         }
+        for user in self.screens.users() {
+            user.check(panel, &format!("`{plural}`'s `screens`"));
+        }
     }
 
     fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
@@ -496,40 +499,42 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn screen<'a>(
         &'a self,
         which: crate::screen::Which,
-        seed: ScreenSeed<'a>,
+        record: Option<&'a Record>,
+        request: &'a Request,
     ) -> Boxed<'a, Option<crate::screen::Placed>> {
         Box::pin(async move {
             let screen = self.screens.of(which);
             if screen.is_empty() {
                 return Ok(None);
             }
-            let record = seed
-                .record
-                .and_then(|record| record.downcast_ref::<R::Model>())
-                .cloned();
+            // The blocks' closures take their arguments as a page does, from the request's parts
+            // with the visit's context.
+            let page = ErasedPage::current(request)?;
+            let Some(crate::page::KeptParts(parts)) = request.extension::<crate::page::KeptParts>() else {
+                return Err(laravel::Error::msg(
+                    "Navis: a resource's screen is drawn only from the panel's routes",
+                ));
+            };
+            let record = record.and_then(|record| record.downcast_ref::<R::Model>());
+            // Each closure gets the request's parts with the page's context, about a copy of the
+            // record of its own, which a `RecordContext` takes.
             let placed = screen
                 .placed(|| {
-                    crate::ScreenContext::new(
-                        seed.user.clone(),
-                        record.clone(),
-                        seed.lang.clone(),
-                        seed.query.clone(),
-                        (seed.i18n.clone(), seed.zone.clone()),
-                    )
+                    let mut parts = parts.clone();
+                    let page = match record {
+                        Some(record) => page.clone().about(Box::new(record.clone())),
+                        None => page.clone(),
+                    };
+                    parts.extensions.insert(page);
+                    parts
                 })
                 .await?;
             Ok(Some(placed))
         })
     }
 
-    fn badge<'a>(&'a self, seed: ScreenSeed<'a>) -> Boxed<'a, Option<crate::block::Badge>> {
-        Box::pin(R::badge(crate::ScreenContext::new(
-            seed.user,
-            None,
-            seed.lang,
-            seed.query,
-            (seed.i18n, seed.zone),
-        )))
+    fn badge(&self, cx: &ErasedPage) -> Boxed<'static, Option<crate::block::Badge>> {
+        Box::pin(R::menu_badge(cx))
     }
 
     fn record_actions<'a>(
@@ -1120,8 +1125,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 Run::One(run) => {
                     // A row action runs on its one record, doing to it what it is allowed as.
                     let mut parts = parts;
-                    let doing = if deletes(spec) { Doing::Delete } else { Doing::Update };
-                    ErasedPage::put_doing(&mut parts, doing)?;
+                    ErasedPage::put_doing(&mut parts, spec.doing())?;
                     let mut allowed = allowed;
                     allowed.truncate(1);
                     match allowed.pop() {

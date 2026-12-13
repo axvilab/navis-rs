@@ -998,10 +998,10 @@ mod extractors_guide {
 
 /// The second example of `docs/pages.md`: blocks on a resource's screens.
 mod screens_guide {
-    use super::support::Order;
+    use super::support::{Order, User};
 
     use navis::block::{Button, Callout, Stat};
-    use navis::{Color, Resource, Screens, Width};
+    use navis::{Color, RecordContext, Resource, Screens, Width};
 
     pub struct Orders;
 
@@ -1014,16 +1014,18 @@ mod screens_guide {
             screens
                 .list(|list| {
                     list.header(Button::link("Reports", "/admin/reports"))
-                        .above_using(async |_cx| {
+                        .above_using(async || {
                             let placed = Order::query().count().await?;
                             Ok(vec![Stat::new("Orders", placed).into()])
                         })
                 })
                 .record(|record| {
-                    record.aside_width(Width::Medium).aside_using(async |cx| {
-                        let number = cx.record().map(|order| order.reference.clone()).unwrap_or_default();
-                        Ok(vec![Callout::new(number).color(Color::Info).into()])
-                    })
+                    record
+                        .aside_width(Width::Medium)
+                        .aside_using(async |cx: RecordContext<User, Order>| {
+                            let number = cx.record().reference.clone();
+                            Ok(vec![Callout::new(number).color(Color::Info).into()])
+                        })
                 })
         }
     }
@@ -1086,8 +1088,8 @@ mod actions_guide {
             .row(
                 Action::new("Archive")
                     .color(Color::Danger)
-                    .allowed(|cx: &PageContext<User>, product: &Product| {
-                        cx.user().is_admin || product.status == Status::Draft
+                    .allowed(|cx: &RecordContext<User, Product>| {
+                        cx.user().is_admin || cx.record().status == Status::Draft
                     })
                     .run(async |cx: RecordContext<User, Product>| {
                         let mut product = cx.into_record();
@@ -1122,7 +1124,7 @@ mod actions_guide {
 
     #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
     fn publish() -> Action<Post> {
-        Action::new("Publish").allowed(|cx: &PageContext<User>, post: &Post| post.author_id == cx.user().id)
+        Action::new("Publish").allowed(|cx: &RecordContext<User, Post>| cx.record().author_id == cx.user().id)
     }
 
     #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
