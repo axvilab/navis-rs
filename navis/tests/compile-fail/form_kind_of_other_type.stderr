@@ -1,0 +1,25 @@
+error[E0277]: `Stars` can't edit a value of `std::string::String`
+  --> tests/compile-fail/form_kind_of_other_type.rs:52:36
+   |
+52 |     form.field(Order::number).kind(Stars)
+   |                               ---- ^^^^^ not a field kind for a field of `std::string::String`
+   |                               |
+   |                               required by a bound introduced by this call
+   |
+   = note: a field kind edits the types its `impl FieldKind<T>` names, such as `impl<T: navis::Numerical> FieldKind<T> for Slider`; pick a kind for this field's type, or a field of a type the kind edits
+help: the trait `FieldKind<std::string::String>` is not implemented for `Stars`
+      but trait `FieldKind<i64>` is implemented for it
+  --> tests/compile-fail/form_kind_of_other_type.rs:45:1
+   |
+45 | impl FieldKind<i64> for Stars {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `i64`, found `std::string::String`
+note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::kind`
+  --> src/form/options.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn kind<K>(mut self, kind: K) -> Self
+...
+   |         K: crate::kind::FieldKind<C::Value>,
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `form::options::<impl Form<M, C, I>>::kind`
