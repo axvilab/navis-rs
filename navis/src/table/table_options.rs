@@ -69,7 +69,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: RelationFilterCursor,
     {
-        self.spec.last_to_many_filter("presence").kind = filter::FilterKind::Has;
+        self.spec.last_to_many_filter("presence").shape = filter::FilterShape::Has;
         self
     }
 
@@ -90,7 +90,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: RelationFilterCursor,
     {
-        self.spec.last_to_many_filter("records").kind = filter::FilterKind::Records;
+        self.spec.last_to_many_filter("records").shape = filter::FilterShape::Records;
         self
     }
 
@@ -111,7 +111,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: RelationFilterCursor,
     {
-        self.spec.last_to_many_filter("at_least").kind = filter::FilterKind::AtLeast;
+        self.spec.last_to_many_filter("at_least").shape = filter::FilterShape::AtLeast;
         Table::at(self.spec)
     }
 }
@@ -282,6 +282,13 @@ impl<M: Model> TableSpec<M> {
         );
         self.filters.push(spec);
         self
+    }
+
+    /// Gives the filter just named its kind.
+    pub(super) fn filter_kind(&mut self, kind: crate::kind::Filters) {
+        let filter = self.last_filter();
+        filter.shape = filter::FilterShape::Kind(kind);
+        filter.plain_number = false;
     }
 
     /// The filter just named; a cursor on a filter has one.

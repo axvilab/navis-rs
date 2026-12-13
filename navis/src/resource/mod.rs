@@ -38,7 +38,7 @@ use crate::relation::{
     Linker, Linking, ListSpec, Owner, Pending, Related, RelatedQuery, RelationKind, RelationSpec, Relations,
 };
 use crate::table::columns::{Arranged, Choices, Sent};
-use crate::table::filter::{Chosen, FilterKind, FilterRelation};
+use crate::table::filter::{Chosen, FilterRelation, FilterShape};
 use crate::table::list::{
     self, ActionButton, Facts, ListState, RelationQuery, RowRights, Shape, TableView, ViewContext,
 };

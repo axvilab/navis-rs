@@ -127,7 +127,7 @@ impl<'a, M: Model> Shape<'a, M> {
         let filters = self
             .chosen(state)
             .into_iter()
-            .map(|(filter, chosen)| (filter.name.to_owned(), chosen.text()))
+            .map(|(filter, chosen)| (filter.name.to_owned(), filter.write(&chosen)))
             .collect();
         ListState {
             filters,
@@ -148,17 +148,6 @@ impl<'a, M: Model> Shape<'a, M> {
     /// The table's column of the filter's name, which lends it a heading and its money.
     pub(super) fn column_of(&self, filter: &FilterSpec) -> Option<&'a ColumnSpec<M>> {
         self.table.columns().iter().find(|column| column.name == filter.name)
-    }
-
-    fn units(&self, filter: &FilterSpec, formats: &Formats) -> Units {
-        let minor_digits = self.column_of(filter).and_then(|column| match column.money() {
-            Some((currency, true)) => Some(formats.currency_digits(currency.code())),
-            _ => None,
-        });
-        Units {
-            whole: matches!(filter.kind, FilterKind::Number { whole: true }),
-            minor_digits,
-        }
     }
 
     /// The order asked for when the column may be sorted by, else the table's own, else newest
@@ -235,7 +224,6 @@ pub(crate) fn query<M: Model>(
     related: &RelationQuery<M>,
     cx: &ViewContext<'_>,
 ) -> Builder<M> {
-    let zone = cx.zone;
     if !state.search.is_empty() {
         let names = Names {
             i18n: cx.i18n,
@@ -248,11 +236,12 @@ pub(crate) fn query<M: Model>(
     }
     // In a block of its own: the formatter isn't sent between threads, as the queries are.
     let conditions: Vec<_> = {
-        let formats = Formats::new("en");
+        let formats = Formats::new(cx.lang);
+        let filters = cx.filter_context(&formats);
         shape
             .chosen(state)
             .into_iter()
-            .filter_map(|(filter, chosen)| filter::condition(filter, &chosen, shape.units(filter, &formats), zone))
+            .filter_map(|(filter, chosen)| filter::condition(filter, &chosen, &filters))
             .collect()
     };
     for condition in conditions.into_iter().chain(related.filters.iter().cloned()) {

@@ -622,7 +622,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn records_filter(&self, name: &str) -> Option<(TypeId, Option<Owner>)> {
         let filter = self.table.filters.iter().find(|filter| filter.name == name)?;
-        if filter.kind != FilterKind::Records {
+        if !matches!(filter.shape, FilterShape::Records) {
             return None;
         }
         match filter.relation.as_ref()? {

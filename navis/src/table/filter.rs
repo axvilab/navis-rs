@@ -6,16 +6,16 @@
 //! A form without the script sends a range as `released_on:from` and `released_on:to`, which
 //! read the same.
 
-use std::any::TypeId;
+use std::any::{Any, TypeId};
 use std::sync::Arc;
 
 use laravel::db::{Condition, col};
 use laravel::model::RelationCount;
 use laravel::time::civil::Date;
-use laravel::time::tz::TimeZone;
 use serde::de::DeserializeOwned;
 
 use crate::form::probe::{self, FieldKind};
+use crate::kind::{ChoiceFilter, DateRangeFilter, FilterContext, Filters, NumberRangeFilter, TextFilter, YesNoFilter};
 
 /// The names the address keeps for the table itself, which no filter may take.
 pub(crate) const RESERVED: [&str; 5] = ["search", "sort", "page", "per_page", "view"];
@@ -23,19 +23,11 @@ pub(crate) const RESERVED: [&str; 5] = ["search", "sort", "page", "per_page", "v
 /// The longest value of a filter the address may give; the rest is dropped.
 const LONGEST: usize = 200;
 
-/// What a filter asks for, by its column's type.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum FilterKind {
-    /// Any of the enum's values, as the database keeps them.
-    Choice(Vec<&'static str>),
-    Boolean,
-    Date,
-    /// A point in time, chosen by the days on the panel's clock.
-    Moment,
-    Number {
-        whole: bool,
-    },
-    Text,
+/// What a filter asks for: what its kind says, or, through a relation, of the related records.
+#[derive(Clone, Debug)]
+pub(crate) enum FilterShape {
+    /// A column's filter, by its kind.
+    Kind(Filters),
     /// Rows whose belongs-to leads to any of the records picked, or whose to-many relation
     /// holds any of them, by their keys.
     Records,
@@ -53,11 +45,16 @@ const MOST_RECORDS: usize = 50;
 pub(crate) struct FilterSpec {
     /// The column's or relation's name, which is also the filter's name in the address.
     pub name: &'static str,
-    pub kind: FilterKind,
+    pub shape: FilterShape,
+    /// The values of the enum a column's filter is of, which mark the table's column of it.
+    pub values: Option<Vec<&'static str>>,
+    /// The panel's range of numbers, chosen by the column's type: the money of the table's
+    /// column of the same name replaces it at start.
+    pub plain_number: bool,
     /// How long typing in its boxes pauses before it applies; the panel's when not set.
     pub debounce: Option<std::time::Duration>,
-    /// The relation a filter of [`FilterKind::Records`], [`FilterKind::Has`] or
-    /// [`FilterKind::AtLeast`] goes through.
+    /// The relation a filter of [`FilterShape::Records`], [`FilterShape::Has`] or
+    /// [`FilterShape::AtLeast`] goes through.
     pub relation: Option<FilterRelation>,
 }
 
@@ -109,33 +106,43 @@ impl FilterSpec {
             !RESERVED.contains(&name),
             "Navis: the table of `{model}` filters by `{name}`, a name the table's address keeps for itself"
         );
-        let kind = match probe::kind_of::<T>().0 {
-            FieldKind::Choice(values) => FilterKind::Choice(values),
-            FieldKind::Boolean => FilterKind::Boolean,
-            FieldKind::Date => FilterKind::Date,
-            FieldKind::Moment | FieldKind::DateTime => FilterKind::Moment,
-            FieldKind::Integer => FilterKind::Number { whole: true },
-            FieldKind::Number => FilterKind::Number { whole: false },
-            FieldKind::Text => FilterKind::Text,
+        let probed = probe::kind_of::<T>().0;
+        let plain_number = matches!(probed, FieldKind::Integer | FieldKind::Number);
+        let mut values = None;
+        let kind = match probed {
+            FieldKind::Choice(choices) => {
+                values = Some(choices.clone());
+                Filters::new::<_, ()>(ChoiceFilter { values: choices })
+            }
+            FieldKind::Boolean => Filters::new::<_, bool>(YesNoFilter),
+            FieldKind::Date => Filters::new::<_, Date>(DateRangeFilter { moments: false }),
+            FieldKind::Moment | FieldKind::DateTime => Filters::new::<_, Date>(DateRangeFilter { moments: true }),
+            FieldKind::Integer => Filters::new::<_, i64>(NumberRangeFilter { whole: true }),
+            FieldKind::Number => Filters::new::<_, f64>(NumberRangeFilter { whole: false }),
+            FieldKind::Text => Filters::new::<_, String>(TextFilter),
             other => panic!("Navis: the table of `{model}` can't filter by `{name}`, which holds {other:?}"),
         };
         Self {
             name,
-            kind,
+            plain_number,
+            shape: FilterShape::Kind(kind),
+            values,
             debounce: None,
             relation: None,
         }
     }
 
     /// The filter of a relation named `name`, of the kind `kind`.
-    pub(crate) fn of_relation(name: &'static str, relation: FilterRelation, kind: FilterKind, model: &str) -> Self {
+    pub(crate) fn of_relation(name: &'static str, relation: FilterRelation, shape: FilterShape, model: &str) -> Self {
         assert!(
             !RESERVED.contains(&name),
             "Navis: the table of `{model}` filters by `{name}`, a name the table's address keeps for itself"
         );
         Self {
             name,
-            kind,
+            shape,
+            values: None,
+            plain_number: false,
             debounce: None,
             relation: Some(relation),
         }
@@ -143,34 +150,38 @@ impl FilterSpec {
 }
 
 /// What a filter is set to.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone)]
 pub(crate) enum Chosen {
-    Choices(Vec<&'static str>),
+    /// What a column's filter is set to, as its kind reads it.
+    Kind(Arc<dyn Any + Send + Sync>),
+    /// Whether a row has related records.
     Flag(bool),
-    /// Either end may be open. Dates and numbers as the address writes them.
-    Range {
-        from: Option<String>,
-        to: Option<String>,
-    },
-    Text(String),
     /// The related records' keys, as the address writes them.
     Records(Vec<String>),
     /// The fewest related records a row has.
     AtLeast(u64),
 }
 
-impl Chosen {
-    /// The value as the address writes it.
-    pub(crate) fn text(&self) -> String {
+impl std::fmt::Debug for Chosen {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Choices(values) => values.join(","),
-            Self::Flag(flag) => if *flag { "yes" } else { "no" }.to_owned(),
-            Self::Range { from, to } => {
-                format!("{}..{}", from.as_deref().unwrap_or(""), to.as_deref().unwrap_or(""))
-            }
-            Self::Text(text) => text.clone(),
-            Self::Records(keys) => keys.join(","),
-            Self::AtLeast(count) => count.to_string(),
+            Self::Kind(_) => formatter.write_str("Kind"),
+            Self::Flag(flag) => write!(formatter, "Flag({flag})"),
+            Self::Records(keys) => write!(formatter, "Records({keys:?})"),
+            Self::AtLeast(count) => write!(formatter, "AtLeast({count})"),
+        }
+    }
+}
+
+impl FilterSpec {
+    /// `chosen` as the address writes it.
+    pub(crate) fn write(&self, chosen: &Chosen) -> String {
+        match (chosen, &self.shape) {
+            (Chosen::Kind(chosen), FilterShape::Kind(kind)) => kind.write(chosen.as_ref()),
+            (Chosen::Flag(flag), _) => if *flag { "yes" } else { "no" }.to_owned(),
+            (Chosen::Records(keys), _) => keys.join(","),
+            (Chosen::AtLeast(count), _) => count.to_string(),
+            (Chosen::Kind(_), _) => String::new(),
         }
     }
 }
@@ -216,21 +227,9 @@ pub(crate) fn raw(query: Option<&str>) -> Vec<(String, String)> {
 /// What the address's text sets `filter` to; nothing when it sets nothing it understands.
 pub(crate) fn read(filter: &FilterSpec, text: &str) -> Option<Chosen> {
     let text = text.trim();
-    match &filter.kind {
-        FilterKind::Choice(values) => {
-            let mut chosen: Vec<&'static str> = Vec::new();
-            for part in text.split(',') {
-                if let Some(value) = values.iter().find(|value| **value == part.trim())
-                    && !chosen.contains(value)
-                {
-                    chosen.push(value);
-                }
-            }
-            // In the enum's own order, so one choice has one address.
-            chosen.sort_by_key(|value| values.iter().position(|known| known == value));
-            (!chosen.is_empty()).then_some(Chosen::Choices(chosen))
-        }
-        FilterKind::Records => {
+    match &filter.shape {
+        FilterShape::Kind(kind) => kind.read(text).map(Chosen::Kind),
+        FilterShape::Records => {
             let mut keys: Vec<String> = Vec::new();
             for part in text.split(',').map(str::trim) {
                 if !part.is_empty() && !keys.iter().any(|key| key == part) && keys.len() < MOST_RECORDS {
@@ -239,168 +238,59 @@ pub(crate) fn read(filter: &FilterSpec, text: &str) -> Option<Chosen> {
             }
             (!keys.is_empty()).then_some(Chosen::Records(keys))
         }
-        FilterKind::Boolean | FilterKind::Has => match text {
+        FilterShape::Has => match text {
             "yes" | "1" | "true" => Some(Chosen::Flag(true)),
             "no" | "0" | "false" => Some(Chosen::Flag(false)),
             _ => None,
         },
-        FilterKind::Date | FilterKind::Moment | FilterKind::Number { .. } => {
-            let (from, to) = text.split_once("..").unwrap_or((text, text));
-            let end = |part: &str| {
-                let part = part.trim();
-                let fits = match filter.kind {
-                    FilterKind::Number { .. } => number(part).is_some(),
-                    _ => part.parse::<Date>().is_ok(),
-                };
-                (!part.is_empty() && fits).then(|| part.to_owned())
-            };
-            let (from, to) = (end(from), end(to));
-            (from.is_some() || to.is_some()).then_some(Chosen::Range { from, to })
-        }
-        FilterKind::Text => (!text.is_empty()).then(|| Chosen::Text(text.to_owned())),
         // At least none is every row: no filter.
-        FilterKind::AtLeast => text.parse::<u64>().ok().filter(|count| *count > 0).map(Chosen::AtLeast),
+        FilterShape::AtLeast => text.parse::<u64>().ok().filter(|count| *count > 0).map(Chosen::AtLeast),
     }
 }
 
-/// A number as people type it: a point or a comma before the fraction, spaces between thousands.
-fn number(text: &str) -> Option<f64> {
-    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    compact
-        .replace(',', ".")
-        .parse::<f64>()
-        .ok()
-        .filter(|number| number.is_finite())
-}
-
-/// How a number of the address becomes a number of the column: money kept in its smallest unit
-/// is typed in whole units.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Units {
-    /// The column keeps whole numbers.
-    pub whole: bool,
-    /// The digits of the currency's smallest unit, for money kept in it.
-    pub minor_digits: Option<u32>,
-}
-
-/// The condition a row must meet for `filter` set to `chosen`; `zone` is the panel's clock. A
-/// relation's filter has none here: its condition reads the related resource's records.
-pub(crate) fn condition(filter: &FilterSpec, chosen: &Chosen, units: Units, zone: &TimeZone) -> Option<Condition> {
-    let column = || col(filter.name);
-    if filter.relation.is_some() {
-        return None;
-    }
-    match chosen {
-        Chosen::Choices(values) => {
-            let values: Vec<String> = values.iter().map(|value| (*value).to_owned()).collect();
-            Some(column().is_in(values))
-        }
-        Chosen::Flag(flag) => Some(column().eq(*flag)),
-        Chosen::Text(text) => Some(column().contains(text.as_str())),
-        Chosen::Records(_) | Chosen::AtLeast(_) => None,
-        Chosen::Range { from, to } => {
-            let mut ends = Vec::new();
-            match filter.kind {
-                FilterKind::Date => {
-                    if let Some(from) = from.as_deref().and_then(|from| from.parse::<Date>().ok()) {
-                        ends.push(column().ge(from));
-                    }
-                    if let Some(to) = to.as_deref().and_then(|to| to.parse::<Date>().ok()) {
-                        ends.push(column().le(to));
-                    }
-                }
-                FilterKind::Moment => {
-                    // From the first moment of the first day to the first moment after the last.
-                    let start = |date: Date| zone.to_timestamp(date.at(0, 0, 0, 0)).ok();
-                    if let Some(from) = from
-                        .as_deref()
-                        .and_then(|from| from.parse::<Date>().ok())
-                        .and_then(start)
-                    {
-                        ends.push(column().ge(from));
-                    }
-                    let after = to
-                        .as_deref()
-                        .and_then(|to| to.parse::<Date>().ok())
-                        .and_then(|to| to.tomorrow().ok())
-                        .and_then(start);
-                    if let Some(after) = after {
-                        ends.push(column().lt(after));
-                    }
-                }
-                FilterKind::Number { .. } => match units.minor_digits {
-                    // Money kept in its smallest unit is read digit by digit, never through a
-                    // float: 19.99 is 1999 cents exactly.
-                    Some(digits) => {
-                        if let Some(from) = from.as_deref().and_then(|from| in_minor_units(from, digits, true)) {
-                            ends.push(column().ge(from));
-                        }
-                        if let Some(to) = to.as_deref().and_then(|to| in_minor_units(to, digits, false)) {
-                            ends.push(column().le(to));
-                        }
-                    }
-                    None => {
-                        if let Some(from) = from.as_deref().and_then(number) {
-                            ends.push(compare(column(), from, units, true));
-                        }
-                        if let Some(to) = to.as_deref().and_then(number) {
-                            ends.push(compare(column(), to, units, false));
-                        }
-                    }
-                },
-                _ => {}
-            }
-            (!ends.is_empty()).then(|| laravel::db::all(ends))
-        }
-    }
-}
-
-/// An amount typed in whole units (`19,99`, `1 234.5`, `-1.10`) as a bound in the currency's
-/// smallest unit, which has `digits` decimals: 1999 for 19.99 in cents. An amount finer than the
-/// unit is rounded inwards, so the range holds only whole units between its ends: from 1.005
-/// means from 101, up to 1.005 means up to 100. `None` when it isn't an amount.
-pub(crate) fn in_minor_units(typed: &str, digits: u32, from: bool) -> Option<i64> {
-    let fraction = typed
-        .rfind(['.', ','])
-        .map_or(0, |at| typed[at + 1..].chars().filter(char::is_ascii_digit).count());
-    let finer = u32::try_from(fraction).ok()?.max(digits);
-    let amount = crate::form::in_smallest_units(typed, finer)?;
-    let scale = 10_i64.checked_pow(finer - digits)?;
-    // Floor up to the bound, ceiling from it; `div_euclid` floors for a positive divisor.
-    Some(if from {
-        -(amount.checked_neg()?.div_euclid(scale))
-    } else {
-        amount.div_euclid(scale)
-    })
-}
-
-/// `column >= number` or `column <= number`, in the column's units.
-fn compare(column: laravel::db::Expr, number: f64, units: Units, from: bool) -> Condition {
-    if units.whole {
-        // Whole numbers between the ends: from 2.5 means from 3, to 2.5 means to 2.
-        let end = if from { number.ceil() } else { number.floor() };
-        // Ends a column can hold: any number past `i64` holds no row anyway.
-        #[allow(clippy::cast_possible_truncation)]
-        let end = end.clamp(i64::MIN as f64, i64::MAX as f64) as i64;
-        if from { column.ge(end) } else { column.le(end) }
-    } else if from {
-        column.ge(number)
-    } else {
-        column.le(number)
+/// The condition a row must meet for `filter` set to `chosen`. A relation's filter has none
+/// here: its condition reads the related resource's records.
+pub(crate) fn condition(filter: &FilterSpec, chosen: &Chosen, cx: &FilterContext<'_>) -> Option<Condition> {
+    match (&filter.shape, chosen) {
+        (FilterShape::Kind(kind), Chosen::Kind(chosen)) => kind.condition(col(filter.name), chosen.as_ref(), cx),
+        _ => None,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Chosen, FilterKind, FilterSpec, in_minor_units, raw, read};
+    use super::{Chosen, FilterShape, FilterSpec, raw, read};
+    use crate::kind::{
+        ChoiceFilter, DateRangeFilter, Filters, NumberRangeFilter, TextFilter, YesNoFilter, in_minor_units,
+    };
 
-    fn spec(kind: FilterKind) -> FilterSpec {
+    fn spec(shape: FilterShape) -> FilterSpec {
         FilterSpec {
             name: "x",
-            kind,
+            shape,
+            values: None,
+            plain_number: false,
             debounce: None,
             relation: None,
         }
+    }
+
+    /// What `text` sets the filter to, as the address writes it back.
+    fn reads(shape: FilterShape, text: &str) -> Option<String> {
+        let filter = spec(shape);
+        read(&filter, text).map(|chosen| filter.write(&chosen))
+    }
+
+    fn choice() -> FilterShape {
+        FilterShape::Kind(Filters::new::<_, ()>(ChoiceFilter {
+            values: vec!["active", "draft", "archived"],
+        }))
+    }
+
+    fn dates() -> FilterShape {
+        FilterShape::Kind(Filters::new::<_, laravel::time::civil::Date>(DateRangeFilter {
+            moments: false,
+        }))
     }
 
     #[test]
@@ -422,47 +312,39 @@ mod tests {
 
     #[test]
     fn values_a_filter_does_not_know_are_left_out() {
-        let choice = spec(FilterKind::Choice(vec!["active", "draft", "archived"]));
         assert_eq!(
-            read(&choice, "archived,nope,active,active"),
-            Some(Chosen::Choices(vec!["active", "archived"]))
+            reads(choice(), "archived,nope,active,active").as_deref(),
+            Some("active,archived")
         );
-        assert_eq!(read(&choice, "nope"), None);
-        assert_eq!(read(&spec(FilterKind::Boolean), "maybe"), None);
-        assert_eq!(read(&spec(FilterKind::Date), "2026-13-01..x"), None);
+        assert_eq!(reads(choice(), "nope"), None);
+        let yes_no = || FilterShape::Kind(Filters::new::<_, bool>(YesNoFilter));
+        assert_eq!(reads(yes_no(), "maybe"), None);
+        assert_eq!(reads(yes_no(), "1").as_deref(), Some("yes"));
+        assert_eq!(reads(dates(), "2026-13-01..x"), None);
+        assert_eq!(reads(dates(), "2026-01-01..soon").as_deref(), Some("2026-01-01.."));
+        let numbers = FilterShape::Kind(Filters::new::<_, i64>(NumberRangeFilter { whole: true }));
+        assert_eq!(reads(numbers, "..12,5").as_deref(), Some("..12,5"));
         assert_eq!(
-            read(&spec(FilterKind::Date), "2026-01-01..soon"),
-            Some(Chosen::Range {
-                from: Some("2026-01-01".into()),
-                to: None
-            })
+            reads(FilterShape::Kind(Filters::new::<_, String>(TextFilter)), "  "),
+            None
         );
-        assert_eq!(
-            read(&spec(FilterKind::Number { whole: true }), "..12,5"),
-            Some(Chosen::Range {
-                from: None,
-                to: Some("12,5".into())
-            })
-        );
-        assert_eq!(read(&spec(FilterKind::Text), "  "), None);
-        assert_eq!(
-            read(&spec(FilterKind::Records), " 7, 3,,7 "),
-            Some(Chosen::Records(vec!["7".into(), "3".into()]))
-        );
-        assert_eq!(read(&spec(FilterKind::Records), ","), None);
-        assert_eq!(read(&spec(FilterKind::Has), "no"), Some(Chosen::Flag(false)));
-        assert_eq!(read(&spec(FilterKind::AtLeast), " 3 "), Some(Chosen::AtLeast(3)));
-        assert_eq!(read(&spec(FilterKind::AtLeast), "0"), None);
-        assert_eq!(read(&spec(FilterKind::AtLeast), "-2"), None);
-        assert_eq!(read(&spec(FilterKind::AtLeast), "two"), None);
+        assert_eq!(reads(FilterShape::Records, " 7, 3,,7 ").as_deref(), Some("7,3"));
+        assert_eq!(reads(FilterShape::Records, ","), None);
+        assert!(matches!(read(&spec(FilterShape::Has), "no"), Some(Chosen::Flag(false))));
+        assert!(matches!(
+            read(&spec(FilterShape::AtLeast), " 3 "),
+            Some(Chosen::AtLeast(3))
+        ));
+        assert!(read(&spec(FilterShape::AtLeast), "0").is_none());
+        assert!(read(&spec(FilterShape::AtLeast), "-2").is_none());
+        assert!(read(&spec(FilterShape::AtLeast), "two").is_none());
     }
 
     #[test]
     fn a_chosen_value_writes_back_as_it_reads() {
-        let date = spec(FilterKind::Date);
-        let chosen = read(&date, "2026-01-01..").unwrap();
-        assert_eq!(chosen.text(), "2026-01-01..");
-        assert_eq!(read(&date, &chosen.text()), Some(chosen));
+        let written = reads(dates(), "2026-01-01..").unwrap();
+        assert_eq!(written, "2026-01-01..");
+        assert_eq!(reads(dates(), &written).as_deref(), Some("2026-01-01.."));
     }
 
     #[test]

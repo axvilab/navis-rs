@@ -295,6 +295,17 @@ pub(crate) struct ViewContext<'a> {
 }
 
 impl ViewContext<'_> {
+    /// What a filter's kind knows, writing values with `formats`.
+    pub(crate) const fn filter_context<'a>(&'a self, formats: &'a Formats) -> crate::kind::FilterContext<'a> {
+        crate::kind::FilterContext {
+            lang: self.lang,
+            i18n: self.i18n,
+            formats,
+            zone: self.zone,
+            now: self.now,
+        }
+    }
+
     /// What the application calls columns and values in the reader's language.
     pub(crate) const fn names(&self) -> Names<'_> {
         Names {

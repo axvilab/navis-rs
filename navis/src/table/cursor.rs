@@ -67,10 +67,36 @@ pub struct RelatedRecord<N>(PhantomData<fn() -> N>);
     label = "needs a column right before it",
     note = "name the column first, `.column(Model::field).label(..)`, and put the column's options before `.filter(..)` and the table's settings"
 )]
-pub trait ColumnCursor: Cursor {
-    /// The type of the column's values.
+pub trait ColumnCursor: ValueCursor<Item = ColumnItem> {}
+
+/// A state whose last item is a filter of a column: a filter's own options, such as its
+/// [`kind`](super::Table::kind), follow it.
+#[diagnostic::on_unimplemented(
+    message = "a filter's option follows its filter, but here it follows `{Self}`",
+    label = "needs a filter of a column right before it",
+    note = "name the filter first: `.filter(Product::stock).kind(..)`; a relation's filter asks what its own options say"
+)]
+pub trait FilterCursor: ValueCursor<Item = FilterItem> {}
+
+/// A state whose last item holds values of a type, a column's or a filter's: what
+/// [`kind`](super::Table::kind) follows.
+#[diagnostic::on_unimplemented(
+    message = "`.kind(..)` follows a column or a filter, but here it follows `{Self}`",
+    label = "needs a column or a filter right before it",
+    note = "name the column or the filter first: `.column(Product::stock).kind(..)`, `.filter(Product::stock).kind(..)`"
+)]
+pub trait ValueCursor: Cursor {
+    /// The type of the column's values, as the model declares it.
     type Value;
+    /// Which item it is: [`ColumnItem`] or [`FilterItem`].
+    type Item;
 }
+
+/// The item of a [`ColumnCursor`]: a kind of it is a [`ColumnKind`](crate::kind::ColumnKind).
+pub struct ColumnItem;
+
+/// The item of a [`FilterCursor`]: a kind of it is a [`FilterKind`](crate::kind::FilterKind).
+pub struct FilterItem;
 
 /// A column the database holds, so the table may be sorted by it.
 #[diagnostic::on_unimplemented(
@@ -151,25 +177,48 @@ cursor! {
 }
 
 #[diagnostic::do_not_recommend]
-impl<T> ColumnCursor for OnColumn<T> {
+impl<T> ValueCursor for OnColumn<T> {
     type Value = T;
+    type Item = ColumnItem;
 }
 #[diagnostic::do_not_recommend]
-impl<T> ColumnCursor for OnComputed<T> {
+impl<T> ColumnCursor for OnColumn<T> {}
+#[diagnostic::do_not_recommend]
+impl<T> ValueCursor for OnComputed<T> {
     type Value = T;
+    type Item = ColumnItem;
 }
 #[diagnostic::do_not_recommend]
-impl<T> ColumnCursor for OnAggregate<T> {
+impl<T> ColumnCursor for OnComputed<T> {}
+#[diagnostic::do_not_recommend]
+impl<T> ValueCursor for OnAggregate<T> {
     type Value = T;
+    type Item = ColumnItem;
 }
 #[diagnostic::do_not_recommend]
-impl<N> ColumnCursor for OnRelated<N> {
+impl<T> ColumnCursor for OnAggregate<T> {}
+#[diagnostic::do_not_recommend]
+impl<N> ValueCursor for OnRelated<N> {
     type Value = RelatedRecord<N>;
+    type Item = ColumnItem;
 }
 #[diagnostic::do_not_recommend]
-impl<N> ColumnCursor for OnManyToMany<N> {
+impl<N> ColumnCursor for OnRelated<N> {}
+#[diagnostic::do_not_recommend]
+impl<N> ValueCursor for OnManyToMany<N> {
     type Value = RelatedRecord<N>;
+    type Item = ColumnItem;
 }
+#[diagnostic::do_not_recommend]
+impl<N> ColumnCursor for OnManyToMany<N> {}
+
+#[diagnostic::do_not_recommend]
+impl<T> ValueCursor for OnFilter<T> {
+    type Value = T;
+    type Item = FilterItem;
+}
+#[diagnostic::do_not_recommend]
+impl<T> FilterCursor for OnFilter<T> {}
 
 #[diagnostic::do_not_recommend]
 impl<T> SortableCursor for OnColumn<T> {}
