@@ -358,16 +358,16 @@ impl std::fmt::Debug for PageForm {
 /// A value a resource's `create` or `edit` starts a field of `kind` from, as a record's column
 /// would hold it: a date, a time or a moment written as text is read back as one, so the field
 /// shows it as it shows the record's.
-pub(super) fn start_scalar(value: &serde_json::Value, kind: &FieldKind) -> Option<CellValue> {
+pub(super) fn start_scalar(value: &serde_json::Value, kind: &ValueShape) -> Option<CellValue> {
     let scalar = json_scalar(value)?;
     let CellValue::Text(text) = &scalar else {
         return Some(scalar);
     };
     let read = match kind {
-        FieldKind::Date => text.parse().ok().map(CellValue::Date),
-        FieldKind::Time => text.parse().ok().map(CellValue::Time),
-        FieldKind::DateTime => text.parse().ok().map(CellValue::DateTime),
-        FieldKind::Moment => text.parse().ok().map(CellValue::Moment),
+        ValueShape::Date => text.parse().ok().map(CellValue::Date),
+        ValueShape::Time => text.parse().ok().map(CellValue::Time),
+        ValueShape::DateTime => text.parse().ok().map(CellValue::DateTime),
+        ValueShape::Moment => text.parse().ok().map(CellValue::Moment),
         _ => None,
     };
     Some(read.unwrap_or(scalar))

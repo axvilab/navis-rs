@@ -89,39 +89,39 @@ pub(crate) enum ListShape {
 }
 
 /// How a field of this kind is edited as a list, when it is one a form can edit.
-pub(crate) fn list_shape(kind: &FieldKind) -> Option<ListShape> {
-    let plain = |kind: &FieldKind| matches!(kind, FieldKind::Text | FieldKind::Integer | FieldKind::Number);
+pub(crate) fn list_shape(kind: &ValueShape) -> Option<ListShape> {
+    let plain = |kind: &ValueShape| matches!(kind, ValueShape::Text | ValueShape::Integer | ValueShape::Number);
     match kind {
-        FieldKind::List(item) if plain(item) => Some(ListShape::Tags),
-        FieldKind::List(item) if matches!(**item, FieldKind::Choice(_)) => Some(ListShape::Choices),
-        FieldKind::List(item) => match &**item {
+        ValueShape::List(item) if plain(item) => Some(ListShape::Tags),
+        ValueShape::List(item) if matches!(**item, ValueShape::Choice(_)) => Some(ListShape::Choices),
+        ValueShape::List(item) => match &**item {
             // A row holds fields edited in one box each.
-            FieldKind::Group(fields)
+            ValueShape::Group(fields)
                 if !fields.is_empty()
                     && fields.iter().all(|field| {
                         matches!(
                             field.kind,
-                            FieldKind::Text
-                                | FieldKind::Integer
-                                | FieldKind::Number
-                                | FieldKind::Boolean
-                                | FieldKind::Choice(_)
-                                | FieldKind::Date
-                                | FieldKind::Time
+                            ValueShape::Text
+                                | ValueShape::Integer
+                                | ValueShape::Number
+                                | ValueShape::Boolean
+                                | ValueShape::Choice(_)
+                                | ValueShape::Date
+                                | ValueShape::Time
                         )
                     }) =>
             {
                 Some(ListShape::Rows {
                     booleans: fields
                         .iter()
-                        .filter(|field| field.kind == FieldKind::Boolean)
+                        .filter(|field| field.kind == ValueShape::Boolean)
                         .map(|field| field.name)
                         .collect(),
                 })
             }
             _ => None,
         },
-        FieldKind::Map(value) if plain(value) => Some(ListShape::Pairs),
+        ValueShape::Map(value) if plain(value) => Some(ListShape::Pairs),
         _ => None,
     }
 }

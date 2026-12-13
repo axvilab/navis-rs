@@ -11,7 +11,7 @@ impl<M: Model> FormSpec<M> {
         let model = M::META.name;
         let spec = self.last();
         assert!(
-            spec.field.kind == FieldKind::Text,
+            spec.field.kind == ValueShape::Text,
             "Navis: the form of `{model}` edits `{}` as markdown, which isn't text",
             spec.field.name
         );
@@ -26,8 +26,8 @@ impl<M: Model> FormSpec<M> {
         let model = M::META.name;
         let spec = self.last();
         let choices = match &spec.field.kind {
-            FieldKind::Choice(_) => true,
-            FieldKind::List(item) => matches!(**item, FieldKind::Choice(_)),
+            ValueShape::Choice(_) => true,
+            ValueShape::List(item) => matches!(**item, ValueShape::Choice(_)),
             _ => false,
         };
         assert!(
@@ -46,7 +46,7 @@ impl<M: Model> FormSpec<M> {
         assert!(
             matches!(
                 spec.field.kind,
-                FieldKind::Integer | FieldKind::Number | FieldKind::Text
+                ValueShape::Integer | ValueShape::Number | ValueShape::Text
             ),
             "Navis: the form of `{model}` edits `{}` as money, which holds no number",
             spec.field.name
@@ -64,7 +64,7 @@ impl<M: Model> FormSpec<M> {
         let model = M::META.name;
         let spec = self.last();
         assert!(
-            spec.field.kind == FieldKind::Integer,
+            spec.field.kind == ValueShape::Integer,
             "Navis: the form of `{model}` keeps `{}` in a currency's smallest unit, which needs a whole number",
             spec.field.name
         );
@@ -157,8 +157,8 @@ impl<M: Model> FormSpec<M> {
         self.fields
             .iter()
             .filter(|spec| match &spec.field.kind {
-                FieldKind::List(item) => **item != FieldKind::File,
-                FieldKind::Map(_) => true,
+                ValueShape::List(item) => **item != ValueShape::File,
+                ValueShape::Map(_) => true,
                 _ => false,
             })
             .map(|spec| spec.field.name)
@@ -176,7 +176,7 @@ impl<M: Model> FormSpec<M> {
     pub(crate) fn file_lists(&self) -> Vec<&'static str> {
         self.fields
             .iter()
-            .filter(|spec| matches!(&spec.field.kind, FieldKind::List(item) if **item == FieldKind::File))
+            .filter(|spec| matches!(&spec.field.kind, ValueShape::List(item) if **item == ValueShape::File))
             .map(|spec| spec.field.name)
             .collect()
     }
@@ -284,7 +284,7 @@ impl<M: Model> FormSpec<M> {
     pub(crate) fn moments(&self) -> Vec<&'static str> {
         self.fields
             .iter()
-            .filter(|spec| spec.field.kind == FieldKind::Moment)
+            .filter(|spec| spec.field.kind == ValueShape::Moment)
             .map(|spec| spec.field.name)
             .collect()
     }

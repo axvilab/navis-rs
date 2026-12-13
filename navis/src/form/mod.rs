@@ -40,7 +40,7 @@ use laravel::model::{Column, JoinItem, ManyToMany, Model};
 use laravel::time::tz::TimeZone;
 use serde::Serialize;
 
-use self::probe::{Field, FieldKind};
+use self::probe::{Field, ValueShape};
 use crate::Currency;
 use crate::action::Spec;
 use crate::action::kind::FieldAction;

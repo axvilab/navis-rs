@@ -22,7 +22,7 @@ use serde::de::DeserializeOwned;
 
 use crate::cursor::cursor;
 pub use crate::cursor::{AfterSetting, Complete, Cursor, NoItem};
-use crate::form::probe::{self, FieldKind};
+use crate::form::probe::{self, ValueShape};
 use crate::value::Textual;
 
 /// A column of the model holding values of `T`, or the column of the related model a
@@ -116,7 +116,7 @@ pub trait SearchableCursor: ColumnCursor {
     /// The kind of the column's values, for the table to check at start, when the type tells
     /// it: an enum carries no mark of its own in its type.
     #[doc(hidden)]
-    fn kind() -> Option<FieldKind> {
+    fn kind() -> Option<ValueShape> {
         None
     }
 }
@@ -231,7 +231,7 @@ impl<N> SortableCursor for OnManyToMany<N> {}
 
 #[diagnostic::do_not_recommend]
 impl<T: DeserializeOwned> SearchableCursor for OnColumn<T> {
-    fn kind() -> Option<FieldKind> {
+    fn kind() -> Option<ValueShape> {
         Some(probe::kind_of::<T>().0)
     }
 }

@@ -2,7 +2,7 @@
 //! and groups.
 
 use super::*;
-use crate::form::probe::FieldKind;
+use crate::form::probe::ValueShape;
 use crate::kind::{BadgeKind, DateKind, DateTimeKind, KeptKind, KindOf, NumberKind, SinceKind, TimeKind};
 use crate::value::{Dated, Holds, Numerical, Textual, Timed, WholeNumber};
 
@@ -20,17 +20,17 @@ impl<M: Model> TableSpec<M> {
     /// Stops at start when the column's values, of `kind`, are of a kind the search can't look
     /// in.
     #[track_caller]
-    fn searchable(&mut self, kind: Option<FieldKind>) {
+    fn searchable(&mut self, kind: Option<ValueShape>) {
         let model = M::META.name;
         let column = self.last();
         if let Some(kind) = kind
             && kind.search().is_none()
         {
             let what = match kind {
-                FieldKind::Number => "a number with a fraction",
-                FieldKind::Boolean => "a yes or no",
-                FieldKind::Date | FieldKind::DateTime | FieldKind::Moment => "a date",
-                FieldKind::Time => "a time of day",
+                ValueShape::Number => "a number with a fraction",
+                ValueShape::Boolean => "a yes or no",
+                ValueShape::Date | ValueShape::DateTime | ValueShape::Moment => "a date",
+                ValueShape::Time => "a time of day",
                 _ => "a kind of value the search can't look in",
             };
             panic!(

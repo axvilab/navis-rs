@@ -224,7 +224,7 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
         "markdown"
     } else if spec.money.is_some() {
         "money"
-    } else if spec.rows.is_some() && field.kind == FieldKind::Text {
+    } else if spec.rows.is_some() && field.kind == ValueShape::Text {
         "textarea"
     } else {
         control(field).unwrap_or("text")
@@ -237,14 +237,14 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
     let minor_money = spec.money.as_ref().filter(|money| money.minor);
     // A list or map, as the template walks it.
     let items = match (&read, &field.kind) {
-        (Some(CellValue::Json(json)), FieldKind::List(_) | FieldKind::Map(_)) => json.clone(),
-        (_, FieldKind::Map(_)) => serde_json::Value::Object(serde_json::Map::new()),
-        (_, FieldKind::List(_)) => serde_json::Value::Array(Vec::new()),
+        (Some(CellValue::Json(json)), ValueShape::List(_) | ValueShape::Map(_)) => json.clone(),
+        (_, ValueShape::Map(_)) => serde_json::Value::Object(serde_json::Map::new()),
+        (_, ValueShape::List(_)) => serde_json::Value::Array(Vec::new()),
         _ => serde_json::Value::Null,
     };
     let value = match read {
         // A password is never shown, whatever the field is drawn as.
-        Some(_) if control == "password" || field.kind == FieldKind::Password => String::new(),
+        Some(_) if control == "password" || field.kind == ValueShape::Password => String::new(),
         Some(CellValue::Json(_)) => String::new(),
         // Money kept in its smallest unit is edited in whole units, with the language's decimal
         // separator: 1999 cents as 19.99, or 19,99.
@@ -271,19 +271,19 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
         value,
         // A list may be left empty; its own rules say otherwise.
         required: !field.optional && !matches!(control, "checkbox" | "tags" | "choices" | "rows" | "pairs" | "files"),
-        step: (field.kind == FieldKind::Number).then_some("any"),
+        step: (field.kind == ValueShape::Number).then_some("any"),
         options: match &field.kind {
-            FieldKind::Choice(values) => choices(names, values, &spec.marks),
-            FieldKind::List(item) => match &**item {
-                FieldKind::Choice(values) => choices(names, values, &spec.marks),
+            ValueShape::Choice(values) => choices(names, values, &spec.marks),
+            ValueShape::List(item) => match &**item {
+                ValueShape::Choice(values) => choices(names, values, &spec.marks),
                 _ => Vec::new(),
             },
             _ => Vec::new(),
         },
         searchable: match &field.kind {
-            FieldKind::Choice(values) => spec.searchable || values.len() > SEARCH_ABOVE,
-            FieldKind::List(item) => match &**item {
-                FieldKind::Choice(values) => spec.searchable || values.len() > TICK_UP_TO,
+            ValueShape::Choice(values) => spec.searchable || values.len() > SEARCH_ABOVE,
+            ValueShape::List(item) => match &**item {
+                ValueShape::Choice(values) => spec.searchable || values.len() > TICK_UP_TO,
                 _ => false,
             },
             _ => false,
@@ -339,10 +339,10 @@ fn choices(names: &Names<'_>, values: &[&'static str], marks: &Marks) -> Vec<Cho
 /// The fields of each row of a list of rows. A row field's label and values are the
 /// application's messages `{resource}-{list}-{field}`, as in `bundles-parts-quantity`.
 fn columns(field: &Field, names: &Names<'_>) -> Vec<ColumnView> {
-    let FieldKind::List(item) = &field.kind else {
+    let ValueShape::List(item) = &field.kind else {
         return Vec::new();
     };
-    let FieldKind::Group(fields) = &**item else {
+    let ValueShape::Group(fields) = &**item else {
         return Vec::new();
     };
     fields
@@ -355,9 +355,9 @@ fn columns(field: &Field, names: &Names<'_>) -> Vec<ColumnView> {
                 label,
                 control,
                 required: !column.optional && control != "checkbox",
-                step: (column.kind == FieldKind::Number).then_some("any"),
+                step: (column.kind == ValueShape::Number).then_some("any"),
                 options: match &column.kind {
-                    FieldKind::Choice(values) => choices(names, values, &Marks::default()),
+                    ValueShape::Choice(values) => choices(names, values, &Marks::default()),
                     _ => Vec::new(),
                 },
                 width: match control {
@@ -375,32 +375,32 @@ fn columns(field: &Field, names: &Names<'_>) -> Vec<ColumnView> {
 /// struct inside the input struct.
 pub(super) fn control(field: &Field) -> Option<&'static str> {
     Some(match &field.kind {
-        FieldKind::Boolean => "checkbox",
-        FieldKind::Integer | FieldKind::Number => "number",
-        FieldKind::Choice(_) => "select",
-        FieldKind::File => "file",
-        FieldKind::Date => "date",
-        FieldKind::Time => "time",
-        FieldKind::DateTime | FieldKind::Moment => "datetime-local",
-        FieldKind::List(item) if **item == FieldKind::File => "files",
-        FieldKind::List(_) | FieldKind::Map(_) => match list_shape(&field.kind)? {
+        ValueShape::Boolean => "checkbox",
+        ValueShape::Integer | ValueShape::Number => "number",
+        ValueShape::Choice(_) => "select",
+        ValueShape::File => "file",
+        ValueShape::Date => "date",
+        ValueShape::Time => "time",
+        ValueShape::DateTime | ValueShape::Moment => "datetime-local",
+        ValueShape::List(item) if **item == ValueShape::File => "files",
+        ValueShape::List(_) | ValueShape::Map(_) => match list_shape(&field.kind)? {
             ListShape::Tags => "tags",
             ListShape::Choices => "choices",
             ListShape::Rows { .. } => "rows",
             ListShape::Pairs => "pairs",
         },
-        FieldKind::Group(_) | FieldKind::Other => return None,
-        FieldKind::Password => "password",
-        FieldKind::Text if field.name.ends_with("password") => "password",
-        FieldKind::Text => "text",
+        ValueShape::Group(_) | ValueShape::Other => return None,
+        ValueShape::Password => "password",
+        ValueShape::Text if field.name.ends_with("password") => "password",
+        ValueShape::Text => "text",
     })
 }
 
 /// A field of one file or of several.
-pub(super) fn is_file(kind: &FieldKind) -> bool {
+pub(super) fn is_file(kind: &ValueShape) -> bool {
     match kind {
-        FieldKind::File => true,
-        FieldKind::List(item) => **item == FieldKind::File,
+        ValueShape::File => true,
+        ValueShape::List(item) => **item == ValueShape::File,
         _ => false,
     }
 }

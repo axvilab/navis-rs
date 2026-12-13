@@ -14,7 +14,7 @@ use laravel::model::RelationCount;
 use laravel::time::civil::Date;
 use serde::de::DeserializeOwned;
 
-use crate::form::probe::{self, FieldKind};
+use crate::form::probe::{self, ValueShape};
 use crate::kind::{ChoiceFilter, DateRangeFilter, FilterContext, Filters, NumberRangeFilter, TextFilter, YesNoFilter};
 
 /// The names the address keeps for the table itself, which no filter may take.
@@ -107,19 +107,19 @@ impl FilterSpec {
             "Navis: the table of `{model}` filters by `{name}`, a name the table's address keeps for itself"
         );
         let probed = probe::kind_of::<T>().0;
-        let plain_number = matches!(probed, FieldKind::Integer | FieldKind::Number);
+        let plain_number = matches!(probed, ValueShape::Integer | ValueShape::Number);
         let mut values = None;
         let kind = match probed {
-            FieldKind::Choice(choices) => {
+            ValueShape::Choice(choices) => {
                 values = Some(choices.clone());
                 Filters::new::<_, ()>(ChoiceFilter { values: choices })
             }
-            FieldKind::Boolean => Filters::new::<_, bool>(YesNoFilter),
-            FieldKind::Date => Filters::new::<_, Date>(DateRangeFilter { moments: false }),
-            FieldKind::Moment | FieldKind::DateTime => Filters::new::<_, Date>(DateRangeFilter { moments: true }),
-            FieldKind::Integer => Filters::new::<_, i64>(NumberRangeFilter { whole: true }),
-            FieldKind::Number => Filters::new::<_, f64>(NumberRangeFilter { whole: false }),
-            FieldKind::Text => Filters::new::<_, String>(TextFilter),
+            ValueShape::Boolean => Filters::new::<_, bool>(YesNoFilter),
+            ValueShape::Date => Filters::new::<_, Date>(DateRangeFilter { moments: false }),
+            ValueShape::Moment | ValueShape::DateTime => Filters::new::<_, Date>(DateRangeFilter { moments: true }),
+            ValueShape::Integer => Filters::new::<_, i64>(NumberRangeFilter { whole: true }),
+            ValueShape::Number => Filters::new::<_, f64>(NumberRangeFilter { whole: false }),
+            ValueShape::Text => Filters::new::<_, String>(TextFilter),
             other => panic!("Navis: the table of `{model}` can't filter by `{name}`, which holds {other:?}"),
         };
         Self {
