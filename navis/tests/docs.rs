@@ -776,7 +776,7 @@ mod plugin_guide {
         use navis::WholeNumber;
         use navis::kind::{Control, FieldContext, FieldKind, Sent};
 
-        /// A count typed as people write it, `1,200`, with "pcs" after the box.
+        /// A count typed as people write it, `1,200` or `1 200`, with "pcs" after the box.
         pub struct StockCount;
 
         impl<T: WholeNumber> FieldKind<T> for StockCount {
@@ -785,7 +785,12 @@ mod plugin_guide {
             }
 
             fn read(&self, sent: &str, cx: &FieldContext<'_>) -> Sent {
-                let digits: String = sent.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
+                // What groups thousands goes; the reader's decimal separator stays, and fails.
+                let decimal = cx.decimal_separator();
+                let digits: String = sent
+                    .chars()
+                    .filter(|c| !c.is_whitespace() && (*c == decimal || !matches!(c, ',' | '.')))
+                    .collect();
                 if digits.is_empty() {
                     return Sent::value("");
                 }
