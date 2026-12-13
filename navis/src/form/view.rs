@@ -21,8 +21,6 @@ pub(crate) struct FieldView {
     pub max: Option<String>,
     /// An amount typed as people write it: the keys for decimals, nothing offered from before.
     pub decimal_keys: bool,
-    /// Attributes `data-*` a kind put on its control, for a script of its own.
-    pub data: std::collections::BTreeMap<String, String>,
     pub options: Vec<Choice>,
     /// A select picked in a list with a search box; for an enum's values to tick, a select of
     /// several instead of boxes.
@@ -275,7 +273,6 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
         min: drawn.min.clone(),
         max: drawn.max.clone(),
         decimal_keys: drawn.decimal_keys,
-        data: drawn.data.iter().cloned().collect(),
         options: match &field.kind {
             _ if let Some(choices) = own_choices => choices
                 .iter()

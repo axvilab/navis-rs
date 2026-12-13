@@ -90,7 +90,7 @@
     {{ nv.input(name=field.name, id=field.id, type="password", autocomplete="new-password", invalid=true if problem else false, required=field.required) }}
   {%- else %}
     {#- An amount is typed in a box of text, not a number box: people write amounts their own way, `1 234,50`. -#}
-    {{ nv.input(name=field.name, id=field.id, type=field.control, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, inputmode="decimal" if field.decimal_keys else none, autocomplete="off" if field.decimal_keys else none, min=field.min, max=field.max, step=field.step, prefix=field.prefix, suffix=field.suffix, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after, attrs=field.data) }}
+    {{ nv.input(name=field.name, id=field.id, type=field.control, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, inputmode="decimal" if field.decimal_keys else none, autocomplete="off" if field.decimal_keys else none, min=field.min, max=field.max, step=field.step, prefix=field.prefix, suffix=field.suffix, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after) }}
   {%- endif %}
   {% endcall %}
 {%- endif %}

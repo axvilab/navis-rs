@@ -123,7 +123,6 @@ pub struct Control {
     pub(crate) min: Option<String>,
     pub(crate) max: Option<String>,
     pub(crate) decimal_keys: bool,
-    pub(crate) data: Vec<(String, String)>,
 }
 
 /// What a [`Control`] draws.
@@ -198,7 +197,6 @@ impl Control {
             min: None,
             max: None,
             decimal_keys: false,
-            data: Vec::new(),
         }
     }
 
@@ -293,20 +291,6 @@ impl Control {
     #[must_use]
     pub const fn decimal_keys(mut self) -> Self {
         self.decimal_keys = true;
-        self
-    }
-
-    /// An attribute `data-{name}` on the control, for a script of the application's or the
-    /// plugin's own. A name of other than lowercase letters, digits and dashes is left out.
-    #[must_use]
-    pub fn data(mut self, name: &'static str, value: impl Into<String>) -> Self {
-        let named = !name.is_empty()
-            && name
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-        if named {
-            self.data.push((format!("data-{name}"), value.into()));
-        }
         self
     }
 
@@ -498,7 +482,7 @@ impl<T: WholeNumber> FieldKind<T> for MinorMoneyKind {
     /// 1999 cents as `19.99`, or `19,99`.
     fn fill(&self, value: &CellValue, cx: &FieldContext<'_>) -> String {
         match value {
-            CellValue::Integer(amount) => form::minor_as_shown(i128::from(*amount), self.currency, cx.formats),
+            CellValue::Integer(amount) => form::minor_as_shown(*amount, self.currency, cx.formats),
             other => other.plain(),
         }
     }

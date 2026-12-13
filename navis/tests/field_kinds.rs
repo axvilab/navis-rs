@@ -16,11 +16,8 @@ use support::{Product, User, app, sqlite};
 pub struct Code;
 
 impl<T: Textual> FieldKind<T> for Code {
-    fn control(&self, cx: &FieldContext<'_>) -> Control {
-        Control::text()
-            .prefix("#")
-            .data("case", "upper")
-            .data("Bad name", cx.name())
+    fn control(&self, _: &FieldContext<'_>) -> Control {
+        Control::text().prefix("#")
     }
 
     fn fill(&self, value: &CellValue, _: &FieldContext<'_>) -> String {
@@ -113,15 +110,13 @@ async fn a_field_is_drawn_filled_and_read_by_its_kind() -> laravel::Result<()> {
     })
     .await?;
 
-    // Drawn with the kind's control and filled as it says; a data name it can't take is left out.
+    // Drawn with the kind's control and filled as it says.
     app.get("/admin/products/1/edit")
         .acting_as(&admin)
         .await
         .assert_ok()
         .assert_see("<span class=\"nv-affix is-prefix\"><span>#</span></span>")
         .assert_see("value=\"ab-1\"")
-        .assert_see("data-case=\"upper\"")
-        .assert_dont_see("data-Bad")
         .assert_see("type=\"range\"")
         .assert_see("min=\"1\" max=\"5\" step=\"1\"");
 
