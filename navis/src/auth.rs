@@ -75,7 +75,8 @@ impl Verification {
             },
             verify: |mut parts| {
                 Box::pin(async move {
-                    let verification = laravel::auth::EmailVerification::<U>::from_request_parts(&mut parts, &()).await?;
+                    let verification =
+                        laravel::auth::EmailVerification::<U>::from_request_parts(&mut parts, &()).await?;
                     verification.verify().await.map(drop)
                 })
             },
@@ -101,7 +102,7 @@ pub(crate) fn profile_page<U: PanelUser>(details: Option<&DetailsForm>, user: &U
     let details = match form {
         Some(form) => form,
         None => Grid::new(Columns::Two)
-            .add(Detail::new("Name", Text::new(user.name())))
+            .add(Detail::new("Full name", Text::new(user.name())))
             .add(Detail::new("Email", Text::new(user.email())))
             .into(),
     };
@@ -220,17 +221,15 @@ pub struct ResetLinkEmail {
 impl Mailable for ResetLinkEmail {
     fn build(&self) -> laravel::Result<Message> {
         let wording = &self.wording;
-        Ok(Message::new()
-            .subject(wording.text("Reset your password"))
-            .view(view(
-                "navis::mail.reset-link",
-                serde_json::json!({
-                    "url": self.url,
-                    "minutes": LINK_LIFETIME.as_secs() / 60,
-                    "lang": wording.lang,
-                    "brand": wording.brand,
-                }),
-            )))
+        Ok(Message::new().subject(wording.text("Reset your password")).view(view(
+            "navis::mail.reset-link",
+            serde_json::json!({
+                "url": self.url,
+                "minutes": LINK_LIFETIME.as_secs() / 60,
+                "lang": wording.lang,
+                "brand": wording.brand,
+            }),
+        )))
     }
 }
 

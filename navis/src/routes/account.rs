@@ -96,10 +96,14 @@ fn card<U: PanelUser>(
         notices: &[],
         badges: &BTreeMap::new(),
     };
-    let mut data = shell::context(&state.0, &visitor, &Page {
-        title: title.clone(),
-        current: "/login",
-    });
+    let mut data = shell::context(
+        &state.0,
+        &visitor,
+        &Page {
+            title: title.clone(),
+            current: "/login",
+        },
+    );
     let session = request.session()?;
     let flashed = crate::block::Flashed {
         errors: session.get::<Value>("errors"),
@@ -129,7 +133,13 @@ fn back_to_sign_in(state: &State) -> Block {
 }
 
 /// Keeps `text` for the next page's card, in `color`.
-fn flash_status(state: &State, request: &Request, color: Color, text: &str, args: &[(&str, String)]) -> laravel::Result<()> {
+fn flash_status(
+    state: &State,
+    request: &Request,
+    color: Color,
+    text: &str,
+    args: &[(&str, String)],
+) -> laravel::Result<()> {
     let lang = shell::language(&state.0, request);
     let text = state.0.i18n.get(&lang, text, args);
     request
@@ -336,10 +346,11 @@ pub(crate) async fn reset_password<U: PanelUser>(
     }
     let lang = shell::language(&state.0, &request);
     let dead = || -> laravel::Error {
-        let text = state
-            .0
-            .i18n
-            .get(&lang, "This link has expired or was already used. Ask for a new one.", &[]);
+        let text = state.0.i18n.get(
+            &lang,
+            "This link has expired or was already used. Ask for a new one.",
+            &[],
+        );
         laravel::validation::InvalidInput::new().with("email", text).into()
     };
     match passwords.validate(&form.email, &token).await? {
@@ -512,7 +523,10 @@ pub(crate) async fn verify_email<U: PanelUser>(
     match (verification.verify)(parts).await {
         Ok(()) => {
             let lang = shell::language(&state.0, &request);
-            let notice = Notice::new(Color::Success, state.0.i18n.get(&lang, "Your email address is verified.", &[]));
+            let notice = Notice::new(
+                Color::Success,
+                state.0.i18n.get(&lang, "Your email address is verified.", &[]),
+            );
             back_with(&state.0, &request, vec![notice], state.0.url("/"))
         }
         Err(error) if error.status() == StatusCode::FORBIDDEN => {

@@ -705,9 +705,6 @@ fn render_profile<U: PanelUser>(parts: Parts) -> Pin<Box<dyn Future<Output = lar
     Box::pin(async move {
         let cx = ErasedPage::of(&parts)?.typed::<U>()?;
         let state = laravel::container::resolve::<crate::panel::State>().await?;
-        Ok(crate::auth::profile_page(
-            state.0.profile_details.as_ref(),
-            cx.user(),
-        ))
+        Ok(crate::auth::profile_page(state.0.profile_details.as_ref(), cx.user()))
     })
 }

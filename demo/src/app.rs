@@ -2,8 +2,9 @@ use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::model;
 use laravel::time::tz::TimeZone;
-use navis::{Language, Navigation, Panel};
+use navis::{InputForm, Language, Navigation, Panel};
 
+use crate::account::{self, UpdateProfile};
 use crate::models::User;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -35,12 +36,25 @@ pub fn configure() -> laravel::Result<ApplicationBuilder> {
                     .translations(Language::Es, include_str!("../lang/es.json"))
                     .translations(Language::Pl, include_str!("../lang/pl.json"))
                     .timezone(kyiv)
-                    .navigation(navigation()),
+                    .navigation(navigation())
+                    .password_reset()
+                    .email_verification()
+                    .profile(|user: &User| {
+                        InputForm::new()
+                            .run(account::update_profile)
+                            .fill(user)
+                            .field(UpdateProfile::name)
+                            .label("Full name")
+                            .field(UpdateProfile::email)
+                            .field(UpdateProfile::current_password)
+                            .helper("Needed to change your email.")
+                    }),
             );
         })
         .with_routing(|routing, _| {
             routing.web(|route| {
                 route.get("/", async || "Harbor Supplies. The panel is at /admin.");
+                route.get("/verify-email/{id}/{hash}", account::verify_email);
             });
         }))
 }
