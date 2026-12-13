@@ -67,8 +67,6 @@ pub mod url;
 mod user;
 pub mod value;
 
-#[allow(deprecated)]
-pub use crate::action::Tone;
 pub use crate::action::kind::{BulkAction, FieldAction, RowAction};
 pub use crate::action::{Action, Actions, Done, Filled, Notice, Permission, Shown, Values};
 pub use crate::block::{InputField, InputForm};
@@ -86,8 +84,6 @@ pub use crate::record_view::{Empty, LabelPosition, RecordView, ViewStyle};
 pub use crate::relation::{RelatedLayout, Relations};
 pub use crate::resource::{Operation, Resource};
 pub use crate::screen::{Places, Screens};
-#[allow(deprecated)]
-pub use crate::table::ActionLook;
 pub use crate::table::{Complete, Cursor, Direction, PageSize, RowActions, Table, Trigger};
 pub use crate::url::PanelAddress;
 pub use crate::value::{Dated, Holds, Monetary, Numerical, Textual, Timed, Uploaded, WholeNumber};
@@ -110,11 +106,7 @@ pub mod __private {
     pub use crate::form::upload::{StoredPaths, Taken, UploadField, Uploads};
     #[allow(deprecated)]
     pub use crate::menu::group_named;
-    #[allow(deprecated)]
-    pub use crate::page::submit_key;
-    pub use crate::page::{
-        ErasedPage, PageRegistration, SubmitHandler, handler_parts, page_context, submit, with_record,
-    };
+    pub use crate::page::{ErasedPage, PageRegistration, SubmitHandler, handler_parts, page_context, with_record};
     pub use crate::page::{page_allowed, record_allowed};
     pub use crate::parent::{Need, NeedOfAnything, NeedOfExtractor, NeedProbe};
     pub use crate::relation::{Probe, RelationSpec, ToMany, ToModel, ToMorph};

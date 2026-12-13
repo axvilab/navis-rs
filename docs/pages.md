@@ -306,12 +306,6 @@ again to find that form and hands what it sent to its handler. What is wrong and
 another form has a field of the same name. Since the page's function runs again for each
 form sent, keep it free of side effects such as sending mail.
 
-### Before `.run`
-
-`#[navis::page(submit = save)]` with `InputForm::<T>::new()` still works in 0.4: the page's
-`submit` takes what a form without `.run(..)` sends. The key is deprecated, and the compiler says
-so where it is written; give the form its handler with `.run(save)` instead.
-
 ## Notices
 
 A notice pops up in a corner and goes. Send one from anywhere in a request of the panel: a page,

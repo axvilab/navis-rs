@@ -223,13 +223,6 @@ impl<M: Model, C: Cursor> Table<M, C> {
         self.setting(|table| table.action_content = Some(content))
     }
 
-    /// How the rows' action buttons look.
-    #[deprecated(since = "0.4.0", note = "use `.row_action_content(..)`")]
-    #[must_use]
-    pub fn row_action_look(self, content: ButtonContent) -> Table<M, C::Settled> {
-        self.row_action_content(content)
-    }
-
     /// How many of the values a filter is set to its chip names before it counts the rest, `0`
     /// to only count them; the panel's [`chip_values`](crate::Panel::chip_values) otherwise,
     /// two by default.

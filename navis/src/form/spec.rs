@@ -256,7 +256,7 @@ pub(crate) struct PageForm {
     /// Its columns, and a section announced, waiting for the field named next.
     pub sections: Sections,
     pub submit: Option<String>,
-    /// The handler that takes what it sends; without one, the page's `submit` does.
+    /// The handler that takes what it sends.
     pub run: Option<crate::page::Run>,
     /// What the form is known by among the page's forms: its handler's name.
     pub key: Option<String>,

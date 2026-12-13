@@ -33,16 +33,12 @@ pub enum Color {
     Danger,
     /// Informational.
     Info,
-    /// The old name of [`Color::Neutral`].
-    #[deprecated(since = "0.3.0", note = "use `Color::Neutral`")]
-    Gray,
 }
 
 impl Color {
-    #[allow(deprecated)]
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
-            Self::Neutral | Self::Gray => "gray",
+            Self::Neutral => "gray",
             Self::Primary => "primary",
             Self::Success => "success",
             Self::Warning => "warning",
@@ -134,12 +130,6 @@ pub enum Width {
     Full,
     /// Exactly this: `Width::exact(Length::px(480))`.
     Exact(Length),
-    /// The old way to write `Width::exact(Length::rem(..))`.
-    #[deprecated(since = "0.3.0", note = "use `Width::exact(Length::rem(..))`")]
-    Rem(u16),
-    /// The old way to write `Width::exact(Length::percent(..))`.
-    #[deprecated(since = "0.3.0", note = "use `Width::exact(Length::percent(..))`")]
-    Percent(u8),
 }
 
 impl Width {
@@ -149,13 +139,10 @@ impl Width {
         Self::Exact(length)
     }
 
-    /// The length it names, its deprecated forms read as `Exact`.
-    #[allow(deprecated)]
-    pub(crate) fn length(self) -> Option<Length> {
+    /// The length it names, if it names one.
+    pub(crate) const fn length(self) -> Option<Length> {
         match self {
             Self::Exact(length) => Some(length),
-            Self::Rem(rem) => Some(Length::rem(f32::from(rem))),
-            Self::Percent(percent) => Some(Length::percent(percent)),
             _ => None,
         }
     }
@@ -253,30 +240,16 @@ pub enum Screen {
     Desktop,
     /// 96rem (1536 px) and wider.
     Wide,
-    /// 40rem (640 px) and wider: past a phone held upright.
-    #[deprecated(since = "0.3.0", note = "use `Screen::Tablet` (768 px) or `Screen::Phone`")]
-    Small,
-    /// The old name of [`Screen::Tablet`].
-    #[deprecated(since = "0.3.0", note = "use `Screen::Tablet`")]
-    Medium,
-    /// The old name of [`Screen::Laptop`].
-    #[deprecated(since = "0.3.0", note = "use `Screen::Laptop`")]
-    Large,
-    /// The old name of [`Screen::Desktop`].
-    #[deprecated(since = "0.3.0", note = "use `Screen::Desktop`")]
-    ExtraLarge,
 }
 
 impl Screen {
     /// The breakpoint's name in `navis.css`, `None` for every window.
-    #[allow(deprecated)]
     pub(crate) const fn as_str(self) -> Option<&'static str> {
         match self {
             Self::Phone => None,
-            Self::Small => Some("sm"),
-            Self::Tablet | Self::Medium => Some("md"),
-            Self::Laptop | Self::Large => Some("lg"),
-            Self::Desktop | Self::ExtraLarge => Some("xl"),
+            Self::Tablet => Some("md"),
+            Self::Laptop => Some("lg"),
+            Self::Desktop => Some("xl"),
             Self::Wide => Some("2xl"),
         }
     }
@@ -505,14 +478,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(deprecated)]
-    fn the_old_names_still_mean_the_same() {
-        assert_eq!(
-            Width::Rem(12).css(["", "", "", ""]),
-            Width::exact(Length::rem(12.0)).css(["", "", "", ""])
-        );
-        assert_eq!(Screen::Medium.as_str(), Screen::Tablet.as_str());
-        assert_eq!(Color::Gray.as_str(), Color::Neutral.as_str());
+    fn named_widths_and_heights_take_their_step() {
         assert_eq!(Width::Medium.css(["a", "b", "c", "d"]).as_deref(), Some("b"));
         assert_eq!(Height::Large.css(["s", "m", "l"]).as_deref(), Some("l"));
     }

@@ -75,7 +75,7 @@ impl Block {
 
     /// Draws the fields of every page form in `blocks` and points it at `action`, the page's
     /// address. A form with a handler is named by its place among the page's forms, `form-2`,
-    /// which it sends as `_form`; one without sends to the page's `submit`. Each form shows only
+    /// which it sends as `_form`. Each form shows only
     /// its own errors of those `flashed`, and what was typed only when it was the one sent back.
     /// Gives back each field's name and its label, which the messages under the fields name it
     /// by.
@@ -399,13 +399,12 @@ fn class_checked(class: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// The name `navis.css` gives the screens `screen` covers alone.
-#[allow(deprecated)]
 const fn screen_range(screen: Screen) -> &'static str {
     match screen {
-        Screen::Phone | Screen::Small => "phone",
-        Screen::Tablet | Screen::Medium => "tablet",
-        Screen::Laptop | Screen::Large => "laptop",
-        Screen::Desktop | Screen::ExtraLarge => "desktop",
+        Screen::Phone => "phone",
+        Screen::Tablet => "tablet",
+        Screen::Laptop => "laptop",
+        Screen::Desktop => "desktop",
         _ => "wide",
     }
 }

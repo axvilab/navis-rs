@@ -343,9 +343,8 @@ pub(crate) async fn record_page<U: PanelUser>(
     resource_page(&state, visit, resource.as_ref(), page, Some(&key), (parts, &request)).await
 }
 
-/// What a page's form sent, given to the page's `submit`, then back to the page with its notice,
-/// or where the answer leads. A page without a `submit` takes nothing but what its forms with a
-/// handler send.
+/// What a page's form sent, given to the form's handler, then back to the page with its notice,
+/// or where the answer leads.
 pub(super) async fn page_submit<U: PanelUser>(
     state: &State,
     visit: Visit<U>,
@@ -365,9 +364,9 @@ pub(crate) struct SentForm {
 }
 
 /// What a page's form sent, given to its handler: the page's function runs again to build its
-/// forms, and the form the request names takes it. A form without a handler sends to the page's
-/// `submit`. Then back to the page with its notice, or where the answer leads. `records` is the
-/// record of a record's page, read twice: for the page's function and for the form's handler.
+/// forms, and the form the request names takes it. Then back to the page with its notice, or
+/// where the answer leads. `records` is the record of a record's page, read twice: for the page's
+/// function and for the form's handler.
 async fn page_form_submit<U: PanelUser>(
     state: &State,
     visit: Visit<U>,
@@ -389,25 +388,17 @@ async fn page_form_submit<U: PanelUser>(
         None => context,
     };
     let (record, again) = records;
-    let done = match request.validate::<SentForm>().await?.form {
-        Some(name) => {
-            let mut built_from = parts.clone();
-            built_from.extensions.insert(about(context.clone(), again));
-            let built = (page.render)(built_from).await?;
-            let Some(run) = crate::block::Block::form_run(&built.blocks, &name) else {
-                return Err(laravel::abort(404));
-            };
-            parts.extensions.insert(about(context, record));
-            run(parts, request).await?
-        }
-        None => {
-            let Some(submit) = page.submit else {
-                return Err(laravel::abort(405));
-            };
-            parts.extensions.insert(about(context, record));
-            submit(parts, request).await?
-        }
+    let Some(name) = request.validate::<SentForm>().await?.form else {
+        return Err(laravel::abort(405));
     };
+    let mut built_from = parts.clone();
+    built_from.extensions.insert(about(context.clone(), again));
+    let built = (page.render)(built_from).await?;
+    let Some(run) = crate::block::Block::form_run(&built.blocks, &name) else {
+        return Err(laravel::abort(404));
+    };
+    parts.extensions.insert(about(context, record));
+    let done = run(parts, request).await?;
     let notices = done
         .notice
         .iter()

@@ -71,10 +71,6 @@ pub use self::cursor::{
 pub(crate) use self::many::*;
 pub(crate) use self::spec::*;
 
-/// The old name of [`ButtonContent`].
-#[deprecated(since = "0.3.0", note = "use `ButtonContent`")]
-pub type ActionLook = ButtonContent;
-
 /// Where a row's actions show, besides edit, which is always a button: in the row's "⋯" menu,
 /// as buttons beside edit, or the first few as buttons and the rest in the menu.
 /// [`Table::row_actions`], [`Panel::row_actions`](crate::Panel::row_actions). Without one a

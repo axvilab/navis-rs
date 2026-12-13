@@ -1502,8 +1502,6 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let mut allowed: Option<Path> = None;
     let mut badge: Option<Path> = None;
     let mut resource: Option<Path> = None;
-    let mut submit: Option<Path> = None;
-    let mut submit_key: Option<proc_macro2::Span> = None;
     let parser = syn::meta::parser(|meta| {
         if meta.path.is_ident("slug") {
             slug = Some(meta.value()?.parse()?);
@@ -1521,11 +1519,8 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             badge = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("resource") {
             resource = Some(meta.value()?.parse()?);
-        } else if meta.path.is_ident("submit") {
-            submit_key = Some(meta.path.span());
-            submit = Some(meta.value()?.parse()?);
         } else {
-            return Err(meta.error("a page takes slug, label, icon, group, sort, allowed, badge, resource and submit"));
+            return Err(meta.error("a page takes slug, label, icon, group, sort, allowed, badge and resource"));
         }
         Ok(())
     });
@@ -1670,34 +1665,9 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         || quote!(None),
         |record| quote!(Some(::std::any::TypeId::of::<#record>)),
     );
-    // `submit = ..` is deprecated; an attribute's key can't say so, so a call does, at the key.
-    let deprecated = submit_key.map(|key| {
-        quote_spanned! {key=>
-            ::navis::__private::submit_key();
-        }
-    });
-    let submit = submit.as_ref().map_or_else(
-        || quote!(None),
-        |submit| {
-            quote!(Some({
-                fn __navis_submit<'a>(
-                    parts: ::navis::__private::Parts,
-                    request: &'a ::navis::__private::Request,
-                ) -> ::std::pin::Pin<
-                    ::std::boxed::Box<
-                        dyn ::std::future::Future<Output = ::navis::__private::Result<::navis::Done>> + Send + 'a,
-                    >,
-                > {
-                    #deprecated
-                    ::navis::__private::submit(parts, request, #submit)
-                }
-                __navis_submit
-            }))
-        },
-    );
     let page_name = name.to_string();
     // The function's `allow`s reach the code written for it: `#[allow(deprecated)]` quiets
-    // `submit = ..`.
+    // a group in quotes.
     let allows = function
         .attrs
         .iter()
@@ -1762,7 +1732,6 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
                     badge: #badge,
                     resource: #resource_id,
                     record: #record_id,
-                    submit: #submit,
                 }
             }
         };

@@ -436,16 +436,6 @@ impl<M: Model, C> Table<M, C> {
         self
     }
 
-    /// Makes the value a link to the address worked out from the row.
-    #[deprecated(since = "0.4.0", note = "use `.link(..)`")]
-    #[must_use]
-    pub fn url(self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self
-    where
-        C: ColumnCursor,
-    {
-        self.link(address)
-    }
-
     /// Opens the column's [link](Self::link) in a new tab.
     #[must_use]
     pub fn new_tab(mut self) -> Self
@@ -454,16 +444,6 @@ impl<M: Model, C> Table<M, C> {
     {
         self.spec.last().new_tab = true;
         self
-    }
-
-    /// Opens the column's [link](Self::link) in a new tab.
-    #[deprecated(since = "0.4.0", note = "use `.new_tab()`")]
-    #[must_use]
-    pub fn open_in_new_tab(self) -> Self
-    where
-        C: ColumnCursor,
-    {
-        self.new_tab()
     }
 
     /// Text shown when the pointer rests on the value, worked out from the row; `None`, or an
