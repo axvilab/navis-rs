@@ -114,7 +114,7 @@ them: `Detail::new("Status", Badge::new("Paid").color(Color::Success)).hint(".."
 Text is a block where a block is taken: `Detail::new("Email", "olena@example.com")`. `Steps`
 is a route of steps, the ones reached marked and an icon on its way to the next:
 `Steps::new().step("Paid", "Feb 2").step("Delivered", "").reached(1).moving(Icon::Ship)`, with
-`.color(..)` and `.vertical(true)`, and `.add(Step::new("Cancelled").color(Color::Danger))` for a
+`.color(..)` and `.vertical()`, and `.add(Step::new("Cancelled").color(Color::Danger))` for a
 step with an icon, a colour or a link of its own; a phone shows the steps one under another. Each has its own
 options, and every block takes the same settings:
 
@@ -131,6 +131,20 @@ options, and every block takes the same settings:
 
 Spaces follow the panel's spacing scale and the user's density; a grid stacks on a phone. The
 text of a block is always escaped.
+
+An option that switches something on is a method without an argument: `.compact()`,
+`.new_tab()`, `.disabled()`; what a block has by default goes with `without_*()`, as a row's
+`.without_wrap()`. An option that depends on data goes through `.when(condition, ..)`, and one
+that needs a value that may be missing through `.when_some(value, ..)`. Every block takes them,
+and so do a page, a table, a form, a record's page, an action and the panel:
+
+```rust
+fn ship(order: &Order, tracking: Option<String>) -> Button {
+    Button::link("Ship", "/admin/orders")
+        .when(order.status != OrderStatus::Paid, Button::disabled)
+        .when_some(tracking, |button, number| button.tooltip(number))
+}
+```
 
 ## Translations
 

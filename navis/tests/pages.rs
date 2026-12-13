@@ -47,7 +47,7 @@ async fn sales_report(cx: PageContext<User>) -> navis::Result<Page> {
 
 /// The help page's badge in the menu.
 async fn help_badge(cx: PageContext<User>) -> navis::Result<Option<Badge>> {
-    Ok(Some(Badge::new(cx.text("New")).color(Color::Info).dot(true)))
+    Ok(Some(Badge::new(cx.text("New")).color(Color::Info).dot()))
 }
 
 fn admins(cx: &PageContext<User>) -> bool {

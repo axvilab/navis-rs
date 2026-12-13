@@ -37,6 +37,8 @@ pub struct Theme {
 }
 
 impl Theme {
+    conditional!();
+
     /// Navis's own look.
     #[must_use]
     pub fn new() -> Self {

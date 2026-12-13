@@ -99,7 +99,7 @@ pub trait SearchableCursor: ColumnCursor {
 #[diagnostic::on_unimplemented(
     message = "a relation's option follows a relation's column, but here it follows `{Self}`",
     label = "needs a relation's column right before it",
-    note = "`.count()`, `.exists()`, `.at_most(..)` and `.expandable(..)` follow a relation the resource lists in `relations(..)`: `.column(Customer::orders).count()`"
+    note = "`.count()`, `.exists()`, `.at_most(..)` and `.without_expanding()` follow a relation the resource lists in `relations(..)`: `.column(Customer::orders).count()`"
 )]
 pub trait RelationCursor: ColumnCursor {
     /// The related model.

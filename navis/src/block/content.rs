@@ -67,9 +67,9 @@ impl Button {
         self
     }
 
-    /// Whether its link opens in a new tab.
-    pub fn new_tab(mut self, new_tab: bool) -> Self {
-        self.0.set("new_tab", new_tab);
+    /// Its link opens in a new tab.
+    pub fn new_tab(mut self) -> Self {
+        self.0.set("new_tab", true);
         self
     }
 
@@ -79,9 +79,9 @@ impl Button {
         self
     }
 
-    /// Whether it is shown but can't be pressed.
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.0.set("disabled", disabled);
+    /// Shown but can't be pressed; from data, `.when(!order.can_ship(), Button::disabled)`.
+    pub fn disabled(mut self) -> Self {
+        self.0.set("disabled", true);
         self
     }
 
@@ -132,8 +132,8 @@ impl Badge {
     }
 
     /// A dot of its colour before its text.
-    pub fn dot(mut self, dot: bool) -> Self {
-        self.0.set("dot", dot);
+    pub fn dot(mut self) -> Self {
+        self.0.set("dot", true);
         self
     }
 
@@ -200,9 +200,9 @@ impl Callout {
         self
     }
 
-    /// Whether a button closes it for this page view; without the script too.
-    pub fn dismissible(mut self, dismissible: bool) -> Self {
-        self.0.set("dismissible", dismissible);
+    /// A button closes it for this page view; without the script too.
+    pub fn dismissible(mut self) -> Self {
+        self.0.set("dismissible", true);
         self
     }
 }
@@ -233,8 +233,8 @@ impl EmptyState {
     }
 
     /// Less room around it.
-    pub fn compact(mut self, compact: bool) -> Self {
-        self.0.set("compact", compact);
+    pub fn compact(mut self) -> Self {
+        self.0.set("compact", true);
         self
     }
 

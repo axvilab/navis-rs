@@ -98,7 +98,7 @@ async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
                 Callout::new("Restock before the weekend")
                     .description("Orders double on Saturdays.")
                     .color(Color::Warning)
-                    .dismissible(true),
+                    .dismissible(),
             ),
         ))
 }

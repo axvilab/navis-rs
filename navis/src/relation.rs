@@ -730,6 +730,8 @@ impl<M: Model> Relations<M> {
 }
 
 impl<M: Model, C> Relations<M, C> {
+    conditional!();
+
     /// The definition `spec`, its chain on the item `C`.
     #[inline]
     const fn at(spec: RelationsSpec<M>) -> Self {

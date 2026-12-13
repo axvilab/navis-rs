@@ -420,6 +420,8 @@ impl<M: Model> TableSpec<M> {
 }
 
 impl<M: Model, C> Table<M, C> {
+    conditional!();
+
     /// Shows a column of the model, or the record a belongs-to leads to: its title, as its
     /// resource gives it, or the column [`show`](Self::show) names, linked to the record; or the
     /// records a has-many or many-to-many relation leads to: their titles, or
@@ -569,7 +571,7 @@ impl<M: Model, C> Table<M, C> {
     }
 
     /// How many of the related records' titles a to-many column shows before "+2": three by
-    /// default. A click on "+2" shows the rest (see [`expandable`](Self::expandable)).
+    /// default. A click on "+2" shows the rest (see [`without_expanding`](Self::without_expanding)).
     ///
     /// ```ignore
     /// table.column(Post::tags).at_most(2)
@@ -587,12 +589,11 @@ impl<M: Model, C> Table<M, C> {
         Table::at(self.spec.at_most(titles))
     }
 
-    /// Whether a click on "+2" after a to-many column's titles shows all of them in the cell,
-    /// and "Show less" hides them again: on by default. Off, the rest are named where the
-    /// pointer rests.
+    /// A to-many column's titles past the first few are named where the pointer rests, rather
+    /// than shown in the cell by a click on "+2" (and hidden again by "Show less").
     ///
     /// ```ignore
-    /// table.column(Post::tags).expandable(false)
+    /// table.column(Post::tags).without_expanding()
     /// ```
     ///
     /// # Panics
@@ -600,6 +601,23 @@ impl<M: Model, C> Table<M, C> {
     /// At start, after a belongs-to, whose type doesn't tell it from a has-many's.
     #[must_use]
     #[track_caller]
+    pub fn without_expanding(self) -> Self
+    where
+        C: RelationCursor,
+    {
+        Table::at(self.spec.expandable(false))
+    }
+
+    /// Whether a click on "+2" after a to-many column's titles shows all of them in the cell,
+    /// and "Show less" hides them again: on by default. Off, the rest are named where the
+    /// pointer rests.
+    ///
+    /// # Panics
+    ///
+    /// At start, after a belongs-to, whose type doesn't tell it from a has-many's.
+    #[must_use]
+    #[track_caller]
+    #[deprecated(since = "0.5.0", note = "it is on by default; use `.without_expanding()` to stop it")]
     pub fn expandable(self, expandable: bool) -> Self
     where
         C: RelationCursor,

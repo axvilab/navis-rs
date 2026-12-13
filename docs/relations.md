@@ -271,11 +271,11 @@ them again; it works without the script too:
 .at_most(2)
 ```
 
-`.expandable(false)` keeps the cell to one line and names the rest where the pointer rests:
+`.without_expanding()` keeps the cell to one line and names the rest where the pointer rests:
 
 ```rust
 .column(Collection::products)
-.expandable(false)
+.without_expanding()
 ```
 
 Or a number about them, each a column of its own:

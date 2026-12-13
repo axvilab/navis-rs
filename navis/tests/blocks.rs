@@ -21,7 +21,7 @@ fn tree() -> Block {
             Section::new("Shipping")
                 .description("How orders travel")
                 .icon(Icon::Truck)
-                .collapsible(true)
+                .collapsible()
                 .padding(Space::Small)
                 .span(Columns::Two)
                 .add(
@@ -34,7 +34,7 @@ fn tree() -> Block {
         .add(
             Card::new()
                 .link("/admin/orders")
-                .compact(true)
+                .compact()
                 .span(Span::Full)
                 .add(Heading::new("Orders").size(Size::Large)),
         )
@@ -46,7 +46,8 @@ fn tree() -> Block {
                 .visible_from(Screen::Tablet)
                 .hidden_on(Screen::Wide)
                 .class("promo")
-                .add(Text::new("Left").mono(true))
+                .without_wrap()
+                .add(Text::new("Left").mono())
                 .add(Text::new("Right").size(Size::Small)),
         )
         .into()
@@ -81,11 +82,26 @@ async fn blocks_draw_themselves_with_their_settings() -> laravel::Result<()> {
         .assert_see("<a class=\"nv-card is-link is-compact\" href=\"/admin/orders\">")
         .assert_see("data-size=\"lg\">Orders</h2>")
         .assert_see("class=\"nv-block nv-row promo\" data-from=\"md\" data-hide-on=\"wide\"")
-        .assert_see("justify-content: space-between; gap: 20px; width: 100%;")
+        .assert_see("justify-content: space-between; gap: 20px; width: 100%; flex-wrap: nowrap;")
         .assert_see("data-mono");
     // The text a block shows is escaped: it never becomes markup.
     assert!(!page.text().contains("<b>"));
     Ok(())
+}
+
+/// `.when` applies an option only when its condition holds, `.when_some` only with a value.
+#[test]
+fn an_option_from_data_applies_only_when_it_holds() {
+    let json = |button: Button| serde_json::to_value(Block::from(button)).expect("a block");
+    let plain = || Button::new("Ship");
+    assert_eq!(json(plain().when(true, Button::disabled)), json(plain().disabled()));
+    assert_eq!(json(plain().when(false, Button::disabled)), json(plain()));
+    let tip = |button: Button, text: &str| button.tooltip(text);
+    assert_eq!(
+        json(plain().when_some(Some("Soon"), tip)),
+        json(plain().tooltip("Soon"))
+    );
+    assert_eq!(json(plain().when_some(None, tip)), json(plain()));
 }
 
 /// The content blocks, each with its options.
@@ -97,7 +113,7 @@ fn content() -> Block {
                 .color(Color::Neutral)
                 .icon(Icon::Download)
                 .icon_side(Side::End)
-                .new_tab(true)
+                .new_tab()
                 .badge("3"),
         )
         .add(
@@ -107,15 +123,15 @@ fn content() -> Block {
                 .content(ButtonContent::Icon)
                 .confirm("Sure?"),
         )
-        .add(Badge::new("Paid").color(Color::Success).dot(true).size(Size::Small))
+        .add(Badge::new("Paid").color(Color::Success).dot().size(Size::Small))
         .add(
             Callout::new("Heads up")
                 .description("Stock is low")
                 .color(Color::Warning)
-                .dismissible(true)
+                .dismissible()
                 .actions([Button::link("Restock", "/admin/restock")]),
         )
-        .add(EmptyState::new("No orders yet").icon(Icon::Inbox).compact(true))
+        .add(EmptyState::new("No orders yet").icon(Icon::Inbox).compact())
         .add(
             Stat::new("Returns", 3)
                 .trend(Trend::up("2"))

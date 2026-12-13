@@ -31,7 +31,7 @@ impl Resource for Products {
             .money_minor(Currency::USD)
             .computed("note", |product: &Product| product.notes.clone())
             .placeholder("No note")
-            .wrap(true)
+            .wrap()
             .column(Product::created_at)
             .with_seconds()
             .width(Width::exact(Length::rem(12.0)))

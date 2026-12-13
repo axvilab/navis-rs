@@ -430,7 +430,7 @@ fn value_text(value: impl serde::Serialize) -> String {
 pub(crate) fn pages_checked(owner: &str, whose: &str, sizes: &[PageSize], first: Option<u64>) {
     assert!(
         !sizes.is_empty(),
-        "Navis: the {whose} of `{owner}` offers no page size; name at least one, or `.paginated(false)`"
+        "Navis: the {whose} of `{owner}` offers no page size; name at least one, or `.without_pages()`"
     );
     for size in sizes {
         if let PageSize::Rows(rows) = size {

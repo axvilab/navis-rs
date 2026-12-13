@@ -246,6 +246,8 @@ struct Drawing<'a> {
 macro_rules! settings {
     ($($kind:ident),* $(,)?) => {$(
         impl $kind {
+            conditional!();
+
             /// The room inside it, on every side.
             pub fn padding(mut self, space: impl Into<Space>) -> Self {
                 self.0.css("padding", space.into().css());

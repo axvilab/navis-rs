@@ -453,7 +453,7 @@ mod shop {
             table
                 .column(Collection::name)
                 .column(Collection::products)
-                .expandable(false)
+                .without_expanding()
                 .column(Collection::products)
                 .count()
                 .label("Products")
@@ -926,7 +926,7 @@ mod page_forms_guide {
 
 /// The page of a record, from `docs/pages.md`.
 mod record_page_guide {
-    use navis::block::Detail;
+    use navis::block::{Button, Detail};
     use navis::{Page, RecordContext};
 
     use super::shop::{Order, OrderStatus, Orders};
@@ -940,6 +940,12 @@ mod record_page_guide {
 
     fn packable(cx: &RecordContext<User, Order>) -> bool {
         cx.record().status == OrderStatus::Paid
+    }
+
+    fn ship(order: &Order, tracking: Option<String>) -> Button {
+        Button::link("Ship", "/admin/orders")
+            .when(order.status != OrderStatus::Paid, Button::disabled)
+            .when_some(tracking, |button, number| button.tooltip(number))
     }
 }
 

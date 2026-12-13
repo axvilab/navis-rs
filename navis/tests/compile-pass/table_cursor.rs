@@ -112,11 +112,11 @@ fn orders(table: Table<Order>) -> Table<Order, impl Complete> {
 fn customers(table: Table<Customer>) -> Table<Customer, impl Complete> {
     table
         .column(Customer::notes)
-        .wrap(true)
-        .color_for("vip", Color::Warning)
+        .wrap()
+        .when_some(Some(Color::Warning), |column, color| column.color_for("vip", color))
         .column(Customer::orders)
         .at_most(2)
-        .expandable(false)
+        .without_expanding()
         .column(Customer::orders)
         .count()
         .sortable()
