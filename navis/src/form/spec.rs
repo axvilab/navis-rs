@@ -298,6 +298,8 @@ pub(crate) struct PageForm {
     pub submit: Option<String>,
     /// The handler that takes what it sends.
     pub run: Option<crate::page::Run>,
+    /// Its input struct's check alone, for a step's "Next".
+    pub check: Option<crate::page::Check>,
     /// What the form is known by among the page's forms: its handler's name.
     pub key: Option<String>,
     /// The field being described: the last one named.
@@ -318,6 +320,7 @@ impl PageForm {
             sections: Sections::default(),
             submit: None,
             run: None,
+            check: None,
             key: None,
             current: None,
             input: std::any::type_name::<T>().rsplit("::").next().unwrap_or_default(),
@@ -365,47 +368,45 @@ impl PageForm {
     }
 }
 
-/// The step of each of `fields`, counted from 0, by name: the fields before the first step are
-/// in it.
-pub(crate) fn steps_of(fields: &[FieldSpec]) -> Vec<(&'static str, usize)> {
-    let mut step = 0;
-    let mut started = false;
-    fields
-        .iter()
-        .map(|spec| {
-            if spec.parts.step.is_some() {
-                step += usize::from(started);
-                started = true;
-            }
-            (spec.field.name, step)
-        })
-        .collect()
-}
-
-/// What a step's "Next" shows of `errors`: those of the fields in the steps up to `step`, and
-/// those of no field of the form, such as a rule about the whole input. Never a file field's:
-/// "Next" sends no file, which comes only with the whole form.
-pub(crate) fn step_errors(
+/// What a Precognition request shows of `errors`: those of the fields it names, `only`, as
+/// a step's "Next" names the fields of the steps so far. Never a file field's: "Next" sends no
+/// file, which comes only with the whole form.
+pub(crate) fn validate_only(
     fields: &[FieldSpec],
     errors: &laravel::validation::InvalidInput,
-    step: usize,
+    only: &[String],
 ) -> laravel::validation::InvalidInput {
-    let steps = steps_of(fields);
     let mut kept = laravel::validation::InvalidInput::new();
     for (key, messages) in errors.errors() {
         let name = key.split('.').next().unwrap_or(key);
-        let spec = fields.iter().find(|spec| spec.field.name == name);
-        if spec.is_some_and(|spec| is_file(&spec.field.kind)) {
+        let file = fields
+            .iter()
+            .any(|spec| spec.field.name == name && is_file(&spec.field.kind));
+        if file || !only.iter().any(|named| named == name) {
             continue;
         }
-        let at = steps.iter().find(|(field, _)| *field == name).map_or(0, |(_, at)| *at);
-        if at <= step {
-            for message in messages {
-                kept.add(key.clone(), message.clone());
-            }
+        for message in messages {
+            kept.add(key.clone(), message.clone());
         }
     }
     kept
+}
+
+/// What the fields' kinds couldn't read, `kinds`, said as a save says it, and the input struct's
+/// errors, `read`, of the other fields.
+pub(crate) fn with_kinds(
+    kinds: Option<laravel::validation::InvalidInput>,
+    read: Option<laravel::validation::InvalidInput>,
+) -> laravel::validation::InvalidInput {
+    let mut errors = kinds.unwrap_or_default();
+    for (field, messages) in read.unwrap_or_default().errors() {
+        if !errors.errors().contains_key(field) {
+            for message in messages {
+                errors.add(field.clone(), message.clone());
+            }
+        }
+    }
+    errors
 }
 
 /// Stops when a field of `fields` spans more columns than its section has; `columns` is the

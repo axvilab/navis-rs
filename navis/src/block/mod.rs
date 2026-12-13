@@ -117,7 +117,7 @@ impl Block {
                         field.id = format!("{}-{name}", field.id);
                     }
                 }
-                block.children = form_blocks(&sections, drawing.columns);
+                block.children = form_blocks(&sections, drawing.columns, true);
                 block.set("action", drawing.action);
                 block.set("submit", drawing.names.text(form.submit.as_deref().unwrap_or("Save")));
                 let fields = sections.iter().flat_map(|section| &section.fields);
@@ -422,95 +422,268 @@ impl From<String> for Block {
 }
 
 /// A record's page, as blocks: its sections, each a grid of its values drawn as the table and
-/// the form draw them.
+/// the form draw them, in their tabs, with their fieldsets.
 pub(crate) fn record_blocks(sections: &[crate::record_view::EntrySection], columns: u8) -> Vec<Block> {
-    sections
-        .iter()
-        .map(|section| {
-            let mut grid = Block::new("entries");
-            grid.set("columns", section.columns.unwrap_or(columns));
-            for entry in &section.entries {
-                let mut block = Block::new("entry");
-                block.set("label", entry.label.clone());
-                block.set("label_position", entry.label_position);
-                block.set("kind", entry.kind);
-                let notes = [
-                    ("hint", &entry.hint),
-                    ("helper", &entry.helper),
-                    ("prefix", &entry.prefix),
-                    ("suffix", &entry.suffix),
-                ];
-                for (name, text) in notes {
-                    if let Some(text) = text {
-                        block.set(name, text.clone());
-                    }
+    let runs = sections.iter().map(|section| {
+        let mut grid = Block::new("entries");
+        grid.set("columns", section.columns.unwrap_or(columns));
+        for entry in &section.entries {
+            let mut block = Block::new("entry");
+            block.set("label", entry.label.clone());
+            block.set("label_position", entry.label_position);
+            block.set("kind", entry.kind);
+            let notes = [
+                ("hint", &entry.hint),
+                ("helper", &entry.helper),
+                ("prefix", &entry.prefix),
+                ("suffix", &entry.suffix),
+            ];
+            for (name, text) in notes {
+                if let Some(text) = text {
+                    block.set(name, text.clone());
                 }
-                if let Some(color) = entry.color {
-                    block.set("color", color);
-                }
-                block.span = Some(entry.span.to_owned());
-                let mut value = Block::new("value");
-                value
-                    .props
-                    .insert("entry".to_owned(), serde_json::to_value(entry).unwrap_or_default());
-                block.children.push(value);
-                grid.children.push(block);
             }
-            if section.heading.is_none() && section.description.is_none() {
-                return grid;
+            if let Some(color) = entry.color {
+                block.set("color", color);
             }
-            let mut wrapper = Block::new("section");
-            if let Some(heading) = &section.heading {
-                wrapper.set("heading", heading.clone());
-            }
-            if let Some(description) = &section.description {
-                wrapper.set("description", description.clone());
-            }
-            wrapper.set("collapsible", section.collapsible);
-            wrapper.set("collapsed", section.collapsed);
-            wrapper.set("aside", section.aside);
-            wrapper.children.push(grid);
-            wrapper
-        })
-        .collect()
+            block.span = Some(entry.span.to_owned());
+            let mut value = Block::new("value");
+            value
+                .props
+                .insert("entry".to_owned(), serde_json::to_value(entry).unwrap_or_default());
+            block.children.push(value);
+            grid.children.push(block);
+        }
+        Run {
+            step: None,
+            tab: section.tab.as_ref(),
+            heading: section.heading.as_deref(),
+            description: section.description.as_deref(),
+            collapsible: section.collapsible,
+            collapsed: section.collapsed,
+            aside: section.aside,
+            legend: section.legend.as_deref(),
+            grid: (!section.entries.is_empty()).then_some(grid),
+            fields: Vec::new(),
+        }
+    });
+    laid_out(runs, false)
 }
 
 /// A form's sections as blocks: each a grid of its fields, with the blocks the form put among
-/// them; a block takes the grid's whole width unless it says otherwise.
-pub(crate) fn form_blocks(sections: &[crate::form::SectionView], columns: u8) -> Vec<Block> {
-    sections
-        .iter()
-        .map(|section| {
-            let mut grid = Block::new("form-grid");
-            grid.set("columns", section.columns.unwrap_or(columns));
-            let mut placed = section.blocks.iter().peekable();
-            for (at, field) in section.fields.iter().enumerate() {
-                while let Some((_, block)) = placed.next_if(|(before, _)| *before == at) {
-                    grid.children.push(among_fields(block));
-                }
-                let mut block = Block::new("field");
-                block
-                    .props
-                    .insert("field".to_owned(), serde_json::to_value(field).unwrap_or_default());
-                grid.children.push(block);
-            }
-            for (_, block) in placed {
-                grid.children.push(among_fields(block));
-            }
-            if section.heading.is_none() && section.description.is_none() {
-                return grid;
-            }
+/// them; a block takes the grid's whole width unless it says otherwise. Sections sit in their
+/// tabs and steps, fieldsets in their sections. A `wizard` shows its steps one at a time, with
+/// "Next" between them; otherwise, as on the form for a record, steps are tabs.
+pub(crate) fn form_blocks(sections: &[crate::form::SectionView], columns: u8, wizard: bool) -> Vec<Block> {
+    let runs = sections.iter().map(|section| Run {
+        step: section.step.as_ref(),
+        tab: section.tab.as_ref(),
+        heading: section.heading.as_deref(),
+        description: section.description.as_deref(),
+        collapsible: section.collapsible,
+        collapsed: section.collapsed,
+        aside: section.aside,
+        legend: section.legend.as_deref(),
+        grid: (!section.fields.is_empty() || !section.blocks.is_empty()).then(|| form_grid(section, columns)),
+        fields: section.fields.iter().map(|field| field.name).collect(),
+    });
+    laid_out(runs, wizard)
+}
+
+/// A run of a form's fields or a record's values in one grid, and what starts with it.
+struct Run<'a> {
+    step: Option<&'a crate::form::PartView>,
+    tab: Option<&'a crate::form::PartView>,
+    heading: Option<&'a str>,
+    description: Option<&'a str>,
+    collapsible: bool,
+    collapsed: bool,
+    aside: bool,
+    legend: Option<&'a str>,
+    /// Its grid, unless it has nothing to show.
+    grid: Option<Block>,
+    /// The names of its fields, which a tab, a step or a folded section counts errors of.
+    fields: Vec<&'static str>,
+}
+
+/// `runs` as blocks: each in its section, fieldset, tab and step. A `wizard` shows its steps
+/// one at a time; otherwise steps are tabs.
+fn laid_out<'a>(runs: impl Iterator<Item = Run<'a>>, wizard: bool) -> Vec<Block> {
+    let mut form = Part::default();
+    let mut steps: Vec<(&crate::form::PartView, Part)> = Vec::new();
+    for run in runs {
+        if let Some(step) = run.step {
+            steps.push((step, Part::default()));
+        }
+        let part = match steps.last_mut() {
+            Some((_, part)) => part,
+            None => &mut form,
+        };
+        part.add(run);
+    }
+    let mut blocks = form.blocks();
+    let steps: Vec<_> = steps.into_iter().filter(|(_, part)| !part.is_empty()).collect();
+    if steps.is_empty() {
+        return blocks;
+    }
+    let (kind, item) = if wizard {
+        ("form-steps", "form-step")
+    } else {
+        ("form-tabs", "form-tab")
+    };
+    let mut parts = Block::new(kind);
+    for (view, part) in steps {
+        parts.children.push(part.wrapped(item, view));
+    }
+    blocks.push(parts);
+    blocks
+}
+
+/// The blocks of a step, or of the form outside its steps: those above its tabs, and its tabs.
+#[derive(Default)]
+struct Part<'a> {
+    above: Content,
+    tabs: Vec<(&'a crate::form::PartView, Content)>,
+}
+
+/// Blocks with the names of the fields among them; whether the last block is a section, which
+/// a fieldset run after it goes into.
+#[derive(Default)]
+struct Content {
+    blocks: Vec<Block>,
+    fields: Vec<&'static str>,
+    in_section: bool,
+}
+
+impl<'a> Part<'a> {
+    fn add(&mut self, run: Run<'a>) {
+        if let Some(tab) = run.tab {
+            self.tabs.push((tab, Content::default()));
+        }
+        let content = match self.tabs.last_mut() {
+            Some((_, content)) => content,
+            None => &mut self.above,
+        };
+        content.add(run);
+    }
+
+    fn is_empty(&self) -> bool {
+        self.above.blocks.is_empty() && self.tabs.iter().all(|(_, content)| content.blocks.is_empty())
+    }
+
+    /// Its blocks: those above its tabs, then its tabs.
+    fn blocks(self) -> Vec<Block> {
+        let mut blocks = self.above.blocks;
+        let tabs: Vec<_> = self
+            .tabs
+            .into_iter()
+            .filter(|(_, content)| !content.blocks.is_empty())
+            .collect();
+        if tabs.is_empty() {
+            return blocks;
+        }
+        let mut strip = Block::new("form-tabs");
+        for (view, content) in tabs {
+            strip.children.push(content.wrapped("form-tab", view));
+        }
+        blocks.push(strip);
+        blocks
+    }
+
+    /// Its blocks as one tab or step of `kind`, named by `view`.
+    fn wrapped(self, kind: &'static str, view: &crate::form::PartView) -> Block {
+        let mut fields = self.above.fields.clone();
+        fields.extend(self.tabs.iter().flat_map(|(_, content)| content.fields.iter().copied()));
+        let content = Content {
+            blocks: self.blocks(),
+            fields,
+            in_section: false,
+        };
+        content.wrapped(kind, view)
+    }
+}
+
+impl Content {
+    fn add(&mut self, run: Run<'_>) {
+        self.fields.extend(run.fields.iter().copied());
+        let Some(mut block) = run.grid else {
+            return;
+        };
+        if let Some(legend) = run.legend {
+            let mut fieldset = Block::new("fieldset");
+            fieldset.set("legend", legend);
+            fieldset.children.push(block);
+            block = fieldset;
+        }
+        if run.heading.is_some() || run.description.is_some() {
             let mut wrapper = Block::new("section");
-            if let Some(heading) = &section.heading {
-                wrapper.set("heading", heading.clone());
+            if let Some(heading) = run.heading {
+                wrapper.set("heading", heading);
             }
-            if let Some(description) = &section.description {
-                wrapper.set("description", description.clone());
+            if let Some(description) = run.description {
+                wrapper.set("description", description);
             }
-            wrapper.children.push(grid);
-            wrapper
-        })
-        .collect()
+            if run.collapsible {
+                wrapper.set("collapsible", true);
+                wrapper.set("collapsed", run.collapsed);
+                wrapper.set("fields", run.fields);
+            }
+            if run.aside {
+                wrapper.set("aside", true);
+            }
+            wrapper.children.push(block);
+            self.blocks.push(wrapper);
+            self.in_section = true;
+            return;
+        }
+        if let (Some(_), true, Some(last)) = (run.legend, self.in_section, self.blocks.last_mut()) {
+            // A fieldset after a section's first fields: in that section, which opens when one
+            // of the fieldset's fields has an error, as when one of its own has.
+            if let Some(Value::Array(fields)) = last.props.get_mut("fields") {
+                fields.extend(run.fields.into_iter().map(Value::from));
+            }
+            last.children.push(block);
+            return;
+        }
+        self.blocks.push(block);
+        self.in_section = false;
+    }
+
+    /// Its blocks as one tab or step of `kind`, named by `view`, with the names of its fields.
+    fn wrapped(self, kind: &'static str, view: &crate::form::PartView) -> Block {
+        let mut block = Block::new(kind);
+        block.set("label", view.label.clone());
+        if let Some(icon) = view.icon {
+            block.set("icon", serde_json::to_value(icon).unwrap_or_default());
+        }
+        if let Some(description) = &view.description {
+            block.set("description", description.clone());
+        }
+        block.set("fields", self.fields);
+        block.children = self.blocks;
+        block
+    }
+}
+
+/// The grid of a run of fields, with the blocks the form put among them.
+fn form_grid(section: &crate::form::SectionView, columns: u8) -> Block {
+    let mut grid = Block::new("form-grid");
+    grid.set("columns", section.columns.unwrap_or(columns));
+    let mut placed = section.blocks.iter().peekable();
+    for (at, field) in section.fields.iter().enumerate() {
+        while let Some((_, block)) = placed.next_if(|(before, _)| *before == at) {
+            grid.children.push(among_fields(block));
+        }
+        let mut block = Block::new("field");
+        block
+            .props
+            .insert("field".to_owned(), serde_json::to_value(field).unwrap_or_default());
+        grid.children.push(block);
+    }
+    for (_, block) in placed {
+        grid.children.push(among_fields(block));
+    }
+    grid
 }
 
 /// The texts of each kind of block a developer writes as captions, which the panel translates

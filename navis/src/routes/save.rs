@@ -28,17 +28,6 @@ pub(crate) struct Sent {
     /// The record the new record is a copy of, by [`Action::replicate`](crate::Action::replicate).
     #[serde(default, rename = "_replicate")]
     replicate: Option<String>,
-    /// A step's "Next": the step, counted from 0, whose fields and those before it are only
-    /// checked; nothing is saved.
-    #[serde(default, rename = "_check")]
-    check: Option<String>,
-}
-
-impl Sent {
-    /// The step a "Next" checks, when the form was sent by one.
-    fn step(&self) -> Option<usize> {
-        self.check.as_deref()?.parse().ok()
-    }
 }
 
 /// `POST {panel}/{resource}`: creates a record from the form.
@@ -108,10 +97,10 @@ pub(crate) async fn store<U: PanelUser>(
         picking: picking.as_ref(),
         via: shown.as_ref(),
     };
-    if let Some(step) = sent.step() {
+    if let Some(only) = precognitive(&request) {
         // Nothing wrong so far: the next step opens; else the form comes back with what is.
-        let Some(errors) = resource.check_step(&request, typed.refused(), step).await? else {
-            return Ok(StatusCode::NO_CONTENT.into_response());
+        let Some(errors) = resource.precognition(&request, typed.refused(), &only).await? else {
+            return Ok(precognition_success());
         };
         typed.put_back(&mut request);
         return answer(

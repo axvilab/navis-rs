@@ -159,9 +159,19 @@ async fn run_action<U: PanelUser>(
     if let Some(parent) = parent_of(state, &visit, &request, handler, (via.as_deref(), &keys)).await? {
         parts.extensions.insert(parent);
     }
-    let ran = match typed.refused() {
-        Some(errors) => Ran::Invalid(errors),
-        None => resource.run_action((&request, parts), kind, action, &keys).await?,
+    let ran = match (typed.refused(), precognitive(&request)) {
+        (errors, Some(only)) => {
+            // Nothing wrong so far: the next step opens; else the form comes back with what is.
+            match resource
+                .action_precognition(&request, (kind, action), &keys, errors, &only)
+                .await?
+            {
+                Some(errors) => Ran::Invalid(errors),
+                None => return Ok(precognition_success()),
+            }
+        }
+        (Some(errors), None) => Ran::Invalid(errors),
+        (None, None) => resource.run_action((&request, parts), kind, action, &keys).await?,
     };
     match ran {
         Ran::Invalid(errors) => {
@@ -424,6 +434,13 @@ fn action_view<U: PanelUser>(
     data["explain"] = serde_json::to_value(explain)?;
     data["subject"] = serde_json::to_value(subject)?;
     data["records"] = serde_json::to_value(&page.keys)?;
+    let mut form_blocks = serde_json::to_value(crate::block::form_blocks(
+        &page.sections,
+        state.0.form_columns.count(),
+        true,
+    ))?;
+    crate::block::translate_captions(&mut form_blocks, &crate::i18n::Names { i18n, lang });
+    data["form_blocks"] = form_blocks;
     data["sections"] = serde_json::to_value(page.sections)?;
     data["asks"] = Value::from(shown.info.asks);
     data["color"] = Value::from(shown.info.color.as_str());

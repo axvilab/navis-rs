@@ -875,11 +875,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(|form| form.unsent(editing)).unwrap_or_default()
     }
 
-    fn check_step<'a>(
+    fn precognition<'a>(
         &'a self,
         request: &'a Request,
         errors: Option<InvalidInput>,
-        step: usize,
+        only: &'a [String],
     ) -> Boxed<'a, Option<InvalidInput>> {
         Box::pin(async move {
             let Some(form) = &self.form else {
@@ -888,17 +888,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if !self.may_create(request).await? {
                 return Err(laravel::abort(403));
             }
-            // What the fields' kinds couldn't read, said as a save says it, and the input
-            // struct's errors of the other fields.
-            let mut errors = errors.unwrap_or_default();
-            for (field, messages) in R::check(request, false).await?.unwrap_or_default().errors() {
-                if !errors.errors().contains_key(field) {
-                    for message in messages {
-                        errors.add(field.clone(), message.clone());
-                    }
-                }
-            }
-            let errors = form.step_errors(&errors, step);
+            let errors = form.validate_only(&form::with_kinds(errors, R::check(request, false).await?), only);
             Ok((!errors.is_empty()).then_some(errors))
         })
     }
@@ -1128,6 +1118,38 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn bulk_limit(&self) -> usize {
         self.actions.bulk_limit
+    }
+
+    fn action_precognition<'a>(
+        &'a self,
+        request: &'a Request,
+        (kind, slug): (Kind, &'a str),
+        keys: &'a [String],
+        errors: Option<InvalidInput>,
+        only: &'a [String],
+    ) -> Boxed<'a, Option<InvalidInput>> {
+        Box::pin(async move {
+            let Some((spec, form)) = self.spec(kind, slug).and_then(|spec| Some((spec, spec.form.as_ref()?))) else {
+                return Err(laravel::abort(404));
+            };
+            let (records, _) = self.records(request, keys).await?;
+            let mut allowed = false;
+            for (_, record) in records {
+                if self.may_run(request, spec, &record).await? {
+                    allowed = true;
+                    break;
+                }
+            }
+            if !allowed {
+                return Err(laravel::abort(403));
+            }
+            let read = match (spec.read)(request).await? {
+                Ok(_) => None,
+                Err(errors) => Some(errors),
+            };
+            let errors = form.validate_only(&form::with_kinds(errors, read), only);
+            Ok((!errors.is_empty()).then_some(errors))
+        })
     }
 
     fn run_action<'a>(

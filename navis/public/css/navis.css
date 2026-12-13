@@ -2069,6 +2069,29 @@ html:has(dialog.nv-modal[open]) body { padding-inline-end: var(--nv-scrollbar, 0
 .nv-tab-panel { padding-top: var(--gap); }
 .nv-tab-panel:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 2px; border-radius: var(--r); }
 
+/* A long form's tabs and steps. Without the script every part shows, one after another under
+   its heading, and the form is sent once; with it one part shows at a time. */
+.nv-form-tabs, .nv-form-steps, .nv-form-part, .nv-form-step { display: grid; gap: var(--gap); min-width: 0; }
+.nv-form-part:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 2px; border-radius: var(--r); }
+.nv-form-part-heading { display: flex; align-items: center; gap: var(--nv-space-3); margin: 0; font-size: calc(var(--fs) * 1.15); font-weight: 600; }
+.nv-form-part-heading > svg { width: 1.1em; height: 1.1em; color: var(--nv-muted); }
+.nv-form-part-description { margin: 0; color: var(--nv-muted); }
+.nv-form-step-header { display: grid; gap: var(--nv-space-2); }
+.nv-form-step-number { color: var(--nv-muted); font-variant-numeric: tabular-nums; }
+.nv-form-stepbar, .nv-form-step-buttons { display: none; }
+[data-script] .nv-form-part:not(.is-active),
+[data-script] .nv-form-step:not(.is-active),
+[data-script] .nv-form-part > .nv-form-part-heading,
+[data-script] .nv-form-step-header > .nv-form-part-heading { display: none; }
+[data-script] .nv-form-stepbar { display: flex; margin-bottom: calc(var(--gap) * 0.5); }
+[data-script] .nv-form-step-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--nv-space-4); }
+[data-script] .nv-form-step-buttons > :first-child:not(:last-child) { margin-inline-end: auto; }
+/* Until the last step the form's own buttons wait: "Next" leads there. */
+[data-script] .nv-form:has(.nv-form-step.is-active ~ .nv-form-step) > .nv-form-actions { display: none; }
+.nv-form-stepbar .nv-step:not(.is-reached) .nv-step-dot svg { visibility: hidden; }
+.nv-form-stepbar .nv-step.is-reached .nv-step-label { cursor: pointer; }
+.nv-form-stepbar .nv-badge { margin-inline-start: var(--nv-space-2); vertical-align: middle; }
+
 /* ---- Components: fields and inputs ------------------------------------------- */
 
 /* Fields in a grid row keep their own height: the box never stretches to a

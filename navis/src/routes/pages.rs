@@ -388,22 +388,37 @@ async fn page_form_submit<U: PanelUser>(
         None => context,
     };
     let (record, again) = records;
-    let Some(name) = request.validate::<SentForm>().await?.form else {
+    let sent = request.validate::<SentForm>().await?;
+    let Some(name) = sent.form else {
         return Err(laravel::abort(405));
     };
     let mut built_from = parts.clone();
     built_from.extensions.insert(about(context.clone(), again));
     let built = (page.render)(built_from).await?;
-    let Some((run, kinds)) = crate::block::Block::form_run(&built.blocks, &name)
-        .and_then(|form| Some((form.run.clone()?, form::kinds(&form.fields))))
+    let Some((run, form)) =
+        crate::block::Block::form_run(&built.blocks, &name).and_then(|form| Some((form.run.clone()?, form)))
     else {
         return Err(laravel::abort(404));
     };
     let shapes = Shapes {
-        kinds,
+        kinds: form::kinds(&form.fields),
         ..Shapes::default()
     };
     let typed = as_the_input_struct_reads_it(request, &shapes, (state, &visit.lang));
+    if let Some(only) = precognitive(request) {
+        // Nothing wrong so far: the next step opens; else back to the page with what is, as
+        // after a send, which the script reads the errors from.
+        let read = match &form.check {
+            Some(check) => check(request).await?,
+            None => None,
+        };
+        let errors = form::validate_only(&form.fields, &form::with_kinds(typed.refused(), read), &only);
+        if errors.is_empty() {
+            return Ok(precognition_success());
+        }
+        typed.put_back(request);
+        return Err(ValidationError::Invalid(errors).into());
+    }
     if let Some(errors) = typed.refused() {
         typed.put_back(request);
         return Err(ValidationError::Invalid(errors).into());

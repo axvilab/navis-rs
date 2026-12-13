@@ -308,6 +308,12 @@ impl<M: Model> FormSpec<M> {
                     span: spec.span,
                     wide: spec.wide || matches!(control, "rows" | "pairs"),
                     section: spec.section.clone(),
+                    // A record's page draws the form's steps as tabs.
+                    parts: Parts {
+                        step: None,
+                        tab: spec.parts.step.clone().or_else(|| spec.parts.tab.clone()),
+                        fieldset: spec.parts.fieldset.clone(),
+                    },
                     ..crate::record_view::EntrySpec::named(spec.field.name, spec.label.clone())
                 })
             })
@@ -315,13 +321,13 @@ impl<M: Model> FormSpec<M> {
         (self.sections.columns, entries)
     }
 
-    /// What a step's "Next" shows of `errors`; see [`step_errors`].
-    pub(crate) fn step_errors(
+    /// What a Precognition request shows of `errors`; see [`validate_only`].
+    pub(crate) fn validate_only(
         &self,
         errors: &laravel::validation::InvalidInput,
-        step: usize,
+        only: &[String],
     ) -> laravel::validation::InvalidInput {
-        step_errors(&self.fields, errors, step)
+        validate_only(&self.fields, errors, only)
     }
 
     /// The names of the input struct's fields.

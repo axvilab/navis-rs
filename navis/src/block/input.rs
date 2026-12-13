@@ -5,7 +5,8 @@ use std::marker::PhantomData;
 use super::*;
 pub use crate::action::kind::NotRun;
 use crate::form::cursor::{
-    Complete, Cursor, FieldCursor, NoItem, NotSection, OnField, OnSection, SectionCursor, TakesColumns,
+    Complete, Cursor, FieldCursor, NoItem, NotSection, OnField, OnFieldset, OnSection, OnStep, OnTab, SectionCursor,
+    StartsFieldset, StartsSection, StartsTab, TabCursor, TakesColumns, TakesDescription,
 };
 use crate::value::Textual;
 
@@ -117,6 +118,7 @@ impl<T, C: Cursor, R> InputForm<T, C, R> {
             form.run = Some(std::sync::Arc::new(move |parts, request| {
                 handler.clone().call(parts, request)
             }));
+            form.check = Some(F::check);
             form.key = Some(key);
         });
         InputForm {
@@ -156,18 +158,87 @@ impl<T, C, R> InputForm<T, C, R> {
         self.at()
     }
 
+    /// Starts a step at the field named next; it runs to the next step or the form's end. The
+    /// form shows one step at a time, "Next" checking the step's fields first, as
+    /// [`Form::step`](crate::Form::step) does. A field follows it.
+    pub fn step(mut self, label: impl Into<String>) -> InputForm<T, OnStep, R>
+    where
+        C: NotSection,
+    {
+        self.form.sections.start_step(label.into());
+        self.at()
+    }
+
+    /// Starts a tab at the field named next; it runs to the next tab, the next step or the
+    /// form's end, as [`Form::tab`](crate::Form::tab) does. A field follows it.
+    pub fn tab(mut self, label: impl Into<String>) -> InputForm<T, OnTab, R>
+    where
+        C: StartsTab,
+    {
+        self.form.sections.start_tab(label.into());
+        self.at()
+    }
+
+    /// The icon of the tab or the step just started.
+    pub fn icon(mut self, icon: crate::Icon) -> Self
+    where
+        C: TabCursor,
+    {
+        self.form.sections.icon(icon);
+        self
+    }
+
     /// Starts a section at the field named next, under this heading. A field follows it: a
     /// section with no field doesn't compile, at the form's end or before another section.
     pub fn section(mut self, heading: impl Into<String>) -> InputForm<T, OnSection, R>
     where
-        C: NotSection,
+        C: StartsSection,
     {
         self.form.sections.start(heading.into());
         self.at()
     }
 
-    /// How many columns its fields are laid out in: the form's, before its first field, or the
-    /// section's, right after [`section`](Self::section). The panel's otherwise. After a field
+    /// Lets the user fold the section just started.
+    pub fn collapsible(mut self) -> Self
+    where
+        C: SectionCursor,
+    {
+        self.form.sections.fold(false);
+        self
+    }
+
+    /// Folds the section just started until the user opens it; it opens by itself when one
+    /// of its fields has an error.
+    pub fn collapsed(mut self) -> Self
+    where
+        C: SectionCursor,
+    {
+        self.form.sections.fold(true);
+        self
+    }
+
+    /// Puts the heading and the description of the section just started beside its fields.
+    pub fn aside(mut self) -> Self
+    where
+        C: SectionCursor,
+    {
+        self.form.sections.set_aside();
+        self
+    }
+
+    /// Boxes the fields from the one named next under `legend`, as
+    /// [`Form::fieldset`](crate::Form::fieldset) does. A field follows it.
+    pub fn fieldset(mut self, legend: impl Into<String>) -> InputForm<T, OnFieldset, R>
+    where
+        C: StartsFieldset,
+    {
+        self.form.sections.start_fieldset(legend.into());
+        self.at()
+    }
+
+    /// How many columns its fields are laid out in: the form's, before its first field, the
+    /// section's, right after [`section`](Self::section), or the fieldset's, right after
+    /// [`fieldset`](Self::fieldset). The panel's otherwise. After a field
     /// it doesn't compile: a field takes [`span`](Self::span) or [`wide`](Self::wide).
     pub fn columns(mut self, columns: crate::Columns) -> Self
     where
@@ -177,10 +248,10 @@ impl<T, C, R> InputForm<T, C, R> {
         self
     }
 
-    /// A line under the heading of the section just started.
+    /// A line under the heading of the section or the name of the step just started.
     pub fn description(mut self, text: impl Into<String>) -> Self
     where
-        C: SectionCursor,
+        C: TakesDescription,
     {
         self.form.sections.describe(text.into());
         self
@@ -190,7 +261,7 @@ impl<T, C, R> InputForm<T, C, R> {
     #[deprecated(since = "0.5.0", note = "use `.description(..)` right after `.section(..)`")]
     pub fn section_description(self, text: impl Into<String>) -> Self
     where
-        C: SectionCursor,
+        C: SectionCursor + TakesDescription,
     {
         self.description(text)
     }
