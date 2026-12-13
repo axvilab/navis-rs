@@ -149,5 +149,7 @@
     "Cancelled, nothing ships": "Скасовано, нічого не відправляємо",
     "month on month": "за місяць",
     "Create user": "Створити користувача",
-    "Password": "Пароль"
+    "Password": "Пароль",
+    "Send a reminder": "Надіслати нагадування",
+    "Reminder sent": "Нагадування надіслано"
 }

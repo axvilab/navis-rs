@@ -96,7 +96,7 @@ pub(crate) async fn show<U: PanelUser>(
         Value::Null
     };
     // Opened from a related list that takes editing or deleting away, the page doesn't offer them.
-    let limits = relation_limits(&state, &visit, &request, resource.as_ref(), query.via.as_deref()).await?;
+    let limits = relation_limits(&state, resource.as_ref(), query.via.as_deref());
     // The page the dialog shows, on its own, still leading back to the table.
     let full_page = if listed {
         format!("{own}?back={}", crate::table::list::encode(&back))

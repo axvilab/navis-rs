@@ -1,7 +1,101 @@
-//! Linking records through a relation: the limits a related list passes on, attach, detach and
-//! link.
+//! Linking records through a relation: the related list a record was opened from, its limits and
+//! its parent, attach, detach and link.
 
 use super::*;
+
+use crate::parent::FoundParent;
+use crate::resource::ListsOf;
+
+/// The parts of a `via` (`customers/5/orders`): the parent's resource, the parent's key, read
+/// back from how an address writes it, and the relation.
+fn via_parts(via: &str) -> Option<(&str, String, &str)> {
+    let [slug, key, relation] = via.split('/').collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    let key = form_urlencoded::parse(format!("k={key}").as_bytes())
+        .next()
+        .map(|(_, key)| key.into_owned())
+        .unwrap_or_default();
+    Some((slug, key, relation))
+}
+
+/// The `via` that names the related list `relation` of the record with this key of the resource
+/// at `slug`.
+pub(super) fn via_named(slug: &str, key: &str, relation: &str) -> String {
+    format!("{slug}/{}/{relation}", crate::table::list::encode_segment(key))
+}
+
+/// The related list `via` names, of `child`'s records, with its record read through the
+/// parent's resource: its `fn query`, and its policy's `view` or `update`, as the record's own
+/// page and form read it.
+struct ViaList<'a> {
+    parent: &'a Arc<dyn AnyResource>,
+    key: String,
+    via: String,
+    base: ListBase,
+    record: Arc<dyn std::any::Any + Send + Sync>,
+    editable: bool,
+}
+
+/// The related list `via` names, for a request that takes something from it: a 404 when there is
+/// no such record among those the user sees, or no such list of `child`'s records; a 403 when the
+/// user doesn't see the parent's resource, or the policy lets them neither read the record nor
+/// change it.
+async fn via_list<'a, U>(
+    state: &'a State,
+    visit: &Visit<U>,
+    request: &Request,
+    child: &dyn AnyResource,
+    via: &str,
+) -> laravel::Result<ViaList<'a>> {
+    let Some((slug, key, relation)) = via_parts(via) else {
+        return Err(laravel::abort(404));
+    };
+    let parent = resource_of(state, visit, slug)?;
+    let Some(ListsOf {
+        lists,
+        editable,
+        record,
+        ..
+    }) = parent.lists_of(request, &key, &state.0.resources).await?
+    else {
+        return Err(laravel::abort(404));
+    };
+    let found = lists
+        .into_iter()
+        .find(|base| base.list.relation == relation && base.list.related == child.info().model);
+    let Some(base) = found else {
+        return Err(laravel::abort(404));
+    };
+    Ok(ViaList {
+        parent,
+        via: via_named(slug, &key, relation),
+        key,
+        base,
+        record,
+        editable,
+    })
+}
+
+impl ViaList<'_> {
+    /// The list's record, as a handler takes it for its parent.
+    fn found(&self) -> laravel::Result<FoundParent> {
+        let info = self.parent.info();
+        let Some(relation) = self
+            .parent
+            .relations()
+            .iter()
+            .find(|relation| relation.name == self.base.list.relation)
+        else {
+            return Err(laravel::abort(404));
+        };
+        Ok(FoundParent {
+            record: Arc::clone(&self.record),
+            model_name: info.model_name,
+            relation: relation.method,
+        })
+    }
+}
 
 /// The related list of another record a form creates a record from, as `via` names it
 /// (`customers/5/orders`): what ties the new record to that record, and the list's records.
@@ -14,35 +108,26 @@ pub(super) async fn via_of<U>(
     child: &dyn AnyResource,
     via: &str,
 ) -> laravel::Result<(ViaShown, Box<dyn std::any::Any + Send>)> {
-    let [slug, key, relation] = via.split('/').collect::<Vec<_>>()[..] else {
-        return Err(laravel::abort(404));
-    };
-    let key = form_urlencoded::parse(format!("k={key}").as_bytes())
-        .next()
-        .map(|(_, key)| key.into_owned())
-        .unwrap_or_default();
-    let parent = resource_of(state, visit, slug)?;
-    let Some((lists, _, editable)) = parent.lists_of(request, &key, &state.0.resources).await? else {
-        return Err(laravel::abort(404));
-    };
+    let listed = via_list(state, visit, request, child, via).await?;
     // A record joins another's list only where the user may change that one.
-    if !editable {
+    if !listed.editable {
         return Err(laravel::abort(403));
     }
-    let found = lists
-        .into_iter()
-        .find(|base| base.list.relation == relation && base.list.related == child.info().model);
-    let Some(ListBase {
-        list,
-        title,
-        query,
-        fill,
-        links,
+    let parent = listed.found()?;
+    let back = edit_url(state, &listed.parent.info().slug, &listed.key);
+    let ViaList {
+        via,
+        base:
+            ListBase {
+                list,
+                title,
+                query,
+                fill,
+                links,
+                ..
+            },
         ..
-    }) = found
-    else {
-        return Err(laravel::abort(404));
-    };
+    } = listed;
     // A has-many's list fills the key that ties a new record to the record; a many-to-many's
     // links it.
     let (foreign_key, value, attach) = match (fill, links) {
@@ -53,14 +138,37 @@ pub(super) async fn via_of<U>(
         _ => return Err(laravel::abort(404)),
     };
     let shown = ViaShown {
-        via: format!("{slug}/{}/{relation}", crate::table::list::encode_segment(&key)),
+        via,
         foreign_key,
         value,
         title,
-        back: edit_url(state, slug, &key),
+        back,
         attach,
+        parent,
     };
     Ok((shown, query))
+}
+
+/// The parent of the related list `via` names, when `handler` of `child` takes it: read as the
+/// parent's own page reads it, with every record of `keys`, the handler's own, in that list. A
+/// `via` that leads nowhere is a 404 or a 403, never a parent quietly missing; no `via`, or a
+/// handler that takes no parent, is none, and nothing is read.
+pub(super) async fn parent_of<U>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    (child, handler): (&dyn AnyResource, Handler<'_>),
+    (via, keys): (Option<&str>, &[String]),
+) -> laravel::Result<Option<FoundParent>> {
+    let Some(via) = via.filter(|_| child.takes(handler).parent) else {
+        return Ok(None);
+    };
+    let listed = via_list(state, visit, request, child, via).await?;
+    let found = listed.found()?;
+    if !keys.is_empty() && !child.holds(request, listed.base.query, keys).await? {
+        return Err(laravel::abort(404));
+    }
+    Ok(Some(found))
 }
 
 /// What a related list lets be done with its records, carried to the record's page, dialog and
@@ -72,39 +180,22 @@ pub(super) struct RelationLimits {
     pub(super) delete: bool,
 }
 
-/// The limits of the related list `via` names (`customers/5/orders`), when it lists `child`'s
-/// records and takes something away: `None` for no such list or one that takes nothing away.
-pub(super) async fn relation_limits<U>(
-    state: &State,
-    visit: &Visit<U>,
-    request: &Request,
-    child: &dyn AnyResource,
-    via: Option<&str>,
-) -> laravel::Result<Option<RelationLimits>> {
-    let Some([slug, key, relation]) = via
-        .map(|via| via.split('/').collect::<Vec<_>>())
-        .and_then(|parts| <[&str; 3]>::try_from(parts).ok())
-    else {
-        return Ok(None);
-    };
-    let key = form_urlencoded::parse(format!("k={key}").as_bytes())
-        .next()
-        .map(|(_, key)| key.into_owned())
-        .unwrap_or_default();
-    let parent = resource_of(state, visit, slug)?;
-    let Some((lists, _, _)) = parent.lists_of(request, &key, &state.0.resources).await? else {
-        return Ok(None);
-    };
-    let found = lists
-        .into_iter()
-        .find(|base| base.list.relation == relation && base.list.related == child.info().model);
-    Ok(found
-        .filter(|base| base.list.withheld.edit || base.list.withheld.delete)
-        .map(|base| RelationLimits {
-            via: format!("{slug}/{}/{relation}", crate::table::list::encode_segment(&key)),
-            edit: !base.list.withheld.edit,
-            delete: !base.list.withheld.delete,
-        }))
+/// What the related list `via` names (`customers/5/orders`) lets be done with `child`'s records,
+/// read from the list's definition alone: the limits only take away from the screens its rows
+/// open, so they need no record, and a `via` that leads nowhere, stale or written by hand, means
+/// no list and no limits, the resource's own table.
+pub(super) fn relation_limits(state: &State, child: &dyn AnyResource, via: Option<&str>) -> Option<RelationLimits> {
+    let (slug, key, relation) = via_parts(via?)?;
+    let parent = state.0.resources.get(slug)?;
+    let list = parent
+        .lists()
+        .iter()
+        .find(|list| list.relation == relation && list.related == child.info().model)?;
+    Some(RelationLimits {
+        via: via_named(slug, &key, relation),
+        edit: !list.withheld.edit,
+        delete: !list.withheld.delete,
+    })
 }
 
 /// The related list a request from a record's page, dialog or form names in `_via`, or, sent
@@ -129,15 +220,14 @@ pub(crate) struct ViaSent {
 
 /// A record's form drawn again, as opened from the related list its `_via` names: without
 /// Delete when that list takes deleting away, and naming the list again.
-pub(super) async fn limit_form<U>(
+pub(super) async fn limit_form(
     state: &State,
-    visit: &Visit<U>,
     request: &Request,
     resource: &dyn AnyResource,
     data: &mut Value,
 ) -> laravel::Result<()> {
     let sent: ViaSent = request.validate().await?;
-    let Some(limits) = relation_limits(state, visit, request, resource, sent.via.as_deref()).await? else {
+    let Some(limits) = relation_limits(state, resource, sent.via.as_deref()) else {
         return Ok(());
     };
     if !limits.delete
@@ -149,7 +239,7 @@ pub(super) async fn limit_form<U>(
     Ok(())
 }
 
-/// `url` with the related list it was opened from, when that list takes something away.
+/// `url` with the related list it was opened from.
 pub(super) fn with_via(url: &str, limits: Option<&RelationLimits>) -> String {
     match limits {
         Some(limits) => {
@@ -175,6 +265,8 @@ pub(super) struct ViaShown {
     pub(super) back: String,
     /// Links the new record to the list's record, for a many-to-many's list.
     pub(super) attach: Option<crate::resource::KeysDo<()>>,
+    /// The list's record, for a handler that takes its parent.
+    pub(super) parent: FoundParent,
 }
 
 impl ViaShown {
@@ -212,7 +304,7 @@ async fn linked_list<'a, U>(
     (slug, key, relation): (&str, &str, &str),
 ) -> laravel::Result<(ListBase, crate::resource::LinkOps, &'a Arc<dyn AnyResource>)> {
     let parent = resource_of(state, visit, slug)?;
-    let Some((lists, _, editable)) = parent.lists_of(request, key, &state.0.resources).await? else {
+    let Some(ListsOf { lists, editable, .. }) = parent.lists_of(request, key, &state.0.resources).await? else {
         return Err(laravel::abort(404));
     };
     // Links change only where the user may change the record.

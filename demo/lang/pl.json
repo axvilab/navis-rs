@@ -110,5 +110,7 @@
     "Not placed yet": "Jeszcze nie złożone",
     "Payment": "Płatność",
     "What the customer paid, tax included.": "Ile zapłacił klient, z podatkiem.",
-    "Charged to the card on file.": "Pobrane z zapisanej karty."
+    "Charged to the card on file.": "Pobrane z zapisanej karty.",
+    "Send a reminder": "Wyślij przypomnienie",
+    "Reminder sent": "Wysłano przypomnienie"
 }

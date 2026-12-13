@@ -754,6 +754,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             // A resource never names the panel's type of user, which `Panel::<U>` chooses, so
             // only the start can tell a handler written for another type.
             resource.check_users(crate::user::UserType::of::<U>());
+            resource.check_needs(&resources);
         }
         if self.require_policies {
             let open: Vec<&str> = resources

@@ -87,6 +87,11 @@ An action's closure is written as a route's handler. Its arguments come in this 
    `Values<Product>`.
 3. Last, when the action asks something, the application's `#[laravel::input]` struct.
 
+A closure opened from a related list may also take the list's record, `Parent<Customer>` or
+`Option<Parent<Customer>>` (see [Relations](relations.md#the-lists-record-in-a-handler)). A row
+action's `cx.operation()` says what it does to its record, as the policy names it:
+`Operation::Update(order)`, or `Operation::Delete(order)` with `.permission(Permission::Delete)`.
+
 An argument that is none of these doesn't compile, and neither does a context where it doesn't
 fit: `RecordContext` only in a row action's `run`, of the action's own model; `run_many` and
 `run_form` get their records by position and take `PageContext`. A row action that names no
@@ -181,6 +186,28 @@ fn actions(actions: Actions<Post>) -> Actions<Post> {
   record is deleted.
 - When the resource's `create` gives the new form values, the record's values win for the
   fields they fill, and `create`'s fill the rest.
+- The resource's `create` and `store` may take the original the copy starts from, `Option<Original<Post>>`,
+  read again on saving as the form read it; `None` for a form that copies nothing, and
+  `Original<Post>` is a 404 there:
+
+```rust
+async fn store(
+    _cx: PageContext<User>,
+    original: Option<Original<Post>>,
+    _input: &PostInput,
+    create: CreateBuilder<Post>,
+) -> navis::Result<Post> {
+    match original {
+        Some(original) => {
+            create
+                .set(Post::notes, Some(format!("A copy of {}", original.title)))
+                .await
+        }
+        None => create.await,
+    }
+}
+```
+
 - It is offered where the user may create a record and see this one: the policy's or
   `allowed`'s `Create` and `View`. `.allowed(..)` narrows it, `.label(..)`, `.icon(..)` and
   `.shown(..)` change its button ("Duplicate", with a copy icon), and `.on_record()` offers

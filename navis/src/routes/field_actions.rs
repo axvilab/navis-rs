@@ -286,6 +286,9 @@ pub(crate) struct FieldActionSent {
     back: Option<String>,
     #[serde(default, rename = "_confirmed")]
     confirmed: Option<String>,
+    /// The related list the form was opened from.
+    #[serde(default, rename = "_via")]
+    via: Option<String>,
 }
 
 /// `POST {panel}/{resource}/fields/{field}/{action}`: a field's action in the form for a new
@@ -345,6 +348,22 @@ async fn field_action<U: PanelUser>(
         values,
         confirmed: sent.confirmed.is_some(),
     };
+    // A closure that takes the list's record gets it: of the list a new record joins, as its
+    // form read it, or of the one the record is in.
+    let handler = Handler::Field(field, action);
+    let parent = match (key, sent.via.as_deref()) {
+        (None, Some(via)) if resource.takes(handler).parent => {
+            Some(via_of(state, &visit, &request, resource.as_ref(), via).await?.0.parent)
+        }
+        (None, _) => None,
+        (Some(key), via) => {
+            let keys = [key.to_owned()];
+            parent_of(state, &visit, &request, (resource.as_ref(), handler), (via, &keys)).await?
+        }
+    };
+    if let Some(parent) = parent {
+        parts.extensions.insert(parent);
+    }
     let ran = resource
         .field_action((&request, parts), key, field, action, sent_to)
         .await?;
@@ -424,6 +443,20 @@ async fn field_action<U: PanelUser>(
                 .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key))),
             None => state.0.url(&format!("/{slug}/create")),
         };
+        // Still opened from the list it was, and coming back where it would.
+        let mut query = form_urlencoded::Serializer::new(String::new());
+        if let Some(via) = &sent.via {
+            query.append_pair("via", via);
+        }
+        if let Some(back) = &sent.back {
+            query.append_pair("back", back);
+        }
+        let query = query.finish();
+        let page = if query.is_empty() {
+            page
+        } else {
+            format!("{page}?{query}")
+        };
         return Ok(Redirect::to(page).with_input(&request).into_response());
     }
     // The form again, with what it holds now, its pickers' records included.
@@ -458,7 +491,7 @@ async fn field_action<U: PanelUser>(
         from_dialog(&request),
     )?;
     if key.is_some() {
-        limit_form(state, &visit, &request, resource.as_ref(), &mut data).await?;
+        limit_form(state, &request, resource.as_ref(), &mut data).await?;
     }
     data["asking"] = asking;
     if !from_dialog(&request) {

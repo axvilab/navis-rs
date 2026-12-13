@@ -222,6 +222,25 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         Ok(list::view(&shape, &page, &rights, &bulk, &related, state, cx))
     }
 
+    /// The resource's [`Action::replicate`](crate::Action::replicate), with the columns a copy
+    /// leaves out, when it lists it.
+    pub(super) fn replicate(&self) -> Option<(&Spec<R::Model>, &Vec<&'static str>)> {
+        self.actions.row.iter().find_map(|spec| match &spec.run {
+            Run::Replicate(except) => Some((spec, except)),
+            _ => None,
+        })
+    }
+
+    /// Every action of the resource: its row and bulk actions and its form's fields' actions.
+    pub(super) fn every_action(&self) -> impl Iterator<Item = &Spec<R::Model>> {
+        let fields = self
+            .form
+            .iter()
+            .flat_map(|form| form.affixes())
+            .map(|affix| &affix.spec);
+        self.actions.row.iter().chain(&self.actions.bulk).chain(fields)
+    }
+
     /// The action of this kind at `slug`.
     pub(super) fn spec(&self, kind: Kind, slug: &str) -> Option<&Spec<R::Model>> {
         let specs = match kind {

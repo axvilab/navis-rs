@@ -110,5 +110,7 @@
     "Not placed yet": "Aún no realizado",
     "Payment": "Pago",
     "What the customer paid, tax included.": "Lo que pagó el cliente, impuestos incluidos.",
-    "Charged to the card on file.": "Cargado a la tarjeta registrada."
+    "Charged to the card on file.": "Cargado a la tarjeta registrada.",
+    "Send a reminder": "Enviar un recordatorio",
+    "Reminder sent": "Recordatorio enviado"
 }

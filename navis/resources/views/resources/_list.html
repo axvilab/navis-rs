@@ -4,7 +4,7 @@
    in alone, so a reply to an earlier click never eats keystrokes. HTMX splits `hx-swap` at
    spaces: the morph settings must have none. A related list under a record's form has ids of
    its own (`list_id`), keeps the page's address (`push_url`), and its actions come back to the
-   form (`back_here`). #}
+   form (`back_here`), naming the list (`related.via`). #}
 {%- set list_id = list_id | default("nv-list") %}
 {%- set own_id = "nv-" if list_id == "nv-list" else list_id ~ "-" %}
 {%- set back_here = back_here | default(table.here_url) %}
@@ -74,6 +74,7 @@
     <form class="nv-bulk" id="{{ own_id }}bulk" method="post" action="{{ table.bulk_actions[0].url }}" hx-post="{{ table.bulk_actions[0].url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" data-bulk>
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="{{ back_here }}">
+      {%- if related is defined and related and related.via %}<input type="hidden" name="_via" value="{{ related.via }}">{% endif %}
       <span class="nv-bulk-count" data-bulk-count aria-live="polite" data-forms="{{ __("1 record selected|:count records selected") }}">{{ __("With the selected records") }}</span>
       <div class="nv-bulk-actions" role="group" aria-label="{{ __("Bulk actions") }}">
         {%- for action in table.bulk_actions %}
@@ -87,6 +88,7 @@
     <form id="{{ own_id }}row-actions" method="post" action="{{ list_url }}" hx-post="{{ list_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" hidden>
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="{{ back_here }}">
+      {%- if related is defined and related and related.via %}<input type="hidden" name="_via" value="{{ related.via }}">{% endif %}
     </form>
     {%- endif %}
     <div class="nv-table-scroll">

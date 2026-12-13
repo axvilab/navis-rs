@@ -377,6 +377,50 @@ What a list takes away stays away on the record's page, dialog and form opened f
 without delete they offer no Delete and no action with `.permission(Permission::Delete)`, and
 read only they offer no Edit either. The panel refuses such a delete or save sent from there.
 
+## The list's record in a handler
+
+A handler opened from a related list may take the list's record, its parent, as an argument:
+`Parent<Customer>`, or `Option<Parent<Customer>>` when it is opened from elsewhere too. The
+resource's `create`, `store`, `edit`, `update` and `destroy` take it, and so does an action's
+closure, of a row, of the selected rows or of a field:
+
+```rust
+async fn create(_cx: PageContext<User>, customer: Option<Parent<Customer>>) -> navis::Result<impl Serialize> {
+    let number = customer.map(|customer| format!("{}-", customer.city));
+    Ok(serde_json::json!({ "number": number }))
+}
+```
+
+```rust
+Action::new("Refund").run(
+    async |cx: RecordContext<User, Order>, customer: Option<Parent<Customer>>| {
+        let notice = match customer {
+            Some(customer) => format!("{} refunded to {}", cx.record().number, customer.name),
+            None => format!("{} refunded", cx.record().number),
+        };
+        Ok(Done::notice(notice))
+    },
+)
+```
+
+- The parent derefs to the record; `record()` and `into_record()` give it as a context does.
+  `customer.lists(Customer::orders)` says whether the list was this relation's, as `fn relations`
+  names it with `.list(Customer::orders)`: for a model listed under one parent twice.
+- The panel reads it only for a handler that takes it, once, through the parent's resource: its
+  `fn query`, and its policy's `view` or `update`, as the parent's own page and form read it. A
+  new record joins only a record the user may change. The handler's own records, the one it is
+  about or the selected ones, must be in that list.
+- A record the user can't see is a 404, as is a list it doesn't have or a record outside it,
+  and one the policy keeps from them a 403: never a parent quietly missing. Without a list,
+  from the resource's own table, `Parent<Customer>` is a 404 and `Option<Parent<Customer>>`
+  `None`.
+- A page, `allowed` and `fn query` answer the same wherever they are opened from: a parent there
+  doesn't compile. A handler that takes the parent of a list no resource shows stops the
+  application at start.
+- The rows of a related list, the pages and forms they open, and what those send name the list
+  (`?via=customers/5/orders`), whatever it takes away; a `via` that leads nowhere shapes nothing
+  on a page that takes no parent.
+
 A list shows to users who may read the record on its page or change it, and see the related
 resource; its buttons that add records to it, Create and Attach, only to those who may change
 it. Each list also

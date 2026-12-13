@@ -23,7 +23,7 @@ use crate::i18n::Reader;
 use crate::panel::Density;
 use crate::panel::State;
 use crate::relation::RelatedLayout;
-use crate::resource::{ActionInfo, ActionPage, AnyResource, FieldRan, Kind, Limits, ListBase, Ran, Saved};
+use crate::resource::{ActionInfo, ActionPage, AnyResource, FieldRan, Handler, Kind, Limits, ListBase, Ran, Saved};
 use crate::shell::{
     self, DENSITY_COOKIE, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, THEME_COOKIE, Theme, Visitor,
 };

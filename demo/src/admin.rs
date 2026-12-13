@@ -10,8 +10,8 @@ use laravel::validation::Sometimes;
 use navis::block::{Button, Grid, Stat};
 use navis::{
     Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon, Notice,
-    PageContext, Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Screens, Shown, Table,
-    Values,
+    PageContext, Parent, Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Screens, Shown,
+    Table, Values,
 };
 
 use std::collections::BTreeMap;
@@ -596,6 +596,21 @@ impl Resource for Orders {
     /// The order's lines under its page; its customer is a link among its details.
     fn relations(relations: Relations<Order>) -> Relations<Order> {
         relations.list(Order::lines)
+    }
+
+    /// A reminder to the order's customer, in the row's menu. From the customer's list of orders
+    /// the customer is the list's record, read already; from the orders' table it is read here.
+    fn actions(actions: Actions<Order>) -> Actions<Order> {
+        actions.row(Action::new("Send a reminder").icon(Icon::Mail).shown(Shown::Menu).run(
+            async |cx: RecordContext<User, Order>, customer: Option<Parent<Customer>>| {
+                let customer = match customer {
+                    Some(customer) => Some(customer.into_record()),
+                    None => Customer::find(cx.record().customer_id).await?,
+                };
+                let email = customer.map(|customer| customer.email).unwrap_or_default();
+                Ok(Done::notice(Notice::new("Reminder sent").body(email)))
+            },
+        ))
     }
 }
 

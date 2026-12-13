@@ -232,8 +232,8 @@ async fn the_edit_page_lists_the_records_related_to_it(connection: ConnectionCon
         "{posts}"
     );
     assert!(posts.contains("hx-push-url=\"false\""));
-    // Its rows lead to their own forms and actions, which come back here.
-    assert!(posts.contains("href=\"/admin/posts/1/edit\""));
+    // Its rows lead to their own forms, naming the list, and actions, which come back here.
+    assert!(posts.contains("href=\"/admin/posts/1/edit?via=authors%2F1%2Fposts\""));
     assert!(posts.contains("formaction=\"/admin/posts/actions/delete\""));
     assert!(posts.contains("name=\"back\" value=\"/admin/authors/1/edit\""));
     // A new post is the author's. Its button is the list's own, in its toolbar before the

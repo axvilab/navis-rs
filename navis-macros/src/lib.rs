@@ -123,11 +123,12 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
     }
 
     let users = handlers.users(scope.as_ref().map(|(_, user)| user));
+    let needs = handlers.needs(model);
     let access = access(
         resource,
         model,
         (settings.policy.as_ref(), handlers.allowed.as_ref()),
-        &users,
+        (&users, &needs),
     );
     // `fn query` always gets the model's whole table; any other query, such as a relation's,
     // keeps to what it returns by key, so a scope that starts a query of its own can't replace
@@ -448,6 +449,43 @@ impl Handlers {
         quote! {
             fn users() -> ::std::vec::Vec<(&'static str, ::navis::__private::UserType)> {
                 ::std::vec![#(#users),*]
+            }
+        }
+    }
+}
+
+impl Handlers {
+    /// What the handlers' extractors take besides the context, such as the parent of a related
+    /// list, by the function's name: the panel reads it only for a handler that asks, and checks
+    /// at start that it can be there.
+    fn needs(&self, model: &Type) -> proc_macro2::TokenStream {
+        let handlers = [&self.create, &self.edit, &self.store, &self.update, &self.destroy];
+        let needs = handlers
+            .iter()
+            .filter_map(|handler| handler.as_ref())
+            .flat_map(|handler| {
+                let name = handler.action.name();
+                let state = quote::format_ident!("{}", handler.action.state());
+                // Through the probe: a type that isn't an extractor there is reported once, by its
+                // extraction.
+                handler.extracted.iter().map(move |kind| {
+                    quote! {
+                        if let ::std::option::Option::Some(need) =
+                            (&::navis::__private::NeedProbe::<#kind, ::navis::state::#state<#model>>::new()).need()
+                        {
+                            needs.push((#name, need));
+                        }
+                    }
+                })
+            });
+        quote! {
+            fn needs() -> ::std::vec::Vec<(&'static str, ::navis::__private::Need)> {
+                #[allow(unused_imports)]
+                use ::navis::__private::{NeedOfAnything as _, NeedOfExtractor as _};
+                #[allow(unused_mut)]
+                let mut needs = ::std::vec::Vec::new();
+                #(#needs)*
+                needs
             }
         }
     }
@@ -1227,7 +1265,7 @@ fn access(
     resource: &Type,
     model: &Type,
     (policy, allowed): (Option<&Path>, Option<&Allowed>),
-    users: &proc_macro2::TokenStream,
+    (users, needs): (&proc_macro2::TokenStream, &proc_macro2::TokenStream),
 ) -> proc_macro2::TokenStream {
     let (has_policy, answer) = match (policy, allowed) {
         (_, Some(allowed)) => {
@@ -1269,6 +1307,8 @@ fn access(
             }
 
             #users
+
+            #needs
         }
     }
 }

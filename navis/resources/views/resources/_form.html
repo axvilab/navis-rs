@@ -19,8 +19,13 @@
   <input type="hidden" name="_pick_field" value="{{ picking.field }}">
   {%- endif %}
   {%- if via %}
-  {#- The related list of another record the new record joins. -#}
+  {#- The related list the form was opened from: the list a new record joins, or the one the
+      record was opened from. -#}
   <input type="hidden" name="_via" value="{{ via }}">
+  {%- endif %}
+  {%- if replicate is defined and replicate %}
+  {#- The record the new record is a copy of. -#}
+  <input type="hidden" name="_replicate" value="{{ replicate }}">
   {%- endif %}
   {%- if errors %}
   {% include "navis::partials.error-summary" %}

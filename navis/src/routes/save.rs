@@ -25,6 +25,9 @@ pub(crate) struct Sent {
     /// The related list of another record the new record is created from.
     #[serde(default, rename = "_via")]
     via: Option<String>,
+    /// The record the new record is a copy of, by [`Action::replicate`](crate::Action::replicate).
+    #[serde(default, rename = "_replicate")]
+    replicate: Option<String>,
 }
 
 /// `POST {panel}/{resource}`: creates a record from the form.
@@ -59,6 +62,17 @@ pub(crate) async fn store<U: PanelUser>(
         request.transform_input(move |input| {
             input.insert(field.to_owned(), Value::String(value.clone()));
         });
+    }
+    // Read for `via` already, the list's record is there for a `store` that takes its parent.
+    if let Some((via, _)) = &via {
+        request.extensions_mut().insert(via.parent.clone());
+    }
+    // The record copied is read again, as the copy's form read it, for a `store` that takes it.
+    if let Some(key) = sent.replicate.as_deref()
+        && resource.takes(Handler::Named("store")).original
+    {
+        let copy = resource.original_of(&request, key).await?;
+        request.extensions_mut().insert(copy);
     }
     let picks = sent_picks(resource.as_ref(), &mut request).await?;
     let picking = pick_target(
@@ -136,9 +150,14 @@ pub(crate) async fn update<U: PanelUser>(
     without_unsent(&mut request, resource.unsent_fields(true));
     let sent: Sent = request.validate().await?;
     // Sent from a page opened from a related list that takes editing away, nothing is saved.
-    let limits = relation_limits(&state, &visit, &request, resource.as_ref(), sent.via.as_deref()).await?;
-    if limits.is_some_and(|limits| !limits.edit) {
+    if relation_limits(&state, resource.as_ref(), sent.via.as_deref()).is_some_and(|limits| !limits.edit) {
         return Err(laravel::abort(403));
+    }
+    // An `update` that takes the list's record gets it, with the record in that list.
+    let handler = (resource.as_ref(), Handler::Named("update"));
+    let keys = [key.clone()];
+    if let Some(parent) = parent_of(&state, &visit, &request, handler, (sent.via.as_deref(), &keys)).await? {
+        request.extensions_mut().insert(parent);
     }
     let picking = pick_target(
         &state,
@@ -424,7 +443,7 @@ async fn answer<U: PanelUser>(
             });
             let (template, mut data) = form_data(state, visit, resource, sections, editing, &back, dialog)?;
             if key.is_some() {
-                limit_form(state, visit, request, resource, &mut data).await?;
+                limit_form(state, request, resource, &mut data).await?;
             }
             if !dialog {
                 let which = if key.is_some() {
@@ -439,6 +458,9 @@ async fn answer<U: PanelUser>(
             }
             if let Some(via) = via {
                 data["via"] = Value::from(via.via.clone());
+            }
+            if key.is_none() {
+                data["replicate"] = Value::from(sent.replicate.clone());
             }
             Ok(view(template, data)
                 .with_errors(errors)

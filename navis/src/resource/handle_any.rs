@@ -40,12 +40,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         for (function, user) in R::users() {
             user.check(panel, &format!("`{plural}`'s `{function}`"));
         }
-        let fields = self
-            .form
-            .iter()
-            .flat_map(|form| form.affixes())
-            .map(|affix| &affix.spec);
-        for spec in self.actions.row.iter().chain(&self.actions.bulk).chain(fields) {
+        for spec in self.every_action() {
             for user in &spec.users {
                 user.check(panel, &format!("`{plural}`'s action “{}”", spec.label));
             }
@@ -122,7 +117,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         request: &'a Request,
         key: &'a str,
         resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
-    ) -> Boxed<'a, Option<(Vec<ListBase>, bool, bool)>> {
+    ) -> Boxed<'a, Option<ListsOf>> {
         Box::pin(async move {
             if !self.actions.view && self.form.is_none() {
                 return Ok(None);
@@ -135,8 +130,84 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if !viewable && !editable {
                 return Err(laravel::abort(403));
             }
-            Ok(Some((self.bases(&record, resources), viewable, editable)))
+            Ok(Some(ListsOf {
+                lists: self.bases(&record, resources),
+                viewable,
+                editable,
+                record: Arc::new(record),
+            }))
         })
+    }
+
+    fn holds<'a>(&'a self, request: &'a Request, base: Box<dyn Any + Send>, keys: &'a [String]) -> Boxed<'a, bool> {
+        Box::pin(async move {
+            let Ok(base) = base.downcast::<Builder<R::Model>>() else {
+                return Err(laravel::Error::msg(format!(
+                    "Navis: a related list of `{}` was given another model's records",
+                    self.info.plural
+                )));
+            };
+            let mut parsed = Vec::with_capacity(keys.len());
+            for key in keys {
+                let Some(key) = R::parse_key(key) else {
+                    return Ok(false);
+                };
+                parsed.push(key);
+            }
+            // By the table's name too: a many-to-many's query joins the join table.
+            let meta = <R::Model as Model>::META;
+            let column = laravel::db::col(format!("{}.{}", meta.table, meta.key.name()));
+            let found = R::scoped_from(request, *base)
+                .await?
+                .filter(column.is_in(parsed))
+                .get()
+                .await?;
+            let found: HashSet<String> = found.iter().map(list::key_of).collect();
+            Ok(keys.iter().all(|key| found.contains(key)))
+        })
+    }
+
+    fn takes(&self, handler: Handler<'_>) -> crate::parent::Takes {
+        match handler {
+            Handler::Named(name) => {
+                let needs = R::needs();
+                crate::parent::Takes::of(
+                    needs
+                        .iter()
+                        .filter(|(function, _)| *function == name)
+                        .map(|(_, need)| need),
+                )
+            }
+            Handler::Action(kind, slug) => {
+                crate::parent::Takes::of(self.spec(kind, slug).into_iter().flat_map(|spec| &spec.needs))
+            }
+            Handler::Field(field, slug) => crate::parent::Takes::of(
+                self.form
+                    .as_ref()
+                    .and_then(|form| form.affix_of(field, slug))
+                    .into_iter()
+                    .flat_map(|spec| &spec.needs),
+            ),
+        }
+    }
+
+    fn check_needs(&self, resources: &BTreeMap<String, Arc<dyn AnyResource>>) {
+        let plural = &self.info.plural;
+        let actions = self
+            .every_action()
+            // The built-in delete takes what `destroy` takes, which is checked by its name.
+            .filter(|spec| !is_delete(spec))
+            .flat_map(|spec| {
+                spec.needs
+                    .iter()
+                    .map(|need| (format!("`{plural}`'s action “{}”", spec.label), *need))
+            });
+        let named = R::needs()
+            .into_iter()
+            .map(|(function, need)| (format!("`{plural}`'s `{function}`"), need));
+        for (what, need) in named.chain(actions) {
+            crate::parent::check(need, &what, (&self.info, self.replicate().is_some()), resources);
+        }
     }
 
     fn choose_columns<'a>(&'a self, kept: &'a Choices, sent: &'a Sent) -> Boxed<'a, Choices> {
@@ -663,18 +734,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
-    fn replica_form<'a>(
-        &'a self,
-        request: &'a Request,
-        key: &'a str,
-        reader: Reader<'a>,
-    ) -> Boxed<'a, Vec<SectionView>> {
+    fn original_of<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, crate::parent::FoundOriginal> {
         Box::pin(async move {
-            let replicate = self.actions.row.iter().find_map(|spec| match &spec.run {
-                Run::Replicate(except) => Some((spec, except)),
-                _ => None,
-            });
-            let (Some(form), Some((spec, except)), true) = (&self.form, replicate, self.creates) else {
+            let (Some(_), Some((spec, _)), true) = (&self.form, self.replicate(), self.creates) else {
                 return Err(laravel::abort(404));
             };
             let Some(source) = self.find(request, key).await? else {
@@ -683,11 +745,27 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if !self.may_run(request, spec, &source).await? {
                 return Err(laravel::abort(403));
             }
+            Ok(crate::parent::FoundOriginal(Arc::new(source)))
+        })
+    }
+
+    fn replica_form<'a>(
+        &'a self,
+        request: &'a Request,
+        source: &'a crate::parent::FoundOriginal,
+        reader: Reader<'a>,
+    ) -> Boxed<'a, Vec<SectionView>> {
+        Box::pin(async move {
+            let (Some(form), Some((_, except)), Some(source)) =
+                (&self.form, self.replicate(), source.0.downcast_ref::<R::Model>())
+            else {
+                return Err(laravel::abort(404));
+            };
             let names = reader.names();
             let start = R::create_values(request).await?;
-            let mut sections = form::replica(form, &source, except, start.as_ref(), &names, reader.zone);
+            let mut sections = form::replica(form, source, except, start.as_ref(), &names, reader.zone);
             self.affix_buttons(request, form, None, &mut sections, reader).await?;
-            self.fill_pickers(request, form, None, Some((&source, except)), &mut sections, reader)
+            self.fill_pickers(request, form, None, Some((source, except)), &mut sections, reader)
                 .await?;
             Ok(sections)
         })
@@ -1040,7 +1118,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let ran = allowed.len() as u64;
             let done = match &spec.run {
                 Run::One(run) => {
-                    // A row action runs on its one record.
+                    // A row action runs on its one record, doing to it what it is allowed as.
+                    let mut parts = parts;
+                    let doing = if deletes(spec) { Doing::Delete } else { Doing::Update };
+                    ErasedPage::put_doing(&mut parts, doing)?;
                     let mut allowed = allowed;
                     allowed.truncate(1);
                     match allowed.pop() {
