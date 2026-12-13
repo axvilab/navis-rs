@@ -126,7 +126,7 @@
   <input type="hidden" name="_form" value="{{ p.name }}">
   {%- endif %}
   {{ body }}
-  <div class="nv-form-actions">{{ nv.button(label=p.submit, type="submit", keys="mod+s") }}</div>
+  <div class="nv-form-actions">{{ nv.button(label=p.submit, type="submit", variant=p.submit_look | default("solid"), color="gray" if p.submit_look | default("solid") == "outlined" else "primary", keys=none if p.submit_look | default(none) else "mod+s") }}</div>
 </form>
 {%- elif node.kind == "steps" %}
 <div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.steps(steps=p.steps, reached=p.reached, moving=p.moving | default(none), color=p.color, vertical=p.vertical | default(false)) }}</div>

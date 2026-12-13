@@ -367,7 +367,7 @@ pub fn is_rtl(lang: &str) -> bool {
 /// its messages and no way to give them per language, so the panel knows its rules' English
 /// templates and finds which one a message is. Those naming another field (`:other`) are left
 /// out: they would still name it in English words.
-const MESSAGES: [&str; 57] = [
+const MESSAGES: [&str; 59] = [
     "The :attribute field is required.",
     "The :attribute field must be at least :min.",
     "The :attribute field must not be greater than :max.",
@@ -425,6 +425,9 @@ const MESSAGES: [&str; 57] = [
     "The :attribute field must end with one of the following: :values.",
     "The :attribute field is prohibited.",
     "The :attribute field must be a valid timezone.",
+    // The `current_password` rule's, and a reset token's that another request used first.
+    "The password is incorrect.",
+    "This password reset token is invalid.",
 ];
 
 /// `errors` with each field named by its label in `labels` (the field's name and its label in

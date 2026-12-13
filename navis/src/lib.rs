@@ -36,6 +36,7 @@ macro_rules! conditional {
 
 pub mod action;
 mod answers;
+pub mod auth;
 pub mod block;
 pub mod csp;
 mod cursor;
@@ -147,6 +148,7 @@ pub mod __private {
         laravel::abort(403)
     }
 }
+pub use crate::auth::VerifiesEmail;
 pub use crate::user::PanelUser;
 /// An ISO 4217 currency, for money columns and fields: [`Currency::USD`], [`Currency::UAH`].
 pub use iso_currency::Currency;

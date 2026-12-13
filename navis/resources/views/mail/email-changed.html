@@ -1,0 +1,9 @@
+{#- The mail to the old address when a user's email changes: the `new` one, the panel's
+    `brand`, in the language `lang`. -#}
+{% extends "laravel::mail.message" %}
+
+{% block content %}
+    <h1>{{ __("Your email address was changed", lang=lang) }}</h1>
+    <p>{{ __("The email address of your :brand account is now :new.", lang=lang, brand=brand, new=new) }}</p>
+    <p>{{ __("If you didn't change it, tell the people who run :brand at once.", lang=lang, brand=brand) }}</p>
+{% endblock %}

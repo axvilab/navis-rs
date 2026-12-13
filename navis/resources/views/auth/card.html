@@ -1,0 +1,20 @@
+{#- A page before the panel, in the sign-in page's card: forgetting a password, verifying an
+    email address. Its content is blocks; `status` is what the last step did. -#}
+{% extends "navis::layout" %}
+{% import "navis::components" as nv %}
+{% block body %}
+<main class="nv-login" id="content">
+  {{ slots.simple_layout_start | default("") | safe }}
+  <div class="nv-login-card">
+    {{ slots.simple_page_start | default("") | safe }}
+    <div class="nv-login-brand">{% include "navis::partials.brand" %}</div>
+    <h1 class="nv-login-title">{{ heading }}</h1>
+    {%- if status %}
+    {{ nv.callout(color=status.color, heading=status.text) }}
+    {%- endif %}
+    {% for node in blocks %}{% include "navis::partials.block" %}{% endfor %}
+    {{ slots.simple_page_end | default("") | safe }}
+  </div>
+  {{ slots.simple_layout_end | default("") | safe }}
+</main>
+{% endblock body %}

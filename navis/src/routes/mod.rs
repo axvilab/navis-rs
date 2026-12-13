@@ -32,6 +32,7 @@ use crate::table::list::{ListParams, ListState, ViewContext};
 use crate::user::PanelUser;
 use laravel::cookie::Cookie;
 
+mod account;
 mod actions;
 mod addresses;
 mod editing;
@@ -45,6 +46,7 @@ mod related;
 mod save;
 mod session;
 
+pub(crate) use self::account::*;
 pub(crate) use self::actions::*;
 use self::addresses::*;
 pub(crate) use self::editing::*;
@@ -119,6 +121,11 @@ async fn enter<U: PanelUser>(
     };
     if !user.can_access_panel() {
         return Err(laravel::abort(403));
+    }
+    if let Some(verification) = &state.0.verification
+        && !(verification.verified)(&user)
+    {
+        return Ok(Err(to_verify_email(state, request)));
     }
     let mut resources = Vec::new();
     for (slug, resource) in &state.0.resources {

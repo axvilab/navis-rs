@@ -26,7 +26,13 @@ pub(crate) async fn show_login<U: PanelUser>(
         notices: &[],
         badges: &BTreeMap::new(),
     };
-    Ok(view("navis::auth.login", shell::context(&state.0, &visitor, &page)).into_response())
+    let mut data = shell::context(&state.0, &visitor, &page);
+    // What a page before it says once it is done, such as "your password is changed".
+    data["status"] = request.session()?.get::<Value>(STATUS_KEY).unwrap_or(Value::Null);
+    if state.0.password_reset {
+        data["forgot_url"] = Value::from(state.0.url("/forgot-password"));
+    }
+    Ok(view("navis::auth.login", data).into_response())
 }
 
 /// What the sign-in form sends.

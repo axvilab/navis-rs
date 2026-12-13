@@ -1,0 +1,17 @@
+{#- The mail with a link to choose a new password: `url`, how many `minutes` it works, the
+    panel's `brand`, in the language `lang`. -#}
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ __("Reset your password", lang=lang) }}</h1>
+    <p>{{ __("Someone asked to reset the password of your :brand account. Use the button below to choose a new one.", lang=lang, brand=brand) }}</p>
+
+    {{ mail.button(__("Choose a new password", lang=lang), url) }}
+
+    <p>{{ __("The link works for :minutes minutes and once. If you didn't ask for it, ignore this mail: your password stays as it is.", lang=lang, minutes=minutes) }}</p>
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}{{ __("If the button doesn't work, paste this address into your browser:", lang=lang) }} <a href="{{ url }}">{{ url }}</a>{% endcall %}
+{% endblock %}
