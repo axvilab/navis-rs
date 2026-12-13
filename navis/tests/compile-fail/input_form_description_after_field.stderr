@@ -6,12 +6,12 @@ error[E0277]: a section's option follows `.section(..)`, but here it follows `On
    |
    = help: the trait `SectionCursor` is not implemented for `OnField<std::string::String>`
    = note: `.description(..)` is the line under a section's heading, and a record's page folds a section or sets it aside with `.collapsible()`, `.collapsed()` and `.aside()`: `.section("Payment").description("Tax included.")`; a field or a detail takes `.helper(..)`
-note: required by a bound in `InputForm::<T, C>::description`
+note: required by a bound in `InputForm::<T, C, R>::description`
   --> src/block/input.rs
    |
-   | impl<T, C> InputForm<T, C> {
+   | impl<T, C, R> InputForm<T, C, R> {
 ...
    |     pub fn description(mut self, text: impl Into<String>) -> Self
    |     where
    |         C: SectionCursor,
-   |            ^^^^^^^^^^^^^ required by this bound in `InputForm::<T, C>::description`
+   |            ^^^^^^^^^^^^^ required by this bound in `InputForm::<T, C, R>::description`
