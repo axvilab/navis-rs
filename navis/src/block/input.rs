@@ -3,6 +3,7 @@
 use std::marker::PhantomData;
 
 use super::*;
+use crate::action::kind::NotRun;
 use crate::form::cursor::{
     Complete, Cursor, FieldCursor, NoItem, NotSection, OnField, OnSection, SectionCursor, TakesColumns,
 };
@@ -22,18 +23,35 @@ use crate::value::Textual;
 /// ([`form::cursor`](crate::form::cursor)): a field's options exist only right after a field,
 /// `.textarea()` only after a field of text, and a section's options only right after the
 /// section. A section with no field after it doesn't compile.
+///
+/// `R` is whether it has its handler: [`NotRun`] from [`new`](Self::new), [`Runs`] after
+/// [`run`](Self::run). A page takes only a form that runs.
 #[must_use]
-pub struct InputForm<T, C = NoItem> {
+pub struct InputForm<T, C = NoItem, R = Runs> {
     form: crate::form::PageForm,
     settings: Block,
-    /// The input struct and the item the chain is on: markers, nothing at run time.
-    input: PhantomData<fn() -> (T, C)>,
+    /// The input struct, the item the chain is on and the handler's state: markers, nothing at
+    /// run time.
+    input: PhantomData<fn() -> (T, C, R)>,
 }
 
-impl<T: serde::de::DeserializeOwned> InputForm<T> {
-    /// The form of `T`'s fields, empty; `.run(handler)` gives it its handler and `T`.
-    ///
-    /// A form without `.run(..)` has nothing to take what it sends.
+/// A page's form given its handler: [`InputForm::run`].
+pub struct Runs;
+
+/// A page's form that takes what it sends: the state a page takes a form in.
+#[diagnostic::on_unimplemented(
+    message = "a page's form needs its handler, but this form is `{Self}`",
+    label = "a form without `.run(..)`",
+    note = "give it the handler that takes what it sends: `InputForm::new().run(save)`, with `async fn save(cx: PageContext<User>, input: Settings) -> navis::Result<Done>`; without one the form accepts nothing"
+)]
+pub trait HasRun {}
+
+#[diagnostic::do_not_recommend]
+impl HasRun for Runs {}
+
+impl<T: serde::de::DeserializeOwned> InputForm<T, NoItem, NotRun> {
+    /// The form of `T`'s fields, empty; `.run(save)` gives it its handler and `T`. A page takes
+    /// the form only after `.run(..)`: one without a handler doesn't compile.
     pub fn new() -> Self {
         Self {
             form: crate::form::PageForm::of::<T>(),
@@ -43,12 +61,12 @@ impl<T: serde::de::DeserializeOwned> InputForm<T> {
     }
 }
 
-impl<T, C> InputForm<T, C> {
+impl<T, C, R> InputForm<T, C, R> {
     conditional!();
 
     /// The same form, its chain on the item `D`.
     #[inline]
-    fn at<D>(self) -> InputForm<T, D> {
+    fn at<D>(self) -> InputForm<T, D, R> {
         InputForm {
             form: self.form,
             settings: self.settings,
@@ -57,10 +75,10 @@ impl<T, C> InputForm<T, C> {
     }
 }
 
-impl<T, C: Cursor> InputForm<T, C> {
+impl<T, C: Cursor, R> InputForm<T, C, R> {
     /// A setting of the whole form: `set` changes it, and the chain leaves the item it was on.
     #[inline]
-    fn setting(mut self, set: impl FnOnce(&mut crate::form::PageForm)) -> InputForm<T, C::Settled> {
+    fn setting(mut self, set: impl FnOnce(&mut crate::form::PageForm)) -> InputForm<T, C::Settled, R> {
         set(&mut self.form);
         self.at()
     }
@@ -71,17 +89,22 @@ impl<T, C: Cursor> InputForm<T, C> {
     ///
     /// A page may have several forms, each with its handler: a form sends its place among the
     /// page's forms, and only its own fields show what is wrong with what it sent.
-    pub fn run<F, Args>(self, handler: F) -> InputForm<T, C::Settled>
+    pub fn run<F, Args>(self, handler: F) -> InputForm<T, C::Settled, Runs>
     where
         F: crate::page::SubmitHandler<Args, Input = T> + Clone + Sync,
     {
         let key = handler_key(std::any::type_name::<F>());
-        self.setting(|form| {
+        let set = self.setting(|form| {
             form.run = Some(std::sync::Arc::new(move |parts, request| {
                 handler.clone().call(parts, request)
             }));
             form.key = Some(key);
-        })
+        });
+        InputForm {
+            form: set.form,
+            settings: set.settings,
+            input: PhantomData,
+        }
     }
 
     /// The values it starts from, by field name: a model, an input struct or a map.
@@ -90,7 +113,7 @@ impl<T, C: Cursor> InputForm<T, C> {
     ///
     /// When `values` doesn't serialize to a map of fields.
     #[track_caller]
-    pub fn fill(self, values: impl serde::Serialize) -> InputForm<T, C::Settled> {
+    pub fn fill(self, values: impl serde::Serialize) -> InputForm<T, C::Settled, R> {
         let Ok(Value::Object(values)) = serde_json::to_value(values) else {
             panic!("Navis: a form is filled from something with fields, such as a struct");
         };
@@ -98,24 +121,24 @@ impl<T, C: Cursor> InputForm<T, C> {
     }
 
     /// The text of its button, `Save` by default.
-    pub fn submit_label(self, text: impl Into<String>) -> InputForm<T, C::Settled> {
+    pub fn submit_label(self, text: impl Into<String>) -> InputForm<T, C::Settled, R> {
         let text = text.into();
         self.setting(|form| form.submit = Some(text))
     }
 }
 
-impl<T, C> InputForm<T, C> {
+impl<T, C, R> InputForm<T, C, R> {
     /// Names the field the options after it describe: `.field(Message::body).textarea()`.
     /// `#[derive(navis::Fields)]` on the input struct gives its fields these names, so a field
     /// of another struct doesn't compile. It takes a section started before it.
-    pub fn field<V>(mut self, field: InputField<T, V>) -> InputForm<T, OnField<V>> {
+    pub fn field<V>(mut self, field: InputField<T, V>) -> InputForm<T, OnField<V>, R> {
         self.form.select(field.name, std::any::type_name::<T>());
         self.at()
     }
 
     /// Starts a section at the field named next, under this heading. A field follows it: a
     /// section with no field doesn't compile, at the form's end or before another section.
-    pub fn section(mut self, heading: impl Into<String>) -> InputForm<T, OnSection>
+    pub fn section(mut self, heading: impl Into<String>) -> InputForm<T, OnSection, R>
     where
         C: NotSection,
     {
@@ -247,14 +270,14 @@ impl<T, V> Clone for InputField<T, V> {
 
 impl<T, V> Copy for InputField<T, V> {}
 
-impl<T: serde::de::DeserializeOwned> Default for InputForm<T> {
+impl<T: serde::de::DeserializeOwned> Default for InputForm<T, NoItem, NotRun> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<T, C: Complete> From<InputForm<T, C>> for Block {
-    fn from(form: InputForm<T, C>) -> Self {
+impl<T, C: Complete, R: HasRun> From<InputForm<T, C, R>> for Block {
+    fn from(form: InputForm<T, C, R>) -> Self {
         let mut block = form.settings;
         block.form = Some(std::sync::Arc::new(form.form));
         block
