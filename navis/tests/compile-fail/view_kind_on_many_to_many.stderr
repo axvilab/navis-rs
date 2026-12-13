@@ -1,0 +1,17 @@
+error[E0277]: `.link(..)`, `.tooltip(..)`, `.copyable()`, `.icon(..)`, `.new_tab()` and a kind such as `.money(..)` follow a detail of one value, but here they follow `OnManyToManyDetail<Tag>`
+  --> tests/compile-fail/view_kind_on_many_to_many.rs:40:30
+   |
+40 |     view.detail(Order::tags).badge()
+   |                              ^^^^^ needs a column's or a belongs-to's detail right before it
+   |
+   = help: the trait `SingleValueCursor` is not implemented for `OnManyToManyDetail<Tag>`
+   = note: a many-to-many's detail shows its records as chips, each leading to its own page, so there is no one value to link, explain, copy, mark or show as a kind; name a detail of one value first: `.detail(Order::number).copyable()`
+note: required by a bound in `RecordView::<M, C>::badge`
+  --> src/record_view/mod.rs
+   |
+   | impl<M: Model, C> RecordView<M, C> {
+...
+   |     pub fn badge(self) -> Self
+   |     where
+   |         C: SingleValueCursor,
+   |            ^^^^^^^^^^^^^^^^^ required by this bound in `RecordView::<M, C>::badge`
