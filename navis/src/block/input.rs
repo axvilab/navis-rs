@@ -30,9 +30,10 @@ use crate::value::Textual;
 pub struct InputForm<T, C = NoItem, R = Runs> {
     form: crate::form::PageForm,
     settings: Block,
-    /// The input struct, the item the chain is on and the handler's state: markers, nothing at
-    /// run time.
-    input: PhantomData<fn() -> (T, C, R)>,
+    /// The input struct and the item the chain is on: markers, nothing at run time.
+    input: PhantomData<fn() -> (T, C)>,
+    /// Whether it has its handler: a marker too.
+    handler: PhantomData<fn() -> R>,
 }
 
 /// A page's form given its handler: [`InputForm::run`].
@@ -59,6 +60,7 @@ impl<T: serde::de::DeserializeOwned> InputForm<T> {
             form: crate::form::PageForm::of::<T>(),
             settings: Block::new("input-form"),
             input: PhantomData,
+            handler: PhantomData,
         }
     }
 }
@@ -73,6 +75,7 @@ impl<T, C, R> InputForm<T, C, R> {
             form: self.form,
             settings: self.settings,
             input: PhantomData,
+            handler: PhantomData,
         }
     }
 }
@@ -106,6 +109,7 @@ impl<T, C: Cursor, R> InputForm<T, C, R> {
             form: set.form,
             settings: set.settings,
             input: PhantomData,
+            handler: PhantomData,
         }
     }
 

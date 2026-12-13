@@ -270,7 +270,11 @@ of text, `.description(..)` right after `.section(..)`, `.columns(..)` before th
 form's) or right after `.section(..)` (the section's), and a section with no field after it
 doesn't compile. `.run(..)`, `.fill(..)` and `.submit_label(..)` are the form's own settings and
 go anywhere but between a field and its options. `.run(..)` and `.field(..)` may come in either
-order: both tell the form its input struct. A page of a resource or of a record takes a form the
+order: both tell the form its input struct. A page takes a form only once it has its handler: a
+form without `.run(..)` would accept nothing, so it doesn't compile. A function of your own that
+builds the fields and leaves `.run(..)` to its caller returns
+`InputForm<Message, impl Complete, NotRun>` (`navis::block::NotRun`); one that gives the handler
+returns `InputForm<Message, impl Complete>`. A page of a resource or of a record takes a form the
 same way, its handler taking the same context as the page:
 
 ```rust

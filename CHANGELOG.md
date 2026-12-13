@@ -4,6 +4,21 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [0.5.1] - unreleased
+
+### Fixed
+
+- A page's form without a handler doesn't compile: `Page::add(InputForm::new().field(..))`
+  without `.run(..)` drew a form that accepted nothing and answered 405. The error says the form
+  needs `.run(save)`.
+
+### Changed
+
+- `InputForm<T, C, R>` knows, as a type, whether it has its handler: `InputForm::new()` gives
+  `InputForm<T, NoItem, NotRun>` (`navis::block::NotRun`) and `.run(..)` an `InputForm<T, C>`,
+  which a page takes. Migration: give every form on a page its `.run(..)`; a function of your
+  own that returns a form without one writes `-> InputForm<Message, impl Complete, NotRun>`.
+
 ## [0.5.0] - 2026-12-13
 
 ### Added
