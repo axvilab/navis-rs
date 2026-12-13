@@ -262,6 +262,16 @@ async fn a_chip_names_its_first_values_and_counts_the_rest(connection: Connectio
     Ok(())
 }
 
+/// A chip told to name none of its values only counts them, and names them in its tooltip.
+async fn a_chip_may_only_count_its_values(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = support::app_with(connection, |panel| panel.chip_values(0)).await?;
+    blog(&app).await?;
+    let page = app.get("/admin/posts?tags=3&tags=1").acting_as(&admin).await;
+    assert_eq!(chip(&page, "tags"), "");
+    page.assert_see("<span class=\"nv-filter-more\" data-tooltip=\"Laravel, Rust\">+2</span>");
+    Ok(())
+}
+
 async fn a_belongs_to_filter_keeps_the_rows_of_the_records_picked(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
     let clerk = blog(&app).await?;
@@ -575,6 +585,7 @@ on_each_database! {
     a_swapped_list_leaves_the_filters_records_out => "navis_relation_filters_swap",
     a_filters_records_arrive_when_its_form_opens => "navis_relation_filters_open",
     a_chip_names_its_first_values_and_counts_the_rest => "navis_relation_filters_chips",
+    a_chip_may_only_count_its_values => "navis_relation_filters_chips_counted",
     a_belongs_to_filter_keeps_the_rows_of_the_records_picked => "navis_relation_filters_1",
     a_has_filter_keeps_rows_with_or_without_related_records => "navis_relation_filters_2",
     many_records_are_picked_through_the_pick_address => "navis_relation_filters_3",

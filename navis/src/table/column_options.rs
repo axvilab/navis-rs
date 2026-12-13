@@ -49,7 +49,7 @@ impl<M: Model> TableSpec<M> {
             Width::Fr(share) => share > 0,
             Width::Full => false,
             Width::Auto | Width::Narrow | Width::Medium | Width::Wide => true,
-            _ => width.length().and_then(crate::look::Length::css).is_some(),
+            _ => width.length().is_some(),
         };
         assert!(
             fits,

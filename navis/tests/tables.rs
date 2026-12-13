@@ -34,7 +34,7 @@ impl Resource for Products {
             .column(Product::in_stock)
             .column(Product::released_on)
             .placeholder("Not released")
-            .per_page(10)
+            .per_page(PageSize::Rows(10))
     }
 }
 
@@ -47,7 +47,7 @@ impl Resource for Ledger {
     const SLUG: Option<&'static str> = Some("ledger");
 
     fn table(table: Table<Product>) -> Table<Product> {
-        table.column(Product::name).per_page(10).without_count()
+        table.column(Product::name).per_page(PageSize::Rows(10)).without_count()
     }
 }
 
@@ -63,7 +63,7 @@ impl Resource for Catalog {
         table
             .column(Product::name)
             .page_sizes([PageSize::Rows(5), PageSize::All])
-            .per_page(5)
+            .per_page(PageSize::Rows(5))
             .extreme_page_links(true)
     }
 }

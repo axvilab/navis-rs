@@ -350,8 +350,11 @@ impl<M: Model> TableSpec<M> {
     /// Stops at start when a relation's column is sorted by without a column of the related
     /// model to sort by.
     pub(crate) fn checked(self) -> Self {
-        if let Some(sizes) = &self.page_sizes {
-            pages_checked(M::META.name, "table", sizes, self.per_page);
+        match (&self.page_sizes, self.per_page) {
+            (Some(sizes), first) => pages_checked(M::META.name, "table", sizes, first),
+            // Without sizes of its own the first joins the panel's.
+            (None, Some(first)) => pages_checked(M::META.name, "table", &[first], None),
+            (None, None) => {}
         }
         for (at, column) in self.named.iter().enumerate() {
             assert!(
@@ -403,6 +406,7 @@ impl<M: Model> TableSpec<M> {
             .collect()
     }
 
+    #[track_caller]
     fn computed<V>(mut self, name: &'static str, value: impl Fn(&M) -> V + Send + Sync + 'static) -> Self
     where
         V: Into<Value<'static>>,
@@ -640,6 +644,7 @@ impl<M: Model, C> Table<M, C> {
     ///
     /// When the name is taken by another column of the table.
     #[must_use]
+    #[track_caller]
     pub fn computed<V>(
         self,
         name: &'static str,

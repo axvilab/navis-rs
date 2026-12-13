@@ -240,8 +240,8 @@ impl Palette {
     }
 }
 
-/// A colour: written `"#fc3820"` where a theme takes one, or `Rgb::new(252, 56, 32)` when
-/// the code works it out.
+/// A colour: written `"#fc3820"` where a theme takes one, `Rgb::hex("#fc3820")` in a `const`,
+/// or `Rgb::new(252, 56, 32)` when the code works it out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rgb(Result<(u8, u8, u8), String>);
 
@@ -252,19 +252,26 @@ impl Rgb {
         Self(Ok((red, green, blue)))
     }
 
-    /// A colour written `#rgb` or `#rrggbb`. One written otherwise stops the panel at start,
-    /// saying which.
-    fn hex(hex: &str) -> Self {
-        let digits = hex.strip_prefix('#').unwrap_or(hex);
-        let long: String = match digits.len() {
-            3 => digits.chars().flat_map(|digit| [digit, digit]).collect(),
-            6 => digits.to_owned(),
-            _ => String::new(),
-        };
-        let part = |at: usize| long.get(at..at + 2).and_then(|pair| u8::from_str_radix(pair, 16).ok());
-        match (part(0), part(2), part(4)) {
-            (Some(red), Some(green), Some(blue)) => Self::new(red, green, blue),
-            _ => Self(Err(format!("the colour `{hex}` isn't written `#rgb` or `#rrggbb`"))),
+    /// A colour written `#rgb` or `#rrggbb`: `const BRAND: Rgb = Rgb::hex("#fc3820");`.
+    ///
+    /// # Panics
+    ///
+    /// When it is written otherwise; in a `const` that is a compile error. A text given to the
+    /// theme, `"#fc3820"`, is checked at start instead, which says which colour.
+    #[must_use]
+    #[track_caller]
+    pub const fn hex(hex: &str) -> Self {
+        match parse_hex(hex) {
+            Some((red, green, blue)) => Self::new(red, green, blue),
+            None => panic!("Navis: `Rgb::hex(..)` takes a colour written `#rgb` or `#rrggbb`"),
+        }
+    }
+
+    /// A colour from text, checked at start.
+    fn text(hex: &str) -> Self {
+        match parse_hex(hex) {
+            Some((red, green, blue)) => Self::new(red, green, blue),
+            None => Self(Err(format!("the colour `{hex}` isn't written `#rgb` or `#rrggbb`"))),
         }
     }
 
@@ -278,13 +285,49 @@ impl Rgb {
 
 impl From<&str> for Rgb {
     fn from(hex: &str) -> Self {
-        Self::hex(hex)
+        Self::text(hex)
     }
 }
 
 impl From<String> for Rgb {
     fn from(hex: String) -> Self {
-        Self::hex(&hex)
+        Self::text(&hex)
+    }
+}
+
+/// The red, green and blue of `#rgb` or `#rrggbb`, the `#` optional, or `None`.
+const fn parse_hex(hex: &str) -> Option<(u8, u8, u8)> {
+    let digits = match hex.as_bytes() {
+        [b'#', rest @ ..] => rest,
+        all => all,
+    };
+    let short = digits.len() == 3;
+    if !short && digits.len() != 6 {
+        return None;
+    }
+    let mut channels = [0u8; 3];
+    let mut at = 0;
+    while at < 3 {
+        let (high, low) = if short {
+            (digits[at], digits[at])
+        } else {
+            (digits[at * 2], digits[at * 2 + 1])
+        };
+        let (Some(high), Some(low)) = (hex_digit(high), hex_digit(low)) else {
+            return None;
+        };
+        channels[at] = high * 16 + low;
+        at += 1;
+    }
+    Some((channels[0], channels[1], channels[2]))
+}
+
+const fn hex_digit(digit: u8) -> Option<u8> {
+    match digit {
+        b'0'..=b'9' => Some(digit - b'0'),
+        b'a'..=b'f' => Some(digit - b'a' + 10),
+        b'A'..=b'F' => Some(digit - b'A' + 10),
+        _ => None,
     }
 }
 
@@ -481,8 +524,9 @@ mod tests {
     fn colours_are_read_in_both_forms() {
         assert_eq!(Rgb::hex("#fc3820").css().as_deref(), Ok("#fc3820"));
         assert_eq!(Rgb::hex("#fff").css().as_deref(), Ok("#ffffff"));
-        assert!(Rgb::hex("red").css().is_err());
-        assert!(Rgb::hex("#12345g").css().is_err());
+        assert_eq!(Rgb::from("fc3820"), Rgb::hex("#fc3820"));
+        assert!(Rgb::from("red").css().is_err());
+        assert!(Rgb::from("#12345g").css().is_err());
     }
 
     #[test]

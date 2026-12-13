@@ -237,10 +237,10 @@ impl Heading {
 pub struct Text(pub(super) Block);
 
 impl Text {
-    /// This text.
-    pub fn new(text: impl Into<String>) -> Self {
+    /// This text or value: `Text::new("Two days")`, `Text::new(order.total)`.
+    pub fn new(text: impl std::fmt::Display) -> Self {
         let mut block = Block::new("text");
-        block.set("text", text.into());
+        block.set("text", text.to_string());
         Self(block)
     }
 

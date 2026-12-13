@@ -16,7 +16,7 @@ impl Resource for Products {
         table
             .column(Product::name)
             .page_sizes([PageSize::Rows(5), PageSize::Rows(20)])
-            .per_page(7)
+            .per_page(PageSize::Rows(7))
     }
 }
 

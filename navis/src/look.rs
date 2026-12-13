@@ -73,30 +73,38 @@ impl Length {
     }
 
     /// This many rem: the panel's text size, so the length grows with it.
+    ///
+    /// # Panics
+    ///
+    /// When `rem` is below zero or not a number. In a `const` that is a compile error:
+    /// `const DIALOG: Length = Length::rem(30.0);`.
     #[must_use]
+    #[track_caller]
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    pub fn rem(rem: f32) -> Self {
-        let hundredths = if rem.is_finite() && rem > 0.0 {
-            (rem * 100.0).round() as u32
-        } else {
-            0
-        };
-        Self(Unit::Rem(hundredths))
+    pub const fn rem(rem: f32) -> Self {
+        // `f32` has no type for "a number, not below zero", and a wrapper would cost every
+        // call; a length is written as a literal, so the check is at the call, compile time in
+        // a `const`.
+        assert!(
+            rem.is_finite() && rem >= 0.0,
+            "Navis: `Length::rem(..)` takes a number of rem, zero or more"
+        );
+        Self(Unit::Rem((rem * 100.0 + 0.5) as u32))
     }
 
-    /// This share of the room it is in, from 1 to 100.
+    /// This share of the room it is in: `Length::percent(50)`; more than 100 is more than the
+    /// room, as for a picture's height.
     #[must_use]
     pub const fn percent(percent: u8) -> Self {
         Self(Unit::Percent(percent))
     }
 
-    /// The length in CSS, or `None` for none at all: no pixels, no rem, a share outside 1 to 100.
-    pub(crate) fn css(self) -> Option<String> {
+    /// The length in CSS.
+    pub(crate) fn css(self) -> String {
         match self.0 {
-            Unit::Px(0) | Unit::Rem(0) | Unit::Percent(0 | 101..) => None,
-            Unit::Px(pixels) => Some(format!("{pixels}px")),
-            Unit::Rem(hundredths) => Some(format!("{}rem", f64::from(hundredths) / 100.0)),
-            Unit::Percent(percent) => Some(format!("{percent}%")),
+            Unit::Px(pixels) => format!("{pixels}px"),
+            Unit::Rem(hundredths) => format!("{}rem", f64::from(hundredths) / 100.0),
+            Unit::Percent(percent) => format!("{percent}%"),
         }
     }
 
@@ -159,7 +167,7 @@ impl Width {
             Self::Medium => Some(steps[1].to_owned()),
             Self::Wide => Some(steps[2].to_owned()),
             Self::Full => Some(steps[3].to_owned()),
-            _ => self.length().and_then(Length::css),
+            _ => self.length().map(Length::css),
         }
     }
 }
@@ -197,7 +205,7 @@ impl Height {
             Self::Small => Some(steps[0].to_owned()),
             Self::Medium => Some(steps[1].to_owned()),
             Self::Large => Some(steps[2].to_owned()),
-            Self::Exact(length) => length.css(),
+            Self::Exact(length) => Some(length.css()),
         }
     }
 }
@@ -348,7 +356,7 @@ impl Space {
             Self::Medium => Some("var(--nv-space-6)".to_owned()),
             Self::Large => Some("var(--nv-space-7)".to_owned()),
             Self::ExtraLarge => Some("var(--nv-space-9)".to_owned()),
-            Self::Exact(length) => length.css(),
+            Self::Exact(length) => Some(length.css()),
         }
     }
 }
@@ -481,12 +489,19 @@ mod tests {
 
     #[test]
     fn lengths_are_written_in_css() {
-        assert_eq!(Length::px(32).css().as_deref(), Some("32px"));
-        assert_eq!(Length::rem(2.5).css().as_deref(), Some("2.5rem"));
-        assert_eq!(Length::percent(50).css().as_deref(), Some("50%"));
-        assert_eq!(Length::px(0).css(), None);
-        assert_eq!(Length::rem(-1.0).css(), None);
-        assert_eq!(Length::percent(120).css(), None);
+        assert_eq!(Length::px(32).css(), "32px");
+        assert_eq!(Length::rem(2.5).css(), "2.5rem");
+        assert_eq!(Length::percent(50).css(), "50%");
+        assert_eq!(Length::px(0).css(), "0px");
+        assert_eq!(Length::rem(0.0).css(), "0rem");
+        assert_eq!(Length::percent(0).css(), "0%");
+        assert_eq!(Length::percent(150).css(), "150%");
+    }
+
+    #[test]
+    #[should_panic(expected = "takes a number of rem, zero or more")]
+    fn a_length_below_zero_is_refused() {
+        let _ = Length::rem(-1.0);
     }
 
     #[test]

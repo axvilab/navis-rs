@@ -145,7 +145,7 @@ fn customers(table: Table<Customer>) -> Table<Customer, impl Complete> {
         .presence()
         .filter(Customer::reviews)
         .records()
-        .per_page(10)
+        .per_page(PageSize::Rows(10))
 }
 
 fn main() {}

@@ -8,8 +8,8 @@
   <details class="nv-dd" data-dropdown data-placement="bottom-start" id="{{ own_id }}filter-{{ filter.name }}" data-filter-chip="{{ filter.name }}">
     <summary class="nv-filter-chip nv-dd-trigger" data-dropdown-trigger>
       <span class="nv-filter-label">{{ filter.label }}</span>
-      <span class="nv-filter-value"{% if filter.title %} data-tooltip="{{ filter.title }}"{% endif %}>{{ filter.summary }}</span>
-      {%- if filter.more %}<span class="nv-filter-more">{{ filter.more }}</span>{% endif %}
+      <span class="nv-filter-value"{% if filter.title and filter.summary %} data-tooltip="{{ filter.title }}"{% endif %}>{{ filter.summary }}</span>
+      {%- if filter.more %}<span class="nv-filter-more"{% if filter.title and not filter.summary %} data-tooltip="{{ filter.title }}"{% endif %}>{{ filter.more }}</span>{% endif %}
       {{ svg_icon(name="chevron-down", class="nv-filter-chip-icon") }}
     </summary>
     <div class="nv-dd-panel nv-filter-panel" data-dropdown-panel role="dialog" aria-label="{{ filter.label }}" tabindex="-1">

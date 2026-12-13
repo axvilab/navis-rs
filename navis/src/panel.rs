@@ -125,7 +125,8 @@ pub(crate) struct Settings {
     pub theme_switch: bool,
     pub i18n: Arc<I18n>,
     pub icons: Arc<IconSet>,
-    pub login_attempts: u32,
+    /// Sign-in attempts one address may make a minute; `None` for no limit.
+    pub login_attempts: Option<u32>,
     /// The zone whose clocks times are shown by.
     pub timezone: TimeZone,
     /// How long typing pauses before an input that searches as the user types sends it.
@@ -212,7 +213,7 @@ pub struct Panel<U> {
     theme_switch: bool,
     languages: Vec<Language>,
     translations: Vec<(Language, String)>,
-    login_attempts: u32,
+    login_attempts: Option<u32>,
     timezone: TimeZone,
     debounce: Duration,
     chip_values: usize,
@@ -222,7 +223,7 @@ pub struct Panel<U> {
     row_actions: Option<crate::table::RowActions>,
     action_content: crate::look::ButtonContent,
     page_sizes: Vec<crate::table::PageSize>,
-    per_page: u64,
+    per_page: crate::table::PageSize,
     extreme_page_links: bool,
     close_on_click_away: bool,
     warn_unsaved: bool,
@@ -265,7 +266,7 @@ impl<U: PanelUser> Panel<U> {
             theme_switch: true,
             languages: Vec::new(),
             translations: Vec::new(),
-            login_attempts: 5,
+            login_attempts: Some(5),
             timezone: TimeZone::UTC,
             debounce: Duration::from_millis(500),
             chip_values: 2,
@@ -275,7 +276,7 @@ impl<U: PanelUser> Panel<U> {
             row_actions: None,
             action_content: crate::look::ButtonContent::Icon,
             page_sizes: [10, 25, 50, 100].map(crate::table::PageSize::Rows).to_vec(),
-            per_page: 25,
+            per_page: crate::table::PageSize::Rows(25),
             extreme_page_links: false,
             close_on_click_away: true,
             warn_unsaved: true,
@@ -452,11 +453,12 @@ impl<U: PanelUser> Panel<U> {
     }
 
     /// How many of the values a filter is set to its chip names, two by default; the others are
-    /// counted ("Olena Koval, Marta Koval +3") and named in the chip's tooltip and form. A table
-    /// may say otherwise: [`Table::chip_values`](crate::Table::chip_values).
+    /// counted ("Olena Koval, Marta Koval +3") and named in the chip's tooltip and form. `0`
+    /// only counts them ("Author +5"). A table may say otherwise:
+    /// [`Table::chip_values`](crate::Table::chip_values).
     #[must_use]
     pub fn chip_values(mut self, count: usize) -> Self {
-        self.chip_values = count.max(1);
+        self.chip_values = count;
         self
     }
 
@@ -515,7 +517,7 @@ impl<U: PanelUser> Panel<U> {
     /// The page sizes every table offers, unless a table says: 10, 25, 50 and 100 by default.
     ///
     /// ```ignore
-    /// Panel::<User>::new().page_sizes([PageSize::Rows(20), PageSize::Rows(50), PageSize::All]).per_page(20)
+    /// Panel::<User>::new().page_sizes([PageSize::Rows(20), PageSize::Rows(50), PageSize::All]).per_page(PageSize::Rows(20))
     /// ```
     ///
     /// # Panics
@@ -528,10 +530,11 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
-    /// How many rows a table's page shows to begin with, unless the table says: 25 by default.
+    /// How many rows a table's page shows to begin with, unless the table says:
+    /// `PageSize::Rows(25)` by default. It is one of the [`page_sizes`](Self::page_sizes).
     #[must_use]
-    pub fn per_page(mut self, rows: u64) -> Self {
-        self.per_page = rows;
+    pub fn per_page(mut self, size: crate::table::PageSize) -> Self {
+        self.per_page = size;
         self
     }
 
@@ -757,9 +760,22 @@ impl<U: PanelUser> Panel<U> {
     }
 
     /// How many sign-in attempts one address may make a minute. 5 by default.
+    ///
+    /// # Panics
+    ///
+    /// At start, when it is 0: a panel limited elsewhere says
+    /// [`without_login_limit`](Self::without_login_limit).
     #[must_use]
     pub fn login_attempts(mut self, per_minute: u32) -> Self {
-        self.login_attempts = per_minute;
+        self.login_attempts = Some(per_minute);
+        self
+    }
+
+    /// Lets an address try to sign in as often as it likes, for a panel behind a limit of its
+    /// own, such as a proxy's.
+    #[must_use]
+    pub fn without_login_limit(mut self) -> Self {
+        self.login_attempts = None;
         self
     }
 }
@@ -771,6 +787,11 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         let i18n = I18n::new(&self.languages, &self.translations).unwrap_or_else(|error| panic!("Navis: {error}"));
         let icons = IconSet::new(&[]).unwrap_or_else(|error| panic!("Navis: {error}"));
         crate::table::pages_checked(&self.path, "panel", &self.page_sizes, Some(self.per_page));
+        // A builder's number: the type would make every call `NonZeroU32::new(5).unwrap()`.
+        assert!(
+            self.login_attempts != Some(0),
+            "Navis: `login_attempts(0)` allows no sign-in; give at least 1, or `.without_login_limit()` for a panel limited elsewhere"
+        );
         let resources = resource::all();
         crate::relation::check(&resources);
         for resource in resources.values() {
@@ -846,7 +867,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             row_actions: self.row_actions,
             action_content: self.action_content,
             page_sizes: self.page_sizes.clone(),
-            per_page: self.per_page,
+            per_page: self.per_page.rows(),
             extreme_page_links: self.extreme_page_links,
             close_on_click_away: self.close_on_click_away,
             warn_unsaved: self.warn_unsaved,
@@ -919,9 +940,10 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                 .middleware(crate::page::remember_visit)
                 .group(|route| {
                     route.get("/login", routes::show_login::<U>);
-                    route
-                        .post("/login", routes::login::<U>)
-                        .middleware(Throttle::per_minute(attempts).bucket("navis-login"));
+                    let login = route.post("/login", routes::login::<U>);
+                    if let Some(attempts) = attempts {
+                        login.middleware(Throttle::per_minute(attempts).bucket("navis-login"));
+                    }
                     route.post("/logout", routes::logout::<U>);
                     route.post("/language", routes::language);
                     route.post("/theme", routes::theme);

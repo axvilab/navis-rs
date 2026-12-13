@@ -163,7 +163,7 @@ the first and the last page:
 
 ```rust
 .page_sizes([PageSize::Rows(20), PageSize::Rows(50), PageSize::All])
-.per_page(20)
+.per_page(PageSize::Rows(20))
 .extreme_page_links(true)
 ```
 
@@ -223,7 +223,8 @@ filtered table can be bookmarked and shared.
 
 Each set filter is a chip in the toolbar that says its value, opens its form and clears it. A
 filter set to several values names two of them and counts the rest ("+3"). `.chip_values(..)`
-on a table, or on the panel for every table, names more or fewer:
+on a table, or on the panel for every table, names more or fewer; `0` only counts them
+("Author +5"):
 
 ```rust
 .chip_values(3)

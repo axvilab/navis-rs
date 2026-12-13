@@ -154,8 +154,8 @@ impl<M: Model, C: Cursor> Table<M, C> {
     /// [`per_page`](crate::Panel::per_page), 25, by default. It is one of the
     /// [`page_sizes`](Self::page_sizes).
     #[must_use]
-    pub fn per_page(self, rows: u64) -> Table<M, C::Settled> {
-        self.setting(|table| table.per_page = Some(rows))
+    pub fn per_page(self, size: PageSize) -> Table<M, C::Settled> {
+        self.setting(|table| table.per_page = Some(size))
     }
 
     /// The page sizes the user may pick: `.page_sizes([PageSize::Rows(20), PageSize::Rows(50),
@@ -230,11 +230,12 @@ impl<M: Model, C: Cursor> Table<M, C> {
         self.row_action_content(content)
     }
 
-    /// How many of the values a filter is set to its chip names before it counts the rest;
-    /// the panel's [`chip_values`](crate::Panel::chip_values) otherwise, two by default.
+    /// How many of the values a filter is set to its chip names before it counts the rest, `0`
+    /// to only count them; the panel's [`chip_values`](crate::Panel::chip_values) otherwise,
+    /// two by default.
     #[must_use]
     pub fn chip_values(self, count: usize) -> Table<M, C::Settled> {
-        self.setting(|table| table.chip_values = Some(count.max(1)))
+        self.setting(|table| table.chip_values = Some(count))
     }
 
     /// When the search box searches: as the user types (the default), only on Enter, or when

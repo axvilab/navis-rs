@@ -1,0 +1,5 @@
+error[E0080]: evaluation panicked: Navis: `Rgb::hex(..)` takes a colour written `#rgb` or `#rrggbb`
+ --> tests/compile-fail/rgb_hex_misspelt.rs:4:20
+  |
+4 | const BRAND: Rgb = Rgb::hex("#12345g");
+  |                    ^^^^^^^^^^^^^^^^^^^ evaluation of `BRAND` failed here
