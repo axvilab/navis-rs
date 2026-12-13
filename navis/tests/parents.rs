@@ -8,7 +8,7 @@ use laravel::db::Builder;
 use laravel::model::{BelongsTo, CreateBuilder, HasMany, UpdateBuilder, create, model};
 use laravel::testing::prelude::*;
 use navis::{
-    Action, Actions, Copied, Done, Operation, PageContext, Parent, Permission, RecordContext, Relations, Resource,
+    Action, Actions, Done, Operation, Original, PageContext, Parent, Permission, RecordContext, Relations, Resource,
 };
 use serde::Serialize;
 use support::{User, app, sqlite};
@@ -101,7 +101,7 @@ impl Resource for Posts {
             .row(Action::replicate())
             .row(
                 Action::new("Stamp").run(async |cx: RecordContext<User, Post>, author: Parent<Author>| {
-                    let through = if author.is(Author::posts) { "posts" } else { "drafts" };
+                    let through = if author.lists(Author::posts) { "posts" } else { "drafts" };
                     let note = format!("{} by {} in {through}", doing(cx.operation()), author.name);
                     cx.into_record().update().note(note).await?;
                     Ok(Done::notice("Stamped"))
@@ -143,13 +143,13 @@ impl Resource for Posts {
     async fn store(
         _cx: PageContext<User>,
         author: Option<Parent<Author>>,
-        copy: Option<Copied<Post>>,
+        original: Option<Original<Post>>,
         _input: &StorePost,
         create: CreateBuilder<Post>,
     ) -> navis::Result<Post> {
         let from = author.map_or_else(|| "alone".to_owned(), |author| format!("under {}", author.name));
-        let copied = copy
-            .map(|copy| format!(", a copy of {}", copy.title))
+        let copied = original
+            .map(|original| format!(", a copy of {}", original.title))
             .unwrap_or_default();
         create.set(Post::note, format!("{from}{copied}")).await
     }
@@ -356,7 +356,7 @@ async fn a_record_outside_the_named_list_is_not_found() -> laravel::Result<()> {
 async fn handlers_take_the_parent_of_the_list_they_were_opened_from() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;
     let clerk = blog(&app).await?;
-    // From Ann's posts, and from the same posts listed as her drafts: `is` tells them apart.
+    // From Ann's posts, and from the same posts listed as her drafts: `lists` tells them apart.
     app.post("/admin/posts/actions/stamp")
         .acting_as(&clerk)
         .form([("records[]", "1"), ("_via", "authors/1/posts")])

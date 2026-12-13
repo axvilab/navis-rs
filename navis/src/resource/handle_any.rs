@@ -734,7 +734,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
-    fn copy_of<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, crate::parent::FoundCopy> {
+    fn original_of<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, crate::parent::FoundOriginal> {
         Box::pin(async move {
             let (Some(_), Some((spec, _)), true) = (&self.form, self.replicate(), self.creates) else {
                 return Err(laravel::abort(404));
@@ -745,14 +745,14 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if !self.may_run(request, spec, &source).await? {
                 return Err(laravel::abort(403));
             }
-            Ok(crate::parent::FoundCopy(Arc::new(source)))
+            Ok(crate::parent::FoundOriginal(Arc::new(source)))
         })
     }
 
     fn replica_form<'a>(
         &'a self,
         request: &'a Request,
-        source: &'a crate::parent::FoundCopy,
+        source: &'a crate::parent::FoundOriginal,
         reader: Reader<'a>,
     ) -> Boxed<'a, Vec<SectionView>> {
         Box::pin(async move {

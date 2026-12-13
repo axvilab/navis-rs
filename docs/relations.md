@@ -404,8 +404,8 @@ Action::new("Refund").run(
 ```
 
 - The parent derefs to the record; `record()` and `into_record()` give it as a context does.
-  `customer.is(Customer::orders)` says which of its relations the list is, for a model listed
-  under one parent twice.
+  `customer.lists(Customer::orders)` says whether the list was this relation's, as `fn relations`
+  names it with `.list(Customer::orders)`: for a model listed under one parent twice.
 - The panel reads it only for a handler that takes it, once, through the parent's resource: its
   `fn query`, and its policy's `view` or `update`, as the parent's own page and form read it. A
   new record joins only a record the user may change. The handler's own records, the one it is

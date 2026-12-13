@@ -56,7 +56,7 @@ pub use crate::look::{
 };
 pub use crate::page::{Page, PageContext, RecordContext};
 pub use crate::panel::{Density, Navigation, NoticePosition, Panel};
-pub use crate::parent::{Copied, Parent};
+pub use crate::parent::{Original, Parent};
 pub use crate::record_view::{Empty, LabelPosition, RecordView, ViewStyle};
 pub use crate::relation::{RelatedLayout, Relations};
 pub use crate::resource::{Operation, Resource};

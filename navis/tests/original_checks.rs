@@ -4,7 +4,7 @@
 mod support;
 
 use laravel::model::CreateBuilder;
-use navis::{Copied, PageContext, Resource};
+use navis::{Original, PageContext, Resource};
 use support::{Product, User, sqlite};
 
 #[laravel::input(fills = Product)]
@@ -21,7 +21,7 @@ impl Resource for Products {
 
     async fn store(
         _cx: PageContext<User>,
-        _copy: Option<Copied<Product>>,
+        _original: Option<Original<Product>>,
         _input: &StoreProduct,
         create: CreateBuilder<Product>,
     ) -> navis::Result<Product> {
@@ -31,7 +31,7 @@ impl Resource for Products {
 
 #[tokio::test]
 #[should_panic(
-    expected = "Navis: `Products`'s `store` takes `Copied<Product>`, but `Products` lists no `Action::replicate()`"
+    expected = "Navis: `Products`'s `store` takes `Original<Product>`, but `Products` lists no `Action::replicate()`"
 )]
 async fn a_copy_without_replicate_stops_the_application() {
     let _ = support::app(sqlite()).await;

@@ -170,7 +170,7 @@ pub(crate) async fn create<U: PanelUser>(
         request.extensions_mut().insert(via.parent.clone());
     }
     let copy = match query.replicate.as_deref() {
-        Some(key) => Some(resource.copy_of(&request, key).await?),
+        Some(key) => Some(resource.original_of(&request, key).await?),
         None => None,
     };
     let mut sections = match &copy {

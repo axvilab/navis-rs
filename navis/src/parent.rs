@@ -1,5 +1,5 @@
 //! What a handler may take besides its context: the record whose related list its screen was
-//! opened from, [`Parent`], and the record a copy starts from, [`Copied`].
+//! opened from, [`Parent`], and the record a copy starts from, [`Original`].
 //!
 //! ```ignore
 //! // A new order from a customer's list of orders takes the customer's currency.
@@ -56,9 +56,11 @@ impl<P> Parent<P> {
 }
 
 impl<P: Model> Parent<P> {
-    /// Whether the list the screen was opened from is this relation of the parent's:
-    /// `parent.is(Customer::orders)`, for a model listed under its parent twice.
-    pub fn is<X: ListOf<P, K> + 'static, K>(&self, relation: X) -> bool {
+    /// Whether the screen was opened from the parent's list of this relation, the one
+    /// `fn relations` names with `.list(Customer::orders)`: `customer.lists(Customer::orders)`,
+    /// for a model listed under its parent twice. Not the model's own `is(&other)`, which compares
+    /// two records.
+    pub fn lists<X: ListOf<P, K> + 'static, K>(&self, relation: X) -> bool {
         let _ = relation;
         self.relation == TypeId::of::<X>()
     }
@@ -72,15 +74,15 @@ impl<P> std::ops::Deref for Parent<P> {
     }
 }
 
-/// The record a copy starts from, for a resource's `create` and `store` when the form for a new
+/// The original a copy starts from, for a resource's `create` and `store` when the form for a new
 /// record was opened by [`Action::replicate`](crate::Action::replicate): read through the
-/// resource's `fn query`, and allowed as the copy itself is. `Option<Copied<Product>>` is `None`
-/// for a form that copies nothing; `Copied<Product>` answers 404 then.
-pub struct Copied<M> {
+/// resource's `fn query`, and allowed as the copy itself is. `Option<Original<Product>>` is `None`
+/// for a form that copies nothing; `Original<Product>` answers 404 then.
+pub struct Original<M> {
     record: M,
 }
 
-impl<M> Copied<M> {
+impl<M> Original<M> {
     /// The record copied.
     pub fn record(&self) -> &M {
         &self.record
@@ -92,7 +94,7 @@ impl<M> Copied<M> {
     }
 }
 
-impl<M> std::ops::Deref for Copied<M> {
+impl<M> std::ops::Deref for Original<M> {
     type Target = M;
 
     fn deref(&self) -> &M {
@@ -122,7 +124,7 @@ impl FoundParent {
 
 /// The record a copy starts from, its model forgotten.
 #[derive(Clone)]
-pub(crate) struct FoundCopy(pub(crate) Arc<dyn Any + Send + Sync>);
+pub(crate) struct FoundOriginal(pub(crate) Arc<dyn Any + Send + Sync>);
 
 /// What one argument of a handler takes from the request besides the context, which the panel
 /// reads only for a handler that asks and checks at start.
@@ -131,8 +133,8 @@ pub(crate) struct FoundCopy(pub(crate) Arc<dyn Any + Send + Sync>);
 pub enum Need {
     /// `Parent<P>` or `Option<Parent<P>>`.
     Parent { model: TypeId, name: &'static str },
-    /// `Copied<M>` or `Option<Copied<M>>`.
-    Copied,
+    /// `Original<M>` or `Option<Original<M>>`.
+    Original,
 }
 
 impl Need {
@@ -149,14 +151,17 @@ impl Need {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Takes {
     pub(crate) parent: bool,
-    pub(crate) copy: bool,
+    pub(crate) original: bool,
 }
 
 impl Takes {
     pub(crate) fn of<'a>(needs: impl IntoIterator<Item = &'a Need>) -> Self {
         needs.into_iter().fold(Self::default(), |takes, need| match need {
             Need::Parent { .. } => Self { parent: true, ..takes },
-            Need::Copied => Self { copy: true, ..takes },
+            Need::Original => Self {
+                original: true,
+                ..takes
+            },
         })
     }
 }
@@ -223,41 +228,41 @@ from_a_list!(
 
 /// The states of the form for a new record and its save, the only ones a copy starts: the copy
 /// is of the resource's own model, `M`.
-macro_rules! from_a_copy {
+macro_rules! from_an_original {
     ($($state:ident),*) => {
         $(
             #[diagnostic::do_not_recommend]
-            impl<M: Model> Extract<$state<M>> for Copied<M> {
+            impl<M: Model> Extract<$state<M>> for Original<M> {
                 fn need() -> Option<Need> {
-                    Some(Need::Copied)
+                    Some(Need::Original)
                 }
 
                 async fn extract(parts: &mut Parts) -> laravel::Result<Self> {
-                    copied::<M>(parts).ok_or_else(|| laravel::abort(404))
+                    original::<M>(parts).ok_or_else(|| laravel::abort(404))
                 }
             }
 
             #[diagnostic::do_not_recommend]
-            impl<M: Model> Extract<$state<M>> for Option<Copied<M>> {
+            impl<M: Model> Extract<$state<M>> for Option<Original<M>> {
                 fn need() -> Option<Need> {
-                    Some(Need::Copied)
+                    Some(Need::Original)
                 }
 
                 async fn extract(parts: &mut Parts) -> laravel::Result<Self> {
-                    Ok(copied::<M>(parts))
+                    Ok(original::<M>(parts))
                 }
             }
         )*
     };
 }
 
-from_a_copy!(InCreate, InStore);
+from_an_original!(InCreate, InStore);
 
 /// The record the panel read into `parts` as the one a copy starts from.
-fn copied<M: Model>(parts: &Parts) -> Option<Copied<M>> {
-    let FoundCopy(record) = parts.extensions.get::<FoundCopy>()?;
+fn original<M: Model>(parts: &Parts) -> Option<Original<M>> {
+    let FoundOriginal(record) = parts.extensions.get::<FoundOriginal>()?;
     let record = record.downcast_ref::<M>()?.clone();
-    Some(Copied { record })
+    Some(Original { record })
 }
 
 /// Stops at start when `what`, a handler or an action's closure of `child`'s resource, takes
@@ -291,9 +296,9 @@ pub(crate) fn check(
                 child.plural
             );
         }
-        Need::Copied => assert!(
+        Need::Original => assert!(
             replicates,
-            "Navis: {what} takes `Copied<{}>`, but `{}` lists no `Action::replicate()`, so no form starts from a copy; \
+            "Navis: {what} takes `Original<{}>`, but `{}` lists no `Action::replicate()`, so no form starts from a copy; \
              add it to the resource's row actions, or take no copy",
             short_name(child.model_name),
             child.plural

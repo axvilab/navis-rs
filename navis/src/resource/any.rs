@@ -300,12 +300,12 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The form for a new record.
     fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>>;
 
-    /// The form for a new record filled from `source`, the record [`copy_of`](Self::copy_of)
+    /// The form for a new record filled from `source`, the record [`original_of`](Self::original_of)
     /// read.
     fn replica_form<'a>(
         &'a self,
         request: &'a Request,
-        source: &'a crate::parent::FoundCopy,
+        source: &'a crate::parent::FoundOriginal,
         reader: Reader<'a>,
     ) -> Boxed<'a, Vec<SectionView>>;
 
@@ -313,7 +313,7 @@ pub(crate) trait AnyResource: Send + Sync {
     /// [`Action::replicate`](crate::Action::replicate): a 404 when the resource has no such
     /// action, creates no records or the user doesn't see the record, a 403 when they may not
     /// copy it.
-    fn copy_of<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, crate::parent::FoundCopy>;
+    fn original_of<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, crate::parent::FoundOriginal>;
 
     /// The form for the record with this key. `None` when there is no such record; a 403 when
     /// the user may not change it.

@@ -41,7 +41,7 @@ use crate::Icon;
 use crate::block::{Badge, Block};
 use crate::i18n::I18n;
 use crate::look::Width;
-use crate::parent::{FoundCopy, FoundParent};
+use crate::parent::{FoundOriginal, FoundParent};
 use crate::resource::Operation;
 use crate::state::{Extract, InPageForm, extract};
 use crate::user::PanelUser;
@@ -462,7 +462,7 @@ pub async fn handler_parts<U: PanelUser>(request: &laravel::http::Request) -> la
     if let Some(parent) = request.extension::<FoundParent>() {
         parts.extensions.insert(parent.clone());
     }
-    if let Some(copy) = request.extension::<FoundCopy>() {
+    if let Some(copy) = request.extension::<FoundOriginal>() {
         parts.extensions.insert(copy.clone());
     }
     Ok(parts)

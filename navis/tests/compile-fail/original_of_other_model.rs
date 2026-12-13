@@ -1,6 +1,6 @@
 // A copy is of the resource's own model.
 use laravel::model::{CreateBuilder, model};
-use navis::{Copied, PageContext, Resource};
+use navis::{Original, PageContext, Resource};
 
 #[model]
 #[derive(laravel::auth::Authenticatable)]
@@ -37,7 +37,7 @@ impl Resource for Products {
 
     async fn store(
         _cx: PageContext<User>,
-        _copy: Option<Copied<Order>>,
+        _original: Option<Original<Order>>,
         _input: &ProductInput,
         create: CreateBuilder<Product>,
     ) -> navis::Result<Product> {

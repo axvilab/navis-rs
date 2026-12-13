@@ -643,7 +643,7 @@ fn every_rust_block_of_the_guides_is_in_this_file() {
 mod per_form_guide {
     use laravel::model::{BelongsTo, CreateBuilder, model};
     use laravel::validation::Sometimes;
-    use navis::{Action, Actions, Copied, PageContext};
+    use navis::{Action, Actions, Original, PageContext};
 
     use crate::support::User;
 
@@ -702,12 +702,16 @@ mod per_form_guide {
     #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
     async fn store(
         _cx: PageContext<User>,
-        copy: Option<Copied<Post>>,
+        original: Option<Original<Post>>,
         _input: &PostInput,
         create: CreateBuilder<Post>,
     ) -> navis::Result<Post> {
-        match copy {
-            Some(copy) => create.set(Post::notes, Some(format!("A copy of {}", copy.title))).await,
+        match original {
+            Some(original) => {
+                create
+                    .set(Post::notes, Some(format!("A copy of {}", original.title)))
+                    .await
+            }
             None => create.await,
         }
     }

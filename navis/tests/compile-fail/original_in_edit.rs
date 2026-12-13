@@ -1,6 +1,6 @@
-// A copy starts only the form for a new record: `edit` takes no `Copied`.
+// A copy starts only the form for a new record: `edit` takes no `Original`.
 use laravel::model::model;
-use navis::{Copied, RecordContext, Resource};
+use navis::{Original, RecordContext, Resource};
 use serde::Serialize;
 
 #[model]
@@ -31,7 +31,7 @@ pub struct Products;
 impl Resource for Products {
     type Model = Product;
 
-    async fn edit(cx: RecordContext<User, Product>, _copy: Copied<Product>) -> navis::Result<impl Serialize> {
+    async fn edit(cx: RecordContext<User, Product>, _original: Original<Product>) -> navis::Result<impl Serialize> {
         Ok(serde_json::json!({ "name": cx.record().name }))
     }
 }

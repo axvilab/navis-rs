@@ -69,9 +69,9 @@ pub(crate) async fn store<U: PanelUser>(
     }
     // The record copied is read again, as the copy's form read it, for a `store` that takes it.
     if let Some(key) = sent.replicate.as_deref()
-        && resource.takes(Handler::Named("store")).copy
+        && resource.takes(Handler::Named("store")).original
     {
-        let copy = resource.copy_of(&request, key).await?;
+        let copy = resource.original_of(&request, key).await?;
         request.extensions_mut().insert(copy);
     }
     let picks = sent_picks(resource.as_ref(), &mut request).await?;

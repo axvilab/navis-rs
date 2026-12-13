@@ -105,10 +105,10 @@ All notable changes to Navis are written down here. The format follows
   that takes it, once, through the parent's resource, its `fn query` and its policy, with the
   handler's own records checked to be in that list: a `via` that names a record the user can't
   see, a list it doesn't have or a record outside it is a 404, one the policy keeps from them a
-  403. `parent.is(Customer::orders)` says which relation the list is. A parent no resource's
+  403. `parent.lists(Customer::orders)` says whether the list is that relation's, the word `.list(..)` names it with. A parent no resource's
   list can give stops the application at start.
-- **`Copied<M>`**: a resource's `create` and `store` take the record a copy starts from
-  (`Option<Copied<Post>>`) when the form was opened by `Action::replicate()`, read again on
+- **`Original<M>`**: a resource's `create` and `store` take the record a copy starts from
+  (`Option<Original<Post>>`) when the form was opened by `Action::replicate()`, read again on
   saving through the resource's `fn query` and the replicate action's permission. Without
   `Action::replicate()` taking it stops the application at start.
 - `cx.operation()` on a `RecordContext`: what the request does to the record, as the policy
@@ -204,7 +204,7 @@ What to change when upgrading from 0.4:
 | `PageContext<Customer>`, `RecordContext<Customer, ..>`, `.allowed(\|cx: &PageContext<Customer>, ..\|)` where `Customer` isn't a `navis::PanelUser` | compile error | breaking (it failed on every run) |
 | a context, `allowed`, `policy` or `policy_for_new` of another `PanelUser` type than the panel's, in an action or a resource's handler, `allowed` or `fn query` | stops the application at start | breaking (it failed on every run, or quietly allowed nobody) |
 | `PageContext` or `RecordContext` in a route of the application's own | compile error: the contexts are the panel's | breaking (it failed on every run) |
-| — | `Parent<P>`, `Option<Parent<P>>`, `Copied<M>`, `cx.operation()` | added |
+| — | `Parent<P>`, `Option<Parent<P>>`, `Original<M>`, `cx.operation()` | added |
 | a related list's row links `/admin/posts/1/edit` | `/admin/posts/1/edit?via=authors%2F1%2Fposts` for every list, not only one that takes something away | behaviour |
 
 Only `.on_record(..)` lost an argument: rustc says to remove it, which is right for `true` and

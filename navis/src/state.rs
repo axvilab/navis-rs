@@ -9,7 +9,7 @@
 //!
 //! Besides its context, a handler that may be opened from a related list takes the list's record,
 //! [`Parent`](crate::Parent), and the form for a new record and its save take the record a copy
-//! starts from, [`Copied`](crate::Copied): each only in the states where it can be.
+//! starts from, [`Original`](crate::Original): each only in the states where it can be.
 //!
 //! A state names the model only, never the panel or its type of user: one resource may serve
 //! several panels. It is a zero-sized marker: extracting in it costs what extracting in `()` did.
@@ -69,7 +69,7 @@ pub struct InDestroy<M>(PhantomData<fn() -> M>);
             `RecordContext<User, Model>` fits only a handler about one record of that model: a row action's `run`, \
             a record's page, a resource's `edit`, `update` and `destroy`, and a page form's handler; \
             `Parent<Model>` fits a handler that may be opened from a related list: a resource's `create`, `store`, \
-            `edit`, `update` and `destroy`, and an action's closure; `Copied<Model>` fits a resource's `create` and `store`"
+            `edit`, `update` and `destroy`, and an action's closure; `Original<Model>` fits a resource's `create` and `store`"
 )]
 pub trait Extract<S>: Sized + Send {
     /// The type of user the extractor is written for, which must be the panel's: the panel's
@@ -80,7 +80,7 @@ pub trait Extract<S>: Sized + Send {
     }
 
     /// What the extractor takes from the request besides the context, which the panel reads
-    /// only for a handler that asks: [`Parent`](crate::Parent) and [`Copied`](crate::Copied).
+    /// only for a handler that asks: [`Parent`](crate::Parent) and [`Original`](crate::Original).
     #[doc(hidden)]
     fn need() -> Option<crate::parent::Need> {
         None

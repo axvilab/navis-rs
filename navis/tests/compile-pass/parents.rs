@@ -2,7 +2,7 @@
 // `store` take the record copied; a record's context says what the request does to it.
 use laravel::model::{CreateBuilder, HasMany, UpdateBuilder, model};
 use navis::{
-    Action, Actions, Copied, Done, Filled, Operation, PageContext, Parent, RecordContext, Resource, Values,
+    Action, Actions, Original, Done, Filled, Operation, PageContext, Parent, RecordContext, Resource, Values,
 };
 use serde::Serialize;
 
@@ -48,7 +48,7 @@ impl Resource for Orders {
             .row(Action::replicate())
             .row(Action::new("refund").run(
                 async |cx: RecordContext<User, Order>, customer: Option<Parent<Customer>>| {
-                    let from_orders = customer.as_ref().is_some_and(|customer| customer.is(Customer::orders));
+                    let from_orders = customer.as_ref().is_some_and(|customer| customer.lists(Customer::orders));
                     let deleting = matches!(cx.operation(), Operation::Delete(_));
                     Ok(Done::notice(if from_orders && !deleting { "Refunded" } else { "Kept" }))
                 },
@@ -60,16 +60,16 @@ impl Resource for Orders {
             ))
     }
 
-    async fn create(_cx: PageContext<User>, customer: Option<Parent<Customer>>, copy: Option<Copied<Order>>)
+    async fn create(_cx: PageContext<User>, customer: Option<Parent<Customer>>, original: Option<Original<Order>>)
         -> navis::Result<impl Serialize> {
-        let currency = copy.map(|copy| copy.currency.clone()).or(customer.map(|customer| customer.into_record().currency));
+        let currency = original.map(|original| original.currency.clone()).or(customer.map(|customer| customer.into_record().currency));
         Ok(serde_json::json!({ "currency": currency }))
     }
 
     async fn store(
         _cx: PageContext<User>,
         customer: Parent<Customer>,
-        _copy: Copied<Order>,
+        _original: Original<Order>,
         _input: &StoreOrder,
         create: CreateBuilder<Order>,
     ) -> navis::Result<Order> {

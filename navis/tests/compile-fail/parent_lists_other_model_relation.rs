@@ -35,7 +35,7 @@ pub struct Line {
 
 fn main() {
     let _ = Action::<Order>::new("refund").run(async |_cx: RecordContext<User, Order>, customer: Parent<Customer>| {
-        let _ = customer.is(Order::lines);
+        let _ = customer.lists(Order::lines);
         Ok(Done::notice("Refunded"))
     });
 }

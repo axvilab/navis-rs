@@ -186,19 +186,23 @@ fn actions(actions: Actions<Post>) -> Actions<Post> {
   record is deleted.
 - When the resource's `create` gives the new form values, the record's values win for the
   fields they fill, and `create`'s fill the rest.
-- The resource's `create` and `store` may take the record copied, `Option<Copied<Post>>`,
+- The resource's `create` and `store` may take the original the copy starts from, `Option<Original<Post>>`,
   read again on saving as the form read it; `None` for a form that copies nothing, and
-  `Copied<Post>` is a 404 there:
+  `Original<Post>` is a 404 there:
 
 ```rust
 async fn store(
     _cx: PageContext<User>,
-    copy: Option<Copied<Post>>,
+    original: Option<Original<Post>>,
     _input: &PostInput,
     create: CreateBuilder<Post>,
 ) -> navis::Result<Post> {
-    match copy {
-        Some(copy) => create.set(Post::notes, Some(format!("A copy of {}", copy.title))).await,
+    match original {
+        Some(original) => {
+            create
+                .set(Post::notes, Some(format!("A copy of {}", original.title)))
+                .await
+        }
         None => create.await,
     }
 }
