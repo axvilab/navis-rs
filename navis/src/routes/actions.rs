@@ -139,10 +139,13 @@ async fn run_action<U: PanelUser>(
         let view = action_view(state, &visit, resource.as_ref(), &shown, page, &request)?;
         return Ok(into_overlay(view.into_response(), &request));
     }
-    if let Some(key) = keys.first().filter(|_| info.replicate) {
+    if let (Some(key), Some(except)) = (keys.first(), &info.replicate) {
         // The form for a new record, filled from the record; it asks again who may.
         let mut query = form_urlencoded::Serializer::new(String::new());
         query.append_pair("replicate", key);
+        if !except.is_empty() {
+            query.append_pair("except", &except.join(","));
+        }
         query.append_pair("back", &back);
         let form = format!("{table}/create?{}", query.finish());
         return Ok(open_form(&request, resource.place(false), form));
