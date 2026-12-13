@@ -1,0 +1,46 @@
+error[E0277]: `std::string::String` isn't a whole number
+  --> tests/compile-fail/table_filter_option_needs_value_trait.rs:80:33
+   |
+80 |     table.filter(Order::number).few()
+   |                                 ^^^ needs a column or field of whole numbers
+   |
+   = help: the trait `WholeNumber` is not implemented for `std::string::String`
+   = note: whole numbers are `i8` to `u64`, or an `Option` of one; a newtype over one says so with `impl navis::WholeNumber for Cents {}`; money kept as a decimal or text takes `.money(..)`
+note: required by a bound in `FewFilters::few`
+  --> tests/compile-fail/table_filter_option_needs_value_trait.rs:67:12
+   |
+64 | pub trait FewFilters<T> {
+65 |     fn few(self) -> Self
+66 |     where
+67 |         T: WholeNumber;
+   |            ^^^^^^^^^^^ required by this bound in `FewFilters::few`
+
+error[E0599]: the method `few` exists for struct `navis::Table<Order, OnColumn<i64>>`, but its trait bounds were not satisfied
+  --> tests/compile-fail/table_filter_option_needs_value_trait.rs:84:38
+   |
+84 |     table.column(Order::total_cents).few()
+   |                                      ^^^ method cannot be called on `navis::Table<Order, OnColumn<i64>>` due to unsatisfied trait bounds
+   |
+  ::: src/table/mod.rs
+   |
+   | pub struct Table<M: Model, C = NoItem> {
+   | -------------------------------------- doesn't satisfy `navis::Table<Order, OnColumn<i64>>: FewFilters<_>`
+   |
+  ::: src/table/cursor.rs
+   |
+   | pub struct OnColumn<T>(PhantomData<fn() -> T>);
+   | ---------------------- doesn't satisfy `OnColumn<i64>: FilterCursor`
+   |
+note: trait bound `OnColumn<i64>: FilterCursor` was not satisfied
+  --> tests/compile-fail/table_filter_option_needs_value_trait.rs:70:35
+   |
+70 | impl<M: laravel::model::Model, C: FilterCursor<Value = T>, T> FewFilters<T> for Table<M, C> {
+   |                                   ^^^^^^^^^^^^^^^^^^^^^^^     -------------     -----------
+   |                                   |
+   |                                   unsatisfied trait bound introduced here
+   = help: items from traits can only be used if the trait is implemented and in scope
+note: `FewFilters` defines an item `few`, perhaps you need to implement it
+  --> tests/compile-fail/table_filter_option_needs_value_trait.rs:64:1
+   |
+64 | pub trait FewFilters<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^

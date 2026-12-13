@@ -211,6 +211,11 @@ impl CellContext<'_> {
 /// ([`FilterItem`](crate::table::FilterItem)) of values of `T`: what `.kind(..)` takes after
 /// either. Implemented for every [`ColumnKind`] and [`FilterKind`].
 #[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` can't show or filter a value of `{T}`",
+    label = "not a kind for this `{Item}` of `{T}`",
+    note = "a column takes a kind that implements `ColumnKind<T>`, a filter one that implements `FilterKind<T>`, for the column's type `T`, such as `impl<T: navis::WholeNumber> FilterKind<T> for LowStock`; pick a kind for this column's type, or a column of a type the kind takes"
+)]
 pub trait KindOf<T, Item> {
     #[doc(hidden)]
     fn kept(self) -> Kept;

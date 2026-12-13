@@ -81,9 +81,9 @@ pub trait FilterCursor: ValueCursor<Item = FilterItem> {}
 /// A state whose last item holds values of a type, a column's or a filter's: what
 /// [`kind`](super::Table::kind) follows.
 #[diagnostic::on_unimplemented(
-    message = "`.kind(..)` follows a column or a filter, but here it follows `{Self}`",
+    message = "a column's or a filter's option follows it, but here it follows `{Self}`",
     label = "needs a column or a filter right before it",
-    note = "name the column or the filter first: `.column(Product::stock).kind(..)`, `.filter(Product::stock).kind(..)`"
+    note = "name the column or the filter first: `.column(Product::stock).kind(..)`, `.filter(Product::stock).kind(..)`; put the table's settings after them"
 )]
 pub trait ValueCursor: Cursor {
     /// The type of the column's values, as the model declares it.
