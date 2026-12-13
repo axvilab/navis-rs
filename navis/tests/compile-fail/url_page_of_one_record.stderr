@@ -1,0 +1,23 @@
+error[E0277]: `stock` isn't a page with an address of its own
+  --> tests/compile-fail/url_page_of_one_record.rs:43:25
+   |
+43 |     let _ = url::page::<stock>();
+   |                         ^^^^^ a page of one record, or not a page
+   |
+help: the trait `PageRoute` is not implemented for `stock`
+  --> tests/compile-fail/url_page_of_one_record.rs:37:1
+   |
+37 | #[navis::page(resource = Products)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: `url::page::<P>()` takes the name of an `async fn` marked `#[navis::page]`; a page that takes a `RecordContext` is about one record: `url::record_page::<stock>(&record)`
+help: the trait `PageRoute` is implemented for `reports`
+  --> tests/compile-fail/url_page_of_one_record.rs:32:1
+   |
+32 | #[navis::page]
+   | ^^^^^^^^^^^^^^
+note: required by a bound in `page`
+  --> src/url.rs
+   |
+   | pub fn page<P: PageRoute>() -> PanelAddress {
+   |                ^^^^^^^^^ required by this bound in `page`
+   = note: this error originates in the attribute macro `navis::page` (in Nightly builds, run with -Z macro-backtrace for more info)

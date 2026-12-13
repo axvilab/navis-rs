@@ -2,7 +2,7 @@
 
 use laravel::time::tz::TimeZone;
 use navis::block::{Badge, Button, Callout, Grid, Row, Section, Stat, Text, Trend};
-use navis::{Color, Columns, Currency, Icon, Justify, Look, Page, PageContext, Space};
+use navis::{Color, Columns, Currency, Icon, Justify, Look, Page, PageContext, Space, url};
 
 use crate::admin;
 use crate::models::{Order, OrderStatus, Product, User};
@@ -10,7 +10,7 @@ use crate::models::{Order, OrderStatus, Product, User};
 /// Figures of the shop, for the admins: each a total, with a line of its last months and how the
 /// last month went against the one before.
 #[navis::page(icon = Icon::ChartColumn, group = admin::SALES, allowed = admins)]
-async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
+pub async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
     let orders = Order::query().get().await?;
     let month = |order: &Order| {
         let at = TimeZone::UTC.to_datetime(order.placed_at);
@@ -49,7 +49,7 @@ async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
     let mut low_stock = Section::new("Low stock")
         .description("Products with fewer than ten left")
         .icon(Icon::PackageOpen)
-        .actions([Button::link("All products", "/admin/products")
+        .actions([Button::link("All products", url::list::<admin::Products>())
             .look(Look::Outline)
             .color(Color::Neutral)]);
     for product in low.iter().take(5) {
@@ -68,7 +68,7 @@ async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
 
     Ok(Page::new("Reports")
         .description("How the shop is doing")
-        .actions([Button::link("All orders", "/admin/orders")
+        .actions([Button::link("All orders", url::list::<admin::Orders>())
             .look(Look::Outline)
             .color(Color::Neutral)])
         .add(
@@ -106,7 +106,9 @@ async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
 /// A figure with the line of its months and how the last one went against the one before, in
 /// per cent, green when it went the good way: up, or down when `more_is_good` is false.
 fn by_month(cx: &PageContext<User>, stat: Stat, months: &[f64], more_is_good: bool) -> Stat {
-    let stat = stat.sparkline(months.iter().copied()).link("/admin/orders");
+    let stat = stat
+        .sparkline(months.iter().copied())
+        .link(url::list::<admin::Orders>());
     let [.., before, last] = months else {
         return stat;
     };

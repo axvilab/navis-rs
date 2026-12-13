@@ -11,11 +11,11 @@ use navis::{Color, Columns, Currency, Icon, Look, MenuGroup, Page, PageContext, 
 pub const SALES: MenuGroup = MenuGroup::new("Sales").icon(Icon::Wallet).sort(1);
 
 #[navis::page(icon = Icon::ChartColumn, group = SALES, allowed = admins)]
-async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
+pub async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
     let orders = Order::query().count().await?;
     Ok(Page::new("Reports")
         .description("How the shop is doing")
-        .actions([Button::link("All orders", "/admin/orders").look(Look::Outline)])
+        .actions([Button::link("All orders", navis::url::list::<Orders>()).look(Look::Outline)])
         .add(
             Grid::new(Columns::Three)
                 .gap(Space::Large)
@@ -140,7 +140,7 @@ and so do a page, a table, a form, a record's page, an action and the panel:
 
 ```rust
 fn ship(order: &Order, tracking: Option<String>) -> Button {
-    Button::link("Ship", "/admin/orders")
+    Button::link("Ship", navis::url::record_page::<packing>(order))
         .when(order.status != OrderStatus::Paid, Button::disabled)
         .when_some(tracking, |button, number| button.tooltip(number))
 }
@@ -190,6 +190,32 @@ page of the resource itself takes a `PageContext` and is at `/admin/orders/impor
 pages aren't in the menu, so they take no `group`, `sort` or `badge`. Under a resource `create`,
 `export`, `edit`, `actions`, `bulk` and `fields` are the panel's own addresses, so a page there
 doesn't compile.
+
+## Addresses
+
+A link or a redirect to a screen of the panel is built from types, in `navis::url`, so a renamed
+resource or page, or a record of another model, doesn't compile, and the panel's path goes in
+front by itself:
+
+```rust
+fn links(order: &Order) -> Vec<Button> {
+    vec![
+        Button::link("Orders", navis::url::list::<Orders>()),
+        Button::link("New order", navis::url::create::<Orders>()),
+        Button::link("Open", navis::url::record::<Orders>(order)),
+        Button::link("Edit", navis::url::edit::<Orders>(order)),
+        Button::link("Pack", navis::url::record_page::<packing>(order)),
+        Button::link("Reports", navis::url::page::<reports>()),
+    ]
+}
+```
+
+`record` leads to the record's own page, or to its form when the resource has none
+(`without_view()`). A page goes by the name of its function: `#[navis::page]` also gives that
+name to a type, which `url::page` takes for a page of the panel or of a resource, and
+`url::record_page` for a page of one record, with the record. Each gives a `PanelAddress`, which
+`link(..)`, `Done::redirect(..)` and a notice's link take as they take a `String`. A link out of
+the panel stays a string.
 
 ## A form on a page
 
@@ -299,7 +325,7 @@ Notice::new("Ship delayed")
     .color(Color::Warning)
     .icon(Icon::Ship)
     .closes_after(Duration::from_secs(10))
-    .link("Track it", "/admin/orders/3/delivery")
+    .link("Track it", navis::url::record::<Orders>(order))
     .size(Size::Large)
     .send();
 ```
@@ -322,7 +348,7 @@ and under it on a phone.
 fn screens(screens: Screens<Order>) -> Screens<Order> {
     screens
         .list(|list| {
-            list.header(Button::link("Reports", "/admin/reports"))
+            list.header(Button::link("Reports", navis::url::page::<reports>()))
                 .above_using(async || {
                     let placed = Order::query().count().await?;
                     Ok(vec![Stat::new("Orders", placed).into()])

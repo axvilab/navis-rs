@@ -163,6 +163,14 @@ All notable changes to Navis are written down here. The format follows
 - `Badge::new(..)` and `Text::new(..)` take any value that displays, `Badge::new(product.stock)`,
   as `Stat::new(..)` does.
 - `chip_values(0)` only counts a filter's values: "Author +5".
+- **Addresses from types**, in `navis::url`: `list::<Orders>()`, `create::<Orders>()`,
+  `record::<Orders>(&order)` (the record's own page, or its form for a resource without one),
+  `edit::<Orders>(&order)`, `page::<reports>()` for a page of the panel or of a resource, and
+  `record_page::<packing>(&order)` for a page of one record. A renamed resource or page, a page
+  of one record without its record, or a record of another model doesn't compile, and the
+  panel's path goes in front by itself. Each gives a `PanelAddress`, which every `link(..)` and
+  `Done::redirect(..)` takes as a `String`. For that `#[navis::page]` also gives the page's name
+  to a type, beside the function.
 
 ### Changed
 
@@ -264,6 +272,8 @@ What to change when upgrading from 0.4:
 | `Orders::SLUG` of a resource without one is `None` | `Some("orders")`: the attribute writes the address it makes from the name | behaviour |
 | `const GROUP: Option<&'static str> = Some("Sales");` | `const GROUP: Option<MenuGroup> = Some(SALES);`, with `pub const SALES: MenuGroup = MenuGroup::new("Sales");` defined once | breaking |
 | `#[navis::page(group = "Sales")]` | `#[navis::page(group = SALES)]` | deprecated |
+| `Button::link("All orders", "/admin/orders")` and other links written as text into the panel | `Button::link("All orders", navis::url::list::<Orders>())` and kin; text still works | added |
+| a module or a type with the name of a page's function, beside it | rename one: `#[navis::page]` gives the page's name to a type too | breaking (rare) |
 | `Panel::density_switch(false)`, `theme_switch(false)` | `.without_density_switch()`, `.without_theme_switch()`; `true` is the default: leave it out | deprecated |
 | a table's `.paginated(false)` | `.without_pages()` | deprecated |
 | a to-many column's `.expandable(false)` | `.without_expanding()` | deprecated |

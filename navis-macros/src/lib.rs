@@ -1702,8 +1702,37 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         .attrs
         .iter()
         .filter(|attribute| attribute.path().is_ident("allow"));
+    // A type of the page's name, beside the function, for `navis::url`: a struct with braces
+    // lives among the types, the function among the values, so the two don't clash.
+    let vis = &function.vis;
+    let route = match (&record, &resource) {
+        (Some(_), Some(resource)) => quote! {
+            impl ::navis::url::RecordPageRoute for #name {
+                const SLUG: &'static str = #slug;
+                type Resource = #resource;
+            }
+        },
+        (None, Some(resource)) => quote! {
+            impl ::navis::url::PageRoute for #name {
+                const SLUG: &'static str = #slug;
+                const RESOURCE: ::std::option::Option<&'static str> = <#resource as ::navis::Resource>::SLUG;
+            }
+        },
+        _ => quote! {
+            impl ::navis::url::PageRoute for #name {
+                const SLUG: &'static str = #slug;
+                const RESOURCE: ::std::option::Option<&'static str> = ::std::option::Option::None;
+            }
+        },
+    };
     quote! {
         #function
+
+        #[doc(hidden)]
+        #[allow(non_camel_case_types, dead_code)]
+        #vis struct #name {}
+
+        #route
 
         #(#allows)*
         const _: () = {

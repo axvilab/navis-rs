@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// A button: `Button::link("Export", "/admin/orders/export")`.
+/// A button: `Button::link("All orders", navis::url::list::<Orders>())`.
 #[derive(Clone, Debug)]
 #[must_use]
 pub struct Button(pub(super) Block);
@@ -17,7 +17,8 @@ impl Button {
         Self(block)
     }
 
-    /// A button with this label that leads to `url`.
+    /// A button with this label that leads to `url`: a [`PanelAddress`](crate::PanelAddress) from
+    /// [`navis::url`](crate::url), or a string for a link out of the panel.
     pub fn link(label: impl Into<String>, url: impl Into<String>) -> Self {
         let mut button = Self::new(label);
         button.0.set("href", url.into());
