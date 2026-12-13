@@ -71,9 +71,6 @@
     {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, suffix_action=buttons if (field.picker.create or field.picker.edit or field.picker.remote) else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
   {%- elif field.control == "select" %}
     {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required) }}
-  {%- elif field.control == "money" %}
-    {#- Text, not a number box: people write amounts their own way, `1 234,50`. -#}
-    {{ nv.input(name=field.name, id=field.id, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, inputmode="decimal", autocomplete="off", prefix=field.prefix, suffix=field.suffix, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after) }}
   {%- elif field.control == "tags" %}
     {%- set items = (old(field.name, field.items) if keep_old else field.items) %}
     {% include "navis::partials.list-tags" %}
@@ -92,7 +89,8 @@
   {%- elif field.control == "password" %}
     {{ nv.input(name=field.name, id=field.id, type="password", autocomplete="new-password", invalid=true if problem else false, required=field.required) }}
   {%- else %}
-    {{ nv.input(name=field.name, id=field.id, type=field.control, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, step=field.step, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after) }}
+    {#- An amount is typed in a box of text, not a number box: people write amounts their own way, `1 234,50`. -#}
+    {{ nv.input(name=field.name, id=field.id, type=field.control, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, inputmode="decimal" if field.decimal_keys else none, autocomplete="off" if field.decimal_keys else none, min=field.min, max=field.max, step=field.step, prefix=field.prefix, suffix=field.suffix, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after) }}
   {%- endif %}
   {% endcall %}
 {%- endif %}

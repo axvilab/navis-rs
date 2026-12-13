@@ -536,14 +536,18 @@ fn as_the_form_shows_it(set: Vec<(&'static str, Value)>, money: &[Money], lang: 
         .map(|(name, value)| {
             let money = money.iter().find(|money| money.field == name);
             let shown = match (money, &value) {
-                (Some(money), Value::Number(amount)) if money.minor && amount.as_i64().is_some() => Value::String(
-                    form::minor_as_shown(i128::from(amount.as_i64().unwrap_or_default()), money, &formats),
-                ),
+                (Some(money), Value::Number(amount)) if money.minor && amount.as_i64().is_some() => {
+                    Value::String(form::minor_as_shown(
+                        i128::from(amount.as_i64().unwrap_or_default()),
+                        money.currency,
+                        &formats,
+                    ))
+                }
                 (Some(money), Value::Number(amount)) if !money.minor => {
-                    Value::String(form::whole_as_shown(&amount.to_string(), money, &formats))
+                    Value::String(form::whole_as_shown(&amount.to_string(), money.currency, &formats))
                 }
                 (Some(money), Value::String(amount)) if !money.minor => {
-                    Value::String(form::whole_as_shown(amount, money, &formats))
+                    Value::String(form::whole_as_shown(amount, money.currency, &formats))
                 }
                 _ => crate::action::as_typed(&value),
             };

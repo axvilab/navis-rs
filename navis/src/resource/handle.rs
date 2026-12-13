@@ -55,7 +55,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .iter()
             .flatten()
             .filter_map(|field| match &field.kind {
-                form::probe::FieldKind::Choice(values) => Some((field.name, values.clone())),
+                form::probe::ValueShape::Choice(values) => Some((field.name, values.clone())),
                 _ => None,
             })
             .collect();

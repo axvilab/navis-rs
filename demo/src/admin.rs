@@ -14,7 +14,7 @@ use navis::{
     Table, Values,
 };
 
-use navis_stock_level::{StockLevelColumns, StockLevelFilters};
+use navis_stock_level::{StockCountFields, StockLevelColumns, StockLevelFilters};
 use std::collections::BTreeMap;
 
 use crate::models::{
@@ -275,6 +275,8 @@ impl Resource for Products {
             .field(Product::price_cents)
             .label("Price")
             .money_minor(Currency::USD)
+            .field(Product::stock)
+            .stock_count()
             .field(Product::sale_ends_at)
             .label("Sale ends")
             .section("Visibility")

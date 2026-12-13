@@ -4,19 +4,19 @@ use super::*;
 
 /// An amount a field keeps in its currency's smallest unit as its box shows it: in whole units,
 /// with the language's decimal separator, 1999 cents as `19.99`, or `19,99`.
-pub(crate) fn minor_as_shown(amount: i128, money: &Money, formats: &Formats) -> String {
-    let digits = formats.currency_digits(money.currency.code());
+pub(crate) fn minor_as_shown(amount: i128, currency: Currency, formats: &Formats) -> String {
+    let digits = formats.currency_digits(currency.code());
     in_whole_units(amount, digits).replace('.', &formats.decimal_separator().to_string())
 }
 
 /// An amount kept in whole units, as the record or an action holds it (`19.99`, `20`), as a money
 /// field shows it: with the currency's decimals and the language's separator (`19,99`, `20,00`).
 /// What isn't an amount of the currency is shown as it is.
-pub(crate) fn whole_as_shown(amount: &str, money: &Money, formats: &Formats) -> String {
-    let digits = formats.currency_digits(money.currency.code());
+pub(crate) fn whole_as_shown(amount: &str, currency: Currency, formats: &Formats) -> String {
+    let digits = formats.currency_digits(currency.code());
     in_smallest_units(amount, digits).map_or_else(
         || amount.to_owned(),
-        |amount| minor_as_shown(i128::from(amount), money, formats),
+        |amount| minor_as_shown(i128::from(amount), currency, formats),
     )
 }
 
@@ -89,39 +89,39 @@ pub(crate) enum ListShape {
 }
 
 /// How a field of this kind is edited as a list, when it is one a form can edit.
-pub(crate) fn list_shape(kind: &FieldKind) -> Option<ListShape> {
-    let plain = |kind: &FieldKind| matches!(kind, FieldKind::Text | FieldKind::Integer | FieldKind::Number);
+pub(crate) fn list_shape(kind: &ValueShape) -> Option<ListShape> {
+    let plain = |kind: &ValueShape| matches!(kind, ValueShape::Text | ValueShape::Integer | ValueShape::Number);
     match kind {
-        FieldKind::List(item) if plain(item) => Some(ListShape::Tags),
-        FieldKind::List(item) if matches!(**item, FieldKind::Choice(_)) => Some(ListShape::Choices),
-        FieldKind::List(item) => match &**item {
+        ValueShape::List(item) if plain(item) => Some(ListShape::Tags),
+        ValueShape::List(item) if matches!(**item, ValueShape::Choice(_)) => Some(ListShape::Choices),
+        ValueShape::List(item) => match &**item {
             // A row holds fields edited in one box each.
-            FieldKind::Group(fields)
+            ValueShape::Group(fields)
                 if !fields.is_empty()
                     && fields.iter().all(|field| {
                         matches!(
                             field.kind,
-                            FieldKind::Text
-                                | FieldKind::Integer
-                                | FieldKind::Number
-                                | FieldKind::Boolean
-                                | FieldKind::Choice(_)
-                                | FieldKind::Date
-                                | FieldKind::Time
+                            ValueShape::Text
+                                | ValueShape::Integer
+                                | ValueShape::Number
+                                | ValueShape::Boolean
+                                | ValueShape::Choice(_)
+                                | ValueShape::Date
+                                | ValueShape::Time
                         )
                     }) =>
             {
                 Some(ListShape::Rows {
                     booleans: fields
                         .iter()
-                        .filter(|field| field.kind == FieldKind::Boolean)
+                        .filter(|field| field.kind == ValueShape::Boolean)
                         .map(|field| field.name)
                         .collect(),
                 })
             }
             _ => None,
         },
-        FieldKind::Map(value) if plain(value) => Some(ListShape::Pairs),
+        ValueShape::Map(value) if plain(value) => Some(ListShape::Pairs),
         _ => None,
     }
 }

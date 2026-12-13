@@ -13,9 +13,9 @@ use std::fmt;
 
 use serde::de::{self, DeserializeOwned, Deserializer, MapAccess, SeqAccess, Visitor};
 
-/// What kind of value a field takes.
+/// What shape of value a field takes, as the input struct declares it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FieldKind {
+pub enum ValueShape {
     /// Text, and what else is written as text, such as decimals.
     Text,
     /// A password (the framework's `Password`): never shown, never filled in from the record.
@@ -37,9 +37,9 @@ pub enum FieldKind {
     /// One of these values.
     Choice(Vec<&'static str>),
     /// Several values of one kind, such as a `Vec<String>`.
-    List(Box<FieldKind>),
+    List(Box<ValueShape>),
     /// Values under keys the user names, such as a `BTreeMap<String, String>`.
-    Map(Box<FieldKind>),
+    Map(Box<ValueShape>),
     /// A struct with fields of its own.
     Group(Vec<Field>),
     /// Something a form can't ask for.
@@ -50,7 +50,7 @@ pub enum FieldKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field {
     pub name: &'static str,
-    pub kind: FieldKind,
+    pub kind: ValueShape,
     /// The field is an `Option`, so it may be left empty.
     pub optional: bool,
     /// The field is the framework's `Sometimes`, which a request may leave out.
@@ -68,7 +68,7 @@ pub(crate) enum Search {
     Words,
 }
 
-impl FieldKind {
+impl ValueShape {
     /// How the table's search looks in a column of this kind: text, a whole number and an enum's
     /// values; `None` for any other kind, which a filter narrows instead.
     pub(crate) const fn search(&self) -> Option<Search> {
@@ -94,13 +94,13 @@ impl Field {
 #[must_use]
 pub fn fields<T: DeserializeOwned>() -> Vec<Field> {
     match describe::<T>(&mut Vec::new()).kind {
-        FieldKind::Group(fields) => fields,
+        ValueShape::Group(fields) => fields,
         _ => Vec::new(),
     }
 }
 
 /// What kind of value `T` is, and whether it is an `Option`: a model column's type, for one.
-pub(crate) fn kind_of<T: DeserializeOwned>() -> (FieldKind, bool) {
+pub(crate) fn kind_of<T: DeserializeOwned>() -> (ValueShape, bool) {
     let found = describe::<T>(&mut Vec::new());
     (found.kind, found.optional)
 }
@@ -119,7 +119,7 @@ enum Step {
 
 /// What a pass found at the end of its path.
 struct Found {
-    kind: FieldKind,
+    kind: ValueShape,
     optional: bool,
     sometimes: bool,
 }
@@ -138,7 +138,7 @@ fn describe<T: DeserializeOwned>(path: &mut Vec<Step>) -> Found {
     let deeper = |path: &mut Vec<Step>, step| -> Found {
         if path.len() >= DEEPEST {
             return Found {
-                kind: FieldKind::Other,
+                kind: ValueShape::Other,
                 optional: false,
                 sometimes: false,
             };
@@ -150,9 +150,9 @@ fn describe<T: DeserializeOwned>(path: &mut Vec<Step>) -> Found {
     };
     let kind = match heard.shape {
         Shape::Leaf(kind) => kind,
-        Shape::Seq => FieldKind::List(Box::new(deeper(path, Step::Item).kind)),
-        Shape::Map => FieldKind::Map(Box::new(deeper(path, Step::Value).kind)),
-        Shape::Struct(names) => FieldKind::Group(
+        Shape::Seq => ValueShape::List(Box::new(deeper(path, Step::Item).kind)),
+        Shape::Map => ValueShape::Map(Box::new(deeper(path, Step::Value).kind)),
+        Shape::Struct(names) => ValueShape::Group(
             names
                 .iter()
                 .map(|name| {
@@ -166,7 +166,7 @@ fn describe<T: DeserializeOwned>(path: &mut Vec<Step>) -> Found {
                 })
                 .collect(),
         ),
-        Shape::Unknown => FieldKind::Other,
+        Shape::Unknown => ValueShape::Other,
     };
     Found {
         kind,
@@ -183,7 +183,7 @@ struct Heard {
 }
 
 enum Shape {
-    Leaf(FieldKind),
+    Leaf(ValueShape),
     Struct(&'static [&'static str]),
     Seq,
     Map,
@@ -223,7 +223,7 @@ impl Down<'_> {
         Err(Stop)
     }
 
-    fn leaf<T>(self, kind: FieldKind) -> Result<T, Stop> {
+    fn leaf<T>(self, kind: ValueShape) -> Result<T, Stop> {
         self.heard(|| Shape::Leaf(kind))
     }
 }
@@ -242,25 +242,25 @@ impl<'de> Deserializer<'de> for Down<'_> {
     type Error = Stop;
 
     hears! {
-        deserialize_bool => FieldKind::Boolean,
-        deserialize_i8 => FieldKind::Integer,
-        deserialize_i16 => FieldKind::Integer,
-        deserialize_i32 => FieldKind::Integer,
-        deserialize_i64 => FieldKind::Integer,
-        deserialize_i128 => FieldKind::Integer,
-        deserialize_u8 => FieldKind::Integer,
-        deserialize_u16 => FieldKind::Integer,
-        deserialize_u32 => FieldKind::Integer,
-        deserialize_u64 => FieldKind::Integer,
-        deserialize_u128 => FieldKind::Integer,
-        deserialize_f32 => FieldKind::Number,
-        deserialize_f64 => FieldKind::Number,
-        deserialize_char => FieldKind::Text,
-        deserialize_bytes => FieldKind::Other,
-        deserialize_byte_buf => FieldKind::Other,
-        deserialize_unit => FieldKind::Other,
-        deserialize_identifier => FieldKind::Text,
-        deserialize_ignored_any => FieldKind::Other,
+        deserialize_bool => ValueShape::Boolean,
+        deserialize_i8 => ValueShape::Integer,
+        deserialize_i16 => ValueShape::Integer,
+        deserialize_i32 => ValueShape::Integer,
+        deserialize_i64 => ValueShape::Integer,
+        deserialize_i128 => ValueShape::Integer,
+        deserialize_u8 => ValueShape::Integer,
+        deserialize_u16 => ValueShape::Integer,
+        deserialize_u32 => ValueShape::Integer,
+        deserialize_u64 => ValueShape::Integer,
+        deserialize_u128 => ValueShape::Integer,
+        deserialize_f32 => ValueShape::Number,
+        deserialize_f64 => ValueShape::Number,
+        deserialize_char => ValueShape::Text,
+        deserialize_bytes => ValueShape::Other,
+        deserialize_byte_buf => ValueShape::Other,
+        deserialize_unit => ValueShape::Other,
+        deserialize_identifier => ValueShape::Text,
+        deserialize_ignored_any => ValueShape::Other,
     }
 
     fn deserialize_str<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Stop> {
@@ -294,11 +294,11 @@ impl<'de> Deserializer<'de> for Down<'_> {
         }
         // The framework's uploaded file is read as a newtype that says what it is.
         if expecting(&visitor) == "an uploaded file" {
-            return self.leaf(FieldKind::File);
+            return self.leaf(ValueShape::File);
         }
         // So is its password, which says what it is the same way.
         if expecting(&visitor) == "a password string" {
-            return self.leaf(FieldKind::Password);
+            return self.leaf(ValueShape::Password);
         }
         visitor.visit_newtype_struct(self)
     }
@@ -309,15 +309,15 @@ impl<'de> Deserializer<'de> for Down<'_> {
         variants: &'static [&'static str],
         _visitor: V,
     ) -> Result<V::Value, Stop> {
-        self.leaf(FieldKind::Choice(variants.to_vec()))
+        self.leaf(ValueShape::Choice(variants.to_vec()))
     }
 
     fn deserialize_unit_struct<V: Visitor<'de>>(self, _name: &'static str, _visitor: V) -> Result<V::Value, Stop> {
-        self.leaf(FieldKind::Other)
+        self.leaf(ValueShape::Other)
     }
 
     fn deserialize_tuple<V: Visitor<'de>>(self, _len: usize, _visitor: V) -> Result<V::Value, Stop> {
-        self.leaf(FieldKind::Other)
+        self.leaf(ValueShape::Other)
     }
 
     fn deserialize_tuple_struct<V: Visitor<'de>>(
@@ -326,7 +326,7 @@ impl<'de> Deserializer<'de> for Down<'_> {
         _len: usize,
         _visitor: V,
     ) -> Result<V::Value, Stop> {
-        self.leaf(FieldKind::Other)
+        self.leaf(ValueShape::Other)
     }
 
     fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Stop> {
@@ -426,19 +426,19 @@ fn expecting<'de, V: Visitor<'de>>(visitor: &V) -> String {
 
 /// What a value written as text is, by what its type says it expects. The framework's date and
 /// time types (from `jiff`) say "a date string", "a timestamp string" and so on.
-fn written_as_text<'de, V: Visitor<'de>>(visitor: &V) -> FieldKind {
+fn written_as_text<'de, V: Visitor<'de>>(visitor: &V) -> ValueShape {
     match expecting(visitor).as_str() {
-        "a date string" => FieldKind::Date,
-        "a time string" => FieldKind::Time,
-        "a datetime string" => FieldKind::DateTime,
-        "a timestamp string" => FieldKind::Moment,
-        _ => FieldKind::Text,
+        "a date string" => ValueShape::Date,
+        "a time string" => ValueShape::Time,
+        "a datetime string" => ValueShape::DateTime,
+        "a timestamp string" => ValueShape::Moment,
+        _ => ValueShape::Text,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Field, FieldKind, fields};
+    use super::{Field, ValueShape, fields};
     use laravel::Enum;
     use laravel::hash::Password;
     use laravel::time::Timestamp;
@@ -500,42 +500,42 @@ mod tests {
         assert_eq!(
             fields::<StoreProduct>(),
             vec![
-                field("name", FieldKind::Text, false),
-                field("price_cents", FieldKind::Integer, false),
-                field("weight", FieldKind::Number, true),
-                field("is_featured", FieldKind::Boolean, false),
-                field("status", FieldKind::Choice(vec!["active", "on_hold"]), false),
-                field("released_on", FieldKind::Date, true),
-                field("published_at", FieldKind::Moment, true),
-                field("opens_at", FieldKind::Time, false),
-                field("starts", FieldKind::DateTime, false),
-                field("password", FieldKind::Password, false),
-                field("photo", FieldKind::File, true),
-                field("tag_ids", FieldKind::List(Box::new(FieldKind::Integer)), false),
-                field("tags", FieldKind::List(Box::new(FieldKind::Text)), false),
+                field("name", ValueShape::Text, false),
+                field("price_cents", ValueShape::Integer, false),
+                field("weight", ValueShape::Number, true),
+                field("is_featured", ValueShape::Boolean, false),
+                field("status", ValueShape::Choice(vec!["active", "on_hold"]), false),
+                field("released_on", ValueShape::Date, true),
+                field("published_at", ValueShape::Moment, true),
+                field("opens_at", ValueShape::Time, false),
+                field("starts", ValueShape::DateTime, false),
+                field("password", ValueShape::Password, false),
+                field("photo", ValueShape::File, true),
+                field("tag_ids", ValueShape::List(Box::new(ValueShape::Integer)), false),
+                field("tags", ValueShape::List(Box::new(ValueShape::Text)), false),
                 field(
                     "statuses",
-                    FieldKind::List(Box::new(FieldKind::Choice(vec!["active", "on_hold"]))),
+                    ValueShape::List(Box::new(ValueShape::Choice(vec!["active", "on_hold"]))),
                     true
                 ),
                 field(
                     "parts",
-                    FieldKind::List(Box::new(FieldKind::Group(vec![
-                        field("name", FieldKind::Text, false),
-                        field("quantity", FieldKind::Integer, true),
+                    ValueShape::List(Box::new(ValueShape::Group(vec![
+                        field("name", ValueShape::Text, false),
+                        field("quantity", ValueShape::Integer, true),
                     ]))),
                     false
                 ),
-                field("specs", FieldKind::Map(Box::new(FieldKind::Text)), false),
+                field("specs", ValueShape::Map(Box::new(ValueShape::Text)), false),
                 field(
                     "shipping",
-                    FieldKind::Group(vec![
-                        field("city", FieldKind::Text, false),
-                        field("lines", FieldKind::List(Box::new(FieldKind::Text)), false),
+                    ValueShape::Group(vec![
+                        field("city", ValueShape::Text, false),
+                        field("lines", ValueShape::List(Box::new(ValueShape::Text)), false),
                     ]),
                     false
                 ),
-                field("photos", FieldKind::List(Box::new(FieldKind::File)), false),
+                field("photos", ValueShape::List(Box::new(ValueShape::File)), false),
             ]
         );
     }
@@ -558,7 +558,7 @@ mod tests {
             left_out,
             vec![("name", true, true), ("note", true, true), ("sku", false, false)]
         );
-        assert_eq!(found[0].kind, FieldKind::Text);
+        assert_eq!(found[0].kind, ValueShape::Text);
         assert!(!found[0].optional);
         assert!(found[1].optional);
     }

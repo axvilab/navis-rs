@@ -344,9 +344,8 @@ pub(crate) trait AnyResource: Send + Sync {
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, list::Neighbours>;
 
-    /// The form's fields that hold a moment in time: the browser sends them on the panel's clock,
-    /// without a zone.
-    fn moment_fields(&self) -> Vec<&'static str>;
+    /// Each field of the form and the kind that reads what it sent.
+    fn field_kinds(&self) -> Vec<(&'static str, crate::kind::Fills)>;
     /// The fields that hold money.
     fn money_fields(&self) -> Vec<Money>;
     /// Each field of the form and its label, as `names` words it.

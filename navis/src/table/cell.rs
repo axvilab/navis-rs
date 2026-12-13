@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::{Align, Color, ColumnSpec, Look, text_of};
 use crate::block::Block;
-use crate::form::probe::FieldKind;
+use crate::form::probe::ValueShape;
 use crate::icon::alias;
 pub(crate) use crate::kind::CellContext;
 use crate::kind::{CellContent, Shape};
@@ -33,17 +33,17 @@ pub(crate) enum Kind {
 
 impl Kind {
     /// The same kind as an input's field has it: what the search and the filters decide by.
-    pub(crate) const fn field_kind(self) -> FieldKind {
+    pub(crate) const fn field_kind(self) -> ValueShape {
         match self {
-            Self::Text => FieldKind::Text,
-            Self::Integer => FieldKind::Integer,
-            Self::Number => FieldKind::Number,
-            Self::Boolean => FieldKind::Boolean,
-            Self::Date => FieldKind::Date,
-            Self::Time => FieldKind::Time,
-            Self::DateTime => FieldKind::DateTime,
-            Self::Moment => FieldKind::Moment,
-            Self::Other => FieldKind::Other,
+            Self::Text => ValueShape::Text,
+            Self::Integer => ValueShape::Integer,
+            Self::Number => ValueShape::Number,
+            Self::Boolean => ValueShape::Boolean,
+            Self::Date => ValueShape::Date,
+            Self::Time => ValueShape::Time,
+            Self::DateTime => ValueShape::DateTime,
+            Self::Moment => ValueShape::Moment,
+            Self::Other => ValueShape::Other,
         }
     }
 }

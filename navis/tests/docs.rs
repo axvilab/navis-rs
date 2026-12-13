@@ -768,6 +768,86 @@ mod plugin_guide {
             }
         }
     }
+
+    /// The field kind and its option of the guide.
+    mod fields {
+        use super::Product;
+
+        use navis::WholeNumber;
+        use navis::kind::{Control, FieldContext, FieldKind, Sent};
+
+        /// A count typed as people write it, `1,200` or `1 200`, with "pcs" after the box.
+        pub struct StockCount;
+
+        impl<T: WholeNumber> FieldKind<T> for StockCount {
+            fn control(&self, cx: &FieldContext<'_>) -> Control {
+                Control::text().decimal_keys().suffix(cx.text("pcs"))
+            }
+
+            fn read(&self, sent: &str, cx: &FieldContext<'_>) -> Sent {
+                // What groups thousands goes; the reader's decimal separator stays, and fails.
+                let decimal = cx.decimal_separator();
+                let digits: String = sent
+                    .chars()
+                    .filter(|c| !c.is_whitespace() && (*c == decimal || !matches!(c, ',' | '.')))
+                    .collect();
+                if digits.is_empty() {
+                    return Sent::value("");
+                }
+                match digits.parse::<i64>() {
+                    Ok(count) => Sent::value(count.to_string()),
+                    Err(_) => Sent::invalid(cx.text("Not a number of items.")),
+                }
+            }
+        }
+
+        use laravel::model::Model;
+        use navis::form::cursor::FieldCursor;
+        use navis::{Form, InputForm};
+
+        pub trait StockCountFields<T> {
+            #[must_use]
+            fn stock_count(self) -> Self
+            where
+                T: WholeNumber;
+        }
+
+        impl<M: Model, C: FieldCursor<Value = T>, T, I> StockCountFields<T> for Form<M, C, I> {
+            fn stock_count(self) -> Self
+            where
+                T: WholeNumber,
+            {
+                self.kind(StockCount)
+            }
+        }
+
+        impl<I, C: FieldCursor<Value = T>, T, R> StockCountFields<T> for InputForm<I, C, R> {
+            fn stock_count(self) -> Self
+            where
+                T: WholeNumber,
+            {
+                self.kind(StockCount)
+            }
+        }
+
+        #[laravel::input(fills = Product)]
+        #[validate(anyone)]
+        pub struct StoreProduct {
+            pub name: String,
+            pub stock: i32,
+        }
+
+        pub struct CountedProducts;
+
+        #[navis::resource(input = StoreProduct)]
+        impl navis::Resource for CountedProducts {
+            type Model = Product;
+
+            fn form(form: Form<Product>) -> Form<Product> {
+                form.field(Product::stock).stock_count()
+            }
+        }
+    }
 }
 
 /// Every Rust block of the guides is code of this file, compared without white space.

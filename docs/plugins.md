@@ -7,7 +7,7 @@ order: 6
 
 A plugin is a crate that adds to the panel through the same public API the panel's own parts
 use. This guide adds a **kind**: how a column of a table, a detail of a record's page and a value
-of a related card show a value, and what a table's filter asks for.
+of a related card show a value, what a table's filter asks for, and how a form's field is edited.
 
 The panel's own kinds work this way. `.money(Currency::USD)` is short for
 `.kind(MoneyKind::new(Currency::USD))`, `.date()` for `.kind(DateKind)`, and so on for
@@ -217,6 +217,107 @@ fn table(table: Table<Product>) -> Table<Product> {
 A kind is kept once per filter, when the panel starts. What a filter is set to is read once a
 request, for the list, its chip and its form.
 
+## Field kinds
+
+A field's kind says how a form edits a field: the control it is edited with, what the control
+starts with, and how what was sent is read before the application's input struct reads it. It
+is a value that implements `FieldKind<T>` for the types `T` of the fields it can edit. The
+panel's own fields are kinds too: `.textarea()` is `.kind(TextareaKind::new(4))`, `.markdown()`
+is `.kind(MarkdownKind)`, `.money(..)` and `.money_minor(..)` are `MoneyKind` and
+`MinorMoneyKind`, the same values a column and a filter take, and a field of text, a number, a
+date, a time or a yes or no takes the kind of its type unless it names one.
+
+```rust
+use navis::WholeNumber;
+use navis::kind::{Control, FieldContext, FieldKind, Sent};
+
+/// A count typed as people write it, `1,200` or `1 200`, with "pcs" after the box.
+pub struct StockCount;
+
+impl<T: WholeNumber> FieldKind<T> for StockCount {
+    fn control(&self, cx: &FieldContext<'_>) -> Control {
+        Control::text().decimal_keys().suffix(cx.text("pcs"))
+    }
+
+    fn read(&self, sent: &str, cx: &FieldContext<'_>) -> Sent {
+        // What groups thousands goes; the reader's decimal separator stays, and fails.
+        let decimal = cx.decimal_separator();
+        let digits: String = sent
+            .chars()
+            .filter(|c| !c.is_whitespace() && (*c == decimal || !matches!(c, ',' | '.')))
+            .collect();
+        if digits.is_empty() {
+            return Sent::value("");
+        }
+        match digits.parse::<i64>() {
+            Ok(count) => Sent::value(count.to_string()),
+            Err(_) => Sent::invalid(cx.text("Not a number of items.")),
+        }
+    }
+}
+```
+
+- `control` says which control the panel draws: `Control::text()`, `number()`, `textarea(rows)`,
+  `checkbox()`, `select(..)` of values and their labels, `date()`, `time()`, `date_time()`,
+  `password()`, or one of the browser's own boxes, `input(InputType::Color)` (also `Email`,
+  `Url`, `Tel` and `Range`, a slider). `.prefix(..)` and `.suffix(..)` go inside the box,
+  `.step(..)` and `.range(min, max)` set a number's or a slider's steps and ends, and
+  `.decimal_keys()` is for amounts typed as people write them. The panel draws the label, the
+  helper, the error under the field and what was typed when the form comes back; the control
+  works without the script.
+- `fill` is what the control starts with, from the record's value, a `CellValue`; the value as
+  text unless the kind says, as money shows `19,99` in Ukrainian.
+- `read` gets what was sent, as text, and says what the input struct gets: `Sent::value(..)`,
+  `Sent::left_out()`, or `Sent::invalid(message)` when it can't be read at all. Then the form
+  comes back with the message under the field and what was typed, and nothing is saved. A kind
+  never writes, and the rules about what is allowed (required, at most, unique) stay the input
+  struct's.
+
+`FieldContext` has the field's name, the reader's language (`cx.text(..)`, `cx.number(..)`,
+`cx.decimal_separator()`) and the panel's clock and time zone. A plugin adds its option as for
+a column, on a resource's form and on a page's form after a field:
+
+```rust
+use laravel::model::Model;
+use navis::form::cursor::FieldCursor;
+use navis::{Form, InputForm};
+
+pub trait StockCountFields<T> {
+    #[must_use]
+    fn stock_count(self) -> Self
+    where
+        T: WholeNumber;
+}
+
+impl<M: Model, C: FieldCursor<Value = T>, T, I> StockCountFields<T> for Form<M, C, I> {
+    fn stock_count(self) -> Self
+    where
+        T: WholeNumber,
+    {
+        self.kind(StockCount)
+    }
+}
+
+impl<I, C: FieldCursor<Value = T>, T, R> StockCountFields<T> for InputForm<I, C, R> {
+    fn stock_count(self) -> Self
+    where
+        T: WholeNumber,
+    {
+        self.kind(StockCount)
+    }
+}
+```
+
+```rust
+fn form(form: Form<Product>) -> Form<Product> {
+    form.field(Product::stock).stock_count()
+}
+```
+
+On a field that doesn't hold whole numbers it doesn't compile. Files, lists and fields that pick
+related records are drawn in the panel's own way and take no kind. A kind is kept once per
+field, when the panel starts.
+
 ## A copy of a record
 
 The built-in Duplicate, `Action::replicate()`, is made of public parts a plugin or an
@@ -242,4 +343,4 @@ for any resource that creates records: the form asks the policy again, and savin
 a record like any other, through the store's input struct.
 
 A whole example plugin, `navis-stock-level`, is in the repository's `examples/` folder, with a
-column kind and a filter kind; the demo uses both on its products.
+column kind, a filter kind and a field kind; the demo uses all three on its products.

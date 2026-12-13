@@ -40,7 +40,7 @@ use laravel::model::{Column, JoinItem, ManyToMany, Model};
 use laravel::time::tz::TimeZone;
 use serde::Serialize;
 
-use self::probe::{Field, FieldKind};
+use self::probe::{Field, ValueShape};
 use crate::Currency;
 use crate::action::Spec;
 use crate::action::kind::FieldAction;
@@ -48,6 +48,7 @@ use crate::block::InputField;
 use crate::format::Formats;
 use crate::i18n::Names;
 use crate::icon::Icon;
+use crate::kind::{Control, Drawn, FieldContext};
 use crate::relation::{Related, RelationKind, RelationSpec};
 use crate::resource::{short_name, words};
 use crate::table::cell::{self, CellValue};

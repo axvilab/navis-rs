@@ -2,6 +2,7 @@
 //! passes at start.
 
 use super::*;
+use crate::kind::{Fills, MarkdownKind, MinorMoneyKind, MoneyKind, TextareaKind};
 use crate::value::{Monetary, Textual, Uploaded, WholeNumber};
 
 impl<M: Model> FormSpec<M> {
@@ -11,13 +12,22 @@ impl<M: Model> FormSpec<M> {
         let model = M::META.name;
         let spec = self.last();
         assert!(
-            spec.field.kind == FieldKind::Text,
+            spec.field.kind == ValueShape::Text,
             "Navis: the form of `{model}` edits `{}` as markdown, which isn't text",
             spec.field.name
         );
-        spec.markdown = true;
-        spec.rows = Some(10);
-        spec.wide = true;
+        self.kind(Fills::new::<_, String>(MarkdownKind));
+    }
+
+    /// The field is edited as `kind` says. Markdown takes the form's whole width.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the field is one the form draws in its own way: a file, a list, a map.
+    #[track_caller]
+    pub(super) fn kind(&mut self, kind: Fills) {
+        let model = M::META.name;
+        self.last().set_kind(kind, model);
     }
 
     /// Stops at start when the field isn't one or several of an enum's values.
@@ -26,8 +36,8 @@ impl<M: Model> FormSpec<M> {
         let model = M::META.name;
         let spec = self.last();
         let choices = match &spec.field.kind {
-            FieldKind::Choice(_) => true,
-            FieldKind::List(item) => matches!(**item, FieldKind::Choice(_)),
+            ValueShape::Choice(_) => true,
+            ValueShape::List(item) => matches!(**item, ValueShape::Choice(_)),
             _ => false,
         };
         assert!(
@@ -46,16 +56,12 @@ impl<M: Model> FormSpec<M> {
         assert!(
             matches!(
                 spec.field.kind,
-                FieldKind::Integer | FieldKind::Number | FieldKind::Text
+                ValueShape::Integer | ValueShape::Number | ValueShape::Text
             ),
             "Navis: the form of `{model}` edits `{}` as money, which holds no number",
             spec.field.name
         );
-        spec.money = Some(Money {
-            field: spec.field.name,
-            currency,
-            minor: false,
-        });
+        self.kind(Fills::new::<_, f64>(MoneyKind::new(currency)));
     }
 
     /// Stops at start when the input struct's field isn't a whole number.
@@ -64,15 +70,11 @@ impl<M: Model> FormSpec<M> {
         let model = M::META.name;
         let spec = self.last();
         assert!(
-            spec.field.kind == FieldKind::Integer,
+            spec.field.kind == ValueShape::Integer,
             "Navis: the form of `{model}` keeps `{}` in a currency's smallest unit, which needs a whole number",
             spec.field.name
         );
-        spec.money = Some(Money {
-            field: spec.field.name,
-            currency,
-            minor: true,
-        });
+        self.kind(Fills::new::<_, i64>(MinorMoneyKind::new(currency)));
     }
 
     /// Each field's name and its label in the reader's language, as the form shows it.
@@ -85,7 +87,7 @@ impl<M: Model> FormSpec<M> {
 
     /// The money fields.
     pub(crate) fn money_fields(&self) -> Vec<Money> {
-        self.fields.iter().filter_map(|spec| spec.money.clone()).collect()
+        self.fields.iter().filter_map(FieldSpec::money).collect()
     }
 
     /// Stops at start when the input struct has no field for `column`, or the field shows
@@ -157,8 +159,8 @@ impl<M: Model> FormSpec<M> {
         self.fields
             .iter()
             .filter(|spec| match &spec.field.kind {
-                FieldKind::List(item) => **item != FieldKind::File,
-                FieldKind::Map(_) => true,
+                ValueShape::List(item) => **item != ValueShape::File,
+                ValueShape::Map(_) => true,
                 _ => false,
             })
             .map(|spec| spec.field.name)
@@ -176,7 +178,7 @@ impl<M: Model> FormSpec<M> {
     pub(crate) fn file_lists(&self) -> Vec<&'static str> {
         self.fields
             .iter()
-            .filter(|spec| matches!(&spec.field.kind, FieldKind::List(item) if **item == FieldKind::File))
+            .filter(|spec| matches!(&spec.field.kind, ValueShape::List(item) if **item == ValueShape::File))
             .map(|spec| spec.field.name)
             .collect()
     }
@@ -252,9 +254,9 @@ impl<M: Model> FormSpec<M> {
                 side(affix.prefix)
             );
             let spec = self.fields.iter().find(|spec| spec.field.name == affix.field);
+            // A box of the panel's own: the type's, or money's.
             let boxed = spec.is_some_and(|spec| {
-                !spec.markdown
-                    && spec.rows.is_none()
+                spec.kind.as_ref().is_none_or(|kind| kind.money.is_some())
                     && matches!(
                         control(&spec.field),
                         Some("text" | "number" | "date" | "datetime-local" | "time")
@@ -280,20 +282,15 @@ impl<M: Model> FormSpec<M> {
         self
     }
 
-    /// The fields that hold a moment in time.
-    pub(crate) fn moments(&self) -> Vec<&'static str> {
-        self.fields
-            .iter()
-            .filter(|spec| spec.field.kind == FieldKind::Moment)
-            .map(|spec| spec.field.name)
-            .collect()
+    /// Each field and the kind it is read by.
+    pub(crate) fn kinds(&self) -> Vec<(&'static str, Fills)> {
+        kinds(&self.fields)
     }
 
     /// What the form's fields need before the input struct reads what was sent.
     pub(crate) fn shapes(&self) -> Shapes {
         Shapes {
-            moments: self.moments(),
-            money: self.money_fields(),
+            kinds: kinds(&self.fields),
             lists: self.list_shapes(),
             file_lists: self.file_lists(),
         }
@@ -309,7 +306,7 @@ impl<M: Model> FormSpec<M> {
                 let control = control(&spec.field)?;
                 Some(crate::record_view::EntrySpec {
                     span: spec.span,
-                    wide: spec.wide || matches!(control, "rows" | "pairs") || spec.markdown,
+                    wide: spec.wide || matches!(control, "rows" | "pairs"),
                     section: spec.section.clone(),
                     ..crate::record_view::EntrySpec::named(spec.field.name, spec.label.clone())
                 })
@@ -347,7 +344,27 @@ impl<M: Model, C, I> Form<M, C, I> {
         C: FieldCursor,
         C::Value: Textual,
     {
-        self.spec.last().rows = Some(4);
+        self.spec.kind(Fills::new::<_, String>(TextareaKind::new(4)));
+        self
+    }
+
+    /// Edits the field as `kind` says: the control it is edited with, what the control starts
+    /// with and how what was sent is read, before the input struct reads it. The options
+    /// `.textarea()`, `.markdown()`, `.money(..)` and `.money_minor(..)` are kinds too, and a
+    /// plugin adds its own ([`FieldKind`](crate::kind::FieldKind)). On a field of a type the kind
+    /// doesn't edit it doesn't compile.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the field is a file, a list or a map, which the form draws in its own way.
+    #[must_use]
+    #[track_caller]
+    pub fn kind<K>(mut self, kind: K) -> Self
+    where
+        C: FieldCursor,
+        K: crate::kind::FieldKind<C::Value>,
+    {
+        self.spec.kind(Fills::new::<K, C::Value>(kind));
         self
     }
 

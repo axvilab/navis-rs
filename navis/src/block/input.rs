@@ -228,7 +228,31 @@ impl<T, C, R> InputForm<T, C, R> {
         C: FieldCursor,
         C::Value: Textual,
     {
-        self.form.last().rows = Some(4);
+        let input = self.form.input;
+        self.form.last().set_kind(
+            crate::kind::Fills::new::<_, String>(crate::kind::TextareaKind::new(4)),
+            input,
+        );
+        self
+    }
+
+    /// Edits the field as `kind` says, as a resource's
+    /// [`Form::kind`](crate::Form::kind) does. On a field of a type the kind doesn't edit it
+    /// doesn't compile.
+    ///
+    /// # Panics
+    ///
+    /// When the field is a file, a list or a map, which the form draws in its own way.
+    #[track_caller]
+    pub fn kind<K>(mut self, kind: K) -> Self
+    where
+        C: FieldCursor,
+        K: crate::kind::FieldKind<C::Value>,
+    {
+        let input = self.form.input;
+        self.form
+            .last()
+            .set_kind(crate::kind::Fills::new::<K, C::Value>(kind), input);
         self
     }
 

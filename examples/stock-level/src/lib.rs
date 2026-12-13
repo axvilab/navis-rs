@@ -1,23 +1,28 @@
 //! An example plugin for Navis: a column kind that shows how many of a thing are left, red when
-//! none are, amber when few, and a filter of the rows with few or none left. It uses only the
-//! panel's public API, as any plugin does.
+//! none are, amber when few, a filter of the rows with few or none left, and a field kind for
+//! typing a count. It uses only the panel's public API, as any plugin does.
 //!
 //! ```ignore
-//! use navis_stock_level::{StockLevelColumns, StockLevelFilters};
+//! use navis_stock_level::{StockCountFields, StockLevelColumns, StockLevelFilters};
 //!
 //! table.column(Product::stock).stock_level(5)
 //! table.filter(Product::stock).low_stock(5)
 //! view.detail(Product::stock).stock_level(5)
+//! form.field(Product::stock).stock_count()
 //! ```
 //!
-//! On a column that doesn't hold whole numbers it doesn't compile.
+//! On a column or a field that doesn't hold whole numbers it doesn't compile.
 
 use laravel::db::{Condition, Expr};
 use laravel::model::Model;
-use navis::kind::{CellContent, CellContext, CellValue, ColumnKind, FilterContext, FilterControl, FilterKind};
+use navis::form::cursor::FieldCursor;
+use navis::kind::{
+    CellContent, CellContext, CellValue, ColumnKind, Control, FieldContext, FieldKind, FilterContext, FilterControl,
+    FilterKind, Sent,
+};
 use navis::record_view::SingleValueCursor;
 use navis::table::{ColumnCursor, FilterCursor};
-use navis::{Align, Color, RecordView, Table, WholeNumber};
+use navis::{Align, Color, Form, InputForm, RecordView, Table, WholeNumber};
 
 /// How many are left: a red badge at none, an amber one at `low` or fewer, else the number.
 #[derive(Clone, Copy, Debug)]
@@ -167,5 +172,60 @@ impl<M: Model, C: FilterCursor<Value = T>, T> StockLevelFilters<T> for Table<M, 
         T: WholeNumber,
     {
         self.kind(LowStock::new(low))
+    }
+}
+
+/// A count of things typed as people write it, with the reader's thousands separator, `1,200` in
+/// English or `1 200` in Ukrainian, and "pcs" after the box. What isn't a whole number comes back
+/// with "Not a number of items." under the field.
+#[derive(Clone, Copy, Debug)]
+pub struct StockCount;
+
+impl<T: WholeNumber> FieldKind<T> for StockCount {
+    fn control(&self, cx: &FieldContext<'_>) -> Control {
+        Control::text().decimal_keys().suffix(cx.text("pcs"))
+    }
+
+    fn read(&self, sent: &str, cx: &FieldContext<'_>) -> Sent {
+        // Spaces and the separators that group thousands go; a decimal separator stays, and fails.
+        let decimal = cx.decimal_separator();
+        let digits: String = sent
+            .chars()
+            .filter(|c| !c.is_whitespace() && *c != '\'' && (*c == decimal || !matches!(c, ',' | '.')))
+            .collect();
+        if digits.is_empty() {
+            return Sent::value("");
+        }
+        match digits.parse::<i64>() {
+            Ok(count) => Sent::value(count.to_string()),
+            Err(_) => Sent::invalid(cx.text("Not a number of items.")),
+        }
+    }
+}
+
+/// `.stock_count()` after a form's field of whole numbers.
+pub trait StockCountFields<T> {
+    /// Edits the field as a [`StockCount`].
+    #[must_use]
+    fn stock_count(self) -> Self
+    where
+        T: WholeNumber;
+}
+
+impl<M: Model, C: FieldCursor<Value = T>, T, I> StockCountFields<T> for Form<M, C, I> {
+    fn stock_count(self) -> Self
+    where
+        T: WholeNumber,
+    {
+        self.kind(StockCount)
+    }
+}
+
+impl<I, C: FieldCursor<Value = T>, T, R> StockCountFields<T> for InputForm<I, C, R> {
+    fn stock_count(self) -> Self
+    where
+        T: WholeNumber,
+    {
+        self.kind(StockCount)
     }
 }

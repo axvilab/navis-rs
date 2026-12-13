@@ -67,7 +67,11 @@ async fn run_action<U: PanelUser>(
     let Some(info) = resource.action(kind, action) else {
         return Err(laravel::abort(404));
     };
-    let typed = as_the_input_struct_reads_it(&mut request, &resource.action_shapes(kind, action), &state.0.timezone);
+    let typed = as_the_input_struct_reads_it(
+        &mut request,
+        &resource.action_shapes(kind, action),
+        (state, &visit.lang),
+    );
     let sent: ActionSent = request.validate().await?;
     // Sent from a related list without delete, or from a page opened from one, nothing that
     // deletes runs.
@@ -155,7 +159,11 @@ async fn run_action<U: PanelUser>(
     if let Some(parent) = parent_of(state, &visit, &request, handler, (via.as_deref(), &keys)).await? {
         parts.extensions.insert(parent);
     }
-    match resource.run_action((&request, parts), kind, action, &keys).await? {
+    let ran = match typed.refused() {
+        Some(errors) => Ran::Invalid(errors),
+        None => resource.run_action((&request, parts), kind, action, &keys).await?,
+    };
+    match ran {
         Ran::Invalid(errors) => {
             typed.put_back(&mut request);
             let page = resource

@@ -123,5 +123,7 @@
     "Send a reminder": "Erinnerung senden",
     "Reminder sent": "Erinnerung gesendet",
     "Few left": "Wenig übrig",
+    "pcs": "Stk.",
+    "Not a number of items.": "Keine Stückzahl.",
     "None left": "Nichts übrig"
 }

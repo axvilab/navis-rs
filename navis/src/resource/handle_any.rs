@@ -843,8 +843,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
-    fn moment_fields(&self) -> Vec<&'static str> {
-        self.form.as_ref().map(FormSpec::moments).unwrap_or_default()
+    fn field_kinds(&self) -> Vec<(&'static str, crate::kind::Fills)> {
+        self.form.as_ref().map(FormSpec::kinds).unwrap_or_default()
     }
 
     fn money_fields(&self) -> Vec<Money> {

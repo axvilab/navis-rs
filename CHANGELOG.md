@@ -4,6 +4,39 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [0.5.2] - unreleased
+
+### Added
+
+- Field kinds: `navis::kind::FieldKind<T>`, how a form edits a field. A kind says the control
+  the field is edited with (`Control`: text, number, textarea, checkbox, select, date, time,
+  date and time, password, or one of the browser's own boxes by `InputType`: colour, email,
+  URL, phone, slider; with `.prefix(..)`, `.suffix(..)`, `.step(..)`, `.range(..)`,
+  `.decimal_keys()`), what the control starts with from the record (`fill`), and how what was
+  sent is read before the input struct reads it (`read`, answering with `Sent::value(..)`,
+  `Sent::left_out()` or `Sent::invalid(message)`, which shows the message under the field and
+  saves nothing). `FieldContext` has the field's name, the reader's language and the panel's
+  clock. A field takes one with `.field(Product::stock).kind(StockCount)`, on a resource's or
+  an action's `Form` and on a page's `InputForm`; a plugin adds its own option on
+  `Form<M, C: FieldCursor>` and `InputForm<I, C: FieldCursor>`. A kind for another type than
+  the field's doesn't compile.
+- The panel's own fields are kinds: `TextareaKind` (`.textarea()`), `MarkdownKind`
+  (`.markdown()`), `PasswordKind`, and `MoneyKind` and `MinorMoneyKind` (`.money(..)`,
+  `.money_minor(..)`), the values a column and a filter of money take. A field of text, a
+  number, a date, a time or a yes or no takes the kind of its type unless it names one.
+- The example plugin `navis-stock-level` has a field kind, `.stock_count()`, which the demo's
+  product form uses.
+
+### Changed
+
+- A page's form (`InputForm`) reads its fields as a resource's form does: a moment in time
+  (`Timestamp`) is read on the panel's clock, as the browser's control writes it, and the form
+  comes back with what was typed in it.
+- `.kind(..)` on a field that is a file, a list or a map stops the application at start, naming
+  the field: the form draws those in its own way.
+
+No public item is renamed or removed in this version; there is nothing to migrate.
+
 ## [0.5.1] - 2026-12-14
 
 ### Added

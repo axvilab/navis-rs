@@ -46,10 +46,10 @@ pub(crate) async fn store<U: PanelUser>(
         if !visit.pages.iter().any(|seen| seen == &slug) {
             return Err(laravel::abort(403));
         }
-        return page_submit(&state, visit, page, None, (parts, &request)).await;
+        return page_submit(&state, visit, page, None, (parts, &mut request)).await;
     }
     let resource = resource_of(&state, &visit, &slug)?;
-    let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
+    let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), (&state, &visit.lang));
     without_unsent(&mut request, resource.unsent_fields(false));
     let sent: Sent = request.validate().await?;
     let via = match sent.via.as_deref() {
@@ -92,7 +92,11 @@ pub(crate) async fn store<U: PanelUser>(
         foreign_key: shown.foreign_key,
         attach: shown.attach.clone(),
     });
-    let saved = match refused_picks(&state, &visit, resource.as_ref(), &request, &picks, None).await? {
+    let refused = match typed.refused() {
+        Some(errors) => Some(errors),
+        None => refused_picks(&state, &visit, resource.as_ref(), &request, &picks, None).await?,
+    };
+    let saved = match refused {
         Some(errors) => Saved::Invalid(errors),
         None => {
             resource
@@ -143,10 +147,10 @@ pub(crate) async fn update<U: PanelUser>(
         && page.record.is_none()
     {
         page_record(resource.as_ref(), page, None, &request).await?;
-        return page_submit(&state, visit, page, None, (parts, &request)).await;
+        return page_submit(&state, visit, page, None, (parts, &mut request)).await;
     }
     without_empty_passwords(&mut request, resource.password_fields());
-    let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), &state.0.timezone);
+    let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), (&state, &visit.lang));
     without_unsent(&mut request, resource.unsent_fields(true));
     let sent: Sent = request.validate().await?;
     // Sent from a page opened from a related list that takes editing away, nothing is saved.
@@ -172,7 +176,11 @@ pub(crate) async fn update<U: PanelUser>(
         files: sent.drop,
     };
     let picks = sent_picks(resource.as_ref(), &mut request).await?;
-    let saved = match refused_picks(&state, &visit, resource.as_ref(), &request, &picks, Some(&key)).await? {
+    let refused = match typed.refused() {
+        Some(errors) => Some(errors),
+        None => refused_picks(&state, &visit, resource.as_ref(), &request, &picks, Some(&key)).await?,
+    };
+    let saved = match refused {
         Some(errors) => Saved::Invalid(errors),
         None => {
             let picker = picking.as_ref().map(|picking| &picking.picker);
@@ -192,19 +200,13 @@ pub(crate) async fn update<U: PanelUser>(
     answer(&state, &visit, resource.as_ref(), &request, sending, saved, Some(&key)).await
 }
 
-/// Turns the moments a form sends, written on the panel's clock without a zone as the browser's
-/// date-and-time control writes them (`2026-12-04T10:30`), into moments in time
-/// (`2026-12-04T08:30:00Z` on Kyiv's winter clock), which a `Timestamp` field reads. Anything
-/// else, such as an empty field or a value with its own zone, is left as it is.
-/// What the form sent, written as its input struct reads it: moments on the panel's clock in
-/// UTC, and amounts of money in the units the field holds. Returns what was typed in those
-/// fields, so a form sent back with what is wrong shows it as typed.
-pub(super) fn as_the_input_struct_reads_it(request: &mut Request, shapes: &Shapes, zone: &TimeZone) -> Typed {
-    let mut fields = shapes.moments.clone();
-    fields.extend(shapes.money.iter().map(|money| money.field));
-    let typed = Typed::of(request, fields);
-    on_the_panels_clock(request, shapes.moments.clone(), zone);
-    in_the_fields_units(request, shapes.money.clone());
+/// What the form sent, written as its input struct reads it: each field as its kind reads it
+/// (moments on the panel's clock in UTC, amounts of money in the units the field holds), lists
+/// tidied. Returns what was typed in the fields their kinds rewrote or couldn't read, so a form
+/// sent back with what is wrong shows it as typed. `reader` is the panel and the reader's
+/// language.
+pub(super) fn as_the_input_struct_reads_it(request: &mut Request, shapes: &Shapes, reader: (&State, &str)) -> Typed {
+    let typed = by_kinds(request, shapes.kinds.clone(), reader);
     as_lists(request, shapes.lists.clone());
     without_new_files(request, shapes.file_lists.clone());
     typed
@@ -213,11 +215,56 @@ pub(super) fn as_the_input_struct_reads_it(request: &mut Request, shapes: &Shape
 /// What the fields of a resource's form need before its input struct reads them.
 fn resource_shapes(resource: &dyn AnyResource) -> Shapes {
     Shapes {
-        moments: resource.moment_fields(),
-        money: resource.money_fields(),
+        kinds: resource.field_kinds(),
         lists: resource.list_shapes(),
         file_lists: resource.file_lists(),
     }
+}
+
+/// Each field sent as text, as its kind reads it. What a kind rewrote, left out or couldn't
+/// read is kept as typed.
+fn by_kinds(request: &mut Request, kinds: Vec<(&'static str, Fills)>, (state, lang): (&State, &str)) -> Typed {
+    let typed = Typed::default();
+    if kinds.is_empty() {
+        return typed;
+    }
+    let (kept, refused) = (Arc::clone(&typed.kept), Arc::clone(&typed.refused));
+    let (i18n, zone, lang) = (Arc::clone(&state.0.i18n), state.0.timezone.clone(), lang.to_owned());
+    request.transform_input(move |input| {
+        let formats = crate::format::Formats::new(&lang);
+        let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut refused = refused.lock().unwrap_or_else(PoisonError::into_inner);
+        for (field, kind) in &kinds {
+            let Some(Value::String(text)) = input.get(*field) else {
+                continue;
+            };
+            let text = text.clone();
+            let cx = FieldContext {
+                name: field,
+                lang: &lang,
+                i18n: &i18n,
+                formats: &formats,
+                zone: &zone,
+                now: laravel::time::Timestamp::now(),
+            };
+            match kind.read(&text, &cx).0 {
+                Reading::Value(value) if value == text => continue,
+                Reading::Value(value) => {
+                    input.insert((*field).to_owned(), Value::String(value));
+                }
+                Reading::LeftOut => {
+                    input.remove(*field);
+                }
+                Reading::Invalid(message) => {
+                    if !refused.iter().any(|(name, _)| name == field) {
+                        refused.push((*field, message));
+                    }
+                }
+            }
+            kept.push((*field, Value::String(text)));
+        }
+    });
+    typed
 }
 
 /// A field of several files with no new one sent: a browser leaves it out, and the input
@@ -282,28 +329,28 @@ pub(super) fn as_lists(request: &mut Request, shapes: Vec<(&'static str, form::L
     });
 }
 
-/// What the user typed in the fields the panel rewrites before the input struct reads them.
-pub(super) struct Typed(Arc<Mutex<Vec<(&'static str, Value)>>>);
+/// What the user typed in the fields their kinds rewrote before the input struct read them, and
+/// what a kind couldn't read.
+#[derive(Default)]
+pub(super) struct Typed {
+    kept: Arc<Mutex<Vec<(&'static str, Value)>>>,
+    refused: Arc<Mutex<Vec<(&'static str, String)>>>,
+}
 
 impl Typed {
-    fn of(request: &mut Request, fields: Vec<&'static str>) -> Self {
-        let kept = Arc::new(Mutex::new(Vec::new()));
-        if !fields.is_empty() {
-            let into = Arc::clone(&kept);
-            request.transform_input(move |input| {
-                let mut kept = into.lock().unwrap_or_else(PoisonError::into_inner);
-                for field in &fields {
-                    if let Some(value) = input.get(*field) {
-                        kept.push((*field, value.clone()));
-                    }
-                }
-            });
+    /// What the fields' kinds couldn't read, each said under its field.
+    pub(super) fn refused(&self) -> Option<InvalidInput> {
+        let refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
+        if refused.is_empty() {
+            return None;
         }
-        Self(kept)
+        Some(refused.iter().fold(InvalidInput::new(), |errors, (field, message)| {
+            errors.with(*field, message.clone())
+        }))
     }
 
     pub(super) fn put_back(self, request: &mut Request) {
-        let typed = std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner));
+        let typed = std::mem::take(&mut *self.kept.lock().unwrap_or_else(PoisonError::into_inner));
         if typed.is_empty() {
             return;
         }
@@ -313,59 +360,6 @@ impl Typed {
             }
         });
     }
-}
-
-/// Amounts typed as people write them (`1 234,50`) as the field takes them: `123450` for a field
-/// that holds cents, `1234.50` for one that holds the amount. An amount that can't be read is
-/// left as typed, for the input struct's rules to report.
-fn in_the_fields_units(request: &mut Request, fields: Vec<Money>) {
-    if fields.is_empty() {
-        return;
-    }
-    // A currency's decimals don't depend on the language.
-    let formats = crate::format::Formats::new("en");
-    let fields: Vec<(Money, u32)> = fields
-        .into_iter()
-        .map(|money| {
-            let digits = formats.currency_digits(money.currency.code());
-            (money, digits)
-        })
-        .collect();
-    request.transform_input(move |input| {
-        for (money, digits) in &fields {
-            let Some(Value::String(text)) = input.get_mut(money.field) else {
-                continue;
-            };
-            let Some(amount) = form::in_smallest_units(text, *digits) else {
-                continue;
-            };
-            *text = if money.minor {
-                amount.to_string()
-            } else {
-                form::in_whole_units(i128::from(amount), *digits)
-            };
-        }
-    });
-}
-
-fn on_the_panels_clock(request: &mut Request, fields: Vec<&'static str>, zone: &TimeZone) {
-    if fields.is_empty() {
-        return;
-    }
-    let zone = zone.clone();
-    request.transform_input(move |input| {
-        for field in &fields {
-            let Some(Value::String(text)) = input.get_mut(*field) else {
-                continue;
-            };
-            let Ok(local) = text.parse::<civil::DateTime>() else {
-                continue;
-            };
-            if let Ok(moment) = zone.to_timestamp(local) {
-                *text = moment.to_string();
-            }
-        }
-    });
 }
 
 /// What a form sent that its answer needs: the records its pickers picked, and the form whose
