@@ -5,7 +5,7 @@
 // on a detail, a form's field, a page's field and a block alike.
 #![allow(dead_code)]
 use laravel::model::{BelongsTo, BelongsToMany, model};
-use navis::block::Card;
+use navis::block::{Card, NotRun};
 use navis::{
     Color, Columns, Complete, Currency, Cursor, Empty, Form, Icon, InputForm, LabelPosition, Place, RecordView, Resource, Span,
     ViewStyle,
@@ -142,7 +142,8 @@ pub struct Message {
     pub body: String,
 }
 
-fn page_form() -> InputForm<Message, impl Complete> {
+/// Its fields, which the caller gives a handler: `.run(..)` before a page takes it.
+fn page_form() -> InputForm<Message, impl Complete, NotRun> {
     InputForm::<Message>::new()
         .field(Message::subject)
         .span(Columns::Two)

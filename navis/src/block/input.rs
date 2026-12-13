@@ -3,7 +3,7 @@
 use std::marker::PhantomData;
 
 use super::*;
-use crate::action::kind::NotRun;
+pub use crate::action::kind::NotRun;
 use crate::form::cursor::{
     Complete, Cursor, FieldCursor, NoItem, NotSection, OnField, OnSection, SectionCursor, TakesColumns,
 };
@@ -40,7 +40,7 @@ pub struct Runs;
 
 /// A page's form that takes what it sends: the state a page takes a form in.
 #[diagnostic::on_unimplemented(
-    message = "a page's form needs its handler, but this form is `{Self}`",
+    message = "a page's form needs its handler, `.run(..)`, but this one is `{Self}`",
     label = "a form without `.run(..)`",
     note = "give it the handler that takes what it sends: `InputForm::new().run(save)`, with `async fn save(cx: PageContext<User>, input: Settings) -> navis::Result<Done>`; without one the form accepts nothing"
 )]
@@ -49,11 +49,13 @@ pub trait HasRun {}
 #[diagnostic::do_not_recommend]
 impl HasRun for Runs {}
 
-impl<T: serde::de::DeserializeOwned> InputForm<T, NoItem, NotRun> {
+// `new` is on `InputForm<T>`, the type a form has once it runs, so `InputForm::<Message>::new()`
+// names the input struct as it did before the handler's state; the form it gives has none yet.
+impl<T: serde::de::DeserializeOwned> InputForm<T> {
     /// The form of `T`'s fields, empty; `.run(save)` gives it its handler and `T`. A page takes
     /// the form only after `.run(..)`: one without a handler doesn't compile.
-    pub fn new() -> Self {
-        Self {
+    pub fn new() -> InputForm<T, NoItem, NotRun> {
+        InputForm {
             form: crate::form::PageForm::of::<T>(),
             settings: Block::new("input-form"),
             input: PhantomData,
@@ -272,7 +274,7 @@ impl<T, V> Copy for InputField<T, V> {}
 
 impl<T: serde::de::DeserializeOwned> Default for InputForm<T, NoItem, NotRun> {
     fn default() -> Self {
-        Self::new()
+        InputForm::new()
     }
 }
 

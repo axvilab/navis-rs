@@ -6,12 +6,12 @@ error[E0277]: `i64` isn't text
    |
    = help: the trait `Textual` is not implemented for `i64`
    = note: text is a `String`, or an `Option` of one; a newtype over one says so with `impl navis::Textual for Slug {}`
-note: required by a bound in `InputForm::<T, C>::textarea`
+note: required by a bound in `InputForm::<T, C, R>::textarea`
   --> src/block/input.rs
    |
-   | impl<T, C> InputForm<T, C> {
+   | impl<T, C, R> InputForm<T, C, R> {
 ...
    |     pub fn textarea(mut self) -> Self
 ...
    |         C::Value: Textual,
-   |                   ^^^^^^^ required by this bound in `InputForm::<T, C>::textarea`
+   |                   ^^^^^^^ required by this bound in `InputForm::<T, C, R>::textarea`
