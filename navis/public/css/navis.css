@@ -2078,19 +2078,23 @@ html:has(dialog.nv-modal[open]) body { padding-inline-end: var(--nv-scrollbar, 0
 .nv-form-part-description { margin: 0; color: var(--nv-muted); }
 .nv-form-step-header { display: grid; gap: var(--nv-space-2); }
 .nv-form-step-number { color: var(--nv-muted); font-variant-numeric: tabular-nums; }
-.nv-form-stepbar, .nv-form-step-buttons { display: none; }
+.nv-steps.nv-form-stepbar, .nv-form-step-buttons { display: none; }
 [data-script] .nv-form-part:not(.is-active),
 [data-script] .nv-form-step:not(.is-active),
 [data-script] .nv-form-part > .nv-form-part-heading,
 [data-script] .nv-form-step-header > .nv-form-part-heading { display: none; }
-[data-script] .nv-form-stepbar { display: flex; margin-bottom: calc(var(--gap) * 0.5); }
+[data-script] .nv-steps.nv-form-stepbar { display: flex; margin-bottom: calc(var(--gap) * 0.5); }
 [data-script] .nv-form-step-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--nv-space-4); }
 [data-script] .nv-form-step-buttons > :first-child:not(:last-child) { margin-inline-end: auto; }
+/* On the last step "Back" leads the row of the form's own buttons under it. */
+[data-script] .nv-form-step:last-child > .nv-form-step-buttons { justify-content: flex-start; }
 /* Until the last step the form's own buttons wait: "Next" leads there. */
 [data-script] .nv-form:has(.nv-form-step.is-active ~ .nv-form-step) > .nv-form-actions { display: none; }
 .nv-form-stepbar .nv-step:not(.is-reached) .nv-step-dot svg { visibility: hidden; }
 .nv-form-stepbar .nv-step.is-reached .nv-step-label { cursor: pointer; }
 .nv-form-stepbar .nv-badge { margin-inline-start: var(--nv-space-2); vertical-align: middle; }
+/* Stacked on a narrow window, the route stays short: the steps' fields come right after it. */
+.nv-steps.nv-form-stepbar { --nv-step-gap: var(--nv-space-5); }
 
 /* ---- Components: fields and inputs ------------------------------------------- */
 
