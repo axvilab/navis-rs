@@ -315,6 +315,15 @@ impl<M: Model> FormSpec<M> {
         (self.sections.columns, entries)
     }
 
+    /// What a step's "Next" shows of `errors`; see [`step_errors`].
+    pub(crate) fn step_errors(
+        &self,
+        errors: &laravel::validation::InvalidInput,
+        step: usize,
+    ) -> laravel::validation::InvalidInput {
+        step_errors(&self.fields, errors, step)
+    }
+
     /// The names of the input struct's fields.
     pub(crate) fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.fields.iter().map(|spec| spec.field.name)
@@ -576,23 +585,119 @@ impl<M: Model, C, I> Form<M, C, I> {
         self
     }
 
-    /// Starts a section at the field named next; it runs to the next section or the form's end.
-    /// A field follows it: a section with no field doesn't compile, at the form's end or before
-    /// another section.
+    /// Starts a step at the field named next; it runs to the next step or the form's end. The
+    /// form for a new record shows one step at a time, "Next" checking the step's fields
+    /// first; the form for a record, which may be changed anywhere, shows its steps as tabs.
+    /// A field follows it: a step with nothing in it doesn't compile.
+    ///
+    /// ```ignore
+    /// form.step("Customer").field(Order::customer)
+    ///     .step("Delivery").description("Where it goes.").field(Order::address)
+    /// ```
+    #[must_use]
+    pub fn step(mut self, label: impl Into<String>) -> Form<M, OnStep, I>
+    where
+        C: NotSection,
+    {
+        self.spec.sections.start_step(label.into());
+        Form::at(self.spec)
+    }
+
+    /// Starts a tab at the field named next; it runs to the next tab, the next step or the
+    /// form's end. One tab shows at a time; fields before the first tab show above them. A
+    /// field follows it: a tab with nothing in it doesn't compile.
+    ///
+    /// ```ignore
+    /// form.field(Product::name)
+    ///     .tab("Pricing").icon(Icon::Tag).field(Product::price_cents)
+    ///     .tab("Shipping").field(Product::weight_grams)
+    /// ```
+    #[must_use]
+    pub fn tab(mut self, label: impl Into<String>) -> Form<M, OnTab, I>
+    where
+        C: StartsTab,
+    {
+        self.spec.sections.start_tab(label.into());
+        Form::at(self.spec)
+    }
+
+    /// The icon of the tab or the step just started.
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self
+    where
+        C: TabCursor,
+    {
+        self.spec.sections.icon(icon);
+        self
+    }
+
+    /// Starts a section at the field named next; it runs to the next section, tab or step, or
+    /// the form's end. A field follows it: a section with no field doesn't compile, at the
+    /// form's end or before another section.
     #[must_use]
     pub fn section(mut self, heading: impl Into<String>) -> Form<M, OnSection, I>
     where
-        C: NotSection,
+        C: StartsSection,
     {
         self.spec.sections.start(heading.into());
         Form::at(self.spec)
     }
 
-    /// A line under the heading of the section just started.
+    /// Lets the user fold the section just started.
+    #[must_use]
+    pub fn collapsible(mut self) -> Self
+    where
+        C: SectionCursor,
+    {
+        self.spec.sections.fold(false);
+        self
+    }
+
+    /// Folds the section just started until the user opens it; it opens by itself when one
+    /// of its fields has an error.
+    #[must_use]
+    pub fn collapsed(mut self) -> Self
+    where
+        C: SectionCursor,
+    {
+        self.spec.sections.fold(true);
+        self
+    }
+
+    /// Puts the heading and the description of the section just started beside its fields.
+    #[must_use]
+    pub fn aside(mut self) -> Self
+    where
+        C: SectionCursor,
+    {
+        self.spec.sections.set_aside();
+        self
+    }
+
+    /// Boxes the fields from the one named next under `legend`; the box runs to the next
+    /// fieldset, section, tab or step, or the form's end. A field follows it.
+    ///
+    /// ```ignore
+    /// form.section("Pricing")
+    ///     .field(Product::price_cents)
+    ///     .fieldset("Discount").columns(Columns::Two)
+    ///     .field(Product::discount_percent)
+    ///     .field(Product::discount_until)
+    /// ```
+    #[must_use]
+    pub fn fieldset(mut self, legend: impl Into<String>) -> Form<M, OnFieldset, I>
+    where
+        C: StartsFieldset,
+    {
+        self.spec.sections.start_fieldset(legend.into());
+        Form::at(self.spec)
+    }
+
+    /// A line under the heading of the section or the name of the step just started.
     #[must_use]
     pub fn description(mut self, text: impl Into<String>) -> Self
     where
-        C: SectionCursor,
+        C: TakesDescription,
     {
         self.spec.sections.describe(text.into());
         self
@@ -603,13 +708,14 @@ impl<M: Model, C, I> Form<M, C, I> {
     #[must_use]
     pub fn section_description(self, text: impl Into<String>) -> Self
     where
-        C: SectionCursor,
+        C: SectionCursor + TakesDescription,
     {
         self.description(text)
     }
 
-    /// How many columns the fields are laid out in: the form's, before its first field, or the
-    /// section's, right after [`section`](Self::section). The panel's
+    /// How many columns the fields are laid out in: the form's, before its first field, the
+    /// section's, right after [`section`](Self::section), or the fieldset's, right after
+    /// [`fieldset`](Self::fieldset). The panel's
     /// [`form_columns`](crate::Panel::form_columns) otherwise. After a field it doesn't compile:
     /// a field takes [`span`](Self::span) or [`wide`](Self::wide).
     ///

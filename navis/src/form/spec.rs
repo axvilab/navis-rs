@@ -20,6 +20,8 @@ pub(crate) struct FieldSpec {
     pub(crate) span: Option<Columns>,
     /// A section that starts with this field.
     pub(super) section: Option<Section>,
+    /// The step, tab and fieldset that start with this field.
+    pub(super) parts: Parts,
     /// For a file field: the disk and directory its files go to (the resource's address by
     /// default), and the kinds of file the browser offers.
     pub(super) disk: String,
@@ -269,6 +271,7 @@ impl FieldSpec {
             wide: false,
             span: None,
             section: None,
+            parts: Parts::default(),
             blocks: Vec::new(),
             disk: "public".into(),
             directory: None,
@@ -334,6 +337,9 @@ impl PageForm {
         if let Some(section) = self.sections.take() {
             self.fields[at].section = Some(section);
         }
+        if let Some(parts) = self.sections.take_parts() {
+            self.fields[at].parts = parts;
+        }
         self.current = Some(at);
     }
 
@@ -357,6 +363,49 @@ impl PageForm {
         let read = |spec: &FieldSpec| self.values.get(spec.field.name).and_then(json_scalar);
         sections_of(&self.fields, (&[], &[], &[]), self.sections.columns, &read, names, zone)
     }
+}
+
+/// The step of each of `fields`, counted from 0, by name: the fields before the first step are
+/// in it.
+pub(crate) fn steps_of(fields: &[FieldSpec]) -> Vec<(&'static str, usize)> {
+    let mut step = 0;
+    let mut started = false;
+    fields
+        .iter()
+        .map(|spec| {
+            if spec.parts.step.is_some() {
+                step += usize::from(started);
+                started = true;
+            }
+            (spec.field.name, step)
+        })
+        .collect()
+}
+
+/// What a step's "Next" shows of `errors`: those of the fields in the steps up to `step`, and
+/// those of no field of the form, such as a rule about the whole input. Never a file field's:
+/// "Next" sends no file, which comes only with the whole form.
+pub(crate) fn step_errors(
+    fields: &[FieldSpec],
+    errors: &laravel::validation::InvalidInput,
+    step: usize,
+) -> laravel::validation::InvalidInput {
+    let steps = steps_of(fields);
+    let mut kept = laravel::validation::InvalidInput::new();
+    for (key, messages) in errors.errors() {
+        let name = key.split('.').next().unwrap_or(key);
+        let spec = fields.iter().find(|spec| spec.field.name == name);
+        if spec.is_some_and(|spec| is_file(&spec.field.kind)) {
+            continue;
+        }
+        let at = steps.iter().find(|(field, _)| *field == name).map_or(0, |(_, at)| *at);
+        if at <= step {
+            for message in messages {
+                kept.add(key.clone(), message.clone());
+            }
+        }
+    }
+    kept
 }
 
 /// Stops when a field of `fields` spans more columns than its section has; `columns` is the

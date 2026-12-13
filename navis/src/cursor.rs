@@ -102,3 +102,97 @@ impl TakesColumns for OnSection {}
 impl NotSection for NoItem {}
 #[diagnostic::do_not_recommend]
 impl NotSection for AfterSetting {}
+
+/// A step just started, waiting for its first field: `.step("Address")`.
+pub struct OnStep;
+
+/// A tab just started, waiting for its first field or detail: `.tab("Pricing")`.
+pub struct OnTab;
+
+/// A fieldset just started, waiting for its first field or detail: `.fieldset("Discount")`.
+pub struct OnFieldset;
+
+// None of them is finished until a field or a detail follows, as a section isn't.
+#[diagnostic::do_not_recommend]
+impl Cursor for OnStep {
+    type Settled = OnStep;
+}
+#[diagnostic::do_not_recommend]
+impl Cursor for OnTab {
+    type Settled = OnTab;
+}
+#[diagnostic::do_not_recommend]
+impl Cursor for OnFieldset {
+    type Settled = OnFieldset;
+}
+
+/// A state a tab may start after: nothing waiting, or a step just started, whose first part
+/// the tab is.
+#[diagnostic::on_unimplemented(
+    message = "a tab starts with a field or a detail, but `.tab(..)` follows `{Self}`",
+    label = "a tab, a section or a fieldset with nothing in it before it",
+    note = "name the earlier part's fields before the next `.tab(..)`, or leave the empty one out; a tab may start right after `.step(..)`"
+)]
+pub trait StartsTab: Cursor {}
+
+/// A state a section may start after: nothing waiting, or a tab or a step just started, whose
+/// first section it is.
+#[diagnostic::on_unimplemented(
+    message = "a section starts with a field or a detail, but `.section(..)` follows `{Self}`",
+    label = "a section or a fieldset with nothing in it before it",
+    note = "name the earlier section's fields or details before the next `.section(..)`, or leave the empty one out"
+)]
+pub trait StartsSection: Cursor {}
+
+/// A state a fieldset may start after: nothing waiting, or a step, a tab or a section just
+/// started, whose first fieldset it is.
+#[diagnostic::on_unimplemented(
+    message = "a fieldset starts with a field or a detail, but `.fieldset(..)` follows `{Self}`",
+    label = "a fieldset with nothing in it before it",
+    note = "name the earlier fieldset's fields or details before the next `.fieldset(..)`, or leave the empty one out"
+)]
+pub trait StartsFieldset: Cursor {}
+
+/// A tab or a step just started: its icon follows it.
+#[diagnostic::on_unimplemented(
+    message = "an icon follows `.tab(..)` or `.step(..)`, but here it follows `{Self}`",
+    label = "needs `.tab(..)` or `.step(..)` right before it",
+    note = "name the tab or the step first: `.tab(\"Pricing\").icon(Icon::Tag)`"
+)]
+pub trait TabCursor: Cursor {}
+
+/// A section or a step just started: the line under its heading follows it.
+#[diagnostic::on_unimplemented(
+    message = "a description follows `.section(..)` or `.step(..)`, but here it follows `{Self}`",
+    label = "needs `.section(..)` or `.step(..)` right before it",
+    note = "`.description(..)` is the line under a section's heading or a step's name: `.section(\"Payment\").description(\"Tax included.\")`; a field or a detail takes `.helper(..)`"
+)]
+pub trait TakesDescription: Cursor {}
+
+#[diagnostic::do_not_recommend]
+impl<C: NotSection> StartsTab for C {}
+#[diagnostic::do_not_recommend]
+impl StartsTab for OnStep {}
+
+#[diagnostic::do_not_recommend]
+impl<C: StartsTab> StartsSection for C {}
+#[diagnostic::do_not_recommend]
+impl StartsSection for OnTab {}
+
+#[diagnostic::do_not_recommend]
+impl<C: StartsSection> StartsFieldset for C {}
+#[diagnostic::do_not_recommend]
+impl StartsFieldset for OnSection {}
+
+#[diagnostic::do_not_recommend]
+impl TabCursor for OnTab {}
+#[diagnostic::do_not_recommend]
+impl TabCursor for OnStep {}
+
+#[diagnostic::do_not_recommend]
+impl TakesDescription for OnSection {}
+#[diagnostic::do_not_recommend]
+impl TakesDescription for OnStep {}
+
+#[diagnostic::do_not_recommend]
+impl TakesColumns for OnFieldset {}

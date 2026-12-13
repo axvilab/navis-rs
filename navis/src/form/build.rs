@@ -123,6 +123,9 @@ impl<M: Model> FormSpec<M> {
         if let Some(section) = self.sections.take() {
             self.fields[at].section = Some(section);
         }
+        if let Some(parts) = self.sections.take_parts() {
+            self.fields[at].parts = parts;
+        }
         self.fields[at].blocks.append(&mut self.blocks);
         self.current = Some(at);
         self

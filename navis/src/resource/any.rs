@@ -363,6 +363,16 @@ pub(crate) trait AnyResource: Send + Sync {
     /// what comes for them anyway is dropped.
     fn unsent_fields(&self, editing: bool) -> Vec<&'static str>;
 
+    /// What is wrong with the request's input in the steps up to `step` of the form for a new
+    /// record, when the user may create one, with `errors` the fields' kinds found already;
+    /// nothing is saved and no file stored. `None` when nothing is.
+    fn check_step<'a>(
+        &'a self,
+        request: &'a Request,
+        errors: Option<InvalidInput>,
+        step: usize,
+    ) -> Boxed<'a, Option<InvalidInput>>;
+
     /// Creates a record from the request's input when the user may.
     ///
     /// `picking` is the picker of another form the record is created for: the record saved comes

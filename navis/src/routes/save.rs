@@ -28,6 +28,17 @@ pub(crate) struct Sent {
     /// The record the new record is a copy of, by [`Action::replicate`](crate::Action::replicate).
     #[serde(default, rename = "_replicate")]
     replicate: Option<String>,
+    /// A step's "Next": the step, counted from 0, whose fields and those before it are only
+    /// checked; nothing is saved.
+    #[serde(default, rename = "_check")]
+    check: Option<String>,
+}
+
+impl Sent {
+    /// The step a "Next" checks, when the form was sent by one.
+    fn step(&self) -> Option<usize> {
+        self.check.as_deref()?.parse().ok()
+    }
 }
 
 /// `POST {panel}/{resource}`: creates a record from the form.
@@ -92,6 +103,28 @@ pub(crate) async fn store<U: PanelUser>(
         foreign_key: shown.foreign_key,
         attach: shown.attach.clone(),
     });
+    let sending = Sending {
+        picks: &picks,
+        picking: picking.as_ref(),
+        via: shown.as_ref(),
+    };
+    if let Some(step) = sent.step() {
+        // Nothing wrong so far: the next step opens; else the form comes back with what is.
+        let Some(errors) = resource.check_step(&request, typed.refused(), step).await? else {
+            return Ok(StatusCode::NO_CONTENT.into_response());
+        };
+        typed.put_back(&mut request);
+        return answer(
+            &state,
+            &visit,
+            resource.as_ref(),
+            &request,
+            sending,
+            Saved::Invalid(errors),
+            None,
+        )
+        .await;
+    }
     let refused = match typed.refused() {
         Some(errors) => Some(errors),
         None => refused_picks(&state, &visit, resource.as_ref(), &request, &picks, None).await?,
@@ -122,11 +155,6 @@ pub(crate) async fn store<U: PanelUser>(
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
     }
-    let sending = Sending {
-        picks: &picks,
-        picking: picking.as_ref(),
-        via: shown.as_ref(),
-    };
     answer(&state, &visit, resource.as_ref(), &request, sending, saved, None).await
 }
 

@@ -875,6 +875,34 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(|form| form.unsent(editing)).unwrap_or_default()
     }
 
+    fn check_step<'a>(
+        &'a self,
+        request: &'a Request,
+        errors: Option<InvalidInput>,
+        step: usize,
+    ) -> Boxed<'a, Option<InvalidInput>> {
+        Box::pin(async move {
+            let Some(form) = &self.form else {
+                return Err(laravel::abort(404));
+            };
+            if !self.may_create(request).await? {
+                return Err(laravel::abort(403));
+            }
+            // What the fields' kinds couldn't read, said as a save says it, and the input
+            // struct's errors of the other fields.
+            let mut errors = errors.unwrap_or_default();
+            for (field, messages) in R::check(request, false).await?.unwrap_or_default().errors() {
+                if !errors.errors().contains_key(field) {
+                    for message in messages {
+                        errors.add(field.clone(), message.clone());
+                    }
+                }
+            }
+            let errors = form.step_errors(&errors, step);
+            Ok((!errors.is_empty()).then_some(errors))
+        })
+    }
+
     fn store<'a>(
         &'a self,
         request: &'a Request,

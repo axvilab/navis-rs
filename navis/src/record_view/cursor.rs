@@ -24,7 +24,10 @@
 use std::marker::PhantomData;
 
 use crate::cursor::cursor;
-pub use crate::cursor::{AfterSetting, Complete, Cursor, NoItem, NotSection, OnSection, SectionCursor, TakesColumns};
+pub use crate::cursor::{
+    AfterSetting, Complete, Cursor, NoItem, NotSection, OnFieldset, OnSection, OnTab, SectionCursor, StartsFieldset,
+    StartsSection, StartsTab, TakesColumns,
+};
 
 /// A detail showing a value of `T`: a column of the model, `Order::number`, or the record a
 /// belongs-to leads to, `Order::customer`.
