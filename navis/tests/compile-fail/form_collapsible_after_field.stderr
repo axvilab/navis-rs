@@ -1,0 +1,17 @@
+error[E0277]: a section's option follows `.section(..)`, but here it follows `OnField<std::string::String>`
+  --> tests/compile-fail/form_collapsible_after_field.rs:48:31
+   |
+48 |     form.field(Order::number).collapsible()
+   |                               ^^^^^^^^^^^ needs `.section(..)` right before it
+   |
+   = help: the trait `SectionCursor` is not implemented for `OnField<std::string::String>`
+   = note: a section folds or sits aside with `.collapsible()`, `.collapsed()` and `.aside()` right after it: `.section("Payment").collapsible()`; a field or a detail takes `.helper(..)`
+note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::collapsible`
+  --> src/form/options.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn collapsible(mut self) -> Self
+   |     where
+   |         C: SectionCursor,
+   |            ^^^^^^^^^^^^^ required by this bound in `form::options::<impl Form<M, C, I>>::collapsible`

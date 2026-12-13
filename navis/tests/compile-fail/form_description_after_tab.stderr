@@ -1,0 +1,17 @@
+error[E0277]: a description follows `.section(..)` or `.step(..)`, but here it follows `OnTab`
+  --> tests/compile-fail/form_description_after_tab.rs:48:23
+   |
+48 |     form.tab("Order").description("What it is.").field(Order::number)
+   |                       ^^^^^^^^^^^ needs `.section(..)` or `.step(..)` right before it
+   |
+   = help: the trait `TakesDescription` is not implemented for `OnTab`
+   = note: `.description(..)` is the line under a section's heading or a step's name: `.section("Payment").description("Tax included.")`; a field or a detail takes `.helper(..)`
+note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::description`
+  --> src/form/options.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn description(mut self, text: impl Into<String>) -> Self
+   |     where
+   |         C: TakesDescription,
+   |            ^^^^^^^^^^^^^^^^ required by this bound in `form::options::<impl Form<M, C, I>>::description`

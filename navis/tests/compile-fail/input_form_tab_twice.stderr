@@ -1,0 +1,17 @@
+error[E0277]: a tab starts with a field or a detail, but `.tab(..)` follows `OnTab`
+  --> tests/compile-fail/input_form_tab_twice.rs:31:67
+   |
+31 |     let _ = Block::from(InputForm::new().run(send).tab("Message").tab("More").field(Message::subject));
+   |                                                                   ^^^ a tab, a section or a fieldset with nothing in it before it
+   |
+   = help: the trait `StartsTab` is not implemented for `OnTab`
+   = note: name the earlier part's fields before the next `.tab(..)`, or leave the empty one out; a tab may start right after `.step(..)`
+note: required by a bound in `InputForm::<T, C, R>::tab`
+  --> src/block/input.rs
+   |
+   | impl<T, C, R> InputForm<T, C, R> {
+...
+   |     pub fn tab(mut self, label: impl Into<String>) -> InputForm<T, OnTab, R>
+   |     where
+   |         C: StartsTab,
+   |            ^^^^^^^^^ required by this bound in `InputForm::<T, C, R>::tab`

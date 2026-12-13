@@ -53,11 +53,24 @@ pub(crate) struct FieldView {
     pub picker: Option<PickerView>,
 }
 
-/// A run of fields under one heading; the fields before the first section have none.
+/// A run of fields in one grid: under a section's heading, in a fieldset, or neither, such as
+/// the fields before the first section. A run may start a step or a tab too; the fields after
+/// it are in that step or tab until the next one starts.
 #[derive(Debug, Serialize)]
 pub(crate) struct SectionView {
+    /// The step this run starts.
+    pub step: Option<PartView>,
+    /// The tab this run starts.
+    pub tab: Option<PartView>,
+    /// The section's heading, when the run starts a section.
     pub heading: Option<String>,
     pub description: Option<String>,
+    pub collapsible: bool,
+    pub collapsed: bool,
+    pub aside: bool,
+    /// The fieldset's legend, when the run is a fieldset: in the section before it, or in the
+    /// form's grid when no section is started.
+    pub legend: Option<String>,
     /// How many columns its fields are laid out in, when the section or the form says; the
     /// panel's otherwise.
     pub columns: Option<u8>,
@@ -65,6 +78,24 @@ pub(crate) struct SectionView {
     /// Blocks among its fields, each before the field at its index, or at its end.
     #[serde(skip)]
     pub blocks: Vec<(usize, crate::block::Block)>,
+}
+
+/// A tab or a step, as the form template draws it.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct PartView {
+    pub label: String,
+    pub icon: Option<Icon>,
+    pub description: Option<String>,
+}
+
+impl PartView {
+    pub(crate) fn of(part: &Part, names: &Names<'_>) -> Self {
+        Self {
+            label: names.text(&part.label),
+            icon: part.icon,
+            description: part.description.as_deref().map(|text| names.text(text)),
+        }
+    }
 }
 
 /// The form for `record`, or for a new record when there is none. Fields the form can't draw
@@ -161,8 +192,14 @@ pub(super) fn sections_of(
 ) -> Vec<SectionView> {
     let form_columns = columns.map(Columns::count);
     let mut sections = vec![SectionView {
+        step: None,
+        tab: None,
         heading: None,
         description: None,
+        collapsible: false,
+        collapsed: false,
+        aside: false,
+        legend: None,
         columns: form_columns,
         fields: Vec::new(),
         blocks: Vec::new(),
@@ -175,13 +212,34 @@ pub(super) fn sections_of(
                 .extend(blocks.iter().map(|block| (before, block.clone())));
         }
     };
+    // The columns of the section the fields are in, for a fieldset that sets none.
+    let mut section_columns = form_columns;
     for spec in fields {
-        if let Some(section) = &spec.section {
+        let parts = &spec.parts;
+        let starts = parts.step.is_some() || parts.tab.is_some() || parts.fieldset.is_some();
+        if spec.section.is_some() || starts {
+            if parts.step.is_some() || parts.tab.is_some() {
+                section_columns = form_columns;
+            }
             let text = |text: &str| names.text(text);
+            let section = spec.section.as_ref();
+            if let Some(section) = section {
+                section_columns = section.columns.map(Columns::count).or(form_columns);
+            }
+            let fieldset = parts.fieldset.as_ref();
             sections.push(SectionView {
-                heading: Some(text(&section.heading)),
-                description: section.description.as_deref().map(text),
-                columns: section.columns.map(Columns::count).or(form_columns),
+                step: parts.step.as_ref().map(|part| PartView::of(part, names)),
+                tab: parts.tab.as_ref().map(|part| PartView::of(part, names)),
+                heading: section.map(|section| text(&section.heading)),
+                description: section.and_then(|section| section.description.as_deref()).map(text),
+                collapsible: section.is_some_and(|section| section.collapsible),
+                collapsed: section.is_some_and(|section| section.collapsed),
+                aside: section.is_some_and(|section| section.aside),
+                legend: fieldset.map(|fieldset| text(&fieldset.legend)),
+                columns: fieldset
+                    .and_then(|fieldset| fieldset.columns)
+                    .map(Columns::count)
+                    .or(section_columns),
                 fields: Vec::new(),
                 blocks: Vec::new(),
             });
@@ -201,7 +259,11 @@ pub(super) fn sections_of(
         }
     }
     place(&mut sections, blocks);
-    sections.retain(|section| !section.fields.is_empty() || !section.blocks.is_empty());
+    // A run with nothing to show goes, but a step or a tab it starts stays, for the runs after
+    // it; one with nothing at all in it isn't drawn.
+    sections.retain(|section| {
+        !section.fields.is_empty() || !section.blocks.is_empty() || section.step.is_some() || section.tab.is_some()
+    });
     // A field shown while another holds a value starts from that field's value in the record.
     let values: std::collections::HashMap<&str, String> = sections
         .iter()

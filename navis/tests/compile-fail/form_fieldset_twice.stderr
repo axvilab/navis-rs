@@ -1,0 +1,17 @@
+error[E0277]: a fieldset starts with a field or a detail, but `.fieldset(..)` follows `OnFieldset`
+  --> tests/compile-fail/form_fieldset_twice.rs:48:28
+   |
+48 |     form.fieldset("Order").fieldset("Money").field(Order::total_cents)
+   |                            ^^^^^^^^ a fieldset with nothing in it before it
+   |
+   = help: the trait `StartsFieldset` is not implemented for `OnFieldset`
+   = note: name the earlier fieldset's fields or details before the next `.fieldset(..)`, or leave the empty one out
+note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::fieldset`
+  --> src/form/options.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn fieldset(mut self, legend: impl Into<String>) -> Form<M, OnFieldset, I>
+   |     where
+   |         C: StartsFieldset,
+   |            ^^^^^^^^^^^^^^ required by this bound in `form::options::<impl Form<M, C, I>>::fieldset`

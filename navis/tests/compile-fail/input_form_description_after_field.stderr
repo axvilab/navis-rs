@@ -1,11 +1,11 @@
-error[E0277]: a section's option follows `.section(..)`, but here it follows `OnField<std::string::String>`
+error[E0277]: a description follows `.section(..)` or `.step(..)`, but here it follows `OnField<std::string::String>`
   --> tests/compile-fail/input_form_description_after_field.rs:31:76
    |
 31 |     let _ = Block::from(InputForm::new().run(send).field(Message::subject).description("What it is about"));
-   |                                                                            ^^^^^^^^^^^ needs `.section(..)` right before it
+   |                                                                            ^^^^^^^^^^^ needs `.section(..)` or `.step(..)` right before it
    |
-   = help: the trait `SectionCursor` is not implemented for `OnField<std::string::String>`
-   = note: `.description(..)` is the line under a section's heading, and a record's page folds a section or sets it aside with `.collapsible()`, `.collapsed()` and `.aside()`: `.section("Payment").description("Tax included.")`; a field or a detail takes `.helper(..)`
+   = help: the trait `TakesDescription` is not implemented for `OnField<std::string::String>`
+   = note: `.description(..)` is the line under a section's heading or a step's name: `.section("Payment").description("Tax included.")`; a field or a detail takes `.helper(..)`
 note: required by a bound in `InputForm::<T, C, R>::description`
   --> src/block/input.rs
    |
@@ -13,5 +13,5 @@ note: required by a bound in `InputForm::<T, C, R>::description`
 ...
    |     pub fn description(mut self, text: impl Into<String>) -> Self
    |     where
-   |         C: SectionCursor,
-   |            ^^^^^^^^^^^^^ required by this bound in `InputForm::<T, C, R>::description`
+   |         C: TakesDescription,
+   |            ^^^^^^^^^^^^^^^^ required by this bound in `InputForm::<T, C, R>::description`

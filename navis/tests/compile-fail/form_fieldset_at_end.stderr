@@ -1,0 +1,10 @@
+error[E0277]: a definition can't end on `OnFieldset`, an item that isn't finished
+  --> tests/compile-fail/form_fieldset_at_end.rs:47:43
+   |
+47 | fn form(form: Form<Order>) -> Form<Order, impl Complete> {
+   |                                           ^^^^^^^^^^^^^ the definition ends on an unfinished item
+48 |     form.field(Order::number).fieldset("Money")
+   |     ------------------------------------------- return type was inferred to be `navis::Form<Order, OnFieldset>` here
+   |
+   = help: the trait `navis::Complete` is not implemented for `OnFieldset`
+   = note: a section, a tab, a step or a fieldset needs a field or a detail after it: `.section("Price").field(Product::price_cents)`; leave out one with nothing in it

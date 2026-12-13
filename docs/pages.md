@@ -264,7 +264,8 @@ InputForm::new()
 ```
 
 `.label`, `.helper`, `.placeholder`, `.textarea()`, `.wide()`, `.span(..)`, `.section(..)`,
-`.description(..)` and `.columns(..)` work as on a resource's form, and are checked as there
+`.description(..)`, `.columns(..)`, and the tabs, steps and fieldsets of the forms guide
+(`.tab(..)`, `.step(..)`, `.fieldset(..)`, a section's `.collapsible()`) work as on a resource's form, and are checked as there
 when the code compiles: a field's option follows its field right away, `.textarea()` only a field
 of text, `.description(..)` right after `.section(..)`, `.columns(..)` before the first field (the
 form's) or right after `.section(..)` (the section's), and a section with no field after it

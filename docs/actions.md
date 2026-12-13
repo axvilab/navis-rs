@@ -120,7 +120,9 @@ pub struct Restock {
 ```
 
 The action's form takes the options of a resource's form about its fields and sections:
-labels, help, `.textarea()`, `.money(..)`, `.columns(..)`, `.section(..)`, `.visible_when(..)`.
+labels, help, `.textarea()`, `.money(..)`, `.columns(..)`, `.section(..)`, `.visible_when(..)`,
+and its tabs, steps and fieldsets (`.tab(..)`, `.step(..)`, `.fieldset(..)`): a dialog in steps
+checks each step on "Next" before the action runs.
 It names only its own struct's fields, so a misspelled field, a column of the model or a field of
 another struct doesn't compile; nor does what only a resource's form has, such as
 `.open_in(..)`, `.block(..)`, `.disabled()` or a field's `.suffix_action(..)`.

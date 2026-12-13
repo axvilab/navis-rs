@@ -875,6 +875,24 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(|form| form.unsent(editing)).unwrap_or_default()
     }
 
+    fn precognition<'a>(
+        &'a self,
+        request: &'a Request,
+        errors: Option<InvalidInput>,
+        only: &'a [String],
+    ) -> Boxed<'a, Option<InvalidInput>> {
+        Box::pin(async move {
+            let Some(form) = &self.form else {
+                return Err(laravel::abort(404));
+            };
+            if !self.may_create(request).await? {
+                return Err(laravel::abort(403));
+            }
+            let errors = form.validate_only(&form::with_kinds(errors, R::check(request).await?), only);
+            Ok((!errors.is_empty()).then_some(errors))
+        })
+    }
+
     fn store<'a>(
         &'a self,
         request: &'a Request,
@@ -1100,6 +1118,35 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn bulk_limit(&self) -> usize {
         self.actions.bulk_limit
+    }
+
+    fn action_precognition<'a>(
+        &'a self,
+        request: &'a Request,
+        (kind, slug): (Kind, &'a str),
+        keys: &'a [String],
+        errors: Option<InvalidInput>,
+        only: &'a [String],
+    ) -> Boxed<'a, Option<InvalidInput>> {
+        Box::pin(async move {
+            let Some((spec, form)) = self.spec(kind, slug).and_then(|spec| Some((spec, spec.form.as_ref()?))) else {
+                return Err(laravel::abort(404));
+            };
+            let (records, _) = self.records(request, keys).await?;
+            let mut allowed = false;
+            for (_, record) in records {
+                if self.may_run(request, spec, &record).await? {
+                    allowed = true;
+                    break;
+                }
+            }
+            if !allowed {
+                return Err(laravel::abort(403));
+            }
+            let read = (spec.read)(request).await?.err();
+            let errors = form.validate_only(&form::with_kinds(errors, read), only);
+            Ok((!errors.is_empty()).then_some(errors))
+        })
     }
 
     fn run_action<'a>(

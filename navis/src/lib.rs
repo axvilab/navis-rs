@@ -112,7 +112,7 @@ pub mod __private {
     pub use crate::relation::{Probe, RelationSpec, ToMany, ToModel, ToMorph};
     pub use crate::resource::{
         Access, Allowance, Checked, CreateArgument, Links, Operation, Queries, Registration, Relating, StartValues,
-        SyncKeys, UpdateArgument, Writes, start_values,
+        SyncKeys, UpdateArgument, Writes, check, start_values,
     };
     pub use crate::state::extract;
     pub use crate::user::UserType;
@@ -122,7 +122,7 @@ pub mod __private {
     pub use laravel::db::Builder;
     pub use laravel::http::Request;
     pub use laravel::model::{CreateBuilder, Model, UpdateBuilder};
-    pub use laravel::validation::ValidationError;
+    pub use laravel::validation::{InvalidInput, ValidationError};
 
     /// The answer of a resource without a form to a request to save one.
     pub fn not_found() -> laravel::Error {

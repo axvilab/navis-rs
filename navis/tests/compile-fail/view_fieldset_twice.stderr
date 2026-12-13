@@ -1,0 +1,17 @@
+error[E0277]: a fieldset starts with a field or a detail, but `.fieldset(..)` follows `OnFieldset`
+  --> tests/compile-fail/view_fieldset_twice.rs:40:28
+   |
+40 |     view.fieldset("Order").fieldset("Money").detail(Order::total_cents)
+   |                            ^^^^^^^^ a fieldset with nothing in it before it
+   |
+   = help: the trait `StartsFieldset` is not implemented for `OnFieldset`
+   = note: name the earlier fieldset's fields or details before the next `.fieldset(..)`, or leave the empty one out
+note: required by a bound in `RecordView::<M, C>::fieldset`
+  --> src/record_view/mod.rs
+   |
+   | impl<M: Model, C> RecordView<M, C> {
+...
+   |     pub fn fieldset(mut self, legend: impl Into<String>) -> RecordView<M, OnFieldset>
+   |     where
+   |         C: StartsFieldset,
+   |            ^^^^^^^^^^^^^^ required by this bound in `RecordView::<M, C>::fieldset`

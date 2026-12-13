@@ -138,7 +138,7 @@ pub(crate) async fn show<U: PanelUser>(
     if let Some(form) = &page.form {
         // The edit form shown disabled: what its fields need to draw.
         data["form_sections"] = serde_json::to_value(form)?;
-        let mut blocks = serde_json::to_value(crate::block::form_blocks(form, state.0.form_columns.count()))?;
+        let mut blocks = serde_json::to_value(crate::block::form_blocks(form, state.0.form_columns.count(), false))?;
         let names = crate::i18n::Names {
             i18n: &state.0.i18n,
             lang: &visit.lang,

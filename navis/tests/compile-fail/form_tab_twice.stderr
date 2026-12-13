@@ -1,0 +1,17 @@
+error[E0277]: a tab starts with a field or a detail, but `.tab(..)` follows `OnTab`
+  --> tests/compile-fail/form_tab_twice.rs:48:23
+   |
+48 |     form.tab("Order").tab("Money").field(Order::total_cents)
+   |                       ^^^ a tab, a section or a fieldset with nothing in it before it
+   |
+   = help: the trait `StartsTab` is not implemented for `OnTab`
+   = note: name the earlier part's fields before the next `.tab(..)`, or leave the empty one out; a tab may start right after `.step(..)`
+note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::tab`
+  --> src/form/options.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn tab(mut self, label: impl Into<String>) -> Form<M, OnTab, I>
+   |     where
+   |         C: StartsTab,
+   |            ^^^^^^^^^ required by this bound in `form::options::<impl Form<M, C, I>>::tab`

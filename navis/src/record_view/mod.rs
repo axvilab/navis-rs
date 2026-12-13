@@ -39,8 +39,9 @@ pub mod cursor;
 mod spec;
 
 pub use self::cursor::{
-    AfterSetting, Complete, Cursor, DetailCursor, NoItem, NotSection, OnDetail, OnManyToManyDetail, OnSection,
-    PageOrDetail, SectionCursor, SingleValueCursor, TakesColumns,
+    AfterSetting, Complete, Cursor, DetailCursor, NoItem, NotSection, OnDetail, OnFieldset, OnManyToManyDetail,
+    OnSection, OnTab, PageOrDetail, SectionCursor, SingleValueCursor, StartsFieldset, StartsSection, StartsTab,
+    TakesColumns,
 };
 pub(crate) use self::spec::*;
 
@@ -253,13 +254,36 @@ impl<M: Model, C> RecordView<M, C> {
         self
     }
 
-    /// Starts a section at the value named next; it runs to the next section or the page's end.
-    /// A detail follows it: a section with no detail doesn't compile, at the page's end or
-    /// before another section.
+    /// Starts a tab at the value named next; it runs to the next tab or the page's end. One
+    /// tab shows at a time; values before the first tab show above them. A detail follows it:
+    /// a tab with nothing in it doesn't compile.
+    #[must_use]
+    pub fn tab(mut self, label: impl Into<String>) -> RecordView<M, OnTab>
+    where
+        C: StartsTab,
+    {
+        self.spec.sections.start_tab(label.into());
+        RecordView::at(self.spec)
+    }
+
+    /// Boxes the values from the one named next under `legend`; the box runs to the next
+    /// fieldset, section or tab, or the page's end. A detail follows it.
+    #[must_use]
+    pub fn fieldset(mut self, legend: impl Into<String>) -> RecordView<M, OnFieldset>
+    where
+        C: StartsFieldset,
+    {
+        self.spec.sections.start_fieldset(legend.into());
+        RecordView::at(self.spec)
+    }
+
+    /// Starts a section at the value named next; it runs to the next section or tab, or the
+    /// page's end. A detail follows it: a section with no detail doesn't compile, at the page's
+    /// end or before another section.
     #[must_use]
     pub fn section(mut self, heading: impl Into<String>) -> RecordView<M, OnSection>
     where
-        C: NotSection,
+        C: StartsSection,
     {
         self.spec.sections.start(heading.into());
         RecordView::at(self.spec)
@@ -316,8 +340,9 @@ impl<M: Model, C> RecordView<M, C> {
         self
     }
 
-    /// How many columns the values are laid out in: the page's, before its first detail, or the
-    /// section's, right after [`section`](Self::section). The panel's
+    /// How many columns the values are laid out in: the page's, before its first detail, the
+    /// section's, right after [`section`](Self::section), or the fieldset's, right after
+    /// [`fieldset`](Self::fieldset). The panel's
     /// [`form_columns`](crate::Panel::form_columns) otherwise. After a detail it doesn't
     /// compile: a detail takes [`span`](Self::span) or [`wide`](Self::wide).
     #[must_use]
@@ -644,12 +669,16 @@ impl EntryView {
 /// A run of values under one heading; the values before the first section have none.
 #[derive(Debug, Serialize)]
 pub(crate) struct EntrySection {
+    /// The tab this run of values starts.
+    pub tab: Option<crate::form::PartView>,
     pub heading: Option<String>,
     pub description: Option<String>,
     pub columns: Option<u8>,
     pub collapsible: bool,
     pub collapsed: bool,
     pub aside: bool,
+    /// The fieldset's legend, when the run is a fieldset.
+    pub legend: Option<String>,
     pub entries: Vec<EntryView>,
 }
 

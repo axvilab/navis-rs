@@ -20,6 +20,8 @@ pub(crate) struct FieldSpec {
     pub(crate) span: Option<Columns>,
     /// A section that starts with this field.
     pub(super) section: Option<Section>,
+    /// The step, tab and fieldset that start with this field.
+    pub(super) parts: Parts,
     /// For a file field: the disk and directory its files go to (the resource's address by
     /// default), and the kinds of file the browser offers.
     pub(super) disk: String,
@@ -269,6 +271,7 @@ impl FieldSpec {
             wide: false,
             span: None,
             section: None,
+            parts: Parts::default(),
             blocks: Vec::new(),
             disk: "public".into(),
             directory: None,
@@ -295,6 +298,8 @@ pub(crate) struct PageForm {
     pub submit: Option<String>,
     /// The handler that takes what it sends.
     pub run: Option<crate::page::Run>,
+    /// Its input struct's check alone, for a step's "Next".
+    pub check: Option<crate::page::Check>,
     /// What the form is known by among the page's forms: its handler's name.
     pub key: Option<String>,
     /// The field being described: the last one named.
@@ -315,6 +320,7 @@ impl PageForm {
             sections: Sections::default(),
             submit: None,
             run: None,
+            check: None,
             key: None,
             current: None,
             input: std::any::type_name::<T>().rsplit("::").next().unwrap_or_default(),
@@ -333,6 +339,9 @@ impl PageForm {
         };
         if let Some(section) = self.sections.take() {
             self.fields[at].section = Some(section);
+        }
+        if let Some(parts) = self.sections.take_parts() {
+            self.fields[at].parts = parts;
         }
         self.current = Some(at);
     }
@@ -357,6 +366,47 @@ impl PageForm {
         let read = |spec: &FieldSpec| self.values.get(spec.field.name).and_then(json_scalar);
         sections_of(&self.fields, (&[], &[], &[]), self.sections.columns, &read, names, zone)
     }
+}
+
+/// What a Precognition request shows of `errors`: those of the fields it names, `only`, as
+/// a step's "Next" names the fields of the steps so far. Never a file field's: "Next" sends no
+/// file, which comes only with the whole form.
+pub(crate) fn validate_only(
+    fields: &[FieldSpec],
+    errors: &laravel::validation::InvalidInput,
+    only: &[String],
+) -> laravel::validation::InvalidInput {
+    let mut kept = laravel::validation::InvalidInput::new();
+    for (key, messages) in errors.errors() {
+        let name = key.split('.').next().unwrap_or(key);
+        let file = fields
+            .iter()
+            .any(|spec| spec.field.name == name && is_file(&spec.field.kind));
+        if file || !only.iter().any(|named| named == name) {
+            continue;
+        }
+        for message in messages {
+            kept.add(key.clone(), message.clone());
+        }
+    }
+    kept
+}
+
+/// What the fields' kinds couldn't read, `kinds`, said as a save says it, and the input struct's
+/// errors, `read`, of the other fields.
+pub(crate) fn with_kinds(
+    kinds: Option<laravel::validation::InvalidInput>,
+    read: Option<laravel::validation::InvalidInput>,
+) -> laravel::validation::InvalidInput {
+    let mut errors = kinds.unwrap_or_default();
+    for (field, messages) in read.unwrap_or_default().errors() {
+        if !errors.errors().contains_key(field) {
+            for message in messages {
+                errors.add(field.clone(), message.clone());
+            }
+        }
+    }
+    errors
 }
 
 /// Stops when a field of `fields` spans more columns than its section has; `columns` is the

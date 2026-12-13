@@ -604,12 +604,14 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             return Ok(Some(RecordPage {
                 title,
                 sections: vec![EntrySection {
+                    tab: None,
                     heading: None,
                     description: None,
                     columns: None,
                     collapsible: false,
                     collapsed: false,
                     aside: false,
+                    legend: None,
                     entries,
                 }],
                 editable,
@@ -635,23 +637,43 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         }
         let form_columns = columns.map(form::Columns::count);
         let mut sections = vec![EntrySection {
+            tab: None,
             heading: None,
             description: None,
             columns: form_columns,
             collapsible: false,
             collapsed: false,
             aside: false,
+            legend: None,
             entries: Vec::new(),
         }];
+        // The columns of the section the values are in, for a fieldset that sets none.
+        let mut section_columns = form_columns;
         for entry in entries {
-            if let Some(section) = &entry.section {
+            let parts = &entry.parts;
+            if entry.section.is_some() || parts.tab.is_some() || parts.fieldset.is_some() {
+                let section = entry.section.as_ref();
+                if parts.tab.is_some() {
+                    section_columns = form_columns;
+                }
+                if let Some(section) = section {
+                    section_columns = section.columns.map(form::Columns::count).or(form_columns);
+                }
+                let fieldset = parts.fieldset.as_ref();
                 sections.push(EntrySection {
-                    heading: Some(names.text(&section.heading)),
-                    description: section.description.as_deref().map(|text| names.text(text)),
-                    columns: section.columns.map(form::Columns::count).or(form_columns),
-                    collapsible: section.collapsible,
-                    collapsed: section.collapsed,
-                    aside: section.aside,
+                    tab: parts.tab.as_ref().map(|tab| form::PartView::of(tab, &names)),
+                    heading: section.map(|section| names.text(&section.heading)),
+                    description: section
+                        .and_then(|section| section.description.as_deref())
+                        .map(|text| names.text(text)),
+                    columns: fieldset
+                        .and_then(|fieldset| fieldset.columns)
+                        .map(form::Columns::count)
+                        .or(section_columns),
+                    collapsible: section.is_some_and(|section| section.collapsible),
+                    collapsed: section.is_some_and(|section| section.collapsed),
+                    aside: section.is_some_and(|section| section.aside),
+                    legend: fieldset.map(|fieldset| names.text(&fieldset.legend)),
                     entries: Vec::new(),
                 });
             }
@@ -696,7 +718,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 section.entries.push(shown.dressed(entry, self.view_labels, &names));
             }
         }
-        sections.retain(|section| !section.entries.is_empty());
+        // A run with nothing to show goes, but a tab it starts stays, for the runs after it.
+        sections.retain(|section| !section.entries.is_empty() || section.tab.is_some());
         Ok(Some(RecordPage {
             title,
             sections,

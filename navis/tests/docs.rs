@@ -997,6 +997,52 @@ mod form_block {
     }
 }
 
+/// Tabs, steps and fieldsets, from `docs/forms.md`.
+mod form_layout_guide {
+    use navis::{Columns, Complete, Form, Icon};
+
+    use super::shop::Product;
+
+    mod tabs {
+        use super::*;
+
+        #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+        fn form(form: Form<Product>) -> Form<Product, impl Complete> {
+            form.field(Product::name)
+                .tab("General")
+                .icon(Icon::FileText)
+                .field(Product::sku)
+                .field(Product::category)
+                .tab("Pricing")
+                .icon(Icon::Tag)
+                .field(Product::status)
+                .fieldset("Price")
+                .columns(Columns::Two)
+                .field(Product::price_cents)
+                .field(Product::released_on)
+                .section("Sale")
+                .collapsed()
+                .field(Product::sale_ends_at)
+        }
+    }
+
+    mod steps {
+        use super::*;
+
+        #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+        fn form(form: Form<Product>) -> Form<Product, impl Complete> {
+            form.step("Product")
+                .description("What it is and how it is called.")
+                .field(Product::name)
+                .field(Product::sku)
+                .field(Product::category)
+                .step("Price")
+                .field(Product::status)
+                .field(Product::price_cents)
+        }
+    }
+}
+
 /// A file field, named through the input struct, from `docs/forms.md`.
 mod files_guide {
     use laravel::http::UploadedFile;

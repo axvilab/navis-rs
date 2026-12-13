@@ -1,4 +1,4 @@
-error[E0277]: `.columns(..)` sets the columns of the form or the page before its first field or detail, or a section's right after `.section(..)`, but here it follows `OnDetail<std::string::String>`
+error[E0277]: `.columns(..)` sets the columns of the form or the page before its first field or detail, or a section's or a fieldset's right after it starts, but here it follows `OnDetail<std::string::String>`
   --> tests/compile-fail/view_columns_after_detail.rs:40:32
    |
 40 |     view.detail(Order::number).columns(Columns::Two)

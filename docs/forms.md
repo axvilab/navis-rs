@@ -58,8 +58,9 @@ that can't apply doesn't compile:
   file field (see [Files](#files));
 - `.options(..)` and `.record_title(..)` follow a belongs-to's or a many-to-many's field and take
   the model it leads to, and `.creatable(..)` and `.editable(..)` a belongs-to's;
-- `.description(..)` follows `.section(..)`, the line under its heading; `.columns(..)` comes
-  before the first field, for the form, or right after `.section(..)`, for the section;
+- `.description(..)` follows `.section(..)` or `.step(..)`, the line under its heading;
+  `.columns(..)` comes before the first field, for the form, or right after `.section(..)` or
+  `.fieldset(..)`, for it;
 - a section starts with a field, so one at the form's end, or right before another, doesn't
   compile.
 
@@ -115,7 +116,8 @@ Fields lie on a grid of one to four columns, two by default. The nearest setting
   ```
 
 - a form's `.columns(..)`, before its first field;
-- a section's `.columns(..)`, right after `.section(..)`;
+- a section's `.columns(..)`, right after `.section(..)`, and a fieldset's, right after
+  `.fieldset(..)`;
 - a field's `.span(Columns::Two)` takes several columns of its section, and `.wide()`, or
   `.span(Span::Full)`, the whole row.
 
@@ -131,6 +133,71 @@ row wide unless it says otherwise:
 form.field(Product::name)
     .block(Callout::new("Prices include tax"))
     .field(Product::price_cents)
+```
+
+## Tabs, steps and fieldsets
+
+A long form splits into parts. Like `.section(..)`, each starts at the field named next and runs
+to the next one of its kind or a larger one: a step holds tabs, a tab holds sections, a section
+holds fieldsets. Fields before the first tab or step stand above them.
+
+```rust
+fn form(form: Form<Product>) -> Form<Product, impl Complete> {
+    form.field(Product::name)
+        .tab("General")
+        .icon(Icon::FileText)
+        .field(Product::sku)
+        .field(Product::category)
+        .tab("Pricing")
+        .icon(Icon::Tag)
+        .field(Product::status)
+        .fieldset("Price")
+        .columns(Columns::Two)
+        .field(Product::price_cents)
+        .field(Product::released_on)
+        .section("Sale")
+        .collapsed()
+        .field(Product::sale_ends_at)
+}
+```
+
+- `.tab(label)` shows one part at a time under a strip of tabs; `.icon(..)` follows it.
+- `.step(label)` shows one part at a time with "Back" and "Next"; `.description(..)` and
+  `.icon(..)` follow it. "Next" checks the fields of the steps so far, as the input struct's
+  rules say, and saves nothing; a file is checked when the whole form is sent. The form for a
+  record shows its steps as tabs, so any part can be changed, and the record's page does too.
+- `.fieldset(legend)` boxes the fields after it, in its section or in the form's grid;
+  `.columns(..)` right after it sets its own columns.
+- A section folds with `.collapsible()`, starts folded with `.collapsed()`, and sets its
+  heading beside its fields with `.aside()`.
+
+```rust
+fn form(form: Form<Product>) -> Form<Product, impl Complete> {
+    form.step("Product")
+        .description("What it is and how it is called.")
+        .field(Product::name)
+        .field(Product::sku)
+        .field(Product::category)
+        .step("Price")
+        .field(Product::status)
+        .field(Product::price_cents)
+}
+```
+
+The fields keep the order of the input struct, so name them in that order: a part starts at the
+field named right after it. A form sent with an error opens on the first part with one, and a tab
+or a step counts its errors; a folded section with an error opens. A tab sent back with the form
+stays open. Without the script every part shows, one after another under its heading, and the form
+is sent once at the end.
+
+An action's form and a page's `InputForm` take the same `.tab(..)`, `.step(..)`, `.fieldset(..)`
+and the section's options; a record's page (`RecordView`) takes `.tab(..)` and `.fieldset(..)`.
+Like a section, a part with nothing in it doesn't compile:
+
+```text
+error[E0277]: a tab starts with a field or a detail, but `.tab(..)` follows `OnTab`
+   |     form.tab("Order").tab("Money").field(Order::total_cents)
+   |                       ^^^ a tab, a section or a fieldset with nothing in it before it
 ```
 
 

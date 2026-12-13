@@ -393,6 +393,13 @@ pub type Render = fn(Parts) -> Pin<Box<dyn Future<Output = laravel::Result<Page>
 #[doc(hidden)]
 pub type BadgeOf = fn(ErasedPage) -> Pin<Box<dyn Future<Output = laravel::Result<Option<Badge>>> + Send>>;
 
+/// A page form's check of its input alone, for a step's "Next".
+pub(crate) type Check = for<'a> fn(
+    &'a laravel::http::Request,
+) -> Pin<
+    Box<dyn Future<Output = laravel::Result<Option<laravel::validation::InvalidInput>>> + Send + 'a>,
+>;
+
 /// A page form's handler, its input type forgotten: what [`InputForm::run`](crate::InputForm::run)
 /// keeps.
 pub(crate) type Run = std::sync::Arc<
@@ -498,6 +505,12 @@ pub trait SubmitHandler<Args>: Send + 'static {
         parts: Parts,
         request: &'a laravel::http::Request,
     ) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>;
+
+    /// Checks the input only, for a step's "Next": what is wrong, or `None`.
+    #[doc(hidden)]
+    fn check(
+        request: &laravel::http::Request,
+    ) -> Pin<Box<dyn Future<Output = laravel::Result<Option<laravel::validation::InvalidInput>>> + Send + '_>>;
 }
 
 /// `SubmitHandler` for functions of so many extractors before the input, as the framework's
@@ -524,6 +537,10 @@ macro_rules! submit_handler {
                     let input: T = request.validate::<T>().await?;
                     self($($name,)* input).await
                 })
+            }
+
+            fn check(request: &laravel::http::Request) -> Pin<Box<dyn Future<Output = laravel::Result<Option<laravel::validation::InvalidInput>>> + Send + '_>> {
+                Box::pin(crate::resource::check::<T>(request))
             }
         }
     };

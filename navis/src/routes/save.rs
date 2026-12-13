@@ -92,6 +92,28 @@ pub(crate) async fn store<U: PanelUser>(
         foreign_key: shown.foreign_key,
         attach: shown.attach.clone(),
     });
+    let sending = Sending {
+        picks: &picks,
+        picking: picking.as_ref(),
+        via: shown.as_ref(),
+    };
+    if let Some(only) = precognitive(&request) {
+        // Nothing wrong so far: the next step opens; else the form comes back with what is.
+        let Some(errors) = resource.precognition(&request, typed.refused(), &only).await? else {
+            return Ok(precognition_success());
+        };
+        typed.put_back(&mut request);
+        return answer(
+            &state,
+            &visit,
+            resource.as_ref(),
+            &request,
+            sending,
+            Saved::Invalid(errors),
+            None,
+        )
+        .await;
+    }
     let refused = match typed.refused() {
         Some(errors) => Some(errors),
         None => refused_picks(&state, &visit, resource.as_ref(), &request, &picks, None).await?,
@@ -122,11 +144,6 @@ pub(crate) async fn store<U: PanelUser>(
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
     }
-    let sending = Sending {
-        picks: &picks,
-        picking: picking.as_ref(),
-        via: shown.as_ref(),
-    };
     answer(&state, &visit, resource.as_ref(), &request, sending, saved, None).await
 }
 

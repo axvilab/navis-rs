@@ -4,7 +4,7 @@
 use laravel::model::Model;
 
 use super::{DetailOf, Empty, LabelPosition, ViewStyle};
-use crate::form::{Columns, Place, Section, Sections};
+use crate::form::{Columns, Parts, Place, Section, Sections};
 use crate::icon::Icon;
 use crate::kind::Shows;
 use crate::relation::RelationSpec;
@@ -69,6 +69,8 @@ pub(crate) struct EntrySpec {
     pub wide: bool,
     /// A section that starts with this entry.
     pub section: Option<Section>,
+    /// The tab and the fieldset that start with this entry.
+    pub parts: Parts,
     pub label_position: Option<LabelPosition>,
     /// What an empty value shows; a dash by default.
     pub placeholder: Option<String>,
@@ -92,6 +94,7 @@ impl EntrySpec {
             span: None,
             wide: false,
             section: None,
+            parts: Parts::default(),
             label_position: None,
             placeholder: None,
             empty: None,
@@ -138,6 +141,7 @@ impl<M: Model> RecordViewSpec<M> {
         );
         self.entries.push(EntrySpec {
             section: self.sections.take(),
+            parts: self.sections.take_parts().unwrap_or_default(),
             ..EntrySpec::named(name, label)
         });
         self.current = Some(self.entries.len() - 1);

@@ -90,7 +90,11 @@ pub(super) fn form_data<U: PanelUser>(
         .flat_map(|section| &section.fields)
         .any(|field| matches!(field.control, "file" | "files"));
     data["multipart"] = Value::from(multipart);
-    let mut form_blocks = serde_json::to_value(crate::block::form_blocks(&sections, state.0.form_columns.count()))?;
+    let mut form_blocks = serde_json::to_value(crate::block::form_blocks(
+        &sections,
+        state.0.form_columns.count(),
+        editing.is_none(),
+    ))?;
     let names = crate::i18n::Names {
         i18n: &state.0.i18n,
         lang: &visit.lang,

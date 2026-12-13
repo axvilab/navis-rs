@@ -896,6 +896,12 @@ fn writes(
                     (::std::option::Option::None, ::std::option::Option::None)
                 }
 
+                async fn check(
+                    _request: &::navis::__private::Request,
+                ) -> ::navis::__private::Result<::std::option::Option<::navis::__private::InvalidInput>> {
+                    ::std::result::Result::Ok(::std::option::Option::None)
+                }
+
                 #not_found_create
 
                 #not_found_update
@@ -1143,6 +1149,10 @@ fn writes(
     };
     let store_name = name_of(store_input.as_ref());
     let update_name = name_of(update_input.as_ref());
+    let store_check = match &store_input {
+        Some(input) => quote!(::navis::__private::check::<#input>(request).await),
+        None => quote!(::std::result::Result::Ok(::std::option::Option::None)),
+    };
     Ok(quote! {
         impl ::navis::__private::Writes for #resource {
             fn fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
@@ -1163,6 +1173,12 @@ fn writes(
 
             fn inputs() -> (::std::option::Option<&'static str>, ::std::option::Option<&'static str>) {
                 (#store_name, #update_name)
+            }
+
+            async fn check(
+                request: &::navis::__private::Request,
+            ) -> ::navis::__private::Result<::std::option::Option<::navis::__private::InvalidInput>> {
+                #store_check
             }
 
             #create

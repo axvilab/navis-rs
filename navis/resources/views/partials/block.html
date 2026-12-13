@@ -9,7 +9,9 @@
 {%- if node.kind == "section" %}
 {%- set actions %}{% for child in p.actions | default([]) %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
 {%- set footer %}{% if p.footer | default(none) %}{% with node = p.footer | default(none) %}{% include "navis::partials.block" %}{% endwith %}{% endif %}{% endset %}
-<div class="nv-block"{{ common }}>{{ nv.section(heading=p.heading | default(none), description=p.description | default(none), icon=p.icon | default(none), collapsible=p.collapsible | default(false), collapsed=p.collapsed | default(false), aside=p.aside | default(false), compact=p.compact | default(false), secondary=p.secondary | default(false), actions=actions if actions else none, footer=footer if footer else none, body=body, class=node.class | trim, style=node.style | trim) }}</div>
+{#- A folded section of a form opens when one of its fields has an error. -#}
+{%- set failed = namespace(any=false) %}{% for name in p.fields | default([]) %}{% if error(name) %}{% set failed.any = true %}{% endif %}{% endfor %}
+<div class="nv-block"{{ common }}>{{ nv.section(heading=p.heading | default(none), description=p.description | default(none), icon=p.icon | default(none), collapsible=p.collapsible | default(false), collapsed=p.collapsed | default(false) and not failed.any, aside=p.aside | default(false), compact=p.compact | default(false), secondary=p.secondary | default(false), actions=actions if actions else none, footer=footer if footer else none, body=body, class=node.class | trim, style=node.style | trim) }}</div>
 {%- elif node.kind == "card" %}
 <div class="nv-block"{{ common }}>{{ nv.card(compact=p.compact | default(false), href=p.link | default(none), body=body, class=node.class | trim, style=node.style | trim) }}</div>
 {%- elif node.kind == "grid" %}
@@ -53,6 +55,69 @@
 {%- elif node.kind == "value" %}{{ values.entry_value(p.entry) }}
 {%- elif node.kind == "form-grid" %}
 <div class="nv-form-grid" data-columns="{{ p.columns }}">{{ body }}</div>
+{%- elif node.kind == "fieldset" %}
+<div class="nv-block nv-form-fieldset"{{ common }}>{% call nv.fieldset(label=p.legend) %}{{ body }}{% endcall %}</div>
+{%- elif node.kind == "form-tabs" %}
+{#- A form's tabs: every panel is in the page, so without the script they show one after
+    another under their headings and the strip leads to each. With it one shows: the first
+    with an error, else the one open when the form was sent, else the first. -#}
+{%- set open = namespace(failed=none, kept=none, form=false, parts=[]) %}
+{%- for tab in node.children %}
+{%- set id = "nv-part-" ~ (tab.props.fields[0] if tab.props.fields else loop.index) %}
+{%- set count = namespace(n=0) %}{% for name in tab.props.fields %}{% if error(name) %}{% set count.n = count.n + 1 %}{% endif %}{% endfor %}
+{%- if count.n and open.failed is none %}{% set open.failed = id %}{% endif %}
+{%- if old("_tab", "") == id %}{% set open.kept = id %}{% endif %}
+{%- if tab.props.fields %}{% set open.form = true %}{% endif %}
+{%- set open.parts = open.parts + [{"id": id, "errors": count.n, "tab": tab}] %}
+{%- endfor %}
+{%- set parts = open.parts %}
+{%- set active = open.failed or open.kept or parts[0].id %}
+<div class="nv-block nv-form-tabs"{{ common }} data-form-tabs>
+  {%- if open.form %}
+  <input type="hidden" name="_tab" value="{{ active }}" data-tab-kept>
+  {%- endif %}
+  {% call nv.tabs(label=__("Parts of the form") if open.form else __("Parts of the page")) %}
+  {%- for part in parts %}
+  {{ nv.tab(label=part.tab.props.label, active=part.id == active, href="#" ~ part.id, panel=part.id, icon=part.tab.props.icon | default(none), badge=part.errors or none, badge_color="danger", badge_tooltip=trans_choice("One error|:count errors", count=part.errors) if part.errors else none, attrs={"data-form-tab": ""}) }}
+  {%- endfor %}
+  {% endcall %}
+  {%- for part in parts %}
+  <div class="nv-form-part{% if part.id == active %} is-active{% endif %}" role="tabpanel" id="{{ part.id }}" aria-labelledby="{{ part.id }}-tab" tabindex="-1">
+    <h2 class="nv-form-part-heading">{% if part.tab.props.icon | default(none) %}{{ svg_icon(name=part.tab.props.icon) }}{% endif %}<span>{{ part.tab.props.label }}</span>{% if part.errors %}{{ nv.badge(label=part.errors, color="danger", size="sm", tooltip=trans_choice("One error|:count errors", count=part.errors)) }}{% endif %}</h2>
+    {%- if part.tab.props.description | default(none) %}<p class="nv-form-part-description">{{ part.tab.props.description }}</p>{% endif %}
+    {%- for child in part.tab.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}
+  </div>
+  {%- endfor %}
+</div>
+{%- elif node.kind == "form-steps" %}
+{#- A form's steps: without the script they show one after another, numbered, and the form
+    is sent once at the end. With it one shows, the first with an error or else the first;
+    "Next" has the step's fields checked before the next one opens. -#}
+{%- set open = namespace(failed=none, steps=[]) %}
+{%- for step in node.children %}
+{%- set count = namespace(n=0) %}{% for name in step.props.fields %}{% if error(name) %}{% set count.n = count.n + 1 %}{% endif %}{% endfor %}
+{%- if count.n and open.failed is none %}{% set open.failed = loop.index0 %}{% endif %}
+{%- set open.steps = open.steps + [{"label": step.props.label, "note": none, "badge": count.n or none, "badge_tooltip": trans_choice("One error|:count errors", count=count.n) if count.n else none, "errors": count.n, "step": step}] %}
+{%- endfor %}
+{%- set steps = open.steps %}
+{%- set active = open.failed if open.failed is not none else 0 %}
+<div class="nv-block nv-form-steps"{{ common }} data-form-steps>
+  {{ nv.steps(steps=steps, reached=active, checks=true, class="nv-form-stepbar", attrs=(' aria-label="' ~ (__("Steps of the form") | e) ~ '"') | safe) }}
+  {%- for item in steps %}
+  {%- set heading_id = "nv-step-" ~ (item.step.props.fields[0] if item.step.props.fields else loop.index) %}
+  <section class="nv-form-step{% if loop.index0 == active %} is-active{% endif %}" aria-labelledby="{{ heading_id }}">
+    <header class="nv-form-step-header">
+      <h2 class="nv-form-part-heading" id="{{ heading_id }}"><span class="nv-form-step-number">{{ loop.index }}.</span><span>{{ item.label }}</span>{% if item.errors %}{{ nv.badge(label=item.errors, color="danger", size="sm", tooltip=item.badge_tooltip) }}{% endif %}</h2>
+      {%- if item.step.props.description | default(none) %}<p class="nv-form-part-description">{{ item.step.props.description }}</p>{% endif %}
+    </header>
+    {%- for child in item.step.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}
+    <div class="nv-form-step-buttons">
+      {%- if not loop.first %}{{ nv.button(label=__("Back"), variant="outlined", color="gray", icon="arrow-left", loading=false, attrs={"data-step-back": ""}) }}{% endif %}
+      {%- if not loop.last %}{{ nv.button(label=__("Next"), icon="arrow-right", icon_after=true, attrs={"data-step-next": ""}) }}{% endif %}
+    </div>
+  </section>
+  {%- endfor %}
+</div>
 {%- elif node.kind == "field" %}{% with field = p.field, in_dialog = in_dialog | default(false), action = action | default("") %}{% include "navis::partials.form-field" %}{% endwith %}
 {%- elif node.kind == "input-form" %}
 <form method="post" action="{{ p.action }}" class="nv-block nv-form{% if node.class %} {{ node.class | trim }}{% endif %}" novalidate{% if p.multipart %} enctype="multipart/form-data"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>

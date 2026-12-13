@@ -116,5 +116,8 @@
     "Few left": "Quedan pocos",
     "pcs": "uds.",
     "Not a number of items.": "No es un número de unidades.",
-    "None left": "No quedan"
+    "None left": "No quedan",
+    "Pricing": "Precios",
+    "Shop page": "Página en la tienda",
+    "Who the order is for.": "Para quién es el pedido."
 }
