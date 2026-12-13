@@ -5,11 +5,12 @@ use laravel::time::civil::{Date, DateTime, Time};
 use laravel::time::{Timestamp, tz::TimeZone};
 use serde::Serialize;
 
-use super::{Align, Color, ColumnSpec, Look, Show, text_of};
+use super::{Align, Color, ColumnSpec, Look, text_of};
+use crate::block::Block;
 use crate::form::probe::FieldKind;
-use crate::format::Formats;
-use crate::i18n::I18n;
-use crate::icon::{IconSet, alias};
+use crate::icon::alias;
+pub(crate) use crate::kind::CellContext;
+use crate::kind::{CellContent, Shape};
 
 /// What a column holds. The database value says it even when the value is empty.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,9 +48,11 @@ impl Kind {
     }
 }
 
-/// A value read from a model.
+/// A value as the database gave it, which a [kind](crate::kind) shows: the model's column, a
+/// related record's or an aggregate's. An empty value never reaches a kind.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Scalar {
+#[non_exhaustive]
+pub enum CellValue {
     Text(String),
     Integer(i128),
     Number(f64),
@@ -62,9 +65,9 @@ pub(crate) enum Scalar {
     Json(serde_json::Value),
 }
 
-impl Scalar {
+impl CellValue {
     /// The value as plain text: what a badge's colour is looked up by and what "copy" copies.
-    pub(crate) fn plain(&self) -> String {
+    pub fn plain(&self) -> String {
         match self {
             Self::Text(text) => text.clone(),
             Self::Integer(number) => number.to_string(),
@@ -78,7 +81,8 @@ impl Scalar {
         }
     }
 
-    fn as_number(&self) -> Option<f64> {
+    /// The value as a number: a number, or text that reads as one.
+    pub fn as_number(&self) -> Option<f64> {
         match self {
             // Money and counts fit a float's 53 bits of whole numbers; beyond that the last
             // digits of a formatted amount are rounded.
@@ -90,8 +94,8 @@ impl Scalar {
         }
     }
 
-    /// The date and time; a moment's as the clocks in `zone` show it.
-    fn as_date_time(&self, zone: &TimeZone) -> Option<DateTime> {
+    /// The date and time; a moment's as the clocks in `zone` show it, a date's at midnight.
+    pub fn as_date_time(&self, zone: &TimeZone) -> Option<DateTime> {
         match self {
             Self::Date(date) => Some(date.at(0, 0, 0, 0)),
             Self::DateTime(moment) => Some(*moment),
@@ -100,7 +104,8 @@ impl Scalar {
         }
     }
 
-    fn as_moment(&self) -> Option<Timestamp> {
+    /// The moment; a date and time without a zone, or a date, read as UTC.
+    pub fn as_moment(&self) -> Option<Timestamp> {
         match self {
             Self::Moment(moment) => Some(*moment),
             Self::DateTime(moment) => TimeZone::UTC.to_timestamp(*moment).ok(),
@@ -111,39 +116,39 @@ impl Scalar {
 }
 
 /// Reads a database value: its kind, and the value unless it is empty.
-pub(crate) fn read(value: Value<'_>) -> (Kind, Option<Scalar>) {
+pub(crate) fn read(value: Value<'_>) -> (Kind, Option<CellValue>) {
     match value {
-        Value::Boolean(value) => (Kind::Boolean, value.map(Scalar::Boolean)),
-        Value::SmallInteger(value) => (Kind::Integer, value.map(|n| Scalar::Integer(n.into()))),
-        Value::Integer(value) => (Kind::Integer, value.map(|n| Scalar::Integer(n.into()))),
-        Value::BigInteger(value) => (Kind::Integer, value.map(|n| Scalar::Integer(n.into()))),
-        Value::UnsignedInteger(value) => (Kind::Integer, value.map(|n| Scalar::Integer(n.into()))),
-        Value::Real(value) => (Kind::Number, value.map(|n| Scalar::Number(n.into()))),
-        Value::Double(value) => (Kind::Number, value.map(Scalar::Number)),
-        Value::Text(value) => (Kind::Text, value.map(|text| Scalar::Text(text.into_owned()))),
-        Value::Date(value) => (Kind::Date, value.map(Scalar::Date)),
-        Value::Time(value) => (Kind::Time, value.map(Scalar::Time)),
-        Value::DateTime(value) => (Kind::DateTime, value.map(Scalar::DateTime)),
-        Value::Timestamp(value) => (Kind::Moment, value.map(Scalar::Moment)),
+        Value::Boolean(value) => (Kind::Boolean, value.map(CellValue::Boolean)),
+        Value::SmallInteger(value) => (Kind::Integer, value.map(|n| CellValue::Integer(n.into()))),
+        Value::Integer(value) => (Kind::Integer, value.map(|n| CellValue::Integer(n.into()))),
+        Value::BigInteger(value) => (Kind::Integer, value.map(|n| CellValue::Integer(n.into()))),
+        Value::UnsignedInteger(value) => (Kind::Integer, value.map(|n| CellValue::Integer(n.into()))),
+        Value::Real(value) => (Kind::Number, value.map(|n| CellValue::Number(n.into()))),
+        Value::Double(value) => (Kind::Number, value.map(CellValue::Number)),
+        Value::Text(value) => (Kind::Text, value.map(|text| CellValue::Text(text.into_owned()))),
+        Value::Date(value) => (Kind::Date, value.map(CellValue::Date)),
+        Value::Time(value) => (Kind::Time, value.map(CellValue::Time)),
+        Value::DateTime(value) => (Kind::DateTime, value.map(CellValue::DateTime)),
+        Value::Timestamp(value) => (Kind::Moment, value.map(CellValue::Moment)),
         Value::Decimal(value) => {
             let number = value.and_then(|decimal| decimal.to_string().parse().ok());
-            (Kind::Number, number.map(Scalar::Number))
+            (Kind::Number, number.map(CellValue::Number))
         }
-        Value::Uuid(value) => (Kind::Other, value.map(|id| Scalar::Text(id.to_string()))),
-        Value::Ulid(value) => (Kind::Text, value.map(|id| Scalar::Text(id.to_string()))),
+        Value::Uuid(value) => (Kind::Other, value.map(|id| CellValue::Text(id.to_string()))),
+        Value::Ulid(value) => (Kind::Text, value.map(|id| CellValue::Text(id.to_string()))),
         Value::Json(value) => (
             Kind::Other,
             value
                 .and_then(|json| serde_json::to_value(&json).ok())
-                .map(Scalar::Json),
+                .map(CellValue::Json),
         ),
         Value::Binary(value) => (
             Kind::Other,
-            value.map(|bytes| Scalar::Text(format!("{} bytes", bytes.len()))),
+            value.map(|bytes| CellValue::Text(format!("{} bytes", bytes.len()))),
         ),
         Value::Vector(value) => (
             Kind::Other,
-            value.map(|vector| Scalar::Text(format!("{} numbers", vector.len()))),
+            value.map(|vector| CellValue::Text(format!("{} numbers", vector.len()))),
         ),
         // A kind of value newer than this code: nothing to show yet.
         _ => (Kind::Other, None),
@@ -156,7 +161,7 @@ pub(crate) struct Cell {
     /// The column's name.
     pub name: String,
     pub align: &'static str,
-    /// `text`, `badge` or `icon`.
+    /// `text`, `badge`, `icon` or `block`.
     pub kind: &'static str,
     pub text: String,
     pub color: Option<&'static str>,
@@ -186,6 +191,8 @@ pub(crate) struct Cell {
     /// A to-many column's related records, each with where it leads: a record's page shows
     /// them as chips.
     pub items: Vec<CellItem>,
+    /// What a kind shows as a block.
+    pub block: Option<Block>,
 }
 
 /// A related record in a to-many column's cell.
@@ -193,17 +200,6 @@ pub(crate) struct Cell {
 pub(crate) struct CellItem {
     pub title: String,
     pub url: Option<String>,
-}
-
-/// What a cell needs to show a value in the reader's language.
-pub(crate) struct CellContext<'a> {
-    pub lang: &'a str,
-    pub i18n: &'a I18n,
-    pub formats: &'a Formats,
-    pub icons: &'a IconSet,
-    pub now: Timestamp,
-    /// The zone whose clocks moments are shown by.
-    pub zone: &'a TimeZone,
 }
 
 /// Where a column's cells sit: as it says, else numbers and money at the end.
@@ -215,9 +211,16 @@ pub(crate) fn align_of<M>(column: &ColumnSpec<M>, kind: Option<Kind>) -> Align {
     if column.relation.is_some() {
         return Align::Start;
     }
-    let numeric = matches!(column.show, Show::Money { .. } | Show::Number { .. })
-        || (column.show == Show::Auto && matches!(kind, Some(Kind::Integer | Kind::Number)));
-    if numeric { Align::End } else { Align::Start }
+    by_kind(column.look(), kind)
+}
+
+/// Where a kind puts its value; without one, numbers at the end.
+fn by_kind(look: Look<'_>, kind: Option<Kind>) -> Align {
+    match look.kind {
+        Some(shows) => shows.align(),
+        None if !look.choices && matches!(kind, Some(Kind::Integer | Kind::Number)) => Align::End,
+        None => Align::Start,
+    }
 }
 
 /// The cell of `column` for one model.
@@ -238,9 +241,7 @@ pub(crate) fn related<M>(
     let (kind, value) = read(value);
     let mut cell = shown(column, look, kind, value, model, cx);
     if column.align.is_none() {
-        let numeric = matches!(look.show, Show::Money { .. } | Show::Number { .. })
-            || (*look.show == Show::Auto && !look.choices && matches!(kind, Kind::Integer | Kind::Number));
-        cell.align = if numeric { Align::End } else { Align::Start }.as_str();
+        cell.align = by_kind(look, Some(kind)).as_str();
     }
     cell
 }
@@ -250,7 +251,7 @@ fn shown<M>(
     column: &ColumnSpec<M>,
     look: Look<'_>,
     kind: Kind,
-    value: Option<Scalar>,
+    value: Option<CellValue>,
     model: &M,
     cx: &CellContext<'_>,
 ) -> Cell {
@@ -272,6 +273,7 @@ fn shown<M>(
         new_tab: column.new_tab,
         tooltip: text_of(&column.tooltip, model),
         lead: None,
+        block: None,
     };
     let Some(value) = value else {
         cell.text = column
@@ -293,85 +295,80 @@ fn shown<M>(
         .map(|(_, icon)| *icon)
         .or(look.icon);
     cell.lead = lead.map(|icon| icon.svg("nv-icon"));
-    match look.show {
-        Show::Auto => match &value {
-            Scalar::Boolean(flag) => boolean(&mut cell, *flag, cx),
-            // An enum's value in words, translated, as its badge, form and filter read it.
-            Scalar::Text(text) if look.choices => {
-                cell.color = look
-                    .colors
-                    .iter()
-                    .find(|(value, _)| value == text)
-                    .map(|(_, color)| color.as_str());
-                cell.text = cx.i18n.get(cx.lang, &crate::resource::words(text), &[]);
-            }
-            other => cell.text = limited(automatic(other, look.seconds, cx), column.limit),
-        },
-        Show::Badge => {
-            let color = look
-                .colors
-                .iter()
-                .find(|(text, _)| *text == plain)
-                .map_or(Color::Neutral, |(_, color)| *color);
-            cell.kind = "badge";
-            cell.color = Some(color.as_str());
-            // The colour follows the stored value; the text is the value in words, translated.
-            cell.text = cx.i18n.get(cx.lang, &crate::resource::words(&plain), &[]);
-        }
-        Show::Money { currency, minor } => {
-            cell.text = value.as_number().map_or_else(
-                || value.plain(),
-                |amount| {
-                    // Kept in the currency's smallest unit: cents for USD, yen for JPY.
-                    let amount = if *minor {
-                        amount / 10f64.powi(cx.formats.currency_digits(currency.code()) as i32)
-                    } else {
-                        amount
-                    };
-                    cx.formats.money(amount, currency.code())
-                },
-            );
-        }
-        Show::Number { decimals } => {
-            cell.text = value
-                .as_number()
-                .map_or_else(|| value.plain(), |number| cx.formats.number(number, *decimals));
-        }
-        Show::Date => {
-            cell.text = value
-                .as_date_time(cx.zone)
-                .map_or_else(|| value.plain(), |moment| cx.formats.date(moment.date()));
-        }
-        Show::DateTime => {
-            cell.text = value
-                .as_date_time(cx.zone)
-                .map_or_else(|| value.plain(), |moment| cx.formats.date_time(moment, look.seconds));
-        }
-        Show::Time => {
-            cell.text = match &value {
-                Scalar::Time(time) => cx.formats.time(*time, look.seconds),
-                other => other
-                    .as_date_time(cx.zone)
-                    .map_or_else(|| other.plain(), |moment| cx.formats.time(moment.time(), look.seconds)),
-            };
-        }
-        Show::Since => {
-            cell.text = value
-                .as_moment()
-                .map_or_else(|| value.plain(), |moment| cx.formats.since(moment, cx.now));
-        }
-    }
+    let Some(shows) = look.kind else {
+        automatic_cell(&mut cell, look, &value, column.limit, cx);
+        return cell;
+    };
+    let cx = CellContext {
+        seconds: look.seconds,
+        ..*cx
+    };
+    let content = shows.show(&value, &cx);
+    put(&mut cell, content, look, &plain, column.limit);
     cell
 }
 
-/// A value shown by its type alone; a time with its seconds when `seconds`.
-fn automatic(value: &Scalar, seconds: bool, cx: &CellContext<'_>) -> String {
+/// A value without a kind, shown by its type: a boolean as an icon, an enum's value in words,
+/// a number, a date or a time as the reader's language writes it, the rest as it is.
+fn automatic_cell(cell: &mut Cell, look: Look<'_>, value: &CellValue, limit: Option<usize>, cx: &CellContext<'_>) {
     match value {
-        Scalar::Number(number) => cx.formats.number_between(*number, 0, 2),
-        Scalar::Date(date) => cx.formats.date(*date),
-        Scalar::Time(time) => cx.formats.time(*time, seconds),
-        Scalar::DateTime(moment) => cx.formats.date_time(*moment, seconds),
-        Scalar::Moment(moment) => cx.formats.date_time(cx.zone.to_datetime(*moment), seconds),
+        CellValue::Boolean(flag) => boolean(cell, *flag, cx),
+        // An enum's value in words, translated, as its badge, form and filter read it.
+        CellValue::Text(text) if look.choices => {
+            cell.color = look
+                .colors
+                .iter()
+                .find(|(value, _)| value == text)
+                .map(|(_, color)| color.as_str());
+            cell.text = cx.i18n.get(cx.lang, &crate::resource::words(text), &[]);
+        }
+        other => cell.text = limited(automatic(other, look.seconds, cx), limit),
+    }
+}
+
+/// What a kind shows, put in the cell: a badge or an icon takes its own colour, else the
+/// column's for the value.
+fn put(cell: &mut Cell, content: CellContent, look: Look<'_>, plain: &str, limit: Option<usize>) {
+    let column_color = || {
+        look.colors
+            .iter()
+            .find(|(text, _)| text == plain)
+            .map(|(_, color)| *color)
+    };
+    match content.shape {
+        Shape::Text => {
+            cell.text = limited(content.text, limit);
+            if let Some(color) = content.color {
+                cell.color = Some(color.as_str());
+            }
+        }
+        Shape::Badge => {
+            cell.kind = "badge";
+            cell.text = content.text;
+            cell.color = Some(content.color.or_else(column_color).unwrap_or(Color::Neutral).as_str());
+        }
+        Shape::Icon(icon) => {
+            cell.kind = "icon";
+            cell.text = content.text;
+            cell.icon = Some(icon.svg("nv-icon"));
+            cell.color = Some(content.color.or_else(column_color).unwrap_or(Color::Neutral).as_str());
+        }
+        Shape::Block(block) => {
+            cell.kind = "block";
+            cell.text = plain.to_owned();
+            cell.block = Some(*block);
+        }
+    }
+}
+
+/// A value shown by its type alone; a time with its seconds when `seconds`.
+fn automatic(value: &CellValue, seconds: bool, cx: &CellContext<'_>) -> String {
+    match value {
+        CellValue::Number(number) => cx.formats.number_between(*number, 0, 2),
+        CellValue::Date(date) => cx.formats.date(*date),
+        CellValue::Time(time) => cx.formats.time(*time, seconds),
+        CellValue::DateTime(moment) => cx.formats.date_time(*moment, seconds),
+        CellValue::Moment(moment) => cx.formats.date_time(cx.zone.to_datetime(*moment), seconds),
         // Whole numbers stay as they are: an id of 1234 is not "1,234".
         other => other.plain(),
     }
@@ -406,7 +403,7 @@ pub(crate) fn limited(text: String, limit: Option<usize>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, Scalar, limited, read};
+    use super::{CellValue, Kind, limited, read};
     use laravel::db::Value;
 
     #[test]
@@ -414,11 +411,11 @@ mod tests {
         assert_eq!(read(Value::BigInteger(None)), (Kind::Integer, None));
         assert_eq!(
             read(Value::Boolean(Some(true))),
-            (Kind::Boolean, Some(Scalar::Boolean(true)))
+            (Kind::Boolean, Some(CellValue::Boolean(true)))
         );
         assert_eq!(
             read(Value::Text(Some("Rope".into()))),
-            (Kind::Text, Some(Scalar::Text("Rope".into())))
+            (Kind::Text, Some(CellValue::Text("Rope".into())))
         );
     }
 

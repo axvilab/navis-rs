@@ -1,4 +1,5 @@
 {% import "navis::components" as nv %}
+{% import "navis::values" as values %}
 {#- The cards of a record's one related records, under its form: each the values the related
     resource's table shows, and links to the record's page and form as the user may read or
     change it; its first value leads where a row's click would. With
@@ -13,24 +14,10 @@
   {%- if card.record %}
     <dl class="nv-card-values">
       {%- for item in card.record.values %}
-      {%- set cell = item.cell %}
       <div class="nv-card-value">
         <dt>{{ item.label }}</dt>
         <dd>
-          {%- set lead %}{% if cell.lead %}<span class="nv-cell-text-icon"{% if cell.color %} data-color="{{ cell.color }}"{% endif %}>{{ cell.lead | safe }}</span>{% endif %}{% endset %}
-          {%- set value %}
-          {%- if cell.placeholder %}<span class="nv-cell-text is-placeholder">{{ cell.text }}</span>
-          {%- elif cell.kind == "icon" %}<span class="nv-cell-icon" data-color="{{ cell.color }}" role="img" aria-label="{{ cell.text }}">{{ cell.icon | safe }}</span>
-          {%- elif cell.kind == "badge" %}<span class="nv-badge" data-color="{{ cell.color }}">{% if cell.lead %}{{ cell.lead | safe }}{% endif %}{{ cell.text }}</span>
-          {%- else %}{{ lead }}<span class="nv-cell-text">{{ cell.text }}</span>{% if cell.more %}<span class="nv-cell-more">{{ cell.more }}</span>{% endif %}
-          {%- endif %}
-          {%- endset %}
-          <span class="nv-cell-main"{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>
-          {%- if cell.url %}<a class="nv-cell-link" href="{{ cell.url }}"{% if cell.new_tab %} target="_blank" rel="noopener noreferrer"{% else %} hx-boost="false"{% endif %}>{{ value }}</a>
-          {%- elif loop.first and card.record.link %}<a class="nv-cell-link" href="{{ card.record.link.url }}"{% for attr, attr_value in card.record.link.attrs | items %} {{ attr }}="{{ attr_value }}"{% endfor %}>{{ value }}</a>
-          {%- else %}{{ value }}{% endif -%}
-          </span>
-          {%- if cell.description %}<span class="nv-cell-description">{{ cell.description }}</span>{% endif %}
+          {{- values.cell_value(item.cell, link=card.record.link if loop.first else none) }}
         </dd>
       </div>
       {%- endfor %}

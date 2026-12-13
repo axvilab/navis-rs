@@ -8,10 +8,10 @@ use laravel::http::Download;
 use laravel::model::Model;
 use laravel::stream::{self, BoxStream, StreamExt};
 
-use super::cell::{self, Scalar};
+use super::cell::{self, CellValue};
 use super::columns::Arranged;
 use super::list::{Shape, ViewContext};
-use super::{ManyCell, ManyReader, Read, Show, TitleLookup};
+use super::{ManyCell, ManyReader, Read, TitleLookup};
 use crate::format::Formats;
 use crate::i18n::Names;
 
@@ -64,9 +64,9 @@ pub(crate) fn columns<M: Model>(
         }
         let mut heading = names.field(&column.name, column.label.as_deref());
         let mut minor_digits = None;
-        if let Show::Money { currency, minor } = &column.show {
+        if let Some((currency, minor)) = column.money() {
             heading = format!("{heading} ({})", currency.code());
-            if *minor {
+            if minor {
                 minor_digits = Some(formats.currency_digits(currency.code()));
             }
         }
@@ -194,7 +194,7 @@ async fn chunk_text<M: serde::Serialize + Sync>(
                 };
                 match related.show.and_then(|show| record.values.get(show)) {
                     Some(shown) => value_text(cell::read(shown.clone()).1, column.minor_digits),
-                    None => value_text(Some(Scalar::Text(record.title.clone())), None),
+                    None => value_text(Some(CellValue::Text(record.title.clone())), None),
                 }
             }))
         })
@@ -221,18 +221,20 @@ fn field(text: &str) -> String {
 
 /// A value as the file writes it: raw, for a spreadsheet to compute with. Text that a
 /// spreadsheet would run as a formula starts with `'`.
-fn value_text(value: Option<Scalar>, minor_digits: Option<u32>) -> String {
+fn value_text(value: Option<CellValue>, minor_digits: Option<u32>) -> String {
     let text = match value {
         None => String::new(),
-        Some(Scalar::Text(text)) => {
+        Some(CellValue::Text(text)) => {
             if text.starts_with(['=', '+', '-', '@', '\t', '\r']) {
                 format!("'{text}")
             } else {
                 text
             }
         }
-        Some(Scalar::Integer(amount)) if let Some(digits) = minor_digits => crate::form::in_whole_units(amount, digits),
-        Some(Scalar::Json(json)) => json.to_string(),
+        Some(CellValue::Integer(amount)) if let Some(digits) = minor_digits => {
+            crate::form::in_whole_units(amount, digits)
+        }
+        Some(CellValue::Json(json)) => json.to_string(),
         Some(other) => other.plain(),
     };
     field(&text)
@@ -240,7 +242,7 @@ fn value_text(value: Option<Scalar>, minor_digits: Option<u32>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Scalar, field, line, value_text};
+    use super::{CellValue, field, line, value_text};
 
     #[test]
     fn fields_are_quoted_as_rfc_4180_says() {
@@ -254,16 +256,16 @@ mod tests {
 
     #[test]
     fn values_are_raw_and_never_formulas() {
-        assert_eq!(value_text(Some(Scalar::Integer(1999)), Some(2)), "19.99");
-        assert_eq!(value_text(Some(Scalar::Integer(1999)), Some(0)), "1999");
-        assert_eq!(value_text(Some(Scalar::Integer(-5)), None), "-5");
-        assert_eq!(value_text(Some(Scalar::Number(2.5)), None), "2.5");
-        assert_eq!(value_text(Some(Scalar::Boolean(true)), None), "true");
+        assert_eq!(value_text(Some(CellValue::Integer(1999)), Some(2)), "19.99");
+        assert_eq!(value_text(Some(CellValue::Integer(1999)), Some(0)), "1999");
+        assert_eq!(value_text(Some(CellValue::Integer(-5)), None), "-5");
+        assert_eq!(value_text(Some(CellValue::Number(2.5)), None), "2.5");
+        assert_eq!(value_text(Some(CellValue::Boolean(true)), None), "true");
         assert_eq!(value_text(None, None), "");
-        assert_eq!(value_text(Some(Scalar::Text("=1+1".into())), None), "'=1+1");
-        assert_eq!(value_text(Some(Scalar::Text("-rope".into())), None), "'-rope");
+        assert_eq!(value_text(Some(CellValue::Text("=1+1".into())), None), "'=1+1");
+        assert_eq!(value_text(Some(CellValue::Text("-rope".into())), None), "'-rope");
         assert_eq!(
-            value_text(Some(Scalar::Json(serde_json::json!(["a", "b"]))), None),
+            value_text(Some(CellValue::Json(serde_json::json!(["a", "b"]))), None),
             "\"[\"\"a\"\",\"\"b\"\"]\""
         );
     }

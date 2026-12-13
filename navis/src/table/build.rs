@@ -108,14 +108,15 @@ impl<M: Model> TableSpec<M> {
     /// Money as the form shows it, for the columns that set no look of their own.
     pub(crate) fn money_as(mut self, money: &[crate::form::Money]) -> Self {
         for column in &mut self.named {
-            if column.show != Show::Auto || column.relation.is_some() || column.many.is_some() {
+            if column.kind.is_some() || column.relation.is_some() || column.many.is_some() {
                 continue;
             }
             if let Some(money) = money.iter().find(|money| money.field == column.name) {
-                column.show = Show::Money {
-                    currency: money.currency,
-                    minor: money.minor,
-                };
+                column.kind = Some(if money.minor {
+                    Shows::new::<_, i64>(MinorMoneyKind::new(money.currency))
+                } else {
+                    Shows::new::<_, f64>(MoneyKind::new(money.currency))
+                });
             }
         }
         self

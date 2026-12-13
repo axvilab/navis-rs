@@ -328,7 +328,7 @@ fn default_title<M: Model>(record: &M) -> String {
     let text = |name: &str| {
         let column = M::META.columns.iter().find(|column| column.name == name)?;
         match crate::table::cell::read((column.value)(record)).1? {
-            crate::table::cell::Scalar::Text(text) if !text.trim().is_empty() => Some(text),
+            crate::table::cell::CellValue::Text(text) if !text.trim().is_empty() => Some(text),
             _ => None,
         }
     };

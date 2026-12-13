@@ -225,10 +225,10 @@ async fn forget_files(shelves: Vec<Shelf>, files: Vec<(&'static str, String)>) {
 }
 
 /// Where a file column says its files are: one path, or a JSON list of them.
-pub(super) fn stored_paths(value: Option<cell::Scalar>) -> Vec<String> {
+pub(super) fn stored_paths(value: Option<cell::CellValue>) -> Vec<String> {
     match value {
         None => Vec::new(),
-        Some(cell::Scalar::Json(serde_json::Value::Array(paths))) => paths
+        Some(cell::CellValue::Json(serde_json::Value::Array(paths))) => paths
             .into_iter()
             .filter_map(|path| path.as_str().map(str::to_owned))
             .filter(|path| !path.is_empty())

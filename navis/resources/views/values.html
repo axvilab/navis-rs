@@ -12,10 +12,12 @@
   {%- endfor %}
 </span>
 {%- endmacro -%}
-{%- macro cell_value(cell) -%}
-{%- set lead %}{% if cell.lead %}<span class="nv-cell-text-icon"{% if cell.color %} data-color="{{ cell.color }}"{% endif %}>{{ cell.lead | safe }}</span>{% endif %}{% endset %}
-{%- if cell.placeholder %}<span class="nv-cell-text is-placeholder">{{ cell.text }}</span>
-{%- elif cell.items %}
+{#- One cell of a column, the same in a table's row, on a record's page (`entry`) and on a related
+    card: what its kind shows, inside its link and tooltip, then its copy button and helper.
+    `link` is where the value leads when the column says nowhere (a card's first value), `back`
+    where a join's switch returns. A record's page shows a to-many relation's records as chips. -#}
+{%- macro cell_value(cell, entry=false, link=none, back=none) -%}
+{%- if entry and cell.items and not cell.placeholder %}
 {#- A to-many relation's records as chips, each leading to its record; past the column's few,
     "+N" shows the rest, without the script too. -#}
 {%- set most = cell.items | length - (cell.more | replace("+", "") | int if cell.more else 0) %}
@@ -26,22 +28,30 @@
   {%- for item in cell.items[most:] %}{{ nv.badge(label=item.title, href=item.url) }}{% endfor %}</details>
   {%- endif %}
 </span>
-{%- elif cell.kind == "icon" %}<span class="nv-cell-icon" data-color="{{ cell.color }}" role="img" aria-label="{{ cell.text }}">{{ cell.icon | safe }}</span>
-{%- elif cell.kind == "badge" %}<span class="nv-badge" data-color="{{ cell.color }}">{% if cell.lead %}{{ cell.lead | safe }}{% endif %}{{ cell.text }}</span>
 {%- else %}
-{%- set text %}{{ lead }}<span class="nv-cell-text">{{ cell.text }}</span>{% if cell.more and not cell.items %}<span class="nv-cell-more">{{ cell.more }}</span>{% endif %}{% endset %}
-<span class="nv-entry-line"><span class="nv-cell-main"{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>
-{%- if cell.url %}<a class="nv-cell-link" href="{{ cell.url }}"{% if cell.new_tab %} target="_blank" rel="noopener noreferrer"{% else %} hx-boost="false"{% endif %}>{{ text }}</a>{% else %}{{ text }}{% endif -%}
+{%- set lead %}{% if cell.lead %}<span class="nv-cell-text-icon"{% if cell.color %} data-color="{{ cell.color }}"{% endif %}>{{ cell.lead | safe }}</span>{% endif %}{% endset %}
+{%- set value %}
+{%- if cell.placeholder %}<span class="nv-cell-text is-placeholder">{{ cell.text }}</span>
+{%- elif cell.kind == "icon" %}<span class="nv-cell-icon" data-color="{{ cell.color }}" role="img" aria-label="{{ cell.text }}">{{ cell.icon | safe }}</span>
+{%- elif cell.kind == "toggle" %}<form class="nv-toggle-form" method="post" action="{{ cell.action }}" hx-post="{{ cell.action }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false"><input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ back }}"><button type="submit" class="nv-toggle nv-toggle-button" data-color="primary" role="switch" aria-checked="{{ "true" if cell.on else "false" }}" aria-label="{{ cell.text }}" name="{{ cell.field }}" value="{{ "0" if cell.on else "1" }}"><span class="nv-toggle-track" aria-hidden="true"><span class="nv-toggle-knob"></span></span></button></form>
+{%- elif cell.kind == "badge" %}<span class="nv-badge" data-color="{{ cell.color }}">{% if cell.lead %}{{ cell.lead | safe }}{% endif %}{{ cell.text }}</span>
+{%- elif cell.kind == "block" %}{% with node = cell.block %}{% include "navis::partials.block" %}{% endwith %}
+{%- else %}{{ lead }}<span class="nv-cell-text"{% if not cell.tooltip and not cell.all and cell.text | length > 16 %} title="{{ cell.text }}"{% endif %}>{{ cell.text }}</span>{% if cell.all %}<details class="nv-cell-many"><summary class="nv-cell-more"><span class="nv-cell-more-closed">{{ cell.more }}<span class="nv-visually-hidden"> {{ __("Show all") }}</span></span><span class="nv-cell-more-open">{{ __("Show less") }}</span></summary><span class="nv-cell-all">{{ cell.all }}</span></details>{% elif cell.more %}<span class="nv-cell-more">{{ cell.more }}</span>{% endif %}
+{%- endif %}
+{%- endset %}
+{%- set main %}<span class="nv-cell-main"{% if cell.tooltip %} data-tooltip="{{ cell.tooltip }}"{% endif %}>
+{%- if cell.url %}<a class="nv-cell-link" href="{{ cell.url }}"{% if cell.new_tab %} target="_blank" rel="noopener noreferrer"{% else %} hx-boost="false"{% endif %}>{{ value }}</a>
+{%- elif link %}<a class="nv-cell-link" href="{{ link.url }}"{% for attr, attr_value in link.attrs | items %} {{ attr }}="{{ attr_value }}"{% endfor %}>{{ value }}</a>
+{%- else %}{{ value }}{% endif -%}
 </span>
-{%- if cell.copy %}
-{% include "navis::partials.cell-copy" %}
-{%- endif %}</span>
+{%- if cell.copy %}{% include "navis::partials.cell-copy" %}{% endif %}{% endset %}
+{%- if entry %}<span class="nv-entry-line">{{ main }}</span>{% else %}{{ main }}{% endif %}
 {%- endif %}
 {%- if cell.description %}<span class="nv-cell-description">{{ cell.description }}</span>{% endif %}
 {%- endmacro -%}
 {%- macro entry_value(entry) -%}
 {%- set field = entry.field %}
-{%- if entry.kind == "cell" %}{{ cell_value(entry.cell) }}
+{%- if entry.kind == "cell" %}{{ cell_value(entry.cell, entry=true) }}
 {%- elif entry.empty %}<span class="nv-cell-text is-placeholder">{{ entry.placeholder or "—" }}</span>
 {%- elif entry.kind == "markdown" %}<div class="nv-prose nv-entry-prose">{{ entry.html | safe }}</div>
 {%- elif entry.kind == "textarea" %}<p class="nv-entry-text">{{ field.value }}</p>

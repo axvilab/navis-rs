@@ -494,7 +494,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 continue;
             };
             if field.control == "files" {
-                for path in stored_paths(Some(cell::Scalar::Json(field.items.clone()))) {
+                for path in stored_paths(Some(cell::CellValue::Json(field.items.clone()))) {
                     field.files.push(FileView::of(&path, &shelf.disk).await);
                 }
             } else if !field.value.is_empty() {

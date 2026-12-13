@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::form::probe::FieldKind;
+use crate::kind::{BadgeKind, ColumnKind, DateKind, DateTimeKind, NumberKind, SinceKind, TimeKind};
 use crate::value::{Dated, Holds, Numerical, Textual, Timed, WholeNumber};
 
 impl<M: Model> TableSpec<M> {
@@ -105,8 +106,17 @@ impl<M: Model> TableSpec<M> {
 }
 
 impl<M: Model, C> Table<M, C> {
-    fn shown_as(mut self, show: Show) -> Self {
-        self.spec.last().show = show;
+    /// Shows the column's values as `kind` says: one of [`navis::kind`](crate::kind)'s, or a
+    /// plugin's. A kind names the types it shows, so on a column of another type it doesn't
+    /// compile: `.column(Product::margin).kind(Percent)`. The options below, such as
+    /// [`money`](Self::money), are short for a built-in kind.
+    #[must_use]
+    pub fn kind<K>(mut self, kind: K) -> Self
+    where
+        C: ColumnCursor,
+        K: ColumnKind<C::Value>,
+    {
+        self.spec.last().kind = Some(Shows::new::<K, C::Value>(kind));
         self
     }
 
@@ -171,7 +181,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.shown_as(Show::Badge)
+        self.kind(BadgeKind)
     }
 
     /// The badge's colour for one value of the column's own type:
@@ -217,7 +227,7 @@ impl<M: Model, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Numerical,
     {
-        self.shown_as(Show::Money { currency, minor: false })
+        self.kind(MoneyKind::new(currency))
     }
 
     /// Money kept in the currency's smallest unit, such as cents: `1999` shows as `$19.99`.
@@ -227,7 +237,7 @@ impl<M: Model, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: WholeNumber,
     {
-        self.shown_as(Show::Money { currency, minor: true })
+        self.kind(MinorMoneyKind::new(currency))
     }
 
     /// Shows a number with thousands separators and `decimals` digits after the decimal point.
@@ -237,7 +247,7 @@ impl<M: Model, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Numerical,
     {
-        self.shown_as(Show::Number { decimals })
+        self.kind(NumberKind::new(decimals))
     }
 
     /// Shows only the date of a date or a moment.
@@ -247,7 +257,7 @@ impl<M: Model, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Dated,
     {
-        self.shown_as(Show::Date)
+        self.kind(DateKind)
     }
 
     /// Shows the date and the time.
@@ -257,7 +267,7 @@ impl<M: Model, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Dated + Timed,
     {
-        self.shown_as(Show::DateTime)
+        self.kind(DateTimeKind)
     }
 
     /// Shows only the time of day.
@@ -267,7 +277,7 @@ impl<M: Model, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Timed,
     {
-        self.shown_as(Show::Time)
+        self.kind(TimeKind)
     }
 
     /// Shows a time, or a date and time, to the second; to the minute by default.
@@ -288,7 +298,7 @@ impl<M: Model, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Dated,
     {
-        self.shown_as(Show::Since)
+        self.kind(SinceKind)
     }
 
     /// Where the text sits in the cell.
