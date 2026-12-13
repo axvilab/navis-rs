@@ -5,7 +5,7 @@ use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::date;
 use navis::block::{Badge, Button, Grid, Stat, Text};
-use navis::{Color, Columns, Currency, Icon, Page, PageContext, Resource, Width};
+use navis::{Color, Columns, Currency, Icon, MenuGroup, Page, PageContext, Resource, Width};
 use support::{Product, User, app, products, sqlite};
 
 pub struct Products;
@@ -24,9 +24,13 @@ impl Resource for Products {
     }
 }
 
+/// The menu's groups: Support goes first, by its `sort`, though its page comes later.
+const SALES: MenuGroup = MenuGroup::new("Sales").icon(Icon::Wallet);
+const SUPPORT: MenuGroup = MenuGroup::new("Support").sort(-1);
+
 /// A page only admins open, in a group of the menu, with blocks that read the database and the
 /// page's address.
-#[navis::page(icon = Icon::ChartBar, group = "Sales", sort = 2, allowed = admins)]
+#[navis::page(icon = Icon::ChartBar, group = SALES, sort = 2, allowed = admins)]
 async fn sales_report(cx: PageContext<User>) -> navis::Result<Page> {
     let count = Product::query().count().await?;
     Ok(Page::new(cx.text("Sales report"))
@@ -48,6 +52,12 @@ async fn help_badge(cx: PageContext<User>) -> navis::Result<Option<Badge>> {
 
 fn admins(cx: &PageContext<User>) -> bool {
     cx.user().is_admin
+}
+
+/// A page in a group of its own, before the others.
+#[navis::page(group = SUPPORT)]
+async fn guides(_cx: PageContext<User>) -> navis::Result<Page> {
+    Ok(Page::new("Guides"))
 }
 
 /// A page everyone who enters the panel opens, at an address of its own choosing.
@@ -84,6 +94,15 @@ async fn a_page_is_built_of_blocks_and_found_in_the_menu() -> laravel::Result<()
     let menu = page.text();
     let link = menu.find("nv-nav").and_then(|nav| menu[nav..].find("sales-report"));
     assert!(link.is_some(), "the menu links the page");
+    // The groups by their `sort`, the top first; a group's icon beside its heading.
+    page.assert_see_in_order(&[
+        "href=\"/admin/help\"",
+        "<span class=\"nv-nav-group-label\">Support</span>",
+        "href=\"/admin/guides\"",
+        "<div class=\"nv-nav-group\"><svg class=\"nv-nav-icon\"",
+        "<span class=\"nv-nav-group-label\">Sales</span>",
+        "href=\"/admin/sales-report\"",
+    ]);
 
     app.get("/admin/help")
         .acting_as(&admin)

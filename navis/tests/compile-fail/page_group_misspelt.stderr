@@ -1,0 +1,16 @@
+error[E0425]: cannot find value `SALSE` in this scope
+  --> tests/compile-fail/page_group_misspelt.rs:18:23
+   |
+18 | #[navis::page(group = SALSE)]
+   |                       ^^^^^ not found in this scope
+   |
+note: similarly named constant `SALES` defined here
+  --> tests/compile-fail/page_group_misspelt.rs:16:1
+   |
+16 | const SALES: MenuGroup = MenuGroup::new("Sales");
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: a constant with a similar name exists
+   |
+18 - #[navis::page(group = SALSE)]
+18 + #[navis::page(group = SALES)]
+   |

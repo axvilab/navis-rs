@@ -9,7 +9,7 @@ use crate::i18n;
 use crate::icon::alias;
 use crate::panel::{Navigation, Settings};
 use crate::user::PanelUser;
-use crate::{Color, Density, Icon, Language};
+use crate::{Color, Density, Icon, Language, MenuGroup};
 
 /// The session key of the language a user picked.
 pub(crate) const LANGUAGE_KEY: &str = "navis.language";
@@ -353,7 +353,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
 }
 
 /// The menu: the dashboard and the resources the user may see, those without a group first, then each group under its
-/// heading, in the order the groups first appear.
+/// heading, by the group's `sort`, those of one `sort` in the order they first appear.
 fn navigation<U>(settings: &Settings, lang: &str, visitor: &Visitor<'_, U>, dashboard: &str, current: &str) -> Value {
     let visible = visitor.resources;
     let item = |path: &str, label: &str, icon: Icon| {
@@ -368,7 +368,8 @@ fn navigation<U>(settings: &Settings, lang: &str, visitor: &Visitor<'_, U>, dash
             "children": [],
         })
     };
-    let mut groups: Vec<(Option<&str>, Vec<Value>)> = vec![(None, vec![item("/", dashboard, Icon::LayoutDashboard)])];
+    let mut groups: Vec<(Option<MenuGroup>, Vec<Value>)> =
+        vec![(None, vec![item("/", dashboard, Icon::LayoutDashboard)])];
     for resource in settings.resources.values() {
         let info = resource.info();
         if !info.in_menu || !visible.contains(&info.slug) {
@@ -402,16 +403,18 @@ fn navigation<U>(settings: &Settings, lang: &str, visitor: &Visitor<'_, U>, dash
             None => groups.push((page.group, vec![entry])),
         }
     }
+    // Stable: the top (no group) stays first, groups of one `sort` keep their order.
+    groups.sort_by_key(|(group, _)| group.map(|group| group.sort));
     groups
         .into_iter()
         .map(|(group, items)| {
             json!({
-                "key": group.unwrap_or(""),
-                "label": group.map(|group| crate::resource::group_label(group, &settings.i18n, lang)),
+                "key": group.map_or("", |group| group.label),
+                "label": group.map(|group| crate::resource::group_label(group.label, &settings.i18n, lang)),
                 "collapsible": false,
                 "collapsed": false,
                 "active": items.iter().any(|item| item["active"] == true),
-                "icon": null,
+                "icon": group.and_then(|group| group.icon).map(|icon| icon.svg("nv-nav-icon")),
                 "items": items,
             })
         })

@@ -779,6 +779,19 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         }
         let slugs: Vec<String> = resources.keys().cloned().collect();
         let pages = crate::page::all::<U>(&slugs);
+        crate::menu::check(
+            resources
+                .values()
+                .filter_map(|resource| {
+                    let info = resource.info();
+                    info.group.map(|group| (group, format!("`{}`", info.plural)))
+                })
+                .chain(
+                    pages
+                        .values()
+                        .filter_map(|page| page.group.map(|group| (group, format!("the page `{}`", page.name)))),
+                ),
+        );
         let owners: Vec<_> = resources
             .values()
             .map(|resource| {

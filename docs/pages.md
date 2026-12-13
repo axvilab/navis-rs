@@ -6,9 +6,11 @@ Content-Security-Policy, and it works without JavaScript.
 
 ```rust
 use navis::block::{Button, Grid, Section, Stat, Text, Trend};
-use navis::{Color, Columns, Currency, Icon, Look, Page, PageContext, Space};
+use navis::{Color, Columns, Currency, Icon, Look, MenuGroup, Page, PageContext, Space};
 
-#[navis::page(icon = Icon::ChartColumn, group = "Sales", allowed = admins)]
+pub const SALES: MenuGroup = MenuGroup::new("Sales").icon(Icon::Wallet).sort(1);
+
+#[navis::page(icon = Icon::ChartColumn, group = SALES, allowed = admins)]
 async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
     let orders = Order::query().count().await?;
     Ok(Page::new("Reports")
@@ -39,7 +41,7 @@ fn admins(cx: &PageContext<User>) -> bool {
 | `slug = "reports"` | the page's address, `/admin/reports`: lower-case letters, digits, `-` and `_`, beginning and ending with a letter or a digit. One of the panel's own addresses (`login`, `columns`, `pick`, `related` and the like) doesn't compile | the function's name, `sales_report` → `sales-report` |
 | `label = "Reports"` | its name in the menu, translated | the function's name, `Sales report` |
 | `icon = Icon::ChartColumn` | its icon in the menu | a page |
-| `group = "Sales"` | the menu group it is in, after that group's resources | no group |
+| `group = SALES` | the menu group it is in, a `MenuGroup` constant ([below](#menu-groups)), after that group's resources | no group |
 | `sort = 2` | its order among the pages of its group | `0` |
 | `allowed = admins` | `fn(cx: &PageContext<User>) -> bool`, on a record's page `fn(cx: &RecordContext<User, Order>) -> bool`: who sees it in the menu and may open it; anyone else gets a 403. Every `allowed` takes the context of where it is asked, by reference: an action's takes the record's, a resource's the page's and the operation | everyone who enters the panel |
 | `badge = waiting` | `async fn(PageContext<User>) -> navis::Result<Option<Badge>>`: a badge beside it in the menu | none |
@@ -52,6 +54,22 @@ A resource puts a badge beside itself the same way, with `async fn badge(cx: Pag
 badge is the `Badge` block: `Badge::new("5").color(Color::Warning).tooltip("New orders")`, with an
 icon or a dot if you like. It is worked out on every page that shows the menu, so keep it to one
 quick query, or cache it.
+
+## Menu groups
+
+A group of the menu is a constant, defined once with its heading, its icon and its place among
+the groups, as `SALES` above. The pages in it name it, `group = SALES`, and so do the resources,
+`const GROUP: Option<MenuGroup> = Some(SALES);`, so a misspelt group doesn't compile.
+
+| `MenuGroup` | What it does | Default |
+|---|---|---|
+| `MenuGroup::new("Sales")` | the group's heading, translated | — |
+| `.icon(Icon::Wallet)` | an icon beside the heading | none |
+| `.sort(1)` | its place among the groups, lowest first; groups of one `sort` keep the order they first appear in | `0` |
+
+The resources and pages without a group come first. In a group its resources come first, then
+its pages by their `sort`. The panel stops at start when two groups share a heading but differ in
+their icon or `sort`, naming who uses each: define the group once and name that constant.
 
 ## The context
 

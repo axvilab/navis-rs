@@ -948,9 +948,11 @@ mod pages_guide {
     use super::support::{Order, User};
 
     use navis::block::{Button, Grid, Section, Stat, Text, Trend};
-    use navis::{Color, Columns, Currency, Icon, Look, Page, PageContext, Space};
+    use navis::{Color, Columns, Currency, Icon, Look, MenuGroup, Page, PageContext, Space};
 
-    #[navis::page(icon = Icon::ChartColumn, group = "Sales", allowed = admins)]
+    pub const SALES: MenuGroup = MenuGroup::new("Sales").icon(Icon::Wallet).sort(1);
+
+    #[navis::page(icon = Icon::ChartColumn, group = SALES, allowed = admins)]
     async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
         let orders = Order::query().count().await?;
         Ok(Page::new("Reports")

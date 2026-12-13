@@ -1,0 +1,8 @@
+error[E0308]: mismatched types
+  --> tests/compile-fail/page_group_not_menu_group.rs:17:23
+   |
+17 | #[navis::page(group = SALES)]
+   |                       ^^^^^
+   |                       |
+   |                       expected `MenuGroup`, found `&str`
+   |                       expected because of the type of the constant

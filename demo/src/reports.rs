@@ -4,11 +4,12 @@ use laravel::time::tz::TimeZone;
 use navis::block::{Badge, Button, Callout, Grid, Row, Section, Stat, Text, Trend};
 use navis::{Color, Columns, Currency, Icon, Justify, Look, Page, PageContext, Space};
 
+use crate::admin;
 use crate::models::{Order, OrderStatus, Product, User};
 
 /// Figures of the shop, for the admins: each a total, with a line of its last months and how the
 /// last month went against the one before.
-#[navis::page(icon = Icon::ChartColumn, group = "Sales", allowed = admins)]
+#[navis::page(icon = Icon::ChartColumn, group = admin::SALES, allowed = admins)]
 async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
     let orders = Order::query().get().await?;
     let month = |order: &Order| {

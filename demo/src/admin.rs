@@ -9,7 +9,7 @@ use laravel::time::civil::{Date, Time};
 use laravel::validation::Sometimes;
 use navis::block::{Button, Grid, Stat};
 use navis::{
-    Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon, Notice,
+    Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon, MenuGroup, Notice,
     PageContext, Parent, Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Screens, Shown,
     Table, Values,
 };
@@ -20,6 +20,10 @@ use crate::models::{
     BoxItem, Category, Collection, Customer, Finish, Order, OrderLine, OrderStatus, Origin, Placement, Product, Status,
     User,
 };
+
+/// The menu's groups, each defined once and named by the resources and pages in it.
+pub const SHOP: MenuGroup = MenuGroup::new("Shop").icon(Icon::Store);
+pub const SALES: MenuGroup = MenuGroup::new("Sales").icon(Icon::Wallet).sort(1);
 
 /// What the product form may write.
 #[laravel::input(fills = Product)]
@@ -89,7 +93,7 @@ pub struct Products;
 impl Resource for Products {
     type Model = Product;
     const ICON: Icon = Icon::Package;
-    const GROUP: Option<&'static str> = Some("Shop");
+    const GROUP: Option<MenuGroup> = Some(SHOP);
 
     fn table(table: Table<Product>) -> Table<Product> {
         table
@@ -394,7 +398,7 @@ pub struct Customers;
 impl Resource for Customers {
     type Model = Customer;
     const ICON: Icon = Icon::Contact;
-    const GROUP: Option<&'static str> = Some("Sales");
+    const GROUP: Option<MenuGroup> = Some(SALES);
 
     fn table(table: Table<Customer>) -> Table<Customer> {
         table
@@ -455,7 +459,7 @@ pub struct Collections;
 impl Resource for Collections {
     type Model = Collection;
     const ICON: Icon = Icon::LayoutGrid;
-    const GROUP: Option<&'static str> = Some("Shop");
+    const GROUP: Option<MenuGroup> = Some(SHOP);
 
     fn table(table: Table<Collection>) -> Table<Collection> {
         table
@@ -505,7 +509,7 @@ pub struct Orders;
 impl Resource for Orders {
     type Model = Order;
     const ICON: Icon = Icon::Receipt;
-    const GROUP: Option<&'static str> = Some("Sales");
+    const GROUP: Option<MenuGroup> = Some(SALES);
 
     /// Figures over the list and a link to the reports in its header.
     fn screens(screens: Screens<Order>) -> Screens<Order> {

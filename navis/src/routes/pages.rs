@@ -493,8 +493,8 @@ pub(crate) async fn dashboard<U: PanelUser>(
 /// they may create one, the address of its form.
 async fn shortcuts<U>(state: &State, visit: &Visit<U>, request: &Request) -> laravel::Result<Vec<Value>> {
     let i18n = &state.0.i18n;
-    // Ungrouped first, as in the menu.
-    let mut groups: Vec<(Option<&str>, Vec<Value>)> = vec![(None, Vec::new())];
+    // Ungrouped first, then by the group's `sort`, as in the menu.
+    let mut groups: Vec<(Option<crate::MenuGroup>, Vec<Value>)> = vec![(None, Vec::new())];
     for resource in state.0.resources.values() {
         let info = resource.info();
         if !info.in_menu || !visit.resources.contains(&info.slug) {
@@ -520,6 +520,7 @@ async fn shortcuts<U>(state: &State, visit: &Visit<U>, request: &Request) -> lar
             None => groups.push((info.group, vec![shortcut])),
         }
     }
+    groups.sort_by_key(|(group, _)| group.map(|group| group.sort));
     Ok(groups.into_iter().flat_map(|(_, shortcuts)| shortcuts).collect())
 }
 
