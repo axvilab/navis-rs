@@ -171,6 +171,20 @@ All notable changes to Navis are written down here. The format follows
   panel's path goes in front by itself. Each gives a `PanelAddress`, which every `link(..)` and
   `Done::redirect(..)` takes as a `String`. For that `#[navis::page]` also gives the page's name
   to a type, beside the function.
+- **Kinds, public** (`navis::kind`): `ColumnKind<T>` says how a table's column, a record page's
+  detail and a related card show a value of `T`, and `.kind(..)` names one after a column or a
+  detail. The built-in options are short for the built-in kinds (`.money(..)` for `MoneyKind`,
+  `.money_minor(..)` for `MinorMoneyKind`, `.numeric(..)` for `NumberKind`, `.date()`,
+  `.date_time()`, `.time()`, `.since()`, `.badge()`), so a plugin's kind works exactly as they do:
+  on a column of a type it doesn't show it doesn't compile. A kind gives back `CellContent`
+  (text, a badge, an icon or a block) from a `CellValue`, written in the reader's language by
+  `CellContext`. Guide: `docs/plugins.md`; an example plugin crate in `examples/stock-level`.
+- A record page's details take the table's value-typed options: `.money(..)`, `.money_minor(..)`,
+  `.numeric(..)`, `.date()`, `.date_time()`, `.time()`, `.with_seconds()`, `.since()`, `.badge()`
+  and `.kind(..)`, each only on a value of its type, and only after a detail of one value.
+- One renderer draws a cell in a table's row, on a record's page and on a related card, so the
+  three no longer differ: a card's value shows its copy button and a column's "+N" list, and a
+  record page's badge or icon takes the column's link and tooltip.
 
 ### Changed
 
@@ -288,6 +302,7 @@ What to change when upgrading from 0.4:
 | `.class("btn.primary")` on a block, a character a class can't hold | a debug build panics at the page that shows it; a release build leaves the character out and logs it once | behaviour (it was left out) |
 | an action's `.confirm(..)` naming a placeholder its kind doesn't fill, `":titel"`, `:title` on a bulk action, `:count` on a field's action | stops the application at start | breaking (it showed as written) |
 | `Panel::login_attempts(0)` | stops the application at start, naming `.without_login_limit()` for no limit | message (the framework's throttle stopped it, saying only that a limit can't be zero) |
+| `.money(..)` and the other kinds' options on a record page's detail through the table's column of it | the same option right after `.detail(..)` works too, and wins on the page | additive |
 
 `.on_record(..)` and the options in the two rows above lost an argument: rustc says to remove
 it, which is right for `true` and wrong for anything else. Delete a call that said `false`, and

@@ -82,9 +82,17 @@ After `.detail(..)`, these change that value:
 | `.copyable()` | a button that copies the value |
 | `.icon(Icon::Receipt)` | an icon before the value |
 | `.color(Color::Success)` | the value in a colour of the panel's palette |
+| `.money(Currency::USD)`, `.money_minor(..)`, `.numeric(2)` | money or a number, as a table's column shows it |
+| `.date()`, `.date_time()`, `.time()`, `.with_seconds()`, `.since()` | a date, a time, or how long ago |
+| `.badge()` | the value as a badge, in the colours the table's column gives it |
+| `.kind(..)` | a kind of `navis::kind` or a plugin's ([Writing a plugin: kinds](plugins.md)) |
+
+The value shows as the table's column of it does unless the detail names a kind. Like a column's,
+these take only a value of their type: `.money(..)` on a detail of text doesn't compile.
 
 A many-to-many's detail shows its records as chips, each leading to its own page, so
-`.tooltip(..)`, `.link(..)`, `.new_tab()`, `.copyable()` and `.icon(..)` don't compile after it.
+`.tooltip(..)`, `.link(..)`, `.new_tab()`, `.copyable()`, `.icon(..)` and the kinds don't compile
+after it.
 
 `.label_position(..)` before the first detail puts every label of the page there; a value's own
 `.label_position(..)` wins. After `.section(..)`, `.collapsible()` lets the user fold the
