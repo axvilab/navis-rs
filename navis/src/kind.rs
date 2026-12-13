@@ -1,4 +1,5 @@
-//! Kinds: how a column, a record page's detail and a related card show a value.
+//! Kinds: how a column, a record page's detail and a related card show a value, and what a
+//! table's filter asks for.
 //!
 //! A kind is a value that implements [`ColumnKind<T>`] for the values of `T` it can show. The
 //! column's options `.money(..)`, `.date()` or `.badge()` are short for `.kind(..)` with one of
@@ -26,6 +27,9 @@
 //! `view.detail(Product::margin).kind(Percent)` on the record's page; on a column of text it
 //! doesn't compile. A table, a record's page and a related card draw a cell the same way: the
 //! column's link, tooltip, icon, copy button and helper go around what the kind shows.
+//!
+//! A filter's kind is a value that implements [`FilterKind<T>`]: `table.filter(Product::stock)
+//! .kind(LowStock { few: 5 })`.
 
 use std::any::Any;
 use std::sync::Arc;
@@ -42,6 +46,15 @@ use crate::value::{Dated, Numerical, Timed, WholeNumber};
 use crate::{Currency, resource};
 
 pub use crate::table::cell::CellValue;
+#[cfg(test)]
+pub(crate) use filter::in_minor_units;
+pub use filter::{
+    ChoiceFilter, DateRangeFilter, FilterContext, FilterControl, FilterKind, NumberRangeFilter, RangeOf, TextFilter,
+    YesNoFilter,
+};
+pub(crate) use filter::{ControlShape, Filters};
+
+mod filter;
 
 /// How a column, a record page's detail and a related card show a value of `T`.
 ///
@@ -191,6 +204,41 @@ impl CellContext<'_> {
     /// The moment the page is drawn.
     pub const fn now(&self) -> Timestamp {
         self.now
+    }
+}
+
+/// A kind of a column (`Item` is [`ColumnItem`](crate::table::ColumnItem)) or of a filter
+/// ([`FilterItem`](crate::table::FilterItem)) of values of `T`: what `.kind(..)` takes after
+/// either. Implemented for every [`ColumnKind`] and [`FilterKind`].
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` can't show or filter a value of `{T}`",
+    label = "not a kind for this `{Item}` of `{T}`",
+    note = "a column takes a kind that implements `ColumnKind<T>`, a filter one that implements `FilterKind<T>`, for the column's type `T`, such as `impl<T: navis::WholeNumber> FilterKind<T> for LowStock`; pick a kind for this column's type, or a column of a type the kind takes"
+)]
+pub trait KindOf<T, Item> {
+    #[doc(hidden)]
+    fn kept(self) -> Kept;
+}
+
+/// A kind as `.kind(..)` keeps it.
+#[doc(hidden)]
+pub struct Kept(pub(crate) KeptKind);
+
+pub(crate) enum KeptKind {
+    Column(Shows),
+    Filter(Filters),
+}
+
+impl<K: ColumnKind<T>, T> KindOf<T, crate::table::ColumnItem> for K {
+    fn kept(self) -> Kept {
+        Kept(KeptKind::Column(Shows::new::<K, T>(self)))
+    }
+}
+
+impl<K: FilterKind<T>, T> KindOf<T, crate::table::FilterItem> for K {
+    fn kept(self) -> Kept {
+        Kept(KeptKind::Filter(Filters::new::<K, T>(self)))
     }
 }
 

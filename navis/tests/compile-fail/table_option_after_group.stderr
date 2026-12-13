@@ -15,3 +15,14 @@ note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::
    |     where
    |         C: ColumnCursor,
    |            ^^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::money_minor`
+
+error[E0277]: a column's or a filter's option follows it, but here it follows `AfterSetting`
+  --> tests/compile-fail/table_option_after_group.rs:55:5
+   |
+55 | /     table
+56 | |         .group("Money", |group| group.column(Order::total_cents))
+57 | |         .money_minor(Currency::USD)
+   | |___________________________________^ needs a column or a filter right before it
+   |
+   = help: the trait `ValueCursor` is not implemented for `AfterSetting`
+   = note: name the column or the filter first: `.column(Product::stock).kind(..)`, `.filter(Product::stock).kind(..)`; put the table's settings after them

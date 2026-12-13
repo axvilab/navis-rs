@@ -96,6 +96,57 @@ pub fn edit<R: Resource>(record: &R::Model) -> PanelAddress {
     PanelAddress::of(&format!("/{}/{}/edit", slug::<R>(), encode_segment(&key_of(record))))
 }
 
+/// The form for a new record of `R` filled from `record`, a copy of it:
+/// `/admin/posts/create?replicate=7`. It opens where the user may create a record and see this
+/// one (the policy's `create` and `view`); saving it creates a record like any other.
+/// [`except`](CopyAddress::except) leaves columns out of the copy.
+pub fn replicate<R: Resource>(record: &R::Model) -> CopyAddress<R> {
+    CopyAddress {
+        key: key_of(record),
+        except: Vec::new(),
+        resource: std::marker::PhantomData,
+    }
+}
+
+/// The address of a copy of a record of `R`: [`replicate`]. A link takes it as it takes a
+/// `String`.
+#[must_use]
+pub struct CopyAddress<R> {
+    key: String,
+    except: Vec<&'static str>,
+    resource: std::marker::PhantomData<fn() -> R>,
+}
+
+impl<R: Resource> CopyAddress<R> {
+    /// Leaves these columns out of the copy: their fields start as in the form for a new record.
+    /// The framework's word and shape: columns of one type as an array, of several as a tuple.
+    ///
+    /// ```ignore
+    /// url::replicate::<Posts>(&post).except((Post::slug, Post::published_at))
+    /// ```
+    pub fn except(mut self, columns: impl laravel::model::Columns<R::Model>) -> Self {
+        self.except.extend(columns.names());
+        self
+    }
+}
+
+impl<R: Resource> From<CopyAddress<R>> for PanelAddress {
+    fn from(copy: CopyAddress<R>) -> Self {
+        let mut query = form_urlencoded::Serializer::new(String::new());
+        query.append_pair("replicate", &copy.key);
+        if !copy.except.is_empty() {
+            query.append_pair("except", &copy.except.join(","));
+        }
+        Self(format!("{}?{}", create::<R>().0, query.finish()))
+    }
+}
+
+impl<R: Resource> From<CopyAddress<R>> for String {
+    fn from(copy: CopyAddress<R>) -> Self {
+        PanelAddress::from(copy).0
+    }
+}
+
 /// A page of your own, of the panel or of a resource: `url::page::<reports>()`, the page
 /// `#[navis::page] async fn reports(..)`, at `/admin/reports`.
 pub fn page<P: PageRoute>() -> PanelAddress {

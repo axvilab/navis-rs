@@ -1,10 +1,10 @@
-//! A `store` that takes the record a copy starts from, on a resource that copies nothing, stops
+//! A `store` that takes the record a copy starts from, on a resource that creates nothing, stops
 //! the application at start. In a binary of its own: the resource below breaks every app built
 //! here.
 mod support;
 
 use laravel::model::CreateBuilder;
-use navis::{Original, PageContext, Resource};
+use navis::{Actions, Original, PageContext, Resource};
 use support::{Product, User, sqlite};
 
 #[laravel::input(fills = Product)]
@@ -27,12 +27,14 @@ impl Resource for Products {
     ) -> navis::Result<Product> {
         create.await
     }
+
+    fn actions(actions: Actions<Product>) -> Actions<Product> {
+        actions.without_create()
+    }
 }
 
 #[tokio::test]
-#[should_panic(
-    expected = "Navis: `Products`'s `store` takes `Original<Product>`, but `Products` lists no `Action::replicate()`"
-)]
-async fn a_copy_without_replicate_stops_the_application() {
+#[should_panic(expected = "Navis: `Products`'s `store` takes `Original<Product>`, but `Products` creates no records")]
+async fn a_copy_without_create_stops_the_application() {
     let _ = support::app(sqlite()).await;
 }

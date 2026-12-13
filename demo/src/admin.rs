@@ -14,7 +14,7 @@ use navis::{
     Table, Values,
 };
 
-use navis_stock_level::StockLevelColumns;
+use navis_stock_level::{StockLevelColumns, StockLevelFilters};
 use std::collections::BTreeMap;
 
 use crate::models::{
@@ -165,6 +165,8 @@ impl Resource for Products {
             .filter(Product::origin)
             .filter(Product::is_featured)
             .filter(Product::price_cents)
+            .filter(Product::stock)
+            .low_stock(5)
             .filter(Product::released_on)
             .filter(Product::updated_at)
             .default_sort(Product::name, Direction::Ascending)

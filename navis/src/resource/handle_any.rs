@@ -209,7 +209,12 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             .into_iter()
             .map(|(function, need)| (format!("`{plural}`'s `{function}`"), need));
         for (what, need) in named.chain(actions) {
-            crate::parent::check(need, &what, (&self.info, self.replicate().is_some()), resources);
+            crate::parent::check(
+                need,
+                &what,
+                (&self.info, self.creates && self.form.is_some()),
+                resources,
+            );
         }
     }
 
@@ -622,7 +627,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn records_filter(&self, name: &str) -> Option<(TypeId, Option<Owner>)> {
         let filter = self.table.filters.iter().find(|filter| filter.name == name)?;
-        if filter.kind != FilterKind::Records {
+        if !matches!(filter.shape, FilterShape::Records) {
             return None;
         }
         match filter.relation.as_ref()? {
@@ -741,13 +746,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn original_of<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, crate::parent::FoundOriginal> {
         Box::pin(async move {
-            let (Some(_), Some((spec, _)), true) = (&self.form, self.replicate(), self.creates) else {
+            let (Some(_), true) = (&self.form, self.creates) else {
                 return Err(laravel::abort(404));
             };
             let Some(source) = self.find(request, key).await? else {
                 return Err(laravel::abort(404));
             };
-            if !self.may_run(request, spec, &source).await? {
+            if !self.may_copy(request, &source).await? {
                 return Err(laravel::abort(403));
             }
             Ok(crate::parent::FoundOriginal(Arc::new(source)))
@@ -758,14 +763,21 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         &'a self,
         request: &'a Request,
         source: &'a crate::parent::FoundOriginal,
+        except: &'a [&'a str],
         reader: Reader<'a>,
     ) -> Boxed<'a, Vec<SectionView>> {
         Box::pin(async move {
-            let (Some(form), Some((_, except)), Some(source)) =
-                (&self.form, self.replicate(), source.0.downcast_ref::<R::Model>())
-            else {
+            let (Some(form), Some(source)) = (&self.form, source.0.downcast_ref::<R::Model>()) else {
                 return Err(laravel::abort(404));
             };
+            // The model's columns the address names: only a rule of what starts empty.
+            let except: Vec<&'static str> = R::Model::META
+                .columns
+                .iter()
+                .map(|column| column.name)
+                .filter(|name| except.contains(name))
+                .collect();
+            let except = &except;
             let names = reader.names();
             let start = R::create_values(request).await?;
             let mut sections = form::replica(form, source, except, start.as_ref(), &names, reader.zone);
@@ -987,7 +999,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             explain: spec.explain.clone(),
             asks: spec.form.is_some(),
             guards: spec.form.as_ref().map(FormSpec::guards).unwrap_or_default(),
-            replicate: matches!(spec.run, Run::Replicate(_)),
+            replicate: match &spec.run {
+                Run::Replicate(except) => Some(except.clone()),
+                _ => None,
+            },
             deletes: deletes(spec),
         })
     }
@@ -1134,6 +1149,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                     }
                 }
                 Run::Many(run) => run(parts, allowed, input).await?,
+                Run::Link(link) => allowed
+                    .first()
+                    .map(|record| Done::redirect(link(record)))
+                    .unwrap_or_default(),
                 Run::Missing | Run::Form(_) | Run::Replicate(_) => return Err(laravel::abort(404)),
             };
             Ok(Ran::Done {

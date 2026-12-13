@@ -224,6 +224,9 @@ pub enum Permission {
     Update,
     /// Deleting the record: the policy's `delete`.
     Delete,
+    /// Making a copy of the record: the policy's `create`, and `view` of the record copied, as
+    /// [`Action::replicate`] and the address [`url::replicate`](crate::url::replicate) opens.
+    Replicate,
 }
 
 /// What allows an action on a record.
@@ -232,8 +235,6 @@ pub(crate) enum Gate<M> {
     Permission(Permission),
     /// A policy method the action names.
     Policy(Asks<M>),
-    /// Creating a record and viewing the one it copies: [`Action::replicate`].
-    Replicate,
 }
 
 /// How an action runs, type-erased: on one record, on several, or from a form's field.
@@ -244,7 +245,12 @@ pub(crate) enum Run<M> {
     Form(RunForm<M>),
     /// Opens the form for a new record filled from the record, but the columns named.
     Replicate(Vec<&'static str>),
+    /// Goes to the address the record gives.
+    Link(Link<M>),
 }
+
+/// Where a row action's [`link`](Action::link) leads for a record.
+pub(crate) type Link<M> = Arc<dyn Fn(&M) -> String + Send + Sync>;
 
 /// An action, whatever it asks: what the panel keeps of an [`Action`].
 pub(crate) struct Spec<M: Model> {
@@ -439,7 +445,7 @@ impl<M: Model + Send + Sync + 'static> Action<M, RowReady, Replicate, Gated> {
             .label("Duplicate")
             .icon(Icon::Copy)
             .into_spec();
-        spec.gate = Gate::Replicate;
+        spec.gate = Gate::Permission(Permission::Replicate);
         spec.run = Run::Replicate(Vec::new());
         Self::of(spec)
     }
@@ -491,6 +497,25 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
             input: PhantomData,
             gate: PhantomData,
         }
+    }
+
+    /// Leads to an address of the record, a row action, for [`Actions::row`]: a click goes
+    /// there, as a link does, where the action is allowed. The address is any `String` or a
+    /// [`url`](crate::url) of the panel:
+    ///
+    /// ```ignore
+    /// Action::new("copy")
+    ///     .label("Duplicate")
+    ///     .permission(Permission::Replicate)
+    ///     .link(|post: &Post| url::replicate::<Posts>(post).except([Post::slug]))
+    /// ```
+    pub fn link<A: Into<String>>(self, link: impl Fn(&M) -> A + Send + Sync + 'static) -> Action<M, RowReady, (), G>
+    where
+        K: TakesRun,
+    {
+        let mut spec = self.spec;
+        spec.run = Run::Link(Arc::new(move |record| link(record).into()));
+        Action::of(spec)
     }
 
     /// Runs on one record: a row action, for [`Actions::row`]. Its closure is a handler, as a

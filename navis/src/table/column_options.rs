@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::form::probe::FieldKind;
-use crate::kind::{BadgeKind, ColumnKind, DateKind, DateTimeKind, NumberKind, SinceKind, TimeKind};
+use crate::kind::{BadgeKind, DateKind, DateTimeKind, KeptKind, KindOf, NumberKind, SinceKind, TimeKind};
 use crate::value::{Dated, Holds, Numerical, Textual, Timed, WholeNumber};
 
 impl<M: Model> TableSpec<M> {
@@ -106,17 +106,21 @@ impl<M: Model> TableSpec<M> {
 }
 
 impl<M: Model, C> Table<M, C> {
-    /// Shows the column's values as `kind` says: one of [`navis::kind`](crate::kind)'s, or a
-    /// plugin's. A kind names the types it shows, so on a column of another type it doesn't
-    /// compile: `.column(Product::margin).kind(Percent)`. The options below, such as
-    /// [`money`](Self::money), are short for a built-in kind.
+    /// Shows the column's values as `kind` says, or filters the list as it says after a filter:
+    /// one of [`navis::kind`](crate::kind)'s, or a plugin's. A kind names the types it shows or
+    /// filters, so on a column of another type it doesn't compile:
+    /// `.column(Product::margin).kind(Percent)`, `.filter(Product::stock).kind(LowStock { few: 5 })`.
+    /// The column options below, such as [`money`](Self::money), are short for a built-in kind.
     #[must_use]
     pub fn kind<K>(mut self, kind: K) -> Self
     where
-        C: ColumnCursor,
-        K: ColumnKind<C::Value>,
+        C: ValueCursor,
+        K: KindOf<C::Value, C::Item>,
     {
-        self.spec.last().kind = Some(Shows::new::<K, C::Value>(kind));
+        match kind.kept().0 {
+            KeptKind::Column(shows) => self.spec.last().kind = Some(shows),
+            KeptKind::Filter(filters) => self.spec.filter_kind(filters),
+        }
         self
     }
 

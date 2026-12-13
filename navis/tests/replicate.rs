@@ -1,12 +1,14 @@
 //! Replicating a record: the built-in row action, off until a resource lists it, opens the form
 //! for a new record filled from the record, and saving it is creating a record like any other.
+//! The address of a copy, `url::replicate`, opens it for any resource that creates, and a row
+//! action of the application's leads there with `.link(..)`.
 mod support;
 
 use laravel::config::database::ConnectionConfig;
 use laravel::http::UploadedFile;
 use laravel::model::{BelongsToMany, CreateBuilder, create, model};
 use laravel::testing::prelude::*;
-use navis::{Action, Actions, Form, Operation, PageContext, Place, Resource};
+use navis::{Action, Actions, Form, Operation, PageContext, Permission, Place, Resource, url};
 use serde::Serialize;
 use support::{User, app, on_each_database};
 
@@ -67,6 +69,33 @@ impl Resource for Items {
     }
 
     /// Admins create items; clerks only look.
+    async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Item>) -> bool {
+        match operation {
+            Operation::Create | Operation::Update(_) | Operation::Delete(_) => cx.user().is_admin,
+            Operation::ViewAny | Operation::View(_) => true,
+        }
+    }
+}
+
+/// The same items, copied by an action of the application's own.
+pub struct Pieces;
+
+#[navis::resource(files(photo), sync(tags))]
+impl Resource for Pieces {
+    type Model = Item;
+
+    fn actions(actions: Actions<Item>) -> Actions<Item> {
+        actions.row(
+            Action::new("copy")
+                .permission(Permission::Replicate)
+                .link(|item: &Item| url::replicate::<Pieces>(item).except([Item::slug])),
+        )
+    }
+
+    async fn store(_cx: PageContext<User>, _input: &ItemInput, create: CreateBuilder<Item>) -> navis::Result<Item> {
+        create.await
+    }
+
     async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Item>) -> bool {
         match operation {
             Operation::Create | Operation::Update(_) | Operation::Delete(_) => cx.user().is_admin,
@@ -163,7 +192,7 @@ async fn replicate_opens_a_filled_form_for_a_new_record(connection: ConnectionCo
         .acting_as(&admin)
         .form([("records[]", "1"), ("back", "/admin/items")])
         .await
-        .assert_redirect_to("/admin/items/create?replicate=1&back=%2Fadmin%2Fitems");
+        .assert_redirect_to("/admin/items/create?replicate=1&except=slug&back=%2Fadmin%2Fitems");
     // From the script, the form opens in its dialog, over the table.
     app.post("/admin/items/actions/replicate")
         .acting_as(&admin)
@@ -175,7 +204,7 @@ async fn replicate_opens_a_filled_form_for_a_new_record(connection: ConnectionCo
         .assert_header_contains("hx-location", "\"target\":\"#nv-overlay\"")
         .assert_header_contains("hx-location", "\"push\":\"false\"");
 
-    app.get("/admin/items/create?replicate=1")
+    app.get("/admin/items/create?replicate=1&except=slug")
         .acting_as(&admin)
         .await
         .assert_ok()
@@ -192,6 +221,12 @@ async fn replicate_opens_a_filled_form_for_a_new_record(connection: ConnectionCo
         .assert_dont_see("old-photo")
         // It starts with the record's links.
         .assert_see("value=\"2\" checked");
+    // Without `except` the copy keeps every column; the store's input still checks them.
+    app.get("/admin/items/create?replicate=1")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("value=\"brass-hook\"");
     // In a dialog too.
     app.get("/admin/items/create?replicate=1")
         .acting_as(&admin)
@@ -264,7 +299,47 @@ async fn replicate_asks_who_may(connection: ConnectionConfig) -> laravel::Result
     Ok(())
 }
 
+async fn a_link_leads_to_a_copy(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, clerk) = shop(connection).await?;
+
+    // The application's action leads to the address of the copy, where the policy allows it.
+    app.get("/admin/pieces")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("formaction=\"/admin/pieces/actions/copy\"");
+    app.post("/admin/pieces/actions/copy")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("back", "/admin/pieces")])
+        .await
+        .assert_redirect_to("/admin/pieces/create?replicate=1&except=slug");
+    // The copy opens though the resource lists no `Action::replicate()`.
+    app.get("/admin/pieces/create?replicate=1&except=slug")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("value=\"Brass hook\"")
+        .assert_dont_see("value=\"brass-hook\"");
+    // A clerk may not create: no button, the action refuses, and so does the form.
+    app.get("/admin/pieces")
+        .acting_as(&clerk)
+        .await
+        .assert_ok()
+        .assert_dont_see("/admin/pieces/actions/copy");
+    app.post("/admin/pieces/actions/copy")
+        .acting_as(&clerk)
+        .form([("records[]", "1"), ("back", "/admin/pieces")])
+        .await
+        .assert_forbidden();
+    app.get("/admin/pieces/create?replicate=1")
+        .acting_as(&clerk)
+        .await
+        .assert_forbidden();
+    Ok(())
+}
+
 on_each_database! {
+    a_link_leads_to_a_copy => "navis_replicate_link",
     replicate_opens_a_filled_form_for_a_new_record => "navis_replicate_form",
     a_copy_is_saved_as_a_new_record => "navis_replicate_save",
     replicate_asks_who_may => "navis_replicate_allowed",

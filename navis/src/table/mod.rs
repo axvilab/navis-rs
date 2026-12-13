@@ -64,9 +64,10 @@ mod spec;
 mod table_options;
 
 pub use self::cursor::{
-    AfterSetting, ColumnCursor, Complete, Cursor, NoItem, OnAggregate, OnColumn, OnComputed, OnCountFilter, OnFilter,
-    OnManyToMany, OnManyToManyFilter, OnRelated, OnRelatedFilter, RelatedRecord, RelationCursor, RelationFilterCursor,
-    RelationTo, SearchableCursor, ShowsRecord, SortableCursor, TypedFilterCursor,
+    AfterSetting, ColumnCursor, ColumnItem, Complete, Cursor, FilterCursor, FilterItem, NoItem, OnAggregate, OnColumn,
+    OnComputed, OnCountFilter, OnFilter, OnManyToMany, OnManyToManyFilter, OnRelated, OnRelatedFilter, RelatedRecord,
+    RelationCursor, RelationFilterCursor, RelationTo, SearchableCursor, ShowsRecord, SortableCursor, TypedFilterCursor,
+    ValueCursor,
 };
 pub(crate) use self::many::*;
 pub(crate) use self::spec::*;
@@ -229,7 +230,7 @@ impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static>
                     foreign_key,
                     owner,
                 },
-                filter::FilterKind::Records,
+                filter::FilterShape::Records,
             ),
             RelationKind::Owned { .. } => (
                 filter::FilterRelation::Many {
@@ -237,7 +238,7 @@ impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static>
                     exists_where: Arc::new(move |condition| self.exists_where(condition)),
                     count_where: Arc::new(move |condition| self.count_where(condition)),
                 },
-                filter::FilterKind::Has,
+                filter::FilterShape::Has,
             ),
             _ => {
                 return Err(format!(
@@ -274,7 +275,7 @@ where
         Ok(Filtered(filter::FilterSpec::of_relation(
             relation.name,
             by,
-            filter::FilterKind::Records,
+            filter::FilterShape::Records,
             M::META.name,
         )))
     }
@@ -396,7 +397,8 @@ impl<M: Model, C> Table<M, C> {
     }
 
     /// The finished table, as the panel keeps it.
-    pub(crate) fn finished(self) -> TableSpec<M> {
+    pub(crate) fn finished(mut self) -> TableSpec<M> {
+        self.spec.money_filters();
         self.spec
     }
 }

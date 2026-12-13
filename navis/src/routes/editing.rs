@@ -176,7 +176,10 @@ pub(crate) async fn create<U: PanelUser>(
     let mut sections = match &copy {
         Some(copy) => {
             request.extensions_mut().insert(copy.clone());
-            resource.replica_form(&request, copy, reader(&state, &visit)).await?
+            let except: Vec<&str> = query.except.as_deref().unwrap_or("").split(',').collect();
+            resource
+                .replica_form(&request, copy, &except, reader(&state, &visit))
+                .await?
         }
         None => resource.new_form(&request, reader(&state, &visit)).await?,
     };

@@ -8,13 +8,6 @@ error[E0277]: `std::string::String` isn't a whole number
    |
    = help: the trait `WholeNumber` is not implemented for `std::string::String`
    = note: whole numbers are `i8` to `u64`, or an `Option` of one; a newtype over one says so with `impl navis::WholeNumber for Cents {}`; money kept as a decimal or text takes `.money(..)`
-help: the trait `ColumnKind<T>` is conditionally implemented for `Thousands`
-  --> tests/compile-fail/table_kind_needs_value_trait.rs:42:1
-   |
-42 | impl<T: navis::WholeNumber> ColumnKind<T> for Thousands {
-   | ^^^^^^^^------------------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |         |
-   |         unsatisfied requirement introduced here: `std::string::String: WholeNumber`
 note: required for `Thousands` to implement `ColumnKind<std::string::String>`
   --> tests/compile-fail/table_kind_needs_value_trait.rs:42:29
    |
@@ -22,6 +15,7 @@ note: required for `Thousands` to implement `ColumnKind<std::string::String>`
    |         ------------------  ^^^^^^^^^^^^^     ^^^^^^^^^
    |         |
    |         unsatisfied trait bound introduced here
+   = note: required for `Thousands` to implement `navis::kind::KindOf<std::string::String, ColumnItem>`
 note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::kind`
   --> src/table/column_options.rs
    |
@@ -29,5 +23,5 @@ note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::
 ...
    |     pub fn kind<K>(mut self, kind: K) -> Self
 ...
-   |         K: ColumnKind<C::Value>,
-   |            ^^^^^^^^^^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::kind`
+   |         K: KindOf<C::Value, C::Item>,
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::kind`

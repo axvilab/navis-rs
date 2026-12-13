@@ -6,6 +6,26 @@ All notable changes to Navis are written down here. The format follows
 
 ## [0.5.1] - unreleased
 
+### Added
+
+- Filter kinds: `navis::kind::FilterKind<T>`, what a table's filter asks for. A kind reads what
+  the filter is set to from the list's address, writes it back, gives the condition the list adds
+  to its one query, and says which form (`FilterControl`: choices, yes or no, a range, a text)
+  and which chip the panel draws; `FilterContext` writes values as the panel does. A filter
+  takes one with `.filter(Product::stock).kind(LowStock { low: 5 })`, and a plugin adds its own
+  option on `Table<M, C: FilterCursor>` (`navis::table::FilterCursor`). A kind for another type
+  than the column's doesn't compile. The panel's own filters are kinds too: `ChoiceFilter`,
+  `YesNoFilter`, `DateRangeFilter`, `NumberRangeFilter`, `TextFilter`, and `MoneyKind` and
+  `MinorMoneyKind` for a filter whose column shows money. The example plugin
+  `navis-stock-level` has a filter, `.low_stock(5)`, which the demo uses on its products.
+- `url::replicate::<R>(&record)`, the address of the form for a new record of `R` filled from
+  the record, with `.except(..)` (`/admin/posts/create?replicate=7&except=slug`). It opens for
+  any resource that creates records, where the policy allows creating one and viewing this one;
+  a resource no longer needs to list `Action::replicate()` for it.
+- `Permission::Replicate`: an action allowed as a copy is, by the policy's `create` and `view`.
+- A row action's `.link(|record| address)`: a click leads to an address of its record, where
+  the action is allowed.
+
 ### Fixed
 
 - A page's form without a handler doesn't compile: `Page::add(InputForm::new().field(..))`
@@ -16,6 +36,11 @@ All notable changes to Navis are written down here. The format follows
 
 ### Changed
 
+- `.kind(..)` on a table takes a column's kind or, after a filter, a filter's: its bound is now
+  `C: ValueCursor, K: KindOf<C::Value, C::Item>` (`ColumnCursor`'s `Value` moved to
+  `ValueCursor`, its supertrait). Code that names `C: ColumnCursor<Value = T>` compiles as before.
+- `Action::replicate()` leaves its columns out through the address (`except=`), so the form
+  for a copy reads them from there.
 - `InputForm<T, C, R>` knows, as a type, whether it has its handler: `InputForm::new()` gives
   `InputForm<T, NoItem, NotRun>` (`navis::block::NotRun`) and `.run(..)` an `InputForm<T, C>`,
   which a page takes. Migration: give every form on a page its `.run(..)`; a function of your

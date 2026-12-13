@@ -163,7 +163,7 @@ pub(super) async fn relation_filters<M: Model>(
             continue;
         };
         let mut view = list::RelationFilter::default();
-        if filter.kind == FilterKind::Records {
+        if matches!(filter.shape, FilterShape::Records) {
             let owner = match by {
                 FilterRelation::BelongsTo { owner, .. } => *owner,
                 FilterRelation::Many { .. } => None,

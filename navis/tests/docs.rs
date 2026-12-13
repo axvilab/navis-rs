@@ -598,7 +598,7 @@ async fn the_guides_resources_start_the_panel() -> laravel::Result<()> {
 /// The kind and its option of `docs/plugins.md`, as a plugin crate writes them.
 mod plugin_guide {
     use laravel::model::model;
-    use navis::Resource;
+    use navis::{Action, Actions, Icon, Permission, Resource, url};
 
     #[model]
     pub struct Product {
@@ -679,6 +679,93 @@ mod plugin_guide {
 
         fn table(table: Table<Product>) -> Table<Product> {
             table.column(Product::name).column(Product::stock).stock_level(5)
+        }
+    }
+
+    /// A copy of a record from the guide's public parts.
+    pub struct CopiedProducts;
+
+    #[navis::resource]
+    impl Resource for CopiedProducts {
+        type Model = Product;
+
+        fn actions(actions: Actions<Product>) -> Actions<Product> {
+            actions.row(
+                Action::new("copy")
+                    .label("Duplicate")
+                    .icon(Icon::Copy)
+                    .permission(Permission::Replicate)
+                    .link(|product: &Product| url::replicate::<CopiedProducts>(product).except([Product::name])),
+            )
+        }
+    }
+
+    /// The filter kind and its option of the guide.
+    mod filters {
+        use super::Product;
+        use laravel::model::Model;
+        use navis::{Resource, Table};
+
+        use laravel::db::{Condition, Expr};
+        use navis::WholeNumber;
+        use navis::kind::{FilterContext, FilterControl, FilterKind};
+
+        /// The rows with `low` or fewer left: `?stock=low`.
+        pub struct LowStock {
+            low: i64,
+        }
+
+        impl<T: WholeNumber> FilterKind<T> for LowStock {
+            type Chosen = bool;
+
+            fn read(&self, text: &str) -> Option<bool> {
+                (text == "low").then_some(true)
+            }
+
+            fn write(&self, _: &bool) -> String {
+                "low".to_owned()
+            }
+
+            fn condition(&self, column: Expr, _: &bool, _: &FilterContext<'_>) -> Option<Condition> {
+                Some(column.le(self.low))
+            }
+
+            fn control(&self, chosen: Option<&bool>, cx: &FilterContext<'_>) -> FilterControl {
+                FilterControl::choices([("low", cx.text("Few left"))]).ticked(chosen.map(|_| "low"))
+            }
+
+            fn chip(&self, _: &bool, cx: &FilterContext<'_>) -> String {
+                cx.text("Few left")
+            }
+        }
+
+        use navis::table::FilterCursor;
+
+        pub trait StockLevelFilters<T> {
+            #[must_use]
+            fn low_stock(self, low: u32) -> Self
+            where
+                T: WholeNumber;
+        }
+
+        impl<M: Model, C: FilterCursor<Value = T>, T> StockLevelFilters<T> for Table<M, C> {
+            fn low_stock(self, low: u32) -> Self
+            where
+                T: WholeNumber,
+            {
+                self.kind(LowStock { low: i64::from(low) })
+            }
+        }
+
+        pub struct LowProducts;
+
+        #[navis::resource]
+        impl Resource for LowProducts {
+            type Model = Product;
+
+            fn table(table: Table<Product>) -> Table<Product> {
+                table.column(Product::name).filter(Product::stock).low_stock(5)
+            }
         }
     }
 }

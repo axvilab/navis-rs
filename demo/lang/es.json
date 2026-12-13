@@ -112,5 +112,7 @@
     "What the customer paid, tax included.": "Lo que pagó el cliente, impuestos incluidos.",
     "Charged to the card on file.": "Cargado a la tarjeta registrada.",
     "Send a reminder": "Enviar un recordatorio",
-    "Reminder sent": "Recordatorio enviado"
+    "Reminder sent": "Recordatorio enviado",
+    "Few left": "Quedan pocos",
+    "None left": "No quedan"
 }

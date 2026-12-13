@@ -336,8 +336,10 @@ pub(crate) struct BackQuery {
     pub(super) pick_field: Option<String>,
     /// The related list whose tab is open under a record's form, by its relation's name.
     pub(super) related: Option<String>,
-    /// The record the form for a new record copies: [`crate::Action::replicate`].
+    /// The record the form for a new record copies: [`crate::url::replicate`].
     pub(super) replicate: Option<String>,
+    /// The columns the copy leaves out, by name, joined by commas.
+    pub(super) except: Option<String>,
 }
 
 /// A form whose picker a related record is created or changed for.

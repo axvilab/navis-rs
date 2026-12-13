@@ -1,6 +1,7 @@
 //! A table's filters as the template draws them: their forms, chips and options.
 
 use super::*;
+use crate::kind::{ControlShape, RangeOf};
 
 /// A filter, as the toolbar draws it: a chip saying what it is set to, which opens its form.
 #[derive(Debug, Serialize)]
@@ -112,7 +113,6 @@ pub(super) fn filter_view<M: Model>(
         .find(|(spec, _)| spec.name == filter.name)
         .map(|(_, chosen)| chosen);
     let column = shape.column_of(filter);
-    let words = |value: &str| cx.i18n.get(cx.lang, &crate::resource::words(value), &[]);
     let text = |key: &str| cx.i18n.get(cx.lang, key, &[]);
     let mut view = FilterView {
         name: filter.name,
@@ -146,8 +146,77 @@ pub(super) fn filter_view<M: Model>(
         chip_values: shape.table.chip_values.unwrap_or(cx.panel.chip_values),
         load_url: relation.filter(|relation| relation.later).map(|_| state.url(cx.here)),
     };
-    match &filter.kind {
-        FilterKind::Records => {
+    match &filter.shape {
+        FilterShape::Kind(kind) => {
+            let filters = cx.filter_context(formats);
+            let chosen = match &chosen {
+                Some(Chosen::Kind(chosen)) => Some(chosen.as_ref() as &dyn std::any::Any),
+                _ => None,
+            };
+            let control = kind.control(chosen, &filters);
+            let chip = chosen.map(|chosen| kind.chip(chosen, &filters)).unwrap_or_default();
+            view.prefix = control.prefix;
+            view.suffix = control.suffix;
+            match control.shape {
+                ControlShape::Choices { choices, ticked } => {
+                    view.kind = if choices.len() > crate::form::SEARCH_ABOVE {
+                        "select"
+                    } else {
+                        "choice"
+                    };
+                    let marks = column.map(ColumnSpec::marks).unwrap_or_default();
+                    view.options = choices
+                        .into_iter()
+                        .map(|(value, label)| FilterOption {
+                            checked: ticked.contains(&value),
+                            icon: marks.icon(&value),
+                            color: marks.color(&value),
+                            value,
+                            label,
+                        })
+                        .collect();
+                    // As many ticked as fit, and how many more; the kind's words for them all.
+                    let labels: Vec<&str> = view
+                        .options
+                        .iter()
+                        .filter(|option| option.checked)
+                        .map(|option| option.label.as_str())
+                        .collect();
+                    let (summary, more, _) = chip_summary(&labels, view.chip_values, cx);
+                    if more.is_some() {
+                        (view.summary, view.more, view.title) = (summary, more, Some(chip));
+                    } else {
+                        view.summary = chip;
+                    }
+                }
+                ControlShape::YesNo(flag) => {
+                    view.kind = "boolean";
+                    view.options = [("", "Any", None), ("yes", "Yes", Some(true)), ("no", "No", Some(false))]
+                        .into_iter()
+                        .map(|(value, label, means)| FilterOption {
+                            value: value.to_owned(),
+                            label: text(label),
+                            checked: flag == means,
+                            icon: None,
+                            color: None,
+                        })
+                        .collect();
+                    view.summary = chip;
+                }
+                ControlShape::Range { of, from, to } => {
+                    view.input = if of == RangeOf::Date { "date" } else { "number" };
+                    view.from = from;
+                    view.to = to;
+                    view.summary = chip;
+                }
+                ControlShape::Text(typed) => {
+                    view.kind = "text";
+                    view.text = typed;
+                    view.summary = chip;
+                }
+            }
+        }
+        FilterShape::Records => {
             let picked: &[String] = match &chosen {
                 Some(Chosen::Records(keys)) => keys,
                 _ => &[],
@@ -189,7 +258,7 @@ pub(super) fn filter_view<M: Model>(
                 .collect();
             (view.summary, view.more, view.title) = chip_summary(&labels, view.chip_values, cx);
         }
-        FilterKind::Has => {
+        FilterShape::Has => {
             view.kind = "boolean";
             let flag = match chosen {
                 Some(Chosen::Flag(flag)) => Some(flag),
@@ -213,94 +282,11 @@ pub(super) fn filter_view<M: Model>(
                 .map(|flag| text(if flag { "Some" } else { "None" }))
                 .unwrap_or_default();
         }
-        FilterKind::Choice(values) => {
-            view.kind = if values.len() > crate::form::SEARCH_ABOVE {
-                "select"
-            } else {
-                "choice"
-            };
-            let ticked: &[&str] = match &chosen {
-                Some(Chosen::Choices(ticked)) => ticked,
-                _ => &[],
-            };
-            let marks = column.map(ColumnSpec::marks).unwrap_or_default();
-            view.options = values
-                .iter()
-                .map(|value| FilterOption {
-                    value: (*value).to_owned(),
-                    label: words(value),
-                    checked: ticked.contains(value),
-                    icon: marks.icon(value),
-                    color: marks.color(value),
-                })
-                .collect();
-            let labels: Vec<String> = ticked.iter().map(|value| words(value)).collect();
-            (view.summary, view.more, view.title) = chip_summary(&labels, view.chip_values, cx);
-        }
-        FilterKind::Boolean => {
-            view.kind = "boolean";
-            let flag = match chosen {
-                Some(Chosen::Flag(flag)) => Some(flag),
-                _ => None,
-            };
-            view.options = [("", "Any", None), ("yes", "Yes", Some(true)), ("no", "No", Some(false))]
-                .into_iter()
-                .map(|(value, label, means)| FilterOption {
-                    value: value.to_owned(),
-                    label: text(label),
-                    checked: flag == means,
-                    icon: None,
-                    color: None,
-                })
-                .collect();
-            view.summary = flag
-                .map(|flag| text(if flag { "Yes" } else { "No" }))
-                .unwrap_or_default();
-        }
-        FilterKind::AtLeast => {
+        FilterShape::AtLeast => {
             view.kind = "count";
             if let Some(Chosen::AtLeast(count)) = chosen {
                 view.summary = cx.i18n.get(cx.lang, "At least :count", &[("count", count.to_string())]);
                 view.text = count.to_string();
-            }
-        }
-        FilterKind::Text => {
-            view.kind = "text";
-            if let Some(Chosen::Text(words)) = chosen {
-                view.summary = format!("“{words}”");
-                view.text = words;
-            }
-        }
-        FilterKind::Date | FilterKind::Moment | FilterKind::Number { .. } => {
-            let dates = !matches!(filter.kind, FilterKind::Number { .. });
-            view.input = if dates { "date" } else { "number" };
-            if let Some((currency, _)) = column.and_then(ColumnSpec::money) {
-                let (before, after) = formats.currency_affixes(currency.code());
-                view.prefix = Some(before).filter(|text| !text.is_empty());
-                view.suffix = Some(after).filter(|text| !text.is_empty());
-            }
-            if let Some(Chosen::Range { from, to }) = chosen {
-                let money = column.and_then(ColumnSpec::money).map(|(currency, _)| currency.code());
-                let shown = |end: &str| {
-                    if dates {
-                        end.parse().map_or_else(|_| end.to_owned(), |date| formats.date(date))
-                    } else {
-                        let number: f64 = end.replace(',', ".").parse().unwrap_or_default();
-                        money.map_or_else(
-                            || formats.number_between(number, 0, 2),
-                            |currency| formats.money(number, currency),
-                        )
-                    }
-                };
-                view.summary = match (&from, &to) {
-                    (Some(from), Some(to)) if from == to => shown(from),
-                    (Some(from), Some(to)) => format!("{} – {}", shown(from), shown(to)),
-                    (Some(from), None) => cx.i18n.get(cx.lang, "From :value", &[("value", shown(from))]),
-                    (None, Some(to)) => cx.i18n.get(cx.lang, "Up to :value", &[("value", shown(to))]),
-                    (None, None) => String::new(),
-                };
-                view.from = from.unwrap_or_default();
-                view.to = to.unwrap_or_default();
             }
         }
     }

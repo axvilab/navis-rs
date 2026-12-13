@@ -309,6 +309,7 @@ pub(crate) trait AnyResource: Send + Sync {
         &'a self,
         request: &'a Request,
         source: &'a crate::parent::FoundOriginal,
+        except: &'a [&'a str],
         reader: Reader<'a>,
     ) -> Boxed<'a, Vec<SectionView>>;
 
@@ -601,9 +602,9 @@ pub(crate) struct ActionInfo {
     pub asks: bool,
     /// What its form says of closing on a click beside it and of warning about changes.
     pub guards: (Option<bool>, Option<bool>),
-    /// It is [`Action::replicate`](crate::Action::replicate): it opens the form for a new
-    /// record instead of running.
-    pub replicate: bool,
+    /// It is [`Action::replicate`](crate::Action::replicate), with the columns the copy leaves
+    /// out: it opens the form for a new record instead of running.
+    pub replicate: Option<Vec<&'static str>>,
     /// It is allowed as deleting is: the built-in delete, or `.permission(Permission::Delete)`.
     pub deletes: bool,
 }

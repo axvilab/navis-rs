@@ -75,8 +75,9 @@ impl<P> std::ops::Deref for Parent<P> {
 }
 
 /// The original a copy starts from, for a resource's `create` and `store` when the form for a new
-/// record was opened by [`Action::replicate`](crate::Action::replicate): read through the
-/// resource's `fn query`, and allowed as the copy itself is. `Option<Original<Product>>` is `None`
+/// record was opened as a copy, by [`Action::replicate`](crate::Action::replicate) or the address
+/// [`url::replicate`](crate::url::replicate) gives: read through the resource's `fn query`, and
+/// allowed as the copy itself is. `Option<Original<Product>>` is `None`
 /// for a form that copies nothing; `Original<Product>` answers 404 then.
 pub struct Original<M> {
     record: M,
@@ -267,7 +268,7 @@ fn original<M: Model>(parts: &Parts) -> Option<Original<M>> {
 
 /// Stops at start when `what`, a handler or an action's closure of `child`'s resource, takes
 /// what it can never get: the parent of a list no resource of the panel shows, or a copy where
-/// the resource copies nothing. Which relation a resource lists is in its `relations(..)`, a list
+/// the resource creates nothing. Which relation a resource lists is in its `relations(..)`, a list
 /// of names, so only the start can tell.
 ///
 /// # Panics
@@ -276,7 +277,7 @@ fn original<M: Model>(parts: &Parts) -> Option<Original<M>> {
 pub(crate) fn check(
     need: Need,
     what: &str,
-    (child, replicates): (&Info, bool),
+    (child, creates): (&Info, bool),
     resources: &BTreeMap<String, Arc<dyn AnyResource>>,
 ) {
     match need {
@@ -297,9 +298,9 @@ pub(crate) fn check(
             );
         }
         Need::Original => assert!(
-            replicates,
-            "Navis: {what} takes `Original<{}>`, but `{}` lists no `Action::replicate()`, so no form starts from a copy; \
-             add it to the resource's row actions, or take no copy",
+            creates,
+            "Navis: {what} takes `Original<{}>`, but `{}` creates no records, so no form starts from a copy; \
+             give it a `store` or an `input = ..`, or take no copy",
             short_name(child.model_name),
             child.plural
         ),

@@ -2,6 +2,7 @@
 //! at start.
 
 use super::*;
+use crate::kind::Filters;
 
 impl<M: Model> Table<M> {
     /// The table generated from the model, for the resource's `fn table` to change.
@@ -133,16 +134,35 @@ impl<M: Model> TableSpec<M> {
         Some(column)
     }
 
+    /// Makes the panel's range of numbers of a filter whose column shows money a range of that
+    /// money, typed in whole units.
+    pub(crate) fn money_filters(&mut self) {
+        for index in 0..self.filters.len() {
+            let filter = &self.filters[index];
+            if !filter.plain_number {
+                continue;
+            }
+            let money = self
+                .columns()
+                .iter()
+                .find(|column| column.name == filter.name)
+                .and_then(ColumnSpec::money);
+            let kind = match money {
+                Some((currency, true)) => Filters::new::<_, i64>(MinorMoneyKind::new(currency)),
+                Some((currency, false)) => Filters::new::<_, f64>(MoneyKind::new(currency)),
+                None => continue,
+            };
+            self.filters[index].shape = filter::FilterShape::Kind(kind);
+        }
+    }
+
     /// Marks the columns that hold one of an enum's values, with the values: those the table
     /// filters by such values and those in `choices`, the form's fields of an enum.
     pub(crate) fn mark_choices(mut self, choices: &[(&str, Vec<&'static str>)]) -> Self {
         let enums: Vec<(&str, Vec<&'static str>)> = self
             .filters
             .iter()
-            .filter_map(|filter| match &filter.kind {
-                filter::FilterKind::Choice(values) => Some((filter.name, values.clone())),
-                _ => None,
-            })
+            .filter_map(|filter| Some((filter.name, filter.values.clone()?)))
             .chain(choices.iter().cloned())
             .collect();
         for column in self.generated.iter_mut().chain(self.named.iter_mut()) {

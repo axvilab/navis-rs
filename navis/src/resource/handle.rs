@@ -223,15 +223,6 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         Ok(list::view(&shape, &page, &rights, &bulk, &related, state, cx))
     }
 
-    /// The resource's [`Action::replicate`](crate::Action::replicate), with the columns a copy
-    /// leaves out, when it lists it.
-    pub(super) fn replicate(&self) -> Option<(&Spec<R::Model>, &Vec<&'static str>)> {
-        self.actions.row.iter().find_map(|spec| match &spec.run {
-            Run::Replicate(except) => Some((spec, except)),
-            _ => None,
-        })
-    }
-
     /// Every action of the resource: its row and bulk actions and its form's fields' actions.
     pub(super) fn every_action(&self) -> impl Iterator<Item = &Spec<R::Model>> {
         let fields = self
@@ -266,15 +257,21 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             Gate::Permission(Permission::Update) => policy_allows::<R>(request, Operation::Update(record)).await,
             Gate::Permission(Permission::Delete) => policy_allows::<R>(request, Operation::Delete(record)).await,
             // A copy is a new record, made by someone who sees the record it copies.
-            Gate::Replicate => Ok(self.creates
-                && policy_allows::<R>(request, Operation::Create).await?
-                && policy_allows::<R>(request, Operation::View(record)).await?),
+            Gate::Permission(Permission::Replicate) => self.may_copy(request, record).await,
             Gate::Policy(asks) => {
                 // The action's own policy method, one per action.
                 let question = format!("{:p}", Arc::as_ptr(asks).cast::<()>());
                 crate::answers::answer(request, &question, list::key_of(record), asks(request, record)).await
             }
         }
+    }
+
+    /// Whether the user of `request` may make a copy of `record`: a copy is a new record, made
+    /// by someone who sees the record it copies.
+    pub(super) async fn may_copy(&self, request: &Request, record: &R::Model) -> laravel::Result<bool> {
+        Ok(self.creates
+            && policy_allows::<R>(request, Operation::Create).await?
+            && policy_allows::<R>(request, Operation::View(record)).await?)
     }
 
     /// Whether the user of `request` may run a form's field action, for `record` or, without
@@ -291,7 +288,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             return self.may_run(request, spec, record).await;
         }
         let own = match (&spec.gate, &spec.gate_new) {
-            (Gate::Permission(Permission::Delete) | Gate::Replicate, _) | (Gate::Policy(_), None) => return Ok(false),
+            (Gate::Permission(Permission::Delete | Permission::Replicate), _) | (Gate::Policy(_), None) => {
+                return Ok(false);
+            }
             (_, Some(asks)) => Some(asks),
             (Gate::Permission(_), None) => None,
         };
