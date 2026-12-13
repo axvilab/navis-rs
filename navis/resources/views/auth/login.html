@@ -26,7 +26,7 @@
       {{ nv.input(name="password", id="nv-password", type="password", autocomplete="current-password", required=true, suffix_action=nv.affix_button(label=__("Show password", lang=lang), icon_alias="auth.password-show", pressed_icon_alias="auth.password-hide", attrs={"data-password-toggle": "", "aria-controls": "nv-password"})) }}
     {% endcall %}
     {%- if forgot_url is defined and forgot_url %}
-    <a class="nv-login-forgot" href="{{ forgot_url }}">{{ __("Forgot your password?", lang=lang) }}</a>
+    <div class="nv-login-forgot">{{ nv.link(label=__("Forgot your password?", lang=lang), href=forgot_url, size="sm") }}</div>
     {%- endif %}
     {{ nv.checkbox(name="remember", id="nv-remember", label=__("Remember me", lang=lang), checked=false) }}
     {{ nv.button(label=__("Sign in", lang=lang), type="submit", class="nv-login-submit") }}

@@ -32,7 +32,7 @@ use laravel::view::view;
 
 use crate::block::{Block, Detail, Grid, Section, Text};
 use crate::i18n::I18n;
-use crate::{Columns, Done, InputField, InputForm, Page, PanelUser, Width};
+use crate::{Columns, Done, InputField, InputForm, Length, Page, PanelUser, Width};
 
 /// How long a link of the panel's mail works: a reset link, as the framework keeps its token,
 /// and a verification link.
@@ -61,8 +61,11 @@ pub(crate) struct Verification {
     /// The address a verification link goes to.
     pub address: fn(&dyn Any) -> Option<String>,
     /// Checks the link the request opened, and marks the signed-in user's address verified.
-    pub verify: fn(Parts) -> Pin<Box<dyn Future<Output = laravel::Result<()>> + Send>>,
+    pub verify: Verify,
 }
+
+/// Checks a verification link, from the request's parts.
+pub(crate) type Verify = fn(Parts) -> Pin<Box<dyn Future<Output = laravel::Result<()>> + Send>>;
 
 impl Verification {
     /// Verification for users of type `U`.
@@ -106,8 +109,9 @@ pub(crate) fn profile_page<U: PanelUser>(details: Option<&DetailsForm>, user: &U
             .add(Detail::new("Email", Text::new(user.email())))
             .into(),
     };
+    // Forms of one column read best narrow.
     let mut page = Page::new("Profile")
-        .width(Width::Narrow)
+        .width(Width::exact(Length::rem(48.0)))
         .add(Section::new("Details").add(details));
     if user.auth_password().is_none() {
         return page;

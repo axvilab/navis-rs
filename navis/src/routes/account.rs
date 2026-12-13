@@ -197,7 +197,7 @@ pub(crate) async fn show_forgot_password<U: PanelUser>(
     let form = InputForm::<ForgotPassword>::new()
         .field(ForgotPassword::email)
         .submit_label("Send reset link")
-        .posting_to(&request.path().to_owned(), Look::Solid);
+        .posting_to(request.path(), Look::Solid);
     let blocks = vec![
         line(
             &state,
@@ -269,14 +269,6 @@ pub(crate) async fn forgot_password<U: PanelUser>(
     Ok(Redirect::to(state.0.url("/forgot-password")).into_response())
 }
 
-/// The query of the reset link: the address it was sent to.
-#[laravel::input]
-#[validate(anyone)]
-struct ResetQuery {
-    #[serde(default)]
-    email: Option<String>,
-}
-
 /// `GET {panel}/reset-password/{token}?email=..`: the form that chooses a new password, or,
 /// for a link that no longer works, a page that says so and asks for another.
 pub(crate) async fn show_reset_password<U: PanelUser>(
@@ -310,7 +302,7 @@ pub(crate) async fn show_reset_password<U: PanelUser>(
         .field(ResetPassword::password_confirmation)
         .label("Confirm password")
         .submit_label("Reset password")
-        .posting_to(&request.path().to_owned(), Look::Solid);
+        .posting_to(request.path(), Look::Solid);
     let blocks = vec![form, back_to_sign_in(&state)];
     Ok(card::<U>(&state, &request, "Choose a new password", blocks)?.into_response())
 }

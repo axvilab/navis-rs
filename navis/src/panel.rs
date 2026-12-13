@@ -852,6 +852,11 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             self.login_attempts != Some(0),
             "Navis: `login_attempts(0)` allows no sign-in; give at least 1, or `.without_login_limit()` for a panel limited elsewhere"
         );
+        if self.password_reset && app.config().mail.default == "log" {
+            tracing::warn!(
+                "Navis: `password_reset()` is on, but the mailer is `log`: reset links go to the log, not to the users; set `MAIL_MAILER`"
+            );
+        }
         // A resource's screens may link with `navis::url` as they are built.
         crate::url::start(&self.path);
         let resources = resource::all();
