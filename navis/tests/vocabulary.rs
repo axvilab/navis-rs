@@ -1,5 +1,8 @@
 //! One word for one thing: a public method of the panel is never named after a word the
 //! panel's vocabulary has replaced, unless it is the deprecated alias kept for the old name.
+//! And one shape for a switch: a builder's method takes no `bool`. What the panel gives by
+//! default goes with `without_*()`, an opt-in is a method with no argument, a condition from
+//! data is `.when(..)`; only a setting layered panel, form or table, field takes a `bool`.
 
 use std::fs;
 use std::path::Path;
@@ -13,6 +16,18 @@ const NEVER: &[(&str, &str)] = &[
     ("visible", "allowed"),
     ("notification", "notice"),
     ("notify", "Notice::send"),
+];
+
+/// The settings layered panel → form or table → field: the nearest one wins, so a `false` on a
+/// field or a form can switch off what the panel switched on.
+const LAYERED: &[&str] = &[
+    "extreme_page_links",
+    "close_on_click_away",
+    "warn_unsaved",
+    "creatable_pickers",
+    "editable_pickers",
+    "creatable",
+    "editable",
 ];
 
 /// Starts of names that say the same as `without_*`.
@@ -42,16 +57,71 @@ fn method(line: &str) -> Option<&str> {
     Some(&rest[..end])
 }
 
-/// Whether the attributes right above line `at` mark it deprecated.
+/// Whether the attributes right above line `at` mark it deprecated. They run back to the end
+/// of the item before, an attribute over several lines included.
 fn deprecated(lines: &[&str], at: usize) -> bool {
     lines[..at]
         .iter()
         .rev()
         .map(|line| line.trim())
         .take_while(|line| {
-            line.starts_with("#[") || line.starts_with("///") || line.starts_with("//") || line.ends_with(')')
+            line.starts_with("//")
+                || !(line.is_empty() || line.ends_with('{') || line.ends_with('}') || line.ends_with(';'))
         })
         .any(|line| line.starts_with("#[deprecated"))
+}
+
+/// The parameters of the function declared on line `at`, which may run over several lines.
+fn parameters(lines: &[&str], at: usize) -> String {
+    let signature: String = lines[at..].iter().take(12).copied().collect::<Vec<_>>().join(" ");
+    let Some(start) = signature.find('(') else {
+        return String::new();
+    };
+    let mut depth = 0;
+    for (offset, ch) in signature[start..].char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return signature[start + 1..start + offset].to_owned();
+        }
+    }
+    String::new()
+}
+
+#[test]
+fn no_builder_method_takes_a_bool_unless_layered() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&root, &mut files);
+    let mut wrong = Vec::new();
+    for file in files {
+        let text = fs::read_to_string(&file).expect("a source file");
+        let lines: Vec<&str> = text.lines().collect();
+        for (at, line) in lines.iter().enumerate() {
+            let Some(name) = method(line) else {
+                continue;
+            };
+            let parameters = parameters(&lines, at);
+            let builder = parameters.starts_with("self") || parameters.starts_with("mut self");
+            let allowed = LAYERED.contains(&name) || name == "when" || deprecated(&lines, at);
+            if builder && parameters.contains(": bool") && !allowed {
+                let place = file.strip_prefix(&root).unwrap_or(&file).display();
+                wrong.push(format!(
+                    "{place}:{}: `{name}` takes a `bool`; a default goes with `without_*()`, an opt-in \
+                     takes no argument, a condition from data is `.when(..)`",
+                    at + 1
+                ));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "builder methods that take a bool:\n{}",
+        wrong.join("\n")
+    );
 }
 
 #[test]

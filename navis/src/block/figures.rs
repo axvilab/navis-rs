@@ -267,8 +267,8 @@ impl Steps {
     }
 
     /// One step under another, on every screen; a phone shows them so anyway.
-    pub fn vertical(mut self, vertical: bool) -> Self {
-        self.0.set("vertical", vertical);
+    pub fn vertical(mut self) -> Self {
+        self.0.set("vertical", true);
         self
     }
 }
@@ -279,6 +279,8 @@ impl Steps {
 pub struct Step(Map<String, Value>);
 
 impl Step {
+    conditional!();
+
     /// A step of this name.
     pub fn new(label: impl Into<String>) -> Self {
         let mut step = Map::new();

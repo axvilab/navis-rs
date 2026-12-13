@@ -140,6 +140,8 @@ pub struct Places<S> {
 }
 
 impl<S> Places<S> {
+    conditional!();
+
     /// A block in the header, after the screen's own buttons, the same every time.
     pub fn header(mut self, block: impl Into<Block>) -> Self {
         self.placing.header.push(Fill::fixed(block));
@@ -314,6 +316,8 @@ impl<M> Default for Screens<M> {
 }
 
 impl<M> Screens<M> {
+    conditional!();
+
     /// The list: `.list(|list| list.above(..))`. Its blocks' closures take a `PageContext`.
     pub fn list(mut self, change: impl FnOnce(Places<InListScreen<M>>) -> Places<InListScreen<M>>) -> Self {
         Places::changed(&mut self.list, change);

@@ -166,9 +166,20 @@ impl<M: Model, C: Cursor> Table<M, C> {
         self.setting(|table| table.page_sizes = Some(sizes.into_iter().collect()))
     }
 
+    /// Shows every row, up to a thousand, with no page size to pick, rather than a page at a
+    /// time: for a table that stays small.
+    #[must_use]
+    pub fn without_pages(self) -> Table<M, C::Settled> {
+        self.setting(|table| table.paginated = false)
+    }
+
     /// Whether the table shows its rows a page at a time: on by default. Off, it shows every
     /// row, up to a thousand, with no page size to pick: for a table that stays small.
     #[must_use]
+    #[deprecated(
+        since = "0.5.0",
+        note = "it is on by default; use `.without_pages()` to show every row"
+    )]
     pub fn paginated(self, paginated: bool) -> Table<M, C::Settled> {
         self.setting(|table| table.paginated = paginated)
     }

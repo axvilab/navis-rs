@@ -45,6 +45,8 @@ impl<T: serde::de::DeserializeOwned> InputForm<T> {
 }
 
 impl<T, C> InputForm<T, C> {
+    conditional!();
+
     /// The same form, its chain on the item `D`.
     #[inline]
     fn at<D>(self) -> InputForm<T, D> {

@@ -106,6 +106,8 @@ impl<M: Model> RecordView<M> {
 }
 
 impl<M: Model, C> RecordView<M, C> {
+    conditional!();
+
     /// The definition `spec`, its chain on the item `C`.
     #[inline]
     const fn at(spec: RecordViewSpec<M>) -> Self {

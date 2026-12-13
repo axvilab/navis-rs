@@ -146,6 +146,16 @@ All notable changes to Navis are written down here. The format follows
   `#[navis::page(group = SALES)]`, so a misspelt group doesn't compile. Groups go by their
   `sort`, then in the order they first appear; the icon shows beside the heading. Two groups with
   one heading but another icon or `sort` stop the application at start, naming who uses each.
+- **One shape for a switch.** An option that switches something on takes no argument
+  (`.compact()`, `.disabled()`, `.new_tab()`), what the panel gives by default goes with
+  `without_*()` (`Panel::without_density_switch()`, `without_theme_switch()`, a table's
+  `without_pages()`, a to-many column's `without_expanding()`, a row's `without_wrap()`), and only
+  a setting the panel, a form or table, and a field share takes a `bool`
+  (`.warn_unsaved(false)`). An option that depends on data goes through **`.when(condition, ..)`**,
+  or **`.when_some(value, ..)`** for a value that may be missing, as the query builder's: every
+  block, `Step`, `Page`, `Table`, `Form`, `InputForm`, `RecordView`, `Relations`, `Action`,
+  `Actions`, `Notice`, `Screens`, `Places`, `Theme` and `Panel` take them:
+  `Button::new("Ship").when(!order.can_ship(), Button::disabled)`.
 
 ### Changed
 
@@ -214,7 +224,7 @@ What to change when upgrading from 0.4:
 | `.without_create()` on the list of a relation through others | stops the application at start: leave it out | breaking (it was ignored: such a list creates nothing) |
 | `Relations::list(..)`, `card(..)` in a bound of your own (`F: IntoHas<M>`) | `X: navis::relations::ListOf<M, K>` / `CardOf<M, K>` | breaking |
 | `Span::Columns(2)` on a block | `.span(Columns::Two)`, or `Span::Columns(Columns::Two)` | breaking: a grid has one to four columns, as a form's |
-| `.on_record(true)` | `.on_record()`; where it was `false`, leave the call out; where it was a condition, call it after `.run(..)` when it holds (`if c { action.on_record() } else { action }`) | breaking |
+| `.on_record(true)` | `.on_record()`; where it was `false`, leave the call out; where it was a condition, `.when(c, \|action\| action.on_record())` after `.run(..)` | breaking |
 | `.row(..)` of an action given `.run_many(..)`, `.bulk(..)` of one given `.run(..)`, an action given no run, a field's `.suffix_action(..)` of an action given `.run(..)` or `.run_many(..)` | compile error that names the kind it takes | breaking (it stopped the application at start) |
 | `.on_record()` or `.shown(..)` on a bulk action or a field's action; `.run_many(..)` after them | compile error | breaking (`.on_record(true)` stopped the application at start, `.shown(..)` was ignored) |
 | `.policy_for_new(..)` on a row or a bulk action | compile error | breaking (it was ignored) |
@@ -247,9 +257,17 @@ What to change when upgrading from 0.4:
 | `Orders::SLUG` of a resource without one is `None` | `Some("orders")`: the attribute writes the address it makes from the name | behaviour |
 | `const GROUP: Option<&'static str> = Some("Sales");` | `const GROUP: Option<MenuGroup> = Some(SALES);`, with `pub const SALES: MenuGroup = MenuGroup::new("Sales");` defined once | breaking |
 | `#[navis::page(group = "Sales")]` | `#[navis::page(group = SALES)]` | deprecated |
+| `Panel::density_switch(false)`, `theme_switch(false)` | `.without_density_switch()`, `.without_theme_switch()`; `true` is the default: leave it out | deprecated |
+| a table's `.paginated(false)` | `.without_pages()` | deprecated |
+| a to-many column's `.expandable(false)` | `.without_expanding()` | deprecated |
+| `Row::wrap(false)` | `.without_wrap()` | deprecated |
+| a column's `.wrap(true)` | `.wrap()` | breaking |
+| `Button::new_tab(true)`, `disabled(true)`; `Badge::dot(true)`; `Callout::dismissible(true)`; `Section::collapsible(true)`, `collapsed(true)`, `aside(true)`, `compact(true)`, `secondary(true)`; `Card::compact(true)`, `EmptyState::compact(true)`; `Text::mono(true)`; `Steps::vertical(true)` | the same method without the argument: `.disabled()` | breaking |
+| a condition given to one of them, `Button::disabled(!order.can_ship())` | `.when(!order.can_ship(), Button::disabled)` | breaking |
 
-Only `.on_record(..)` lost an argument: rustc says to remove it, which is right for `true` and
-wrong for `false`, so delete a call that said `false`. An action's `allowed` lost its second one:
+`.on_record(..)` and the options in the two rows above lost an argument: rustc says to remove
+it, which is right for `true` and wrong for anything else. Delete a call that said `false`, and
+turn a condition into `.when(condition, ..)`. An action's `allowed` lost its second one:
 rustc says the closure takes two arguments where one is expected; read the record from the
 context. Nothing else compiles with a different
 meaning: every other change above is a compile error that names the fix, a deprecation warning,

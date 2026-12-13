@@ -366,6 +366,8 @@ impl<M: Model, C: Cursor, I> Form<M, C, I> {
 }
 
 impl<M: Model, C, I> Form<M, C, I> {
+    conditional!();
+
     /// Names the field that fills this column, `.field(Post::title)`; the foreign key of a
     /// belongs-to the resource lists in `relations(..)`, `.field(Post::author)`; the links of a
     /// many-to-many in `sync(..)`, `.field(Post::tags)`; or a field of the input struct,

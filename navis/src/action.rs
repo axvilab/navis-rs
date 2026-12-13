@@ -133,6 +133,8 @@ pub struct Actions<M: Model> {
 pub(crate) const BULK_LIMIT: usize = 1000;
 
 impl<M: Model> Actions<M> {
+    conditional!();
+
     pub(crate) const fn new() -> Self {
         Self {
             row: Vec::new(),
@@ -478,6 +480,8 @@ impl<M: Model + Send + Sync + 'static, K, T: Send + 'static, G> Action<M, K, Wit
 }
 
 impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
+    conditional!();
+
     /// The same action in another state.
     const fn of(spec: Spec<M>) -> Self {
         Self {
@@ -882,6 +886,8 @@ pub struct Notice {
 }
 
 impl Notice {
+    conditional!();
+
     /// A notice with this text, good news by default.
     pub fn new(text: impl Into<String>) -> Self {
         Self {

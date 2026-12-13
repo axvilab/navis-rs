@@ -27,36 +27,33 @@ impl Section {
         self
     }
 
-    /// Whether a click on its heading folds it.
-    pub fn collapsible(mut self, collapsible: bool) -> Self {
-        self.0.set("collapsible", collapsible);
+    /// A click on its heading folds it.
+    pub fn collapsible(mut self) -> Self {
+        self.0.set("collapsible", true);
         self
     }
 
-    /// Whether it starts folded; makes it collapsible.
-    pub fn collapsed(mut self, collapsed: bool) -> Self {
-        self.0.set("collapsed", collapsed);
-        if collapsed {
-            self.0.set("collapsible", true);
-        }
-        self
+    /// It starts folded; makes it collapsible.
+    pub fn collapsed(mut self) -> Self {
+        self.0.set("collapsed", true);
+        self.collapsible()
     }
 
     /// Its heading beside its content rather than above it, on a wide screen.
-    pub fn aside(mut self, aside: bool) -> Self {
-        self.0.set("aside", aside);
+    pub fn aside(mut self) -> Self {
+        self.0.set("aside", true);
         self
     }
 
     /// Less room inside it.
-    pub fn compact(mut self, compact: bool) -> Self {
-        self.0.set("compact", compact);
+    pub fn compact(mut self) -> Self {
+        self.0.set("compact", true);
         self
     }
 
     /// A quieter background, for something besides the main content.
-    pub fn secondary(mut self, secondary: bool) -> Self {
-        self.0.set("secondary", secondary);
+    pub fn secondary(mut self) -> Self {
+        self.0.set("secondary", true);
         self
     }
 
@@ -142,7 +139,14 @@ impl Row {
         self
     }
 
+    /// Its blocks stay on one line when there isn't room, rather than going on to the next.
+    pub fn without_wrap(mut self) -> Self {
+        self.0.css("flex-wrap", Some("nowrap".to_owned()));
+        self
+    }
+
     /// Whether its blocks go on to the next line when there isn't room; on by default.
+    #[deprecated(since = "0.5.0", note = "it wraps by default; use `.without_wrap()` to stop it")]
     pub fn wrap(mut self, wrap: bool) -> Self {
         self.0
             .css("flex-wrap", Some(if wrap { "wrap" } else { "nowrap" }.to_owned()));
@@ -184,8 +188,8 @@ impl Card {
     }
 
     /// Less room inside it.
-    pub fn compact(mut self, compact: bool) -> Self {
-        self.0.set("compact", compact);
+    pub fn compact(mut self) -> Self {
+        self.0.set("compact", true);
         self
     }
 
@@ -259,8 +263,8 @@ impl Text {
     }
 
     /// In the fixed-width font, as code and numbers to compare are.
-    pub fn mono(mut self, mono: bool) -> Self {
-        self.0.set("mono", mono);
+    pub fn mono(mut self) -> Self {
+        self.0.set("mono", true);
         self
     }
 

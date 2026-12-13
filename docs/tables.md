@@ -114,7 +114,7 @@ scrolls. A column can say otherwise:
 a share whatever the column shows, and `Width::Narrow`, `Medium` and `Wide` a fixed 6, 12 and
 20 rem. An exact width is a `Length`: `.width(Length::px(160))`, `Length::rem(12.0)`, or
 `Length::percent(25)` of the table. `.min_width(..)` and `.max_width(..)` take a named width or
-a length in px or rem; past the most, a value ends in an ellipsis. `.wrap(true)` lets a long value go
+a length in px or rem; past the most, a value ends in an ellipsis. `.wrap()` lets a long value go
 on over more lines instead.
 
 ## Row actions
@@ -167,7 +167,7 @@ the first and the last page:
 .extreme_page_links(true)
 ```
 
-`.paginated(false)` shows every row, up to a thousand, with no size to pick, for a table that
+`.without_pages()` shows every row, up to a thousand, with no size to pick, for a table that
 stays small. `.without_count()` saves the count of a very large table: the pages show previous
 and next only. `Panel::page_sizes(..)`, `Panel::per_page(..)` and
 `Panel::extreme_page_links(..)` set them for every table. A size that holds no rows, or a first

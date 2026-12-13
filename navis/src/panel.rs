@@ -248,6 +248,8 @@ impl<U: PanelUser> Default for Panel<U> {
 }
 
 impl<U: PanelUser> Panel<U> {
+    conditional!();
+
     /// A panel at `/admin`, in English, where users may switch the theme and the density.
     #[must_use]
     pub fn new() -> Self {
@@ -362,15 +364,37 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// Users may not pick the density in their menu; they may by default.
+    #[must_use]
+    pub fn without_density_switch(mut self) -> Self {
+        self.density_switch = false;
+        self
+    }
+
     /// Whether users may pick the density in their menu. On by default.
     #[must_use]
+    #[deprecated(
+        since = "0.5.0",
+        note = "it is on by default; use `.without_density_switch()` to take it away"
+    )]
     pub fn density_switch(mut self, on: bool) -> Self {
         self.density_switch = on;
         self
     }
 
+    /// Users may not pick the light or dark theme in their menu; they may by default.
+    #[must_use]
+    pub fn without_theme_switch(mut self) -> Self {
+        self.theme_switch = false;
+        self
+    }
+
     /// Whether users may pick the light or dark theme in their menu. On by default.
     #[must_use]
+    #[deprecated(
+        since = "0.5.0",
+        note = "it is on by default; use `.without_theme_switch()` to take it away"
+    )]
     pub fn theme_switch(mut self, on: bool) -> Self {
         self.theme_switch = on;
         self

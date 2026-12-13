@@ -361,15 +361,14 @@ impl<M: Model, C> Table<M, C> {
         self
     }
 
-    /// Whether a long value goes on over more lines rather than ending in an ellipsis; off by
-    /// default.
+    /// A long value goes on over more lines rather than ending in an ellipsis.
     #[must_use]
-    pub fn wrap(mut self, wrap: bool) -> Self
+    pub fn wrap(mut self) -> Self
     where
         C: ColumnCursor,
         C::Value: Textual,
     {
-        self.spec.last().wrap = wrap;
+        self.spec.last().wrap = true;
         self
     }
 

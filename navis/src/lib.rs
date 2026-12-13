@@ -13,6 +13,27 @@
 //! ```
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+/// `when` and `when_some` for a builder, as the framework's query builder has them: a setting
+/// that depends on data, without breaking the chain.
+macro_rules! conditional {
+    () => {
+        /// Applies `then` when `condition` holds: `.when(!order.can_ship(), Button::disabled)`.
+        /// `then` gives the builder back in the state it got it.
+        pub fn when(self, condition: bool, then: impl FnOnce(Self) -> Self) -> Self {
+            if condition { then(self) } else { self }
+        }
+
+        /// Applies `then` to the value in `value` when there is one:
+        /// `.when_some(order.tracking_url(), |button, url| button.link(url))`.
+        pub fn when_some<V>(self, value: Option<V>, then: impl FnOnce(Self, V) -> Self) -> Self {
+            match value {
+                Some(value) => then(self, value),
+                None => self,
+            }
+        }
+    };
+}
+
 pub mod action;
 mod answers;
 pub mod block;

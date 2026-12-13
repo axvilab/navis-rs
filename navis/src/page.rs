@@ -195,6 +195,8 @@ pub struct Page {
 }
 
 impl Page {
+    conditional!();
+
     /// A page with this title, translated as it is drawn.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
