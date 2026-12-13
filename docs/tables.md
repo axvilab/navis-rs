@@ -38,6 +38,8 @@ apply doesn't compile:
 - `.money_minor(..)` takes a column of whole numbers, `.money(..)` and `.numeric(..)` of numbers,
   `.date()` and `.since()` of dates or moments, `.time()` and `.with_seconds()` of values with a
   time of day, `.date_time()` of both, and `.limit(..)` and `.wrap(..)` of text;
+- `.kind(..)` takes a kind that shows the column's type: these options are short for the
+  built-in kinds of `navis::kind`, and a plugin adds its own ([Writing a plugin: kinds](plugins.md));
 - `.sortable()` and `.searchable()` don't follow a computed column, which the database doesn't
   hold, and `.searchable()` doesn't follow a count or a sum either;
 - `.show(..)`, `.count()` and the other aggregates follow a relation's column, and `.show(..)`,

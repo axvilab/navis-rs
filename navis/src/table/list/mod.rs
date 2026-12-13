@@ -13,8 +13,8 @@ use super::cell::{self, Cell, CellContext, Kind};
 use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::filter::{self, Chosen, FilterKind, FilterSpec, Units};
 use super::{
-    ButtonContent, ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, RowActions, Screen, Show, TableSpec,
-    Titled, Width,
+    ButtonContent, ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, RowActions, Screen, TableSpec, Titled,
+    Width,
 };
 use super::{COLUMN_WIDTHS, COMMITTED, text_of, typing};
 use crate::form::probe::Search;

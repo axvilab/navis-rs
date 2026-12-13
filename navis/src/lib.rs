@@ -45,6 +45,7 @@ mod format;
 mod html;
 mod i18n;
 mod icon;
+pub mod kind;
 mod language;
 pub mod look;
 mod markdown;

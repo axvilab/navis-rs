@@ -6,6 +6,7 @@ use laravel::model::Model;
 use super::{DetailOf, Empty, LabelPosition, ViewStyle};
 use crate::form::{Columns, Place, Section, Sections};
 use crate::icon::Icon;
+use crate::kind::Shows;
 use crate::relation::RelationSpec;
 use crate::table::{Color, RowText, TableSpec};
 
@@ -38,6 +39,9 @@ pub(super) struct Look<M> {
     pub new_tab: bool,
     pub copyable: bool,
     pub icon: Option<Icon>,
+    /// The kind the value shows as, and whether its time to the second.
+    pub kind: Option<Shows>,
+    pub seconds: bool,
 }
 
 impl<M> Default for Look<M> {
@@ -48,6 +52,8 @@ impl<M> Default for Look<M> {
             new_tab: false,
             copyable: false,
             icon: None,
+            kind: None,
+            seconds: false,
         }
     }
 }
@@ -238,6 +244,10 @@ impl<M: Model> RecordViewSpec<M> {
             if look.icon.is_some() {
                 column.icon = look.icon;
             }
+            if look.kind.is_some() {
+                column.kind.clone_from(&look.kind);
+            }
+            column.seconds |= look.seconds;
         }
         table
     }

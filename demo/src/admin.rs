@@ -14,6 +14,7 @@ use navis::{
     Table, Values,
 };
 
+use navis_stock_level::StockLevelColumns;
 use std::collections::BTreeMap;
 
 use crate::models::{
@@ -121,7 +122,7 @@ impl Resource for Products {
                     .money_minor(Currency::USD)
                     .sortable()
                     .column(Product::stock)
-                    .numeric(0)
+                    .stock_level(5)
                     .sortable()
                     .toggleable()
                     .computed("stock_value", |product: &Product| {
@@ -589,12 +590,14 @@ impl Resource for Orders {
             .detail(Order::status)
             .detail(Order::placed_at)
             .label("Placed")
+            .date()
             .placeholder("Not placed yet")
             .section("Payment")
             .description("What the customer paid, tax included.")
             .aside()
             .detail(Order::total_cents)
             .label("Total")
+            .money_minor(Currency::USD)
             .helper("Charged to the card on file.")
     }
 

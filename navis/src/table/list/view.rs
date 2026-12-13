@@ -32,9 +32,9 @@ fn shows_text<M>(column: &ColumnSpec<M>, kind: Option<Kind>) -> bool {
         return matches!(many.shows, Many::Titles(_));
     }
     if column.relation.is_some() {
-        return column.show == Show::Auto;
+        return column.kind.is_none();
     }
-    column.show == Show::Auto && column.choices.is_none() && matches!(kind, None | Some(Kind::Text | Kind::Other))
+    column.kind.is_none() && column.choices.is_none() && matches!(kind, None | Some(Kind::Text | Kind::Other))
 }
 
 /// The CSS of the headings and cells of `columns` for their widths: a share of the room to
@@ -334,6 +334,7 @@ pub(crate) fn view<M: Model>(
         icons: cx.icons,
         now: cx.now,
         zone: cx.zone,
+        seconds: false,
     };
     let names = crate::i18n::Names {
         i18n: cx.i18n,

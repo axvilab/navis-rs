@@ -50,7 +50,7 @@ use crate::i18n::Names;
 use crate::icon::Icon;
 use crate::relation::{Related, RelationKind, RelationSpec};
 use crate::resource::{short_name, words};
-use crate::table::cell::{self, Scalar};
+use crate::table::cell::{self, CellValue};
 use crate::table::list::Choice;
 use crate::table::{ByJoin, ByQuery, ColumnSpec, Marks, listed};
 

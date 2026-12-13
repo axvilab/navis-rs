@@ -22,13 +22,18 @@ use laravel::db::Builder;
 use laravel::model::{Column, JoinItem, ManyToMany, Model};
 use serde::Serialize;
 
+use crate::Currency;
 use crate::form::{ByColumn, Columns, FieldOf, FieldView, Place, ResourceInputs};
 use crate::i18n::Names;
 use crate::icon::Icon;
+use crate::kind::{
+    BadgeKind, ColumnKind, DateKind, DateTimeKind, MinorMoneyKind, MoneyKind, NumberKind, Shows, SinceKind, TimeKind,
+};
 use crate::look::Span;
 use crate::relation::RelationSpec;
 use crate::table::cell::Cell;
 use crate::table::{ByJoin, ByQuery, Color, row_text};
+use crate::value::{Dated, Numerical, Timed, WholeNumber};
 
 pub mod cursor;
 mod spec;
@@ -512,6 +517,110 @@ impl<M: Model, C> RecordView<M, C> {
     {
         self.spec.look().icon = Some(icon);
         self
+    }
+
+    /// Shows the value as `kind` says, as a table's column does: one of
+    /// [`navis::kind`](crate::kind)'s, or a plugin's. On a value of a type the kind doesn't
+    /// show, it doesn't compile. The options below are short for a built-in kind.
+    #[must_use]
+    pub fn kind<K>(mut self, kind: K) -> Self
+    where
+        C: SingleValueCursor,
+        K: ColumnKind<C::Value>,
+    {
+        self.spec.look().kind = Some(Shows::new::<K, C::Value>(kind));
+        self
+    }
+
+    /// Shows the value as money in `currency`, such as [`Currency::USD`].
+    #[must_use]
+    pub fn money(self, currency: Currency) -> Self
+    where
+        C: SingleValueCursor,
+        C::Value: Numerical,
+    {
+        self.kind(MoneyKind::new(currency))
+    }
+
+    /// Money kept in the currency's smallest unit, such as cents: `1999` shows as `$19.99`.
+    #[must_use]
+    pub fn money_minor(self, currency: Currency) -> Self
+    where
+        C: SingleValueCursor,
+        C::Value: WholeNumber,
+    {
+        self.kind(MinorMoneyKind::new(currency))
+    }
+
+    /// Shows a number with thousands separators and `decimals` digits after the decimal point.
+    #[must_use]
+    pub fn numeric(self, decimals: u8) -> Self
+    where
+        C: SingleValueCursor,
+        C::Value: Numerical,
+    {
+        self.kind(NumberKind::new(decimals))
+    }
+
+    /// Shows only the date of a date or a moment.
+    #[must_use]
+    pub fn date(self) -> Self
+    where
+        C: SingleValueCursor,
+        C::Value: Dated,
+    {
+        self.kind(DateKind)
+    }
+
+    /// Shows the date and the time.
+    #[must_use]
+    pub fn date_time(self) -> Self
+    where
+        C: SingleValueCursor,
+        C::Value: Dated + Timed,
+    {
+        self.kind(DateTimeKind)
+    }
+
+    /// Shows only the time of day.
+    #[must_use]
+    pub fn time(self) -> Self
+    where
+        C: SingleValueCursor,
+        C::Value: Timed,
+    {
+        self.kind(TimeKind)
+    }
+
+    /// Shows a time, or a date and time, to the second; to the minute by default.
+    #[must_use]
+    pub fn with_seconds(mut self) -> Self
+    where
+        C: SingleValueCursor,
+        C::Value: Timed,
+    {
+        self.spec.look().seconds = true;
+        self
+    }
+
+    /// Shows how long ago the moment was: "3 hours ago".
+    #[must_use]
+    pub fn since(self) -> Self
+    where
+        C: SingleValueCursor,
+        C::Value: Dated,
+    {
+        self.kind(SinceKind)
+    }
+
+    /// Shows the value as a badge, coloured as the table's column of it says with
+    /// `.color_for(..)`.
+    #[must_use]
+    pub fn badge(self) -> Self
+    where
+        C: SingleValueCursor,
+    {
+        self.kind(BadgeKind)
     }
 }
 

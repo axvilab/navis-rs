@@ -768,6 +768,7 @@ version = "0.0.0"
 dependencies = [
  "laravel-rust",
  "navis",
+ "navis-stock-level",
  "serde",
 ]
 
@@ -2908,6 +2909,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "navis-stock-level"
+version = "0.0.0"
+dependencies = [
+ "laravel-rust",
+ "navis",
 ]
 
 [[package]]

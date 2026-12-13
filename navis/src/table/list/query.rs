@@ -151,8 +151,8 @@ impl<'a, M: Model> Shape<'a, M> {
     }
 
     fn units(&self, filter: &FilterSpec, formats: &Formats) -> Units {
-        let minor_digits = self.column_of(filter).and_then(|column| match &column.show {
-            Show::Money { currency, minor: true } => Some(formats.currency_digits(currency.code())),
+        let minor_digits = self.column_of(filter).and_then(|column| match column.money() {
+            Some((currency, true)) => Some(formats.currency_digits(currency.code())),
             _ => None,
         });
         Units {

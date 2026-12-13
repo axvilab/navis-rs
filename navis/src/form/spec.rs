@@ -358,32 +358,32 @@ impl std::fmt::Debug for PageForm {
 /// A value a resource's `create` or `edit` starts a field of `kind` from, as a record's column
 /// would hold it: a date, a time or a moment written as text is read back as one, so the field
 /// shows it as it shows the record's.
-pub(super) fn start_scalar(value: &serde_json::Value, kind: &FieldKind) -> Option<Scalar> {
+pub(super) fn start_scalar(value: &serde_json::Value, kind: &FieldKind) -> Option<CellValue> {
     let scalar = json_scalar(value)?;
-    let Scalar::Text(text) = &scalar else {
+    let CellValue::Text(text) = &scalar else {
         return Some(scalar);
     };
     let read = match kind {
-        FieldKind::Date => text.parse().ok().map(Scalar::Date),
-        FieldKind::Time => text.parse().ok().map(Scalar::Time),
-        FieldKind::DateTime => text.parse().ok().map(Scalar::DateTime),
-        FieldKind::Moment => text.parse().ok().map(Scalar::Moment),
+        FieldKind::Date => text.parse().ok().map(CellValue::Date),
+        FieldKind::Time => text.parse().ok().map(CellValue::Time),
+        FieldKind::DateTime => text.parse().ok().map(CellValue::DateTime),
+        FieldKind::Moment => text.parse().ok().map(CellValue::Moment),
         _ => None,
     };
     Some(read.unwrap_or(scalar))
 }
 
 /// A value of the JSON a page fills its form from, as a record's column would hold it.
-fn json_scalar(value: &serde_json::Value) -> Option<Scalar> {
+fn json_scalar(value: &serde_json::Value) -> Option<CellValue> {
     Some(match value {
         serde_json::Value::Null => return None,
-        serde_json::Value::Bool(flag) => Scalar::Boolean(*flag),
+        serde_json::Value::Bool(flag) => CellValue::Boolean(*flag),
         serde_json::Value::Number(number) => match number.as_i64() {
-            Some(whole) => Scalar::Integer(whole.into()),
-            None => Scalar::Number(number.as_f64()?),
+            Some(whole) => CellValue::Integer(whole.into()),
+            None => CellValue::Number(number.as_f64()?),
         },
-        serde_json::Value::String(text) => Scalar::Text(text.clone()),
-        other => Scalar::Json(other.clone()),
+        serde_json::Value::String(text) => CellValue::Text(text.clone()),
+        other => CellValue::Json(other.clone()),
     })
 }
 

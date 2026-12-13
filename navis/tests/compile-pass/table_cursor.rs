@@ -71,6 +71,16 @@ fn totals<C: Cursor>(table: Table<Order, C>) -> Table<Order, impl Complete> {
     table.column(Order::total_cents).label("Total").money_minor(Currency::USD).sortable()
 }
 
+/// A built-in kind by its own name, as `.money_minor(..)` names it; a computed column and a
+/// count take kinds too.
+fn kinds<C: Cursor>(table: Table<Order, C>) -> Table<Order, impl Complete> {
+    table
+        .column(Order::total_cents)
+        .kind(navis::kind::MinorMoneyKind::new(Currency::USD))
+        .computed("twice", |order: &Order| order.total_cents * 2)
+        .kind(navis::kind::NumberKind::new(0))
+}
+
 fn orders(table: Table<Order>) -> Table<Order, impl Complete> {
     let table = table
         .column(Order::number)

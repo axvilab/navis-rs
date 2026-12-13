@@ -595,6 +595,94 @@ async fn the_guides_resources_start_the_panel() -> laravel::Result<()> {
     Ok(())
 }
 
+/// The kind and its option of `docs/plugins.md`, as a plugin crate writes them.
+mod plugin_guide {
+    use laravel::model::model;
+    use navis::Resource;
+
+    #[model]
+    pub struct Product {
+        pub id: i64,
+        pub name: String,
+        pub stock: i32,
+    }
+
+    use navis::kind::{CellContent, CellContext, CellValue, ColumnKind};
+    use navis::{Align, Color, WholeNumber};
+
+    /// How many are left: a red badge at none, an amber one at `low` or fewer.
+    pub struct StockLevel {
+        low: f64,
+    }
+
+    impl StockLevel {
+        pub fn new(low: u32) -> Self {
+            Self { low: f64::from(low) }
+        }
+    }
+
+    impl<T: WholeNumber> ColumnKind<T> for StockLevel {
+        fn show(&self, value: &CellValue, cx: &CellContext<'_>) -> CellContent {
+            let Some(left) = value.as_number() else {
+                return CellContent::text(value.plain());
+            };
+            let text = cx.number(left, 0);
+            if left <= 0.0 {
+                CellContent::badge(text).color(Color::Danger)
+            } else if left <= self.low {
+                CellContent::badge(text).color(Color::Warning)
+            } else {
+                CellContent::text(text)
+            }
+        }
+
+        fn align(&self) -> Align {
+            Align::End
+        }
+    }
+
+    use laravel::model::Model;
+    use navis::record_view::SingleValueCursor;
+    use navis::table::ColumnCursor;
+    use navis::{RecordView, Table};
+
+    pub trait StockLevelColumns<T> {
+        #[must_use]
+        fn stock_level(self, low: u32) -> Self
+        where
+            T: WholeNumber;
+    }
+
+    impl<M: Model, C: ColumnCursor<Value = T>, T> StockLevelColumns<T> for Table<M, C> {
+        fn stock_level(self, low: u32) -> Self
+        where
+            T: WholeNumber,
+        {
+            self.kind(StockLevel::new(low))
+        }
+    }
+
+    impl<M: Model, C: SingleValueCursor<Value = T>, T> StockLevelColumns<T> for RecordView<M, C> {
+        fn stock_level(self, low: u32) -> Self
+        where
+            T: WholeNumber,
+        {
+            self.kind(StockLevel::new(low))
+        }
+    }
+
+    pub struct StockedProducts;
+
+    #[navis::resource]
+    impl Resource for StockedProducts {
+        type Model = Product;
+
+        fn table(table: Table<Product>) -> Table<Product> {
+            table.column(Product::name).column(Product::stock).stock_level(5)
+        }
+    }
+}
+
 /// Every Rust block of the guides is code of this file, compared without white space.
 #[test]
 fn every_rust_block_of_the_guides_is_in_this_file() {

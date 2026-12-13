@@ -7,7 +7,7 @@
 use laravel::model::{BelongsTo, BelongsToMany, model};
 use navis::block::Card;
 use navis::{
-    Color, Columns, Complete, Cursor, Empty, Form, Icon, InputForm, LabelPosition, Place, RecordView, Resource, Span,
+    Color, Columns, Complete, Currency, Cursor, Empty, Form, Icon, InputForm, LabelPosition, Place, RecordView, Resource, Span,
     ViewStyle,
 };
 
@@ -120,6 +120,18 @@ fn old_names(view: RecordView<Order>) -> RecordView<Order, impl Complete> {
 /// A function of its own takes the page in any state and ends on a finished item.
 fn money<C: Cursor>(view: RecordView<Order, C>) -> RecordView<Order, impl Complete> {
     view.detail(Order::total_cents).label("Total")
+}
+
+/// A detail takes the kinds a table's column takes, by its value's type.
+fn kinds(view: RecordView<Order>) -> RecordView<Order, impl Complete> {
+    view.detail(Order::total_cents)
+        .money_minor(Currency::USD)
+        .detail(Order::id)
+        .numeric(0)
+        .detail(Order::number)
+        .badge()
+        .detail(Order::notes)
+        .kind(navis::kind::BadgeKind)
 }
 
 fn chained(view: RecordView<Order>) -> RecordView<Order, impl Complete> {

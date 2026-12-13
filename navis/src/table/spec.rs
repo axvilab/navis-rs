@@ -42,7 +42,8 @@ pub(crate) enum ColumnTitles<'a> {
 /// model borrows from the related resource's own column, where it sets nothing itself.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Look<'a> {
-    pub show: &'a Show,
+    /// The kind the column shows its values as; by their type without one.
+    pub kind: Option<&'a Shows>,
     pub colors: &'a [(String, Color)],
     pub icons: &'a [(String, Icon)],
     pub icon: Option<Icon>,
@@ -56,11 +57,7 @@ impl<'a> Look<'a> {
     /// This look, with what it leaves unset taken from `under`.
     pub(crate) fn over(self, under: Self) -> Self {
         Self {
-            show: if *self.show == Show::Auto {
-                under.show
-            } else {
-                self.show
-            },
+            kind: self.kind.or(under.kind),
             colors: if self.colors.is_empty() {
                 under.colors
             } else {
@@ -114,35 +111,14 @@ impl<M> Read<M> {
     }
 }
 
-/// How a column shows its value.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Show {
-    /// By the value's type: text as text, a boolean as an icon, a moment as a date and time.
-    Auto,
-    Badge,
-    /// Money in a currency; `minor` when the column holds cents.
-    Money {
-        currency: Currency,
-        minor: bool,
-    },
-    /// A number with thousands separators and this many decimals.
-    Number {
-        decimals: u8,
-    },
-    Date,
-    DateTime,
-    Time,
-    /// "3 hours ago".
-    Since,
-}
-
 /// One column of a table.
 pub(crate) struct ColumnSpec<M> {
     /// The column's name in the database, which is also its name in the address bar.
     pub name: Cow<'static, str>,
     pub label: Option<String>,
     pub read: Read<M>,
-    pub show: Show,
+    /// The kind the column shows its values as; by their type without one.
+    pub kind: Option<Shows>,
     /// A badge's colour for each value, as the value's text.
     pub colors: Vec<(String, Color)>,
     /// `None` leaves it to the value's type: text and whole numbers are searched.
@@ -255,10 +231,15 @@ impl<M> ColumnSpec<M> {
         matches!(self.read, Read::Computed(_))
     }
 
+    /// The currency the column shows its values in, and whether in its smallest unit.
+    pub(crate) fn money(&self) -> Option<(crate::Currency, bool)> {
+        self.kind.as_ref().and_then(|kind| kind.money)
+    }
+
     /// How the column shows its values.
     pub(crate) fn look(&self) -> Look<'_> {
         Look {
-            show: &self.show,
+            kind: self.kind.as_ref(),
             colors: &self.colors,
             icons: &self.icons,
             icon: self.icon,
@@ -280,7 +261,7 @@ impl<M> ColumnSpec<M> {
             name: Cow::Borrowed(name),
             label: None,
             read,
-            show: Show::Auto,
+            kind: None,
             colors: Vec::new(),
             searchable: None,
             sortable: None,

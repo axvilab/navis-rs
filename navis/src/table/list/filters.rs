@@ -274,16 +274,13 @@ pub(super) fn filter_view<M: Model>(
         FilterKind::Date | FilterKind::Moment | FilterKind::Number { .. } => {
             let dates = !matches!(filter.kind, FilterKind::Number { .. });
             view.input = if dates { "date" } else { "number" };
-            if let Some(Show::Money { currency, .. }) = column.map(|column| &column.show) {
+            if let Some((currency, _)) = column.and_then(ColumnSpec::money) {
                 let (before, after) = formats.currency_affixes(currency.code());
                 view.prefix = Some(before).filter(|text| !text.is_empty());
                 view.suffix = Some(after).filter(|text| !text.is_empty());
             }
             if let Some(Chosen::Range { from, to }) = chosen {
-                let money = column.and_then(|column| match &column.show {
-                    Show::Money { currency, .. } => Some(currency.code()),
-                    _ => None,
-                });
+                let money = column.and_then(ColumnSpec::money).map(|(currency, _)| currency.code());
                 let shown = |end: &str| {
                     if dates {
                         end.parse().map_or_else(|_| end.to_owned(), |date| formats.date(date))

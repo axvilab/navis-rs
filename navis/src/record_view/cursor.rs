@@ -45,11 +45,11 @@ pub trait DetailCursor: Cursor {
     type Value;
 }
 
-/// A detail of one value: what dresses that value follows it.
+/// A detail of one value: what dresses that value, and the kind it shows as, follow it.
 #[diagnostic::on_unimplemented(
-    message = "`.link(..)`, `.tooltip(..)`, `.copyable()`, `.icon(..)` and `.new_tab()` follow a detail of one value, but here they follow `{Self}`",
+    message = "`.link(..)`, `.tooltip(..)`, `.copyable()`, `.icon(..)`, `.new_tab()` and a kind such as `.money(..)` follow a detail of one value, but here they follow `{Self}`",
     label = "needs a column's or a belongs-to's detail right before it",
-    note = "a many-to-many's detail shows its records as chips, each leading to its own page, so there is no one value to link, explain, copy or mark; name a detail of one value first: `.detail(Order::number).copyable()`"
+    note = "a many-to-many's detail shows its records as chips, each leading to its own page, so there is no one value to link, explain, copy, mark or show as a kind; name a detail of one value first: `.detail(Order::number).copyable()`"
 )]
 pub trait SingleValueCursor: DetailCursor {}
 

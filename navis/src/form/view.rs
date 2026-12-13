@@ -117,7 +117,7 @@ pub(crate) fn replica<M: Model>(
 }
 
 /// The value of `record`'s column `name`, when the model has such a column.
-fn column_value<M: Model>(record: &M, name: &str) -> Option<Scalar> {
+fn column_value<M: Model>(record: &M, name: &str) -> Option<CellValue> {
     let column = M::META.columns.iter().find(|column| column.name == name)?;
     cell::read((column.value)(record)).1
 }
@@ -127,7 +127,7 @@ fn column_value<M: Model>(record: &M, name: &str) -> Option<Scalar> {
 fn drawn<M: Model>(
     form: &FormSpec<M>,
     editing: bool,
-    read: &dyn Fn(&FieldSpec) -> Option<Scalar>,
+    read: &dyn Fn(&FieldSpec) -> Option<CellValue>,
     names: &Names<'_>,
     zone: &TimeZone,
 ) -> Vec<SectionView> {
@@ -149,7 +149,7 @@ pub(super) fn sections_of(
     fields: &[FieldSpec],
     (blocks, hidden, disabled): (&[crate::block::Block], &[&'static str], &[&'static str]),
     columns: Option<Columns>,
-    read: &dyn Fn(&FieldSpec) -> Option<Scalar>,
+    read: &dyn Fn(&FieldSpec) -> Option<CellValue>,
     names: &Names<'_>,
     zone: &TimeZone,
 ) -> Vec<SectionView> {
@@ -218,7 +218,7 @@ pub(super) fn sections_of(
     sections
 }
 
-fn field_view(spec: &FieldSpec, read: Option<Scalar>, names: &Names<'_>, zone: &TimeZone) -> FieldView {
+fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone: &TimeZone) -> FieldView {
     let field = &spec.field;
     let control = if spec.markdown {
         "markdown"
@@ -237,7 +237,7 @@ fn field_view(spec: &FieldSpec, read: Option<Scalar>, names: &Names<'_>, zone: &
     let minor_money = spec.money.as_ref().filter(|money| money.minor);
     // A list or map, as the template walks it.
     let items = match (&read, &field.kind) {
-        (Some(Scalar::Json(json)), FieldKind::List(_) | FieldKind::Map(_)) => json.clone(),
+        (Some(CellValue::Json(json)), FieldKind::List(_) | FieldKind::Map(_)) => json.clone(),
         (_, FieldKind::Map(_)) => serde_json::Value::Object(serde_json::Map::new()),
         (_, FieldKind::List(_)) => serde_json::Value::Array(Vec::new()),
         _ => serde_json::Value::Null,
@@ -245,21 +245,21 @@ fn field_view(spec: &FieldSpec, read: Option<Scalar>, names: &Names<'_>, zone: &
     let value = match read {
         // A password is never shown, whatever the field is drawn as.
         Some(_) if control == "password" || field.kind == FieldKind::Password => String::new(),
-        Some(Scalar::Json(_)) => String::new(),
+        Some(CellValue::Json(_)) => String::new(),
         // Money kept in its smallest unit is edited in whole units, with the language's decimal
         // separator: 1999 cents as 19.99, or 19,99.
-        Some(Scalar::Integer(amount)) if let Some(money) = minor_money => minor_as_shown(amount, money, &formats),
+        Some(CellValue::Integer(amount)) if let Some(money) = minor_money => minor_as_shown(amount, money, &formats),
         // Money kept in whole units is edited the same way: 19.99 as 19,99 in uk.
-        Some(value @ (Scalar::Integer(_) | Scalar::Number(_) | Scalar::Text(_)))
+        Some(value @ (CellValue::Integer(_) | CellValue::Number(_) | CellValue::Text(_)))
             if let Some(money) = spec.money.as_ref().filter(|money| !money.minor) =>
         {
             whole_as_shown(&value.plain(), money, &formats)
         }
-        Some(Scalar::Boolean(flag)) => if flag { "1" } else { "0" }.to_owned(),
+        Some(CellValue::Boolean(flag)) => if flag { "1" } else { "0" }.to_owned(),
         // What the browser's date and time controls take: the panel's clock, to the minute.
-        Some(Scalar::Moment(moment)) => zone.to_datetime(moment).strftime(LOCAL).to_string(),
-        Some(Scalar::DateTime(moment)) => moment.strftime(LOCAL).to_string(),
-        Some(Scalar::Time(time)) => time.strftime("%H:%M").to_string(),
+        Some(CellValue::Moment(moment)) => zone.to_datetime(moment).strftime(LOCAL).to_string(),
+        Some(CellValue::DateTime(moment)) => moment.strftime(LOCAL).to_string(),
+        Some(CellValue::Time(time)) => time.strftime("%H:%M").to_string(),
         Some(value) => value.plain(),
         None => String::new(),
     };
