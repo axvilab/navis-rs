@@ -162,24 +162,12 @@ impl Detail {
         self
     }
 
-    /// A line under its value.
-    #[deprecated(since = "0.4.0", note = "use `.helper(..)`")]
-    pub fn description(self, text: impl Into<String>) -> Self {
-        self.helper(text)
-    }
-
     /// A button beside it that copies its text, when its value is text.
     pub fn copyable(mut self) -> Self {
         if let Some(text) = self.text() {
             self.0.set("copy", text);
         }
         self
-    }
-
-    /// A button beside it that copies its text, when `copy` is true and its value is text.
-    #[deprecated(since = "0.4.0", note = "use `.copyable()`")]
-    pub fn copy(self, copy: bool) -> Self {
-        if copy { self.copyable() } else { self }
     }
 
     /// Where a click on its value leads.

@@ -393,16 +393,8 @@ pub type Render = fn(Parts) -> Pin<Box<dyn Future<Output = laravel::Result<Page>
 #[doc(hidden)]
 pub type BadgeOf = fn(ErasedPage) -> Pin<Box<dyn Future<Output = laravel::Result<Option<Badge>>> + Send>>;
 
-/// How `#[navis::page]` hands what the page's form sent to its `submit`, from the request's
-/// parts, the page's context in their extensions, and the request with what was sent.
-#[doc(hidden)]
-pub type Submit = for<'a> fn(
-    Parts,
-    &'a laravel::http::Request,
-) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>;
-
 /// A page form's handler, its input type forgotten: what [`InputForm::run`](crate::InputForm::run)
-/// keeps, called as a page's `submit` is.
+/// keeps.
 pub(crate) type Run = std::sync::Arc<
     dyn for<'a> Fn(
             Parts,
@@ -411,14 +403,6 @@ pub(crate) type Run = std::sync::Arc<
         + Send
         + Sync,
 >;
-
-/// What `#[navis::page(submit = ..)]` calls, for the compiler to say the key is deprecated.
-#[doc(hidden)]
-#[deprecated(
-    since = "0.4.0",
-    note = "give the form its handler instead: `InputForm::new().run(save)`, and drop `submit = ..` from `#[navis::page]`"
-)]
-pub const fn submit_key() {}
 
 /// The request's parts as the panel's route received them, kept in the request's extensions:
 /// a resource's handlers are called with arguments extracted from them.
@@ -492,25 +476,6 @@ pub fn with_record(parts: &mut Parts, record: Box<dyn Any + Send + Sync>) {
     if let Some(cx) = parts.extensions.remove::<ErasedPage>() {
         parts.extensions.insert(cx.about(record));
     }
-}
-
-/// What the page's form sent, checked by the input struct's rules, given to `run` after its
-/// other arguments, extracted from `parts`: what a page's `submit` is called with. A request
-/// whose input breaks the rules goes back to the page with what is wrong under its fields.
-///
-/// # Errors
-///
-/// When an extractor rejects the request, the input breaks its rules, or `run` fails.
-#[doc(hidden)]
-pub fn submit<'a, F, Args>(
-    parts: Parts,
-    request: &'a laravel::http::Request,
-    run: F,
-) -> Pin<Box<dyn Future<Output = laravel::Result<crate::Done>> + Send + 'a>>
-where
-    F: SubmitHandler<Args>,
-{
-    run.call(parts, request)
 }
 
 /// A page form's handler: an `async fn` whose arguments are extractors, such as
@@ -615,8 +580,6 @@ pub struct PageRegistration {
     /// The resource it belongs to, and on a record's page the model it takes, its resource's.
     pub resource: Option<fn() -> TypeId>,
     pub record: Option<fn() -> TypeId>,
-    /// What takes what the page's form sends.
-    pub submit: Option<Submit>,
 }
 
 inventory::collect!(PageRegistration);

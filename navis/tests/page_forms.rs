@@ -1,5 +1,5 @@
 //! Forms on pages of the application's own: the fields of an input struct, what is wrong under
-//! them, and the form's handler taking what they send; the page's deprecated `submit` too.
+//! them, and the form's handler taking what they send.
 
 mod support;
 
@@ -45,9 +45,8 @@ struct Current {
     site_name: String,
 }
 
-/// The deprecated shape, still working: the page's `submit` takes what its form sends.
-#[allow(deprecated)]
-#[navis::page(slug = "settings", submit = save_settings)]
+/// The shop's settings on a page of their own, the form's handler saving them.
+#[navis::page(slug = "settings")]
 async fn settings(cx: PageContext<User>) -> navis::Result<Page> {
     let current = Current {
         site_name: SITE_NAME.lock().expect("the settings").clone(),
@@ -55,7 +54,8 @@ async fn settings(cx: PageContext<User>) -> navis::Result<Page> {
     Ok(Page::new(cx.text("Settings"))
         .add(Text::new("What the shop is called"))
         .add(
-            InputForm::<SiteSettings>::new()
+            InputForm::new()
+                .run(save_settings)
                 .fill(current)
                 .submit_label("Save settings"),
         ))
@@ -74,10 +74,9 @@ pub struct Rename {
     pub name: String,
 }
 
-#[allow(deprecated)]
-#[navis::page(resource = Products, slug = "rename", submit = rename_product)]
+#[navis::page(resource = Products, slug = "rename")]
 async fn rename(cx: RecordContext<User, Product>) -> navis::Result<Page> {
-    Ok(Page::new("Rename").add(InputForm::<Rename>::new().fill(cx.record())))
+    Ok(Page::new("Rename").add(InputForm::new().run(rename_product).fill(cx.record())))
 }
 
 async fn rename_product(cx: RecordContext<User, Product>, input: Rename) -> navis::Result<Done> {
@@ -104,17 +103,17 @@ async fn a_page_has_a_form_of_its_input_struct() -> laravel::Result<()> {
     app.post("/admin/settings")
         .acting_as(&admin)
         .header("referer", "http://localhost/admin/settings")
-        .form([("site_name", "")])
+        .form([("_form", "save_settings"), ("site_name", "")])
         .await
         .assert_redirect_back()
-        .assert_invalid(&["site_name"]);
+        .assert_invalid_in("save_settings", &["site_name"]);
     assert_eq!(*SITE_NAME.lock().expect("the settings"), "Harbor");
 
     // What keeps them is saved, and the page says so.
     let saved = app
         .post("/admin/settings")
         .acting_as(&admin)
-        .form([("site_name", "Harbor Supplies")])
+        .form([("_form", "save_settings"), ("site_name", "Harbor Supplies")])
         .await;
     saved.assert_redirect_to("/admin/settings");
     assert_eq!(*SITE_NAME.lock().expect("the settings"), "Harbor Supplies");
@@ -138,7 +137,7 @@ async fn what_is_wrong_is_said_in_the_readers_language() -> laravel::Result<()> 
         .acting_as(&admin)
         .header("referer", "http://localhost/admin/settings")
         .header("accept-language", "uk")
-        .form([("site_name", "")])
+        .form([("_form", "save_settings"), ("site_name", "")])
         .await;
     sent.assert_redirect_back();
     app.get("/admin/settings")
@@ -154,7 +153,7 @@ async fn what_is_wrong_is_said_in_the_readers_language() -> laravel::Result<()> 
         .post("/admin/settings")
         .acting_as(&admin)
         .header("referer", "http://localhost/admin/settings")
-        .form([("site_name", "A name far too long for it")])
+        .form([("_form", "save_settings"), ("site_name", "A name far too long for it")])
         .await;
     app.get("/admin/settings")
         .acting_as(&admin)
@@ -177,13 +176,13 @@ async fn a_records_page_has_a_form_too() -> laravel::Result<()> {
         .assert_see("value=\"Product 01\"");
     app.post("/admin/products/1/rename")
         .acting_as(&admin)
-        .form([("name", "Brass compass")])
+        .form([("_form", "rename_product"), ("name", "Brass compass")])
         .await
         .assert_redirect_to("/admin/products/1/rename");
     app.assert_database_has("products", serde_json::json!({ "id": 1, "name": "Brass compass" }))
         .await;
 
-    // A page without a submit takes nothing.
+    // A page without a form takes nothing.
     app.post("/admin/products/1/stock")
         .acting_as(&admin)
         .form([("x", "1")])
@@ -470,7 +469,7 @@ async fn a_page_has_several_forms_each_with_its_handler() -> laravel::Result<()>
     assert!(people.contains(&"invited Ann ann@example.com".to_owned()));
     assert!(people.contains(&"subscribed bob@example.com".to_owned()));
 
-    // Without a `_form` and without the deprecated `submit`, the page takes nothing.
+    // Without a `_form` the page takes nothing.
     app.post("/admin/people")
         .acting_as(&admin)
         .form([("email", "bob@example.com")])

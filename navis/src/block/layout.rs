@@ -280,12 +280,6 @@ impl Text {
         self
     }
 
-    /// A button beside it that copies it, when `copy` is true.
-    #[deprecated(since = "0.4.0", note = "use `.copyable()`")]
-    pub fn copy(self, copy: bool) -> Self {
-        if copy { self.copyable() } else { self }
-    }
-
     /// A tip shown where the pointer rests.
     pub fn tooltip(mut self, text: impl Into<String>) -> Self {
         self.0.set("tooltip", text.into());

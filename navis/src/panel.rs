@@ -554,13 +554,6 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
-    /// How every table's row action buttons look.
-    #[deprecated(since = "0.4.0", note = "use `.row_action_content(..)`")]
-    #[must_use]
-    pub const fn row_action_look(self, content: crate::look::ButtonContent) -> Self {
-        self.row_action_content(content)
-    }
-
     /// Whether a click on the dimmed page beside a dialog or a drawer closes it, as Escape does:
     /// on by default. A form may say otherwise
     /// ([`Form::close_on_click_away`](crate::Form::close_on_click_away)).

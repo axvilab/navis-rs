@@ -109,9 +109,7 @@ impl Resource for Customers {
 #[allow(deprecated)]
 fn old_names(view: RecordView<Order>) -> RecordView<Order, impl Complete> {
     view.labels(LabelPosition::Inline)
-        .entry(Order::number)
-        .url(|order: &Order| format!("/orders/{}", order.number))
-        .open_in_new_tab()
+        .detail(Order::number)
         .section("Money")
         .section_description("Tax included.")
         .detail(Order::total_cents)

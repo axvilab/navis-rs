@@ -854,23 +854,6 @@ fn read_sent<T: DeserializeOwned>(sent: &Value) -> Option<T> {
         .or_else(|| serde_json::from_value(Value::Bool(flag?)).ok())
 }
 
-/// How a notice looked before notices took a [`Color`] like the rest of the panel.
-#[deprecated(since = "0.3.0", note = "use `Color`: `Notice::new(..).color(Color::Info)`")]
-#[allow(deprecated)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
-#[non_exhaustive]
-pub enum Tone {
-    /// It worked.
-    #[default]
-    Success,
-    /// Something to know.
-    Info,
-    /// It worked, but something needs a look.
-    Warning,
-    /// It didn't work.
-    Danger,
-}
-
 /// A message an action leaves for the user, shown in the corner of the page it goes on to, its
 /// title and its link's text translated by the panel's languages. A plain text is a notice of
 /// [`Color::Success`]:
@@ -917,19 +900,6 @@ impl Notice {
         self
     }
 
-    /// How it looks, as notices said it before they took a [`Color`].
-    #[deprecated(since = "0.3.0", note = "use `.color(Color::..)`")]
-    #[allow(deprecated)]
-    pub const fn tone(mut self, tone: Tone) -> Self {
-        self.color = match tone {
-            Tone::Success => Color::Success,
-            Tone::Info => Color::Info,
-            Tone::Warning => Color::Warning,
-            Tone::Danger => Color::Danger,
-        };
-        self
-    }
-
     /// A second line under it. Free text, which may be data, shown as it is written:
     /// `cx.text(..)` translates it.
     pub fn body(mut self, text: impl Into<String>) -> Self {
@@ -971,7 +941,7 @@ impl Notice {
 
     /// Shows it to whoever this request is for: on the page it draws, or, when it goes back
     /// somewhere, on the next one. Works from anywhere in a request of the panel: a page, a
-    /// form's `submit`, the blocks of a screen, or code they call.
+    /// form's handler, the blocks of a screen, or code they call.
     pub fn send(self) {
         let mut sent: Vec<crate::shell::Notice> = laravel::context::get_hidden(SENT_KEY).unwrap_or_default();
         sent.push(self.stored());

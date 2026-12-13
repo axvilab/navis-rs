@@ -87,9 +87,6 @@ pub enum ViewStyle {
     Details,
     /// The record's edit form with every control disabled and nothing to save.
     DisabledForm,
-    /// The old name of [`ViewStyle::Details`].
-    #[deprecated(since = "0.3.0", note = "use `ViewStyle::Details`")]
-    Entries,
 }
 
 /// The layout of a resource's record page; `docs/record-pages.md` in the repository is the guide.
@@ -221,14 +218,6 @@ impl<M: Model, C> RecordView<M, C> {
     #[track_caller]
     pub fn detail<X: DetailOf<M, K>, K>(self, value: X) -> RecordView<M, X::Cursor> {
         RecordView::at(self.spec.detail(value))
-    }
-
-    /// The old name of [`RecordView::detail`].
-    #[deprecated(since = "0.3.0", note = "use `.detail(..)`")]
-    #[must_use]
-    #[track_caller]
-    pub fn entry<X: DetailOf<M, K>, K>(self, value: X) -> RecordView<M, X::Cursor> {
-        self.detail(value)
     }
 
     /// The value's label. Without it the label is the form's, or the column's name in words.
@@ -469,16 +458,6 @@ impl<M: Model, C> RecordView<M, C> {
         self
     }
 
-    /// Makes the value a link to the address worked out from the record.
-    #[deprecated(since = "0.4.0", note = "use `.link(..)`")]
-    #[must_use]
-    pub fn url(self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Self
-    where
-        C: SingleValueCursor,
-    {
-        self.link(address)
-    }
-
     /// Opens the value's [link](Self::link) in a new tab.
     #[must_use]
     pub fn new_tab(mut self) -> Self
@@ -487,16 +466,6 @@ impl<M: Model, C> RecordView<M, C> {
     {
         self.spec.look().new_tab = true;
         self
-    }
-
-    /// Opens the value's [link](Self::link) in a new tab.
-    #[deprecated(since = "0.4.0", note = "use `.new_tab()`")]
-    #[must_use]
-    pub fn open_in_new_tab(self) -> Self
-    where
-        C: SingleValueCursor,
-    {
-        self.new_tab()
     }
 
     /// Adds a button that copies the value.

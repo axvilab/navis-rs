@@ -312,6 +312,29 @@ context. Nothing else compiles with a different
 meaning: every other change above is a compile error that names the fix, a deprecation warning,
 or a start-up check.
 
+### Removed
+
+What 0.3 and 0.4 deprecated is gone; each line names what replaces it.
+
+| Removed | Use instead | Deprecated in |
+|---|---|---|
+| `Tone`, `Notice::tone(..)` | `Notice::color(Color::..)` | 0.3 |
+| `Color::Gray` | `Color::Neutral` | 0.3 |
+| `Width::Rem(..)`, `Width::Percent(..)` | `Width::exact(Length::rem(..))`, `Width::exact(Length::percent(..))` | 0.3 |
+| `Screen::Small`, `Medium`, `Large`, `ExtraLarge` | `Screen::Tablet` (or `Phone`), `Tablet`, `Laptop`, `Desktop` | 0.3 |
+| `ViewStyle::Entries` | `ViewStyle::Details` | 0.3 |
+| `RecordView::entry(..)` | `.detail(..)` | 0.3 |
+| `ActionLook` | `ButtonContent` | 0.3 |
+| `Panel::row_action_look(..)`, `Table::row_action_look(..)` | `.row_action_content(..)` | 0.4 |
+| column and detail `.url(..)` | `.link(..)` | 0.4 |
+| column and detail `.open_in_new_tab()` | `.new_tab()` | 0.4 |
+| `block::Detail::description(..)` | `.helper(..)` | 0.4 |
+| `block::Text::copy(bool)`, `block::Detail::copy(bool)` | `.copyable()` | 0.4 |
+| `#[navis::page(submit = save)]` with `InputForm::<T>::new()` | `InputForm::new().run(save)` | 0.4 |
+
+A page's form without `.run(..)` now has nothing to take what it sends: a request without
+`_form` answers 405.
+
 ### Fixed
 
 - A record's page, form or save opened with a `via` that leads nowhere for the user, a related

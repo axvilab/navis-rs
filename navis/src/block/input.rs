@@ -33,8 +33,7 @@ pub struct InputForm<T, C = NoItem> {
 impl<T: serde::de::DeserializeOwned> InputForm<T> {
     /// The form of `T`'s fields, empty; `.run(handler)` gives it its handler and `T`.
     ///
-    /// `InputForm::<T>::new()` without `.run(..)` sends to the page's `submit`, which is
-    /// deprecated: give the form its handler with `.run(..)`.
+    /// A form without `.run(..)` has nothing to take what it sends.
     pub fn new() -> Self {
         Self {
             form: crate::form::PageForm::of::<T>(),
