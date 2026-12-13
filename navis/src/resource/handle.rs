@@ -45,7 +45,8 @@ type ViewLayout<M> = (Option<form::Columns>, Vec<EntrySpec>, TableSpec<M>);
 impl<R: Queries + Access + Writes + Relating> Handle<R> {
     pub(super) fn new() -> Self {
         let name = short_name(std::any::type_name::<R>());
-        let slug = R::SLUG.map_or_else(|| words(name).to_lowercase().replace(' ', "-"), str::to_owned);
+        // `#[navis::resource]` writes the `SLUG` it makes from the name when there is none.
+        let slug = R::SLUG.unwrap_or_default().to_owned();
         let relations = R::declared();
         let (created, edited) = (R::fields(), R::update_fields());
         let (creates, edits) = (created.is_some(), edited.is_some());

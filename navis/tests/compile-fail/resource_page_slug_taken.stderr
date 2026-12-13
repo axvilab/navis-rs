@@ -1,0 +1,13 @@
+error: `edit` is the panel's own address; give the page another `slug`
+  --> tests/compile-fail/resource_page_slug_taken.rs:27:43
+   |
+27 | #[navis::page(resource = Products, slug = "edit")]
+   |                                           ^^^^^^
+
+warning: unused imports: `PageContext` and `Page`
+ --> tests/compile-fail/resource_page_slug_taken.rs:3:13
+  |
+3 | use navis::{Page, PageContext, Resource};
+  |             ^^^^  ^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

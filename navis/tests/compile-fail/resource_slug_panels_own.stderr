@@ -1,0 +1,13 @@
+error: `pick` is the panel's own address; give the resource another `SLUG`
+  --> tests/compile-fail/resource_slug_panels_own.rs:15:45
+   |
+15 |     const SLUG: Option<&'static str> = Some("pick");
+   |                                             ^^^^^^
+
+warning: unused import: `navis::Resource`
+ --> tests/compile-fail/resource_slug_panels_own.rs:3:5
+  |
+3 | use navis::Resource;
+  |     ^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

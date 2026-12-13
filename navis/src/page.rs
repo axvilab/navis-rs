@@ -669,18 +669,15 @@ impl PageRegistration {
 /// A resource's own pages, by its address and the page's: `(orders, import)`.
 pub(crate) type ResourcePages = BTreeMap<(String, String), &'static PageRegistration>;
 
-/// The addresses under a resource the panel takes itself.
-const TAKEN: [&str; 6] = ["create", "export", "edit", "actions", "bulk", "fields"];
-
 /// Every page the application wrote for a resource, checked against the resources the panel
 /// has: `resources` are each resource's type and its address. A record's page of another model
-/// than its resource's doesn't compile.
+/// than its resource's doesn't compile, nor does an address the panel takes itself (`create`,
+/// `export`, `edit`) or one in another format: `#[navis::page]` checks it.
 ///
 /// # Panics
 ///
 /// At start, when a page names a resource the panel doesn't have, shares an address with another
-/// page of the resource or with one the panel takes itself (`create`, `export`, `edit`), or was
-/// written for another type of user.
+/// page of the resource, which the attribute can't see, or was written for another type of user.
 pub(crate) fn of_resources<U: 'static>(resources: &[(TypeId, String)]) -> ResourcePages {
     let mut pages = BTreeMap::new();
     for page in inventory::iter::<PageRegistration> {
@@ -692,28 +689,12 @@ pub(crate) fn of_resources<U: 'static>(resources: &[(TypeId, String)]) -> Resour
             "Navis: the page `{}` takes a context of another type of user than the panel's",
             page.name
         );
-        assert!(
-            !page.slug.is_empty()
-                && page
-                    .slug
-                    .chars()
-                    .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' || ch == '_'),
-            "Navis: the page `{}` has the address `{}`; a `slug` is lower-case letters, digits, `-` and `_`",
-            page.name,
-            page.slug
-        );
         let Some((_, slug)) = resources.iter().find(|(id, _)| *id == resource()) else {
             panic!(
                 "Navis: the page `{}` belongs to a resource the panel doesn't list; add it with `.resource::<..>()`",
                 page.name
             );
         };
-        assert!(
-            !TAKEN.contains(&page.slug),
-            "Navis: the page `{}` has the address `{}`, which the panel takes itself; give it another `slug`",
-            page.name,
-            page.slug
-        );
         let before = pages.insert((slug.clone(), page.slug.to_owned()), page);
         assert!(
             before.is_none(),
@@ -725,12 +706,13 @@ pub(crate) fn of_resources<U: 'static>(resources: &[(TypeId, String)]) -> Resour
 }
 
 /// Every page the application wrote, by its address, checked against the panel's user type and
-/// its resources' addresses.
+/// its resources' addresses. An address in another format, or one of the panel's own pages,
+/// doesn't compile: `#[navis::page]` checks it.
 ///
 /// # Panics
 ///
-/// At start, when two pages, or a page and a resource, share an address, a page's address isn't
-/// lower-case letters, digits, `-` and `_`, or a page was written for another type of user.
+/// At start, when two pages, or a page and a resource, share an address, which the attribute
+/// sees one at a time, or a page was written for another type of user.
 pub(crate) fn all<U: 'static>(resources: &[String]) -> BTreeMap<String, &'static PageRegistration> {
     let mut pages = BTreeMap::new();
     for page in inventory::iter::<PageRegistration> {
@@ -738,14 +720,6 @@ pub(crate) fn all<U: 'static>(resources: &[String]) -> BTreeMap<String, &'static
         if page.resource.is_some() {
             continue;
         }
-        assert!(
-            !slug.is_empty()
-                && slug
-                    .chars()
-                    .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' || ch == '_'),
-            "Navis: the page `{}` has the address `{slug}`; a `slug` is lower-case letters, digits, `-` and `_`",
-            page.name
-        );
         assert!(
             (page.user)() == TypeId::of::<U>(),
             "Navis: the page `{}` takes a `PageContext` of another type of user than the panel's",
