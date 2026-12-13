@@ -27,6 +27,7 @@ mod icon;
 mod language;
 pub mod look;
 mod markdown;
+mod menu;
 pub mod page;
 mod panel;
 mod parent;
@@ -54,6 +55,7 @@ pub use crate::language::Language;
 pub use crate::look::{
     Align, ButtonContent, Color, Height, Justify, Length, Look, Screen, Side, Size, Space, Span, Weight, Width,
 };
+pub use crate::menu::MenuGroup;
 pub use crate::page::{Page, PageContext, RecordContext};
 pub use crate::panel::{Density, Navigation, NoticePosition, Panel};
 pub use crate::parent::{Original, Parent};
@@ -82,6 +84,8 @@ pub mod __private {
     pub use crate::form::json::AsJson;
     pub use crate::form::probe::{Field, fields};
     pub use crate::form::upload::{StoredPaths, Taken, UploadField, Uploads};
+    #[allow(deprecated)]
+    pub use crate::menu::group_named;
     #[allow(deprecated)]
     pub use crate::page::submit_key;
     pub use crate::page::{

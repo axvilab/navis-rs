@@ -31,6 +31,7 @@ use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Form, FormSpec, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
+use crate::menu::MenuGroup;
 use crate::page::ErasedPage;
 use crate::record_view::{EntrySection, EntrySpec, RecordView};
 use crate::relation::{
@@ -113,8 +114,9 @@ pub trait Resource: Send + Sync + 'static {
     /// The icon in the menu.
     const ICON: Icon = Icon::Table;
 
-    /// The heading of the menu group the resource sits in. Without one it sits at the top.
-    const GROUP: Option<&'static str> = None;
+    /// The menu group the resource sits in, a constant defined once:
+    /// `const GROUP: Option<MenuGroup> = Some(SALES);`. Without one it sits at the top.
+    const GROUP: Option<MenuGroup> = None;
 
     /// Whether the resource has an entry in the menu. `false` keeps out of it a resource whose
     /// records are reached through other records, such as an order's lines; its pages still
@@ -242,7 +244,7 @@ pub(crate) struct Info {
     pub label: String,
     pub plural: String,
     pub icon: Icon,
-    pub group: Option<&'static str>,
+    pub group: Option<MenuGroup>,
     pub in_menu: bool,
     /// The model it shows, by its type, its name and the name a polymorphic relation's type
     /// column stores for it.

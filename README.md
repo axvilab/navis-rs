@@ -199,7 +199,9 @@ a pull request against that file.
 A page of your own is built of blocks in Rust, with no HTML, and lands in the menu:
 
 ```rust
-#[navis::page(icon = Icon::ChartColumn, group = "Sales", allowed = admins)]
+const SALES: MenuGroup = MenuGroup::new("Sales").icon(Icon::Wallet);
+
+#[navis::page(icon = Icon::ChartColumn, group = SALES, allowed = admins)]
 async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
     Ok(Page::new("Reports")
         .add(Grid::new(Columns::Three)

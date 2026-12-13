@@ -1485,18 +1485,19 @@ fn written_slug(expr: &syn::Expr) -> syn::Result<Option<syn::LitStr>> {
 }
 
 /// An application's own page of the panel: `#[navis::page(icon = Icon::ChartBar, group =
-/// "Sales", allowed = can_see_reports)]` on `async fn reports(cx: PageContext<User>) ->
-/// navis::Result<Page>`. `slug` and `label` default to the function's name; `sort` orders the
-/// pages of a group. The address is checked as it compiles: lower-case letters, digits, `-` and
-/// `_`, beginning and ending with a letter or a digit, and none of the panel's own pages, or
-/// under a resource none of its own addresses (`create`, `edit` and the like).
+/// SALES, allowed = can_see_reports)]` on `async fn reports(cx: PageContext<User>) ->
+/// navis::Result<Page>`, `SALES` a `navis::MenuGroup` constant. `slug` and `label` default to the
+/// function's name; `sort` orders the pages of a group. The address is checked as it compiles:
+/// lower-case letters, digits, `-` and `_`, beginning and ending with a letter or a digit, and none
+/// of the panel's own pages, or under a resource none of its own addresses (`create`, `edit` and
+/// the like).
 #[proc_macro_attribute]
 pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let function = parse_macro_input!(item as syn::ItemFn);
     let mut slug: Option<syn::LitStr> = None;
     let mut label: Option<syn::LitStr> = None;
     let mut icon: Option<syn::Expr> = None;
-    let mut group: Option<syn::LitStr> = None;
+    let mut group: Option<syn::Expr> = None;
     let mut sort: Option<syn::LitInt> = None;
     let mut allowed: Option<Path> = None;
     let mut badge: Option<Path> = None;
@@ -1581,7 +1582,22 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         |label| label.value(),
     );
     let icon = icon.map_or_else(|| quote!(None), |icon| quote!(Some(#icon)));
-    let group = group.map_or_else(|| quote!(None), |group| quote!(Some(#group)));
+    // A group is a `MenuGroup` constant, so a misspelt one doesn't compile. A heading in quotes,
+    // as before, still works and is deprecated, at the text.
+    let group = group.map_or_else(
+        || quote!(None),
+        |group| match &group {
+            syn::Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(label),
+                ..
+            }) => quote_spanned!(label.span()=> Some(::navis::__private::group_named(#label))),
+            // Through a typed constant, so a value of another type says only what it expected.
+            _ => quote_spanned!(group.span()=> Some({
+                const GROUP: ::navis::MenuGroup = #group;
+                GROUP
+            })),
+        },
+    );
     let sort = sort.map_or_else(|| quote!(0), |sort| quote!(#sort));
     let allowed = allowed.map_or_else(
         || quote!(None),

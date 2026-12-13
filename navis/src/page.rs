@@ -2,9 +2,11 @@
 //!
 //! ```ignore
 //! use navis::block::{Grid, Section, Stat};
-//! use navis::{Columns, Icon, Page, PageContext};
+//! use navis::{Columns, Icon, MenuGroup, Page, PageContext};
 //!
-//! #[navis::page(icon = Icon::ChartBar, group = "Sales", allowed = can_see_reports)]
+//! pub const SALES: MenuGroup = MenuGroup::new("Sales").icon(Icon::Receipt);
+//!
+//! #[navis::page(icon = Icon::ChartBar, group = SALES, allowed = can_see_reports)]
 //! async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
 //!     let orders = Order::query().count().await?;
 //!     Ok(Page::new("Reports")
@@ -601,7 +603,7 @@ pub struct PageRegistration {
     pub slug: &'static str,
     pub label: &'static str,
     pub icon: Option<Icon>,
-    pub group: Option<&'static str>,
+    pub group: Option<crate::MenuGroup>,
     pub sort: i32,
     pub user: fn() -> TypeId,
     /// Who may open it: the user, and the record on a record's page.

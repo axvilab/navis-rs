@@ -140,6 +140,12 @@ All notable changes to Navis are written down here. The format follows
   addresses (`login`, `columns`, `pick`, `related` and the like; under a resource `create`,
   `edit`, `export`, `actions`, `bulk` and `fields`). The error points at the address and says
   what to change. Two resources or pages with one address still stop the application at start.
+- **`MenuGroup`**: a group of the menu is a constant, defined once with its heading, icon and
+  place, `pub const SALES: MenuGroup = MenuGroup::new("Sales").icon(Icon::Wallet).sort(1);`, and
+  named by its resources, `const GROUP: Option<MenuGroup> = Some(SALES);`, and pages,
+  `#[navis::page(group = SALES)]`, so a misspelt group doesn't compile. Groups go by their
+  `sort`, then in the order they first appear; the icon shows beside the heading. Two groups with
+  one heading but another icon or `sort` stop the application at start, naming who uses each.
 
 ### Changed
 
@@ -239,6 +245,8 @@ What to change when upgrading from 0.4:
 | an address beginning or ending with `-` or `_`; a page at one of the panel's own addresses, `#[navis::page(slug = "login")]` | compile error | breaking (it was accepted; the page was never reached) |
 | `const SLUG: Option<&'static str> = Some(ORDERS)`, a constant or other expression | write the text out, `Some("orders")` | breaking |
 | `Orders::SLUG` of a resource without one is `None` | `Some("orders")`: the attribute writes the address it makes from the name | behaviour |
+| `const GROUP: Option<&'static str> = Some("Sales");` | `const GROUP: Option<MenuGroup> = Some(SALES);`, with `pub const SALES: MenuGroup = MenuGroup::new("Sales");` defined once | breaking |
+| `#[navis::page(group = "Sales")]` | `#[navis::page(group = SALES)]` | deprecated |
 
 Only `.on_record(..)` lost an argument: rustc says to remove it, which is right for `true` and
 wrong for `false`, so delete a call that said `false`. An action's `allowed` lost its second one:

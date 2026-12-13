@@ -2,7 +2,7 @@ mod support;
 
 use laravel::config::database::ConnectionConfig;
 use laravel::testing::prelude::*;
-use navis::{Color, Currency, Icon, PageSize, Resource, Table};
+use navis::{Color, Currency, Icon, MenuGroup, PageSize, Resource, Table};
 use support::{Product, User, app, on_each_database, products};
 
 /// A resource that names its columns.
@@ -12,7 +12,7 @@ pub struct Products;
 impl Resource for Products {
     type Model = Product;
     const ICON: Icon = Icon::Package;
-    const GROUP: Option<&'static str> = Some("Shop");
+    const GROUP: Option<MenuGroup> = Some(MenuGroup::new("Shop"));
 
     fn table(table: Table<Product>) -> Table<Product> {
         table
