@@ -1,6 +1,6 @@
 //! Where a handler runs, as a type: the state its arguments are extracted with. A page, a page's
-//! form, a resource's `create`/`store`/`edit`/`update`/`destroy` and an action's closure each
-//! extract theirs in a state of their own, so an extractor that makes sense only in some places
+//! form, a resource's `create`/`store`/`edit`/`update`/`destroy`, an action's closure and the
+//! blocks a resource's screen works out on a visit each extract theirs in a state of their own, so an extractor that makes sense only in some places
 //! is a compile error elsewhere: [`RecordContext`] holds one record, and only a handler about one
 //! record of its model takes it. [`PageContext`] fits every handler. The framework's
 //! extractors, such as `Inject<Mailer>` or `Authenticated<User>`, take any state, and so does an
@@ -59,6 +59,21 @@ pub struct InUpdate<M>(PhantomData<fn() -> M>);
 /// A resource's `destroy`: deleting a record of `M`, in its `RecordContext`.
 pub struct InDestroy<M>(PhantomData<fn() -> M>);
 
+/// Blocks worked out on a visit to the list of `M`: [`Screens::list`](crate::Screens::list).
+pub struct InListScreen<M>(PhantomData<fn() -> M>);
+
+/// Blocks worked out on a visit to the page that creates a record of `M`:
+/// [`Screens::create`](crate::Screens::create).
+pub struct InCreateScreen<M>(PhantomData<fn() -> M>);
+
+/// Blocks worked out on a visit to the page that edits a record of `M`, in its `RecordContext`:
+/// [`Screens::edit`](crate::Screens::edit).
+pub struct InEditScreen<M>(PhantomData<fn() -> M>);
+
+/// Blocks worked out on a visit to a record's own page, in its `RecordContext`:
+/// [`Screens::record`](crate::Screens::record).
+pub struct InRecordScreen<M>(PhantomData<fn() -> M>);
+
 /// An argument of a handler that runs in the state `S`: an extractor that fits there. Every
 /// type that is the framework's `FromRequestParts<S>` is one, and the panel's contexts are where
 /// they make sense.
@@ -67,7 +82,8 @@ pub struct InDestroy<M>(PhantomData<fn() -> M>);
     label = "not an extractor here",
     note = "a handler's arguments are extractors, such as `PageContext<User>`, `Inject<Mailer>` or `Authenticated<User>`; \
             `RecordContext<User, Model>` fits only a handler about one record of that model: a row action's `run`, \
-            a record's page, a resource's `edit`, `update` and `destroy`, and a page form's handler; \
+            a record's page, a resource's `edit`, `update` and `destroy`, a page form's handler, and the blocks \
+            of a resource's edit page and record's page; \
             `Parent<Model>` fits a handler that may be opened from a related list: a resource's `create`, `store`, \
             `edit`, `update` and `destroy`, and an action's closure; `Original<Model>` fits a resource's `create` and `store`"
 )]
@@ -135,6 +151,10 @@ states! {
     InEdit<M> = InEdit::<M>(PhantomData);
     InUpdate<M> = InUpdate::<M>(PhantomData);
     InDestroy<M> = InDestroy::<M>(PhantomData);
+    InListScreen<M> = InListScreen::<M>(PhantomData);
+    InCreateScreen<M> = InCreateScreen::<M>(PhantomData);
+    InEditScreen<M> = InEditScreen::<M>(PhantomData);
+    InRecordScreen<M> = InRecordScreen::<M>(PhantomData);
 }
 
 /// The states whose handler is about one record of `M`, which its `RecordContext` holds, and a
@@ -163,6 +183,8 @@ about_a_record!(
     InEdit<M> => Some(Doing::Update),
     InUpdate<M> => Some(Doing::Update),
     InDestroy<M> => Some(Doing::Delete),
+    InEditScreen<M> => Some(Doing::Update),
+    InRecordScreen<M> => Some(Doing::View),
     InPageForm => Some(Doing::View)
 );
 

@@ -1,6 +1,6 @@
 // An action's `allowed` names the panel's type of user, which implements `navis::PanelUser`.
 use laravel::model::model;
-use navis::{Action, Done, PageContext};
+use navis::{Action, Done, RecordContext};
 
 #[model]
 #[derive(laravel::auth::Authenticatable)]
@@ -25,7 +25,7 @@ pub struct Customer {
 
 fn main() {
     let _ = Action::<Product>::new("restock")
-        .allowed(|_cx: &PageContext<Customer>, _product: &Product| true)
+        .allowed(|_cx: &RecordContext<Customer, Product>| true)
         .run(async || Ok(Done::notice("Restocked")));
 }
 

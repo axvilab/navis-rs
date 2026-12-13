@@ -77,8 +77,8 @@ fn actions(actions: Actions<Product>) -> Actions<Product> {
             // A row action's options before its run, or after it.
             Action::new("Restock")
                 .shown(Shown::Inline)
-                .allowed(|cx: &PageContext<User>, product: &Product| product.id == cx.user().id)
-                .allowed(|_: &PageContext<User>, product: &Product| !product.name.is_empty())
+                .allowed(|cx: &RecordContext<User, Product>| cx.record().id == cx.user().id)
+                .allowed(|cx: &RecordContext<User, Product>| !cx.record().name.is_empty())
                 .run(async |_mailer: Inject<Mailer>, _cx: RecordContext<User, Product>, _restock: Restock| {
                     Ok(Done::notice("Restocked"))
                 })
@@ -110,7 +110,7 @@ fn main() {
             let quantity: Option<i64> = form.get(Restock::quantity);
             Ok(Filled::set(Product::name, format!("{name:?} {quantity:?}")))
         })
-        .allowed(|cx: &PageContext<User>, product: &Product| product.id == cx.user().id);
+        .allowed(|cx: &RecordContext<User, Product>| cx.record().id == cx.user().id);
     // A field's action may still answer with a `Done`.
     let _ = Action::<Product>::new("Open")
         .run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::redirect("/shop").and_notice("Opened")));

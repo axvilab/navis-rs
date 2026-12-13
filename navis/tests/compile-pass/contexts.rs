@@ -1,12 +1,14 @@
 // Each handler takes the context that fits where it runs, beside the framework's extractors and a
-// plugin's extractor written for some places only.
+// plugin's extractor written for some places only; each `allowed` takes the context of its place
+// by reference, and a screen's blocks and a badge take a handler's contexts.
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
 use laravel::model::model;
 use laravel::prelude::Inject;
+use navis::block::{Badge, Text};
 use navis::state::InRowAction;
 use navis::{
-    Action, Actions, Done, Filled, InputForm, Operation, Page, PageContext, RecordContext, Resource, Values,
+    Action, Actions, Done, Filled, InputForm, Operation, Page, PageContext, RecordContext, Resource, Screens, Values,
 };
 use serde::Serialize;
 
@@ -61,7 +63,7 @@ impl Resource for Products {
         actions
             .row(
                 Action::new("restock")
-                    .allowed(|cx: &PageContext<User>, _product: &Product| cx.lang() == "en")
+                    .allowed(|cx: &RecordContext<User, Product>| cx.lang() == "en")
                     .run(async |cx: RecordContext<User, Product>, _stamp: Stamp, _mailer: Inject<Mailer>| {
                         Ok(Done::notice(cx.record().name.clone()))
                     }),
@@ -74,6 +76,31 @@ impl Resource for Products {
 
     async fn allowed(_cx: &PageContext<User>, _operation: Operation<'_, Product>) -> bool {
         true
+    }
+
+    async fn badge(cx: PageContext<User>) -> navis::Result<Option<Badge>> {
+        Ok(Some(Badge::new(cx.text("New"))))
+    }
+
+    fn screens(screens: Screens<Product>) -> Screens<Product> {
+        screens
+            .list(|list| {
+                list.above_using(async || Ok(Vec::new()))
+                    .below_using(async |cx: PageContext<User>, _mailer: Inject<Mailer>| {
+                        Ok(vec![Text::new(cx.text("Listed")).into()])
+                    })
+            })
+            .create(|create| create.header_using(async |cx: PageContext<User>| Ok(vec![Text::new(cx.lang()).into()])))
+            .edit(|edit| {
+                edit.aside_using(async |cx: RecordContext<User, Product>| {
+                    Ok(vec![Text::new(cx.record().name.clone()).into()])
+                })
+            })
+            .record(|record| {
+                record.aside_using(async |cx: RecordContext<User, Product>, _mailer: Inject<Mailer>| {
+                    Ok(vec![Text::new(cx.record().name.clone()).into()])
+                })
+            })
     }
 
     async fn create(_cx: PageContext<User>, _mailer: Inject<Mailer>) -> navis::Result<impl Serialize> {
@@ -98,14 +125,26 @@ fn suggest() -> impl navis::FieldAction<Product> {
     )
 }
 
-#[navis::page(slug = "report")]
+#[navis::page(slug = "report", allowed = can_report, badge = report_badge)]
 async fn report(cx: PageContext<User>, _mailer: Inject<Mailer>) -> navis::Result<Page> {
     Ok(Page::new(cx.text("Report")).add(InputForm::new().run(save_note)))
 }
 
-#[navis::page(resource = Products, slug = "label")]
+#[navis::page(resource = Products, slug = "label", allowed = can_label)]
 async fn label(cx: RecordContext<User, Product>) -> navis::Result<Page> {
     Ok(Page::new(cx.record().name.clone()).add(InputForm::new().run(print_label)))
+}
+
+fn can_report(cx: &PageContext<User>) -> bool {
+    cx.user().id > 0
+}
+
+async fn report_badge(cx: PageContext<User>) -> navis::Result<Option<Badge>> {
+    Ok(Some(Badge::new(cx.text("New"))))
+}
+
+fn can_label(cx: &RecordContext<User, Product>) -> bool {
+    matches!(cx.operation(), Operation::View(product) if !product.name.is_empty())
 }
 
 async fn save_note(_cx: PageContext<User>, _note: Note) -> navis::Result<Done> {

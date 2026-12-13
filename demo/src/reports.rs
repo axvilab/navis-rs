@@ -128,6 +128,6 @@ fn by_month(cx: &PageContext<User>, stat: Stat, months: &[f64], more_is_good: bo
     stat.trend(trend).description("month on month").color(color)
 }
 
-fn admins(user: &User) -> bool {
-    user.is_admin
+fn admins(cx: &PageContext<User>) -> bool {
+    cx.user().is_admin
 }

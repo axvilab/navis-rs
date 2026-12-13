@@ -100,16 +100,20 @@ impl Resource for Posts {
         actions
             .row(Action::replicate())
             .row(
-                Action::new("Stamp").run(async |cx: RecordContext<User, Post>, author: Parent<Author>| {
-                    let through = if author.lists(Author::posts) { "posts" } else { "drafts" };
-                    let note = format!("{} by {} in {through}", doing(cx.operation()), author.name);
-                    cx.into_record().update().note(note).await?;
-                    Ok(Done::notice("Stamped"))
-                }),
+                Action::new("Stamp")
+                    // An action's `allowed` is asked as the action is allowed: changing the record.
+                    .allowed(|cx: &RecordContext<User, Post>| matches!(cx.operation(), Operation::Update(_)))
+                    .run(async |cx: RecordContext<User, Post>, author: Parent<Author>| {
+                        let through = if author.lists(Author::posts) { "posts" } else { "drafts" };
+                        let note = format!("{} by {} in {through}", doing(cx.operation()), author.name);
+                        cx.into_record().update().note(note).await?;
+                        Ok(Done::notice("Stamped"))
+                    }),
             )
             .row(
                 Action::new("Shred")
                     .permission(Permission::Delete)
+                    .allowed(|cx: &RecordContext<User, Post>| matches!(cx.operation(), Operation::Delete(_)))
                     .run(async |cx: RecordContext<User, Post>| {
                         let note = doing(cx.operation()).to_owned();
                         cx.into_record().update().note(note).await?;

@@ -5,8 +5,8 @@ use laravel::model::create;
 use laravel::queue;
 use laravel::testing::prelude::*;
 use navis::{
-    Action, Actions, ButtonContent, Color, Done, Icon, Notice, PageContext, Permission, RecordContext, Resource,
-    RowActions, Shown, Table,
+    Action, Actions, ButtonContent, Color, Done, Icon, Notice, Permission, RecordContext, Resource, RowActions, Shown,
+    Table,
 };
 use support::{Order, Product, User, app, on_each_database, products};
 
@@ -49,7 +49,7 @@ impl Resource for Products {
                     .icon(Icon::FilePen)
                     .color(Color::Warning)
                     .confirm("Make :title a draft?")
-                    .allowed(|_: &PageContext<User>, product: &Product| product.status == "active")
+                    .allowed(|cx: &RecordContext<User, Product>| cx.record().status == "active")
                     .run(async |cx: RecordContext<User, Product>| {
                         let mut product = cx.into_record();
                         product.update().status("draft".to_owned()).await?;
@@ -160,7 +160,7 @@ impl Resource for Ledger {
             )
             .row(
                 Action::new("Remind")
-                    .allowed(|_: &PageContext<User>, order: &Order| order.is_paid)
+                    .allowed(|cx: &RecordContext<User, Order>| cx.record().is_paid)
                     .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Reminded"))),
             )
             .row(

@@ -114,6 +114,22 @@ All notable changes to Navis are written down here. The format follows
 - `cx.operation()` on a `RecordContext`: what the request does to the record, as the policy
   names it: `View` on a record's page and its form, `Update` in `edit`, `update` and a row
   action, `Delete` in `destroy` and a row action with `.permission(Permission::Delete)`.
+- **One shape for `allowed`**: every `allowed` takes the context of where it is asked, by
+  reference. A page's `fn(cx: &PageContext<User>) -> bool`, a record page's
+  `fn(cx: &RecordContext<User, Order>) -> bool`, an action's
+  `.allowed(|cx: &RecordContext<User, Product>| ..)` (with `cx.operation()`: `Delete` for an
+  action allowed as deleting is, `Update` otherwise) and a resource's
+  `async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>)`.
+- **A screen's blocks are handlers** (`navis::state::InListScreen`, `InCreateScreen`,
+  `InEditScreen`, `InRecordScreen`): `.above_using(..)` and the other places' `*_using` take a
+  closure of any extractors, as a page does, or of none: `async |cx: PageContext<User>| ..`,
+  `async |cx: RecordContext<User, Order>, stats: Inject<Stats>| ..`, `async || ..`. The edit page
+  and a record's page give `RecordContext` of the resource's model; on the list and the create
+  page, or of another model, it doesn't compile. Their contexts' type of user is checked at
+  start, as a handler's is.
+- **A resource's badge takes the page's context**, as a page's badge does:
+  `async fn badge(cx: PageContext<User>) -> navis::Result<Option<Badge>>` in its `impl`, taken out
+  of the trait's `impl` by `#[navis::resource]` as `allowed` is, its type of user checked at start.
 - The rows of a related list, the record's pages and forms they open, and the list's row and
   bulk actions name the list they come from (`?via=customers/5/orders`, `_via`), whatever it
   takes away; before, only a list that took editing or deleting away did, and the actions of a
@@ -205,10 +221,19 @@ What to change when upgrading from 0.4:
 | a context, `allowed`, `policy` or `policy_for_new` of another `PanelUser` type than the panel's, in an action or a resource's handler, `allowed` or `fn query` | stops the application at start | breaking (it failed on every run, or quietly allowed nobody) |
 | `PageContext` or `RecordContext` in a route of the application's own | compile error: the contexts are the panel's | breaking (it failed on every run) |
 | — | `Parent<P>`, `Option<Parent<P>>`, `Original<M>`, `cx.operation()` | added |
+| `.allowed(\|cx: &PageContext<User>, product: &Product\| ..)` on an action | `.allowed(\|cx: &RecordContext<User, Product>\| ..)`, `cx.record()` | breaking: one context, as a record page's `allowed` takes |
+| a page's `allowed = admins` with `fn admins(user: &User) -> bool` | `fn admins(cx: &PageContext<User>) -> bool`, `cx.user()` | breaking (the 0.3 shape, kept in 0.4) |
+| a record page's `allowed` with `fn packable(user: &User, order: &Order) -> bool` | `fn packable(cx: &RecordContext<User, Order>) -> bool`, `cx.record()` | breaking (the 0.3 shape, kept in 0.4) |
+| `ScreenContext<Order>`; `.above_using(async \|cx\| ..)` with `cx.record()`, `cx.user::<User>()` | `.above_using(async \|cx: PageContext<User>\| ..)` on the list and the create page, `async \|cx: RecordContext<User, Order>\| ..` on the edit page and a record's page, `async \|\| ..` for none | breaking: `ScreenContext` is removed; the context is written, as a page's |
+| `async fn badge(cx: ScreenContext<Order>)` in a resource | `async fn badge(cx: PageContext<User>)` | breaking |
+| `Resource::badge` called or named as the trait's method | the resource's own function, taken out of the trait's `impl` | breaking |
+| `Places<Order>` in a function of your own | `Places<InListScreen<Order>>` (or `InCreateScreen`, `InEditScreen`, `InRecordScreen`, from `navis::state`) | breaking |
 | a related list's row links `/admin/posts/1/edit` | `/admin/posts/1/edit?via=authors%2F1%2Fposts` for every list, not only one that takes something away | behaviour |
 
 Only `.on_record(..)` lost an argument: rustc says to remove it, which is right for `true` and
-wrong for `false`, so delete a call that said `false`. Nothing else compiles with a different
+wrong for `false`, so delete a call that said `false`. An action's `allowed` lost its second one:
+rustc says the closure takes two arguments where one is expected; read the record from the
+context. Nothing else compiles with a different
 meaning: every other change above is a compile error that names the fix, a deprecation warning,
 or a start-up check.
 

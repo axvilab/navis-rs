@@ -179,7 +179,7 @@ impl Resource for Products {
                     .icon(Icon::PackagePlus)
                     .color(Color::Success)
                     .confirm("How many :title came in?")
-                    .allowed(|_: &PageContext<User>, product: &Product| product.status != Status::Archived)
+                    .allowed(|cx: &RecordContext<User, Product>| cx.record().status != Status::Archived)
                     .on_record()
                     .run(async |cx: RecordContext<User, Product>, restock: Restock| {
                         let mut product = cx.into_record();
@@ -199,7 +199,8 @@ impl Resource for Products {
                     .icon(Icon::Star)
                     .color(Color::Warning)
                     .confirm("Show :title on the shop's front page?")
-                    .allowed(|_: &PageContext<User>, product: &Product| {
+                    .allowed(|cx: &RecordContext<User, Product>| {
+                        let product = cx.record();
                         !product.is_featured && product.status == Status::Active
                     })
                     .on_record()
@@ -515,7 +516,7 @@ impl Resource for Orders {
                     .color(Color::Neutral)
                     .icon(Icon::ChartColumn),
             )
-            .above_using(async |_cx| {
+            .above_using(async || {
                 let orders = Order::query().get().await?;
                 let count = |status: OrderStatus| orders.iter().filter(|order| order.status == status).count();
                 Ok(vec![

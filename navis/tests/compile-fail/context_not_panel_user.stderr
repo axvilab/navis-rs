@@ -45,7 +45,7 @@ error[E0277]: `PageContext<Customer>` can't be taken by a handler that runs in `
    |                     ^^^^^^^^^^^^^^^^^^^^^ not an extractor here
    |
    = help: the trait `Extract<InPage>` is not implemented for `PageContext<Customer>`
-   = note: a handler's arguments are extractors, such as `PageContext<User>`, `Inject<Mailer>` or `Authenticated<User>`; `RecordContext<User, Model>` fits only a handler about one record of that model: a row action's `run`, a record's page, a resource's `edit`, `update` and `destroy`, and a page form's handler; `Parent<Model>` fits a handler that may be opened from a related list: a resource's `create`, `store`, `edit`, `update` and `destroy`, and an action's closure; `Original<Model>` fits a resource's `create` and `store`
+   = note: a handler's arguments are extractors, such as `PageContext<User>`, `Inject<Mailer>` or `Authenticated<User>`; `RecordContext<User, Model>` fits only a handler about one record of that model: a row action's `run`, a record's page, a resource's `edit`, `update` and `destroy`, a page form's handler, and the blocks of a resource's edit page and record's page; `Parent<Model>` fits a handler that may be opened from a related list: a resource's `create`, `store`, `edit`, `update` and `destroy`, and an action's closure; `Original<Model>` fits a resource's `create` and `store`
 note: required by a bound in `navis::state::extract`
   --> src/state.rs
    |
@@ -59,7 +59,7 @@ error[E0277]: `PageContext<Customer>` can't be taken by a handler that runs in `
    |                     ^^^^^^^^^^^ not an extractor here
    |
    = help: the trait `Extract<InPage>` is not implemented for `PageContext<Customer>`
-   = note: a handler's arguments are extractors, such as `PageContext<User>`, `Inject<Mailer>` or `Authenticated<User>`; `RecordContext<User, Model>` fits only a handler about one record of that model: a row action's `run`, a record's page, a resource's `edit`, `update` and `destroy`, and a page form's handler; `Parent<Model>` fits a handler that may be opened from a related list: a resource's `create`, `store`, `edit`, `update` and `destroy`, and an action's closure; `Original<Model>` fits a resource's `create` and `store`
+   = note: a handler's arguments are extractors, such as `PageContext<User>`, `Inject<Mailer>` or `Authenticated<User>`; `RecordContext<User, Model>` fits only a handler about one record of that model: a row action's `run`, a record's page, a resource's `edit`, `update` and `destroy`, a page form's handler, and the blocks of a resource's edit page and record's page; `Parent<Model>` fits a handler that may be opened from a related list: a resource's `create`, `store`, `edit`, `update` and `destroy`, and an action's closure; `Original<Model>` fits a resource's `create` and `store`
 note: required by a bound in `navis::state::extract`
   --> src/state.rs
    |

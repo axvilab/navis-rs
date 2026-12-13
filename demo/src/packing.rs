@@ -49,8 +49,8 @@ async fn packing(cx: RecordContext<User, Order>) -> navis::Result<Page> {
     Ok(page)
 }
 
-fn packable(_user: &User, order: &Order) -> bool {
-    matches!(order.status, OrderStatus::Paid | OrderStatus::Shipped)
+fn packable(cx: &RecordContext<User, Order>) -> bool {
+    matches!(cx.record().status, OrderStatus::Paid | OrderStatus::Shipped)
 }
 
 /// Where the order is: placed, paid, shipped from Odesa, delivered, or cancelled after it was

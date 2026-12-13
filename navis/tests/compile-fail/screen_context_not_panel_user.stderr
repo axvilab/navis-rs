@@ -1,0 +1,40 @@
+error[E0277]: `Customer` isn't the panel's type of user
+  --> tests/compile-fail/screen_context_not_panel_user.rs:33:58
+   |
+33 |         screens.list(|list| list.above_using(async |_cx: PageContext<Customer>| Ok(Vec::new())))
+   |                                                          ^^^^^^^^^^^^^^^^^^^^^ not a `navis::PanelUser`
+   |
+help: the trait `PanelUser` is not implemented for `Customer`
+  --> tests/compile-fail/screen_context_not_panel_user.rs:22:1
+   |
+22 | pub struct Customer {
+   | ^^^^^^^^^^^^^^^^^^^
+   = note: a context and an `allowed` name the panel's type of user, the model its session guard signs in, which implements `navis::PanelUser`
+help: the trait `PanelUser` is implemented for `User`
+  --> tests/compile-fail/screen_context_not_panel_user.rs:39:1
+   |
+39 | impl navis::PanelUser for User {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `PageContext`
+  --> src/page.rs
+   |
+   | pub struct PageContext<U: PanelUser> {
+   |                           ^^^^^^^^^ required by this bound in `PageContext`
+
+error[E0277]: `{async closure@$DIR/tests/compile-fail/screen_context_not_panel_user.rs:33:46: 33:80}` can't work out a screen's blocks in `InListScreen<Product>`
+  --> tests/compile-fail/screen_context_not_panel_user.rs:33:46
+   |
+33 |         screens.list(|list| list.above_using(async |_cx: PageContext<Customer>| Ok(Vec::new())))
+   |                                  ----------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not blocks of this screen
+   |                                  |
+   |                                  required by a bound introduced by this call
+   |
+   = help: the trait `navis::screen::BlocksHandler<InListScreen<Product>, _>` is not implemented for `{async closure@$DIR/tests/compile-fail/screen_context_not_panel_user.rs:33:46: 33:80}`
+   = note: a screen's `*_using` takes an async closure returning `navis::Result<Vec<Block>>`, whose arguments are extractors, such as `PageContext<User>` or `Inject<Stats>`; `RecordContext<User, Model>` gives the record on the edit page and a record's page (`InEditScreen`, `InRecordScreen`) of the resource's own model, and doesn't fit the list and the page that creates one, about no record; a screen answers the same wherever it is opened from, so `Parent` doesn't fit either
+note: required by a bound in `Places::<S>::above_using`
+  --> src/screen.rs
+   |
+   | impl<S> Places<S> {
+...
+   |     pub fn above_using<F: BlocksHandler<S, Args>, Args>(mut self, blocks: F) -> Self {
+   |                           ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Places::<S>::above_using`

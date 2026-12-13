@@ -12,18 +12,7 @@ pub(super) async fn place_blocks<U: PanelUser>(
     request: &Request,
     data: &mut Value,
 ) -> laravel::Result<()> {
-    let user: Arc<dyn std::any::Any + Send + Sync> = visit.user.clone();
-    let seed = crate::resource::ScreenSeed {
-        user,
-        record,
-        lang: visit.lang.clone(),
-        query: form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
-            .into_owned()
-            .collect(),
-        i18n: state.0.i18n.clone(),
-        zone: state.0.timezone.clone(),
-    };
-    let Some(placed) = resource.screen(which, seed).await? else {
+    let Some(placed) = resource.screen(which, record, request).await? else {
         return Ok(());
     };
     let names = crate::i18n::Names {

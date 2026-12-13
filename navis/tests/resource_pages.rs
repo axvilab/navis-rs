@@ -56,8 +56,8 @@ async fn stock(cx: RecordContext<User, Product>) -> navis::Result<Page> {
         .add(Detail::new("SKU", product.sku.clone())))
 }
 
-fn in_stock(_user: &User, product: &Product) -> bool {
-    product.in_stock
+fn in_stock(cx: &RecordContext<User, Product>) -> bool {
+    cx.record().in_stock
 }
 
 #[tokio::test]

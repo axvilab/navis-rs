@@ -31,7 +31,7 @@ use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Form, FormSpec, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
-use crate::page::{Doing, ErasedPage};
+use crate::page::ErasedPage;
 use crate::record_view::{EntrySection, EntrySpec, RecordView};
 use crate::relation::{
     Linker, Linking, ListSpec, Owner, Pending, Related, RelatedQuery, RelationKind, RelationSpec, Relations,
@@ -78,6 +78,19 @@ pub use self::traits::*;
 /// the forms and saving, and every action read records through it; a record outside it is a
 /// 404. Related lists and cards keep to the records it returns, by key, within the relation.
 /// Without it a user sees every record the policy's `view_any` lets them see the table of.
+///
+/// A badge beside the resource in the menu, such as how many records wait, is its `badge`,
+/// written there too, with the same context as a page's badge:
+///
+/// ```ignore
+/// async fn badge(cx: PageContext<User>) -> navis::Result<Option<Badge>> {
+///     let waiting = Order::query().filter(Order::status.eq(OrderStatus::Placed)).count().await?;
+///     Ok((waiting > 0).then(|| Badge::new(waiting.to_string()).color(Color::Warning)))
+/// }
+/// ```
+///
+/// It is worked out for every page of the panel that shows the menu, so keep it to one quick
+/// query, or cache it.
 pub trait Resource: Send + Sync + 'static {
     /// The model the resource shows.
     type Model: Model + Serialize + Send + Sync;
@@ -154,15 +167,6 @@ pub trait Resource: Send + Sync + 'static {
     /// the list, the create and edit pages and a record's page. See [`Screens`](crate::Screens).
     fn screens(screens: crate::Screens<Self::Model>) -> crate::Screens<Self::Model> {
         screens
-    }
-
-    /// A badge beside the resource in the menu, such as how many records wait; `None` shows
-    /// none. It is worked out for every page of the panel that shows the menu, so keep it quick.
-    fn badge(
-        cx: crate::ScreenContext<Self::Model>,
-    ) -> impl Future<Output = laravel::Result<Option<crate::block::Badge>>> + Send {
-        drop(cx);
-        async { Ok(None) }
     }
 }
 

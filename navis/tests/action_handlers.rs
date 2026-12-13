@@ -63,9 +63,7 @@ impl Resource for Products {
             ))
             .row(
                 Action::new("Stamp")
-                    .allowed(|cx: &PageContext<User>, product: &Product| {
-                        cx.user().is_admin && product.status == "active"
-                    })
+                    .allowed(|cx: &RecordContext<User, Product>| cx.user().is_admin && cx.record().status == "active")
                     .run(async |user: Authenticated<User>, cx: RecordContext<User, Product>| {
                         let mut product = cx.into_record();
                         product
@@ -132,8 +130,8 @@ impl Resource for Narrowed {
     fn actions(actions: Actions<Product>) -> Actions<Product> {
         actions.row(
             Action::new("Restock")
-                .allowed(|_: &PageContext<User>, product: &Product| product.status == "active")
-                .allowed(|_: &PageContext<User>, product: &Product| product.name != "Product 02")
+                .allowed(|cx: &RecordContext<User, Product>| cx.record().status == "active")
+                .allowed(|cx: &RecordContext<User, Product>| cx.record().name != "Product 02")
                 .run(async |cx: RecordContext<User, Product>| Ok(Done::notice(cx.record().name.clone()))),
         )
     }

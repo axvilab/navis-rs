@@ -5,7 +5,7 @@
 mod support;
 
 use laravel::model::model;
-use navis::{Action, Actions, Done, PageContext, PanelUser, Resource};
+use navis::{Action, Actions, Done, PanelUser, RecordContext, Resource};
 use support::{Product, sqlite};
 
 /// Another type of user than the panel's, `User`.
@@ -40,7 +40,7 @@ impl Resource for Products {
     fn actions(actions: Actions<Product>) -> Actions<Product> {
         actions.row(
             Action::new("restock")
-                .allowed(|_: &PageContext<Admin>, _: &Product| true)
+                .allowed(|_: &RecordContext<Admin, Product>| true)
                 .run(async || Ok(Done::notice("Restocked"))),
         )
     }

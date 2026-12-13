@@ -60,7 +60,7 @@ pub use crate::parent::{Original, Parent};
 pub use crate::record_view::{Empty, LabelPosition, RecordView, ViewStyle};
 pub use crate::relation::{RelatedLayout, Relations};
 pub use crate::resource::{Operation, Resource};
-pub use crate::screen::{Places, ScreenContext, Screens};
+pub use crate::screen::{Places, Screens};
 #[allow(deprecated)]
 pub use crate::table::ActionLook;
 pub use crate::table::{Complete, Cursor, Direction, PageSize, RowActions, Table, Trigger};

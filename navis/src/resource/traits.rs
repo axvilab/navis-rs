@@ -67,6 +67,14 @@ pub trait Access: Resource {
     fn needs() -> Vec<(&'static str, crate::parent::Need)> {
         Vec::new()
     }
+
+    /// The resource's badge in the menu, its own `badge` asked with the visit's context, or
+    /// none without one.
+    fn menu_badge(
+        _cx: &crate::page::ErasedPage,
+    ) -> impl Future<Output = laravel::Result<Option<crate::block::Badge>>> + Send + 'static {
+        async { Ok(None) }
+    }
 }
 
 /// The policy's answer about `operation`, asked once a request for each record.
