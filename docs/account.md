@@ -36,7 +36,8 @@ signed in on is signed out, and the user signs in again with the new one.
 - An address may ask twice a minute, and try five new passwords a minute. A user who asks
   again within a minute of the last link gets no second mail.
 - The mail is queued: the application needs a mailer (`MAIL_MAILER`) and a queue worker, or
-  `QUEUE_CONNECTION=sync`. With the `log` mailer the link goes to the log.
+  `QUEUE_CONNECTION=sync`. With the `log` mailer the link goes to the log, and the panel says
+  so in a warning at start.
 - The user is found by the column they sign in with, their email. The link and the
   framework's own reset links share one token per user: a new one of either replaces the
   other.

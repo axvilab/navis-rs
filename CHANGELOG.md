@@ -30,7 +30,8 @@ All notable changes to Navis are written down here. The format follows
   page, with a page that mails a link and one that chooses a new password from it. The link
   works for 60 minutes and once, and signs out every device. The answer is the same, and takes
   as long, for every address; only users who may enter the panel get the mail. An address may
-  ask twice a minute and try five new passwords a minute.
+  ask twice a minute and try five new passwords a minute. With the `log` mailer the panel
+  warns at start.
 - A verified email address: `Panel::email_verification()` lets only users who have verified
   their address in; anyone else sees a page that mails a link (60 minutes) and offers another,
   up to six a minute. It compiles only for a user type that derives
