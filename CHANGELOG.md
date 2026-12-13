@@ -4,6 +4,29 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [0.6.0] - unreleased
+
+### Added
+
+- Long forms: `.tab(label)`, `.step(label)` and `.fieldset(legend)` on a resource's and an
+  action's `Form` and on a page's `InputForm`; `.tab(..)` and `.fieldset(..)` on `RecordView`.
+  Each starts at the field named next and runs to the next of its kind or a larger one (a step
+  holds tabs, a tab sections, a section fieldsets); fields before the first stand above them.
+  `.icon(..)` follows a tab or a step, `.description(..)` a step too, `.columns(..)` a fieldset.
+  A part with nothing in it doesn't compile (`OnTab`, `OnStep`, `OnFieldset`; `StartsStep`,
+  `StartsTab`, `StartsSection`, `StartsFieldset`, `TabCursor`, `TakesDescription`).
+- Steps show one at a time with "Back" and "Next"; "Next" sends a Precognition request
+  (`Precognition: true`, the fields so far in `Precognition-Validate-Only`) and the server checks
+  those fields by the input struct's rules without saving, running a handler or storing a file.
+  Typed values, passwords and chosen files stay. The form for a record and the record's page
+  show steps as tabs.
+- A form sent with errors opens on the first tab or step with one; each counts its errors; a
+  folded section with an error opens; the tab sent back stays open (`_tab`).
+- Form sections fold and sit aside: `.collapsible()`, `.collapsed()`, `.aside()`, as on a
+  record's page.
+- Without the script every tab and step shows, one after another under its heading, and the
+  form is sent once.
+
 ## [0.5.2] - 2026-12-14
 
 ### Added

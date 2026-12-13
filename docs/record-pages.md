@@ -99,6 +99,10 @@ after it.
 section, `.collapsed()` starts it folded, and `.aside()` puts its heading and description
 beside its values on a wide window.
 
+`.tab(label)` starts a tab at the value named next, one shown at a time, the values before the
+first tab above them; `.fieldset(legend)` boxes the values after it. A page drawn from the form
+shows the form's tabs, and its steps as tabs.
+
 ```rust
 fn view(view: RecordView<Customer>) -> RecordView<Customer> {
     view.detail(Customer::name)
