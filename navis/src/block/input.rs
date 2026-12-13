@@ -56,10 +56,10 @@ impl HasRun for Runs {}
     label = "a second `.run(..)`",
     note = "a form runs one handler; to do two things on a send, call both from one `async fn`"
 )]
-pub trait TakesRun {}
+pub trait TakesHandler {}
 
 #[diagnostic::do_not_recommend]
-impl TakesRun for NotRun {}
+impl TakesHandler for NotRun {}
 
 // `new` is on `InputForm<T>`, the type a form has once it runs, so `InputForm::<Message>::new()`
 // names the input struct as it did before the handler's state; the form it gives has none yet.
@@ -109,7 +109,7 @@ impl<T, C: Cursor, R> InputForm<T, C, R> {
     /// A form runs one handler: a second `.run(..)` doesn't compile.
     pub fn run<F, Args>(self, handler: F) -> InputForm<T, C::Settled, Runs>
     where
-        R: TakesRun,
+        R: TakesHandler,
         F: crate::page::SubmitHandler<Args, Input = T> + Clone + Sync,
     {
         let key = handler_key(std::any::type_name::<F>());
