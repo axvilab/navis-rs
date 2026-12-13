@@ -200,15 +200,21 @@ async fn a_fields_action_fills_the_form_without_saving(connection: ConnectionCon
             ("back", "/admin/products?sort=name"),
         ])
         .await;
-    back_at(&app, &admin, &sent, "/admin/products/create")
-        .await
-        .assert_ok()
-        .assert_see("<title>Product: new record · Harbor Supplies</title>")
-        .assert_see("value=\"BRA-000\"")
-        .assert_see("value=\"Brass hook\"")
-        .assert_see("value=\"1234\"")
-        .assert_see("value=\"draft\"")
-        .assert_see("value=\"/admin/products?sort=name\"");
+    // Still leading back to the table it was opened from.
+    back_at(
+        &app,
+        &admin,
+        &sent,
+        "/admin/products/create?back=%2Fadmin%2Fproducts%3Fsort%3Dname",
+    )
+    .await
+    .assert_ok()
+    .assert_see("<title>Product: new record · Harbor Supplies</title>")
+    .assert_see("value=\"BRA-000\"")
+    .assert_see("value=\"Brass hook\"")
+    .assert_see("value=\"1234\"")
+    .assert_see("value=\"draft\"")
+    .assert_see("value=\"/admin/products?sort=name\"");
     app.assert_database_count("products", 1).await;
     // What the session kept shows once; the page after shows the record again.
     app.get("/admin/products/create")

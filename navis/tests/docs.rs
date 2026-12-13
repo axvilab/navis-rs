@@ -19,8 +19,8 @@ mod shop {
     use laravel::time::civil::Date;
     use navis::{
         Action, Actions, ButtonContent, Color, Columns, Complete, Currency, Cursor, Done, Filled, Form, Icon, Length,
-        PageSize, Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Shown, Table, Values,
-        Width,
+        PageContext, PageSize, Parent, Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen,
+        Shown, Table, Values, Width,
     };
     use serde::{Deserialize, Serialize};
 
@@ -244,6 +244,11 @@ mod shop {
     impl Resource for Orders {
         type Model = Order;
 
+        async fn create(_cx: PageContext<User>, customer: Option<Parent<Customer>>) -> navis::Result<impl Serialize> {
+            let number = customer.map(|customer| format!("{}-", customer.city));
+            Ok(serde_json::json!({ "number": number }))
+        }
+
         fn table(table: Table<Order>) -> Table<Order> {
             let table = table
                 .column(Order::number)
@@ -281,6 +286,15 @@ mod shop {
                         .icon(Icon::Printer)
                         .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Sent to the printer"))),
                 )
+                .row(Action::new("Refund").run(
+                    async |cx: RecordContext<User, Order>, customer: Option<Parent<Customer>>| {
+                        let notice = match customer {
+                            Some(customer) => format!("{} refunded to {}", cx.record().number, customer.name),
+                            None => format!("{} refunded", cx.record().number),
+                        };
+                        Ok(Done::notice(notice))
+                    },
+                ))
                 .row(
                     Action::new("Resend the receipt")
                         .icon(Icon::Mail)
@@ -627,9 +641,9 @@ fn every_rust_block_of_the_guides_is_in_this_file() {
 /// Fields per form, replicate, and the built-in actions taken away, from `docs/forms.md` and
 /// `docs/actions.md`.
 mod per_form_guide {
-    use laravel::model::{BelongsTo, model};
+    use laravel::model::{BelongsTo, CreateBuilder, model};
     use laravel::validation::Sometimes;
-    use navis::{Action, Actions};
+    use navis::{Action, Actions, Copied, PageContext};
 
     use crate::support::User;
 
@@ -683,6 +697,19 @@ mod per_form_guide {
     #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
     fn actions(actions: Actions<Post>) -> Actions<Post> {
         actions.row(Action::replicate().except([Post::slug]).on_record())
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    async fn store(
+        _cx: PageContext<User>,
+        copy: Option<Copied<Post>>,
+        _input: &PostInput,
+        create: CreateBuilder<Post>,
+    ) -> navis::Result<Post> {
+        match copy {
+            Some(copy) => create.set(Post::notes, Some(format!("A copy of {}", copy.title))).await,
+            None => create.await,
+        }
     }
 
     mod taken_away {

@@ -7,6 +7,10 @@
 //! extractor of a plugin written as `impl<S: Send + Sync> FromRequestParts<S>`; one written for
 //! some states only, `impl<M> FromRequestParts<InRowAction<M>>`, fits only there.
 //!
+//! Besides its context, a handler that may be opened from a related list takes the list's record,
+//! [`Parent`](crate::Parent), and the form for a new record and its save take the record a copy
+//! starts from, [`Copied`](crate::Copied): each only in the states where it can be.
+//!
 //! A state names the model only, never the panel or its type of user: one resource may serve
 //! several panels. It is a zero-sized marker: extracting in it costs what extracting in `()` did.
 
@@ -16,7 +20,7 @@ use std::marker::PhantomData;
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
 
-use crate::page::{ErasedPage, PageContext, RecordContext};
+use crate::page::{Doing, ErasedPage, PageContext, RecordContext};
 use crate::user::{PanelUser, UserType};
 
 /// A page of the panel's own, `#[navis::page]` without a record.
@@ -63,13 +67,22 @@ pub struct InDestroy<M>(PhantomData<fn() -> M>);
     label = "not an extractor here",
     note = "a handler's arguments are extractors, such as `PageContext<User>`, `Inject<Mailer>` or `Authenticated<User>`; \
             `RecordContext<User, Model>` fits only a handler about one record of that model: a row action's `run`, \
-            a record's page, a resource's `edit`, `update` and `destroy`, and a page form's handler"
+            a record's page, a resource's `edit`, `update` and `destroy`, and a page form's handler; \
+            `Parent<Model>` fits a handler that may be opened from a related list: a resource's `create`, `store`, \
+            `edit`, `update` and `destroy`, and an action's closure; `Copied<Model>` fits a resource's `create` and `store`"
 )]
 pub trait Extract<S>: Sized + Send {
     /// The type of user the extractor is written for, which must be the panel's: the panel's
     /// contexts name it, any other extractor doesn't.
     #[doc(hidden)]
     fn user() -> Option<UserType> {
+        None
+    }
+
+    /// What the extractor takes from the request besides the context, which the panel reads
+    /// only for a handler that asks: [`Parent`](crate::Parent) and [`Copied`](crate::Copied).
+    #[doc(hidden)]
+    fn need() -> Option<crate::parent::Need> {
         None
     }
 
@@ -125,9 +138,10 @@ states! {
 }
 
 /// The states whose handler is about one record of `M`, which its `RecordContext` holds, and a
-/// page form's handler, whose form doesn't know its page ([`InPageForm`]).
+/// page form's handler, whose form doesn't know its page ([`InPageForm`]); each with what it does
+/// to the record, or `None` for a row action, whose permission says.
 macro_rules! about_a_record {
-    ($($state:ty),*) => {
+    ($($state:ty => $doing:expr),*) => {
         $(
             #[diagnostic::do_not_recommend]
             impl<U: PanelUser, M: Send + Sync + 'static> Extract<$state> for RecordContext<U, M> {
@@ -136,7 +150,7 @@ macro_rules! about_a_record {
                 }
 
                 async fn extract(parts: &mut Parts) -> laravel::Result<Self> {
-                    ErasedPage::of(parts)?.typed_record::<U, M>()
+                    ErasedPage::of(parts)?.typed_record::<U, M>($doing)
                 }
             }
         )*
@@ -144,12 +158,12 @@ macro_rules! about_a_record {
 }
 
 about_a_record!(
-    InRecordPage<M>,
-    InRowAction<M>,
-    InEdit<M>,
-    InUpdate<M>,
-    InDestroy<M>,
-    InPageForm
+    InRecordPage<M> => Some(Doing::View),
+    InRowAction<M> => None,
+    InEdit<M> => Some(Doing::Update),
+    InUpdate<M> => Some(Doing::Update),
+    InDestroy<M> => Some(Doing::Delete),
+    InPageForm => Some(Doing::View)
 );
 
 /// One argument of a handler that runs in `S`, extracted from the request's parts.

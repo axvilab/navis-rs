@@ -307,13 +307,16 @@ async fn a_list_through_others_only_reads(connection: ConnectionConfig) -> larav
     assert!(lines.contains("data-col=\"purchase\""), "{lines}");
     // Each leads to its own form, which comes back here; nothing creates or deletes them here,
     // though each line also leads back to its customer: the attribute says it goes through.
-    assert!(lines.contains("href=\"/admin/lines/1/edit\""), "{lines}");
+    assert!(
+        lines.contains("href=\"/admin/lines/1/edit?via=customers%2F1%2Flines\""),
+        "{lines}"
+    );
     assert!(
         lines.contains("name=\"back\" value=\"/admin/customers/1/edit?related=lines\""),
         "{lines}"
     );
     assert!(!lines.contains("/admin/lines/actions/delete"), "{lines}");
-    page.assert_dont_see("via=customers%2F1%2Flines");
+    page.assert_dont_see("/admin/lines/create");
     // The purchases' own list still creates.
     app.get("/admin/customers/1/edit?related=purchases")
         .acting_as(&admin)

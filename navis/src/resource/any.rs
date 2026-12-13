@@ -32,7 +32,18 @@ pub(crate) trait AnyResource: Send + Sync {
         request: &'a Request,
         key: &'a str,
         resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
-    ) -> Boxed<'a, Option<(Vec<ListBase>, bool, bool)>>;
+    ) -> Boxed<'a, Option<ListsOf>>;
+
+    /// Whether every record of these keys is among `base`'s, another record's related records of
+    /// this resource's model, and among those the user of `request` sees: one query.
+    fn holds<'a>(&'a self, request: &'a Request, base: Box<dyn Any + Send>, keys: &'a [String]) -> Boxed<'a, bool>;
+
+    /// What `handler` takes besides its context, which a route reads only when it asks.
+    fn takes(&self, handler: Handler<'_>) -> crate::parent::Takes;
+
+    /// Stops at start when a handler or an action's closure takes what it can never get: the
+    /// parent of a list none of `resources` shows, a copy without [`Action::replicate`](crate::Action::replicate).
+    fn check_needs(&self, resources: &BTreeMap<String, Arc<dyn AnyResource>>);
 
     /// The table of the records of `base`, another record's related records of this resource's
     /// model, at the state the address asks for: a related list, which shows neither the column
@@ -289,16 +300,20 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The form for a new record.
     fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>>;
 
-    /// The form for a new record filled from the record with this key, by the resource's
-    /// [`Action::replicate`](crate::Action::replicate): a 404 when the resource has no such
-    /// action, creates no records or the user doesn't see the record, a 403 when they may not
-    /// copy it.
+    /// The form for a new record filled from `source`, the record [`copy_of`](Self::copy_of)
+    /// read.
     fn replica_form<'a>(
         &'a self,
         request: &'a Request,
-        key: &'a str,
+        source: &'a crate::parent::FoundCopy,
         reader: Reader<'a>,
     ) -> Boxed<'a, Vec<SectionView>>;
+
+    /// The record with this key a copy starts from, by the resource's
+    /// [`Action::replicate`](crate::Action::replicate): a 404 when the resource has no such
+    /// action, creates no records or the user doesn't see the record, a 403 when they may not
+    /// copy it.
+    fn copy_of<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, crate::parent::FoundCopy>;
 
     /// The form for the record with this key. `None` when there is no such record; a 403 when
     /// the user may not change it.
@@ -413,6 +428,27 @@ pub(crate) trait AnyResource: Send + Sync {
         slug: &'a str,
         keys: &'a [String],
     ) -> Boxed<'a, Ran>;
+}
+
+/// A record's related lists, as [`AnyResource::lists_of`] reads them for its user.
+pub(crate) struct ListsOf {
+    pub lists: Vec<ListBase>,
+    /// Whether the user may read the record on its own page, and change it.
+    pub viewable: bool,
+    pub editable: bool,
+    /// The record itself, for a handler that takes it as its parent.
+    pub record: Arc<dyn Any + Send + Sync>,
+}
+
+/// A handler of a resource, as a route names it to ask what it takes.
+#[derive(Clone, Copy)]
+pub(crate) enum Handler<'a> {
+    /// `create`, `store`, `edit`, `update` or `destroy`.
+    Named(&'static str),
+    /// A row or bulk action, by its address.
+    Action(Kind, &'a str),
+    /// A field's action: the field, and the action's address.
+    Field(&'a str, &'a str),
 }
 
 /// A related list under a record, ready to be read.

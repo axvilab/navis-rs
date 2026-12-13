@@ -41,6 +41,8 @@ use crate::Icon;
 use crate::block::{Badge, Block};
 use crate::i18n::I18n;
 use crate::look::Width;
+use crate::parent::{FoundCopy, FoundParent};
+use crate::resource::Operation;
 use crate::state::{Extract, InPageForm, extract};
 use crate::user::PanelUser;
 
@@ -132,12 +134,25 @@ impl<U: PanelUser> PageContext<U> {
 pub struct RecordContext<U: PanelUser, M> {
     page: PageContext<U>,
     record: M,
+    doing: Doing,
 }
 
 impl<U: PanelUser, M> RecordContext<U, M> {
     /// The record the page is about.
     pub fn record(&self) -> &M {
         &self.record
+    }
+
+    /// What the request does to the record, as the policy names it: `View` on a record's page
+    /// and in its form's handler; `Update` in `edit`, `update` and a row action; `Delete` in
+    /// `destroy` and a row action allowed as deleting is (`.permission(Permission::Delete)`).
+    /// Never `ViewAny` or `Create`, which are about no record.
+    pub fn operation(&self) -> Operation<'_, M> {
+        match self.doing {
+            Doing::View => Operation::View(&self.record),
+            Doing::Update => Operation::Update(&self.record),
+            Doing::Delete => Operation::Delete(&self.record),
+        }
     }
 
     /// The record itself, to change and save it: `cx.into_record().update()..`.
@@ -152,6 +167,14 @@ impl<U: PanelUser, M> std::ops::Deref for RecordContext<U, M> {
     fn deref(&self) -> &PageContext<U> {
         &self.page
     }
+}
+
+/// What a request does to the record of its [`RecordContext`]: the operations about one record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Doing {
+    View,
+    Update,
+    Delete,
 }
 
 /// A page: its title, a line under it, buttons in its header and its blocks.
@@ -216,6 +239,8 @@ pub struct ErasedPage {
     zone: TimeZone,
     /// The record of a record's page, taken by the first `RecordContext` that asks.
     record: Arc<Mutex<Option<Box<dyn Any + Send + Sync>>>>,
+    /// What a row action does to its record, which its `RecordContext` says.
+    doing: Doing,
 }
 
 impl ErasedPage {
@@ -232,6 +257,7 @@ impl ErasedPage {
             i18n,
             zone,
             record: Arc::new(Mutex::new(None)),
+            doing: Doing::View,
         }
     }
 
@@ -245,6 +271,13 @@ impl ErasedPage {
     pub(crate) fn put_record<M: Send + Sync + 'static>(parts: &mut Parts, record: M) -> laravel::Result<()> {
         let page = Self::of(parts)?;
         parts.extensions.insert(page.about(Box::new(record)));
+        Ok(())
+    }
+
+    /// The context in `parts` as a row action's that does `doing` to its record.
+    pub(crate) fn put_doing(parts: &mut Parts, doing: Doing) -> laravel::Result<()> {
+        let page = Self::of(parts)?;
+        parts.extensions.insert(Self { doing, ..page });
         Ok(())
     }
 
@@ -292,13 +325,18 @@ impl ErasedPage {
         })
     }
 
-    /// The context of a page of one record of type `M`, written for users of type `U`.
+    /// The context of a page of one record of type `M`, written for users of type `U`, that
+    /// does `doing` to the record, or what the context says when `None`: a row action's.
     ///
     /// # Errors
     ///
     /// When the panel's users or the resource's records are of another type, which the panel
     /// refuses at start.
-    pub(crate) fn typed_record<U: PanelUser, M: Send + Sync + 'static>(self) -> laravel::Result<RecordContext<U, M>> {
+    pub(crate) fn typed_record<U: PanelUser, M: Send + Sync + 'static>(
+        self,
+        doing: Option<Doing>,
+    ) -> laravel::Result<RecordContext<U, M>> {
+        let doing = doing.unwrap_or(self.doing);
         let record = self
             .record
             .lock()
@@ -309,6 +347,7 @@ impl ErasedPage {
         Ok(RecordContext {
             page: self.typed::<U>()?,
             record: *record,
+            doing,
         })
     }
 }
@@ -419,6 +458,13 @@ pub async fn handler_parts<U: PanelUser>(request: &laravel::http::Request) -> la
         return Err(laravel::abort(403));
     };
     parts.extensions.insert(cx);
+    // What the route read for a handler that takes it: the parent, the record copied.
+    if let Some(parent) = request.extension::<FoundParent>() {
+        parts.extensions.insert(parent.clone());
+    }
+    if let Some(copy) = request.extension::<FoundCopy>() {
+        parts.extensions.insert(copy.clone());
+    }
     Ok(parts)
 }
 
@@ -573,6 +619,7 @@ impl<U: PanelUser, M: Clone + 'static, F: Fn(&RecordContext<U, M>) -> bool> Reco
         self(&RecordContext {
             page,
             record: record.clone(),
+            doing: Doing::View,
         })
     }
 }

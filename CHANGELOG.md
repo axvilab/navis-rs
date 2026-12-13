@@ -98,6 +98,26 @@ All notable changes to Navis are written down here. The format follows
 - A context, an action's `allowed`, `policy` or `policy_for_new`, and a resource's handlers,
   `allowed` and `fn query` written for another type of user than the panel's stop the
   application at start, naming the handler and both types.
+- **`Parent<P>`**: a handler opened from a related list takes the list's record,
+  `customer: Parent<Customer>`, or `Option<Parent<Customer>>` when it is opened from elsewhere
+  too. A resource's `create`, `store`, `edit`, `update` and `destroy` and an action's closure
+  take it; a page, `allowed` and `fn query` don't compile with it. It is read only for a handler
+  that takes it, once, through the parent's resource, its `fn query` and its policy, with the
+  handler's own records checked to be in that list: a `via` that names a record the user can't
+  see, a list it doesn't have or a record outside it is a 404, one the policy keeps from them a
+  403. `parent.is(Customer::orders)` says which relation the list is. A parent no resource's
+  list can give stops the application at start.
+- **`Copied<M>`**: a resource's `create` and `store` take the record a copy starts from
+  (`Option<Copied<Post>>`) when the form was opened by `Action::replicate()`, read again on
+  saving through the resource's `fn query` and the replicate action's permission. Without
+  `Action::replicate()` taking it stops the application at start.
+- `cx.operation()` on a `RecordContext`: what the request does to the record, as the policy
+  names it: `View` on a record's page and its form, `Update` in `edit`, `update` and a row
+  action, `Delete` in `destroy` and a row action with `.permission(Permission::Delete)`.
+- The rows of a related list, the record's pages and forms they open, and the list's row and
+  bulk actions name the list they come from (`?via=customers/5/orders`, `_via`), whatever it
+  takes away; before, only a list that took editing or deleting away did, and the actions of a
+  list drawn under its record's form named it to none.
 
 ### Changed
 
@@ -184,11 +204,21 @@ What to change when upgrading from 0.4:
 | `PageContext<Customer>`, `RecordContext<Customer, ..>`, `.allowed(\|cx: &PageContext<Customer>, ..\|)` where `Customer` isn't a `navis::PanelUser` | compile error | breaking (it failed on every run) |
 | a context, `allowed`, `policy` or `policy_for_new` of another `PanelUser` type than the panel's, in an action or a resource's handler, `allowed` or `fn query` | stops the application at start | breaking (it failed on every run, or quietly allowed nobody) |
 | `PageContext` or `RecordContext` in a route of the application's own | compile error: the contexts are the panel's | breaking (it failed on every run) |
+| — | `Parent<P>`, `Option<Parent<P>>`, `Copied<M>`, `cx.operation()` | added |
+| a related list's row links `/admin/posts/1/edit` | `/admin/posts/1/edit?via=authors%2F1%2Fposts` for every list, not only one that takes something away | behaviour |
 
 Only `.on_record(..)` lost an argument: rustc says to remove it, which is right for `true` and
 wrong for `false`, so delete a call that said `false`. Nothing else compiles with a different
 meaning: every other change above is a compile error that names the fix, a deprecation warning,
 or a start-up check.
+
+### Fixed
+
+- A record's page, form or save opened with a `via` that leads nowhere for the user, a related
+  list of a record they can't see or no longer there, answered 403 or 404; it is the record's
+  own page again, without the list's limits. A handler that takes the parent still refuses it.
+- Without the script, a field's action came back to the bare form, forgetting the related list
+  it was opened from and the table to go back to; it keeps both.
 
 ## [0.4.1] - 2026-12-12
 

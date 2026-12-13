@@ -31,6 +31,7 @@ use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Form, FormSpec, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
+use crate::page::{Doing, ErasedPage};
 use crate::record_view::{EntrySection, EntrySpec, RecordView};
 use crate::relation::{
     Linker, Linking, ListSpec, Owner, Pending, Related, RelatedQuery, RelationKind, RelationSpec, Relations,

@@ -29,6 +29,7 @@ pub mod look;
 mod markdown;
 pub mod page;
 mod panel;
+mod parent;
 pub mod record_view;
 mod relation;
 mod resource;
@@ -55,6 +56,7 @@ pub use crate::look::{
 };
 pub use crate::page::{Page, PageContext, RecordContext};
 pub use crate::panel::{Density, Navigation, NoticePosition, Panel};
+pub use crate::parent::{Copied, Parent};
 pub use crate::record_view::{Empty, LabelPosition, RecordView, ViewStyle};
 pub use crate::relation::{RelatedLayout, Relations};
 pub use crate::resource::{Operation, Resource};
@@ -86,6 +88,7 @@ pub mod __private {
         ErasedPage, PageRegistration, SubmitHandler, handler_parts, page_context, submit, with_record,
     };
     pub use crate::page::{page_allowed, record_allowed};
+    pub use crate::parent::{Need, NeedOfAnything, NeedOfExtractor, NeedProbe};
     pub use crate::relation::{Probe, RelationSpec, ToMany, ToModel, ToMorph};
     pub use crate::resource::{
         Access, Allowance, Checked, CreateArgument, Links, Operation, Queries, Registration, Relating, StartValues,

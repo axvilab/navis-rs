@@ -134,7 +134,7 @@ pub(crate) async fn create<U: PanelUser>(
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
     // Kept for the resource's `create`, which takes its arguments as a handler does.
-    let (_, request) = split(raw).await?;
+    let (_, mut request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
@@ -164,8 +164,20 @@ pub(crate) async fn create<U: PanelUser>(
         Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?.0),
         None => None,
     };
-    let mut sections = match query.replicate.as_deref() {
-        Some(key) => resource.replica_form(&request, key, reader(&state, &visit)).await?,
+    // Read for `via` already, the list's record is there for a `create` that takes its parent,
+    // and the record copied for one that takes the copy.
+    if let Some(via) = &via {
+        request.extensions_mut().insert(via.parent.clone());
+    }
+    let copy = match query.replicate.as_deref() {
+        Some(key) => Some(resource.copy_of(&request, key).await?),
+        None => None,
+    };
+    let mut sections = match &copy {
+        Some(copy) => {
+            request.extensions_mut().insert(copy.clone());
+            resource.replica_form(&request, copy, reader(&state, &visit)).await?
+        }
         None => resource.new_form(&request, reader(&state, &visit)).await?,
     };
     let back = match &via {
@@ -186,6 +198,8 @@ pub(crate) async fn create<U: PanelUser>(
         from_dialog(&request),
     )?;
     data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
+    // The copy's form names the record copied to its save.
+    data["replicate"] = Value::from(query.replicate.clone());
     if let Some(via) = &via {
         data["via"] = Value::from(via.via.clone());
         // The form's own page joins the new record to the same list.
@@ -221,7 +235,7 @@ pub(crate) async fn edit<U: PanelUser>(
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
     // Kept for the resource's `edit`, which takes its arguments as a handler does.
-    let (_, request) = split(raw).await?;
+    let (_, mut request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
@@ -233,15 +247,21 @@ pub(crate) async fn edit<U: PanelUser>(
             .0
             .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(&key))),
     )?;
-    let Some(form) = resource.edit_form(&request, &key, reader(&state, &visit)).await? else {
-        return Err(laravel::abort(404));
-    };
     // Opened from a related list that takes editing away there is no form; one that takes
     // deleting away offers no delete.
-    let limits = relation_limits(&state, &visit, &request, resource.as_ref(), query.via.as_deref()).await?;
+    let limits = relation_limits(&state, resource.as_ref(), query.via.as_deref());
     if limits.as_ref().is_some_and(|limits| !limits.edit) {
         return Err(laravel::abort(403));
     }
+    // An `edit` that takes the list's record gets it, with the record in that list.
+    let handler = (resource.as_ref(), Handler::Named("edit"));
+    let keys = [key.clone()];
+    if let Some(parent) = parent_of(&state, &visit, &request, handler, (query.via.as_deref(), &keys)).await? {
+        request.extensions_mut().insert(parent);
+    }
+    let Some(form) = resource.edit_form(&request, &key, reader(&state, &visit)).await? else {
+        return Err(laravel::abort(404));
+    };
     let deletes = limits.as_ref().is_none_or(|limits| limits.delete);
     let back = back_to(&state, resource.as_ref(), came_from(&request));
     let editing = Editing {

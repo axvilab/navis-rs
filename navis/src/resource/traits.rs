@@ -61,6 +61,12 @@ pub trait Access: Resource {
     fn users() -> Vec<(&'static str, crate::user::UserType)> {
         Vec::new()
     }
+
+    /// What the extractors of the resource's handlers take besides the context, such as the
+    /// parent of a related list, by the function's name.
+    fn needs() -> Vec<(&'static str, crate::parent::Need)> {
+        Vec::new()
+    }
 }
 
 /// The policy's answer about `operation`, asked once a request for each record.

@@ -15,6 +15,7 @@ use serde::de::DeserializeOwned;
 use super::{Boxed, Done, Filled, Read, Values, WithInput};
 use crate::form::probe::Field;
 use crate::page::ErasedPage;
+use crate::parent::Need;
 use crate::state::{Extract, InBulkAction, InFieldAction, InRowAction, extract};
 use crate::user::UserType;
 
@@ -90,6 +91,10 @@ pub trait RunHandler<M, Args>: Send + Sync + Sized + 'static {
     /// The types of user its contexts are written for.
     fn users() -> Vec<UserType>;
 
+    /// What its extractors take besides the context: the parent, which the panel reads only for
+    /// a closure that asks.
+    fn needs() -> Vec<Need>;
+
     /// Extracts the arguments and runs the closure on `record`, with the input read before.
     fn call(
         self: Arc<Self>,
@@ -121,6 +126,10 @@ pub trait ManyHandler<M, Args>: Send + Sync + Sized + 'static {
     /// The types of user its contexts are written for.
     fn users() -> Vec<UserType>;
 
+    /// What its extractors take besides the context: the parent, which the panel reads only for
+    /// a closure that asks.
+    fn needs() -> Vec<Need>;
+
     /// Extracts the arguments and runs the closure on `records`, with the input read before.
     fn call(
         self: Arc<Self>,
@@ -146,6 +155,10 @@ pub trait FormHandler<M, Args>: Send + Sync + Sized + 'static {
     /// The types of user its contexts are written for.
     fn users() -> Vec<UserType>;
 
+    /// What its extractors take besides the context: the parent, which the panel reads only for
+    /// a closure that asks.
+    fn needs() -> Vec<Need>;
+
     /// Extracts the arguments and runs the closure on the record and the form's values.
     fn call(
         self: Arc<Self>,
@@ -161,6 +174,16 @@ macro_rules! users {
         {
             let users: &[Option<UserType>] = &[$(<$kind as Extract<$state>>::user()),*];
             users.iter().flatten().copied().collect()
+        }
+    };
+}
+
+/// What the extractors `$kind` running in `$state` take besides the context.
+macro_rules! needs {
+    ($state:ty; $($kind:ident),*) => {
+        {
+            let needs: &[Option<Need>] = &[$(<$kind as Extract<$state>>::need()),*];
+            needs.iter().flatten().copied().collect()
         }
     };
 }
@@ -189,6 +212,10 @@ macro_rules! handlers {
 
             fn users() -> Vec<UserType> {
                 users!(InRowAction<M>; $($kind),*)
+            }
+
+            fn needs() -> Vec<Need> {
+                needs!(InRowAction<M>; $($kind),*)
             }
 
             #[allow(unused_mut, reason = "a closure of no arguments extracts nothing")]
@@ -223,6 +250,10 @@ macro_rules! handlers {
                 users!(InRowAction<M>; $($kind),*)
             }
 
+            fn needs() -> Vec<Need> {
+                needs!(InRowAction<M>; $($kind),*)
+            }
+
             #[allow(unused_mut, reason = "a closure of the input alone extracts nothing")]
             fn call(self: Arc<Self>, mut parts: Parts, record: M, input: Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> {
                 Box::pin(async move {
@@ -249,6 +280,10 @@ macro_rules! handlers {
 
             fn users() -> Vec<UserType> {
                 users!(InBulkAction<M>; $($kind),*)
+            }
+
+            fn needs() -> Vec<Need> {
+                needs!(InBulkAction<M>; $($kind),*)
             }
 
             #[allow(unused_mut, unused_variables, reason = "a closure of the records alone extracts nothing")]
@@ -278,6 +313,10 @@ macro_rules! handlers {
                 users!(InBulkAction<M>; $($kind),*)
             }
 
+            fn needs() -> Vec<Need> {
+                needs!(InBulkAction<M>; $($kind),*)
+            }
+
             #[allow(unused_mut, unused_variables, reason = "a closure of the records and the input extracts nothing")]
             fn call(self: Arc<Self>, mut parts: Parts, records: Vec<M>, input: Box<dyn Any + Send>) -> Boxed<'static, laravel::Result<Done>> {
                 Box::pin(async move {
@@ -298,6 +337,10 @@ macro_rules! handlers {
         {
             fn users() -> Vec<UserType> {
                 users!(InFieldAction<M>; $($kind),*)
+            }
+
+            fn needs() -> Vec<Need> {
+                needs!(InFieldAction<M>; $($kind),*)
             }
 
             #[allow(unused_mut, unused_variables, reason = "a closure of the record and the form alone extracts nothing")]

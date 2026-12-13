@@ -118,6 +118,7 @@ fn delete<R: Queries + Access + Writes>(shelves: Vec<Shelf>, question: &str) -> 
         .explain("This record will be deleted permanently.")
         .permission(Permission::Delete)
         .into_spec();
+    spec.needs = destroy_needs::<R>();
     spec.run = Run::One(Arc::new(
         move |parts: Parts, record: R::Model, _: Box<dyn Any + Send>| {
             let shelves = shelves.clone();
@@ -144,6 +145,7 @@ fn delete_many<R: Queries + Access + Writes>(shelves: Vec<Shelf>) -> Spec<R::Mod
         .explain("The selected records will be deleted permanently.")
         .permission(Permission::Delete)
         .into_spec();
+    spec.needs = destroy_needs::<R>();
     spec.run = Run::Many(Arc::new(
         move |parts: Parts, records: Vec<R::Model>, _: Box<dyn Any + Send>| {
             let shelves = shelves.clone();
@@ -168,6 +170,15 @@ fn delete_many<R: Queries + Access + Writes>(shelves: Vec<Shelf>) -> Spec<R::Mod
         },
     ));
     spec
+}
+
+/// What the resource's `destroy` takes besides its context, which the built-in delete runs it with.
+fn destroy_needs<R: Access>() -> Vec<crate::parent::Need> {
+    R::needs()
+        .into_iter()
+        .filter(|(function, _)| *function == "destroy")
+        .map(|(_, need)| need)
+        .collect()
 }
 
 /// Removes the files of the records `destroy` took away: those no longer there, by key. A

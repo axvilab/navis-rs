@@ -71,12 +71,9 @@ async fn run_action<U: PanelUser>(
     let sent: ActionSent = request.validate().await?;
     // Sent from a related list without delete, or from a page opened from one, nothing that
     // deletes runs.
-    if info.deletes {
-        let via = sent_via(state, sent.via.as_deref(), sent.back.as_deref());
-        let limits = relation_limits(state, &visit, &request, resource.as_ref(), via.as_deref()).await?;
-        if limits.is_some_and(|limits| !limits.delete) {
-            return Err(laravel::abort(403));
-        }
+    let via = sent_via(state, sent.via.as_deref(), sent.back.as_deref());
+    if info.deletes && relation_limits(state, resource.as_ref(), via.as_deref()).is_some_and(|limits| !limits.delete) {
+        return Err(laravel::abort(403));
     }
     // A row action run from a record's own form comes back to that form's page.
     let table = state.0.url(&format!("/{slug}"));
@@ -149,6 +146,11 @@ async fn run_action<U: PanelUser>(
         query.append_pair("back", &back);
         let form = format!("{table}/create?{}", query.finish());
         return Ok(open_form(&request, resource.place(false), form));
+    }
+    // A closure that takes the list's record gets it, with the records it runs on in that list.
+    let handler = (resource.as_ref(), Handler::Action(kind, action));
+    if let Some(parent) = parent_of(state, &visit, &request, handler, (via.as_deref(), &keys)).await? {
+        parts.extensions.insert(parent);
     }
     match resource.run_action((&request, parts), kind, action, &keys).await? {
         Ran::Invalid(errors) => {

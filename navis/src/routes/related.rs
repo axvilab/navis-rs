@@ -78,19 +78,19 @@ async fn related_view<U: PanelUser>(
         .await?;
     let mut table = serde_json::to_value(table)?;
     crate::table::list::place_row_actions(&mut table);
-    // A list that takes editing or deleting away says so to the pages its rows open.
-    if base.list.withheld.edit || base.list.withheld.delete {
-        let limits = RelationLimits {
-            via: format!("{parent_slug}/{}/{relation}", crate::table::list::encode_segment(key)),
-            edit: !base.list.withheld.edit,
-            delete: !base.list.withheld.delete,
-        };
-        if let Some(rows) = table["rows"].as_array_mut() {
-            for row in rows {
-                for link in ["view_url", "edit_url"] {
-                    if let Some(url) = row[link].as_str() {
-                        row[link] = Value::from(with_via(url, Some(&limits)));
-                    }
+    // The pages its rows open, and what its rows send, name the list: what it takes away holds
+    // there, and a handler there may take the list's record as its parent.
+    let via = via_named(parent_slug, key, relation);
+    let limits = RelationLimits {
+        via: via.clone(),
+        edit: !base.list.withheld.edit,
+        delete: !base.list.withheld.delete,
+    };
+    if let Some(rows) = table["rows"].as_array_mut() {
+        for row in rows {
+            for link in ["view_url", "edit_url"] {
+                if let Some(url) = row[link].as_str() {
+                    row[link] = Value::from(with_via(url, Some(&limits)));
                 }
             }
         }
@@ -114,10 +114,7 @@ async fn related_view<U: PanelUser>(
     let create = match creates {
         true if child.may_create(request).await? => {
             let mut query = form_urlencoded::Serializer::new(String::new());
-            query.append_pair(
-                "via",
-                &format!("{parent_slug}/{}/{relation}", crate::table::list::encode_segment(key)),
-            );
+            query.append_pair("via", &via);
             query.append_pair("back", back);
             let address = format!("{url}/create?{}", query.finish());
             serde_json::json!({
@@ -139,6 +136,7 @@ async fn related_view<U: PanelUser>(
         "view_in": view_place(state, child.as_ref()).as_str(),
         "push_url": if embedded { "false" } else { "true" },
         "back": back,
+        "via": via,
         "create": create,
         "attach": attach,
     })))
@@ -598,7 +596,13 @@ pub(crate) async fn related<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let parent = resource_of(&state, &visit, &slug)?;
-    let Some((lists, viewable, editable)) = parent.lists_of(&request, &key, &state.0.resources).await? else {
+    let Some(crate::resource::ListsOf {
+        lists,
+        viewable,
+        editable,
+        ..
+    }) = parent.lists_of(&request, &key, &state.0.resources).await?
+    else {
         return Err(laravel::abort(404));
     };
     let shown = lists.iter().filter(|base| !base.list.card).count();

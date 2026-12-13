@@ -269,6 +269,8 @@ pub(crate) struct Spec<M: Model> {
     /// The types of user its closure's contexts, `allowed` and policy are written for, which
     /// the panel checks at start against its own.
     pub users: Vec<UserType>,
+    /// What its closure takes besides the context, such as the parent of a related list.
+    pub needs: Vec<crate::parent::Need>,
 }
 
 /// Where a row, and the record's header, show an action's button: [`Action::shown`].
@@ -395,6 +397,7 @@ impl<M: Model + Send + Sync + 'static> Action<M> {
             shown: None,
             on_record: false,
             users: Vec::new(),
+            needs: Vec::new(),
         })
     }
 }
@@ -509,6 +512,7 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
         );
         let mut spec = self.spec.asking(H::asks());
         spec.users.extend(H::users());
+        spec.needs = H::needs();
         let run = Arc::new(run);
         spec.run = Run::One(Arc::new(move |parts, record, input| {
             Arc::clone(&run).call(parts, record, input)
@@ -533,6 +537,7 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
     {
         let mut spec = self.spec.asking(H::asks());
         spec.users.extend(H::users());
+        spec.needs = H::needs();
         let run = Arc::new(run);
         spec.run = Run::Many(Arc::new(move |parts, records, input| {
             Arc::clone(&run).call(parts, records, input)
@@ -561,6 +566,7 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
         H: FormHandler<M, Args>,
     {
         self.spec.users.extend(H::users());
+        self.spec.needs = H::needs();
         let run = Arc::new(run);
         self.spec.run = Run::Form(Arc::new(move |parts, record, values| {
             Arc::clone(&run).call(parts, record, values)
