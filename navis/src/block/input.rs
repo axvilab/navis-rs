@@ -50,6 +50,17 @@ pub trait HasRun {}
 #[diagnostic::do_not_recommend]
 impl HasRun for Runs {}
 
+/// A page's form that has no handler yet: the state [`InputForm::run`] takes a form in.
+#[diagnostic::on_unimplemented(
+    message = "a page's form has one handler, but this one has `.run(..)` already",
+    label = "a second `.run(..)`",
+    note = "a form runs one handler; to do two things on a send, call both from one `async fn`"
+)]
+pub trait TakesRun {}
+
+#[diagnostic::do_not_recommend]
+impl TakesRun for NotRun {}
+
 // `new` is on `InputForm<T>`, the type a form has once it runs, so `InputForm::<Message>::new()`
 // names the input struct as it did before the handler's state; the form it gives has none yet.
 impl<T: serde::de::DeserializeOwned> InputForm<T> {
@@ -94,8 +105,11 @@ impl<T, C: Cursor, R> InputForm<T, C, R> {
     ///
     /// A page may have several forms, each with its handler: a form sends its place among the
     /// page's forms, and only its own fields show what is wrong with what it sent.
+    ///
+    /// A form runs one handler: a second `.run(..)` doesn't compile.
     pub fn run<F, Args>(self, handler: F) -> InputForm<T, C::Settled, Runs>
     where
+        R: TakesRun,
         F: crate::page::SubmitHandler<Args, Input = T> + Clone + Sync,
     {
         let key = handler_key(std::any::type_name::<F>());

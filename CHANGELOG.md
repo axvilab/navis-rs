@@ -11,6 +11,8 @@ All notable changes to Navis are written down here. The format follows
 - A page's form without a handler doesn't compile: `Page::add(InputForm::new().field(..))`
   without `.run(..)` drew a form that accepted nothing and answered 405. The error says the form
   needs `.run(save)`.
+- A page's form runs one handler: a second `.run(..)` on an `InputForm` doesn't compile, as on an
+  action (it replaced the first handler before).
 
 ### Changed
 
