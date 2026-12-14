@@ -14,8 +14,12 @@ pub fn to_html(text: &str) -> String {
     ammonia::Builder::default()
         // Links leave the panel without telling the page they came from it.
         .link_rel(Some("noopener noreferrer nofollow"))
+        // A task list's boxes. Any other `<input>` someone typed becomes such a box too: never a
+        // field that takes text or sends anything.
         .add_tags(["input"])
-        .add_tag_attributes("input", ["type", "checked", "disabled"])
+        .add_tag_attributes("input", ["checked"])
+        .set_tag_attribute_value("input", "type", "checkbox")
+        .set_tag_attribute_value("input", "disabled", "")
         .clean(&raw)
         .to_string()
 }
@@ -43,5 +47,30 @@ mod tests {
         let link = to_html("Go [there](javascript:alert(1)) now");
         assert!(!link.contains("javascript:"), "{link}");
         assert!(to_html("[site](https://example.com)").contains("rel=\"noopener noreferrer nofollow\""));
+    }
+
+    #[test]
+    fn only_a_task_list_box_is_an_input() {
+        let task = to_html("- [ ] rope");
+        assert!(
+            task.contains("type=\"checkbox\"") && task.contains("disabled"),
+            "{task}"
+        );
+        assert!(to_html("- [x] rope").contains("checked"));
+        for typed in [
+            "<input type=\"text\" name=\"card\" value=\"1\">",
+            "<input type=\"password\">",
+            "<input type=\"submit\" formaction=\"https://example.com\">",
+            "<input>",
+        ] {
+            let html = to_html(typed);
+            assert!(
+                html.contains("type=\"checkbox\"") && html.contains("disabled"),
+                "{html}"
+            );
+            for gone in ["text", "password", "submit", "name=", "value=", "formaction"] {
+                assert!(!html.contains(gone), "{typed}: {html}");
+            }
+        }
     }
 }

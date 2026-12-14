@@ -360,6 +360,9 @@ pub(crate) async fn edit<U: PanelUser>(
         .into_response())
 }
 
+/// The longest text a markdown preview draws, as `MarkdownText` says it.
+const MARKDOWN_MAX_CHARS: usize = 200_000;
+
 /// What a markdown field sends for its preview.
 #[laravel::input]
 #[validate(anyone)]
@@ -380,4 +383,32 @@ pub(crate) async fn markdown<U: PanelUser>(
     }
     let sent: MarkdownText = request.validate().await?;
     Ok(laravel::view::Html::raw(crate::markdown::to_html(&sent.text)).into_response())
+}
+
+/// `POST {panel}/markdown/page`: a markdown field's text as the panel shows it, on a page of its
+/// own, for the field's Preview button without the script. The button sends the whole form, its
+/// own name `_preview` holding the field's name, so the text is read by that name.
+pub(crate) async fn markdown_page<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let sent: serde_json::Map<String, Value> = request.parse()?;
+    let field = sent.get("_preview").and_then(Value::as_str).unwrap_or_default();
+    let text = sent.get(field).and_then(Value::as_str).unwrap_or_default();
+    if text.chars().count() > MARKDOWN_MAX_CHARS {
+        return Err(laravel::abort(413));
+    }
+    let page = Page {
+        title: state.0.i18n.get(&visit.lang, "Preview", &[]),
+        current: "",
+    };
+    let mut data = shell::context(&state.0, &visit.visitor(), &page);
+    data["html"] = Value::from(crate::markdown::to_html(text));
+    data["empty"] = Value::from(state.0.i18n.get(&visit.lang, "Nothing to preview yet.", &[]));
+    Ok(view("navis::markdown-page", data).into_response())
 }

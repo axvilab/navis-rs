@@ -1,5 +1,6 @@
-{#- A markdown field: its text, buttons for the marks above it, and a preview the panel draws.
-    Without the script it is the text alone. -#}
+{#- A markdown field: its text, buttons for the marks above it, and a preview the panel draws,
+    instead of the text or beside it. Without the script it is the text and a button that opens
+    the preview on a page of its own. -#}
 {% import "navis::components" as nv %}
 {%- set tools = [
   ("bold", __("Bold"), "Ctrl+B"),
@@ -16,8 +17,8 @@
 <div class="nv-markdown{% if problem %} is-invalid{% endif %}" data-markdown>
   <div class="nv-markdown-bar" data-markdown-bar hidden>
     <div class="nv-markdown-modes" role="tablist" aria-label="{{ field.label }}">
-      {%- for mode, label, selected in [("write", __("Write"), "true"), ("preview", __("Preview"), "false")] %}
-      <button type="button" class="nv-markdown-mode" role="tab" aria-selected="{{ selected }}" data-markdown-{{ mode }}>{{ label }}</button>
+      {%- for mode, label in [("write", __("Write")), ("preview", __("Preview")), ("side", __("Side by side"))] %}
+      <button type="button" class="nv-markdown-mode" role="tab" aria-selected="{{ "true" if mode == "write" else "false" }}" data-markdown-mode="{{ mode }}">{{ label }}</button>
       {%- endfor %}
     </div>
     <div class="nv-markdown-tools" role="toolbar" aria-label="{{ __("Formatting") }}" aria-controls="{{ field.id }}">
@@ -36,4 +37,13 @@
   {{ nv.textarea(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if problem else false, required=field.required, attrs={"data-markdown-input": "", "spellcheck": "true"}) }}
   </div>
   <div class="nv-markdown-output nv-prose" data-markdown-output data-empty="{{ __("Nothing to preview yet.") }}" data-failed="{{ __("The preview couldn't be drawn. Try again.") }}" tabindex="0" hidden></div>
+  <p class="nv-markdown-note" data-markdown-note hidden>{{ __("The preview updates when you stop typing for 2 seconds.") }}</p>
+  {#- Without the script: the form's text, sent to a page of its own in a new tab. Only text goes,
+      never a file the form holds, and what is typed stays in the form. A dialog needs the script,
+      so a form drawn for one (without the panel's page around it) has no such button. -#}
+  {%- if panel is defined %}
+  <div class="nv-markdown-page" data-markdown-page>
+    {{ nv.button(label=__("Preview"), color="gray", variant="outlined", size="sm", icon="eye", type="submit", loading=false, attrs={"formaction": panel ~ "/markdown/page", "formmethod": "post", "formtarget": "_blank", "formenctype": "application/x-www-form-urlencoded", "formnovalidate": "", "name": "_preview", "value": field.name}) }}
+  </div>
+  {%- endif %}
 </div>
