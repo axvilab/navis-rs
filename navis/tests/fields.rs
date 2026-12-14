@@ -383,6 +383,77 @@ async fn markdown_is_written_with_marks_and_previewed_safely(connection: Connect
         .form([("text", "**Dry**")])
         .await
         .assert_redirect_to("/admin/login");
+    // A box someone typed is a task list's box, never a field.
+    app.post("/admin/markdown")
+        .acting_as(&admin)
+        .form([("text", "- [x] coiled\n\n<input type=\"text\" name=\"card\">")])
+        .await
+        .assert_ok()
+        .assert_see("type=\"checkbox\"")
+        .assert_dont_see("type=\"text\"")
+        .assert_dont_see("name=\"card\"");
+    Ok(())
+}
+
+/// Without the script, the field's Preview button sends the form to a page that shows the field
+/// it names, for people inside the panel, with the form's token.
+async fn markdown_is_previewed_on_a_page_without_the_script(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    app.get("/admin/products/create")
+        .acting_as(&admin)
+        .await
+        .assert_see("formaction=\"/admin/markdown/page\"")
+        .assert_see("formenctype=\"application/x-www-form-urlencoded\"")
+        .assert_see("name=\"_preview\" value=\"notes\"")
+        .assert_see("data-markdown-mode=\"side\"");
+    let sent = [
+        ("name", "Rope"),
+        ("notes", "**Dry** rope <script>alert(1)</script>"),
+        ("_preview", "notes"),
+    ];
+    app.post("/admin/markdown/page")
+        .acting_as(&admin)
+        .form(sent)
+        .await
+        .assert_ok()
+        .assert_see("<strong>Dry</strong> rope")
+        .assert_see("nv-markdown-page-text")
+        .assert_dont_see("<script>alert");
+    app.post("/admin/markdown/page")
+        .acting_as(&admin)
+        .form([("notes", ""), ("_preview", "notes")])
+        .await
+        .assert_ok()
+        .assert_see("Nothing to preview yet.");
+    app.post("/admin/markdown/page")
+        .form(sent)
+        .await
+        .assert_redirect_to("/admin/login");
+    app.post("/admin/markdown/page")
+        .acting_as(&admin)
+        .header("sec-fetch-site", "cross-site")
+        .form([("_token", "stale"), ("notes", "**Dry**"), ("_preview", "notes")])
+        .await
+        .assert_status(403)
+        .assert_header("x-csrf-error", "token-mismatch");
+    Ok(())
+}
+
+/// Each user's previews are counted: past 120 a minute they wait.
+async fn markdown_previews_are_limited(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    for _ in 0..120 {
+        app.post("/admin/markdown")
+            .acting_as(&admin)
+            .form([("text", "a")])
+            .await
+            .assert_ok();
+    }
+    app.post("/admin/markdown/page")
+        .acting_as(&admin)
+        .form([("notes", "a"), ("_preview", "notes")])
+        .await
+        .assert_status(429);
     Ok(())
 }
 
@@ -427,6 +498,8 @@ async fn a_field_action_keeps_no_empty_word(connection: ConnectionConfig) -> lar
 
 on_each_database! {
     markdown_is_written_with_marks_and_previewed_safely => "navis_fields_6",
+    markdown_is_previewed_on_a_page_without_the_script => "navis_fields_8",
+    markdown_previews_are_limited => "navis_fields_9",
     a_field_shows_while_another_holds_a_value => "navis_fields_5",
     lists_are_edited_and_kept_as_json => "navis_fields_3",
     what_is_wrong_in_a_list_is_shown_where_it_is => "navis_fields_4",

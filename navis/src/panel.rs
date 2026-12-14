@@ -1046,7 +1046,15 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.post("/language", routes::language);
                     route.post("/theme", routes::theme);
                     route.post("/density", routes::density);
-                    route.post("/markdown", routes::markdown::<U>);
+                    // Each signed-in user's previews, live ones and pages, share one count; a
+                    // pause in typing draws one, so typing stays far below it.
+                    let previews = Throttle::per_minute(120).bucket("navis-markdown");
+                    route
+                        .post("/markdown", routes::markdown::<U>)
+                        .middleware(previews.clone());
+                    route
+                        .post("/markdown/page", routes::markdown_page::<U>)
+                        .middleware(previews);
                     // Under the panel, not the resource: `/{resource}/columns` would take the
                     // place of saving a record whose key is `columns`.
                     route.post("/columns/{resource}", routes::columns::<U>);

@@ -45,6 +45,12 @@ All notable changes to Navis are written down here. The format follows
   `VerifyEmail` and `EmailChanged`, with the views `navis::mail.reset-link`, `verify-email` and
   `email-changed`. The icon alias `user-menu.profile`.
 - The guide `docs/account.md`.
+- Markdown fields show the text and its preview side by side ("Side by side", beside "Write"
+  and "Preview"), on windows at least as wide as a laptop's and not in a dialog. The preview
+  follows the text as typing pauses, one request at a time; past 50,000 characters it waits for
+  two seconds. The reader's choice is kept in the browser (`nv-markdown-mode`).
+- Without the script a markdown field has a "Preview" button that opens the text, as the panel
+  draws it, on a page of its own in a new tab (`POST {panel}/markdown/page`).
 
 ### Changed
 
@@ -52,6 +58,9 @@ All notable changes to Navis are written down here. The format follows
   addresses: a resource or a page of the application can't take them.
 - A page form's password field named `current_password` asks the browser for the saved
   password (`autocomplete="current-password"`).
+- The markdown preview is drawn at most 120 times a minute for each user.
+- Markdown keeps an `<input>` only as a task list's disabled checkbox: any other one people
+  type becomes such a box, with no name or value.
 
 ### Changed
 

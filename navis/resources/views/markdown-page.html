@@ -1,0 +1,11 @@
+{% extends "navis::layout" %}
+{#- A markdown field's text as the panel shows it, opened by the field's Preview button when the
+    page runs without the script. -#}
+{% block content %}
+{% include "navis::partials.page-header" %}
+{%- if html %}
+<div class="nv-prose nv-markdown-page-text">{{ html | safe }}</div>
+{%- else %}
+<p class="nv-markdown-page-text is-empty">{{ empty }}</p>
+{%- endif %}
+{% endblock content %}

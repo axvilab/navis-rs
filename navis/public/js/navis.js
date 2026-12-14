@@ -2837,29 +2837,28 @@ document.addEventListener("DOMContentLoaded", function () {
     var mark = found[3] ? Number(found[3]) + 1 + ". " : found[2].replace(/\[[xX]\]/, "[ ]");
     typeInto(area, "\n" + found[1] + mark);
   });
-  document.addEventListener("click", function (event) {
-    var mode = event.target.closest && event.target.closest("[data-markdown-write], [data-markdown-preview]");
-    if (!mode) return;
-    var box = mode.closest("[data-markdown]");
-    var previewing = mode.matches("[data-markdown-preview]");
+  // Three modes: the text, its preview, or both side by side, which the preview follows as
+  // the text changes. The reader's last choice of the text or both is kept for the next field.
+  var markdownWide = matchMedia("(min-width: 64rem)");
+  var markdownLiveLimit = 50000;
+  function markdownBeside(box) {
+    return markdownWide.matches && !box.closest("dialog");
+  }
+  function drawMarkdown(box) {
     var output = box.querySelector("[data-markdown-output]");
-    box.querySelector("[data-markdown-write]").setAttribute("aria-selected", String(!previewing));
-    box.querySelector("[data-markdown-preview]").setAttribute("aria-selected", String(previewing));
-    box.querySelector("[data-markdown-editor]").hidden = previewing;
-    box.querySelector(".nv-markdown-tools").hidden = previewing;
-    output.hidden = !previewing;
-    if (!previewing) {
-      box.querySelector("[data-markdown-input]").focus();
-      return;
-    }
     var text = box.querySelector("[data-markdown-input]").value;
+    if (box.markdownRequest) box.markdownRequest.abort();
+    box.markdownRequest = null;
     if (!text.trim()) {
       output.innerHTML = "";
       output.textContent = output.dataset.empty;
       output.classList.add("is-empty");
+      output.removeAttribute("aria-busy");
       return;
     }
-    output.classList.remove("is-empty");
+    // One request at a time: a newer text drops the answer for an older one.
+    var request = new AbortController();
+    box.markdownRequest = request;
     output.setAttribute("aria-busy", "true");
     panelFetch(box, document.body.dataset.panel + "/markdown", {
       method: "POST",
@@ -2869,21 +2868,88 @@ document.addEventListener("DOMContentLoaded", function () {
         "X-CSRF-Token": document.body.dataset.csrf || "",
       },
       body: new URLSearchParams({ text: text }),
+      signal: request.signal,
     }).then(function (response) {
       if (!response.ok) throw new Error(String(response.status));
       return response.text();
     }).then(function (html) {
       // The panel cleaned it: no scripts, no handlers, links that open safely.
+      output.classList.remove("is-empty");
       output.innerHTML = html;
-    }).catch(function () {
+    }).catch(function (error) {
+      if (error.name === "AbortError") return;
       output.textContent = output.dataset.failed;
       output.classList.add("is-empty");
     }).finally(function () {
+      if (box.markdownRequest !== request) return;
+      box.markdownRequest = null;
       output.removeAttribute("aria-busy");
+    });
+  }
+  function showMarkdownMode(box, mode) {
+    if (mode === "side" && !markdownBeside(box)) mode = "write";
+    box.dataset.markdownShown = mode;
+    box.querySelectorAll("[data-markdown-mode]").forEach(function (button) {
+      button.setAttribute("aria-selected", String(button.dataset.markdownMode === mode));
+    });
+    box.classList.toggle("is-beside", mode === "side");
+    box.querySelector("[data-markdown-editor]").hidden = mode === "preview";
+    box.querySelector(".nv-markdown-tools").hidden = mode === "preview";
+    box.querySelector("[data-markdown-output]").hidden = mode === "write";
+    box.querySelector("[data-markdown-note]").hidden = true;
+    clearTimeout(box.markdownTimer);
+    if (mode === "write") {
+      if (box.markdownRequest) box.markdownRequest.abort();
+      return;
+    }
+    var area = box.querySelector("[data-markdown-input]");
+    // Shown again beside the preview, the text box measures its height anew.
+    if (mode === "side") autosize(area);
+    drawMarkdown(box);
+  }
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest && event.target.closest("[data-markdown-mode]");
+    if (!button) return;
+    var box = button.closest("[data-markdown]");
+    var mode = button.dataset.markdownMode;
+    if (mode !== "preview") {
+      try { localStorage.setItem("nv-markdown-mode", mode); } catch (error) {}
+    }
+    showMarkdownMode(box, mode);
+    if (mode !== "preview") box.querySelector("[data-markdown-input]").focus();
+  });
+  // Side by side, the preview is drawn again once typing pauses; a very long text waits longer.
+  document.addEventListener("input", function (event) {
+    var area = event.target;
+    if (!area.matches || !area.matches("[data-markdown-input]")) return;
+    var box = area.closest("[data-markdown]");
+    if (!box || box.dataset.markdownShown !== "side") return;
+    var long = area.value.length > markdownLiveLimit;
+    box.querySelector("[data-markdown-note]").hidden = !long;
+    clearTimeout(box.markdownTimer);
+    box.markdownTimer = setTimeout(function () { drawMarkdown(box); }, long ? 2000 : 400);
+  });
+  function rememberedMarkdownMode() {
+    try { return localStorage.getItem("nv-markdown-mode") === "side" ? "side" : "write"; } catch (error) { return "write"; }
+  }
+  // Narrower than two columns fit, side by side falls back to the text; wide again, it returns.
+  markdownWide.addEventListener("change", function () {
+    var mode = rememberedMarkdownMode();
+    document.querySelectorAll("[data-markdown][data-markdown-shown]").forEach(function (box) {
+      var shown = box.dataset.markdownShown;
+      if (shown === "side" || (shown === "write" && mode === "side")) showMarkdownMode(box, mode);
     });
   });
   function showMarkdownBars() {
-    document.querySelectorAll("[data-markdown-bar][hidden]").forEach(function (bar) { bar.hidden = false; });
+    document.querySelectorAll("[data-markdown-bar][hidden]").forEach(function (bar) {
+      var box = bar.closest("[data-markdown]");
+      bar.hidden = false;
+      // The script draws the preview in the field, so the page of its own isn't needed.
+      var page = box.querySelector("[data-markdown-page]");
+      if (page) page.hidden = true;
+      if (rememberedMarkdownMode() === "side") showMarkdownMode(box, "side");
+      else box.dataset.markdownShown = "write";
+    });
   }
   document.addEventListener("htmx:afterSettle", showMarkdownBars);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showMarkdownBars);

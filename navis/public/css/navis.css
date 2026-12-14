@@ -3478,6 +3478,21 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 .nv-markdown-output[aria-busy="true"] { opacity: 0.55; }
 .nv-markdown-output.is-empty { color: var(--nv-muted); }
 .nv-markdown-output:focus-visible { outline: 2px solid var(--nv-focus); }
+.nv-markdown-note { margin: 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); }
+.nv-markdown-note[hidden], .nv-markdown-page[hidden] { display: none; }
+/* Side by side: only where two columns of text fit, and never in a dialog. The preview takes
+   the text's height and scrolls on its own. */
+.nv-markdown-mode[data-markdown-mode="side"] { display: none; }
+@media (min-width: 64rem) {
+  .nv-markdown-mode[data-markdown-mode="side"] { display: inline-block; }
+  .nv-markdown.is-beside { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
+  .nv-markdown.is-beside > :not([data-markdown-editor], [data-markdown-output]) { grid-column: 1 / -1; }
+  .nv-markdown.is-beside .nv-markdown-output { min-height: 0; overflow: auto; contain: size; }
+}
+dialog .nv-markdown-mode[data-markdown-mode="side"] { display: none; }
+/* The preview's own page, when the form runs without the script. */
+.nv-markdown-page-text { box-sizing: border-box; width: 100%; max-width: 48rem; padding: var(--nv-space-6) var(--nv-space-7); border: 1px solid var(--nv-line); border-radius: var(--r); background: var(--nv-surface); }
+.nv-markdown-page-text.is-empty { color: var(--nv-muted); }
 
 /* What people wrote, as the panel shows it. */
 .nv-prose { line-height: 1.6; overflow-wrap: anywhere; }

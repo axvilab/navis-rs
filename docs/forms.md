@@ -250,6 +250,24 @@ English). The panel may set it for every language:
 A moment (`Timestamp`) is shown and typed on the panel's clock (its `.timezone(..)`) and saved
 in UTC. Without the script the box is the browser's own and takes typing.
 
+## Markdown
+
+`.markdown()` edits text as Markdown: buttons above the box put marks around what is chosen
+(bold, italic, a link, code; Ctrl+B, Ctrl+I, Ctrl+K, Ctrl+E) or before its lines (a heading, a
+quote, lists), and Enter in a list starts the next item.
+
+Three modes sit above the box: "Write", "Preview" and "Side by side". The panel draws the
+preview, with tables, task lists and strikethrough, the same way the record's page shows the
+text, and cleans it, so what people type never adds a script, a style, a handler or a field to
+the page. Side by side puts the preview beside the text and draws it again once typing pauses
+(after two seconds when the text is longer than 50,000 characters). It is offered on windows at
+least as wide as a laptop's and not in a dialog; on a narrower window the field shows the text.
+A form opens on the text, or side by side when that was the reader's last choice in this
+browser. The preview is drawn at most 120 times a minute for each user.
+
+Without the script the field is a plain box with a "Preview" button under it, which opens the
+text as the panel draws it on a page of its own in a new tab; the form keeps what was typed.
+
 ## Money
 
 `.money_minor(Currency::USD)` edits an amount held in cents (`.money(..)` for whole units). The
