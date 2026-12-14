@@ -1,0 +1,21 @@
+error[E0277]: the panel can't verify the email address of `User`
+  --> tests/compile-fail/panel_email_verification_without_must_verify_email.rs:30:34
+   |
+30 |     let _ = Panel::<User>::new().email_verification();
+   |                                  ^^^^^^^^^^^^^^^^^^ doesn't derive `MustVerifyEmail`
+   |
+help: the trait `VerifiesEmail` is not implemented for `User`
+  --> tests/compile-fail/panel_email_verification_without_must_verify_email.rs:8:1
+   |
+ 8 | pub struct User {
+   | ^^^^^^^^^^^^^^^
+   = note: add `#[derive(laravel::auth::MustVerifyEmail)]` to the user type, with an `email_verified_at` field (an `Option` of a timestamp, or a `bool`), and a column for it in the users table
+note: required by a bound in `Panel::<U>::email_verification`
+  --> src/panel.rs
+   |
+   | impl<U: PanelUser> Panel<U> {
+...
+   |     pub fn email_verification(mut self) -> Self
+   |     where
+   |         U: crate::auth::VerifiesEmail,
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Panel::<U>::email_verification`

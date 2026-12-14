@@ -1128,6 +1128,85 @@ mod notice_guide {
     }
 }
 
+/// The user's account, from `docs/account.md`: a user type of its own, which verifies its email.
+mod account_guide {
+    use laravel::auth::{Authenticatable, EmailVerification, MustVerifyEmail, RememberToken};
+    use laravel::hash::{Password, PasswordHash};
+    use laravel::http::Redirect;
+    use laravel::model::{model, update};
+    use laravel::time::Timestamp;
+    use navis::{Done, InputForm, PageContext, Panel};
+
+    #[model]
+    #[derive(Authenticatable, MustVerifyEmail)]
+    pub struct User {
+        pub id: i64,
+        pub name: String,
+        pub email: String,
+        pub email_verified_at: Option<Timestamp>,
+        #[serde(skip)]
+        pub password: PasswordHash,
+        #[serde(skip)]
+        pub remember_token: Option<RememberToken>,
+    }
+
+    impl navis::PanelUser for User {
+        fn name(&self) -> String {
+            self.name.clone()
+        }
+        fn email(&self) -> String {
+            self.email.clone()
+        }
+        fn can_access_panel(&self) -> bool {
+            true
+        }
+    }
+
+    fn panel() -> Panel<User> {
+        Panel::<User>::new()
+            .password_reset()
+            .email_verification()
+            .profile(|user: &User| {
+                InputForm::new()
+                    .run(update_profile)
+                    .fill(user)
+                    .field(UpdateProfile::name)
+                    .field(UpdateProfile::email)
+                    .field(UpdateProfile::current_password)
+                    .helper("Needed to change your email.")
+            })
+    }
+
+    #[laravel::auth::page(verify_email)]
+    pub async fn verify_email(verification: EmailVerification<User>) -> laravel::Result<Redirect> {
+        verification.verify().await?;
+        Ok(Redirect::to("/admin"))
+    }
+
+    #[laravel::input]
+    #[validate(authenticated)]
+    #[derive(navis::Fields)]
+    pub struct UpdateProfile {
+        #[validate(required, max_length(255))]
+        name: String,
+        #[transform(lowercase)]
+        #[validate(required, email, unique(User::email, ignore = user))]
+        email: String,
+        #[validate(required, current_password)]
+        current_password: Password,
+    }
+
+    async fn update_profile(cx: PageContext<User>, input: UpdateProfile) -> navis::Result<Done> {
+        let mut user = cx.user().clone();
+        update!(user {
+            name: input.name,
+            email: input.email
+        })
+        .await?;
+        Ok(Done::notice("Profile saved."))
+    }
+}
+
 /// The form on a page, from `docs/pages.md`.
 mod page_form_guide {
     use laravel::model::model;

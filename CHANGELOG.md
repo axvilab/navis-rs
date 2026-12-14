@@ -26,6 +26,32 @@ All notable changes to Navis are written down here. The format follows
   record's page.
 - Without the script every tab and step shows, one after another under its heading, and the
   form is sent once.
+- A forgotten password: `Panel::password_reset()` puts "Forgot your password?" on the sign-in
+  page, with a page that mails a link and one that chooses a new password from it. The link
+  works for 60 minutes and once, and signs out every device. The answer is the same, and takes
+  as long, for every address; only users who may enter the panel get the mail. An address may
+  ask twice a minute and try five new passwords a minute. With the `log` mailer the panel
+  warns at start.
+- A verified email address: `Panel::email_verification()` lets only users who have verified
+  their address in; anyone else sees a page that mails a link (60 minutes) and offers another,
+  up to six a minute. It compiles only for a user type that derives
+  `laravel::auth::MustVerifyEmail` (`navis::VerifiesEmail`).
+- The profile page, first in the user menu: the user's details, the password changed with the
+  current one, and signing out every other device. `Panel::profile(|user| InputForm::new()..)`
+  gives it the application's form of the details; a new email it saves is told to the old
+  address. Five wrong current passwords a minute make the forms wait.
+  `Panel::without_profile()` takes the page away.
+- The panel's mail, queued in the language of the user who asked: `navis::auth::ResetLinkEmail`,
+  `VerifyEmail` and `EmailChanged`, with the views `navis::mail.reset-link`, `verify-email` and
+  `email-changed`. The icon alias `user-menu.profile`.
+- The guide `docs/account.md`.
+
+### Changed
+
+- `profile`, `forgot-password`, `reset-password` and `verify-email` are the panel's own
+  addresses: a resource or a page of the application can't take them.
+- A page form's password field named `current_password` asks the browser for the saved
+  password (`autocomplete="current-password"`).
 
 ## [0.5.2] - 2026-12-14
 

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use laravel::Enum;
-use laravel::auth::{Authenticatable, RememberToken};
+use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
 use laravel::db::Json;
 use laravel::hash::PasswordHash;
 use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasManyThrough, HasOneThrough, join_row, model};
@@ -9,13 +9,15 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
-/// Someone who may sign in. Only admins may enter the panel.
+/// Someone who may sign in. Only admins may enter the panel, once they have verified their
+/// email address.
 #[model]
-#[derive(Authenticatable)]
+#[derive(Authenticatable, MustVerifyEmail)]
 pub struct User {
     pub id: i64,
     pub name: String,
     pub email: String,
+    pub email_verified_at: Option<Timestamp>,
     #[default]
     pub is_admin: bool,
     #[serde(skip)]

@@ -680,3 +680,31 @@ pub(crate) fn all<U: 'static>(resources: &[String]) -> BTreeMap<String, &'static
     }
     pages
 }
+
+/// The panel's profile page, as a page of blocks the panel draws as it draws the application's,
+/// for users of type `U`: one per panel, made once at start.
+pub(crate) fn profile<U: PanelUser>() -> &'static PageRegistration {
+    Box::leak(Box::new(PageRegistration {
+        name: "profile",
+        slug: "profile",
+        label: "Profile",
+        icon: None,
+        group: None,
+        sort: 0,
+        user: TypeId::of::<U>,
+        allowed: None,
+        render: render_profile::<U>,
+        badge: None,
+        resource: None,
+        record: None,
+    }))
+}
+
+/// The profile page of the signed-in user, with the panel's form of their details.
+fn render_profile<U: PanelUser>(parts: Parts) -> Pin<Box<dyn Future<Output = laravel::Result<Page>> + Send>> {
+    Box::pin(async move {
+        let cx = ErasedPage::of(&parts)?.typed::<U>()?;
+        let state = laravel::container::resolve::<crate::panel::State>().await?;
+        Ok(crate::auth::profile_page(state.0.profile_details.as_ref(), cx.user()))
+    })
+}

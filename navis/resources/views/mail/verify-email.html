@@ -1,0 +1,17 @@
+{#- The mail with a link that verifies an email address: `url`, how many `minutes` it works,
+    the panel's `brand`, in the language `lang`. -#}
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ __("Verify your email address", lang=lang) }}</h1>
+    <p>{{ __("Use the button below to verify the email address of your :brand account.", lang=lang, brand=brand) }}</p>
+
+    {{ mail.button(__("Verify email address", lang=lang), url) }}
+
+    <p>{{ __("The link works for :minutes minutes. If you have no account, ignore this mail.", lang=lang, minutes=minutes) }}</p>
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}{{ __("If the button doesn't work, paste this address into your browser:", lang=lang) }} <a href="{{ url }}">{{ url }}</a>{% endcall %}
+{% endblock %}

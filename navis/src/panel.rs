@@ -127,6 +127,14 @@ pub(crate) struct Settings {
     pub icons: Arc<IconSet>,
     /// Sign-in attempts one address may make a minute; `None` for no limit.
     pub login_attempts: Option<u32>,
+    /// Whether the sign-in page offers "Forgot your password?".
+    pub password_reset: bool,
+    /// How users verify their email address, when the panel asks them to.
+    pub verification: Option<crate::auth::Verification>,
+    /// The profile page, unless the panel has none, and the application's form of the user's
+    /// details on it.
+    pub profile: Option<&'static crate::page::PageRegistration>,
+    pub profile_details: Option<crate::auth::DetailsForm>,
     /// The zone whose clocks times are shown by.
     pub timezone: TimeZone,
     /// How long typing pauses before an input that searches as the user types sends it.
@@ -214,6 +222,10 @@ pub struct Panel<U> {
     languages: Vec<Language>,
     translations: Vec<(Language, String)>,
     login_attempts: Option<u32>,
+    password_reset: bool,
+    verification: Option<crate::auth::Verification>,
+    profile: bool,
+    profile_details: Option<crate::auth::DetailsForm>,
     timezone: TimeZone,
     debounce: Duration,
     chip_values: usize,
@@ -267,6 +279,10 @@ impl<U: PanelUser> Panel<U> {
             languages: Vec::new(),
             translations: Vec::new(),
             login_attempts: Some(5),
+            password_reset: false,
+            verification: None,
+            profile: true,
+            profile_details: None,
             timezone: TimeZone::UTC,
             debounce: Duration::from_millis(500),
             chip_values: 2,
@@ -771,6 +787,60 @@ impl<U: PanelUser> Panel<U> {
         self.login_attempts = None;
         self
     }
+
+    /// "Forgot your password?" on the sign-in page: a user gives their email address and gets a
+    /// link to choose a new password, which works for 60 minutes and once. The page says the
+    /// same whether the address has an account or not, and only users who may enter the panel
+    /// get the mail. The mail is queued: the application needs a mailer and a queue worker.
+    #[must_use]
+    pub fn password_reset(mut self) -> Self {
+        self.password_reset = true;
+        self
+    }
+
+    /// Lets only users who have verified their email address into the panel. Anyone else sees a
+    /// page that sends them a link, which works for 60 minutes, and can ask for another. The
+    /// user type derives `laravel::auth::MustVerifyEmail`; without it this doesn't compile. The
+    /// framework then won't start until the application marks a handler of its own
+    /// `#[laravel::auth::page(verify_email)]`, routed at `/verify-email/{id}/{hash}`: a small one
+    /// that calls `EmailVerification::verify` and redirects is enough (`docs/account.md`).
+    #[must_use]
+    pub fn email_verification(mut self) -> Self
+    where
+        U: crate::auth::VerifiesEmail,
+    {
+        self.verification = Some(crate::auth::Verification::of::<U>());
+        self
+    }
+
+    /// The form of the user's details on the profile page, such as their name and email,
+    /// built for the signed-in user: `|user| InputForm::new().run(update_profile).fill(user)`.
+    /// Its handler saves them; only the application writes its users. Without one the page
+    /// shows the name and the email to read.
+    ///
+    /// When the form has an `email` field and its handler saves a new address, the panel mails
+    /// a word of it to the old one.
+    #[must_use]
+    pub fn profile<F, T, C>(mut self, form: F) -> Self
+    where
+        F: Fn(&U) -> crate::InputForm<T, C> + Send + Sync + 'static,
+        C: crate::Complete,
+    {
+        self.profile = true;
+        self.profile_details = Some(Arc::new(move |user: &dyn std::any::Any| {
+            user.downcast_ref::<U>()
+                .map(|user| crate::block::Block::from(form(user).named("details")))
+        }));
+        self
+    }
+
+    /// No profile page and no "Profile" in the user menu: for a panel whose accounts are kept
+    /// elsewhere, such as by single sign-on.
+    #[must_use]
+    pub fn without_profile(mut self) -> Self {
+        self.profile = false;
+        self
+    }
 }
 
 impl<U: PanelUser> ServiceProvider for Panel<U> {
@@ -785,6 +855,11 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             self.login_attempts != Some(0),
             "Navis: `login_attempts(0)` allows no sign-in; give at least 1, or `.without_login_limit()` for a panel limited elsewhere"
         );
+        if self.password_reset && app.config().mail.default == "log" {
+            tracing::warn!(
+                "Navis: `password_reset()` is on, but the mailer is `log`: reset links go to the log, not to the users; set `MAIL_MAILER`"
+            );
+        }
         // A resource's screens may link with `navis::url` as they are built.
         crate::url::start(&self.path);
         let resources = resource::all();
@@ -860,6 +935,10 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             i18n: Arc::new(i18n),
             icons: Arc::new(icons),
             login_attempts: self.login_attempts,
+            password_reset: self.password_reset,
+            verification: self.verification,
+            profile: self.profile.then(crate::page::profile::<U>),
+            profile_details: self.profile_details.clone(),
             timezone: self.timezone.clone(),
             debounce: self.debounce,
             chip_values: self.chip_values,
@@ -928,6 +1007,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
 
         let path = settings.path.clone();
         let attempts = settings.login_attempts;
+        let (password_reset, verification) = (settings.password_reset, settings.verification.is_some());
+        let profile = settings.profile.is_some();
         let policy = Arc::new(Policy::new(&self.csp).unwrap_or_else(|error| panic!("Navis: {error}")));
         let (pages, page_policy) = (settings.clone(), policy.clone());
         app.errors().respond(move |response, error, request| {
@@ -947,6 +1028,21 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                         login.middleware(Throttle::per_minute(attempts).bucket("navis-login"));
                     }
                     route.post("/logout", routes::logout::<U>);
+                    if password_reset {
+                        route.get("/forgot-password", routes::show_forgot_password::<U>);
+                        route.post("/forgot-password", routes::forgot_password::<U>);
+                        route.get("/reset-password/{token}", routes::show_reset_password::<U>);
+                        route.post("/reset-password/{token}", routes::reset_password::<U>);
+                    }
+                    if verification {
+                        route.get("/verify-email", routes::show_verify_email::<U>);
+                        route.post("/verify-email", routes::resend_verification::<U>);
+                        route.get("/verify-email/{id}/{hash}", routes::verify_email::<U>);
+                    }
+                    if profile {
+                        route.get("/profile", routes::profile::<U>);
+                        route.post("/profile", routes::profile_submit::<U>);
+                    }
                     route.post("/language", routes::language);
                     route.post("/theme", routes::theme);
                     route.post("/density", routes::density);

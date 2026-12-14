@@ -353,6 +353,25 @@ impl<T, C, R> InputForm<T, C, R> {
     }
 }
 
+impl<T, C, R> InputForm<T, C, R> {
+    /// The form known by `key` among the page's forms, in place of its handler's name: the
+    /// panel's own forms, whose handlers are generic and name no function of their own.
+    pub(crate) fn named(mut self, key: &str) -> Self {
+        self.form.key = Some(key.to_owned());
+        self
+    }
+
+    /// The form as a block that posts to `action`, a route of the panel's own, with no handler of
+    /// a page, its button drawn as `look`: a form of the pages before signing in.
+    pub(crate) fn posting_to(self, action: &str, look: crate::Look) -> Block {
+        let mut block = self.settings;
+        block.set("action", action);
+        block.set("submit_look", look.as_str());
+        block.form = Some(std::sync::Arc::new(self.form));
+        block
+    }
+}
+
 /// A field of an input struct `T`, holding a `V`, by its name: what `#[derive(navis::Fields)]`
 /// gives the struct, as `Message::body`, for [`InputForm::field`] and a resource's
 /// [`Form::field`](crate::Form::field).

@@ -175,7 +175,7 @@ pub(super) async fn resource_page<U: PanelUser>(
 /// A page of blocks the application wrote, in the panel's layout: `current` is the address the
 /// menu marks, `about` the record it is about and the breadcrumbs above its own name, `head` what
 /// the page of a record shows of it besides: its header and its tabs.
-async fn page_of_blocks<U: PanelUser>(
+pub(super) async fn page_of_blocks<U: PanelUser>(
     state: &State,
     visit: Visit<U>,
     current: &str,

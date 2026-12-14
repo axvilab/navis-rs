@@ -17,17 +17,21 @@ pub async fn demo() -> laravel::Result<()> {
     wishlists().await
 }
 
-/// An admin who may enter the panel and a customer who may not.
+/// An admin who may enter the panel, a customer who may not, and an admin who hasn't verified
+/// their email address yet, whom the panel asks to.
 async fn users() -> laravel::Result<()> {
-    for (name, email, is_admin) in [
-        ("Demo Admin", "demo@example.com", true),
-        ("Casey Customer", "customer@example.com", false),
+    let now = Some(laravel::time::Timestamp::now());
+    for (name, email, is_admin, email_verified_at) in [
+        ("Demo Admin", "demo@example.com", true, now),
+        ("Casey Customer", "customer@example.com", false, now),
+        ("Nova Newcomer", "new@example.com", true, None),
     ] {
         User::first_or_create(
             User::email.eq(email),
             create!(User {
                 name,
                 is_admin,
+                email_verified_at,
                 password: "demo",
                 ..
             }),

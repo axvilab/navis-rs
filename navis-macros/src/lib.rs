@@ -1388,9 +1388,13 @@ fn access(
 
 /// The addresses right under the panel's path that are its own pages, which no resource and no
 /// page of the panel may have. A test in `navis` holds them to the panel's routes.
-const RESERVED: [&str; 10] = [
+const RESERVED: [&str; 14] = [
     "login",
     "logout",
+    "forgot-password",
+    "reset-password",
+    "verify-email",
+    "profile",
     "language",
     "theme",
     "density",

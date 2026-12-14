@@ -244,6 +244,19 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         ],
     });
 
+    // The profile page, first in the menu, when the panel has one.
+    let profile = settings.profile.map(|_| {
+        json!({
+            "label": text("Profile"),
+            "url": url("/profile"),
+            "icon": settings.icons.get(alias::USER_MENU_PROFILE).map(|icon| icon.svg("nv-icon")),
+            "new_tab": false,
+            "color": "gray",
+            "post": false,
+            "confirm": null,
+        })
+    });
+
     // The mark and the name side by side; the mark alone as an image for the folded sidebar and
     // the tab's icon.
     let logo = format!(
@@ -323,7 +336,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "user": user_view,
         "has_user_menu": true,
         "user_menu_in_sidebar": false,
-        "user_menu": { "above": [], "groups": [], "sign_out": sign_out },
+        "user_menu": { "above": profile.into_iter().collect::<Vec<_>>(), "groups": [], "sign_out": sign_out },
         "user_avatar_src": user.and_then(PanelUser::avatar_url),
         "user_avatar_hue": hue_of(&email),
         "user_initials": initials,

@@ -23,6 +23,8 @@ pub const USER_MENU_DENSITY_COMPACT: &str = "user-menu.density-compact";
 pub const USER_MENU_DENSITY_COMFORTABLE: &str = "user-menu.density-comfortable";
 /// Spacious density in the user menu.
 pub const USER_MENU_DENSITY_SPACIOUS: &str = "user-menu.density-spacious";
+/// The user's profile page, in the user menu.
+pub const USER_MENU_PROFILE: &str = "user-menu.profile";
 /// Signing out, in the user menu.
 pub const USER_MENU_SIGN_OUT: &str = "user-menu.sign-out";
 /// Showing the typed password.
@@ -73,6 +75,7 @@ const DEFAULTS: &[(&str, Icon)] = &[
     (USER_MENU_DENSITY_COMPACT, Icon::Rows4),
     (USER_MENU_DENSITY_COMFORTABLE, Icon::Rows3),
     (USER_MENU_DENSITY_SPACIOUS, Icon::Rows2),
+    (USER_MENU_PROFILE, Icon::CircleUser),
     (USER_MENU_SIGN_OUT, Icon::LogOut),
     (AUTH_PASSWORD_SHOW, Icon::Eye),
     (AUTH_PASSWORD_HIDE, Icon::EyeOff),

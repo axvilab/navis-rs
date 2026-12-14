@@ -118,7 +118,10 @@ impl Block {
                     }
                 }
                 block.children = form_blocks(&sections, drawing.columns, true);
-                block.set("action", drawing.action);
+                // A form of the panel's own may post to another address than its page's.
+                if !block.props.contains_key("action") {
+                    block.set("action", drawing.action);
+                }
                 block.set("submit", drawing.names.text(form.submit.as_deref().unwrap_or("Save")));
                 let fields = sections.iter().flat_map(|section| &section.fields);
                 let multipart = fields.clone().any(|field| matches!(field.control, "file" | "files"));
