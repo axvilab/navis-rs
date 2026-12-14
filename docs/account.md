@@ -20,6 +20,12 @@ fn panel() -> Panel<User> {
 }
 ```
 
+> **Using `.email_verification()`?** The framework won't start ("verification links need a
+> page to open") until the application marks a handler of its own
+> `#[laravel::auth::page(verify_email)]`. Add the small one in
+> [A verified email address](#a-verified-email-address) and its route
+> `route.get("/verify-email/{id}/{hash}", verify_email)`.
+
 The profile page is there by default; the other two are turned on by name. Every page works
 without JavaScript, keeps the panel's Content-Security-Policy, and speaks the user's language,
 the mail included.

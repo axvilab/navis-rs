@@ -800,7 +800,10 @@ impl<U: PanelUser> Panel<U> {
 
     /// Lets only users who have verified their email address into the panel. Anyone else sees a
     /// page that sends them a link, which works for 60 minutes, and can ask for another. The
-    /// user type derives `laravel::auth::MustVerifyEmail`; without it this doesn't compile.
+    /// user type derives `laravel::auth::MustVerifyEmail`; without it this doesn't compile. The
+    /// framework then won't start until the application marks a handler of its own
+    /// `#[laravel::auth::page(verify_email)]`, routed at `/verify-email/{id}/{hash}`: a small one
+    /// that calls `EmailVerification::verify` and redirects is enough (`docs/account.md`).
     #[must_use]
     pub fn email_verification(mut self) -> Self
     where
