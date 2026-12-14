@@ -214,7 +214,7 @@ pub(super) fn sections_of(
     };
     // The columns of the section the fields are in, for a fieldset that sets none.
     let mut section_columns = form_columns;
-    for spec in fields {
+    for spec in in_named_order(fields) {
         let parts = &spec.parts;
         let starts = parts.step.is_some() || parts.tab.is_some() || parts.fieldset.is_some();
         if spec.section.is_some() || starts {

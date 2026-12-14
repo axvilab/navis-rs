@@ -53,6 +53,15 @@ All notable changes to Navis are written down here. The format follows
 - A page form's password field named `current_password` asks the browser for the saved
   password (`autocomplete="current-password"`).
 
+### Changed
+
+- A form draws its fields in the order it names them with `.field(..)`, not in the input
+  struct's order, so a tab, a step, a section or a fieldset holds exactly the fields named after
+  it. A field the form doesn't name still follows the field before it in the struct (or stays
+  first). The same holds for a page's `InputForm`. Migration: a form that named fields out of the
+  struct's order now shows them in the named order; reorder the `.field(..)` calls if the old
+  order was wanted.
+
 ## [0.5.2] - 2026-12-14
 
 ### Added

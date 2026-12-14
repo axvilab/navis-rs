@@ -22,6 +22,8 @@ pub(crate) struct FieldSpec {
     pub(super) section: Option<Section>,
     /// The step, tab and fieldset that start with this field.
     pub(super) parts: Parts,
+    /// Its place among the fields the form names, once the form names it.
+    pub(super) named: Option<usize>,
     /// For a file field: the disk and directory its files go to (the resource's address by
     /// default), and the kinds of file the browser offers.
     pub(super) disk: String,
@@ -272,6 +274,7 @@ impl FieldSpec {
             span: None,
             section: None,
             parts: Parts::default(),
+            named: None,
             blocks: Vec::new(),
             disk: "public".into(),
             directory: None,
@@ -337,6 +340,7 @@ impl PageForm {
         let Some(at) = self.fields.iter().position(|spec| spec.field.name == name) else {
             panic!("Navis: the form of `{input}` names the field `{name}`, which it doesn't have");
         };
+        name_in_turn(&mut self.fields, at);
         if let Some(section) = self.sections.take() {
             self.fields[at].section = Some(section);
         }
@@ -366,6 +370,32 @@ impl PageForm {
         let read = |spec: &FieldSpec| self.values.get(spec.field.name).and_then(json_scalar);
         sections_of(&self.fields, (&[], &[], &[]), self.sections.columns, &read, names, zone)
     }
+}
+
+/// Gives the field at `at` its place among the fields named, the next one, unless it has one.
+pub(super) fn name_in_turn(fields: &mut [FieldSpec], at: usize) {
+    if fields[at].named.is_none() {
+        let named = fields.iter().filter(|spec| spec.named.is_some()).count();
+        fields[at].named = Some(named);
+    }
+}
+
+/// `fields`, in the input struct's order, as a form draws them: those it names in the order it
+/// names them, each followed by the fields it doesn't name that come after it in the struct;
+/// the fields before the first one named stay first.
+pub(super) fn in_named_order(fields: &[FieldSpec]) -> Vec<&FieldSpec> {
+    let mut runs: Vec<(Option<usize>, Vec<&FieldSpec>)> = vec![(None, Vec::new())];
+    for spec in fields {
+        if spec.named.is_some() {
+            runs.push((spec.named, Vec::new()));
+        }
+        if let Some((_, run)) = runs.last_mut() {
+            run.push(spec);
+        }
+    }
+    // Stable, and `None` first: the fields before the first one named keep their place.
+    runs.sort_by_key(|(named, _)| *named);
+    runs.into_iter().flat_map(|(_, run)| run).collect()
 }
 
 /// What a Precognition request shows of `errors`: those of the fields it names, `only`, as

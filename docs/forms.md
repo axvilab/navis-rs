@@ -6,8 +6,10 @@ order: 2
 # Forms
 
 A resource with an input struct has a form, generated from the struct: a field for each of its
-fields, drawn by its type. `fn form` changes it. Saving goes through the struct, so its
-`#[validate]` rules decide what is kept, and their messages show under the fields.
+fields, drawn by its type. `fn form` changes it. It draws the fields it names in the order it
+names them; a field it doesn't name follows the field before it in the struct. Saving goes
+through the struct, so its `#[validate]` rules decide what is kept, and their messages show
+under the fields.
 
 The examples on this page use the products of a shop; see [Relations](relations.md) for its
 models.
@@ -184,11 +186,10 @@ fn form(form: Form<Product>) -> Form<Product, impl Complete> {
 }
 ```
 
-The fields keep the order of the input struct, so name them in that order: a part starts at the
-field named right after it. A form sent with an error opens on the first part with one, and a tab
-or a step counts its errors; a folded section with an error opens. A tab sent back with the form
-stays open. Without the script every part shows, one after another under its heading, and the form
-is sent once at the end.
+A part holds the fields named after it, up to the next part. A form sent with an error opens on
+the first part with one, and a tab or a step counts its errors; a folded section with an error
+opens. A tab sent back with the form stays open. Without the script every part shows, one after
+another under its heading, and the form is sent once at the end.
 
 An action's form and a page's `InputForm` take the same `.tab(..)`, `.step(..)`, `.fieldset(..)`
 and the section's options; a record's page (`RecordView`) takes `.tab(..)` and `.fieldset(..)`.
