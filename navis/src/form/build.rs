@@ -120,6 +120,7 @@ impl<M: Model> FormSpec<M> {
                 M::META.name
             );
         };
+        name_in_turn(&mut self.fields, at);
         if let Some(section) = self.sections.take() {
             self.fields[at].section = Some(section);
         }

@@ -107,6 +107,26 @@ impl Resource for TabbedProducts {
     }
 }
 
+/// The same products, the fields named out of the input struct's order; `in_stock` and `notes`
+/// not named, so they follow `status`.
+pub struct ReorderedProducts;
+
+#[navis::resource(input = StoreProduct)]
+impl Resource for ReorderedProducts {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("reordered-products");
+
+    fn form(form: Form<Product>) -> Form<Product> {
+        form.tab("Pricing")
+            .field(Product::price_cents)
+            .field(Product::status)
+            .tab("General")
+            .section("Code")
+            .field(Product::sku)
+            .field(Product::name)
+    }
+}
+
 #[laravel::input]
 #[validate(anyone)]
 #[derive(navis::Fields)]
@@ -128,6 +148,19 @@ async fn import(_cx: PageContext<User>) -> navis::Result<Page> {
             .step("Columns")
             .field(Import::column)
             .submit_label("Import"),
+    ))
+}
+
+/// A page's form naming its fields out of the input struct's order.
+#[navis::page(slug = "reordered-import")]
+async fn reordered_import(_cx: PageContext<User>) -> navis::Result<Page> {
+    Ok(Page::new("Import").add(
+        InputForm::new()
+            .run(run_import)
+            .section("Where")
+            .field(Import::column)
+            .section("What")
+            .field(Import::source),
     ))
 }
 
@@ -342,6 +375,38 @@ async fn tabs_and_fieldsets_draw_in_place(connection: ConnectionConfig) -> larav
             "Price",
         ])
         .assert_dont_see("name=\"_tab\"");
+    Ok(())
+}
+
+/// A form draws its fields in the order it names them, so a tab or a section holds the fields
+/// named after it; a field it doesn't name follows the field before it in the input struct.
+#[tokio::test]
+async fn fields_draw_in_the_order_named() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    app.get("/admin/reordered-products/create")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&[
+            "href=\"#nv-part-price_cents\"",
+            "Pricing",
+            "href=\"#nv-part-sku\"",
+            "General",
+            "id=\"nv-part-price_cents\"",
+            "name=\"price_cents\"",
+            "name=\"status\"",
+            "name=\"in_stock\"",
+            "name=\"notes\"",
+            "id=\"nv-part-sku\"",
+            "Code",
+            "name=\"sku\"",
+            "name=\"name\"",
+        ]);
+    app.get("/admin/reordered-import")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&["Where", "name=\"column\"", "What", "name=\"source\""]);
     Ok(())
 }
 
