@@ -1,7 +1,7 @@
 //! A table's page of rows: what the address bar asks for, the query, and what the template draws.
 //!
 //! The table's state lives in the address: `?search=rope&sort=-price&page=2&per_page=50`, where a
-//! minus before the column sorts it largest first.
+//! minus before the column sorts it largest first; `tab=unpaid` names the tab open.
 
 use std::collections::{HashMap, HashSet};
 
@@ -27,10 +27,12 @@ use laravel::time::tz::TimeZone;
 
 mod filters;
 mod query;
+mod tabs;
 mod view;
 
 pub(crate) use self::filters::*;
 pub(crate) use self::query::*;
+pub(crate) use self::tabs::*;
 pub(crate) use self::view::*;
 
 /// The most rows a page shows, for "All" or a table that isn't paginated: past it the pages
@@ -75,6 +77,7 @@ pub(crate) struct ListParams {
     sort: Option<String>,
     page: Option<String>,
     per_page: Option<String>,
+    tab: Option<String>,
 }
 
 /// What the address bar asks a table for.
@@ -84,6 +87,9 @@ pub(crate) struct ListState {
     pub sort: Option<(String, Direction)>,
     pub page: u64,
     pub per_page: Option<u64>,
+    /// The tab open, by its name in the address: what that gave until the table has read it, then
+    /// one of the table's; none for "All".
+    pub tab: Option<String>,
     /// The filters set, by name, as the address writes them: what it gave until the table has
     /// read them, then only what the table understood.
     pub filters: Vec<(String, String)>,
@@ -117,6 +123,7 @@ impl ListState {
                 Some("all") => Some(ALL_ROWS),
                 _ => number(&params.per_page).filter(|size| (1..=ALL_ROWS).contains(size)),
             },
+            tab: params.tab.clone().filter(|tab| !tab.is_empty()),
             filters: filter::raw(query),
         }
     }
@@ -125,6 +132,9 @@ impl ListState {
     /// left out, so the plain address is the plain table.
     pub(crate) fn url(&self, base: &str) -> String {
         let mut pairs: Vec<(&str, String)> = Vec::new();
+        if let Some(tab) = &self.tab {
+            pairs.push(("tab", tab.clone()));
+        }
         if !self.search.is_empty() {
             pairs.push(("search", self.search.clone()));
         }
@@ -162,6 +172,7 @@ impl ListState {
             sort: None,
             page: None,
             per_page: None,
+            tab: None,
         };
         for (name, value) in form_urlencoded::parse(query.as_bytes()) {
             let value = Some(value.into_owned());
@@ -170,6 +181,7 @@ impl ListState {
                 "sort" => params.sort = value,
                 "page" => params.page = value,
                 "per_page" => params.per_page = value,
+                "tab" => params.tab = value,
                 _ => {}
             }
         }
@@ -268,6 +280,7 @@ mod tests {
             sort: some(sort),
             page: some(page),
             per_page: some(per_page),
+            tab: None,
         }
     }
 

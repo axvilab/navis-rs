@@ -622,6 +622,41 @@ mod empty_values {
     }
 }
 
+/// Tabs over a list, from `docs/tables.md`.
+mod tabs_guide {
+    use laravel::model::model;
+    use navis::{PageContext, Resource, Table};
+
+    use super::shop::OrderStatus;
+    use crate::support::User;
+
+    #[model]
+    pub struct Order {
+        pub id: i64,
+        pub status: OrderStatus,
+        pub seller_id: i64,
+    }
+
+    pub struct SellersOrders;
+
+    #[navis::resource]
+    impl Resource for SellersOrders {
+        type Model = Order;
+
+        fn table(table: Table<Order>) -> Table<Order> {
+            table
+                .tab("Unpaid", Order::status.eq(OrderStatus::Placed))
+                .tab(
+                    "On its way",
+                    Order::status.eq(OrderStatus::Paid) | Order::status.eq(OrderStatus::Shipped),
+                )
+                .tab_using("Mine", async |cx: PageContext<User>| {
+                    Ok(Order::seller_id.eq(cx.user().id))
+                })
+        }
+    }
+}
+
 /// Columns, fields and details some users don't get, from `docs/tables.md`, `docs/forms.md` and
 /// `docs/record-pages.md`.
 mod allowed_guide {

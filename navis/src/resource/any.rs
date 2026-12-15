@@ -19,7 +19,10 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// How many of `base`'s records, another record's related records of this resource's model,
     /// the user sees: the count a related list's tab shows.
-    fn related_count<'a>(&'a self, request: &'a Request, base: Box<dyn Any + Send>) -> Boxed<'a, u64>;
+    fn related_count<'a>(&'a self, request: &'a Request, base: &(dyn Any + Send)) -> Boxed<'a, u64>;
+
+    /// Whether its list opens on a part of its records: on its first tab, without one of them all.
+    fn opens_narrowed(&self) -> bool;
 
     /// Keeps the rules of the related resources' own columns its tables show, with every resource
     /// of the panel known.

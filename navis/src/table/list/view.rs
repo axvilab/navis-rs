@@ -158,10 +158,13 @@ pub(crate) struct Keep {
     pub value: String,
 }
 
-/// The fields a form of the table keeps for the state it doesn't change itself: the search, the
-/// filters, the sort and the page size, all but `own`. A form starts again on the first page.
+/// The fields a form of the table keeps for the state it doesn't change itself: the tab, the search,
+/// the filters, the sort and the page size, all but `own`. A form starts again on the first page.
 pub(super) fn keeps(state: &ListState, own: &str) -> Vec<Keep> {
     let mut pairs: Vec<(String, String)> = Vec::new();
+    if let Some(tab) = &state.tab {
+        pairs.push(("tab".into(), tab.clone()));
+    }
     if !state.search.is_empty() {
         pairs.push(("search".into(), state.search.clone()));
     }
@@ -238,6 +241,8 @@ pub(crate) struct Pagination {
 #[derive(Debug, Serialize)]
 pub(crate) struct TableView {
     pub columns: Vec<Header>,
+    /// The tabs over the list, when it has any.
+    pub tabs: Vec<TabLink>,
     /// The headings over groups of columns.
     pub groups: Option<Vec<GroupCell>>,
     pub manager: Option<Manager>,
@@ -523,6 +528,12 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
                 searching: true,
                 clears: vec![clear_filters()],
             },
+            (false, false) if let Some(tab) = state.tab.as_deref().and_then(|slug| shape.table.tab(slug)) => Empty {
+                heading: cx.i18n.get(cx.lang, "Nothing in “:tab”", &[("tab", text(&tab.label))]),
+                description: text("Records show here once they fit this tab."),
+                searching: false,
+                clears: Vec::new(),
+            },
             (false, false) => {
                 let model = cx.plural.to_lowercase();
                 Empty {
@@ -549,6 +560,7 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
     let content = shape.table.action_content.unwrap_or(cx.panel.action_content);
     TableView {
         columns: headers,
+        tabs: Vec::new(),
         groups: arranged.group_row(&names),
         manager: arranged.manager(&names),
         searchable: columns.iter().any(|column| shape.is_searched(column)),
@@ -812,7 +824,7 @@ fn pagination<M: Model>(
 
 /// Counts shown to people fit a float exactly far beyond any table's size.
 #[allow(clippy::cast_precision_loss)]
-fn to_f64(value: u64) -> f64 {
+pub(super) fn to_f64(value: u64) -> f64 {
     value as f64
 }
 

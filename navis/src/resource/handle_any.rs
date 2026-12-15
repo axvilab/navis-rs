@@ -48,6 +48,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         for user in self.screens.users() {
             user.check(panel, &format!("`{plural}`'s `screens`"));
         }
+        for tab in &self.table.tabs {
+            for user in &tab.users {
+                user.check(panel, &format!("`{plural}`'s tab “{}”", tab.label));
+            }
+        }
         let table = self
             .table
             .rules()
@@ -153,16 +158,21 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.related_layout
     }
 
-    fn related_count<'a>(&'a self, request: &'a Request, base: Box<dyn Any + Send>) -> Boxed<'a, u64> {
+    fn related_count<'a>(&'a self, request: &'a Request, base: &(dyn Any + Send)) -> Boxed<'a, u64> {
+        let base = base.downcast_ref::<Builder<R::Model>>().cloned();
         Box::pin(async move {
-            let Ok(base) = base.downcast::<Builder<R::Model>>() else {
+            let Some(base) = base else {
                 return Err(laravel::Error::msg(format!(
                     "Navis: a related list of `{}` was given another model's records",
                     self.info.plural
                 )));
             };
-            R::scoped_from(request, *base).await?.count().await
+            R::scoped_from(request, base).await?.count().await
         })
+    }
+
+    fn opens_narrowed(&self) -> bool {
+        self.table.opens_with().tab.is_some()
     }
 
     fn borrow_rules(&self, resources: &BTreeMap<String, Arc<dyn AnyResource>>) {
@@ -388,7 +398,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let (headings, columns) = export::columns(&shape, related, cx);
             let parent = (&self.info, self.relations.as_slice());
             let related = relation_query::<R::Model>(request, &shape, &state, parent, false, cx).await?;
-            let query = related.loaded(list::query(R::scoped(request).await?, &shape, &state, &related, cx));
+            let scoped = shape.in_tab(R::scoped(request).await?, &state, request).await?;
+            let query = related.loaded(list::query(scoped, &shape, &state, &related, cx));
             let (name, direction) = shape.order(&state);
             let rows = list::in_chunks(query, (name.to_owned(), direction), related.sort, export::CHUNK);
             let date = cx.zone.to_datetime(cx.now).date();
@@ -1146,7 +1157,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let state = &seen_filters(&shape, shape.clean(state), cx);
             let parent = (&self.info, self.relations.as_slice());
             let related = relation_query::<R::Model>(request, &shape, state, parent, false, cx).await?;
-            let scoped = R::scoped(request).await?;
+            let scoped = shape.in_tab(R::scoped(request).await?, state, request).await?;
             list::neighbours(scoped, &shape, state, related, cx, key).await
         })
     }

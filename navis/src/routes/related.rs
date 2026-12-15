@@ -548,6 +548,11 @@ pub(super) async fn related_lists<U: PanelUser>(
         let url = format!("{here}?related={relation}");
         let is_open = relation == opened;
         let count = if is_open {
+            // The tab over the list says how many records there are, whichever of them it opens on.
+            let whole = match child.opens_narrowed() {
+                true => Some(child.related_count(request, base.query.as_ref()).await?),
+                false => None,
+            };
             let at = RelatedAt {
                 parent,
                 key,
@@ -567,9 +572,9 @@ pub(super) async fn related_lists<U: PanelUser>(
             data["time_zone"] = Value::from(shell::time_zone(&state.0));
             active = view("navis::resources._list", data).render()?.into_string();
             // An empty list draws no pages.
-            list["table"]["pagination"]["total"].as_u64().unwrap_or_default()
+            whole.unwrap_or_else(|| list["table"]["pagination"]["total"].as_u64().unwrap_or_default())
         } else {
-            child.related_count(request, base.query).await?
+            child.related_count(request, base.query.as_ref()).await?
         };
         views.push(serde_json::json!({
             "id": format!("nv-related-{relation}"),
@@ -605,8 +610,9 @@ pub(crate) async fn related<U: PanelUser>(
     state: Inject<State>,
     Params((slug, key, relation)): Params<(String, String, String)>,
     Query(params): Query<ListParams>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (_, request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),

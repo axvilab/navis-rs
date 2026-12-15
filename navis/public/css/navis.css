@@ -744,6 +744,10 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 .nv-table-header-start { flex: 1 1 20rem; min-width: 0; }
 .nv-table-header-start:empty { display: none; }
 
+/* The tabs over a list: links along the top of its card, whose words start where the rows' do. */
+.nv-list-tabs { padding-inline: calc(var(--px) * 0.15); }
+.nv-list-tabs .nv-tab { flex: none; }
+
 /* Filters: a chip each, dashed until set; a set one says its value and has a button that
    clears it. Its form opens under it. */
 .nv-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nv-space-3); }
@@ -2307,8 +2311,10 @@ html:has(dialog.nv-modal[open]) body { padding-inline-end: var(--nv-scrollbar, 0
 }
 .nv-tab svg { width: 1.1em; height: 1.1em; }
 .nv-tab:hover { color: var(--nv-ink); }
-.nv-tab[aria-selected="true"] { color: var(--nv-ink); font-weight: 600; }
-.nv-tab[aria-selected="true"]::after {
+.nv-tab[aria-selected="true"],
+.nv-list-tabs .nv-tab[aria-current] { color: var(--nv-ink); font-weight: 600; }
+.nv-tab[aria-selected="true"]::after,
+.nv-list-tabs .nv-tab[aria-current]::after {
   content: "";
   position: absolute;
   inset-inline: calc(var(--px) * 0.5);

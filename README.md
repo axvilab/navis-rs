@@ -108,6 +108,8 @@ Enums read in words, dates and times in the language's own format. Search with a
 debounce, sorting, pagination, column groups, and a column manager where users hide, show and
 drag columns. A sticky actions column keeps row actions in reach on wide tables and phones.
 
+**Tabs.** Conditions with a name over the list, each with its count, the open one in the address.
+
 **Filters.** By column type and by relation, kept in the address, one menu and a chip for each
 active filter.
 

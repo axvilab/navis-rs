@@ -83,6 +83,29 @@ NavisParts.push(function stepsAndTabs(nv) {
     if (next.dataset.tabPanel) selectTab(next);
   });
 
+  // The tabs over a list are links, more than a phone has room for at once: the open one is
+  // brought into sight, with a part of the next.
+  function showOpenTabs(within) {
+    within.querySelectorAll(".nv-list-tabs").forEach(function (row) {
+      var open = row.querySelector("[aria-current]");
+      if (!open) return;
+      var room = row.getBoundingClientRect();
+      var tab = open.getBoundingClientRect();
+      if (tab.left < room.left) row.scrollLeft += tab.left - room.left - 32;
+      else if (tab.right > room.right) row.scrollLeft += tab.right - room.right + 32;
+    });
+  }
+
+  showOpenTabs(document);
+  document.addEventListener("htmx:afterSettle", function (event) {
+    if (event.detail.elt) showOpenTabs(event.detail.elt);
+    // The tab pressed has the focus again, which the swap of its list took.
+    var pressed = event.detail.requestConfig && event.detail.requestConfig.elt;
+    if (pressed && pressed.matches(".nv-list-tabs .nv-tab") && document.activeElement === document.body) {
+      pressed.focus({ preventScroll: true });
+    }
+  });
+
   // A form's steps: one shows at a time, the one the server marked. "Next" sends the form
   // without its files as a Precognition request (`Precognition: true`, the fields of the steps
   // so far in `Precognition-Validate-Only`): the server checks them without saving. Nothing

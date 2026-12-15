@@ -1,0 +1,17 @@
+error[E0277]: `{async closure@$DIR/tests/compile-fail/table_tab_record_context.rs:54:28: 54:66}` can't work out a tab's condition in `InListScreen<Order>`
+  --> tests/compile-fail/table_tab_record_context.rs:54:28
+   |
+54 |         .tab_using("Mine", async |cx: RecordContext<User, Order>| Ok(Order::user_id.eq(cx.record().user_id)))
+   |          ---------         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not a tab's condition
+   |          |
+   |          required by a bound introduced by this call
+   |
+   = help: the trait `table::tabs::TabHandler<InListScreen<Order>, _>` is not implemented for `{async closure@$DIR/tests/compile-fail/table_tab_record_context.rs:54:28: 54:66}`
+   = note: `tab_using` takes an async closure returning `navis::Result` of a condition on the model's columns, such as `async |cx: PageContext<User>| Ok(Order::seller_id.eq(cx.user().id))`, whose arguments are extractors, such as `PageContext<User>` or `Inject<Stats>`; a list is about no record, so `RecordContext` and `Parent` don't fit
+note: required by a bound in `table::tabs::<impl navis::Table<M, C>>::tab_using`
+  --> src/table/tabs.rs
+   |
+   | impl<M: Model, C: Cursor> Table<M, C> {
+...
+   |     pub fn tab_using<F: TabHandler<InListScreen<M>, Args>, Args>(
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `table::tabs::<impl Table<M, C>>::tab_using`

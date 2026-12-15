@@ -351,7 +351,7 @@ fn relations(relations: Relations<Order>) -> Relations<Order> {
 Without `fn relations`, the panel lists every has-many, has-one, through and many-to-many relation
 named in the attribute, except a many-to-many in `sync(..)`, whose links the form edits.
 
-A list is the related resource's own table, of this record's related records: its columns,
+A list is the related resource's own table, of this record's related records: its columns, tabs,
 search, sorting, filters, pages, row and bulk actions and policy, without the column and filter
 that lead back to this record. Its "Create …" button opens the related resource's form with this
 record already filled in and locked. After `.list(..)`:
@@ -555,7 +555,7 @@ Every relation works without the script:
   or chosen again.
 - A picker's create and edit buttons open the related form as a page; saving or cancelling it
   leads back to the form, which keeps what it held.
-- A related list's search, sorting, filters and pages lead to the list's own page.
+- A related list's tabs, search, sorting, filters and pages lead to the list's own page.
 - Detaching without the script unlinks at once, without asking.
 
 ## Query counts
