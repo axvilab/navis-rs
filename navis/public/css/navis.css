@@ -3233,6 +3233,12 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
   color: var(--nv-brand-ink);
   box-shadow: var(--nv-shadow);
 }
+/* In the dark the card is darker than the row, so the chosen one takes the brand's tint. */
+:root[data-theme="dark"] .nv-choice-button:has(:checked) {
+  border-color: color-mix(in oklab, var(--nv-brand) 55%, transparent);
+  background: color-mix(in oklab, var(--nv-brand) 24%, transparent);
+  color: var(--nv-primary-fg);
+}
 .nv-choice-button:has(:focus-visible) { outline: 2px solid var(--nv-focus); outline-offset: 1px; }
 .nv-field.is-invalid .nv-choice-buttons { border-color: var(--nv-danger); }
 .nv-form-disabled .nv-choice-button { cursor: not-allowed; }

@@ -8,7 +8,7 @@ use laravel::config::database::ConnectionConfig;
 use laravel::http::UploadedFile;
 use laravel::model::{BelongsToMany, CreateBuilder, create, model};
 use laravel::testing::prelude::*;
-use navis::{Action, Actions, Form, Operation, PageContext, Permission, Place, Resource, url};
+use navis::{Action, Actions, Filled, Form, Operation, PageContext, Permission, Place, Resource, Values, url};
 use serde::Serialize;
 use support::{User, app, on_each_database};
 
@@ -52,7 +52,10 @@ impl Resource for Items {
     type Model = Item;
 
     fn form(form: Form<Item>) -> Form<Item> {
-        form.create_in(Place::Modal)
+        form.create_in(Place::Modal).field(Item::name).suffix_action(
+            Action::new("Suggest")
+                .run_form(async |_: Option<Item>, _: Values<Item>| Ok(Filled::set(Item::name, "Suggested"))),
+        )
     }
 
     fn actions(actions: Actions<Item>) -> Actions<Item> {
@@ -338,7 +341,35 @@ async fn a_link_leads_to_a_copy(connection: ConnectionConfig) -> laravel::Result
     Ok(())
 }
 
+/// A field's action in a copy's form draws it again still the copy of that record.
+async fn a_fields_action_keeps_the_copy(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = shop(connection).await?;
+    let sent = [("name", "Brass hook"), ("status", "active"), ("_replicate", "1")];
+    app.post("/admin/items/fields/name/suggest")
+        .acting_as(&admin)
+        .header("hx-request", "true")
+        .form(sent)
+        .await
+        .assert_ok()
+        .assert_see("value=\"Suggested\"")
+        .assert_see("name=\"_replicate\" value=\"1\"");
+    let sent = app
+        .post("/admin/items/fields/name/suggest")
+        .acting_as(&admin)
+        .form(sent)
+        .await;
+    sent.assert_redirect_to("/admin/items/create?replicate=1");
+    app.get("/admin/items/create?replicate=1")
+        .acting_as(&admin)
+        .with_cookies_from(&sent)
+        .await
+        .assert_ok()
+        .assert_see("value=\"Suggested\"");
+    Ok(())
+}
+
 on_each_database! {
+    a_fields_action_keeps_the_copy => "navis_replicate_field_action",
     a_link_leads_to_a_copy => "navis_replicate_link",
     replicate_opens_a_filled_form_for_a_new_record => "navis_replicate_form",
     a_copy_is_saved_as_a_new_record => "navis_replicate_save",

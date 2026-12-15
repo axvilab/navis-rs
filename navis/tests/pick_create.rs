@@ -6,7 +6,7 @@ mod support;
 use laravel::config::database::ConnectionConfig;
 use laravel::model::{BelongsTo, create, model};
 use laravel::testing::prelude::*;
-use navis::{Form, Resource};
+use navis::{Action, Filled, Form, Resource, Values};
 use support::{QueryLog, User, app, assert_queries, on_each_database};
 
 #[model]
@@ -49,6 +49,13 @@ pub struct Teams;
 #[navis::resource(input = StoreTeam, policy = TeamPolicy)]
 impl Resource for Teams {
     type Model = Team;
+
+    fn form(form: Form<Team>) -> Form<Team> {
+        form.field(Team::name).suffix_action(
+            Action::new("Suggest")
+                .run_form(async |_: Option<Team>, _: Values<Team>| Ok(Filled::set(Team::name, "Suggested"))),
+        )
+    }
 }
 
 #[model]
@@ -314,7 +321,35 @@ async fn a_title_with_control_characters_is_picked(connection: ConnectionConfig)
     Ok(())
 }
 
+/// A field's action in the form opened from a picker draws it again still made for that picker.
+async fn a_fields_action_keeps_the_picker(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = desk(connection, 3).await?;
+    let sent = [
+        ("name", ""),
+        ("_pick_for", "/admin/tickets/1/edit"),
+        ("_pick_field", "team_id"),
+    ];
+    app.post("/admin/teams/fields/name/suggest")
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .header("HX-Target", "nv-pick-form")
+        .form(sent)
+        .await
+        .assert_ok()
+        .assert_see("id=\"nv-pick-form\"")
+        .assert_see("value=\"Suggested\"")
+        .assert_see("name=\"_pick_for\" value=\"/admin/tickets/1/edit\"")
+        .assert_see("name=\"_pick_field\" value=\"team_id\"");
+    app.post("/admin/teams/fields/name/suggest")
+        .acting_as(&admin)
+        .form(sent)
+        .await
+        .assert_redirect_to("/admin/teams/create?pick_for=%2Fadmin%2Ftickets%2F1%2Fedit&pick_field=team_id");
+    Ok(())
+}
+
 on_each_database! {
+    a_fields_action_keeps_the_picker => "navis_pick_create_7",
     the_button_shows_to_those_who_may_create => "navis_pick_create_1",
     with_the_script_the_new_record_is_picked_in_place => "navis_pick_create_2",
     without_the_script_the_form_comes_back_with_the_new_record => "navis_pick_create_3",
