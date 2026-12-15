@@ -310,6 +310,14 @@ pub(crate) struct FieldActionSent {
     /// The related list the form was opened from.
     #[serde(default, rename = "_via")]
     via: Option<String>,
+    /// The form whose picker the record is for, and the picker's field.
+    #[serde(default, rename = "_pick_for")]
+    pick_for: Option<String>,
+    #[serde(default, rename = "_pick_field")]
+    pick_field: Option<String>,
+    /// The record the new record is a copy of.
+    #[serde(default, rename = "_replicate")]
+    replicate: Option<String>,
 }
 
 /// `POST {panel}/{resource}/fields/{field}/{action}`: a field's action in the form for a new
@@ -468,13 +476,19 @@ async fn field_action<U: PanelUser>(
                 .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key))),
             None => state.0.url(&format!("/{slug}/create")),
         };
-        // Still opened from the list it was, and coming back where it would.
+        // Still opened from the list or the picker it was, the copy of the same record, and
+        // coming back where it would.
         let mut query = form_urlencoded::Serializer::new(String::new());
-        if let Some(via) = &sent.via {
-            query.append_pair("via", via);
-        }
-        if let Some(back) = &sent.back {
-            query.append_pair("back", back);
+        for (name, value) in [
+            ("via", &sent.via),
+            ("replicate", &sent.replicate),
+            ("pick_for", &sent.pick_for),
+            ("pick_field", &sent.pick_field),
+            ("back", &sent.back),
+        ] {
+            if let Some(value) = value {
+                query.append_pair(name, value);
+            }
         }
         let query = query.finish();
         let page = if query.is_empty() {
@@ -528,6 +542,20 @@ async fn field_action<U: PanelUser>(
     }
     if let Some(list) = &list {
         in_list(&mut data, &list.via);
+    }
+    let picking = pick_target(
+        state,
+        &visit,
+        resource.as_ref(),
+        sent.pick_for.as_deref(),
+        sent.pick_field.as_deref(),
+        key.is_some(),
+    );
+    if let Some(picking) = &picking {
+        data["picking"] = picking.view();
+    }
+    if key.is_none() {
+        data["replicate"] = Value::from(sent.replicate);
     }
     data["asking"] = asking;
     if !from_dialog(&request) {
