@@ -14,6 +14,7 @@ use laravel::model::RelationCount;
 use laravel::time::civil::Date;
 use serde::de::DeserializeOwned;
 
+use crate::allowed::Rules;
 use crate::form::probe::{self, ValueShape};
 use crate::kind::{ChoiceFilter, DateRangeFilter, FilterContext, Filters, NumberRangeFilter, TextFilter, YesNoFilter};
 
@@ -59,6 +60,8 @@ pub(crate) struct FilterSpec {
     /// The relation a filter of [`FilterShape::Records`], [`FilterShape::Has`] or
     /// [`FilterShape::AtLeast`] goes through.
     pub relation: Option<FilterRelation>,
+    /// Who gets the filter; for anyone else the table doesn't have it.
+    pub rules: Rules,
 }
 
 /// The relation a filter goes through: the condition on its related records is built when the
@@ -132,6 +135,7 @@ impl FilterSpec {
             values,
             debounce: None,
             relation: None,
+            rules: Rules::default(),
         }
     }
 
@@ -148,6 +152,7 @@ impl FilterSpec {
             plain_number: false,
             debounce: None,
             relation: Some(relation),
+            rules: Rules::default(),
         }
     }
 }
@@ -177,6 +182,14 @@ impl std::fmt::Debug for Chosen {
 }
 
 impl FilterSpec {
+    /// The column of the rows it reads: a belongs-to's key, else the one it is named after.
+    pub(crate) fn held(&self) -> &'static str {
+        match &self.relation {
+            Some(FilterRelation::BelongsTo { foreign_key, .. }) => foreign_key,
+            _ => self.name,
+        }
+    }
+
     /// `chosen` as the address writes it.
     pub(crate) fn write(&self, chosen: &Chosen) -> String {
         match (chosen, &self.shape) {
@@ -265,6 +278,7 @@ pub(crate) fn condition(filter: &FilterSpec, chosen: &Chosen, cx: &FilterContext
 #[cfg(test)]
 mod tests {
     use super::{Chosen, FilterShape, FilterSpec, MOST_VALUES, raw, read};
+    use crate::allowed::Rules;
     use crate::kind::{
         ChoiceFilter, DateRangeFilter, Filters, NumberRangeFilter, TextFilter, YesNoFilter, in_minor_units,
     };
@@ -277,6 +291,7 @@ mod tests {
             plain_number: false,
             debounce: None,
             relation: None,
+            rules: Rules::default(),
         }
     }
 

@@ -24,6 +24,7 @@ use std::time::Duration;
 
 use laravel::db::Json;
 use laravel::http::UploadedFile;
+use laravel::model::{Columns, Model};
 use laravel::storage;
 
 /// Where one file field keeps its files.
@@ -49,6 +50,20 @@ pub struct Uploads {
     /// The file fields the form doesn't send, shown disabled or not at all: whatever comes for
     /// them changes nothing.
     unsent: Vec<&'static str>,
+    /// The fields `.allowed(..)` keeps from the user, whose columns keep the record's values.
+    withheld: Vec<&'static str>,
+}
+
+/// The columns of a model that a save writes as its form says: all but those `.allowed(..)` keeps
+/// from the user.
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct Written(Vec<&'static str>);
+
+impl<M> Columns<M> for Written {
+    fn names(self) -> Vec<&'static str> {
+        self.0
+    }
 }
 
 impl Uploads {
@@ -60,6 +75,7 @@ impl Uploads {
             stored: Mutex::default(),
             gone: Mutex::default(),
             unsent: Vec::new(),
+            withheld: Vec::new(),
         }
     }
 
@@ -68,6 +84,24 @@ impl Uploads {
     pub(crate) fn without(mut self, unsent: Vec<&'static str>) -> Self {
         self.unsent = unsent;
         self
+    }
+
+    /// The same, for a user the fields `withheld` are kept from.
+    pub(crate) fn withholding(mut self, withheld: &[&'static str]) -> Self {
+        self.withheld = withheld.to_vec();
+        self
+    }
+
+    /// When the form kept columns of `M` from the user, the others: what a save of a record
+    /// leaves out as it gives the kept ones the record's values again, whatever the input struct
+    /// made of them.
+    #[must_use]
+    pub fn written<M: Model>(&self) -> Option<Written> {
+        if self.withheld.is_empty() {
+            return None;
+        }
+        let names = M::META.columns.iter().map(|column| column.name);
+        Some(Written(names.filter(|name| !self.withheld.contains(name)).collect()))
     }
 
     /// Whether the form doesn't send the field.

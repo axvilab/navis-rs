@@ -64,7 +64,7 @@ pub(super) async fn sent_picks(
     resource: &dyn AnyResource,
     request: &mut Request,
 ) -> laravel::Result<serde_json::Map<String, Value>> {
-    let fields = resource.picker_fields();
+    let fields = resource.picker_fields(request)?;
     if fields.is_empty() {
         return Ok(serde_json::Map::new());
     }
@@ -90,8 +90,8 @@ pub(super) async fn refused_picks<U>(
 ) -> laravel::Result<Option<InvalidInput>> {
     let mut refused = Vec::new();
     let mut too_many = Vec::new();
-    for field in resource.picker_fields() {
-        let Some(picker) = resource.picker(field, state.0.pickers) else {
+    for field in resource.picker_fields(request)? {
+        let Some(picker) = resource.picker(request, field, state.0.pickers)? else {
             continue;
         };
         let Ok(Some(related)) = crate::resource::of_model(&state.0.resources, picker.related) else {
@@ -233,7 +233,7 @@ async fn choose_for<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let Some(picker) = resource.picker(&field, state.0.pickers) else {
+    let Some(picker) = resource.picker(&request, &field, state.0.pickers)? else {
         return Err(laravel::abort(404));
     };
     let form = match key.as_deref() {
@@ -247,6 +247,9 @@ async fn choose_for<U: PanelUser>(
     // Never a password or another secret, nor a file, in the session.
     for unkept in resource.unkept_fields() {
         input.remove(unkept);
+    }
+    for withheld in resource.withheld_fields(&request)? {
+        input.remove(withheld);
     }
     let copied = input.get("_replicate").and_then(sent_text);
     if let Some(record) = key.as_deref().or(copied.as_deref()) {
@@ -374,6 +377,9 @@ async fn field_action<U: PanelUser>(
     }
     // Lists as a save reads them: no empty word from a box of words, whose typing box is sent too.
     as_lists(&mut request, resource.list_shapes());
+    // Nothing for a field the user isn't allowed, nor from the action below.
+    let withheld = resource.withheld_fields(&request)?;
+    save::without_unsent(&mut request, withheld.clone());
     // Everything the form holds, as the user typed it.
     let kept = Arc::new(Mutex::new(serde_json::Map::new()));
     let into = Arc::clone(&kept);
@@ -466,7 +472,8 @@ async fn field_action<U: PanelUser>(
                 }
                 return Ok(Redirect::to(next).into_response());
             }
-            let set = as_the_form_shows_it(done.set, &resource.money_fields(), &visit.lang);
+            let mut set = as_the_form_shows_it(done.set, &resource.money_fields(), &visit.lang);
+            set.retain(|(name, _)| !withheld.contains(name));
             request.transform_input(move |input| {
                 for (name, value) in &set {
                     input.insert((*name).to_owned(), value.clone());
@@ -557,11 +564,11 @@ async fn field_action<U: PanelUser>(
     let picking = pick_target(
         state,
         &visit,
+        &request,
         resource.as_ref(),
-        sent.pick_for.as_deref(),
-        sent.pick_field.as_deref(),
+        (sent.pick_for.as_deref(), sent.pick_field.as_deref()),
         key.is_some(),
-    );
+    )?;
     if let Some(picking) = &picking {
         data["picking"] = picking.view();
     }

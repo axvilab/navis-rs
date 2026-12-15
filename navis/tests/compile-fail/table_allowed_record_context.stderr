@@ -1,0 +1,17 @@
+error[E0631]: type mismatch in closure arguments
+  --> tests/compile-fail/table_allowed_record_context.rs:54:10
+   |
+54 |         .allowed(|cx: &RecordContext<User, Order>| cx.record().margin_cents > 0)
+   |          ^^^^^^^ --------------------------------- found signature defined here
+   |          |
+   |          expected due to this
+   |
+   = note: expected closure signature `for<'a> fn(&'a PageContext<_>) -> _`
+              found closure signature `fn(&RecordContext<User, Order>) -> _`
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::allowed`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn allowed<U: PanelUser>(mut self, allowed: impl Fn(&PageContext<U>) -> bool + Send + Sync + 'static) -> Self
+   |                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::allowed`

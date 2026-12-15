@@ -18,12 +18,14 @@ pub async fn demo() -> laravel::Result<()> {
     wishlists().await
 }
 
-/// An admin who may enter the panel, a customer who may not, and an admin who hasn't verified
-/// their email address yet, whom the panel asks to.
+/// An admin who may enter the panel, one who doesn't see what the products cost the shop, a
+/// customer who may not enter, and an admin who hasn't verified their email address yet, whom the
+/// panel asks to.
 async fn users() -> laravel::Result<()> {
     let now = Some(laravel::time::Timestamp::now());
     for (name, email, is_admin, email_verified_at) in [
         ("Demo Admin", "demo@example.com", true, now),
+        ("Sam Storekeeper", "storekeeper@example.com", true, now),
         ("Casey Customer", "customer@example.com", false, now),
         ("Nova Newcomer", "new@example.com", true, None),
     ] {
@@ -32,6 +34,7 @@ async fn users() -> laravel::Result<()> {
             create!(User {
                 name,
                 is_admin,
+                sees_costs: email == "demo@example.com",
                 email_verified_at,
                 password: "demo",
                 ..
@@ -103,6 +106,7 @@ async fn products() -> laravel::Result<()> {
             category: CATEGORIES[at % CATEGORIES.len()],
             origin: (number % 9 != 0).then(|| ORIGINS[(at * 5) % ORIGINS.len()]),
             price_cents: 1_299 + number * 1_875,
+            cost_cents: 700 + number * 1_120,
             stock: i32::try_from((number * 37) % 240).unwrap_or(0),
             status: [
                 Status::Active,

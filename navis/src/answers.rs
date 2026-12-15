@@ -20,6 +20,23 @@ pub(crate) async fn remember_answers(mut request: Request, next: Next) -> Respon
     next.run(request).await
 }
 
+impl Answers {
+    fn known(&self, asked: &(String, String)) -> Option<Answer> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(asked)
+            .cloned()
+    }
+
+    fn keep(&self, asked: (String, String), answer: Answer) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(asked, answer);
+    }
+}
+
 /// The answer to `question` about the record with this key: the one given earlier in the
 /// request, or what `ask` says now. A request that didn't pass through the panel's middleware
 /// asks each time.
@@ -33,21 +50,29 @@ pub(crate) async fn answer(
         return ask.await;
     };
     let asked = (question.to_owned(), key);
-    let known = answers
-        .0
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(&asked)
-        .cloned();
-    if let Some(known) = known {
+    if let Some(known) = answers.known(&asked) {
         return Ok(known);
     }
     let answer = ask.await?;
-    answers
-        .0
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(asked, answer.clone());
+    answers.keep(asked, answer.clone());
+    Ok(answer)
+}
+
+/// [`answer`] to a question about no record, which needs nothing to wait for.
+pub(crate) fn answer_now(
+    request: &Request,
+    question: &str,
+    ask: impl FnOnce() -> laravel::Result<bool>,
+) -> laravel::Result<bool> {
+    let Some(answers) = request.extension::<Arc<Answers>>() else {
+        return ask();
+    };
+    let asked = (question.to_owned(), String::new());
+    if let Some(known) = answers.known(&asked) {
+        return Ok(known.allowed());
+    }
+    let answer = ask()?;
+    answers.keep(asked, Answer::from(answer));
     Ok(answer)
 }
 

@@ -52,6 +52,39 @@ pub(crate) struct FieldSpec {
     /// Which of the resource's forms show it, and which show it without sending it, when the
     /// form says.
     pub(super) per_form: Option<PerForm>,
+    /// Who gets the field; for anyone else the form doesn't have it.
+    pub(super) rules: Rules,
+}
+
+/// The fields of a form that `.allowed(..)` keeps from one user, by name: neither drawn nor read
+/// from what is sent.
+#[derive(Debug, Default)]
+pub(crate) struct WithheldFields {
+    pub(super) names: Vec<&'static str>,
+    /// How many of the first of them have a rule that says so; the rest wait for one of them
+    /// ([`Form::visible_when`]), so whether they show would tell its value.
+    pub(super) ruled: usize,
+}
+
+impl WithheldFields {
+    pub(crate) fn names(&self) -> &[&'static str] {
+        &self.names
+    }
+
+    pub(crate) fn has(&self, name: &str) -> bool {
+        self.names.contains(&name)
+    }
+
+    /// Whether the field is kept back only because the field it waits for is.
+    pub(crate) fn waits(&self, name: &str) -> bool {
+        self.names[self.ruled..].contains(&name)
+    }
+
+    /// The same, and the fields `names` too.
+    pub(crate) fn and(mut self, names: impl IntoIterator<Item = &'static str>) -> Self {
+        self.names.extend(names);
+        self
+    }
 }
 
 /// How a field's choices are laid out on the form, all in sight: [`Form::radio`],
@@ -349,6 +382,7 @@ impl FieldSpec {
             creatable: None,
             editable: None,
             per_form: None,
+            rules: Rules::default(),
         }
     }
 }

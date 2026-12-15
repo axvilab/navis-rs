@@ -182,6 +182,19 @@ and `delete`. Where it says no, the page is a 403, the row has no eye, and the r
 leads to its form when `update` allows it. A resource without a policy lets everyone who may
 enter the panel read its records.
 
+A value some users don't get takes `.allowed(..)`, as a table's
+[column](tables.md#columns-some-users-dont-get) does:
+
+```rust
+view.detail(Product::name)
+    .detail(Product::cost_cents)
+    .money_minor(Currency::USD)
+    .allowed(|cx: &PageContext<User>| cx.user().is_admin)
+```
+
+Who doesn't get the table's column doesn't get the value here either, and a page laid out as the
+form leaves out the fields its user doesn't get. A section or a tab with nothing left isn't drawn.
+
 The related lists on the page are offered to whoever may read the record; their buttons that
 add records to it, Create and Attach, only to whoever may change it.
 

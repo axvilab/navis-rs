@@ -1,0 +1,17 @@
+error[E0277]: `.allowed(..)` follows the column or the filter it is about, but here it follows `NoItem`
+  --> tests/compile-fail/table_allowed_before_column.rs:53:11
+   |
+53 |     table.allowed(admins).column(Order::number)
+   |           ^^^^^^^ needs a column or a filter right before it
+   |
+   = help: the trait `navis::cursor::TakesAllowed` is not implemented for `NoItem`
+   = note: name the item first: `.column(Order::margin_cents).allowed(..)`, `.filter(Order::margin_cents).allowed(..)`; who sees the whole table is the resource's `allowed` or its policy
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::allowed`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn allowed<U: PanelUser>(mut self, allowed: impl Fn(&PageContext<U>) -> bool + Send + Sync + 'static) -> Self
+   |     where
+   |         C: TakesAllowed,
+   |            ^^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::allowed`

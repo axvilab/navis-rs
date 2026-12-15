@@ -132,6 +132,7 @@
     "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.": "Nic nie zrobiono: wybierz naraz najwyżej :count rekord.|Nic nie zrobiono: wybierz naraz najwyżej :count rekordy.|Nic nie zrobiono: wybierz naraz najwyżej :count rekordów.",
     "Numbered list": "Lista numerowana",
     "One field needs your attention.|:count fields need your attention.": ":count pole wymaga uwagi.|:count pola wymagają uwagi.|:count pól wymaga uwagi.",
+    "This record can't be saved: a value you can't see here breaks one of its rules. Ask someone who can see it.": "Tego rekordu nie można zapisać: wartość, której tu nie widać, łamie jedną z jego reguł. Zwróć się do osoby, która ją widzi.",
     "Next": "Dalej",
     "Back": "Wstecz",
     "One error|:count errors": ":count błąd|:count błędy|:count błędów",

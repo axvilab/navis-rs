@@ -282,6 +282,47 @@ on a table, or on the panel for every table, names more or fewer; `0` only count
 Relations filter too: by their records, by whether a row has any, or by how many it has. See
 [Relations](relations.md#filters).
 
+## Columns some users don't get
+
+`.allowed(..)` after a column or a filter says who gets it, from the page's context, as a page's
+and a menu item's `allowed` do:
+
+```rust
+table
+    .column(Product::name)
+    .column(Product::cost_cents)
+    .money_minor(Currency::USD)
+    .sortable()
+    .allowed(|cx: &PageContext<User>| cx.user().is_admin)
+    .filter(Product::cost_cents)
+    .filter(Product::category)
+    .allowed(|cx: &PageContext<User>| cx.user().is_admin)
+```
+
+For anyone else the table doesn't have the column. It isn't hidden on the page: it isn't sent at
+all, and nothing that would tell its values works.
+
+- There is no cell, no heading, no entry in the column manager, no column in the CSV, and no value
+  on a record's page.
+- The search, the panel's search among them, doesn't look in it, the table doesn't sort by it,
+  also not when the address or `.default_sort(..)` asks, and a filter by the same column is gone
+  with it.
+- Related lists, cards and a page's `RecordList` show the same table, so the same holds there.
+- Another resource's column that shows it, `.column(Order::customer).show(Customer::email)`, or
+  works it out, `.column(Customer::orders).sum(Order::margin_cents)`, is gone for the same users.
+
+The rule is asked once a request, not for each row, and isn't about a record: hide a value in some
+rows with a computed column that answers `None` there. Given twice, both must agree. Who sees the
+records at all is the resource's `fn query` and its policy.
+
+A record's title is for everyone, so the panel never makes one of a column with a rule; a `fn title`
+of your own, and a `.helper(..)`, a `.tooltip(..)`, a `.link(..)` or a computed column, says what
+its closure says, and the panel can't tell what is in it; nor can it in the reason an action is
+refused with. Give a computed column a rule of its own: it takes `.allowed(..)` too.
+
+A rule is about the place it is on. The form's field of the same name takes
+[its own](forms.md#fields-some-users-dont-get).
+
 ## Relations
 
 A belongs-to shows the related record's title or one of its columns; a has-many or many-to-many

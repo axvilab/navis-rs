@@ -168,6 +168,71 @@ pub(crate) struct ColumnSpec<M> {
     pub relation: Option<RelationColumn>,
     /// The to-many relation the column shows; `read` reads the row's key.
     pub many: Option<ManyColumn<M>>,
+    /// Who gets the column; for anyone else the table doesn't have it.
+    pub rules: Rules,
+}
+
+/// What a table leaves out for one user: the columns and the filters that `.allowed(..)` keeps
+/// from them, by name.
+#[derive(Debug, Default)]
+pub(crate) struct Withheld {
+    columns: Vec<String>,
+    filters: Vec<&'static str>,
+}
+
+impl Withheld {
+    pub(crate) fn has_column<M>(&self, column: &ColumnSpec<M>) -> bool {
+        self.columns.iter().any(|name| *name == column.name)
+    }
+
+    pub(crate) fn has_filter(&self, filter: &filter::FilterSpec) -> bool {
+        self.filters.contains(&filter.name)
+    }
+}
+
+/// The rules of the related resources' own columns that a table's columns show, by the related
+/// model and its column.
+pub(crate) type Borrowed = HashMap<(TypeId, &'static str), Rules>;
+
+impl<M: Model> TableSpec<M> {
+    /// What the table leaves out for the user of `request`; `borrowed` are the rules of the
+    /// related columns it shows. A column's own rule holds for a filter that tells its values too.
+    pub(crate) fn withheld(&self, request: &Request, borrowed: &Borrowed) -> laravel::Result<Withheld> {
+        let mut withheld = Withheld::default();
+        for filter in &self.filters {
+            if !filter.rules.let_in(request)? {
+                withheld.filters.push(filter.name);
+            }
+        }
+        for column in self.columns() {
+            let own = column.rules.let_in(request)?;
+            let lent = match column.borrowed().and_then(|key| borrowed.get(&key)) {
+                Some(rules) => rules.let_in(request)?,
+                None => true,
+            };
+            if !own {
+                let told = self.filters.iter().filter(|filter| column.is_told_by(filter));
+                withheld.filters.extend(told.map(|filter| filter.name));
+            }
+            if !(own && lent) {
+                withheld.columns.push(column.name.to_string());
+            }
+        }
+        Ok(withheld)
+    }
+
+    /// The columns and filters with rules of their own, each as an error at start names it.
+    pub(crate) fn rules(&self) -> impl Iterator<Item = (String, &Rules)> {
+        let columns = self
+            .columns()
+            .iter()
+            .map(|column| (format!("column `{}`", column.name), &column.rules));
+        let filters = self
+            .filters
+            .iter()
+            .map(|filter| (format!("filter `{}`", filter.name), &filter.rules));
+        columns.chain(filters).filter(|(_, rules)| !rules.is_empty())
+    }
 }
 
 /// Adds what a to-many column shows to the query of a page of rows, given the condition that
@@ -307,6 +372,29 @@ impl<M> ColumnSpec<M> {
             disk: None,
             relation: None,
             many: None,
+            rules: Rules::default(),
+        }
+    }
+
+    /// The column of a related model whose values this one shows or adds up, by that model: who
+    /// doesn't get it there doesn't get it here.
+    pub(crate) fn borrowed(&self) -> Option<(TypeId, &'static str)> {
+        match (&self.relation, &self.many) {
+            (Some(relation), _) => Some((relation.related, relation.show?)),
+            (None, Some(many)) => match many.shows {
+                Many::Of(_, column) => Some((many.related, column)),
+                _ => None,
+            },
+            (None, None) => None,
+        }
+    }
+
+    /// Whether narrowing the rows by `filter` tells what the column shows: a filter of the same
+    /// column or belongs-to, or of the relation whose records it counts or names.
+    fn is_told_by(&self, filter: &filter::FilterSpec) -> bool {
+        match &self.many {
+            Some(many) => many.relation == filter.name && !matches!(many.shows, Many::Of(..)),
+            None => self.name == filter.name || self.field() == filter.held(),
         }
     }
 

@@ -552,6 +552,39 @@ alone already; `.disabled_on_edit()` then shows a field only `store`'s has in th
 disabled. A resource whose one input would give it both forms may go without either:
 `actions.without_create()` or `actions.without_edit()` (see [Actions](actions.md)).
 
+## Fields some users don't get
+
+`.allowed(..)` after a field says who gets it, as after a table's
+[column](tables.md#columns-some-users-dont-get):
+
+```rust
+form.field(Product::price_cents)
+    .field(Product::cost_cents)
+    .money_minor(Currency::USD)
+    .allowed(|cx: &PageContext<User>| cx.user().is_admin)
+```
+
+Anyone else's form doesn't have the field, and neither does a record's page laid out as the form.
+Its picker, its "Create ..." button and its actions answer as if there were no such field. What is
+sent for it anyway is dropped before anything reads it.
+
+- **A new record** is saved without it, so the input struct must let it be missing: an `Option` or
+  a `Sometimes`, checked at start; a list is empty. A copy of a record starts without it too.
+- **A record keeps its own value**, whatever the struct's type is: an `Option` isn't written empty,
+  as it is for a field [a form doesn't send](#fields-per-form). The panel puts the record's value in
+  the struct, so an `update` of your own reads the whole record; a `Sometimes` is left missing.
+  Links of a many-to-many and files stay as they are.
+- **The struct's rules** hold for that value as well. When it breaks one the record isn't saved, and
+  the form says that a value the user can't see is wrong, without naming it. A rule of another field
+  that compares itself with the hidden one answers by its value: leave such a rule out.
+- **A field that waits for it**, [`.visible_when(..)`](#fields-shown-on-a-condition), is gone with it,
+  as whether it shows would tell the value.
+- **A related list** whose new records it would tie to the list's record doesn't create them for
+  that user.
+
+The rule is asked once a request. It doesn't hide the table's column of the same name, nor does the
+column's rule hide the field: say it in both places, with one function.
+
 ## Fields shown on a condition
 
 `.visible_when(..)` shows a field only while another holds a value: a box ticked, a choice made,

@@ -21,6 +21,23 @@ pub(crate) trait AnyResource: Send + Sync {
     /// the user sees: the count a related list's tab shows.
     fn related_count<'a>(&'a self, request: &'a Request, base: Box<dyn Any + Send>) -> Boxed<'a, u64>;
 
+    /// Keeps the rules of the related resources' own columns its tables show, with every resource
+    /// of the panel known.
+    fn borrow_rules(&self, resources: &BTreeMap<String, Arc<dyn AnyResource>>);
+
+    /// The rules of its table's column of the model's `column`, which another table's column that
+    /// shows or adds it up obeys; none when the table has no such column.
+    fn column_rules(&self, column: &str) -> Rules;
+
+    /// The form's fields `.allowed(..)` keeps from the user of `request`, which no form of theirs
+    /// has: what comes for them anyway is dropped before anything reads it.
+    fn withheld_fields(&self, request: &Request) -> laravel::Result<Vec<&'static str>>;
+
+    /// What stands in the input for the fields kept from the user of `request`: the values of the
+    /// record with this key, or, for a new record, nothing in the lists its struct can't do
+    /// without.
+    fn stand_ins<'a>(&'a self, request: &'a Request, key: Option<&'a str>, seen: Seen<'a>) -> Boxed<'a, StartValues>;
+
     /// Whether the resource's form has a field of this name.
     fn has_field(&self, name: &str) -> bool;
 
@@ -98,7 +115,7 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// What the user chose in the table's column manager after it was sent as a form, from
     /// what they had chosen before.
-    fn choose_columns<'a>(&'a self, kept: &'a Choices, sent: &'a Sent) -> Boxed<'a, Choices>;
+    fn choose_columns<'a>(&'a self, request: &'a Request, kept: &'a Choices, sent: &'a Sent) -> Boxed<'a, Choices>;
 
     /// The table at the state the address asks for, every page of it, as a CSV download;
     /// `None` when the table isn't offered for download.
@@ -294,16 +311,21 @@ pub(crate) trait AnyResource: Send + Sync {
     /// query.
     fn may_run_on<'a>(&'a self, request: &'a Request, asked: &'a [(String, String)]) -> Boxed<'a, Vec<Answer>>;
 
-    /// The picker of the form's field `field`, the key of a belongs-to the resource lists;
-    /// `defaults` are the panel's.
-    fn picker(&self, field: &str, defaults: form::PickerDefaults) -> Option<form::Picker>;
+    /// The picker of the form's field `field`, the key of a belongs-to the resource lists, when
+    /// the user of `request` is allowed the field; `defaults` are the panel's.
+    fn picker(
+        &self,
+        request: &Request,
+        field: &str,
+        defaults: form::PickerDefaults,
+    ) -> laravel::Result<Option<form::Picker>>;
 
-    /// The form's fields that pick a related record.
-    fn picker_fields(&self) -> Vec<&'static str>;
+    /// The form's fields that pick a related record, of those the user of `request` is allowed.
+    fn picker_fields(&self, request: &Request) -> laravel::Result<Vec<&'static str>>;
 
     /// The related model and column of the table's filter `name`, when it filters by the
-    /// records of a belongs-to.
-    fn records_filter(&self, name: &str) -> Option<(TypeId, Option<Owner>)>;
+    /// records of a belongs-to and the user of `request` is allowed it.
+    fn records_filter(&self, request: &Request, name: &str) -> laravel::Result<Option<(TypeId, Option<Owner>)>>;
 
     /// A page of the records a picker of this resource's model offers: those the user of
     /// `request` sees, narrowed as the field asks, found by the resource's search.
@@ -417,10 +439,10 @@ pub(crate) trait AnyResource: Send + Sync {
     fn password_fields(&self) -> Vec<&'static str>;
     /// The fields the form for a record, when `editing`, or for a new record, doesn't send:
     /// what comes for them anyway is dropped.
-    fn unsent_fields(&self, editing: bool) -> Vec<&'static str>;
+    fn unsent_fields(&self, request: &Request, editing: bool) -> laravel::Result<Vec<&'static str>>;
     /// The fields the form for a record, when `editing`, or for a new record, sends only while
     /// another field holds some value.
-    fn conditions(&self, editing: bool) -> Vec<Condition>;
+    fn conditions(&self, request: &Request, editing: bool) -> laravel::Result<Vec<Condition>>;
 
     /// A Precognition request to the form for a new record, when the user may create one:
     /// what is wrong with the fields `only` names, with `errors` the fields' kinds found

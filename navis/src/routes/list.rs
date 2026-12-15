@@ -196,7 +196,7 @@ pub(crate) async fn columns<U: PanelUser>(
     if !sent.offered.is_empty() || !sent.offered_groups.is_empty() || sent.up.is_some() || sent.down.is_some() {
         // The form without the script: the choice kept so far, changed as the form says.
         let kept = Choices::parse(request.cookie(&name).as_deref());
-        let choices = resource.choose_columns(&kept, &sent).await?;
+        let choices = resource.choose_columns(&request, &kept, &sent).await?;
         let kept = serde_json::to_string(&choices)?;
         let back = back_in_panel(&state, &request).into_response();
         if kept.len() > columns::LONGEST {

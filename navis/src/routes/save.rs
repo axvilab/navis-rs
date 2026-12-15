@@ -52,9 +52,16 @@ pub(crate) async fn store<U: PanelUser>(
         return page_submit(&state, visit, page, None, (parts, &mut request)).await;
     }
     let resource = resource_of(&state, &visit, &slug)?;
-    let conditions = Conditions::sent(&mut request, resource.conditions(false)).await?;
+    // First of all, so nothing reads what came for a field the user isn't allowed.
+    let withheld = resource.withheld_fields(&request)?;
+    without_unsent(&mut request, withheld);
+    let asked = resource.conditions(&request, false)?;
+    let conditions = Conditions::sent(&mut request, asked).await?;
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), (&state, &visit.lang));
-    without_unsent(&mut request, resource.unsent_fields(false));
+    let unsent = resource.unsent_fields(&request, false)?;
+    without_unsent(&mut request, unsent);
+    let empty = resource.stand_ins(&request, None, visit.seen(&state)).await?;
+    put_stand_ins(&mut request, empty);
     let sent: Sent = request.validate().await?;
     let via = match sent.via.as_deref() {
         Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?),
@@ -97,11 +104,11 @@ pub(crate) async fn store<U: PanelUser>(
     let picking = pick_target(
         &state,
         &visit,
+        &request,
         resource.as_ref(),
-        sent.pick_for.as_deref(),
-        sent.pick_field.as_deref(),
+        (sent.pick_for.as_deref(), sent.pick_field.as_deref()),
         false,
-    );
+    )?;
     let (shown, within) = match via {
         Some((shown, query)) => (Some(shown), Some(query)),
         None => (None, None),
@@ -189,10 +196,15 @@ pub(crate) async fn update<U: PanelUser>(
         page_record(resource.as_ref(), page, None, &request).await?;
         return page_submit(&state, visit, page, None, (parts, &mut request)).await;
     }
-    let conditions = Conditions::sent(&mut request, resource.conditions(true)).await?;
+    // First of all, so nothing reads what came for a field the user isn't allowed.
+    let withheld = resource.withheld_fields(&request)?;
+    without_unsent(&mut request, withheld.clone());
+    let asked = resource.conditions(&request, true)?;
+    let conditions = Conditions::sent(&mut request, asked).await?;
     without_empty_passwords(&mut request, resource.password_fields());
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), (&state, &visit.lang));
-    without_unsent(&mut request, resource.unsent_fields(true));
+    let unsent = resource.unsent_fields(&request, true)?;
+    without_unsent(&mut request, unsent);
     let sent: Sent = request.validate().await?;
     // Sent from a page opened from a related list that takes editing away, nothing is saved.
     if relation_limits(&state, resource.as_ref(), sent.via.as_deref()).is_some_and(|limits| !limits.edit) {
@@ -207,11 +219,11 @@ pub(crate) async fn update<U: PanelUser>(
     let picking = pick_target(
         &state,
         &visit,
+        &request,
         resource.as_ref(),
-        sent.pick_for.as_deref(),
-        sent.pick_field.as_deref(),
+        (sent.pick_for.as_deref(), sent.pick_field.as_deref()),
         true,
-    );
+    )?;
     let times = resource
         .exact_times(&request, &key, None, reader(&state, &visit))
         .await?;
@@ -233,12 +245,17 @@ pub(crate) async fn update<U: PanelUser>(
         Some(errors) => Saved::Invalid(errors),
         None => {
             let picker = picking.as_ref().map(|picking| &picking.picker);
+            // The struct gets the record's own values for the fields the user isn't allowed, only
+            // now that all the user sent is checked.
+            let own = resource.stand_ins(&request, Some(&key), visit.seen(&state)).await?;
+            put_stand_ins(&mut request, own);
             resource
                 .update(&request, &key, removed, picker, visit.seen(&state))
                 .await?
         }
     };
     if matches!(saved, Saved::Invalid(_)) {
+        without_unsent(&mut request, withheld);
         typed.put_back(&mut request);
         if !from_script(&request) {
             without_stored_secrets(&mut request, resource.as_ref(), Some(&key)).await?;
@@ -365,7 +382,7 @@ fn without_new_files(request: &mut Request, fields: Vec<&'static str>) {
 /// The fields the form doesn't send, shown disabled or not at all, left out of what came: a
 /// value someone sent for one anyway never reaches the input struct. Added after the other
 /// rewrites, which may put a field back, such as an empty list.
-fn without_unsent(request: &mut Request, fields: Vec<&'static str>) {
+pub(super) fn without_unsent(request: &mut Request, fields: Vec<&'static str>) {
     if fields.is_empty() {
         return;
     }
@@ -374,6 +391,44 @@ fn without_unsent(request: &mut Request, fields: Vec<&'static str>) {
             input.remove(*field);
         }
     });
+}
+
+/// Puts in what the input struct gets for the fields the user isn't allowed.
+fn put_stand_ins(request: &mut Request, own: crate::resource::StartValues) {
+    if own.is_empty() {
+        return;
+    }
+    request.transform_input(move |input| {
+        input.extend(own.clone());
+    });
+}
+
+/// The key of what is wrong with a value the user isn't shown.
+const WITHHELD_KEY: &str = "_withheld";
+
+/// What is wrong, without a word of the fields the user isn't allowed: a rule's message may say
+/// their value. That one of them is wrong is said of the form as a whole.
+fn without_withheld(
+    state: &State,
+    lang: &str,
+    (resource, request): (&dyn AnyResource, &Request),
+    errors: InvalidInput,
+) -> laravel::Result<InvalidInput> {
+    let withheld = resource.withheld_fields(request)?;
+    let of_withheld = |key: &str| withheld.contains(&key.split('.').next().unwrap_or(key));
+    if !errors.errors().keys().any(|key| of_withheld(key)) {
+        return Ok(errors);
+    }
+    let mut said = InvalidInput::new();
+    for (key, messages) in errors.errors().iter().filter(|(key, _)| !of_withheld(key)) {
+        for message in messages {
+            said.add(key.clone(), message.clone());
+        }
+    }
+    let message =
+        "This record can't be saved: a value you can't see here breaks one of its rules. Ask someone who can see it.";
+    said.add(WITHHELD_KEY, state.0.i18n.get(lang, message, &[]));
+    Ok(said)
 }
 
 /// The form that sent the values its conditions are read from.
@@ -601,6 +656,7 @@ async fn answer<U: PanelUser>(
     // What is wrong, said of each field by its label, in the reader's language.
     let saved = match saved {
         Saved::Invalid(errors) => {
+            let errors = without_withheld(state, &visit.lang, (resource, request), errors)?;
             let labels = resource.field_labels(&reader(state, visit).names());
             Saved::Invalid(crate::i18n::relabel(errors, &labels, &state.0.i18n, &visit.lang))
         }

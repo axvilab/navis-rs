@@ -340,7 +340,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         seen: Seen<'_>,
         fresh: bool,
     ) -> laravel::Result<()> {
+        let withheld = self.fields_withheld(request)?;
         for (name, mut keys) in sent {
+            // The links of a field the user isn't allowed stay as they are.
+            if withheld.has(name) {
+                continue;
+            }
             let Some(relation) = self.relations.iter().find(|relation| relation.name == name) else {
                 continue;
             };

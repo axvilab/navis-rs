@@ -20,6 +20,7 @@ use std::marker::PhantomData;
 
 use serde::de::DeserializeOwned;
 
+use crate::cursor::TakesAllowed;
 use crate::cursor::cursor;
 pub use crate::cursor::{AfterSetting, Complete, Cursor, ImageCursor, NoItem, OnImage};
 use crate::form::probe::{self, ValueShape};
@@ -287,3 +288,33 @@ impl TypedFilterCursor for OnCountFilter {}
 impl<N> RelationFilterCursor for OnRelatedFilter<N> {}
 #[diagnostic::do_not_recommend]
 impl<N> RelationFilterCursor for OnManyToManyFilter<N> {}
+
+/// Who gets an item is said after any column and any filter.
+macro_rules! takes_allowed {
+    ($($state:ty $(, $param:ident)* => $filter:literal;)*) => {
+        $(
+            #[diagnostic::do_not_recommend]
+            impl<$($param),*> TakesAllowed for $state {
+                const FILTER: bool = $filter;
+            }
+        )*
+    };
+}
+
+takes_allowed! {
+    OnColumn<T>, T => false;
+    OnComputed<T>, T => false;
+    OnAggregate<T>, T => false;
+    OnRelated<N>, N => false;
+    OnManyToMany<N>, N => false;
+    OnFilter<T>, T => true;
+    OnRelatedFilter<N>, N => true;
+    OnManyToManyFilter<N>, N => true;
+    OnCountFilter => true;
+}
+
+// A column shown as a picture is the column it was.
+#[diagnostic::do_not_recommend]
+impl<C: TakesAllowed> TakesAllowed for OnImage<C> {
+    const FILTER: bool = C::FILTER;
+}

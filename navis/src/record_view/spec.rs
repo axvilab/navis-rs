@@ -4,6 +4,7 @@
 use laravel::model::Model;
 
 use super::{DetailOf, Empty, LabelPosition, ViewStyle};
+use crate::allowed::Rules;
 use crate::form::{Columns, Parts, Place, Section, Sections};
 use crate::icon::Icon;
 use crate::kind::{ImageKind, Shows};
@@ -96,6 +97,10 @@ pub(crate) struct EntrySpec {
     pub color: Option<Color>,
     /// The page names the value's kind, so it shows as a table's cell, not as its form field.
     pub as_cell: bool,
+    /// Who gets the value; for anyone else the page doesn't have it.
+    pub rules: Rules,
+    /// Laid out as the form is: it is the form's field, for whoever gets that.
+    pub of_field: bool,
 }
 
 impl EntrySpec {
@@ -117,6 +122,8 @@ impl EntrySpec {
             suffix: None,
             color: None,
             as_cell: false,
+            rules: Rules::default(),
+            of_field: false,
         }
     }
 }

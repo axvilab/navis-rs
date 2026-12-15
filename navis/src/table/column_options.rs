@@ -2,8 +2,11 @@
 //! and groups.
 
 use super::*;
+use crate::cursor::TakesAllowed;
 use crate::form::probe::ValueShape;
 use crate::kind::{BadgeKind, DateKind, DateTimeKind, KeptKind, KindOf, NumberKind, SinceKind, SwatchKind, TimeKind};
+use crate::page::PageContext;
+use crate::user::PanelUser;
 use crate::value::{Dated, FilePath, Holds, Numerical, Textual, Timed, WholeNumber};
 
 impl<M: Model> TableSpec<M> {
@@ -121,6 +124,38 @@ impl<M: Model, C> Table<M, C> {
             KeptKind::Column(shows) => self.spec.last().kind = Some(shows),
             KeptKind::Filter(filters) => self.spec.filter_kind(filters),
         }
+        self
+    }
+
+    /// Who gets the column or the filter just named, from the page's context, as everywhere in the
+    /// panel. For anyone else the table doesn't have it: no cell, no entry in the column manager, no
+    /// search in it, no sorting by it, not in the CSV nor on a record's page. A column's rule holds
+    /// for a filter by the same column too, and for another resource's column that
+    /// [shows](Self::show) this one or [adds it up](Self::sum). It is asked once a request; given
+    /// again, both must agree.
+    ///
+    /// ```ignore
+    /// table.column(Order::margin_cents).money_minor(Currency::USD)
+    ///     .allowed(|cx: &PageContext<User>| cx.user().is_admin)
+    /// ```
+    ///
+    /// What the application works out itself (a title, a tooltip, a description, a computed column)
+    /// shows what its closure says: name such a value there only with a rule of its own.
+    ///
+    /// # Panics
+    ///
+    /// At start, when `U` isn't the panel's type of user.
+    #[must_use]
+    pub fn allowed<U: PanelUser>(mut self, allowed: impl Fn(&PageContext<U>) -> bool + Send + Sync + 'static) -> Self
+    where
+        C: TakesAllowed,
+    {
+        let rules = if C::FILTER {
+            &mut self.spec.last_filter().rules
+        } else {
+            &mut self.spec.last().rules
+        };
+        rules.add(allowed);
         self
     }
 

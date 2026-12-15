@@ -47,6 +47,9 @@ pub struct StoreProduct {
     pub origin: Option<Origin>,
     #[validate(min_value(0))]
     pub price_cents: i64,
+    /// Not everyone's to see: missing from the form then, and the record keeps its own.
+    #[validate(min_value(0))]
+    pub cost_cents: Option<i64>,
     #[validate(min_value(0))]
     pub stock: i32,
     pub sale_ends_at: Option<Timestamp>,
@@ -90,6 +93,11 @@ pub struct Restock {
     pub note: Option<String>,
 }
 
+/// Who sees what a product costs the shop, in the table, the form and on its page.
+fn sees_costs(cx: &PageContext<User>) -> bool {
+    cx.user().sees_costs
+}
+
 pub struct Products;
 
 #[navis::resource(
@@ -130,6 +138,12 @@ impl Resource for Products {
                     .label("Price")
                     .money_minor(Currency::USD)
                     .sortable()
+                    .column(Product::cost_cents)
+                    .label("Cost")
+                    .money_minor(Currency::USD)
+                    .sortable()
+                    .hidden_by_default()
+                    .allowed(sees_costs)
                     .column(Product::stock)
                     .stock_level(5)
                     .sortable()
@@ -315,6 +329,10 @@ impl Resource for Products {
             .field(Product::price_cents)
             .label("Price")
             .money_minor(Currency::USD)
+            .field(Product::cost_cents)
+            .label("Cost")
+            .money_minor(Currency::USD)
+            .allowed(sees_costs)
             .field(Product::stock)
             .stock_count()
             .field(Product::sale_ends_at)

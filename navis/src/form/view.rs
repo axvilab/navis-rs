@@ -113,19 +113,22 @@ impl PartView {
 /// but hidden. Fields the form can't draw yet (lists, nested structs) are left out.
 pub(crate) fn view<M: Model + Debug>(
     form: &FormSpec<M>,
+    withheld: &WithheldFields,
     record: Option<&M>,
     names: &Names<'_>,
     zone: &TimeZone,
 ) -> Vec<SectionView> {
     let hidden = record.map(|record| encrypted::each(record, &encrypted::HIDDEN.into()));
-    starting(form, record, hidden.as_ref(), names, zone)
+    starting(form, withheld, record, hidden.as_ref(), names, zone)
 }
 
 /// The form to fill in, for `record`, which the user may change, or for a new record when there
 /// is none: each field starts from its value in `start`, what the resource's `create` or `edit`
 /// gave, when it is there; from the record otherwise, an encrypted value in plain text, or empty.
+/// The fields `withheld` from the user aren't in it.
 pub(crate) fn starting<M: Model + Debug>(
     form: &FormSpec<M>,
+    withheld: &WithheldFields,
     record: Option<&M>,
     start: Option<&serde_json::Map<String, serde_json::Value>>,
     names: &Names<'_>,
@@ -137,7 +140,7 @@ pub(crate) fn starting<M: Model + Debug>(
         }
         record.and_then(|record| column_value(record, spec.field.name))
     };
-    drawn(form, record.is_some(), &read, names, zone)
+    drawn(form, (record.is_some(), withheld), &read, names, zone)
 }
 
 /// The form for a new record filled from `source`, a record to copy: each field that is a
@@ -146,6 +149,7 @@ pub(crate) fn starting<M: Model + Debug>(
 /// resource's `create` gave, or empty.
 pub(crate) fn replica<M: Model + Debug>(
     form: &FormSpec<M>,
+    withheld: &WithheldFields,
     source: &M,
     except: &[&'static str],
     start: Option<&serde_json::Map<String, serde_json::Value>>,
@@ -163,7 +167,7 @@ pub(crate) fn replica<M: Model + Debug>(
             .and_then(|start| start.get(name))
             .and_then(|value| start_scalar(value, &spec.field.kind))
     };
-    drawn(form, false, &read, names, zone)
+    drawn(form, (false, withheld), &read, names, zone)
 }
 
 /// The value of `record`'s column `name` as a form edits it, when the model has such a column.
@@ -214,18 +218,18 @@ fn fits_a_float(decimal: &Decimal) -> bool {
 }
 
 /// The form for a record, when `editing`, or for a new record, each field's value as `read`
-/// gives it: the fields that form shows, some of them disabled.
+/// gives it: the fields that form shows, some of them disabled, none of those `withheld`.
 fn drawn<M: Model>(
     form: &FormSpec<M>,
-    editing: bool,
+    (editing, withheld): (bool, &WithheldFields),
     read: &dyn Fn(&FieldSpec) -> Option<CellValue>,
     names: &Names<'_>,
     zone: &TimeZone,
 ) -> Vec<SectionView> {
-    let hidden = form.hidden_in(editing);
+    let hidden = form.hidden_in(editing, withheld);
     let disabled = form.disabled_in(editing);
     sections_of(
-        (&form.fields, &form.conditions(editing)),
+        (&form.fields, &form.conditions(editing, withheld)),
         (&form.blocks, &hidden, &disabled),
         form.sections.columns,
         read,
@@ -317,6 +321,7 @@ pub(super) fn sections_of(
     place(&mut sections, blocks);
     // A run with nothing to show goes, but a step or a tab it starts stays, for the runs after
     // it; one with nothing at all in it isn't drawn.
+    without_empty_parts(&mut sections);
     sections.retain(|section| {
         !section.fields.is_empty() || !section.blocks.is_empty() || section.step.is_some() || section.tab.is_some()
     });
@@ -333,6 +338,24 @@ pub(super) fn sections_of(
             .map(|condition| WhenView::of(condition, conditions, &values));
     }
     sections
+}
+
+/// Takes away the steps and the tabs none of whose runs has anything to show, such as a tab of
+/// fields the user isn't allowed.
+fn without_empty_parts(sections: &mut [SectionView]) {
+    let (mut in_step, mut in_tab) = (false, false);
+    for section in sections.iter_mut().rev() {
+        let shows = !section.fields.is_empty() || !section.blocks.is_empty();
+        (in_step, in_tab) = (in_step || shows, in_tab || shows);
+        if section.tab.is_some() {
+            section.tab = section.tab.take().filter(|_| in_tab);
+            in_tab = false;
+        }
+        if section.step.is_some() {
+            section.step = section.step.take().filter(|_| in_step);
+            (in_step, in_tab) = (false, false);
+        }
+    }
 }
 
 fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone: &TimeZone) -> FieldView {

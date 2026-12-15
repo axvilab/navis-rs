@@ -35,6 +35,7 @@ macro_rules! conditional {
 }
 
 pub mod action;
+mod allowed;
 mod answers;
 pub mod auth;
 pub mod block;

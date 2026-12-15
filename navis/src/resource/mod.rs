@@ -26,10 +26,11 @@ use laravel::validation::InvalidInput;
 use serde::Serialize;
 
 use crate::action::{self, Actions, Done, Gate, Permission, Run, Spec};
+use crate::allowed::Rules;
 use crate::form::probe::Field;
 use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
-use crate::form::{self, Condition, Form, FormSpec, ListShape, Money, Place, SectionView, Shapes};
+use crate::form::{self, Condition, Form, FormSpec, ListShape, Money, Place, SectionView, Shapes, WithheldFields};
 use crate::i18n::Reader;
 use crate::menu::{MenuGroup, MenuParent};
 use crate::page::ErasedPage;
@@ -44,8 +45,8 @@ use crate::table::list::{
     self, ActionButton, Facts, ListState, RelationQuery, RowRights, Shape, TableView, ViewContext,
 };
 use crate::table::{
-    ColumnSpec, ColumnTitles, Function, Look, Many, ManyCell, RelationColumn, Table, TableSpec, TitleLookup, Titled,
-    cell, export,
+    Borrowed, ColumnSpec, ColumnTitles, Function, Look, Many, ManyCell, RelationColumn, Table, TableSpec, TitleLookup,
+    Titled, Withheld, cell, export,
 };
 use crate::{Color, Icon};
 
@@ -146,7 +147,8 @@ pub trait Resource: Send + Sync + 'static {
     /// What a record is called in the panel: in the question before deleting it, in its form's
     /// title. By default the first of its `name`, `title`, `label`, `subject`, `reference`, `sku`
     /// or `email` columns that has text, else the first column with a unique index of its own
-    /// that has text (an order's `number`), else its key.
+    /// that has text (an order's `number`), else its key; never one that `.allowed(..)` keeps
+    /// from some users.
     fn title(record: &Self::Model) -> String {
         default_title(record)
     }
@@ -351,7 +353,7 @@ fn default_title<M: Model + std::fmt::Debug>(record: &M) -> String {
     const NAMING: [&str; 7] = ["name", "title", "label", "subject", "reference", "sku", "email"];
     let text = |name: &str| {
         let column = M::META.columns.iter().find(|column| column.name == name)?;
-        if crate::encrypted::holds(record, column) {
+        if crate::encrypted::holds(record, column) || crate::title::is_guarded::<M>(column.name) {
             return None;
         }
         match crate::table::cell::read((column.value)(record)).1? {

@@ -333,6 +333,7 @@ impl<M: Model> FormSpec<M> {
                         tab: spec.parts.step.clone().or_else(|| spec.parts.tab.clone()),
                         fieldset: spec.parts.fieldset.clone(),
                     },
+                    of_field: true,
                     ..crate::record_view::EntrySpec::named(spec.field.name, spec.label.clone())
                 })
             })

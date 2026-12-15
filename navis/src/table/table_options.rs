@@ -274,7 +274,7 @@ impl<M: Model> TableSpec<M> {
     }
 
     /// The filter just named; a cursor on a filter has one.
-    fn last_filter(&mut self) -> &mut filter::FilterSpec {
+    pub(super) fn last_filter(&mut self) -> &mut filter::FilterSpec {
         let model = M::META.name;
         self.filters
             .last_mut()

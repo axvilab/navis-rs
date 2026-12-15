@@ -20,6 +20,9 @@ pub struct User {
     pub email_verified_at: Option<Timestamp>,
     #[default]
     pub is_admin: bool,
+    /// Sees what the shop pays for its products.
+    #[default]
+    pub sees_costs: bool,
     #[serde(skip)]
     pub password: PasswordHash,
     #[serde(skip)]
@@ -50,6 +53,8 @@ pub struct Product {
     pub sku: String,
     pub category: Category,
     pub price_cents: i64,
+    /// What the shop pays for it.
+    pub cost_cents: Option<i64>,
     #[default]
     pub stock: i32,
     pub status: Status,

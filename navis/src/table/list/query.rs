@@ -9,14 +9,17 @@ pub(crate) struct Shape<'a, M: Model> {
     /// What a related list leaves out as leading back to its record: the column its belongs-to
     /// back fills, or its to-many back; the list shows neither its columns nor its filter.
     left_out: Option<&'a str>,
+    /// What `.allowed(..)` keeps from the user: for them the table has none of it.
+    withheld: Withheld,
 }
 
 impl<'a, M: Model> Shape<'a, M> {
-    pub(crate) fn new(table: &'a TableSpec<M>, facts: Option<&'a Facts>) -> Self {
+    pub(crate) fn new(table: &'a TableSpec<M>, facts: Option<&'a Facts>, withheld: Withheld) -> Self {
         Self {
             table,
             facts,
             left_out: None,
+            withheld,
         }
     }
 
@@ -28,15 +31,22 @@ impl<'a, M: Model> Shape<'a, M> {
     }
 
     /// The filters the table offers.
-    pub(crate) fn filters(&self) -> impl Iterator<Item = &'a FilterSpec> + use<'a, M> {
-        let left_out = self.left_out;
-        self.table.filters.iter().filter(move |filter| {
-            let held = match &filter.relation {
-                Some(filter::FilterRelation::BelongsTo { foreign_key, .. }) => *foreign_key,
-                _ => filter.name,
-            };
-            left_out != Some(held)
-        })
+    pub(crate) fn filters(&self) -> impl Iterator<Item = &'a FilterSpec> + '_ {
+        self.table
+            .filters
+            .iter()
+            .filter(|filter| self.left_out != Some(filter.held()) && !self.withheld.has_filter(filter))
+    }
+
+    /// Whether the user is kept from the table's column that shows or holds the model's column
+    /// `name`.
+    pub(crate) fn withholds(&self, name: &str) -> bool {
+        let of_name = |column: &&ColumnSpec<M>| column.name == name || column.shows(name);
+        self.table
+            .columns()
+            .iter()
+            .filter(of_name)
+            .any(|column| self.withheld.has_column(column))
     }
 
     /// The table's definition.
@@ -51,8 +61,15 @@ impl<'a, M: Model> Shape<'a, M> {
 
     /// The columns shown: the named ones, or of the generated ones those the model exposes and
     /// that don't hold a secret. Until a row has told what the model exposes, a generated table
-    /// shows none: nothing is shown that might be hidden.
+    /// shows none: nothing is shown that might be hidden. Never one the user isn't allowed.
     pub(crate) fn columns(&self) -> Vec<&'a ColumnSpec<M>> {
+        let mut columns = self.known_columns();
+        columns.retain(|column| !self.withheld.has_column(column));
+        columns
+    }
+
+    /// The columns the table shows whoever is allowed all of them.
+    pub(crate) fn known_columns(&self) -> Vec<&'a ColumnSpec<M>> {
         let left_out = |column: &&ColumnSpec<M>| {
             self.left_out.is_some_and(|left_out| {
                 left_out == column.field() || column.many.as_ref().is_some_and(|many| many.relation == left_out)
@@ -117,6 +134,9 @@ impl<'a, M: Model> Shape<'a, M> {
     /// hold: text holding the term, or a whole number equal to it; an enum's values by the words
     /// they show in, as [`search`](Self::search) finds them.
     pub(crate) fn search_column(&self, name: &str, term: &str, names: &Names<'_>) -> Vec<Condition> {
+        if self.withholds(name) {
+            return Vec::new();
+        }
         let choices = self.table.spec(name).and_then(|column| column.choices.as_deref());
         let kind = self.facts.and_then(|facts| facts.kinds.get(name).copied());
         found(name, choices, kind, term, names).into_iter().collect()
@@ -159,14 +179,14 @@ impl<'a, M: Model> Shape<'a, M> {
     }
 
     /// The order asked for when the column may be sorted by, else the table's own, else newest
-    /// first.
+    /// first. The table's own never by a column the user isn't allowed: the order tells its values.
     pub(crate) fn order(&self, state: &ListState) -> (&'a str, Direction) {
         let asked = state.sort.as_ref().and_then(|(name, direction)| {
             let column = self.columns().into_iter().find(|column| column.name == name.as_str())?;
             self.is_sorted(column).then_some((column.name.as_ref(), *direction))
         });
         asked
-            .or(self.table.default_sort)
+            .or(self.table.default_sort.filter(|(name, _)| !self.withholds(name)))
             .unwrap_or((M::META.key.name(), Direction::Descending))
     }
 }

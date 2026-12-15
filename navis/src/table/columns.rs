@@ -243,7 +243,7 @@ impl<'a, M: Model> Arranged<'a, M> {
 
     /// The row of group headings over the columns, when the table has groups.
     pub(crate) fn group_row(&self, names: &Names<'_>) -> Option<Vec<GroupCell>> {
-        if self.table.groups.is_empty() {
+        if !self.entries.iter().any(|entry| matches!(entry, Entry::Group(..))) {
             return None;
         }
         let row = self
@@ -320,8 +320,24 @@ impl<'a, M: Model> Arranged<'a, M> {
             items,
             reorderable: self.table.reorderable,
             columns: self.table.manager_columns.count(),
-            choices: serde_json::to_string(self.choices).unwrap_or_default(),
+            choices: serde_json::to_string(&self.kept()).unwrap_or_default(),
         })
+    }
+
+    /// The user's choice without the columns and groups that aren't theirs to see: another user's
+    /// of the same browser, or one they were allowed before.
+    fn kept(&self) -> Choices {
+        let columns: Vec<String> = self.columns.iter().map(|column| column_key(&column.name)).collect();
+        let entries: Vec<String> = self.entries.iter().map(|entry| self.key(entry)).collect();
+        let mut kept = self.choices.clone();
+        kept.visible
+            .retain(|name, _| self.columns.iter().any(|column| column.name == name.as_str()));
+        kept.order.retain(|key| entries.contains(key));
+        kept.groups.retain(|key, _| entries.contains(key));
+        for members in kept.groups.values_mut() {
+            members.retain(|key| columns.contains(key));
+        }
+        kept
     }
 }
 
