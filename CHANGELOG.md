@@ -113,6 +113,9 @@ What 0.5 deprecated is gone; each line names what replaces it.
   record does.
 - A form in a dialog opened from a related list names the list in its own page's address, so
   signing in again or deleting from it keeps the list's limits.
+- A field that picks several records takes at most 10,000, a filter at most 200 values from the
+  address, and a page of a picker's records far past the last one is empty: none of them is an
+  error of the database.
 
 ## [0.5.2] - 2026-12-14
 

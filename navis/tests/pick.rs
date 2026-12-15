@@ -264,7 +264,22 @@ async fn a_page_of_options_is_one_query(connection: ConnectionConfig) -> laravel
     Ok(())
 }
 
+/// A page past any the records have is empty, however far, not an error of the database.
+async fn a_page_past_the_last_is_empty(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = blog(connection, 2).await?;
+    for page in ["1000", "18446744073709551615"] {
+        app.get(format!("/admin/pick/posts/user_id?page={page}"))
+            .acting_as(&admin)
+            .header("hx-request", "true")
+            .await
+            .assert_ok()
+            .assert_dont_see("<option");
+    }
+    Ok(())
+}
+
 on_each_database! {
+    a_page_past_the_last_is_empty => "navis_pick_past_last",
     a_script_gets_the_options_it_may_pick => "navis_pick_1",
     the_options_come_a_page_at_a_time => "navis_pick_2",
     without_the_script_the_records_lead_back_to_the_form => "navis_pick_3",

@@ -249,6 +249,7 @@
     "Choose one to attach.": "Wybierz, co dołączyć.",
     "Choose…": "Wybierz…",
     "Choose one of the offered records.": "Wybierz jeden z proponowanych rekordów.",
+    "Choose at most :count records.": "Wybierz maksymalnie :count rekordów.",
     "Hidden": "Ukryte",
     "Loading more…": "Wczytywanie kolejnych…",
     "+:count": "+:count",

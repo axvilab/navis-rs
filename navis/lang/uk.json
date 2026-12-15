@@ -249,6 +249,7 @@
     "Choose one to attach.": "Оберіть, що приєднати.",
     "Choose…": "Обрати…",
     "Choose one of the offered records.": "Оберіть один із запропонованих записів.",
+    "Choose at most :count records.": "Оберіть щонайбільше :count записів.",
     "Hidden": "Приховано",
     "Loading more…": "Завантаження ще…",
     "+:count": "+:count",

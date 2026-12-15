@@ -40,6 +40,9 @@ pub(crate) enum FilterShape {
 /// The most records a filter by records keeps from the address.
 const MOST_RECORDS: usize = 50;
 
+/// The most values of one filter the address gives; more are left out.
+const MOST_VALUES: usize = 200;
+
 /// A filter of a table.
 #[derive(Clone, Debug)]
 pub(crate) struct FilterSpec {
@@ -215,6 +218,8 @@ pub(crate) fn raw(query: Option<&str>) -> Vec<(String, String)> {
             put(&name, &value, &|kept, value| {
                 if kept.is_empty() {
                     value.to_owned()
+                } else if kept.matches(',').count() + 1 >= MOST_VALUES {
+                    kept.to_owned()
                 } else {
                     format!("{kept},{value}")
                 }
@@ -259,7 +264,7 @@ pub(crate) fn condition(filter: &FilterSpec, chosen: &Chosen, cx: &FilterContext
 
 #[cfg(test)]
 mod tests {
-    use super::{Chosen, FilterShape, FilterSpec, raw, read};
+    use super::{Chosen, FilterShape, FilterSpec, MOST_VALUES, raw, read};
     use crate::kind::{
         ChoiceFilter, DateRangeFilter, Filters, NumberRangeFilter, TextFilter, YesNoFilter, in_minor_units,
     };
@@ -308,6 +313,14 @@ mod tests {
             raw(Some("price%3Ato=50")),
             vec![("price".to_owned(), "..50".to_owned())]
         );
+    }
+
+    #[test]
+    fn the_address_gives_a_filter_only_so_many_values() {
+        let query = vec!["status=x"; MOST_VALUES + 50].join("&");
+        let pairs = raw(Some(&query));
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].1.split(',').count(), MOST_VALUES);
     }
 
     #[test]

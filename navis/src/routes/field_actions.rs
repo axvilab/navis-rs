@@ -73,6 +73,10 @@ pub(super) async fn sent_picks(
     Ok(sent)
 }
 
+/// The most records a field that picks several takes: every one is a parameter of one query, and
+/// SQLite takes 32,766 of them.
+const MOST_PICKS: usize = 10_000;
+
 /// The picks the form sent that its pickers don't offer, as messages at their fields: a value
 /// outside the related resource's scope or the field's options, or, where the user doesn't see
 /// the related records, any other than the record's own.
@@ -85,6 +89,7 @@ pub(super) async fn refused_picks<U>(
     key: Option<&str>,
 ) -> laravel::Result<Option<InvalidInput>> {
     let mut refused = Vec::new();
+    let mut too_many = Vec::new();
     for field in resource.picker_fields() {
         let Some(picker) = resource.picker(field, state.0.pickers) else {
             continue;
@@ -100,7 +105,15 @@ pub(super) async fn refused_picks<U>(
                 Some(value) => sent_text(value).into_iter().collect(),
                 None => Vec::new(),
             };
-            let values: Vec<String> = values.into_iter().filter(|value| !value.is_empty()).collect();
+            let mut seen = std::collections::HashSet::new();
+            let values: Vec<String> = values
+                .into_iter()
+                .filter(|value| !value.is_empty() && seen.insert(value.clone()))
+                .collect();
+            if values.len() > MOST_PICKS {
+                too_many.push(field);
+                continue;
+            }
             if sees && !values.is_empty() && !related.offers_all(request, &picker, &values).await? {
                 refused.push(field);
             }
@@ -130,13 +143,21 @@ pub(super) async fn refused_picks<U>(
             refused.push(field);
         }
     }
-    if refused.is_empty() {
+    if refused.is_empty() && too_many.is_empty() {
         return Ok(None);
     }
-    let message = state.0.i18n.get(&visit.lang, "Choose one of the offered records.", &[]);
-    Ok(Some(refused.into_iter().fold(InvalidInput::new(), |errors, field| {
-        errors.with(field, message.clone())
-    })))
+    let i18n = &state.0.i18n;
+    let not_offered = i18n.get(&visit.lang, "Choose one of the offered records.", &[]);
+    let most = crate::format::Formats::new(&visit.lang).number(MOST_PICKS as f64, 0);
+    let fewer = i18n.get(&visit.lang, "Choose at most :count records.", &[("count", most)]);
+    let errors = refused.into_iter().fold(InvalidInput::new(), |errors, field| {
+        errors.with(field, not_offered.clone())
+    });
+    Ok(Some(
+        too_many
+            .into_iter()
+            .fold(errors, |errors, field| errors.with(field, fewer.clone())),
+    ))
 }
 
 /// A form opened again with `?_picked[field]=value`, from the page its user chose a record on:
