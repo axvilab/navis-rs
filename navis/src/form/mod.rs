@@ -59,6 +59,7 @@ use crate::table::{ByJoin, ByQuery, ColumnSpec, Marks, listed};
 
 mod build;
 mod carry;
+mod cells;
 mod condition;
 pub mod cursor;
 mod depends;

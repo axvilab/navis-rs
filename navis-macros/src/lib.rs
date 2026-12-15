@@ -1068,7 +1068,7 @@ fn writes(
         ::std::result::Result::Ok(::std::result::Result::Ok(record))
     };
     // The columns of the fields the user isn't allowed keep the record's values, whatever the input
-    // struct made of them.
+    // struct made of them; in a save of a table's cell, all but the cell's do.
     let own = quote! {
         let own = uploads.written::<#model>().map(|written| (::std::clone::Clone::clone(&record), written));
     };

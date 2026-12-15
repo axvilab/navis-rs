@@ -2875,6 +2875,46 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-toggle-button:focus-visible .nv-toggle-track { outline: 2px solid var(--nv-focus); outline-offset: 2px; }
 .nv-toggle-form { display: inline-flex; vertical-align: middle; }
 
+/* A cell edited in the table. Its value shows as in any other; a pencil beside it, quiet until the
+   row is pointed at, opens the control in its place, and so does a click on the value. */
+.nv-cell-edit { position: relative; display: inline-flex; align-items: center; gap: var(--nv-space-2); max-width: 100%; vertical-align: middle; }
+.nv-cell-shown { min-width: 0; }
+/* At the side the text starts from, so a column of numbers keeps its edge. */
+[data-align="end"] > .nv-cell-edit { flex-direction: row-reverse; }
+.nv-cell-open {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  padding: var(--nv-space-1);
+  border: 0;
+  border-radius: calc(var(--r) * 0.6);
+  background: none;
+  color: var(--nv-muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.nv-cell-open svg { width: calc(var(--fs) * 0.95); height: calc(var(--fs) * 0.95); }
+.nv-cell-open:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 1px; opacity: 1; }
+[data-script] .nv-cell-edit { cursor: text; }
+.nv-table tr:hover .nv-cell-open { opacity: 0.6; }
+.nv-cell-edit:hover .nv-cell-open { opacity: 1; color: var(--nv-ink); }
+@media (hover: none) { .nv-cell-open { opacity: 0.7; } }
+/* Opening needs the script; without it the value is text, changed in the form. */
+:root:not([data-script]) .nv-cell-open { display: none; }
+.nv-cell-edit:has(> .nv-cell-form) { display: block; cursor: auto; }
+.nv-cell-edit:has(> .nv-cell-form) > :not(.nv-cell-form) { display: none; }
+/* A little into the cell's own padding, so the columns beside it hardly move as it opens. */
+.nv-cell-form { min-width: 6.5rem; margin-inline: calc(var(--px) * -0.6); text-align: start; }
+.nv-cell-form .nv-control { min-height: calc(var(--h) * 0.85); }
+.nv-cell-form .nv-control-input { width: 100%; min-width: 5.5rem; padding-inline: calc(var(--px) * 0.6); }
+.nv-cell-form .nv-control-select { padding-inline-end: calc(var(--px) * 2.2); }
+.nv-cell-form[data-submitting] .nv-control { opacity: 0.6; }
+[data-align="end"] .nv-cell-form input { text-align: end; }
+.nv-cell-switch { display: inline-block; vertical-align: middle; }
+.nv-cell-error { max-width: 18rem; margin-top: var(--nv-space-2); text-align: start; white-space: normal; font-size: calc(var(--fs) * 0.95); }
+.nv-cell-error:empty { display: none; }
+.nv-cell-error .nv-field-error { align-items: flex-start; }
+
 /* One box per digit of a code. */
 .nv-otp { display: flex; gap: var(--nv-space-4); min-width: 0; margin: 0; padding: 0; border: 0; }
 .nv-otp-box {
@@ -3842,6 +3882,10 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
     white-space: nowrap;
   }
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-main:has(.nv-cell-more) { display: inline-flex; }
+  /* A value edited in place stands where the others do, its pencil before it. */
+  .nv-table tbody td[data-col]:not([data-first]) > .nv-cell-edit { justify-self: end; flex-direction: row-reverse; }
+  .nv-table tbody td[data-col]:not([data-first]) > .nv-cell-edit:has(> .nv-cell-form) { justify-self: stretch; }
+  .nv-table tbody .nv-cell-form { margin-inline: 0; }
   /* An opened list fills the value's side of the card, at its end like the other values. */
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-main:has(> .nv-cell-many[open]) { display: block; white-space: normal; }
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-main:has(> .nv-cell-many[open]) > .nv-cell-text:not([data-line-clamp]) { display: none; }

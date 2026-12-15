@@ -286,6 +286,9 @@ pub(crate) struct TableView {
     pub label_only: bool,
     pub empty: Option<Empty>,
     pub pagination: Option<Pagination>,
+    /// The controls of the columns edited in their cells, one for each, which the script puts in
+    /// the cell the user opens.
+    pub controls: Vec<crate::form::FieldView>,
 }
 
 /// Where a table is and how to talk about it.
@@ -604,6 +607,7 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
         labelled: content != ButtonContent::Icon,
         label_only: content == ButtonContent::Label,
         empty,
+        controls: Vec::new(),
         pagination: (!rows.is_empty() || page.number > 1).then(|| pagination(shape.table, page, state, cx, &formats)),
         rows,
     }

@@ -130,6 +130,8 @@ pub(crate) struct ColumnSpec<M> {
     pub searchable: Option<bool>,
     pub sortable: Option<bool>,
     pub copyable: bool,
+    /// Its value may be changed in the table's cell.
+    pub editable: bool,
     pub align: Option<Align>,
     /// The narrowest window the column is shown in.
     pub visible_from: Option<Screen>,
@@ -351,6 +353,7 @@ impl<M> ColumnSpec<M> {
             searchable: None,
             sortable: None,
             copyable: false,
+            editable: false,
             align: None,
             visible_from: None,
             width: None,

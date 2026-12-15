@@ -452,6 +452,15 @@ mod tests {
     }
 
     #[test]
+    fn a_cell_changes_neither_of_two_fields_that_must_fit() {
+        let form = checked(|form| form.field(Boat::spare).choices_for(Boat::rig, |rig: Rig| [rig]));
+        let why = |name| form.refuses_cell(name).unwrap_or_default();
+        assert!(why("spare").starts_with("its options depend on `rig`"));
+        assert!(why("rig").starts_with("the options of `spare` depend on it"));
+        assert_eq!(form.refuses_cell("length"), None);
+    }
+
+    #[test]
     #[should_panic(expected = "the form of `Boat` offers the options of `spare` for what `spare` itself holds")]
     fn a_field_doesn_t_wait_for_itself() {
         checked(|form| form.field(Boat::spare).choices_for(Boat::spare, |rig: Rig| [rig]));

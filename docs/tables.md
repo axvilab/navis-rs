@@ -41,6 +41,7 @@ apply doesn't compile:
   stored files' paths;
 - `.kind(..)` takes a kind that shows the column's type: these options are short for the
   built-in kinds of `navis::kind`, and a plugin adds its own ([Writing a plugin: kinds](plugins.md));
+- `.editable()` follows a column of the model, not a computed one or a relation's;
 - `.sortable()` and `.searchable()` don't follow a computed column, which the database doesn't
   hold, and `.searchable()` doesn't follow a count or a sum either;
 - `.show(..)`, `.count()` and the other aggregates follow a relation's column, and `.show(..)`,
@@ -251,6 +252,64 @@ A related list, a card, a page's `RecordList` and a belongs-to's `.show(Product:
 draw the same cells, and a download holds the path or the colour as text. Neither compiles on a
 column that can't hold one, such as a number, and `.round()` and `.disk(..)` follow `.image()`. A
 newtype over a path opts in with `impl navis::FilePath for Photo {}`.
+
+## Changing a value in the table
+
+`.editable()` after a column lets users change its value in the cell, without opening the form:
+
+```rust
+table
+    .column(Product::name)
+    .column(Product::stock)
+    .editable()
+    .column(Product::status)
+    .badge()
+    .editable()
+    .column(Product::is_featured)
+    .editable()
+    .column(Product::price_cents)
+    .money_minor(Currency::USD)
+    .editable()
+```
+
+A yes or no is a switch. An enum's value is picked in a select; a line of text, a number and an
+amount of money are typed in a box. Both open in place of the value on a click, or on Enter at the
+pencil beside it. Enter saves, and so does leaving the cell; Escape puts the old value back. The
+table then comes again as it is shown, so helpers, totals and the other cells are right, with the
+focus where the user was.
+
+**A cell is saved as the record's form would be, sent with that one change.** It goes through the
+same input struct with all its rules, the resource's own `update` and the model's hooks, and only
+for who may update the record. Hence:
+
+- A rule another field breaks refuses the cell too. A notice names that field and leads to the form.
+- Only the cell's column is written, with `updated_at` and what your `update` or a hook sets, so two
+  people changing different cells of one record both keep their change. A `#[transform(..)]` or a
+  rule that rewrites values leaves the other columns alone.
+- A column whose field the form doesn't send for this record or this user is plain text: one the
+  user isn't [allowed](#columns-some-users-dont-get), or one hidden by `.visible_when(..)`.
+- Your `update` and hooks see the whole input with the other fields as the record was read. A
+  field the resource's `edit` gives a start value has that one.
+- A field that the change hides in the form (`.visible_when(..)`) keeps its value in the record: the
+  form empties it when it is saved, a cell writes nothing but itself.
+
+Related lists and a page's `RecordList` show the same cells. A related list that is `.read_only()` or
+`.without_edit()` shows text; so do a card and a record's page.
+
+Without the script the switches still work, and the rest is text, changed in the form.
+
+`.editable()` follows a column of the model only. On a computed column, a relation's, a count, a
+picture and an `Encrypted` value it doesn't compile. The rest is checked at start, with a message
+that says why:
+
+- the resource has no form for a record, or the form has no such field or doesn't send it
+  (`.disabled()`, `.only_on_create()`);
+- there is no control for it in a cell: dates, pickers, lists, Markdown, text of several lines and
+  files stay in the form;
+- what it offers depends on another field (`.options_for(..)`, `.choices_for(..)`), or another
+  field's options depend on it: a cell changes one value, and these only fit each other;
+- the form asks for something no record gives, such as a required `reason` that is no column.
+  Make it an `Option`, or start it from the resource's `edit`.
 
 ## Filters
 

@@ -59,6 +59,41 @@
 {%- endif %}
 {%- if cell.description %}<span class="nv-cell-description">{{ cell.description }}</span>{% endif %}
 {%- endmacro -%}
+{#- The hidden fields of a cell's form: the token, the page to come back to, and the related list
+    the cell is in. -#}
+{%- macro cell_keeps(back, via) -%}
+<input type="hidden" name="_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ back }}">{% if via %}<input type="hidden" name="_via" value="{{ via }}">{% endif %}
+{%- endmacro -%}
+{#- A cell whose value the user may change in the table; `id` is its control's. A yes or no is a
+    switch, which works without the script; any other value shows as it would anyway, with a
+    button that the script opens the column's control by (`cell_controls`). -#}
+{%- macro cell_edit(cell, label, id, switch=false, back=none, via=none) -%}
+{%- if switch %}
+{%- set on = cell.edit.value == "1" -%}
+<div class="nv-cell-switch"><form class="nv-toggle-form" method="post" action="{{ cell.edit.url }}" data-cell-form hx-post="{{ cell.edit.url }}" hx-target="next [data-cell-error]" hx-select="unset" hx-swap="innerHTML" hx-push-url="false">{{ cell_keeps(back, via) }}<input type="hidden" name="value" value="{{ "0" if on else "1" }}"><button type="submit" id="{{ id }}" data-cell-focus class="nv-toggle nv-toggle-button" data-color="primary" role="switch" aria-checked="{{ "true" if on else "false" }}" aria-label="{{ label }}" aria-describedby="{{ id }}-error"><span class="nv-toggle-track" aria-hidden="true"><span class="nv-toggle-knob"></span></span></button></form><div class="nv-cell-error" id="{{ id }}-error" data-cell-error role="alert"></div></div>
+{%- if cell.description %}<span class="nv-cell-description">{{ cell.description }}</span>{% endif %}
+{%- else -%}
+<div class="nv-cell-edit" data-cell-edit="{{ cell.name }}" data-url="{{ cell.edit.url }}" data-value="{{ cell.edit.value }}"><div class="nv-cell-shown">{{ cell_value(cell) }}</div><button type="button" id="{{ id }}" data-cell-focus class="nv-cell-open" aria-label="{{ __(":Label: edit", label=label) }}">{{ svg_icon(name="pencil") }}</button></div>
+{%- endif %}
+{%- endmacro -%}
+{#- The controls the script copies into a cell the user opens, one for each column edited there. -#}
+{%- macro cell_controls(controls, ids, back=none, via=none) -%}
+<div hidden>
+  {%- for field in controls if field.control != "checkbox" %}
+  <form class="nv-cell-form" method="post" data-cell-form data-cell-control="{{ field.name }}" novalidate hx-target="find [data-cell-error]" hx-select="unset" hx-swap="innerHTML" hx-push-url="false">
+    {{- cell_keeps(back, via) }}
+    {%- set id = ids ~ "control-" ~ field.name %}
+    {%- if field.control == "select" %}
+    {{ nv.select(name="value", id=id, label=field.label, options=field.options, placeholder=__("Select an option"), required=field.required) }}
+    {%- else %}
+    {{ nv.input(name="value", id=id, type=field.control, placeholder=field.placeholder, inputmode="decimal" if field.decimal_keys else none, autocomplete="off", min=field.min, max=field.max, step=field.step, prefix=field.prefix, suffix=field.suffix, attrs={"aria-label": field.label, "enterkeyhint": "done"}) }}
+    {%- endif %}
+    <div class="nv-cell-error" data-cell-error role="alert"></div>
+  </form>
+  {%- endfor %}
+</div>
+<span class="nv-visually-hidden" role="status" data-cell-said data-saved="{{ __("Saved") }}"></span>
+{%- endmacro -%}
 {%- macro entry_value(entry) -%}
 {%- set field = entry.field %}
 {%- if entry.kind == "cell" %}{{ cell_value(entry.cell, entry=true) }}

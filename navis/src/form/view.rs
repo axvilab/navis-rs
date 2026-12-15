@@ -173,7 +173,7 @@ pub(crate) fn replica<M: Model + Debug>(
 }
 
 /// The value of `record`'s column `name` as a form edits it, when the model has such a column.
-fn column_value<M: Model + Debug>(record: &M, name: &str) -> Option<CellValue> {
+pub(super) fn column_value<M: Model + Debug>(record: &M, name: &str) -> Option<CellValue> {
     let column = M::META.columns.iter().find(|column| column.name == name)?;
     match encrypted::plain(record, column) {
         // More digits than a float keeps: edited as written, or saving it would round it.
@@ -360,7 +360,7 @@ fn without_empty_parts(sections: &mut [SectionView]) {
     }
 }
 
-fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone: &TimeZone) -> FieldView {
+pub(super) fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone: &TimeZone) -> FieldView {
     let field = &spec.field;
     let formats = Formats::new(names.lang);
     let cx = FieldContext {

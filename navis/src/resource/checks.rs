@@ -113,6 +113,49 @@ pub(super) fn check_withheld<R: Queries + Access + Writes>(form: &FormSpec<R::Mo
     }
 }
 
+/// Stops at start when a column's `.editable()` can't work: no cell of it could be saved as the
+/// form for a record would be, with that one change.
+pub(super) fn check_cells<R: Queries + Access + Writes>(
+    table: &TableSpec<R::Model>,
+    form: Option<&FormSpec<R::Model>>,
+    edits: bool,
+) {
+    let resource = short_name(std::any::type_name::<R>());
+    let mut editable = table.columns().iter().filter(|column| column.editable).peekable();
+    let Some(first) = editable.peek().map(|column| column.name.clone()) else {
+        return;
+    };
+    let refuse = |name: &str, why: &str| -> ! {
+        panic!("Navis: the table of `{resource}` edits `{name}` in its cells (`.editable()`), but {why}")
+    };
+    let Some(form) = form.filter(|_| edits) else {
+        refuse(
+            &first,
+            "the resource has no form for a record, which a cell is saved through; name its `input = ..` or write its `update`, and leave out `without_edit()`",
+        );
+    };
+    for column in editable {
+        if let Some(why) = form.refuses_cell(&column.name) {
+            refuse(&column.name, &why);
+        }
+    }
+    // What the resource's `edit` gives only a record tells.
+    if R::users().iter().any(|(function, _)| *function == "edit") {
+        return;
+    }
+    let input = R::inputs().1.map_or("the input struct", short_name);
+    let fields = R::update_fields().unwrap_or_default();
+    if let Some(field) = fields.iter().find(|field| !FormSpec::<R::Model>::fills_itself(field)) {
+        let name = field.name;
+        refuse(
+            &first,
+            &format!(
+                "the form also asks for `{name}`, which no record gives, so no cell could be saved; make `{input}::{name}` an `Option`/`Sometimes`, or start it from the resource's `edit`"
+            ),
+        );
+    }
+}
+
 /// Keeps out of the records' default titles the columns that a rule of the table, the form or the
 /// record's page keeps from some users.
 pub(super) fn guard_titles<M: Model>(

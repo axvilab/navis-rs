@@ -54,7 +54,7 @@ fn the_panels_own_addresses_are_the_ones_its_routes_take() {
             }
             _ => None,
         };
-        if let Some(part) = under_resource.filter(|part| !part.starts_with('{')) {
+        if let Some(part) = under_resource.filter(|part| !part.starts_with(['{', '_'])) {
             taken.insert(part.to_owned());
         }
     }

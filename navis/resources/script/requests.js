@@ -93,7 +93,8 @@ NavisParts.push(function requests(nv) {
   document.addEventListener("htmx:beforeSwap", function (event) {
     if (nv.isLive(event.detail.target)) return; // It keeps the focus: live.js.
     var active = document.activeElement;
-    if (active && active !== document.body && !active.matches("input, textarea, select")) active.blur();
+    // In a select's open list it is one of its choices that has the focus.
+    if (active && active !== document.body && !active.matches("input, textarea, select, option")) active.blur();
   });
 
   // A form sent back with what is wrong (422) is shown like any page; other errors

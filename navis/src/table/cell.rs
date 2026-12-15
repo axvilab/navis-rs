@@ -195,6 +195,17 @@ pub(crate) struct Cell {
     pub block: Option<Block>,
     /// The stored picture of a `picture` cell that holds one.
     pub picture: Option<Picture>,
+    /// The user may change the value in the table.
+    pub edit: Option<CellEdit>,
+}
+
+/// How a cell's value is changed in the table.
+#[derive(Debug, Serialize)]
+pub(crate) struct CellEdit {
+    /// Where the new value is sent.
+    pub url: String,
+    /// What its control starts with: `1` or `0` for a switch.
+    pub value: String,
 }
 
 /// A stored picture in a cell.
@@ -329,6 +340,7 @@ fn shown<M>(
         lead: None,
         block: None,
         picture: None,
+        edit: None,
     };
     let Some(value) = value else {
         let image = look.kind.is_some_and(Shows::is_image);

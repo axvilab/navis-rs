@@ -1,0 +1,17 @@
+error[E0277]: `.editable()` follows a column of the model, but here it follows `OnColumn<std::option::Option<Encrypted<std::string::String>>>`
+  --> tests/compile-fail/table_editable_encrypted.rs:16:69
+   |
+16 |     table.column(Customer::name).editable().column(Customer::token).editable()
+   |                                                                     ^^^^^^^^ needs a column the record's form writes right before it
+   |
+   = help: the trait `OwnColumnCursor` is not implemented for `OnColumn<std::option::Option<Encrypted<std::string::String>>>`
+   = note: a cell is saved through the record's form: a computed column, a relation's, a count or a sum isn't a field of it, and an encrypted value or a picture is changed in the form; write `.column(Product::stock).editable()`, before `.filter(..)` and the table's settings
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::editable`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn editable(mut self) -> Self
+   |     where
+   |         C: OwnColumnCursor,
+   |            ^^^^^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::editable`
