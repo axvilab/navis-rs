@@ -41,6 +41,20 @@ pub(crate) trait AnyResource: Send + Sync {
     /// without.
     fn stand_ins<'a>(&'a self, request: &'a Request, key: Option<&'a str>, seen: Seen<'a>) -> Boxed<'a, StartValues>;
 
+    /// The table's column `name`, when its cells are edited in place and the user of `request` is
+    /// allowed both the column and its field.
+    fn cell_column<'a>(&'a self, request: &'a Request, name: &'a str) -> Boxed<'a, Option<&'static str>>;
+
+    /// What the form for the record with this key sends with nothing changed, every digit of it,
+    /// and what stands in for the fields kept from the user: what a cell's save lays its value
+    /// over. `None` when there is no such record; a 403 when the user may not change it.
+    fn form_of_record<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        seen: Seen<'a>,
+    ) -> Boxed<'a, Option<StartValues>>;
+
     /// Whether the resource's form has a field of this name.
     fn has_field(&self, name: &str) -> bool;
 
@@ -491,7 +505,8 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// Updates the record with this key from the request's input; `removed` names the file
     /// fields whose file the user asked to remove. `picking` is the picker of another form the
-    /// record was changed from: the record saved comes back as that picker offers it.
+    /// record was changed from: the record saved comes back as that picker offers it. With `cell`
+    /// only that column is written, and no links.
     fn update<'a>(
         &'a self,
         request: &'a Request,
@@ -499,6 +514,7 @@ pub(crate) trait AnyResource: Send + Sync {
         removed: Removed,
         picking: Option<&'a form::Picker>,
         seen: Seen<'a>,
+        cell: Option<&'static str>,
     ) -> Boxed<'a, Saved>;
 
     /// The action of this kind at `slug`, as the routes need to know it.

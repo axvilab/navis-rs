@@ -581,16 +581,10 @@ fn left_out(state: &State, lang: &str, refused: &Refusals, gone: u64) -> Vec<Not
 pub(super) async fn back_with(
     settings: &crate::panel::Settings,
     request: &Request,
-    mut notices: Vec<Notice>,
+    notices: Vec<Notice>,
     next: String,
 ) -> laravel::Result<Response> {
-    // Notices sent with `Notice::send` during the request go along.
-    let lang = shell::language(settings, request);
-    notices.extend(
-        crate::action::take_sent()
-            .into_iter()
-            .map(|notice| shell::translated(settings, &lang, notice)),
-    );
+    let notices = sent_notices(settings, request, notices);
     if request.header("hx-request") != Some("true") {
         request.session()?.flash(NOTICES_KEY, notices);
         return Ok(Redirect::to(next).into_response());
@@ -599,19 +593,41 @@ pub(super) async fn back_with(
         let id = format!("#{list}");
         let location = serde_json::json!({ "path": next, "target": id, "select": id, "swap": "morph:outerHTML" });
         let response = ().into_response().with_header("hx-location", header_json(&location));
-        if notices.is_empty() {
-            return Ok(response);
-        }
-        // The notices' buttons are for the records as the action left them.
-        crate::answers::forget(request);
-        settle_notices(settings, request, &mut notices).await?;
-        let views = shell::drawn_views(settings, &notices)?;
-        let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
-        return Ok(response.with_header("hx-trigger", header_json(&trigger)));
+        return with_notices(settings, request, response, notices).await;
     }
     request.session()?.flash(NOTICES_KEY, notices);
     let location = serde_json::json!({ "path": next, "target": "body", "swap": "morph:innerHTML" });
     Ok(().into_response().with_header("hx-location", header_json(&location)))
+}
+
+/// `notices` and those sent with `Notice::send` during the request, which go along.
+pub(super) fn sent_notices(
+    settings: &crate::panel::Settings,
+    request: &Request,
+    mut notices: Vec<Notice>,
+) -> Vec<Notice> {
+    let lang = shell::language(settings, request);
+    let sent = crate::action::take_sent().into_iter();
+    notices.extend(sent.map(|notice| shell::translated(settings, &lang, notice)));
+    notices
+}
+
+/// `response` with `notices` for the script to show at once, beside what it draws.
+pub(super) async fn with_notices(
+    settings: &crate::panel::Settings,
+    request: &Request,
+    response: Response,
+    mut notices: Vec<Notice>,
+) -> laravel::Result<Response> {
+    if notices.is_empty() {
+        return Ok(response);
+    }
+    // The notices' buttons are for the records as the action left them.
+    crate::answers::forget(request);
+    settle_notices(settings, request, &mut notices).await?;
+    let views = shell::drawn_views(settings, &notices)?;
+    let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
+    Ok(response.with_header("hx-trigger", header_json(&trigger)))
 }
 
 /// Whether `id` is the id of a related list under a record's form: `nv-related-` and the

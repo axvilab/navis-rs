@@ -210,28 +210,38 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let Some(record) = self.editable(request, key).await? else {
                 return Ok(StartValues::new());
             };
-            let (mut values, mut others) = form.carried(&record, &withheld);
-            for relation in self.relations.iter().filter(|relation| withheld.has(relation.name)) {
-                let linker = relation.linker.as_ref();
-                let Some(linker) = linker.and_then(|linker| linker.downcast_ref::<Linker<R::Model>>()) else {
-                    continue;
-                };
-                let Related::Model { model, .. } = relation.related else {
-                    continue;
-                };
-                if let Ok(Some(related)) = of_model(seen.resources, model) {
-                    let linked = (linker.linked)(&record, related.keeps(request, None).await?).await?;
-                    values.insert(relation.name.to_owned(), linked.into());
-                    others.retain(|name| *name != relation.name);
-                }
-            }
-            // Not a column's: what the resource's `edit` starts the form with.
-            if !others.is_empty()
-                && let Some(start) = R::edit_values(request, &record).await?
-            {
-                values.extend(start.into_iter().filter(|(name, _)| others.contains(&name.as_str())));
-            }
-            Ok(values)
+            self.carried(request, (form, &record), &withheld, &[], seen).await
+        })
+    }
+
+    fn cell_column<'a>(&'a self, request: &'a Request, name: &'a str) -> Boxed<'a, Option<&'static str>> {
+        Box::pin(async move {
+            let shape = self.shape(request, &self.table).await?;
+            let withheld = self.fields_withheld(request)?;
+            let shown = shape
+                .columns()
+                .iter()
+                .any(|column| column.editable && column.name == name);
+            let mut fields = self.form.iter().flat_map(FormSpec::names);
+            Ok(fields.find(|field| shown && *field == name && !withheld.has(field)))
+        })
+    }
+
+    fn form_of_record<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        seen: Seen<'a>,
+    ) -> Boxed<'a, Option<StartValues>> {
+        Box::pin(async move {
+            let (Some(form), Some(record)) = (&self.form, self.editable(request, key).await?) else {
+                return Ok(None);
+            };
+            let withheld = self.fields_withheld(request)?;
+            let sent = form.sent_unchanged(&withheld);
+            Ok(Some(
+                self.carried(request, (form, &record), &withheld, &sent, seen).await?,
+            ))
         })
     }
 
@@ -1324,18 +1334,23 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         removed: Removed,
         picking: Option<&'a form::Picker>,
         seen: Seen<'a>,
+        cell: Option<&'static str>,
     ) -> Boxed<'a, Saved> {
         Box::pin(async move {
             let Some(record) = self.editable(request, key).await? else {
                 return Ok(Saved::Missing);
             };
-            let uploads = self.uploads(removed, true, &self.fields_withheld(request)?);
+            let uploads = self
+                .uploads(removed, true, &self.fields_withheld(request)?)
+                .of_cell(cell);
             let links = Links::default();
             // The record and its links together, or neither.
             let saved =
                 laravel::db::transaction(async |_| match R::update(request, record, &uploads, &links).await? {
                     Ok(record) => {
-                        self.write_links(request, &record, links.take(), seen, false).await?;
+                        if cell.is_none() {
+                            self.write_links(request, &record, links.take(), seen, false).await?;
+                        }
                         Ok(Ok(record))
                     }
                     Err(errors) => Ok(Err(errors)),

@@ -1244,6 +1244,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.get("/{resource}/{key}/edit", routes::edit::<U>);
                     route.get("/{resource}/{key}/{page}", routes::record_page::<U>);
                     route.post("/{resource}/{key}/{page}", routes::record_page_submit::<U>);
+                    route.post("/{resource}/{key}/_cells/{column}", routes::cell::<U>);
                     route.get("/{resource}/{key}", routes::show::<U>);
                     route.post("/{resource}/{key}", routes::update::<U>);
                     // An address under the panel's path that no route takes is a 404 of the

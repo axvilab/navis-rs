@@ -122,6 +122,15 @@ pub trait SearchableCursor: ColumnCursor {
     }
 }
 
+/// A column of the model itself, whose value the record's form writes, so it may be changed in
+/// the table.
+#[diagnostic::on_unimplemented(
+    message = "`.editable()` follows a column of the model, but here it follows `{Self}`",
+    label = "needs a column the record's form writes right before it",
+    note = "a cell is saved through the record's form: a computed column, a relation's, a count or a sum isn't a field of it, and an encrypted value or a picture is changed in the form; write `.column(Product::stock).editable()`, before `.filter(..)` and the table's settings"
+)]
+pub trait OwnColumnCursor: ColumnCursor {}
+
 /// A relation's column: the options about related records follow it.
 #[diagnostic::on_unimplemented(
     message = "a relation's option follows a relation's column, but here it follows `{Self}`",
@@ -246,6 +255,11 @@ impl<T> SortableCursor for OnAggregate<T> {}
 impl<N> SortableCursor for OnRelated<N> {}
 #[diagnostic::do_not_recommend]
 impl<N> SortableCursor for OnManyToMany<N> {}
+
+// An `Encrypted` reads from nothing a form sends, so a column of one isn't edited in the table,
+// whose page never holds its value.
+#[diagnostic::do_not_recommend]
+impl<T: DeserializeOwned> OwnColumnCursor for OnColumn<T> {}
 
 #[diagnostic::do_not_recommend]
 impl<T: DeserializeOwned> SearchableCursor for OnColumn<T> {

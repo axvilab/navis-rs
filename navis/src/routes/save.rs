@@ -260,7 +260,7 @@ pub(crate) async fn update<U: PanelUser>(
             let own = resource.stand_ins(&request, Some(&key), visit.seen(&state)).await?;
             put_stand_ins(&mut request, own);
             resource
-                .update(&request, &key, removed, picker, visit.seen(&state))
+                .update(&request, &key, removed, picker, visit.seen(&state), None)
                 .await?
         }
     };
@@ -303,7 +303,11 @@ fn resource_shapes(resource: &dyn AnyResource) -> Shapes {
 
 /// Each field sent as text, as its kind reads it. What a kind rewrote, left out or couldn't
 /// read is kept as typed.
-fn by_kinds(request: &mut Request, kinds: Vec<(&'static str, Fills)>, (state, lang): (&State, &str)) -> Typed {
+pub(super) fn by_kinds(
+    request: &mut Request,
+    kinds: Vec<(&'static str, Fills)>,
+    (state, lang): (&State, &str),
+) -> Typed {
     let typed = Typed::default();
     if kinds.is_empty() {
         return typed;
@@ -419,7 +423,7 @@ const WITHHELD_KEY: &str = "_withheld";
 
 /// What is wrong, without a word of the fields the user isn't allowed: a rule's message may say
 /// their value. That one of them is wrong is said of the form as a whole.
-fn without_withheld(
+pub(super) fn without_withheld(
     state: &State,
     lang: &str,
     (resource, request): (&dyn AnyResource, &Request),
@@ -461,6 +465,15 @@ pub(super) struct Conditions {
 }
 
 impl Conditions {
+    /// `all`, for a record's form of which only `field` was sent, changed to `value`: the others
+    /// hold what the record has.
+    pub(super) fn of_change(all: Vec<Condition>, field: &str, value: Value) -> Self {
+        Self {
+            all,
+            sent: std::iter::once((field.to_owned(), value)).collect(),
+        }
+    }
+
     /// `all`, read from the request before anything rewrites it.
     pub(super) async fn sent(request: &mut Request, all: Vec<Condition>) -> laravel::Result<Self> {
         let sent = if all.is_empty() {

@@ -214,6 +214,37 @@ impl<M: Model, C> Table<M, C> {
         self
     }
 
+    /// Lets users change the value in the table, without opening the record's form: a yes or no
+    /// with a switch, an enum's value in a select, text, a number and an amount of money in a box
+    /// that opens on a click or Enter, is saved by Enter or by leaving it, and is put back by
+    /// Escape.
+    ///
+    /// ```ignore
+    /// .column(Product::is_featured).editable()
+    /// .column(Product::status).badge().editable()
+    /// .column(Product::price_cents).money_minor(Currency::USD).editable()
+    /// ```
+    ///
+    /// A cell is saved as the record's form would be with that one change: for whoever may update
+    /// the record, through the same input struct with all its rules and the resource's own
+    /// `update`. Only that column is written, so someone else's change to another stays. When a rule
+    /// of another field is broken, nothing is saved and the cell says which. Where the form doesn't
+    /// send the field, as one that is disabled or not the user's, the cell is plain text.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the resource has no form for a record, the form doesn't send the field, a
+    /// cell has no control for it (dates, pickers, lists, long text and files stay in the form), or
+    /// the form asks for something no record gives.
+    #[must_use]
+    pub fn editable(mut self) -> Self
+    where
+        C: OwnColumnCursor,
+    {
+        self.spec.last().editable = true;
+        self
+    }
+
     /// Shows the value as a badge. Give its colours with [`color_for`](Self::color_for).
     #[must_use]
     pub fn badge(self) -> Self

@@ -148,6 +148,7 @@ impl Resource for Products {
                     .stock_level(5)
                     .sortable()
                     .toggleable()
+                    .editable()
                     .computed("stock_value", |product: &Product| {
                         product.price_cents * i64::from(product.stock)
                     })
@@ -160,6 +161,7 @@ impl Resource for Products {
             .color_for(Status::Active, Color::Success)
             .color_for(Status::Draft, Color::Warning)
             .color_for(Status::Archived, Color::Neutral)
+            .editable()
             .column(Product::is_featured)
             .label("Featured")
             .toggleable()

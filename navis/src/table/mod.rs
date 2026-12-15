@@ -69,8 +69,8 @@ pub(crate) mod tabs;
 pub use self::cursor::{
     AfterSetting, ColumnCursor, ColumnItem, Complete, Cursor, FilterCursor, FilterItem, ImageCursor, NoItem,
     OnAggregate, OnColumn, OnComputed, OnCountFilter, OnFilter, OnImage, OnManyToMany, OnManyToManyFilter, OnRelated,
-    OnRelatedFilter, RelatedRecord, RelationCursor, RelationFilterCursor, RelationTo, SearchableCursor, ShowsRecord,
-    SortableCursor, TypedFilterCursor, ValueCursor,
+    OnRelatedFilter, OwnColumnCursor, RelatedRecord, RelationCursor, RelationFilterCursor, RelationTo,
+    SearchableCursor, ShowsRecord, SortableCursor, TypedFilterCursor, ValueCursor,
 };
 pub(crate) use self::many::*;
 pub(crate) use self::spec::*;

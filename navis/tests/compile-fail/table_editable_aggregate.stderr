@@ -1,0 +1,17 @@
+error[E0277]: `.editable()` follows a column of the model, but here it follows `OnAggregate<i64>`
+  --> tests/compile-fail/table_editable_aggregate.rs:58:10
+   |
+58 |         .editable()
+   |          ^^^^^^^^ needs a column the record's form writes right before it
+   |
+   = help: the trait `OwnColumnCursor` is not implemented for `OnAggregate<i64>`
+   = note: a cell is saved through the record's form: a computed column, a relation's, a count or a sum isn't a field of it, and an encrypted value or a picture is changed in the form; write `.column(Product::stock).editable()`, before `.filter(..)` and the table's settings
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::editable`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn editable(mut self) -> Self
+   |     where
+   |         C: OwnColumnCursor,
+   |            ^^^^^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::editable`

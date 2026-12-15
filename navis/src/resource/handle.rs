@@ -77,6 +77,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             check_unsent::<R>(form, creates, edits);
             check_withheld::<R>(form, creates, edits);
         }
+        check_cells::<R>(&table, form.as_ref(), edits);
         check_replicate::<R>(&actions, creates);
         let named = R::relations(Relations::generated(relations.clone())).finished();
         let related_layout = named.layout_asked();
@@ -241,6 +242,46 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .map_or_else(|| Ok(WithheldFields::default()), |form| form.withheld(request))
     }
 
+    /// What the input struct of the form for `record` gets of the record itself: for the fields
+    /// `withheld` from the user, but a `Sometimes`, which left out keeps what the record has; and
+    /// for the fields `sent`, as the form would send them with nothing changed.
+    pub(super) async fn carried(
+        &self,
+        request: &Request,
+        (form, record): (&FormSpec<R::Model>, &R::Model),
+        withheld: &WithheldFields,
+        sent: &[&'static str],
+        seen: Seen<'_>,
+    ) -> laravel::Result<StartValues> {
+        let (mut values, mut others) = form.carried(record, |field| {
+            sent.contains(&field.name) || (withheld.has(field.name) && !field.sometimes)
+        });
+        let asked = |name: &str| sent.contains(&name) || withheld.has(name);
+        for relation in self.relations.iter().filter(|relation| asked(relation.name)) {
+            let linker = relation.linker.as_ref();
+            let Some(linker) = linker.and_then(|linker| linker.downcast_ref::<Linker<R::Model>>()) else {
+                continue;
+            };
+            let Related::Model { model, .. } = relation.related else {
+                continue;
+            };
+            if let Ok(Some(related)) = of_model(seen.resources, model) {
+                let linked = (linker.linked)(record, related.keeps(request, None).await?).await?;
+                values.insert(relation.name.to_owned(), linked.into());
+                others.retain(|name| *name != relation.name);
+            }
+        }
+        // What the resource's `edit` starts the form with: all of it for a field the form sends,
+        // and what is no column's for one kept from the user.
+        if !(others.is_empty() && sent.is_empty())
+            && let Some(start) = R::edit_values(request, record).await?
+        {
+            let wanted = |name: &str| sent.contains(&name) || others.contains(&name);
+            values.extend(start.into_iter().filter(|(name, _)| wanted(name)));
+        }
+        Ok(values)
+    }
+
     /// Every table the resource reads records with: its own, and its record page's.
     pub(super) fn tables(&self) -> impl Iterator<Item = &TableSpec<R::Model>> {
         std::iter::once(&self.table).chain(self.view_layout.as_ref().map(|(_, _, table)| table))
@@ -344,7 +385,67 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let related = list::PageRelated { titles, many, filters };
         let mut view = list::view(&shape, &page, &rights, &bulk, &related, state, cx);
         view.tabs = tabs;
+        // A card only shows its record.
+        if !limits.one {
+            self.edit_cells(request, &shape, &page.rows, &mut view, cx)?;
+        }
         Ok(view.with_pictures().await)
+    }
+
+    /// Gives the table `view` the controls of the columns edited in their cells, and the cells of
+    /// `records`, its rows, what those start with: where the user may change the record, and its
+    /// form sends the field.
+    fn edit_cells(
+        &self,
+        request: &Request,
+        shape: &Shape<'_, R::Model>,
+        records: &[R::Model],
+        view: &mut TableView,
+        cx: &ViewContext<'_>,
+    ) -> laravel::Result<()> {
+        let editable = shape.columns().into_iter().filter(|column| column.editable);
+        let mut editable: Vec<&ColumnSpec<R::Model>> = editable.collect();
+        let Some(form) = self.form.as_ref().filter(|_| !editable.is_empty()) else {
+            return Ok(());
+        };
+        let withheld = form.withheld(request)?;
+        editable.retain(|column| !withheld.has(&column.name));
+        let (names, zone) = (cx.names(), cx.zone);
+        let formats = crate::format::Formats::new(cx.lang);
+        let field = crate::kind::FieldContext {
+            name: "",
+            lang: cx.lang,
+            i18n: cx.i18n,
+            formats: &formats,
+            zone,
+            now: cx.now,
+        };
+        let conditions = form.conditions(true, &withheld);
+        let waits = editable
+            .iter()
+            .any(|column| conditions.iter().any(|condition| condition.field == column.name));
+        for (row, record) in view.rows.iter_mut().zip(records).filter(|(row, _)| row.editable) {
+            let hidden = if waits {
+                form.hidden_for(record, &withheld, &names, zone)
+            } else {
+                Vec::new()
+            };
+            for cell in &mut row.cells {
+                let here = editable.iter().any(|column| column.name == cell.name);
+                if here && !hidden.iter().any(|field| *field == cell.name) {
+                    cell.edit = Some(cell::CellEdit {
+                        url: format!("{}/{}/_cells/{}", cx.url, list::encode_segment(&row.key), cell.name),
+                        value: form.cell_value(record, &cell.name, &field),
+                    });
+                }
+            }
+        }
+        let controls = editable.iter().filter_map(|column| {
+            let label = names.field(&column.name, column.label.as_deref());
+            form.cell_control(&column.name, label, &names, zone)
+        });
+        view.controls = controls.collect();
+        Ok(())
     }
 
     /// Every action of the resource: its row and bulk actions and its form's fields' actions.

@@ -702,6 +702,39 @@ mod allowed_guide {
     }
 }
 
+/// Cells edited in the table, from `docs/tables.md`.
+mod editable_guide {
+    use laravel::model::model;
+    use navis::{Complete, Currency, Table};
+
+    use crate::shop::OrderStatus;
+
+    #[model]
+    pub struct Product {
+        pub id: i64,
+        pub name: String,
+        pub stock: i32,
+        pub status: OrderStatus,
+        pub is_featured: bool,
+        pub price_cents: i64,
+    }
+
+    fn table(table: Table<Product>) -> Table<Product, impl Complete> {
+        table
+            .column(Product::name)
+            .column(Product::stock)
+            .editable()
+            .column(Product::status)
+            .badge()
+            .editable()
+            .column(Product::is_featured)
+            .editable()
+            .column(Product::price_cents)
+            .money_minor(Currency::USD)
+            .editable()
+    }
+}
+
 /// The application starts with every resource of the guides: their relations, lists, cards,
 /// columns and filters pass the checks the panel makes at start.
 #[tokio::test]

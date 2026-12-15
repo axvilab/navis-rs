@@ -11,7 +11,7 @@
 {%- set back_here = back_here | default(table.here_url) %}
 {#- A related list's actions name it, so the answer brings back the list alone, not the form
     above it with what is typed there. -#}
-<div id="{{ list_id }}" class="nv-list" data-table="{{ slug }}" data-ids="{{ own_id }}"
+<div id="{{ list_id }}" class="nv-list" data-table="{{ slug }}" data-ids="{{ own_id }}"{% if table.controls %} data-here="{{ table.here_url }}"{% endif %}
      hx-target="#{{ list_id }}" hx-select="#{{ list_id }}" hx-swap="morph:outerHTML" hx-push-url="{{ push_url | default("true") }}"
      {%- if list_id != "nv-list" %} hx-headers='{"Navis-List": "{{ list_id }}"}'{% endif %}>
   <div class="nv-table-card">
@@ -101,6 +101,8 @@
       {%- if related is defined and related and related.via %}<input type="hidden" name="_via" value="{{ related.via }}">{% endif %}
     </form>
     {%- endif %}
+    {%- set via = related.via if related is defined and related else none %}
+    {%- if table.controls %}{{ values.cell_controls(table.controls, own_id, back=back_here, via=via) }}{% endif %}
     <div class="nv-table-scroll">
       <table class="nv-table">
         <thead>
@@ -136,12 +138,17 @@
           </tr>
         </thead>
         <tbody>
+          {%- set switches = table.controls | default([]) | selectattr("control", "equalto", "checkbox") | map(attribute="name") | list %}
           {% for row in table.rows %}
-          <tr{% if row.id | default(none) %} id="{{ row.id }}"{% endif %} data-key="{{ row.key }}"{% if row.url or row.editable or row.view_url %} data-row-click{% endif %}>
+          {#- A table edited in its cells tells its rows apart, so an open cell never moves to the
+              record that took its row's place. -#}
+          <tr{% if row.id | default(none) %} id="{{ row.id }}"{% elif table.controls %} id="{{ own_id ~ slug ~ "-" ~ row.key }}"{% endif %} data-key="{{ row.key }}"{% if row.url or row.editable or row.view_url %} data-row-click{% endif %}>
             {% if table.boxes %}<td class="nv-select-cell">{% if row.selectable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="{{ own_id }}bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% elif row.select_refused %}<span class="nv-checkbox" role="checkbox" aria-checked="false" aria-disabled="true" tabindex="0" data-refused data-tooltip="{{ row.select_refused }}"><span class="nv-visually-hidden">{{ __("Select this row") }}</span>{{ nv.why(row.select_refused) }}</span>{% endif %}</td>{% endif %}
             {% for cell in row.cells %}
             <td data-col="{{ cell.name }}" data-align="{{ cell.align }}" data-label="{{ table.columns[loop.index0].label }}"{% if table.columns[loop.index0].heads %} data-first{% endif %}{% if table.columns[loop.index0].visible_from %} data-visible-from="{{ table.columns[loop.index0].visible_from }}"{% endif %}{% if table.columns[loop.index0].hidden %} data-user-hidden{% endif %}{% if table.columns[loop.index0].wrap %} data-wrap{% endif %}{% if table.columns[loop.index0].cell_style %} style="{{ table.columns[loop.index0].cell_style }}"{% endif %}>
-              {{- values.cell_value(cell, back=back_here) }}
+              {%- if cell.edit | default(none) %}
+              {{- values.cell_edit(cell, table.columns[loop.index0].label, own_id ~ slug ~ "-" ~ row.key ~ "-" ~ cell.name, switch=cell.name in switches, back=back_here, via=via) }}
+              {%- else %}{{ values.cell_value(cell, back=back_here) }}{% endif %}
               {%- if loop.first and row.url %}<a href="{{ row.url }}" hx-boost="false" data-row-link hidden tabindex="-1" aria-hidden="true"></a>{% endif %}
             </td>
             {% endfor %}
