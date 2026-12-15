@@ -100,6 +100,19 @@ pub(crate) trait AnyResource: Send + Sync {
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Option<Download>>;
 
+    /// Whether its table searches any column, as far as its definition says.
+    fn searches(&self) -> bool;
+
+    /// The first records the table's own search finds at `state`, at most `limit`, for the panel's
+    /// search: those in the scope of the user of `request` that its policy lets them view.
+    fn search<'a>(
+        &'a self,
+        request: &'a Request,
+        state: &'a ListState,
+        limit: usize,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Vec<crate::SearchResult>>;
+
     /// Whether the resource has a form to create and edit records with.
     fn has_form(&self) -> bool;
 

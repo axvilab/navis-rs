@@ -389,5 +389,16 @@
     "opens in a new tab": "s’ouvre dans un nouvel onglet",
     "has a badge inside": "contient un badge",
     "This could not be loaded.": "Le chargement a échoué.",
-    "Try again": "Réessayer"
+    "Try again": "Réessayer",
+    "Search the panel": "Rechercher dans le panneau",
+    "Search results": "Résultats de la recherche",
+    "See all results": "Voir tous les résultats",
+    "All in :name": "Tout dans « :name »",
+    "1 result|:count results": ":count résultat|:count résultats",
+    "Menu": "Menu",
+    "Other results": "Autres résultats",
+    "Some results could not be loaded.": "Certains résultats n’ont pas pu être chargés.",
+    "Type at least two letters.": "Saisissez au moins deux lettres.",
+    "Try other words.": "Essayez d’autres mots.",
+    "There are more places to look. Search in:": "Il reste d’autres endroits où chercher. Rechercher dans :"
 }

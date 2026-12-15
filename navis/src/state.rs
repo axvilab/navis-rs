@@ -79,6 +79,10 @@ pub struct InEditScreen<M>(PhantomData<fn() -> M>);
 /// [`Screens::record`](crate::Screens::record).
 pub struct InRecordScreen<M>(PhantomData<fn() -> M>);
 
+/// A handler of the panel's search, [`Panel::search_using`](crate::Panel::search_using): the only
+/// state with a [`SearchTerm`](crate::SearchTerm), about no record.
+pub struct InSearch(());
+
 /// An argument of a handler that runs in the state `S`: an extractor that fits there. Every
 /// type that is the framework's `FromRequestParts<S>` is one, and the panel's contexts are where
 /// they make sense.
@@ -168,6 +172,7 @@ states! {
     InCreateScreen<M> = InCreateScreen::<M>(PhantomData);
     InEditScreen<M> = InEditScreen::<M>(PhantomData);
     InRecordScreen<M> = InRecordScreen::<M>(PhantomData);
+    InSearch = InSearch(());
 }
 
 /// The states whose handler is about one record of `M`, which its `RecordContext` holds, and a

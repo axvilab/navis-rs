@@ -389,5 +389,16 @@
     "opens in a new tab": "新しいタブで開きます",
     "has a badge inside": "中にバッジがあります",
     "This could not be loaded.": "読み込めませんでした。",
-    "Try again": "もう一度試す"
+    "Try again": "もう一度試す",
+    "Search the panel": "パネル内を検索",
+    "Search results": "検索結果",
+    "See all results": "すべての結果を見る",
+    "All in :name": "「:name」のすべて",
+    "1 result|:count results": ":count件の結果",
+    "Menu": "メニュー",
+    "Other results": "その他の結果",
+    "Some results could not be loaded.": "一部の結果を読み込めませんでした。",
+    "Type at least two letters.": "2文字以上入力してください。",
+    "Try other words.": "別の言葉でお試しください。",
+    "There are more places to look. Search in:": "ほかにも検索できる場所があります。検索先:"
 }

@@ -3,7 +3,7 @@
 use super::*;
 
 /// The query parameter that asks a page for one of its live blocks alone, by the block's name.
-const PART: &str = "_part";
+pub(super) const PART: &str = "_part";
 
 /// The query parameter that asks a page for its lazy blocks drawn with it, `_parts=all`.
 const PARTS: &str = "_parts";

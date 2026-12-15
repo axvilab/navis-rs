@@ -37,7 +37,8 @@ fn the_panels_own_addresses_are_the_ones_its_routes_take() {
         let parts: Vec<&str> = route.split('/').skip(1).collect();
         let under_resource = match parts.as_slice() {
             ["{resource}", "{key}", part, ..] | ["{resource}", part, ..] => Some(*part),
-            [part, ..] if !part.is_empty() && !part.starts_with('{') => {
+            // An address of the application's begins with a letter or a digit: `_search` is nobody's.
+            [part, ..] if !part.is_empty() && !part.starts_with(['{', '_']) => {
                 own.insert((*part).to_owned());
                 None
             }

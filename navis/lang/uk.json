@@ -389,5 +389,16 @@
     "opens in a new tab": "відкриється в новій вкладці",
     "has a badge inside": "усередині є позначка",
     "This could not be loaded.": "Не вдалося завантажити.",
-    "Try again": "Спробувати ще раз"
+    "Try again": "Спробувати ще раз",
+    "Search the panel": "Пошук у панелі",
+    "Search results": "Результати пошуку",
+    "See all results": "Усі результати",
+    "All in :name": "Усі в розділі «:name»",
+    "1 result|:count results": ":count результат|:count результати|:count результатів",
+    "Menu": "Меню",
+    "Other results": "Інші результати",
+    "Some results could not be loaded.": "Частину результатів не вдалося завантажити.",
+    "Type at least two letters.": "Введіть щонайменше дві літери.",
+    "Try other words.": "Спробуйте інші слова.",
+    "There are more places to look. Search in:": "Є ще де шукати. Шукати в:"
 }

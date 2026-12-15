@@ -1,0 +1,25 @@
+{#- What the search's box lists under itself: options of its listbox, and what a screen reader says
+    of them. -#}
+{%- set said = trans_choice("1 result|:count results", search.count, lang=lang) if search.count else __("No results", lang=lang) -%}
+{%- macro option(id, url, icon, title, description=none, more=false) %}
+<a class="nv-find-option{% if more %} is-more{% endif %}" role="option" id="nv-find-option-{{ id }}" href="{{ url }}" tabindex="-1" aria-selected="false">
+  {{- icon | safe }}<span class="nv-find-text"><span class="nv-find-title">{{ title }}</span>{% if description %}<span class="nv-find-description">{{ description }}</span>{% endif %}</span></a>
+{%- endmacro -%}
+<div role="presentation" data-said="{{ said }}">
+{%- for group in search.groups %}
+{%- set at = loop.index %}
+<div class="nv-find-group" role="group" aria-labelledby="nv-find-group-{{ at }}">
+  <p class="nv-find-heading" id="nv-find-group-{{ at }}" role="presentation">{{ group.label }}</p>
+  {%- for result in group.results %}{{ option(at ~ "-" ~ loop.index, result.url, result.icon, result.title, result.description) }}{% endfor %}
+  {%- if group.all and group.full %}{{ option(at ~ "-all", group.all.url, svg_icon(name="arrow-right", class="nv-icon"), group.all.label, more=true) }}{% endif %}
+</div>
+{%- endfor %}
+{%- if search.failed %}
+<p class="nv-find-note" role="presentation">{{ __("Some results could not be loaded.", lang=lang) }}</p>
+{%- endif %}
+{%- if search.count %}
+<div class="nv-find-group" role="presentation">{{ option("every", search.url, svg_icon(name="search", class="nv-icon"), __("See all results", lang=lang), more=true) }}</div>
+{%- elif not search.failed %}
+<p class="nv-find-note" role="presentation">{{ __("Nothing matches “:search”", lang=lang, search=search.term) }}</p>
+{%- endif %}
+</div>

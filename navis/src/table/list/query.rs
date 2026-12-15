@@ -501,3 +501,24 @@ pub(crate) async fn first<M: Model>(
         per_page: 1,
     })
 }
+
+/// The first rows of `base`, at most `limit`, that the search of `state` finds, in the table's
+/// order, without a count or the to-many columns' values: one query, or none when no searched
+/// column can hold what is looked for.
+pub(crate) async fn search_first<M: Model>(
+    base: Builder<M>,
+    shape: &Shape<'_, M>,
+    state: &ListState,
+    related: &RelationQuery<M>,
+    cx: &ViewContext<'_>,
+    limit: u64,
+) -> laravel::Result<Vec<M>> {
+    if related.search.is_empty() && shape.search(&state.search, &cx.names()).is_empty() {
+        return Ok(Vec::new());
+    }
+    let query = query(base, shape, state, related, cx);
+    in_order(query, shape.order(state), related.sort.clone())
+        .limit(limit)
+        .get()
+        .await
+}

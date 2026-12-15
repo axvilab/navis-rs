@@ -443,6 +443,11 @@ impl Resource for Customers {
     const ICON: Icon = Icon::Contact;
     const GROUP: Option<MenuGroup> = Some(SALES);
 
+    /// Under the customer's name in the panel's search.
+    fn description(customer: &Customer) -> Option<String> {
+        Some(format!("{}, {}", customer.email, customer.city))
+    }
+
     fn table(table: Table<Customer>) -> Table<Customer> {
         table
             .column(Customer::name)

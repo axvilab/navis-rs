@@ -389,5 +389,16 @@
     "opens in a new tab": "abre em uma nova aba",
     "has a badge inside": "contém um selo",
     "This could not be loaded.": "Não foi possível carregar.",
-    "Try again": "Tentar novamente"
+    "Try again": "Tentar novamente",
+    "Search the panel": "Pesquisar no painel",
+    "Search results": "Resultados da pesquisa",
+    "See all results": "Ver todos os resultados",
+    "All in :name": "Todos em :name",
+    "1 result|:count results": ":count resultado|:count resultados",
+    "Menu": "Menu",
+    "Other results": "Outros resultados",
+    "Some results could not be loaded.": "Não foi possível carregar alguns resultados.",
+    "Type at least two letters.": "Digite pelo menos duas letras.",
+    "Try other words.": "Tente outras palavras.",
+    "There are more places to look. Search in:": "Há mais lugares para procurar. Pesquisar em:"
 }

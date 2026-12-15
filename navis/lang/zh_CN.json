@@ -389,5 +389,16 @@
     "opens in a new tab": "在新标签页中打开",
     "has a badge inside": "内含徽标",
     "This could not be loaded.": "无法加载。",
-    "Try again": "重试"
+    "Try again": "重试",
+    "Search the panel": "在面板中搜索",
+    "Search results": "搜索结果",
+    "See all results": "查看所有结果",
+    "All in :name": "“:name”中的全部",
+    "1 result|:count results": ":count 个结果",
+    "Menu": "菜单",
+    "Other results": "其他结果",
+    "Some results could not be loaded.": "部分结果无法加载。",
+    "Type at least two letters.": "请至少输入两个字符。",
+    "Try other words.": "请尝试其他词语。",
+    "There are more places to look. Search in:": "还有其他位置可供搜索。搜索范围："
 }
