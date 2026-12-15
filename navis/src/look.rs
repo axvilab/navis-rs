@@ -104,6 +104,15 @@ impl Length {
         }
     }
 
+    /// Whether a window this wide fits a phone's screen: 24 rem at most.
+    pub(crate) const fn fits_a_phone(self) -> bool {
+        match self.0 {
+            Unit::Px(pixels) => pixels <= 384,
+            Unit::Rem(hundredths) => hundredths <= 2400,
+            Unit::Percent(_) => false,
+        }
+    }
+
     pub(crate) const fn is_percent(self) -> bool {
         matches!(self.0, Unit::Percent(_))
     }

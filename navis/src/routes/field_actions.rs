@@ -432,7 +432,7 @@ async fn field_action<U: PanelUser>(
             ];
             asking = serde_json::json!({
                 "question": i18n.get(&visit.lang, &question, &args),
-                "explain": explain.map(|text| i18n.get(&visit.lang, &text, &[])),
+                "explain": explain.map(|text| i18n.get(&visit.lang, &text, &args)),
                 "label": i18n.get(&visit.lang, &label, &[]),
                 "color": color,
                 "url": request.path(),

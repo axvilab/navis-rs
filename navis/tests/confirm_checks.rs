@@ -23,7 +23,7 @@ impl Resource for Products {
 
 #[tokio::test]
 #[should_panic(
-    expected = "Navis: the action `Archive` asks “Archive :title?”, but `:title` names nothing; a bulk action's question may name :count, :label, :plural"
+    expected = "Navis: the action `Archive` says “Archive :title?”, but `:title` names nothing; a bulk action's texts may name :count, :label, :plural"
 )]
 async fn a_placeholder_its_kind_does_not_fill_stops_the_application() {
     let _ = support::app(sqlite()).await;

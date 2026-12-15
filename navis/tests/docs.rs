@@ -2128,3 +2128,44 @@ mod search_guide {
         Panel::<User>::new().without_search()
     }
 }
+
+/// How windows look, from `docs/actions.md` and `docs/forms.md`.
+mod windows_guide {
+    use navis::{Action, Done, Form, Icon, Notice, Place, RecordContext, RowAction, Width, Window};
+
+    use crate::shop::{Order, OrderStatus, Product};
+    use crate::support::User;
+
+    #[laravel::input]
+    #[validate(anyone)]
+    pub struct Refund {
+        pub reason: String,
+    }
+
+    fn refund() -> impl RowAction<Order> {
+        Action::new("refund")
+            .description("The customer gets the money in three to five days.")
+            .run(async |cx: RecordContext<User, Order>, input: Refund| {
+                let mut order = cx.into_record();
+                order.update().status(OrderStatus::Cancelled).await?;
+                Ok(Done::notice(Notice::new("Refunded").body(input.reason)))
+            })
+            .window(
+                Window::new()
+                    .heading("Refund :title")
+                    .icon(Icon::Wallet)
+                    .width(Width::Wide),
+            )
+            .open_in(Place::Drawer)
+    }
+
+    fn form(form: Form<Product>) -> Form<Product> {
+        form.create_in(Place::Modal).edit_in(Place::Drawer).window(
+            Window::new()
+                .description("What the shop shows of it.")
+                .icon(Icon::Package)
+                .width(Width::Wide)
+                .sticky_footer(),
+        )
+    }
+}

@@ -471,7 +471,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "user_avatar_hue": hue_of(&email),
         "user_initials": initials,
         "languages": languages,
-        "notice_position": settings.notice_position.as_str(),
+        "notice_position": settings.notice_position.unwrap_or_default().as_str(),
         "flashed_notifications": notices,
         // What a failed request in the page says, by status, else "default". Inside a <script>.
         "error_notifications": json!({
@@ -489,6 +489,8 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "subheading": null,
         "header_action": null,
     });
+    // Unless the panel says where notices pop up, a narrow window shows them at its foot.
+    context["notices_at_foot"] = Value::from(settings.notice_position.is_none());
     // How many of a field's picked records show before "+N".
     context["chip_values"] = Value::from(settings.chip_values);
     // The search in the top bar: where it asks, and after how long a pause in typing.

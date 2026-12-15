@@ -107,6 +107,16 @@ pub(super) fn check_view_style<R: Resource>(style: Option<crate::record_view::Vi
     );
 }
 
+/// Stops at start when the window of the resource's `what` names a placeholder nothing fills.
+pub(super) fn check_window<R>(what: &str, window: Option<&crate::Window>) {
+    if let Some((text, name)) = window.and_then(|window| window.unfilled(&["title", "label", "plural"])) {
+        panic!(
+            "Navis: the window of `{}`'s {what} says “{text}”, but `:{name}` names nothing; it may name :title, :label, :plural",
+            short_name(std::any::type_name::<R>())
+        );
+    }
+}
+
 /// Stops at start when the resource lists [`Action::replicate`](crate::Action::replicate) but
 /// creates no records, so the copy would have no form to open.
 pub(super) fn check_replicate<R: Queries + Access + Writes>(actions: &Actions<R::Model>, creates: bool) {
@@ -125,7 +135,7 @@ fn delete<R: Queries + Access + Writes>(shelves: Vec<Shelf>, question: &str) -> 
         .icon(Icon::Trash)
         .color(Color::Danger)
         .confirm(question)
-        .explain("This record will be deleted permanently.")
+        .description("This record will be deleted permanently.")
         .permission(Permission::Delete)
         .into_spec();
     spec.needs = destroy_needs::<R>();
@@ -152,7 +162,7 @@ fn delete_many<R: Queries + Access + Writes>(shelves: Vec<Shelf>) -> Spec<R::Mod
         .icon(Icon::Trash)
         .color(Color::Danger)
         .confirm("Delete selected :plural")
-        .explain("The selected records will be deleted permanently.")
+        .description("The selected records will be deleted permanently.")
         .permission(Permission::Delete)
         .into_spec();
     spec.needs = destroy_needs::<R>();

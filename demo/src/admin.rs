@@ -13,7 +13,7 @@ use navis::block::{Badge, Button, Grid, Stat};
 use navis::{
     Action, ActionName, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon,
     MenuGroup, MenuParent, Notice, PageContext, Parent, Place, RecordContext, RecordView, Relations, Resource,
-    RowActions, Screen, Screens, Shown, Table, Values,
+    RowActions, Screen, Screens, Shown, Table, Values, Window,
 };
 
 use navis_stock_level::{StockCountFields, StockLevelColumns, StockLevelFilters};
@@ -486,6 +486,16 @@ impl Resource for Customers {
             .default_sort(Customer::name, Direction::Ascending)
     }
 
+    /// The form says whose it is wherever it opens: on its page, and over an order's form when its
+    /// picker creates a customer.
+    fn form(form: Form<Customer>) -> Form<Customer> {
+        form.window(
+            Window::new()
+                .icon(Icon::Contact)
+                .description("Who buys, and where the invoices and the parcels go."),
+        )
+    }
+
     fn relations(relations: Relations<Customer>) -> Relations<Customer> {
         relations
             .card(Customer::last_purchase)
@@ -552,6 +562,15 @@ pub struct StoreOrder {
     #[validate(min_value(0))]
     pub total_cents: i64,
     pub placed_at: Timestamp,
+}
+
+/// What a refund asks.
+#[laravel::input]
+#[validate(anyone)]
+#[derive(navis::Fields)]
+pub struct Refund {
+    #[validate(required, max_length(200))]
+    pub reason: String,
 }
 
 /// The shop's orders, each by a customer the form picks; the order's page shows the customer.
@@ -684,8 +703,10 @@ impl Resource for Orders {
     }
 
     /// The invoices of the selected orders, each mailed by a job of its own while a notice says
-    /// how many are sent; and a reminder to the order's customer, in the row's menu. From the customer's list of orders
-    /// the customer is the list's record, read already; from the orders' table it is read here.
+    /// how many are sent; a refund, whose window says which order it is and when the money comes;
+    /// and a reminder to the order's customer, in the row's menu. From the customer's list of
+    /// orders the customer is the list's record, read already; from the orders' table it is read
+    /// here.
     fn actions(actions: Actions<Order>) -> Actions<Order> {
         actions
             .row(Action::new("Send a reminder").icon(Icon::Mail).shown(Shown::Menu).run(
@@ -698,6 +719,23 @@ impl Resource for Orders {
                     Ok(Done::notice(Notice::new("Reminder sent").body(email)))
                 },
             ))
+            .row(
+                Action::new("Refund")
+                    .icon(Icon::Undo2)
+                    .shown(Shown::Menu)
+                    .description("The customer gets the money in three to five days.")
+                    .allowed(|cx: &RecordContext<User, Order>| {
+                        matches!(cx.record().status, OrderStatus::Paid | OrderStatus::Shipped)
+                    })
+                    .on_record()
+                    .run(async |cx: RecordContext<User, Order>, refund: Refund| {
+                        let mut order = cx.into_record();
+                        order.update().status(OrderStatus::Cancelled).await?;
+                        Ok(Done::notice(Notice::new("Refunded").body(refund.reason)))
+                    })
+                    .form(|form| form.field(Refund::reason).textarea())
+                    .window(Window::new().heading("Refund :title").icon(Icon::Wallet)),
+            )
             .bulk(
                 Action::new("send-invoices")
                     .label("Email the invoices")

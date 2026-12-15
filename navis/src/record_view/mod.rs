@@ -34,6 +34,7 @@ use crate::relation::RelationSpec;
 use crate::table::cell::Cell;
 use crate::table::{ByJoin, ByQuery, Color, row_text};
 use crate::value::{Dated, Numerical, Timed, WholeNumber};
+use crate::window::Window;
 
 pub mod cursor;
 mod spec;
@@ -194,6 +195,22 @@ impl<M: Model, C: Cursor> RecordView<M, C> {
     #[must_use]
     pub fn open_in(self, place: Place) -> RecordView<M, C::Settled> {
         self.setting(|view| view.place = Some(place))
+    }
+
+    /// How the dialog or drawer a record opens in looks: its width, its heading in place of the
+    /// record's title (`"Order :title"`), what it says under it. Its page shows them too, at the
+    /// page's own width.
+    ///
+    /// ```ignore
+    /// view.open_in(Place::Drawer).window(Window::new().width(Width::Wide))
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// At start, when a text names a placeholder other than `:title`, `:label` and `:plural`.
+    #[must_use]
+    pub fn window(self, window: Window) -> RecordView<M, C::Settled> {
+        self.setting(|view| view.window = Some(window))
     }
 
     /// How the page shows its values: [`ViewStyle::Details`], or the edit form disabled with

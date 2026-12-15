@@ -222,6 +222,38 @@ A form of a page (`InputForm`) asks too, as the panel says. Both are on by defau
 Panel::<User>::new().close_on_click_away(false).warn_unsaved(false)
 ```
 
+## How its window looks
+
+`.window(..)` dresses the dialog or drawer both forms open in: its width, a heading in place of
+"Edit ..." and "New ...", a line under it, an icon.
+
+```rust
+fn form(form: Form<Product>) -> Form<Product> {
+    form.create_in(Place::Modal)
+        .edit_in(Place::Drawer)
+        .window(
+            Window::new()
+                .description("What the shop shows of it.")
+                .icon(Icon::Package)
+                .width(Width::Wide)
+                .sticky_footer(),
+        )
+}
+```
+
+- `:title` in its texts is the record's title, `:label` and `:plural` the resource's names. The
+  form for a new record has no title yet: a text that names `:title` is left out there, and the
+  form keeps its own heading.
+- A form on a page of its own, as each is without the script, shows the heading, the description
+  and the icon too, at the page's own width.
+- `.sticky_footer()` keeps "Save changes" in view on that page while a long form scrolls, as it
+  always is in a dialog, and on a phone above the keyboard.
+- A form that opens over another one, to create a record for its picker, looks as its own
+  resource says.
+- `RecordView::window(..)` does the same for a record opened in a dialog or a drawer
+  ([Record pages](record-pages.md#where-it-opens)), and `Action::window(..)` for an action's form
+  ([Actions](actions.md#how-its-window-looks-and-where-it-opens)), which has the widths.
+
 ## Selects with search
 
 A select of more than ten values, in a form or a filter, is a list with a search box drawn over

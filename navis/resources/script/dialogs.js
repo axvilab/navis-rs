@@ -33,6 +33,23 @@ NavisParts.push(function dialogs(nv) {
     else if (window_ && document.activeElement !== wanted) window_.focus({ preventScroll: true });
   }
 
+  // A phone's keyboard covers the foot of the page without making it shorter. A window and a
+  // form that keep their buttons in view stand above it, by how much it covers. A page the user
+  // zoomed shows less of itself too, with no keyboard.
+  var viewport = window.visualViewport;
+  function measureKeyboard(event) {
+    var covered = viewport.scale > 1.01 ? 0 : Math.round(window.innerHeight - viewport.height - viewport.offsetTop);
+    if (covered > 0) root.style.setProperty("--nv-keyboard", covered + "px");
+    else root.style.removeProperty("--nv-keyboard");
+    // The field being typed in stays in sight in the room that is left.
+    var field = document.activeElement;
+    if (event.type === "resize" && covered > 0 && field && field.closest(".nv-form.is-footer-sticky")) field.scrollIntoView({ block: "nearest" });
+  }
+  if (viewport) {
+    viewport.addEventListener("resize", measureKeyboard);
+    viewport.addEventListener("scroll", measureKeyboard);
+  }
+
   function closeModal(dialog) {
     if (dialog && dialog.open) dialog.close();
   }
@@ -152,11 +169,16 @@ NavisParts.push(function dialogs(nv) {
     // A question about the selected rows says how many: its `:count`, in the language's form.
     var bar = element.closest("[data-bulk]");
     var list = bar && bar.closest(".nv-list");
-    if (question && list) question = nv.countForm(question, list.querySelectorAll("[data-select-row]:checked").length);
+    var about = element.dataset.confirmDescription;
+    if (list) {
+      var count = list.querySelectorAll("[data-select-row]:checked").length;
+      if (question) question = nv.countForm(question, count);
+      if (about) about = nv.countForm(about, count);
+    }
     dialog.querySelector(".nv-modal-heading").textContent = (asking && asking.heading) || question || labelOf(element);
     // A question of its own needs no "Are you sure?" under it: only what it was given to say.
     var description = dialog.querySelector(".nv-modal-description");
-    description.textContent = (asking && asking.description) || element.dataset.confirmDescription || (question ? "" : defaults.description);
+    description.textContent = (asking && asking.description) || about || (question ? "" : defaults.description);
     description.hidden = description.textContent === "";
     var yes = dialog.querySelector("[data-confirm-yes]");
     yes.querySelector(".nv-btn-label").textContent = (asking && asking.label) || element.dataset.confirmLabel || defaults.confirm;

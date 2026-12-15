@@ -7,7 +7,7 @@ use laravel::config::database::ConnectionConfig;
 use laravel::model::{BelongsTo, HasMany, create, model};
 use laravel::testing::prelude::*;
 use navis::{
-    Action, Actions, Done, Filled, Form, Place, RecordContext, RecordView, Relations, Resource, Table, Values,
+    Action, Actions, Done, Filled, Form, Place, RecordContext, RecordView, Relations, Resource, Table, Values, Window,
 };
 use support::{User, app, on_each_database};
 
@@ -35,9 +35,12 @@ impl Resource for Teams {
     type Model = Team;
 
     fn form(form: Form<Team>) -> Form<Team> {
-        form.field(Team::name).suffix_action(
-            Action::new("Shout").run_form(async |_: Option<Team>, _: Values<Team>| Ok(Filled::set(Team::name, "TEAM"))),
-        )
+        form.window(Window::new().description("Who answers the tickets."))
+            .field(Team::name)
+            .suffix_action(
+                Action::new("Shout")
+                    .run_form(async |_: Option<Team>, _: Values<Team>| Ok(Filled::set(Team::name, "TEAM"))),
+            )
     }
 
     fn relations(relations: Relations<Team>) -> Relations<Team> {
@@ -262,14 +265,16 @@ async fn a_pickers_form_keeps_its_field_actions(connection: ConnectionConfig) ->
     pick.assert_ok()
         .assert_see("id=\"nv-pick-form\"")
         .assert_see("hx-target=\"#nv-pick-form\" hx-select=\"#nv-pick-form\"")
-        .assert_dont_see("#nv-dialog-form");
+        .assert_dont_see("#nv-dialog-form")
+        // Its window looks as its own form says, not as the one under it.
+        .assert_see("id=\"nv-pick-dialog-description\">Who answers the tickets.</p>");
     let under = app
         .get("/admin/tickets/1/edit")
         .acting_as(&admin)
         .header("HX-Request", "true")
         .header("HX-Target", "nv-overlay")
         .await;
-    under.assert_ok();
+    under.assert_ok().assert_dont_see("Who answers the tickets.");
     assert_eq!(
         repeated_ids(&format!("{}{}", under.text(), pick.text())),
         Vec::<String>::new()

@@ -74,8 +74,19 @@ All notable changes to Navis are written down here. The format follows
   `.default_sort(..)` and `.per_page(..)` are as on the table. A user who may not see the resource
   gets nothing, nor a section that holds only the list.
 
+- How a window looks: `Window::new()` with `.heading(..)`, `.description(..)`, `.icon(..)`,
+  `.width(Width::Wide)` and `.sticky_footer()`, given to an action's form, a resource's form or a
+  record with `.window(..)`. Its texts take the question's placeholders, such as `:title`, and a
+  page of its own shows them too.
+- `Action::open_in(Place::Drawer)`: an action's form in a drawer, or with `Place::Page` on a page
+  with an address of its own, which the back button and a reload know.
+- `Action::description(..)`: what running it does, under its question or its window's heading.
+
 ### Changed
 
+- Notices pop up in the middle under the top bar, no longer in the top end corner, where one that
+  stays covered the page's buttons and a table's filters; in a window narrower than 80rem they
+  show at the foot. `.notice_position(NoticePosition::TopEnd)` brings the corner back.
 - The entries of a menu group stand by one `sort`: a page with a negative one now comes before
   the group's resources, not only before its other pages. With every `sort` at `0` the order is
   as before.
@@ -132,6 +143,10 @@ All notable changes to Navis are written down here. The format follows
   its encrypted fields empty in a copy and in an action's form.
 - A form no longer rounds a `Decimal` with more digits than a float keeps, about 17: it showed the
   rounded number, and an unchanged save stored it.
+- Enter on a step of a form before the last opened the next one, and then neither Enter nor the
+  form's button sent the form for ten seconds.
+- The trend line of a `Stat` stands on its card's bottom edge when the card beside it is taller.
+- A field that takes the focus in a dialog scrolls clear of the header and the buttons that stay.
 
 ### Removed
 

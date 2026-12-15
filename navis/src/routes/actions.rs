@@ -23,6 +23,30 @@ pub(crate) struct ActionSent {
     /// which may have stood there while the record changed.
     #[serde(default, rename = "_button")]
     button: Option<String>,
+    /// Sent by the action's form on a page of its own, which its answer goes back into.
+    #[serde(default, rename = "_page")]
+    page: Option<String>,
+}
+
+impl ActionSent {
+    /// What the address of an action's own page names, as [`action_address`] writes it: the
+    /// records, the page to come back to, and that a button opened it.
+    fn of_address(request: &Request) -> Self {
+        let query = request.uri().query().unwrap_or_default();
+        let records = form_urlencoded::parse(query.as_bytes())
+            .filter(|(name, _)| name == "records[]")
+            .map(|(_, key)| key.into_owned())
+            .collect();
+        Self {
+            records,
+            back: query_param(request, "back"),
+            button: query_param(request, "_button"),
+            confirmed: None,
+            run: None,
+            via: None,
+            page: None,
+        }
+    }
 }
 
 /// `POST {panel}/{resource}/actions/{action}`: a row action on its record.
@@ -51,6 +75,48 @@ pub(crate) async fn bulk_action<U: PanelUser>(
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
     run_action(&auth, &state, (&slug, &action), Kind::Bulk, (parts, &mut request)).await
+}
+
+/// `GET {panel}/{resource}/actions/{action}`: the form of a row action on a page of its own, for
+/// the record its query names, where [`Action::open_in`](crate::Action::open_in) asks for a page.
+pub(crate) async fn row_action_page<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, action)): Params<(String, String)>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    let (parts, mut request) = split(raw).await?;
+    run_action(&auth, &state, (&slug, &action), Kind::Row, (parts, &mut request)).await
+}
+
+/// `GET {panel}/{resource}/bulk/{action}`: the same of a bulk action, for the records its query
+/// names.
+pub(crate) async fn bulk_action_page<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, action)): Params<(String, String)>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    let (parts, mut request) = split(raw).await?;
+    run_action(&auth, &state, (&slug, &action), Kind::Bulk, (parts, &mut request)).await
+}
+
+/// The longest address an action's page gets: what browsers, proxies and servers all carry.
+const LONGEST_ADDRESS: usize = 4000;
+
+/// The address of the page of an action's form for these records, which goes back to `back`;
+/// none when there are too many of them for one.
+fn action_address(path: &str, keys: &[String], back: &str, button: bool) -> Option<String> {
+    let mut query = form_urlencoded::Serializer::new(String::new());
+    for key in keys {
+        query.append_pair("records[]", key);
+    }
+    query.append_pair("back", back);
+    if button {
+        query.append_pair("_button", "1");
+    }
+    let address = format!("{path}?{}", query.finish());
+    (address.len() <= LONGEST_ADDRESS).then_some(address)
 }
 
 /// A row action that didn't run, as its record is gone or the user may not run it on it. Sent by
@@ -107,6 +173,7 @@ fn row_action_back(state: &State, slug: &str, request: &Request, sent: &ActionSe
 ///
 /// - It asks something and its form wasn't sent, or it asks a question nobody answered: its
 ///   form, or its question, on a page of its own, or in a dialog the script opens over the table.
+///   A form that opens on a page goes on to the page's own address, whose GET only shows it.
 /// - Its form broke the input struct's rules: the form again with what is wrong, a 422.
 /// - Else it runs on the records the user may run it on, and goes back to the table, or where
 ///   it says, with its notice; the records left out are counted in a warning. A row action on a
@@ -129,6 +196,11 @@ async fn run_action<U: PanelUser>(
     let Some(info) = resource.action(kind, action) else {
         return Err(laravel::abort(404));
     };
+    // The address of a form's own page shows it and never runs the action, whatever it carries.
+    let shows_only = request.method() == Method::GET;
+    if shows_only && !info.asks {
+        return Err(laravel::abort(404));
+    }
     let conditions = Conditions::sent(request, resource.action_conditions(kind, action)).await?;
     let typed = as_the_input_struct_reads_it(request, &resource.action_shapes(kind, action), (state, &visit.lang));
     conditions
@@ -140,7 +212,11 @@ async fn run_action<U: PanelUser>(
             reader(state, &visit),
         )
         .await?;
-    let sent: ActionSent = request.validate().await?;
+    let sent: ActionSent = if shows_only {
+        ActionSent::of_address(request)
+    } else {
+        request.validate().await?
+    };
     let table = state.0.url(&format!("/{slug}"));
     let back = match kind {
         Kind::Row => row_action_back(state, slug, request, &sent),
@@ -187,6 +263,7 @@ async fn run_action<U: PanelUser>(
         info: &info,
         back: &back,
         button: sent.button.is_some(),
+        dialog: request.header("hx-request") == Some("true") && !shows_only && sent.page.is_none(),
     };
     let asks_first = if info.asks {
         sent.run.is_none()
@@ -213,8 +290,25 @@ async fn run_action<U: PanelUser>(
                 back,
             );
         }
-        let view = action_view(state, &visit, resource.as_ref(), &shown, page, request)?;
-        return Ok(into_overlay(view.into_response(), request));
+        if info.asks
+            && info.place == Place::Page
+            && !shows_only
+            && let Some(address) = action_address(
+                &format!("{table}/{}/{action}", kind.path()),
+                &page.keys,
+                &back,
+                shown.button,
+            )
+        {
+            return Ok(open_form(request, Place::Page, address));
+        }
+        let view = action_view(state, &visit, resource.as_ref(), &shown, page)?;
+        let response = view.into_response();
+        return Ok(if shown.dialog {
+            into_overlay(response, request)
+        } else {
+            response
+        });
     }
     if let (Some(key), Some(except)) = (keys.first(), &info.replicate) {
         // The form for a new record, filled from the record; it asks again who may.
@@ -261,7 +355,7 @@ async fn run_action<U: PanelUser>(
                 .map(|field| (field.name, field.label.clone()))
                 .collect();
             let errors = crate::i18n::relabel(errors, &labels, &state.0.i18n, &visit.lang);
-            let view = action_view(state, &visit, resource.as_ref(), &shown, page, request)?;
+            let view = action_view(state, &visit, resource.as_ref(), &shown, page)?;
             Ok(view
                 .with_errors(errors)
                 .with_input(request)
@@ -419,6 +513,8 @@ struct ShownAction<'a> {
     back: &'a str,
     /// Run from a button of a notice or of a page of blocks, as its form says again.
     button: bool,
+    /// Shown over the page the script sent it from, not on a page of its own.
+    dialog: bool,
 }
 
 /// An action's answer that the script opens as a dialog over the table, when the script asked
@@ -441,7 +537,6 @@ fn action_view<U: PanelUser>(
     resource: &dyn AnyResource,
     shown: &ShownAction<'_>,
     page: ActionPage,
-    request: &Request,
 ) -> laravel::Result<View> {
     let i18n = &state.0.i18n;
     let lang = visit.lang.as_str();
@@ -462,13 +557,16 @@ fn action_view<U: PanelUser>(
         .confirm
         .as_deref()
         .map(|question| i18n.choice(lang, question, count, &args));
-    // What it runs on: the record, unless the question names it, or how many are selected.
+    // What it runs on: the record, unless the question or the window's heading names it, or how
+    // many are selected.
+    let window = shown.info.window.clone().unwrap_or_default();
     let subject = match single {
-        Some(_) if question.is_some() => None,
+        Some(_) if question.is_some() || window.heading_names("title") => None,
+        None if window.heading_names("count") => None,
         Some(title) => Some(title),
         None => Some(i18n.choice(lang, "1 record selected|:count records selected", count, &[])),
     };
-    let dialog = request.header("hx-request") == Some("true");
+    let dialog = shown.dialog;
     let mut data = if dialog {
         serde_json::json!({
             "lang": visit.lang,
@@ -498,14 +596,20 @@ fn action_view<U: PanelUser>(
         data
     };
     data["action"] = Value::from(format!("{table}/{}/{}", shown.kind.path(), shown.slug));
-    let explain = shown
+    let mut explain = shown
         .info
         .explain
         .as_deref()
-        .filter(|_| question.is_some())
-        .map(|text| i18n.get(lang, text, &[]));
+        .map(|text| Value::from(i18n.choice(lang, text, count, &args)));
+    let mut window = window.view(&crate::i18n::Names { i18n, lang }, count, &args);
+    // What the action does stands under its question; without one, under the window's heading,
+    // unless the window says something there itself.
+    if question.is_none() && window["description"].is_null() {
+        window["description"] = explain.take().unwrap_or_default();
+    }
+    window_shown(&mut data, window, dialog);
     data["question"] = serde_json::to_value(question)?;
-    data["explain"] = serde_json::to_value(explain)?;
+    data["explain"] = explain.unwrap_or_default();
     data["subject"] = serde_json::to_value(subject)?;
     data["records"] = serde_json::to_value(&page.keys)?;
     let mut form_blocks = serde_json::to_value(crate::block::form_blocks(
@@ -518,9 +622,14 @@ fn action_view<U: PanelUser>(
     data["sections"] = serde_json::to_value(page.sections)?;
     data["asks"] = Value::from(shown.info.asks);
     data["color"] = Value::from(shown.info.color.as_str());
+    if shown.info.color != Color::Neutral {
+        data["heading_color"] = data["color"].clone();
+    }
     data["back_url"] = Value::from(shown.back);
     data["button"] = Value::from(shown.button);
     data["in_dialog"] = Value::from(dialog);
+    data["on_page"] = Value::from(!dialog);
+    data["drawer"] = Value::from(shown.info.place == Place::Drawer);
     let (click_away, unsaved) = shown.info.guards;
     data["click_away"] = Value::from(click_away.unwrap_or(state.0.close_on_click_away));
     data["warn_unsaved"] = Value::from(unsaved.unwrap_or(state.0.warn_unsaved));

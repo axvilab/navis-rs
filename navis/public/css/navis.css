@@ -510,6 +510,7 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 .nv-page-header > .nv-actions > .nv-btn { max-width: 100%; }
 .nv-page-header > .nv-actions .nv-btn-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nv-page-subheading { margin: 0; color: var(--nv-muted); }
+.nv-page-title-row { display: flex; align-items: center; gap: calc(var(--gap) * 0.75); min-width: 0; }
 .nv-breadcrumbs ol {
   display: flex;
   flex-wrap: wrap;
@@ -1276,15 +1277,15 @@ a.nv-page:hover { background: var(--nv-surface-2); }
   padding: var(--nv-space-7);
   pointer-events: none;
 }
-/* Under the top bar, so a notification never covers the user's menu. At the foot in the middle
-   by default: at the top it would cover the page header's buttons, and in a corner a table
-   row's actions. */
+/* Under the top bar, so a notification never covers the search or the user's menu. In the middle
+   by default: in the corner it would cover the buttons of the page's header, of a table's bar and
+   of its rows, and one that stays, such as a batch's progress, would keep them covered. */
 .nv-notifications[data-position^="top"] { top: calc(var(--h) + var(--gap) * 1.5); }
 [data-no-topbar] .nv-notifications[data-position^="top"] { top: 0; }
 .nv-notifications[data-position^="bottom"] { bottom: 0; align-content: end; }
-/* Above the buttons a dialog or a drawer keeps at its foot. */
-html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer)) .nv-notifications[data-position^="bottom"] {
-  bottom: calc(var(--h) + var(--gap) * 2);
+/* Above the buttons a dialog, a drawer or a page keeps at its foot. */
+html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-footer-sticky) .nv-notifications[data-position^="bottom"] {
+  bottom: calc(var(--h) + var(--gap) * 2 + var(--nv-keyboard, 0px));
 }
 .nv-notifications[data-position$="-start"] { inset-inline-start: 0; }
 .nv-notifications[data-position$="-end"] { inset-inline-end: 0; }
@@ -1330,6 +1331,16 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer)) .nv-notificati
   .nv-notifications[data-position^="top"] { top: calc(var(--h) + var(--nv-space-4)); }
   .nv-notification { gap: var(--nv-space-5); padding: var(--nv-space-5) var(--nv-space-6); font-size: calc(var(--fs) * 0.94); }
   .nv-notification-icon .nv-icon { width: calc(var(--fs) * 1.2); height: calc(var(--fs) * 1.2); }
+}
+/* Unless the panel says where, at the foot of a window with no room for it between the page's
+   heading and its buttons. The page gets room to scroll its last rows clear of it. */
+@media (max-width: 79.99rem) {
+  .nv-notifications[data-narrow-foot][data-position] { top: auto; bottom: var(--nv-keyboard, 0); align-content: end; }
+  .nv-notifications[data-narrow-foot] .nv-notification { animation-name: nv-notification-up; }
+  html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-footer-sticky) .nv-notifications[data-narrow-foot] {
+    bottom: calc(var(--h) + var(--gap) * 2 + var(--nv-keyboard, 0px));
+  }
+  html:has(.nv-notifications[data-narrow-foot] > .nv-notification) .nv-main { padding-bottom: 9rem; }
 }
 .nv-notification-close {
   display: inline-grid;
@@ -2102,6 +2113,10 @@ html:has(dialog.nv-modal[open]) body { padding-inline-end: var(--nv-scrollbar, 0
   .nv-modal-header:has(.nv-modal-header-actions) .nv-modal-titles { flex-basis: calc(100% - 3rem); }
   .nv-modal-header-actions { order: 1; }
 }
+/* So does a window asked to be narrow, on any screen. */
+.nv-modal.is-sized[data-width="sm"] .nv-modal-header:has(.nv-modal-header-actions) { flex-wrap: wrap; }
+.nv-modal.is-sized[data-width="sm"] .nv-modal-header:has(.nv-modal-header-actions) .nv-modal-titles { flex-basis: calc(100% - 6rem); }
+.nv-modal.is-sized[data-width="sm"] .nv-modal-header-actions { order: 1; }
 .nv-modal-eyebrow { margin: 0 0 var(--nv-space-1); color: var(--nv-muted); font-size: calc(var(--fs) * 0.82); font-weight: 600; }
 .nv-modal-heading { margin: 0; font-size: calc(var(--fs) * 1.2); font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; }
 .nv-modal-description { margin: var(--nv-space-2) 0 0; color: var(--nv-muted); }
@@ -2152,6 +2167,25 @@ html:has(dialog.nv-modal[open]) body { padding-inline-end: var(--nv-scrollbar, 0
 .nv-modal.is-slide-over[data-slide-from="start"][open] { animation-name: nv-slide-in-start; }
 @keyframes nv-slide-in { from { transform: translateX(100%); } }
 @keyframes nv-slide-in-start { from { transform: translateX(-100%); } }
+
+/* On a phone a window given a width wider than the phone takes the whole screen. */
+@media (max-width: 39.99rem) {
+  .nv-modal.is-sized:not([data-width="sm"]) {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+}
+/* Above a phone's keyboard, which covers the foot of the page without making it shorter: the
+   script measures how much (`--nv-keyboard`, unset while there is none). */
+.nv-modal.is-above-keyboard { bottom: var(--nv-keyboard, 0); max-height: calc(100vh - 2rem - var(--nv-keyboard, 0px)); }
+.nv-modal.is-above-keyboard.is-slide-over { height: calc(100dvh - var(--nv-keyboard, 0px)); max-height: none; }
+@media (max-width: 39.99rem) {
+  .nv-modal.is-above-keyboard.is-sized:not([data-width="sm"]) { height: calc(100dvh - var(--nv-keyboard, 0px)); max-height: none; }
+}
 
 /* Tabs: an underline that marks the open one, or pills in a tray. */
 .nv-tabs {
@@ -3173,12 +3207,16 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-stat-description { display: flex; align-items: center; gap: var(--nv-space-2); color: var(--nv-c-fg, var(--nv-muted)); font-size: calc(var(--fs) * 0.9); font-weight: 500; }
 .nv-stat-description[data-color="gray"] { color: var(--nv-muted); }
 .nv-stat-description svg { width: 1rem; height: 1rem; flex: none; }
-/* The trend runs along the card's foot, edge to edge. */
+/* The trend runs along the card's foot, edge to edge, also in a card stretched to a taller
+   neighbour's height. */
+.nv-stat:has(> .nv-stat-chart) { display: flex; flex-direction: column; }
+.nv-stat > :has(+ .nv-stat-chart) { margin-bottom: var(--nv-space-3); }
 .nv-stat-chart {
   display: block;
   width: calc(100% + 2 * var(--px));
   height: 2.25rem;
-  margin: var(--nv-space-3) calc(-1 * var(--px)) calc(-1 * var(--px));
+  flex: none;
+  margin: auto calc(-1 * var(--px)) calc(-1 * var(--px));
   color: var(--nv-c-solid, var(--nv-muted));
 }
 .nv-stat-chart-area { fill: currentColor; opacity: 0.12; }
@@ -3381,6 +3419,25 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
   border-top: 1px solid var(--nv-line);
   background: var(--nv-surface);
 }
+/* A field that takes the focus scrolls clear of the header and the buttons that stay. */
+.nv-modal-window:has(.nv-form-actions) { scroll-padding-block: calc(var(--h) * 2) calc(var(--h) + var(--gap) * 3); }
+/* A form whose window keeps its footer (`Window::sticky_footer`): the buttons of a form on its
+   own page stay at the bottom of the screen too, and a step's "Next" in a dialog. */
+:not(.nv-modal-body) > .nv-form.is-footer-sticky > .nv-form-actions,
+.nv-form.is-footer-sticky .nv-form-step:not(:last-child) > .nv-form-step-buttons {
+  position: sticky;
+  bottom: var(--nv-keyboard, 0);
+  z-index: 2;
+  padding-block: var(--gap);
+  border-top: 1px solid var(--nv-line);
+  background: var(--nv-form-ground, var(--nv-canvas));
+}
+/* On a surface of its own, and in a dialog, which already stands above the keyboard. */
+:is(.nv-action-page, .nv-modal-body) { --nv-form-ground: var(--nv-surface); }
+.nv-modal-body { --nv-keyboard: 0px; }
+html:has(.nv-form.is-footer-sticky) { scroll-padding-bottom: calc(var(--h) + var(--gap) * 3 + var(--nv-keyboard, 0px)); }
+/* Room to scroll the page's last field above the keyboard. */
+html:has(.nv-form.is-footer-sticky) .nv-content { margin-bottom: var(--nv-keyboard, 0); }
 .nv-radio-group { display: grid; gap: var(--nv-space-4); }
 .nv-radio-group.is-inline { display: flex; flex-wrap: wrap; gap: var(--nv-space-4) var(--nv-space-8); }
 /* One choice as a row of buttons: a group like the theme switch's, whose buttons go on to the
@@ -4108,6 +4165,10 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 .nv-pick-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nv-space-4); }
 .nv-pick-pages-end { display: flex; flex-wrap: wrap; gap: var(--nv-space-4); margin-inline-start: auto; }
 .nv-action-page { max-width: 40rem; padding: calc(var(--gap) * 1.5); border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.4); background: var(--nv-surface); }
+.nv-action-page[data-width] { max-width: var(--nv-modal-width, 48rem); }
+.nv-action-page[data-width="sm"] { max-width: var(--nv-modal-width, 24rem); }
+.nv-action-page[data-width="lg"] { max-width: 32rem; }
+.nv-action-page[data-width="screen"] { max-width: none; }
 .nv-action-question { margin: 0; color: var(--nv-ink); font-size: calc(var(--fs) * 1.05); font-weight: 600; overflow-wrap: anywhere; }
 .nv-action-explain { margin: 0; color: var(--nv-muted); }
 .nv-action-subject { display: flex; align-items: flex-start; gap: var(--nv-space-4); margin: 0; color: var(--nv-muted); overflow-wrap: anywhere; }

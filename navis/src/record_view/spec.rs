@@ -20,6 +20,8 @@ pub(crate) struct RecordViewSpec<M: Model> {
     pub(super) sections: Sections,
     /// Where the page opens, when the resource says; the panel's otherwise.
     pub(super) place: Option<Place>,
+    /// How the window it opens in looks, when the resource says.
+    pub(super) window: Option<crate::Window>,
     /// Where the labels of the page's values sit, unless a value says.
     pub(super) labels: LabelPosition,
     /// What the page does with empty values, when the resource says; the panel's otherwise.
@@ -114,6 +116,7 @@ impl<M: Model> RecordViewSpec<M> {
             current: None,
             sections: Sections::default(),
             place: None,
+            window: None,
             labels: LabelPosition::Above,
             empty: None,
             style: None,
@@ -209,6 +212,11 @@ impl<M: Model> RecordViewSpec<M> {
     /// Where the page opens, when the resource says.
     pub(crate) const fn place(&self) -> Option<Place> {
         self.place
+    }
+
+    /// How the window it opens in looks, when the resource says.
+    pub(crate) const fn window_asked(&self) -> Option<&crate::Window> {
+        self.window.as_ref()
     }
 
     /// The values the resource names, and the page's columns; none when it names none.

@@ -166,7 +166,7 @@
   <input type="hidden" name="_button" value="1">
 </form>
 {% endif %}
-<div class="nv-notifications" popover="manual" data-position="{{ notice_position }}" role="status" aria-live="polite" aria-atomic="false"
+<div class="nv-notifications" popover="manual" data-position="{{ notice_position }}"{% if notices_at_foot %} data-narrow-foot{% endif %} role="status" aria-live="polite" aria-atomic="false"
      data-close-label="{{ __("Close", lang=lang) }}"></div>
 {#- The icon of each kind of notification, for those the script makes itself. -#}
 <template id="nv-status-icons">

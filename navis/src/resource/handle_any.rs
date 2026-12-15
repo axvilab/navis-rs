@@ -573,6 +573,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map_or(Place::Page, |form| form.place(editing))
     }
 
+    fn window(&self, of: WindowOf) -> Option<&crate::Window> {
+        match of {
+            WindowOf::Form => self.form.as_ref().and_then(FormSpec::window_asked),
+            WindowOf::Record => self.view_window.as_ref(),
+        }
+    }
+
     fn form_guards(&self) -> (Option<bool>, Option<bool>) {
         self.form.as_ref().map(FormSpec::guards).unwrap_or_default()
     }
@@ -1151,6 +1158,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             color: spec.color,
             confirm: spec.confirm.clone(),
             explain: spec.explain.clone(),
+            window: spec.window.clone(),
+            place: spec.place,
             asks: spec.form.is_some(),
             guards: spec.form.as_ref().map(FormSpec::guards).unwrap_or_default(),
             replicate: match &spec.run {

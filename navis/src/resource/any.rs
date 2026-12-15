@@ -224,6 +224,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Where the form opens: for an existing record when `editing`.
     fn place(&self, editing: bool) -> Place;
 
+    /// How the window its form or its record opens in looks, when the resource says.
+    fn window(&self, of: WindowOf) -> Option<&crate::Window>;
+
     /// What the resource's form says of closing on a click beside its dialog and of warning
     /// about changes not saved.
     fn form_guards(&self) -> (Option<bool>, Option<bool>);
@@ -641,6 +644,15 @@ pub(crate) struct Offering {
     pub current: Option<Offered>,
 }
 
+/// What a resource's window shows.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum WindowOf {
+    /// Its form, for a new record or for one.
+    Form,
+    /// A record, read only.
+    Record,
+}
+
 /// Where an action runs: on one record, or on the selected ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -664,8 +676,11 @@ pub(crate) struct ActionInfo {
     pub label: String,
     pub color: Color,
     pub confirm: Option<String>,
-    /// What running it does, said under the question.
+    /// What running it does, said under the question or the window's heading.
     pub explain: Option<String>,
+    /// How its window looks, when the action says, and where its form opens.
+    pub window: Option<crate::Window>,
+    pub place: Place,
     /// It asks for something in a form first.
     pub asks: bool,
     /// What its form says of closing on a click beside it and of warning about changes.

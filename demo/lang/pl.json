@@ -146,5 +146,11 @@
     "Email the invoices": "Wyślij faktury e-mailem",
     "Emailing the invoices": "Wysyłanie faktur",
     "The invoices are sent": "Faktury wysłane",
-    "Paid orders shipped": "Wysłane opłacone zamówienia"
+    "Paid orders shipped": "Wysłane opłacone zamówienia",
+    "Refund": "Zwróć pieniądze",
+    "Refund :title": "Zwrot: :title",
+    "The customer gets the money in three to five days.": "Klient otrzyma pieniądze w ciągu trzech do pięciu dni.",
+    "Reason": "Powód",
+    "Refunded": "Pieniądze zwrócone",
+    "Who buys, and where the invoices and the parcels go.": "Kto kupuje oraz dokąd trafiają faktury i paczki."
 }

@@ -16,7 +16,7 @@
 {%- if edit %}{{ nv.button(label=__("Edit"), href=edit.url, icon="pencil", variant="outlined", color="primary", size="sm", attrs=edit.attrs) }}{% endif %}
 {%- if delete is defined or record_extra %}{{ nv.record_actions(delete=delete if delete is defined else none, actions=record_extra, size="sm", lang=lang, ids=record_ids) }}{% endif %}
 {%- endset %}
-{% call nv.modal(id="nv-record-dialog", heading=title, header_actions=header_actions, width="xl" if drawer else ("4xl" if ns.columns >= 3 else "2xl"), slide_over=drawer, sticky_header=true, open=true, page=full_page) %}
+{% call nv.modal(id="nv-record-dialog", heading=window.heading or title, description=window.description, icon=window.icon, length=window.length, sized=window.width is not none, above_keyboard=window.sticky_footer, header_actions=header_actions, width=window.width or ("xl" if drawer else ("4xl" if ns.columns >= 3 else "2xl")), slide_over=drawer, sticky_header=true, open=true, page=full_page) %}
 {#- The body doesn't see what is set above it: the forms' ids again. -#}
 {%- set record_ids = "nv-dialog-" %}
 {#- The dialog's own page, for the plain delete form, which sends no header. -#}

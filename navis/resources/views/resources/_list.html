@@ -79,7 +79,7 @@
       <span class="nv-bulk-count" data-bulk-count aria-live="polite" data-forms="{{ __("1 record selected|:count records selected") }}">{{ __("With the selected records") }}</span>
       <div class="nv-bulk-actions" role="group" aria-label="{{ __("Bulk actions") }}">
         {%- for action in table.bulk_actions %}
-        {{ nv.button(label=action.label, icon=action.icon, color=action.color, variant="outlined", size="sm", type="submit", confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label, attrs={"formaction": action.url, "data-confirm-color": action.color}) }}
+        {{ nv.button(label=action.label, icon=action.icon, color=action.color, variant="outlined", size="sm", type="submit", confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label, leaves=action.leaves, attrs={"formaction": action.url, "data-confirm-color": action.color}) }}
         {%- endfor %}
       </div>
     </form>
@@ -158,7 +158,7 @@
                 {%- if action.empty %}
                 <span class="nv-row-action nv-row-slot" data-inline data-style="{{ "label-button" if labelled else "icon-button" }}" aria-hidden="true">{% if action.icon and not table.label_only %}{{ svg_icon(name=action.icon) }}{% endif %}{% if labelled %}<span>{{ action.label }}</span>{% endif %}</span>
                 {%- else %}
-                <button type="submit" form="{{ own_id }}row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-row-action" data-inline data-style="{{ "label-button" if labelled else "icon-button" }}" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}{% if not labelled %} aria-label="{{ action.label }}" data-tooltip="{{ action.label }}"{% endif %}>{% if action.icon and not table.label_only %}{{ svg_icon(name=action.icon) }}{% endif %}{% if labelled %}<span>{{ action.label }}</span>{% endif %}</button>
+                <button type="submit" form="{{ own_id }}row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-row-action" data-inline data-style="{{ "label-button" if labelled else "icon-button" }}" data-color="{{ action.color }}"{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}{% if action.leaves %} data-leaves{% endif %}{% if not labelled %} aria-label="{{ action.label }}" data-tooltip="{{ action.label }}"{% endif %}>{% if action.icon and not table.label_only %}{{ svg_icon(name=action.icon) }}{% endif %}{% if labelled %}<span>{{ action.label }}</span>{% endif %}</button>
                 {%- endif %}
                 {%- endfor %}
                 {%- if row.menu or row.inline | length > 1 %}
@@ -167,7 +167,7 @@
                 {%- call nv.dropdown(label=__("More actions"), trigger=more, placement="bottom-end", width="13rem") %}
                 <div class="nv-dd-list" role="group">
                   {%- for action in row.inline + row.menu %}
-                  <button type="submit" form="{{ own_id }}row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if loop.index0 < row.inline | length %} data-folded{% endif %}{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
+                  <button type="submit" form="{{ own_id }}row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if loop.index0 < row.inline | length %} data-folded{% endif %}{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}{% if action.leaves %} data-leaves{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
                   {%- endfor %}
                 </div>
                 {%- endcall %}

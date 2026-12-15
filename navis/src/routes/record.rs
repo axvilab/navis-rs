@@ -128,6 +128,14 @@ pub(crate) async fn show<U: PanelUser>(
         data["back"] = serde_json::json!({ "label": plural, "url": back });
         data
     };
+    let window = window_view(
+        &state,
+        &visit.lang,
+        resource.as_ref(),
+        WindowOf::Record,
+        Some(page.title.clone()),
+    );
+    window_shown(&mut data, window, dialog);
     data["neighbours"] = neighbours;
     data["sections"] = serde_json::to_value(&page.sections)?;
     // The page itself, built of blocks: its sections, each a grid of its values.

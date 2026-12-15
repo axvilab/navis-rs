@@ -163,7 +163,8 @@ related lists opens its records on a page of its own unless it says otherwise. I
 page shows its values and its header's buttons: the arrows to the records before and after it
 when it was opened from the table, which open them in the same dialog, and a button that opens
 it on its own page. Its cards and related lists stay on that page, which opens without the
-script too.
+script too. `.window(Window::new().width(Width::Wide).heading("Order :title"))` says how that window
+looks, as [a form's](forms.md#how-its-window-looks).
 
 ```rust
 fn panel_views() -> Panel<User> {

@@ -70,6 +70,7 @@ mod title;
 pub mod url;
 mod user;
 pub mod value;
+mod window;
 
 pub use crate::action::kind::{BulkAction, FieldAction, RowAction};
 pub use crate::action::{Action, ActionName, Actions, Done, Filled, Notice, Permission, Shown, Values};
@@ -92,6 +93,7 @@ pub use crate::search::{SearchResult, SearchTerm};
 pub use crate::table::{Complete, Cursor, Direction, PageSize, RowActions, Table, Trigger};
 pub use crate::url::PanelAddress;
 pub use crate::value::{Dated, Holds, Monetary, Numerical, Textual, Timed, Uploaded, WholeNumber};
+pub use crate::window::Window;
 /// What a page and other code of the panel return: the framework's own result.
 pub use laravel::Result;
 pub use navis_macros::{Fields, page, resource};
