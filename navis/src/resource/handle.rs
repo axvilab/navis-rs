@@ -157,19 +157,43 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .collect()
     }
 
-    /// The table of the records of `base`, the records the user sees among them, at `state`;
+    /// The resource's table with what a list of records asks for: its columns, order and rows.
+    pub(super) async fn picked_table(&self, asked: &crate::block::Records) -> laravel::Result<TableSpec<R::Model>> {
+        let facts = self.facts().await?;
+        let shown = Shape::new(&self.table, facts).columns();
+        let mut columns: Vec<ColumnSpec<R::Model>> = Vec::new();
+        for pick in asked.columns.iter().flatten() {
+            let found: Vec<_> = shown.iter().filter(|column| pick.is(column)).collect();
+            // Without a row, a table made from the model doesn't know its columns yet.
+            if found.is_empty() && (self.table.is_named() || facts.is_some()) {
+                crate::block::mistake(&format!(
+                    "Navis: a `RecordList` of `{}` shows the column `{}`, which its table doesn't have",
+                    self.info.plural,
+                    pick.name()
+                ));
+            }
+            for column in found {
+                if columns.iter().all(|taken| taken.name != column.name) {
+                    columns.push((*column).clone());
+                }
+            }
+        }
+        Ok(self.table.clone().for_list(columns, asked.sort, asked.per_page))
+    }
+
+    /// The records of `base` the user sees, as `table` shows them at `state`;
     /// see [`AnyResource::related_list`]. The resource's own table is the same with all of them
     /// and nothing left out.
     pub(super) async fn table_of(
         &self,
-        request: &Request,
-        base: Builder<R::Model>,
+        table: &TableSpec<R::Model>,
+        (request, base): (&Request, Builder<R::Model>),
         left_out: Option<&'static str>,
         limits: Limits,
         state: &ListState,
         cx: &ViewContext<'_>,
     ) -> laravel::Result<TableView> {
-        let shape = Shape::new(&self.table, self.facts().await?).without(left_out);
+        let shape = Shape::new(table, self.facts().await?).without(left_out);
         let state = &seen_filters(&shape, shape.clean(state), cx);
         let parent = (&self.info, self.relations.as_slice());
         let related = relation_query::<R::Model>(request, &shape, state, parent, true, cx).await?;
@@ -193,7 +217,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             }
             let mut selectable = false;
             for (at, spec) in self.actions.bulk.iter().enumerate() {
-                if allowed(&spec) && self.may_run(request, spec, row).await? {
+                if limits.bulk && allowed(&spec) && self.may_run(request, spec, row).await? {
                     bulk[at] = true;
                     selectable = true;
                 }

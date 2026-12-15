@@ -70,6 +70,7 @@ async fn related_view<U: PanelUser>(
     let limits = Limits {
         edit: base.list.edit,
         delete: base.list.delete,
+        bulk: true,
         one: false,
     };
     let links = base.links.clone();
@@ -181,6 +182,7 @@ pub(super) async fn card_view<U: PanelUser>(
     let limits = Limits {
         edit: base.list.edit,
         delete: false,
+        bulk: false,
         one: true,
     };
     let first = ListState::default();

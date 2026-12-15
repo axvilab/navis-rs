@@ -106,6 +106,46 @@ pub(super) fn back_to(state: &State, resource: &dyn AnyResource, back: Option<&s
         .map_or(table, str::to_owned)
 }
 
+/// The page a form or a record's page of `resource` goes back to: the one of the panel that
+/// `named` names, as the rows of a list among a page's blocks name that page, or the one under a
+/// dialog; else the table the request came from, as [`back_to`] takes it.
+pub(super) fn back_on(state: &State, resource: &dyn AnyResource, request: &Request, named: Option<&str>) -> String {
+    let under = || came_from(request).filter(|_| from_dialog(request)).map(local_part);
+    named
+        .or_else(under)
+        .and_then(|page| page_of_lists(state, request, page))
+        .unwrap_or_else(|| back_to(state, resource, named.or_else(|| came_from(request))))
+}
+
+/// `page` when it is one of the panel a list of records may be on: a page the application wrote,
+/// the dashboard among them, or a resource's screen with blocks of its own.
+pub(super) fn page_of_lists(state: &State, request: &Request, page: &str) -> Option<String> {
+    use crate::screen::Which;
+
+    let local = panel_page(state, request, page)?;
+    let path = local.split('?').next().unwrap_or(&local);
+    let Some(rest) = path.strip_prefix(&state.0.url("/")).filter(|rest| !rest.is_empty()) else {
+        return state.0.dashboard.map(|_| local);
+    };
+    let screen = |slug: &str, which| {
+        let resource = state.0.resources.get(slug);
+        resource.is_some_and(|resource| resource.has_screen(which))
+    };
+    let written = |slug: &str, page: &str| {
+        let address = (slug.to_owned(), page.to_owned());
+        state.0.resource_pages.contains_key(&address)
+    };
+    let holds = match rest.split('/').collect::<Vec<_>>().as_slice() {
+        [slug] => state.0.pages.contains_key(*slug) || screen(slug, Which::List),
+        [slug, "create"] => screen(slug, Which::Create),
+        [slug, key] => written(slug, key) || screen(slug, Which::Record),
+        [slug, _, "edit"] => screen(slug, Which::Edit),
+        [slug, _, page] => written(slug, page),
+        _ => false,
+    };
+    holds.then_some(local)
+}
+
 /// Whether `local` is the own page of one of the records of the table at `table`, which its
 /// form goes back to when opened from there.
 fn is_view_page(table: &str, local: &str) -> bool {

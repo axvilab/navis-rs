@@ -132,6 +132,16 @@ pub trait ColumnOf<M: Model, K> {
 #[doc(hidden)]
 pub struct Named<M>(NamedKind<M>);
 
+impl<M> Named<M> {
+    /// The column as a list of records picks it from the table.
+    pub(crate) fn picked(self) -> crate::block::Picked {
+        match self.0 {
+            NamedKind::Plain(name) => crate::block::Picked::One(name),
+            NamedKind::Many(name, _) => crate::block::Picked::Many(name),
+        }
+    }
+}
+
 enum NamedKind<M> {
     /// A column of the model, or a belongs-to.
     Plain(&'static str),

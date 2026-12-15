@@ -524,7 +524,7 @@ async fn answer<U: PanelUser>(
         saved => saved,
     };
     let sent: Sent = request.validate().await?;
-    let back = back_to(state, resource, sent.back.as_deref());
+    let back = back_on(state, resource, request, sent.back.as_deref());
     let dialog = from_dialog(request);
     let script = dialog || from_page_script(request);
     match (saved, picking) {

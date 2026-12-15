@@ -63,9 +63,47 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let every = Limits {
                 edit: true,
                 delete: true,
+                bulk: true,
                 one: false,
             };
-            self.table_of(request, R::query(), None, every, state, cx).await
+            self.table_of(&self.table, (request, R::query()), None, every, state, cx)
+                .await
+        })
+    }
+
+    fn record_list<'a>(
+        &'a self,
+        request: &'a Request,
+        asked: &'a crate::block::Records,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, TableView> {
+        Box::pin(async move {
+            let base = match &asked.query {
+                None => R::query(),
+                Some(query) => query.downcast_ref::<Builder<R::Model>>().cloned().ok_or_else(|| {
+                    laravel::Error::msg(format!(
+                        "Navis: a `RecordList` of `{}` was given another model's records",
+                        self.info.plural
+                    ))
+                })?,
+            };
+            let table = self.picked_table(asked).await?;
+            let limits = Limits {
+                edit: true,
+                delete: true,
+                bulk: false,
+                one: false,
+            };
+            let mut view = self
+                .table_of(&table, (request, base), None, limits, &ListState::default(), cx)
+                .await?;
+            view.manager = None;
+            view.pagination = None;
+            // The others may be there: none of those asked for is.
+            if let (Some(empty), Some(_)) = (&mut view.empty, &asked.query) {
+                empty.description = String::new();
+            }
+            Ok(view)
         })
     }
 
@@ -85,7 +123,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                     self.info.plural
                 )));
             };
-            self.table_of(request, *base, left_out, limits, state, cx).await
+            self.table_of(&self.table, (request, *base), left_out, limits, state, cx)
+                .await
         })
     }
 
@@ -548,6 +587,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
         Box::pin(async move { Ok(self.creates && policy_allows::<R>(request, Operation::Create).await?) })
+    }
+
+    fn has_screen(&self, which: crate::screen::Which) -> bool {
+        !self.screens.of(which).is_empty()
     }
 
     fn screen<'a>(

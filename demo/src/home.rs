@@ -6,8 +6,11 @@ use std::time::Duration;
 use laravel::Enum;
 use laravel::prelude::Query;
 use laravel::time::tz::TimeZone;
-use navis::block::{Block, Button, Chart, Grid, Live, Row, Section, Shortcuts, Stat, Text};
-use navis::{Color, Columns, Currency, Height, Icon, InputForm, Justify, Look, Page, PageContext, Space, url};
+use navis::block::{Block, Button, Chart, Grid, Live, RecordList, Row, Section, Shortcuts, Stat, Text};
+use navis::{
+    Color, Columns, Currency, Direction, Height, Icon, InputForm, Justify, Look, Page, PageContext, PageSize, Space,
+    url,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::admin;
@@ -47,10 +50,16 @@ pub async fn home(cx: PageContext<User>, Query(chosen): Query<Chosen>) -> navis:
                 .add(Live::new(by_status)),
         )
         .add(
-            Grid::new(Columns::Two)
+            Grid::new(Columns::Three)
                 .gap(Space::Large)
-                .add(Live::new(best_sellers).lazy().placeholder_height(Height::Medium))
-                .add(Live::new(latest).lazy().placeholder_height(Height::Medium)),
+                .add(
+                    Live::new(latest)
+                        .lazy()
+                        .refresh(Duration::from_secs(30))
+                        .placeholder_height(Height::Medium)
+                        .span(Columns::Two),
+                )
+                .add(Live::new(best_sellers).lazy().placeholder_height(Height::Medium)),
         )
         .add(Shortcuts::new()))
 }
@@ -192,9 +201,7 @@ async fn best_sellers(cx: PageContext<User>, Query(chosen): Query<Chosen>) -> na
         }
     }
     sold.sort_by(|one, other| other.1.cmp(&one.1).then_with(|| one.0.cmp(&other.0)));
-    let mut section = Section::new("Best sellers")
-        .icon(Icon::Trophy)
-        .actions([all("All products", url::list::<admin::Products>())]);
+    let mut section = Section::new("Best sellers").icon(Icon::Trophy);
     for (name, quantity) in sold.into_iter().take(5) {
         let quantity = format!("{} {}", cx.number(f64::from(quantity), 0), cx.text("pcs"));
         section = section.add(line_of(name, quantity));
@@ -202,27 +209,19 @@ async fn best_sellers(cx: PageContext<User>, Query(chosen): Query<Chosen>) -> na
     Ok(section)
 }
 
-/// The last orders, whatever the months chosen.
-async fn latest(cx: PageContext<User>) -> navis::Result<Section> {
-    let orders = Order::query()
-        .with(Order::customer)
-        .latest(Order::placed_at)
-        .limit(5)
-        .get()
-        .await?;
-    let mut section = Section::new("Latest orders")
+/// The last orders, whatever the months chosen, as the orders' own table shows them.
+async fn latest() -> navis::Result<Section> {
+    Ok(Section::new("Latest orders")
         .icon(Icon::Receipt)
-        .actions([all("All orders", url::list::<admin::Orders>())]);
-    for order in &orders {
-        let text = format!("{} · {}", order.customer.name, cx.date(order.placed_at));
-        let total = cx.money(money(order), Currency::USD);
-        section = section.add(line_of(text, total));
-    }
-    Ok(section)
-}
-
-fn all(label: &str, list: navis::PanelAddress) -> Button {
-    Button::link(label, list).look(Look::Outline).color(Color::Neutral)
+        .actions([Button::link("All orders", url::list::<admin::Orders>())
+            .look(Look::Outline)
+            .color(Color::Neutral)])
+        .add(
+            RecordList::<admin::Orders>::new()
+                .columns((Order::number, Order::customer, Order::status, Order::total_cents))
+                .default_sort(Order::placed_at, Direction::Descending)
+                .per_page(PageSize::Rows(5)),
+        ))
 }
 
 /// A line of a list: what it is, and its figure at the end.

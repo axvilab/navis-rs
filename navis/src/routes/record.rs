@@ -267,8 +267,8 @@ pub(super) async fn record_header<U>(
     Ok(())
 }
 
-/// Where a record's page was opened from, as `back` or the page before it says, and whether that
-/// is the resource's table, whose records on either side the page then leads to. Reached from a
+/// Where a record's page was opened from, as `back` or the page before it says, such as the page a
+/// list of records is on, and whether that is the resource's table, whose records on either side the page then leads to. Reached from a
 /// page of the same record, such as after one of its actions or from another of its tabs, the
 /// page leads back where that one was opened from, never to itself.
 pub(super) fn opened_from(
@@ -280,14 +280,20 @@ pub(super) fn opened_from(
 ) -> (String, bool) {
     let table = state.0.url(&format!("/{}", resource.info().slug));
     let own_key = crate::table::list::encode_segment(key);
+    // A page the address names, or the one under a dialog, is any page of the panel.
+    let mut named = back.is_some() || from_dialog(request);
     let source = match back.or_else(|| came_from(request)) {
         Some(source) if any_record_page_key(state, &table, local_part(source)) == Some(&own_key) => {
+            named = true;
             back_of(local_part(source))
         }
         source => source.map(str::to_owned),
     };
     let source = source.as_deref();
-    let back = back_to(state, resource, source);
+    let page = source
+        .filter(|_| named)
+        .and_then(|source| page_of_lists(state, request, source));
+    let back = page.unwrap_or_else(|| back_to(state, resource, source));
     let listed =
         source.map(local_part) == Some(back.as_str()) && (back == table || back.starts_with(&format!("{table}?")));
     (back, listed)

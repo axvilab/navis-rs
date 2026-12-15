@@ -20,6 +20,9 @@
 //! as a value is not, as it may be data: a `Text`'s content, a badge, a stat's figure, a
 //! detail's value. `cx.text(..)` translates those.
 
+use std::collections::HashMap;
+use std::marker::PhantomData;
+
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -35,6 +38,7 @@ mod input;
 mod layout;
 mod live;
 pub(crate) mod progress;
+mod records;
 
 pub use self::chart::Chart;
 pub use self::content::*;
@@ -43,6 +47,8 @@ pub use self::input::*;
 pub use self::layout::*;
 pub use self::live::*;
 pub use self::progress::Progress;
+pub use self::records::{ListColumns, RecordList};
+pub(crate) use self::records::{ListIds, Picked, Records};
 
 /// One block of a page, as any of its kinds turns into: [`Page::add`](crate::Page) takes
 /// anything that does.
@@ -65,6 +71,9 @@ pub struct Block {
     /// A live block's handler, until the block is worked out.
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "live::misplaced")]
     live: Option<live::LiveRun>,
+    /// What a list of records asks of its resource, until it is worked out.
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "records::misplaced")]
+    records: Option<records::Records>,
 }
 
 impl Block {
@@ -80,6 +89,7 @@ impl Block {
             span: None,
             form: None,
             live: None,
+            records: None,
         }
     }
 
@@ -875,7 +885,7 @@ fn among_fields(block: &Block) -> Block {
 }
 
 settings!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live, Progress, Chart<T, K, S>
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live, Progress, Chart<T, K, S>, RecordList<R>
 );
 into_block!(
     Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live,

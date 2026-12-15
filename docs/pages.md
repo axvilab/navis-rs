@@ -175,7 +175,7 @@ header, `.add(block)` one under another, `.width(Width::Medium)` for its content
 ## Blocks
 
 Layout: `Section`, `Grid`, `Row`, `Card`. Content: `Heading`, `Text`, `Button`, `Badge`,
-`Callout`, `EmptyState`, `Stat`, `Chart` ([below](#charts)), `Progress` ([below](#how-much-is-done)), `Shortcuts` ([below](#the-dashboard)), and `Detail`, a name and its value as a record's page shows
+`Callout`, `EmptyState`, `Stat`, `Chart` ([below](#charts)), `Progress` ([below](#how-much-is-done)), `RecordList` ([below](#records-of-a-resource)), `Shortcuts` ([below](#the-dashboard)), and `Detail`, a name and its value as a record's page shows
 them: `Detail::new("Status", Badge::new("Paid").color(Color::Success)).hint("..")`, with
 `.label_position(..)`, `.helper(..)`, `.copyable()`, `.link(..)` and `.placeholder(..)`.
 Text is a block where a block is taken: `Detail::new("Email", "olena@example.com")`. `Steps`
@@ -286,6 +286,50 @@ async fn sending(invoices: Inject<Invoices>) -> navis::Result<Block> {
 The batch is gone after `queue:prune-batches`, so `find_batch` may give `None` later. A notice that
 follows a batch for the user who began it is in
 [Actions](actions.md#progress-of-queued-work).
+
+## Records of a resource
+
+`RecordList::<Orders>::new()` is a resource's records among a page's blocks, drawn by the resource's
+own table: its columns and how they look, a click on the row, the links to a record's page and form,
+and the row actions. It may also stand in a [`Live`](#blocks-that-load-later-or-refresh) block:
+
+```rust
+async fn unpaid() -> navis::Result<Section> {
+    Ok(Section::new("Unpaid orders")
+        .actions([Button::link("All orders", navis::url::list::<Orders>())])
+        .add(
+            RecordList::<Orders>::new()
+                .query(|orders| orders.filter(Order::is_paid.eq(false)))
+                .columns((Order::reference, Order::created_at))
+                .default_sort(Order::created_at, Direction::Descending)
+                .per_page(PageSize::Rows(5)),
+        ))
+}
+```
+
+| | What it does | Default |
+|---|---|---|
+| `.query(\|orders\| ..)` | narrows the records. Of those it keeps the list shows the ones the resource's `fn query` gives the user, so it can't show more than the table would | every record the user sees |
+| `.columns((Order::reference, Order::customer))` | which of the table's columns, in this order: one to eight, also those the user hid in the table. A relation to many records names every column the table has of it. A column worked out by `.computed(..)` can't be named | the table's, as the user arranged them |
+| `.default_sort(column, Direction::Descending)` | the order | the table's |
+| `.per_page(PageSize::Rows(5))` | how many at most | the table's first page |
+
+A column of another model doesn't compile. One the table doesn't show stops the page in a debug
+build; a release build leaves it out and logs it.
+
+Who may do what is the resource's to say, as in its table. A user who may not see the resource gets
+no list, nor the section, card or grid around it when it holds nothing else: the heading and the
+buttons go too. Around a live block put the section in the handler, as above, so that it goes
+with a block that loads later too.
+
+An action's question, form and notice work as in the table, and bring the user back to this page,
+with its filters; so does saving the record's form. While the user has a row's menu open or a question
+to answer, a live block doesn't refresh under them.
+
+The list has no search, filters, pages or bulk actions: those are the table's, and a link such as
+"All orders" leads there. An empty list says so. It costs one query for its rows, and one for each
+relation its columns show; nothing is counted. It goes among the blocks of a page or of a resource's
+screen, not in a header, among a form's fields or in another block's actions or footer.
 
 ## Translations
 
@@ -432,6 +476,9 @@ own if you like, and it takes no other setting. Everyone who signs in lands on i
 `allowed`: leave out what a user may not see with `.when(..)`, as above, and a live block left out
 can't be fetched either. `url::page::<home>()` is its address. A panel has one dashboard; a second
 one stops it at start, and any other such page is a page with an address of its own.
+
+The records a dashboard shows, such as the latest orders, are a
+[`RecordList`](#records-of-a-resource): the resource's own table, narrowed.
 
 `Shortcuts::new()` is the panel's own cards of the resources as a block, for any page. It costs a
 count query for each resource.
