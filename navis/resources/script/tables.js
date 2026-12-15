@@ -310,7 +310,7 @@ NavisParts.push(function tables(nv) {
   document.addEventListener("click", function (event) {
     var row = event.target.closest && event.target.closest("tr[data-row-click]");
     if (!row || event.button !== 0) return;
-    if (event.target.closest("a, button, input, label, select, textarea, summary, [data-dropdown-panel], [data-tooltip-trigger]")) return;
+    if (event.target.closest("a, button, input, label, select, textarea, summary, [data-refused], [data-dropdown-panel], [data-tooltip-trigger]")) return;
     if (String(window.getSelection && window.getSelection()).trim()) return;
     var link = row.querySelector("[data-row-link]");
     if (!link) return;

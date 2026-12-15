@@ -165,7 +165,7 @@ pub(crate) async fn show<U: PanelUser>(
         key: &key,
         title: &page.title,
         record: &page.record,
-        rights: (page.editable, page.deletable),
+        rights: (&page.editable, &page.deletable),
         limits: limits.as_ref(),
     };
     // Run from the page, an action comes back to it still walking the table it was opened from.
@@ -188,7 +188,7 @@ pub(crate) async fn show<U: PanelUser>(
             key: &key,
             open: query.related.as_deref(),
             here: own,
-            editable: page.editable,
+            editable: page.editable.allowed(),
         };
         cards_and_lists(&state, &visit, &request, shown, page.lists).await?
     };
@@ -223,7 +223,7 @@ pub(super) struct HeaderOf<'a> {
     pub(super) key: &'a str,
     pub(super) title: &'a str,
     pub(super) record: &'a crate::resource::Record,
-    pub(super) rights: (bool, bool),
+    pub(super) rights: (&'a Answer, &'a Answer),
     pub(super) limits: Option<&'a RelationLimits>,
 }
 
@@ -244,22 +244,28 @@ pub(super) async fn record_header<U>(
 ) -> laravel::Result<()> {
     let slug = &resource.info().slug;
     let (mut editable, mut deletable) = of.rights;
+    let withheld = refusal::no();
     if let Some(limits) = of.limits {
-        editable &= limits.edit;
-        deletable &= limits.delete;
+        if !limits.edit {
+            editable = &withheld;
+        }
+        if !limits.delete {
+            deletable = &withheld;
+        }
         data["via"] = Value::from(limits.via.clone());
     }
-    data["edit"] = if editable {
+    data["edit"] = if !refusal::is_plain(editable) {
         let url = with_via(&edit_url(state, slug, of.key), of.limits);
-        serde_json::json!({ "url": url, "attrs": opener(&url, resource.place(true)) })
+        serde_json::json!({ "url": url, "attrs": opener(&url, resource.place(true)), "refused": why(state, &visit.lang, editable) })
     } else {
         Value::Null
     };
-    if deletable {
+    if !refusal::is_plain(deletable) {
         data["delete"] = serde_json::json!({
             "url": state.0.url(&format!("/{slug}/actions/delete")),
             "key": of.key,
             "question": state.0.i18n.get(&visit.lang, "Delete :title?", &[("title", of.title.to_owned())]),
+            "refused": why(state, &visit.lang, deletable),
         });
     }
     data["record_actions"] = record_actions(

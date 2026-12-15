@@ -14,8 +14,11 @@
 {#- A button, or a link that looks like one with `href`. `variant` is `solid`, `soft`,
     `outlined` or `ghost`; `loading` shows a spinner while an HTMX request it sends
     runs; `keys` such as "mod+s" press it from the keyboard. `summary=true` draws it as
-    the `<summary>` that opens a `dropdown`. -#}
-{% macro button(label=none, color="primary", variant="solid", size=none, icon=none, icon_alias=none, icon_after=false, href=none, target=none, type="button", disabled=false, loading=true, badge=none, badge_color="danger", tooltip=none, keys=none, label_hidden=false, labeled_from=none, class=none, confirm=none, confirm_description=none, confirm_label=none, leaves=false, summary=false, attrs={}) -%}
+    the `<summary>` that opens a `dropdown`. `refused`, a reason, draws a `refused_button`. -#}
+{% macro button(label=none, color="primary", variant="solid", size=none, icon=none, icon_alias=none, icon_after=false, href=none, target=none, type="button", disabled=false, loading=true, badge=none, badge_color="danger", tooltip=none, keys=none, label_hidden=false, labeled_from=none, class=none, confirm=none, confirm_description=none, confirm_label=none, leaves=false, summary=false, refused=none, attrs={}) -%}
+{%- if refused -%}
+{{ refused_button(label=label, reason=refused, size=size, icon=icon, icon_after=icon_after, label_hidden=label_hidden, class=class) }}
+{%- else -%}
 {%- set tag = "summary" if summary else ("a" if href and not disabled else "button") -%}
 <{{ tag }} class="nv-btn{% if summary %} nv-dd-trigger{% endif %}{% if class %} {{ class }}{% endif %}" data-variant="{{ variant }}" data-color="{{ color }}"
   {%- if summary %} data-dropdown-trigger{% endif %}
@@ -35,6 +38,32 @@
   {%- if not label_hidden %}<span class="nv-btn-label">{{ label }}</span>{% endif -%}
   {%- if badge %}<span class="nv-badge nv-btn-badge" data-color="{{ badge_color }}" data-size="xs">{{ badge }}</span>{% endif -%}
 </{{ tag }}>
+{%- endif -%}
+{%- endmacro %}
+
+{#- Why what it stands in is disabled: a part of its name for a screen reader, seen where it is
+    pointed at, focused or pressed, with the script as a tooltip. -#}
+{% macro why(reason) -%}
+<span class="nv-why"><span class="nv-visually-hidden">: </span>{{ reason }}</span>
+{%- endmacro %}
+
+{#- A button the user may not press now, with the reason. It keeps the focus, as `disabled` would
+    not, and sends nothing. -#}
+{% macro refused_button(label, reason, size=none, icon=none, icon_after=false, label_hidden=false, class=none) -%}
+<button type="button" class="nv-btn{% if class %} {{ class }}{% endif %}" data-variant="outlined" data-color="gray"{% if size %} data-size="{{ size }}"{% endif %} aria-disabled="true" data-refused data-tooltip="{{ reason }}">
+  {%- if icon %}<span class="nv-btn-icon{% if icon_after %} is-after{% endif %}">{{ svg_icon(name=icon) }}</span>{% endif -%}
+  <span class="{{ "nv-visually-hidden" if label_hidden else "nv-btn-label" }}">{{ label }}</span>{{ why(reason) }}
+</button>
+{%- endmacro %}
+
+{#- The same among the buttons of a table's row: its icon, with the label where `labelled`. -#}
+{% macro refused_row_action(label, reason, icon=none, labelled=false, folds=true) -%}
+<button type="button" class="nv-row-action"{% if folds %} data-inline{% endif %} data-style="{{ "label-button" if labelled else "icon-button" }}" aria-disabled="true" data-refused data-tooltip="{{ reason }}">{% if icon %}{{ svg_icon(name=icon) }}{% endif %}<span{% if not labelled %} class="nv-visually-hidden"{% endif %}>{{ label }}</span>{{ why(reason) }}</button>
+{%- endmacro %}
+
+{#- The same as a menu's item, with the reason under its label. -#}
+{% macro refused_item(label, reason, icon=none, color="gray", folded=false) -%}
+<button type="button" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ color }}"{% if folded %} data-folded{% endif %} aria-disabled="true" data-refused>{% if icon %}{{ svg_icon(name=icon) }}{% endif %}<span class="nv-dd-label"><span>{{ label }}</span>{{ why(reason) }}</span></button>
 {%- endmacro %}
 
 {#- A square button with only an icon; `label` names it for screen readers and the
@@ -642,7 +671,7 @@
 {%- set menu_delete = delete and crowded %}
 {%- set fold = ns.menu or menu_delete or ns.buttons | length > 1 %}
 {%- for action in ns.buttons %}
-{{ button(label=action.label, type="submit", color=action.color, variant="outlined", size=size, icon=action.icon, class="is-folding" if fold else none, attrs={"form": ids ~ "record-actions", "formaction": action.url, "name": "records[]", "value": actions.key, "data-confirm-color": action.color}, confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label if action.confirm else none, leaves=action.leaves) }}
+{{ button(label=action.label, type="submit", color=action.color, variant="outlined", size=size, icon=action.icon, class="is-folding" if fold else none, attrs={"form": ids ~ "record-actions", "formaction": action.url, "name": "records[]", "value": actions.key, "data-confirm-color": action.color}, confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label if action.confirm else none, leaves=action.leaves, refused=action.refused) }}
 {%- endfor %}
 {%- if fold %}
 {%- set more_label = __("More actions", lang=lang) %}
@@ -651,15 +680,21 @@
 {%- call dropdown(label=more_label, trigger=trigger, placement="bottom-end", width="14rem") %}
 <div class="nv-dd-list" role="group">
   {%- for action in ns.buttons + ns.menu %}
+  {%- if action.refused %}
+  {{ refused_item(action.label, action.refused, icon=action.icon, color=action.color, folded=loop.index0 < ns.buttons | length) }}
+  {%- else %}
   <button type="submit" form="{{ ids }}record-actions" formaction="{{ action.url }}" name="records[]" value="{{ actions.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if loop.index0 < ns.buttons | length %} data-folded{% endif %}{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}{% if action.leaves %} data-leaves{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
+  {%- endif %}
   {%- endfor %}
-  {%- if menu_delete %}
+  {%- if menu_delete and delete.refused %}
+  {{ refused_item(__("Delete", lang=lang), delete.refused, icon="trash", color="danger") }}
+  {%- elif menu_delete %}
   <button type="submit" form="{{ ids }}delete-record" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="danger" data-confirm="{{ delete.question }}" data-confirm-description="{{ __("This record will be deleted permanently.", lang=lang) }}" data-confirm-label="{{ __("Delete", lang=lang) }}" data-confirm-color="danger">{{ svg_icon(name="trash") }}<span class="nv-dd-label">{{ __("Delete", lang=lang) }}</span></button>
   {%- endif %}
 </div>
 {%- endcall %}
 </span>
-{%- elif delete %}{{ button(label=__("Delete", lang=lang), type="submit", color="danger", variant="outlined", size=size, icon="trash", confirm=delete.question, confirm_description=__("This record will be deleted permanently.", lang=lang), confirm_label=__("Delete", lang=lang), attrs={"form": ids ~ "delete-record"}) }}{% endif %}
+{%- elif delete %}{{ button(label=__("Delete", lang=lang), type="submit", color="danger", variant="outlined", size=size, icon="trash", confirm=delete.question, confirm_description=__("This record will be deleted permanently.", lang=lang), confirm_label=__("Delete", lang=lang), attrs={"form": ids ~ "delete-record"}, refused=delete.refused) }}{% endif %}
 {%- endmacro %}
 
 {#- A row of tabs. Tabs with `href` lead to pages (server-side tabs); tabs with

@@ -414,7 +414,7 @@ pub(crate) async fn attach<U: PanelUser>(
             text("Nothing was attached: choose among the records offered."),
         )
     };
-    back_with(&state.0, &request, vec![notice], back)
+    back_with(&state.0, &request, vec![notice], back).await
 }
 
 /// `POST {panel}/related/{resource}/{key}/{relation}/detach`: unlinks the selected records from
@@ -458,7 +458,7 @@ pub(crate) async fn detach<U: PanelUser>(
             text("Nothing was detached: choose among the list's records."),
         )
     };
-    back_with(&state.0, &request, vec![notice], back)
+    back_with(&state.0, &request, vec![notice], back).await
 }
 
 /// `POST {panel}/related/{resource}/{key}/{relation}/link/{child}`: switches a column of the join
@@ -497,7 +497,7 @@ pub(crate) async fn link<U: PanelUser>(
     if !changed {
         return Err(laravel::abort(404));
     }
-    back_with(&state.0, &request, Vec::new(), back)
+    back_with(&state.0, &request, Vec::new(), back).await
 }
 
 /// What the page that picks records to link asks: words to search, a page.

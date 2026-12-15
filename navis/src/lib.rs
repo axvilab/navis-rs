@@ -58,6 +58,7 @@ mod panel;
 mod parent;
 mod progress;
 pub mod record_view;
+mod refusal;
 mod relation;
 mod resource;
 mod routes;
@@ -117,6 +118,7 @@ pub mod __private {
     pub use crate::page::{ErasedPage, PageRegistration, SubmitHandler, handler_parts, page_context, with_record};
     pub use crate::page::{page_allowed, record_allowed};
     pub use crate::parent::{Need, NeedOfAnything, NeedOfExtractor, NeedProbe};
+    pub use crate::refusal::{Answer, decided};
     pub use crate::relation::{Probe, RelationSpec, ToMany, ToModel, ToMorph};
     pub use crate::resource::{
         Access, Allowance, Checked, CreateArgument, Links, Operation, Queries, Registration, Relating, StartValues,

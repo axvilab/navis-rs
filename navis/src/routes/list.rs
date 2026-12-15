@@ -59,7 +59,8 @@ pub(crate) async fn list<U: PanelUser>(
     data["singular_lower"] = Value::from(label.to_lowercase());
     data["edit_in"] = Value::from(resource.place(true).as_str());
     data["view_in"] = Value::from(view_place(&state, resource.as_ref()).as_str());
-    if resource.may_create(&request).await? {
+    let may_create = resource.may_create(&request).await?;
+    if !refusal::is_plain(&may_create) {
         let url = format!("{}/create", data["list_url"].as_str().unwrap_or_default());
         // A form that opens in a dialog is fetched into the overlay; the link still leads to
         // the form's page without the script.
@@ -77,6 +78,7 @@ pub(crate) async fn list<U: PanelUser>(
             "url": url,
             "icon": "plus",
             "attrs": attrs,
+            "refused": why(&state, &visit.lang, &may_create),
         });
     }
     // The address the table is shown at, as the table writes it: a filter's form sends a range

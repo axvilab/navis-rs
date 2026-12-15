@@ -151,8 +151,8 @@ async fn not_run(state: &State, slug: &str, request: &Request, error: laravel::E
     let lang = shell::language(&state.0, request);
     let text = |key: &str| state.0.i18n.get(&lang, key, &[]);
     let mut notice = Notice::new(Color::Danger, text(title));
-    notice.body = Some(text(body));
-    back_with(&state.0, request, vec![notice], next)
+    notice.body = Some(text(refusal::reason_of(&error).unwrap_or(body)));
+    back_with(&state.0, request, vec![notice], next).await
 }
 
 /// Where a row action goes back to: the page of the panel it names in `back`, or, for a button
@@ -241,7 +241,7 @@ async fn run_action<U: PanelUser>(
         keys.truncate(1);
     }
     if keys.is_empty() {
-        return back_with(&state.0, request, Vec::new(), back);
+        return back_with(&state.0, request, Vec::new(), back).await;
     }
     let limit = resource.bulk_limit();
     if keys.len() > limit {
@@ -255,7 +255,7 @@ async fn run_action<U: PanelUser>(
                 &[],
             ),
         );
-        return back_with(&state.0, request, vec![notice], back);
+        return back_with(&state.0, request, vec![notice], back).await;
     }
     let shown = ShownAction {
         kind,
@@ -281,14 +281,19 @@ async fn run_action<U: PanelUser>(
             // Nothing to ask about: a row's record is gone or not the user's to run it on; of
             // the selected rows, the table says why none is left.
             if kind == Kind::Row {
-                return Err(laravel::abort(if page.gone > 0 { 404 } else { 403 }));
+                return Err(if page.gone > 0 {
+                    laravel::abort(404)
+                } else {
+                    page.refused.error()
+                });
             }
             return back_with(
                 &state.0,
                 request,
-                left_out(state, &visit.lang, page.refused, page.gone),
+                left_out(state, &visit.lang, &page.refused, page.gone),
                 back,
-            );
+            )
+            .await;
         }
         if info.asks
             && info.place == Place::Page
@@ -371,7 +376,7 @@ async fn run_action<U: PanelUser>(
         }
         // A row's one record: gone is a 404, not the user's to run it on a 403.
         Ran::Done { ran: 0, gone, .. } if gone > 0 && kind == Kind::Row => Err(laravel::abort(404)),
-        Ran::Done { ran: 0, refused, .. } if refused > 0 && kind == Kind::Row => Err(laravel::abort(403)),
+        Ran::Done { ran: 0, refused, .. } if refused.count > 0 && kind == Kind::Row => Err(refused.error()),
         Ran::Done {
             done, refused, gone, ..
         } => {
@@ -379,12 +384,12 @@ async fn run_action<U: PanelUser>(
             if let Some(notice) = &done.notice {
                 notices.push(shown_notice(state, &visit.lang, notice));
             }
-            notices.extend(left_out(state, &visit.lang, refused, gone));
+            notices.extend(left_out(state, &visit.lang, &refused, gone));
             let next = match done.redirect {
                 Some(next) => next,
                 None => off_gone_record(state, resource.as_ref(), request, &keys, back).await?,
             };
-            back_with(&state.0, request, notices, next)
+            back_with(&state.0, request, notices, next).await
         }
     }
 }
@@ -440,18 +445,27 @@ pub(super) fn shown_notice(state: &State, lang: &str, notice: &crate::Notice) ->
 }
 
 /// What a bulk action says about the selected records it didn't run on: those the user may not
-/// run it on, and those gone, such as deleted by someone else meanwhile.
-fn left_out(state: &State, lang: &str, refused: u64, gone: u64) -> Vec<Notice> {
+/// run it on, with the reasons given, and those gone, such as deleted by someone else meanwhile.
+fn left_out(state: &State, lang: &str, refused: &Refusals, gone: u64) -> Vec<Notice> {
     let warning = |text: &str, count: u64| {
         let count = i64::try_from(count).unwrap_or(i64::MAX);
         Notice::new(Color::Warning, state.0.i18n.choice(lang, text, count, &[]))
     };
     let mut notices = Vec::new();
-    if refused > 0 {
-        notices.push(warning(
+    if refused.count > 0 {
+        let mut notice = warning(
             "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.",
-            refused,
-        ));
+            refused.count,
+        );
+        // A reason may name its record: the first few say enough.
+        let reasons: Vec<String> = refused
+            .reasons
+            .iter()
+            .take(3)
+            .map(|reason| state.0.i18n.get(lang, reason, &[]))
+            .collect();
+        notice.body = Some(reasons.join(" · ")).filter(|body| !body.is_empty());
+        notices.push(notice);
     }
     if gone > 0 {
         notices.push(warning(
@@ -467,7 +481,7 @@ fn left_out(state: &State, lang: &str, refused: u64, gone: u64) -> Vec<Notice> {
 /// of a related list under a record's form, which names its list (`Navis-List`), brings back
 /// that list alone, so the form above it keeps what is typed, and its notices come with the
 /// answer.
-pub(super) fn back_with(
+pub(super) async fn back_with(
     settings: &crate::panel::Settings,
     request: &Request,
     mut notices: Vec<Notice>,
@@ -491,6 +505,9 @@ pub(super) fn back_with(
         if notices.is_empty() {
             return Ok(response);
         }
+        // The notices' buttons are for the records as the action left them.
+        crate::answers::forget(request);
+        settle_notices(settings, request, &mut notices).await?;
         let views = shell::drawn_views(settings, &notices)?;
         let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
         return Ok(response.with_header("hx-trigger", header_json(&trigger)));

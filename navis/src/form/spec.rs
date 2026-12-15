@@ -650,6 +650,8 @@ pub(crate) struct AffixView {
     /// What running it does, said under the question.
     pub explain: Option<String>,
     pub color: &'static str,
+    /// Why the user may not run it: its button shows disabled, and says so.
+    pub refused: Option<String>,
 }
 
 #[cfg(test)]

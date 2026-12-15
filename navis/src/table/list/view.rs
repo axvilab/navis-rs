@@ -98,11 +98,15 @@ pub(crate) struct Row {
     pub cells: Vec<Cell>,
     /// Whether the user may change this record.
     pub editable: bool,
+    /// Why they may not, when the policy says: the edit button shows disabled, with it.
+    pub edit_refused: Option<String>,
     /// The actions the user may run on this record, besides editing it: the resource's own and
     /// delete.
     pub actions: Vec<ActionButton>,
     /// Whether a bulk action may run on this record, so it has a box to select it.
     pub selectable: bool,
+    /// Why none may, when the refusal says: the box shows disabled, with it.
+    pub select_refused: Option<String>,
     /// Where a click on the row leads, when not to its form.
     pub url: Option<String>,
 }
@@ -113,10 +117,12 @@ pub(crate) struct RowRights {
     /// What the record is called.
     pub title: String,
     pub edit: bool,
+    pub edit_refused: Option<String>,
     /// The record has its own page the user may open.
     pub view: bool,
     pub actions: Vec<ActionButton>,
     pub selectable: bool,
+    pub select_refused: Option<String>,
 }
 
 /// An action's button, in a row's actions or in the bar of the selected rows.
@@ -141,6 +147,8 @@ pub(crate) struct ActionButton {
     pub shown: Option<&'static str>,
     /// It is the built-in delete, the last of a row's actions.
     pub delete: bool,
+    /// Why the user may not run it, when the refusal says: the button shows disabled, with it.
+    pub refused: Option<String>,
 }
 
 /// A hidden field that keeps a part of the table's state when a form is sent.
@@ -251,8 +259,10 @@ pub(crate) struct TableView {
     pub here_url: String,
     /// Where the table as it is shown downloads as CSV, when it may.
     pub export_url: Option<String>,
-    /// Whether any row shown may be selected for a bulk action, so the rows have boxes.
+    /// Whether any row shown may be selected for a bulk action.
     pub selectable: bool,
+    /// Whether the rows have boxes: some may be selected, or say why not.
+    pub boxes: bool,
     /// The bulk actions the user may run on some of the rows shown.
     pub bulk_actions: Vec<ActionButton>,
     /// Whether the user may change or run an action on any of the rows shown, so the rows have
@@ -448,8 +458,10 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
                 })
                 .collect(),
             editable: rights.edit,
+            edit_refused: rights.edit_refused.clone(),
             actions: rights.actions.clone(),
             selectable: rights.selectable,
+            select_refused: rights.select_refused.clone(),
             url: text_of(&shape.table.row_url, model).and_then(crate::url::link_address),
         })
         .collect();
@@ -559,10 +571,13 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
             .url(&format!("{}/export", cx.url))
         }),
         selectable: rights.iter().any(|rights| rights.selectable),
+        boxes: rights
+            .iter()
+            .any(|rights| rights.selectable || rights.select_refused.is_some()),
         bulk_actions: bulk_actions.to_vec(),
         has_actions: rights
             .iter()
-            .any(|rights| rights.edit || rights.view || !rights.actions.is_empty()),
+            .any(|rights| rights.edit || rights.edit_refused.is_some() || rights.view || !rights.actions.is_empty()),
         row_menu: false,
         row_actions: match shape.table.row_actions.or(cx.panel.row_actions) {
             None => None,
@@ -904,7 +919,7 @@ pub(crate) fn place_row_actions(table: &mut serde_json::Value) {
             }
         }
         any_menu |= !menu.is_empty();
-        any_edit |= row["editable"].as_bool().unwrap_or(false);
+        any_edit |= row["editable"].as_bool().unwrap_or(false) || row["edit_refused"].is_string();
         any_view |= row["view_url"].is_string();
         row["inline"] = serde_json::Value::Array(inline);
         row["menu"] = serde_json::Value::Array(menu);

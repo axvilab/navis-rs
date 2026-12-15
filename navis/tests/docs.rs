@@ -1839,6 +1839,35 @@ mod actions_guide {
     }
 }
 
+/// What an action and a policy refuse with a reason, from `docs/actions.md`.
+mod refusals_guide {
+    use laravel::auth::{Access, policy};
+    use navis::{Action, RecordContext};
+
+    use super::shop::{Order, OrderStatus};
+    use crate::support::User;
+
+    fn refund() -> Action<Order> {
+        Action::new("refund").allowed(|cx: &RecordContext<User, Order>| match cx.record().status {
+            OrderStatus::Paid => Access::allow(),
+            OrderStatus::Placed => Access::deny("Nothing has been paid yet"),
+            _ => false.into(),
+        })
+    }
+
+    pub struct OrderPolicy;
+
+    #[policy]
+    impl OrderPolicy {
+        pub fn delete(user: &User, order: &Order) -> Access {
+            if order.status == OrderStatus::Paid {
+                return Access::deny("Paid orders can't be deleted");
+            }
+            user.is_admin.into()
+        }
+    }
+}
+
 /// An action run from a notice, from `docs/actions.md` and `docs/pages.md`.
 mod buttons_guide {
     use navis::block::Button;

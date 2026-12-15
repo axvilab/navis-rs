@@ -592,8 +592,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().is_some_and(FormSpec::creates_another)
     }
 
-    fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
-        Box::pin(async move { Ok(self.creates && policy_allows::<R>(request, Operation::Create).await?) })
+    fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, Answer> {
+        Box::pin(async move {
+            if !self.creates {
+                return Ok(refusal::no());
+            }
+            policy_answer::<R>(request, Operation::Create).await
+        })
     }
 
     fn has_screen(&self, which: crate::screen::Which) -> bool {
@@ -656,11 +661,29 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let title = R::title(record);
             let mut buttons = Vec::new();
             for spec in self.actions.row.iter().filter(offered) {
-                if self.may_run(request, spec, record).await? {
-                    buttons.push(self.button(Kind::Row, spec, Some(&title), cx));
+                let answer = self.may_run(request, spec, record).await?;
+                if !refusal::is_plain(&answer) {
+                    buttons.push(self.button(Kind::Row, spec, Some(&title), &answer, cx));
                 }
             }
             Ok(buttons)
+        })
+    }
+
+    fn may_run_on<'a>(&'a self, request: &'a Request, asked: &'a [(String, String)]) -> Boxed<'a, Vec<Answer>> {
+        Box::pin(async move {
+            let mut keys: Vec<String> = asked.iter().map(|(_, key)| key.clone()).collect();
+            keys.sort();
+            keys.dedup();
+            let records: HashMap<String, R::Model> = self.records(request, &keys).await?.0.into_iter().collect();
+            let mut answers = Vec::with_capacity(asked.len());
+            for (slug, key) in asked {
+                answers.push(match (self.spec(Kind::Row, slug), records.get(key)) {
+                    (Some(spec), Some(record)) => self.may_run(request, spec, record).await?,
+                    _ => refusal::no(),
+                });
+            }
+            Ok(answers)
         })
     }
 
@@ -668,14 +691,15 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         Box::pin(async move { Ok(self.find(request, key).await?.is_some()) })
     }
 
-    fn record_rights<'a>(&'a self, request: &'a Request, record: &'a Record) -> Boxed<'a, (bool, bool)> {
+    fn record_rights<'a>(&'a self, request: &'a Request, record: &'a Record) -> Boxed<'a, (Answer, Answer)> {
         Box::pin(async move {
             let Some(record) = record.downcast_ref::<R::Model>() else {
-                return Ok((false, false));
+                return Ok((refusal::no(), refusal::no()));
             };
-            let editable = self.edits && policy_allows::<R>(request, Operation::Update(record)).await?;
-            let deletable = self.actions.delete && policy_allows::<R>(request, Operation::Delete(record)).await?;
-            Ok((editable, deletable))
+            Ok((
+                self.may_edit(request, record).await?,
+                self.may_delete(request, record).await?,
+            ))
         })
     }
 
@@ -892,8 +916,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let Some(source) = self.find(request, key).await? else {
                 return Err(laravel::abort(404));
             };
-            if !self.may_copy(request, &source).await? {
-                return Err(laravel::abort(403));
+            let answer = self.may_copy(request, &source).await?;
+            if !answer.allowed() {
+                return Err(refusal::error(&answer));
             }
             Ok(crate::parent::FoundOriginal(Arc::new(source)))
         })
@@ -947,7 +972,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             Ok(Some(EditForm {
                 title: R::title(&record),
                 sections,
-                deletable: self.actions.delete && policy_allows::<R>(request, Operation::Delete(&record)).await?,
+                deletable: self.may_delete(request, &record).await?,
                 viewable: self.actions.view && policy_allows::<R>(request, Operation::View(&record)).await?,
                 lists: self.bases(&record, &reader.panel.resources),
                 record: Box::new(record),
@@ -1043,8 +1068,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let Some(form) = &self.form else {
                 return Err(laravel::abort(404));
             };
-            if !self.may_create(request).await? {
-                return Err(laravel::abort(403));
+            let answer = self.may_create(request).await?;
+            if !answer.allowed() {
+                return Err(refusal::error(&answer));
             }
             let errors = form.validate_only(&form::with_kinds(errors, R::check(request).await?), only);
             Ok((!errors.is_empty()).then_some(errors))
@@ -1063,8 +1089,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if !self.creates {
                 return Err(laravel::abort(404));
             }
-            if !self.may_create(request).await? {
-                return Err(laravel::abort(403));
+            let answer = self.may_create(request).await?;
+            if !answer.allowed() {
+                return Err(refusal::error(&answer));
             }
             let (within, foreign_key, attach) = match via {
                 Some(via) => match via.query.downcast::<Builder<R::Model>>() {
@@ -1223,17 +1250,18 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 titles: Vec::new(),
                 keys: Vec::new(),
                 sections: Vec::new(),
-                refused: 0,
+                refused: Refusals::default(),
                 gone,
             };
             let mut first = None;
             for (key, record) in records {
-                if self.may_run(request, spec, &record).await? {
+                let answer = self.may_run(request, spec, &record).await?;
+                if answer.allowed() {
                     page.titles.push(R::title(&record));
                     page.keys.push(key);
                     first.get_or_insert(record);
                 } else {
-                    page.refused += 1;
+                    page.refused.add(&answer);
                 }
             }
             if page.keys.is_empty() {
@@ -1273,8 +1301,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 }
                 None => None,
             };
-            if !self.may_run_in_form(request, spec, record.as_ref()).await? {
-                return Err(laravel::abort(403));
+            let answer = self.may_run_in_form(request, spec, record.as_ref()).await?;
+            if !answer.allowed() {
+                return Err(refusal::error(&answer));
             }
             if let Some(question) = spec.confirm.as_deref().filter(|_| !sent.confirmed) {
                 return Ok(FieldRan::Asks {
@@ -1312,14 +1341,17 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             };
             let (records, _) = self.records(request, keys).await?;
             let mut allowed = false;
+            let mut refused = Refusals::default();
             for (_, record) in records {
-                if self.may_run(request, spec, &record).await? {
+                let answer = self.may_run(request, spec, &record).await?;
+                if answer.allowed() {
                     allowed = true;
                     break;
                 }
+                refused.add(&answer);
             }
             if !allowed {
-                return Err(laravel::abort(403));
+                return Err(refused.error());
             }
             let read = (spec.read)(request).await?.err();
             let errors = form.validate_only(&form::with_kinds(errors, read), only);
@@ -1340,12 +1372,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             };
             let (records, gone) = self.records(request, keys).await?;
             let mut allowed = Vec::new();
-            let mut refused = 0;
+            let mut refused = Refusals::default();
             for (_, record) in records {
-                if self.may_run(request, spec, &record).await? {
+                let answer = self.may_run(request, spec, &record).await?;
+                if answer.allowed() {
                     allowed.push(record);
                 } else {
-                    refused += 1;
+                    refused.add(&answer);
                 }
             }
             if allowed.is_empty() {

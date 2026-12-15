@@ -240,7 +240,7 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// Whether the user of `request` may create a record: the resource has a form and its policy
     /// agrees.
-    fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool>;
+    fn may_create<'a>(&'a self, request: &'a Request) -> Boxed<'a, Answer>;
 
     /// Whether the user of `request` sees the record with this key: it exists and is in their
     /// scope. One query.
@@ -251,7 +251,7 @@ pub(crate) trait AnyResource: Send + Sync {
     fn record_for_page<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<(Record, String)>>;
 
     /// Whether the user of `request` may change `record`, and delete it, as its own page asks.
-    fn record_rights<'a>(&'a self, request: &'a Request, record: &'a Record) -> Boxed<'a, (bool, bool)>;
+    fn record_rights<'a>(&'a self, request: &'a Request, record: &'a Record) -> Boxed<'a, (Answer, Answer)>;
 
     /// Whether the user of `request` may change the record with this key: it is theirs to see
     /// and the policy agrees.
@@ -288,6 +288,11 @@ pub(crate) trait AnyResource: Send + Sync {
         deletes: bool,
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Vec<ActionButton>>;
+
+    /// Whether the user of `request` may run each of `asked`, a row action's address and a record's
+    /// key, as a button outside the table shows it; plainly not on a record they don't see. One
+    /// query.
+    fn may_run_on<'a>(&'a self, request: &'a Request, asked: &'a [(String, String)]) -> Boxed<'a, Vec<Answer>>;
 
     /// The picker of the form's field `field`, the key of a belongs-to the resource lists;
     /// `defaults` are the panel's.
@@ -709,8 +714,8 @@ pub(crate) struct ActionPage {
     /// The keys of the records the user may run it on.
     pub keys: Vec<String>,
     pub sections: Vec<SectionView>,
-    /// How many of the records the user may not run it on.
-    pub refused: u64,
+    /// The records the user may not run it on.
+    pub refused: Refusals,
     /// How many of the keys name no record, such as one deleted meanwhile.
     pub gone: u64,
 }
@@ -744,7 +749,7 @@ pub(crate) enum Ran {
     Done {
         done: Done,
         ran: u64,
-        refused: u64,
+        refused: Refusals,
         gone: u64,
     },
     /// What the action's form sent broke its input struct's rules; nothing ran.
@@ -767,7 +772,7 @@ pub(crate) struct EditForm {
     pub title: String,
     pub sections: Vec<SectionView>,
     /// Whether the user may delete the record, so the form offers it.
-    pub deletable: bool,
+    pub deletable: Answer,
     /// Whether the record has its own page the user may open, which its breadcrumbs lead to.
     pub viewable: bool,
     /// The related lists under the form.
@@ -786,8 +791,8 @@ pub(crate) struct RecordPage {
     pub title: String,
     pub sections: Vec<EntrySection>,
     /// Whether the user may change the record, and delete it.
-    pub editable: bool,
-    pub deletable: bool,
+    pub editable: Answer,
+    pub deletable: Answer,
     /// The cards and related lists under its values.
     pub lists: Vec<ListBase>,
     /// Its edit form, to show disabled in place of its values.

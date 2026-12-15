@@ -21,6 +21,7 @@ use crate::i18n::Reader;
 use crate::kind::{FieldContext, Fills, Reading};
 use crate::panel::Density;
 use crate::panel::State;
+use crate::refusal::{self, Answer, Refusals};
 use crate::relation::RelatedLayout;
 use crate::resource::{
     ActionInfo, ActionPage, AnyResource, FieldRan, Handler, Kind, Limits, ListBase, Ran, Saved, WindowOf,
@@ -141,11 +142,14 @@ async fn enter<U: PanelUser>(
             let mut notices: Vec<Notice> = request.session()?.pull(NOTICES_KEY).unwrap_or_default();
             // One that follows a batch comes from its own cookie, with how far the batch is.
             notices.retain(|notice| notice.batch.is_none());
-            let followed = if draws_menu {
+            settle_notices(&state.0, request, &mut notices).await?;
+            let mut followed = if draws_menu {
                 crate::progress::followed(request, &key_of(visit.user.as_ref())?).await
             } else {
                 Vec::new()
             };
+            let told = followed.iter_mut().map(crate::progress::Followed::notice_mut);
+            settle_notices(&state.0, request, told).await?;
             Ok(Visit {
                 notices,
                 followed,
@@ -154,6 +158,40 @@ async fn enter<U: PanelUser>(
         }
         Err(response) => Err(response),
     })
+}
+
+/// Settles the buttons of these notices that run an action on a record, as the record is now.
+async fn settle_notices(
+    settings: &crate::panel::Settings,
+    request: &Request,
+    notices: impl IntoIterator<Item = &mut Notice>,
+) -> laravel::Result<()> {
+    for notice in notices {
+        if notice.actions.is_empty() {
+            continue;
+        }
+        let mut buttons = Value::Array(std::mem::take(&mut notice.actions));
+        refusal::settle_buttons(settings, request, &mut buttons).await?;
+        if let Value::Array(buttons) = buttons {
+            notice.actions = buttons;
+        }
+    }
+    Ok(())
+}
+
+/// [`settle_notices`] for the notices sent with `Notice::send` so far, which the page shows.
+async fn settle_sent(state: &State, request: &Request) -> laravel::Result<()> {
+    let mut sent = crate::action::take_sent();
+    if !sent.is_empty() {
+        settle_notices(&state.0, request, &mut sent).await?;
+        laravel::context::add_hidden(crate::action::SENT_KEY, sent);
+    }
+    Ok(())
+}
+
+/// Why `answer` refuses, in the user's language, when it says.
+fn why(state: &State, lang: &str, answer: &Answer) -> Option<String> {
+    refusal::reason(answer).map(|reason| state.0.i18n.get(lang, &reason, &[]))
 }
 
 /// The user's key, as a batch they follow names them.
@@ -354,7 +392,7 @@ fn reader<'a, U>(state: &'a State, visit: &'a Visit<U>) -> Reader<'a> {
 /// JSON for a response header, such as htmx's: a header holds printable ASCII only, so every
 /// other character, a control character such as DEL included, is written as a JSON escape
 /// (`"Створено"` as `"\u0421\u0442…"`), which reads back as the same text.
-fn header_json(value: &Value) -> String {
+pub(crate) fn header_json(value: &Value) -> String {
     let mut out = String::new();
     for ch in value.to_string().chars() {
         if ch.is_ascii() && !ch.is_ascii_control() {

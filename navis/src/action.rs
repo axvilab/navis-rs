@@ -74,6 +74,7 @@ use crate::block::InputField;
 use crate::form::{Complete, Form, FormSpec, NoItem, Place};
 use crate::icon::Icon;
 use crate::page::{Doing, RecordContext};
+use crate::refusal::{Answer, both, decided, is_plain};
 use crate::table::Color;
 use crate::user::{PanelUser, UserType};
 use crate::window::Window;
@@ -95,10 +96,10 @@ pub(crate) type Read = Arc<
 >;
 
 /// A policy's answer about one record.
-pub(crate) type Asks<M> = Arc<dyn for<'a> Fn(&'a Request, &'a M) -> Boxed<'a, laravel::Result<bool>> + Send + Sync>;
+pub(crate) type Asks<M> = Arc<dyn for<'a> Fn(&'a Request, &'a M) -> Boxed<'a, laravel::Result<Answer>> + Send + Sync>;
 
 /// A policy's answer without a record, about the form for a new one.
-pub(crate) type AsksNew = Arc<dyn for<'a> Fn(&'a Request) -> Boxed<'a, laravel::Result<bool>> + Send + Sync>;
+pub(crate) type AsksNew = Arc<dyn for<'a> Fn(&'a Request) -> Boxed<'a, laravel::Result<Answer>> + Send + Sync>;
 
 /// What an action does when it runs, on one record or on several, with what it asked: its
 /// closure, its arguments extracted from the request's parts.
@@ -112,7 +113,7 @@ pub(crate) type RunForm<M> =
 
 /// Whether the user of a request may run an action on a record, doing to it what the action is
 /// allowed as.
-pub(crate) type Allows<M> = Arc<dyn Fn(&Request, &M, Doing) -> laravel::Result<bool> + Send + Sync>;
+pub(crate) type Allows<M> = Arc<dyn Fn(&Request, &M, Doing) -> laravel::Result<Answer> + Send + Sync>;
 
 /// The actions of a resource: its row actions and its bulk actions. Delete is built in.
 pub struct Actions<M: Model> {
@@ -342,10 +343,10 @@ impl<M: Model> Spec<M> {
     }
 
     /// Whether the user of `request` may run the action on `record`, as its `allowed` says.
-    pub(crate) fn allows(&self, request: &Request, record: &M) -> laravel::Result<bool> {
+    pub(crate) fn allows(&self, request: &Request, record: &M) -> laravel::Result<Answer> {
         self.allowed
             .as_ref()
-            .map_or(Ok(true), |allowed| allowed(request, record, self.doing()))
+            .map_or_else(|| Ok(Answer::allow()), |allowed| allowed(request, record, self.doing()))
     }
 
     /// The same action, asking what its closure takes last, `asked`: a form generated from the
@@ -768,7 +769,9 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
         Marker: 'static,
     {
         self.spec.users.push(UserType::of::<U>());
-        self.spec.gate_new = Some(Arc::new(move |request: &Request| Box::pin(request.can(ability, ()))));
+        self.spec.gate_new = Some(Arc::new(move |request: &Request| {
+            Box::pin(decided(request, ability, ()))
+        }));
         Action::of(self.spec)
     }
 
@@ -819,24 +822,30 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
     /// Action::new("Publish").allowed(|cx: &RecordContext<User, Post>| cx.record().author_id == cx.user().id)
     /// ```
     ///
+    /// It answers `bool`, or the framework's `laravel::auth::Access`, as a policy method may:
+    /// refused with `Access::deny("Nothing has been paid yet")` the button shows disabled and
+    /// says why, where a plain `false` leaves it out.
+    ///
     /// # Panics
     ///
     /// At start, when `U` isn't the panel's type of user.
-    pub fn allowed<U: PanelUser>(
+    pub fn allowed<U: PanelUser, A: Into<laravel::auth::Access>>(
         mut self,
-        allowed: impl Fn(&RecordContext<U, M>) -> bool + Send + Sync + 'static,
+        allowed: impl Fn(&RecordContext<U, M>) -> A + Send + Sync + 'static,
     ) -> Self {
         self.spec.users.push(UserType::of::<U>());
         let before = self.spec.allowed.take();
         self.spec.allowed = Some(Arc::new(move |request: &Request, record: &M, doing: Doing| {
-            if let Some(before) = &before
-                && !before(request, record, doing)?
-            {
-                return Ok(false);
+            let before = match &before {
+                Some(before) => before(request, record, doing)?,
+                None => Answer::allow(),
+            };
+            if is_plain(&before) {
+                return Ok(before);
             }
             // The context holds its record: the row is lent to it as a copy.
             let cx = crate::page::ErasedPage::current(request)?.about_record::<U, M>(record.clone(), doing)?;
-            Ok(allowed(&cx))
+            Ok(both(before, allowed(&cx).into()))
         }));
         self
     }
@@ -856,7 +865,7 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
     {
         self.spec.users.push(UserType::of::<U>());
         self.spec.gate = Gate::Policy(Arc::new(move |request: &Request, record: &M| {
-            Box::pin(request.can(ability, record))
+            Box::pin(decided(request, ability, record))
         }));
         Action::of(self.spec)
     }

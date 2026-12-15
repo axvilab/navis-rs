@@ -8,7 +8,7 @@
   {%- for card in cards %}
   {%- set buttons %}
   {%- if card.record and card.record.view %}{{ nv.button(label=__("View"), href=card.record.view.url, icon="eye", size="sm", variant="outlined", color="gray", tooltip=__("View :title", title=card.record.title), attrs=card.record.view.attrs) }}{% endif %}
-  {%- if card.record and card.record.edit %}{{ nv.button(label=__("Edit"), href=card.record.edit.url, icon="pencil", size="sm", variant="outlined", color="gray", tooltip=__("Edit :title", title=card.record.title), attrs=card.record.edit.attrs) }}{% endif %}
+  {%- if card.record and card.record.edit %}{{ nv.button(label=__("Edit"), href=card.record.edit.url, icon="pencil", size="sm", variant="outlined", color="gray", tooltip=__("Edit :title", title=card.record.title), refused=card.record.edit.refused, attrs=card.record.edit.attrs) }}{% endif %}
   {%- endset %}
   {% call nv.section(heading=card.heading, compact=true, actions=buttons if buttons | trim else none, id=card.id) %}
   {%- if card.record %}

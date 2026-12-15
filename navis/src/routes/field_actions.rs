@@ -536,11 +536,9 @@ async fn field_action<U: PanelUser>(
         }
     };
     form::without_autofocus(&mut sections);
-    let editing = editing.as_ref().map(|(key, title, deletable)| Editing {
-        key,
-        title,
-        deletable: *deletable,
-    });
+    let editing = editing
+        .as_ref()
+        .map(|(key, title, deletable)| Editing { key, title, deletable });
     let (template, mut data) = form_data(
         state,
         &visit,
@@ -597,6 +595,8 @@ async fn field_action<U: PanelUser>(
     }
     let response = form.into_response();
     if !notices.is_empty() {
+        crate::answers::forget(&request);
+        settle_notices(&state.0, &request, &mut notices).await?;
         let views = shell::drawn_views(&state.0, &notices)?;
         let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
         return Ok(response.with_header("hx-trigger", header_json(&trigger)));

@@ -7,9 +7,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use laravel::http::{Next, Request, Response, middleware};
 
+use crate::refusal::Answer;
+
 /// The answers given so far, by question and record key.
 #[derive(Default)]
-pub(crate) struct Answers(Mutex<HashMap<(String, String), bool>>);
+pub(crate) struct Answers(Mutex<HashMap<(String, String), Answer>>);
 
 /// Gives the request a place for the policy's answers.
 #[middleware]
@@ -25,8 +27,8 @@ pub(crate) async fn answer(
     request: &Request,
     question: &str,
     key: String,
-    ask: impl Future<Output = laravel::Result<bool>>,
-) -> laravel::Result<bool> {
+    ask: impl Future<Output = laravel::Result<Answer>>,
+) -> laravel::Result<Answer> {
     let Some(answers) = request.extension::<Arc<Answers>>() else {
         return ask.await;
     };
@@ -36,7 +38,7 @@ pub(crate) async fn answer(
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&asked)
-        .copied();
+        .cloned();
     if let Some(known) = known {
         return Ok(known);
     }
@@ -45,6 +47,14 @@ pub(crate) async fn answer(
         .0
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(asked, answer);
+        .insert(asked, answer.clone());
     Ok(answer)
+}
+
+/// Forgets the answers given so far, as after an action that may have changed the records they
+/// are about.
+pub(crate) fn forget(request: &Request) {
+    if let Some(answers) = request.extension::<Arc<Answers>>() {
+        answers.0.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
 }

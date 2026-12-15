@@ -151,7 +151,8 @@ NavisParts.push(function dropdowns(nv) {
     if (!event.target.isConnected) return;
     // A click on an item closes its menu; a click outside closes every menu.
     document.querySelectorAll("[data-dropdown].is-open").forEach(function (open) {
-      if (open !== dropdown || event.target.closest('[role="menuitem"]')) closeDropdown(open, false);
+      // An item the user may not press now stays there with its reason.
+      if (open !== dropdown || event.target.closest('[role="menuitem"]:not([data-refused])')) closeDropdown(open, false);
     });
   });
 

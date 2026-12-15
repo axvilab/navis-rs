@@ -9,7 +9,7 @@
       <span class="nv-shortcut-count">{{ shortcut.count }}</span>
     </a>
     {%- if shortcut.create %}
-    {{ nv.button(label=__("Create"), href=shortcut.create.url, icon="plus", variant="outlined", color="gray", size="sm", tooltip=shortcut.create.label, class="nv-shortcut-create", attrs={"aria-label": shortcut.create.label}) }}
+    {{ nv.button(label=__("Create"), href=shortcut.create.url, icon="plus", variant="outlined", color="gray", size="sm", tooltip=shortcut.create.label, class="nv-shortcut-create", refused=shortcut.create.refused, attrs={"aria-label": shortcut.create.label}) }}
     {%- endif %}
   </li>
   {%- endfor %}

@@ -127,7 +127,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 edit: None,
             };
             let sees = reader.visible.contains(&related.info().slug);
-            if sees && picker.creatable && related.has_form() && related.may_create(request).await? {
+            if sees && picker.creatable && related.has_form() && related.may_create(request).await?.allowed() {
                 let info = related.info();
                 let form = match key {
                     Some(key) => format!("/{slug}/{}/edit", list::encode_segment(key)),

@@ -21,6 +21,8 @@ NavisParts.push(function hints(nv) {
     }
     // A copy button that just copied says so, whatever its usual tooltip.
     var tipped = target.closest("[data-tooltip], [data-copy-feedback]");
+    // In a notice the reason stands under the button already.
+    if (tipped && tipped.matches(".nv-notification [data-refused]")) return null;
     return tipped ? { element: tipped, text: tipped.dataset.copyFeedback || tipped.dataset.tooltip, beside: false } : null;
   }
 
@@ -71,6 +73,12 @@ NavisParts.push(function hints(nv) {
     document.addEventListener(type, function (event) {
       if (tooltipFor(event.target)) hideTooltip();
     });
+  });
+  // Pressing what the user may not do now says why again: a finger has no pointer to rest, and
+  // not every browser focuses a button it presses.
+  document.addEventListener("click", function (event) {
+    var refused = event.target.closest && event.target.closest("[data-refused]");
+    if (refused) showTooltip(tooltipFor(refused));
   });
   window.addEventListener("scroll", hideTooltip, { passive: true, capture: true });
   // Escape hides a tooltip, as WAI-ARIA asks, and nothing else.
