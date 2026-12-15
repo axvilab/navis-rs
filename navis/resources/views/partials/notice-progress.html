@@ -1,0 +1,6 @@
+{#- How far the batch a notice follows is: `progress`, from the notice. "Stop" leads to a page that
+    asks; the script asks in the panel's dialog instead and stops it in place. -#}
+{% import "navis::components" as nv %}
+{{- nv.progress(progress, label_hidden=true) }}
+{%- if progress.waiting | default(false) %}<p class="nv-meter-note">{{ __("Waiting for a queue worker") }}</p>{% endif %}
+{%- if progress.stop | default(none) %}<div class="nv-notification-actions">{{ nv.button(label=__("Stop"), href=progress.stop, variant="outlined", color="gray", size="sm", loading=false, confirm=__("Stop this?"), confirm_description=__("What is done stays done; the rest won't run."), confirm_label=__("Stop"), attrs={"data-batch-stop": "", "data-confirm-color": "danger"}) }}</div>{% endif %}

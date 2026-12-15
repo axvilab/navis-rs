@@ -98,6 +98,7 @@
   {%- for color in ["info", "success", "warning", "danger", "gray"] %}
   {{ nv.callout(heading=color | title ~ " callout", description="A line that says a little more.", color=color) }}
   {%- endfor %}
+  {{ nv.progress(p={"label": "Letters sent", "done": 1020, "failed": 60, "total": 1200}) }}
   {{ nv.callout(heading="A callout that closes", description="Its button closes it for this page view, with or without the script.", color="info", dismiss_label="Dismiss") }}
   <div class="nv-gallery-row">
     {{ nv.button(label="Notify: saved", variant="outlined", color="gray", loading=false, attrs={"data-notify": '{"title": "Saved", "status": "success", "duration": 4000}'}) }}

@@ -400,5 +400,16 @@
     "Some results could not be loaded.": "部分结果无法加载。",
     "Type at least two letters.": "请至少输入两个字符。",
     "Try other words.": "请尝试其他词语。",
-    "There are more places to look. Search in:": "还有其他位置可供搜索。搜索范围："
+    "There are more places to look. Search in:": "还有其他位置可供搜索。搜索范围：",
+    ":done done": "已完成 :done 项",
+    ":done done, :failed failed": "已完成 :done 项，失败 :failed 项",
+    ":count failed": "失败 :count 项",
+    "Stopped at :done of :total": "已停止，完成 :done / :total",
+    "Stopped: a job failed": "已停止：有任务失败",
+    "Stopped": "已停止",
+    "There was nothing to do.": "没有需要处理的内容。",
+    "Waiting for a queue worker": "正在等待队列进程",
+    "Stop": "停止",
+    "Stop this?": "要停止吗？",
+    "What is done stays done; the rest won't run.": "已完成的保留，其余的不再执行。"
 }

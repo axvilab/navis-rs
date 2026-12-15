@@ -400,5 +400,16 @@
     "Some results could not be loaded.": "Sommige resultaten konden niet worden geladen.",
     "Type at least two letters.": "Typ ten minste twee letters.",
     "Try other words.": "Probeer andere woorden.",
-    "There are more places to look. Search in:": "Er zijn meer plekken om te zoeken. Zoeken in:"
+    "There are more places to look. Search in:": "Er zijn meer plekken om te zoeken. Zoeken in:",
+    ":done done": ":done klaar",
+    ":done done, :failed failed": ":done klaar, :failed mislukt",
+    ":count failed": ":count mislukt",
+    "Stopped at :done of :total": "Gestopt bij :done van :total",
+    "Stopped: a job failed": "Gestopt: een taak is mislukt",
+    "Stopped": "Gestopt",
+    "There was nothing to do.": "Er was niets te doen.",
+    "Waiting for a queue worker": "Wacht op een queue-worker",
+    "Stop": "Stoppen",
+    "Stop this?": "Dit stoppen?",
+    "What is done stays done; the rest won't run.": "Wat klaar is blijft klaar; de rest wordt niet uitgevoerd."
 }

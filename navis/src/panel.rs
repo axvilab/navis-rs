@@ -1067,6 +1067,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     crate::form::draws(state, &when, old.as_ref())
                 },
             );
+            environment.add_function("navis_progress", |props: Value| {
+                crate::block::progress::progress_function(&props)
+            });
             environment.add_function("navis_chart", |state: &JinjaState<'_, '_>, props: Value| {
                 crate::block::chart::chart_function(state, &props)
             });
@@ -1111,6 +1114,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                 .middleware(crate::title::learn_titles(settings.clone()))
                 .middleware(crate::answers::remember_answers)
                 .middleware(crate::page::remember_visit)
+                .middleware(crate::progress::keep_batches(Arc::from(settings.cookie_path())))
                 .group(|route| {
                     route.get("/login", routes::show_login::<U>);
                     let login = route.post("/login", routes::login::<U>);
@@ -1161,6 +1165,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.post("/related/{resource}/{key}/{relation}/attach", routes::attach::<U>);
                     route.post("/related/{resource}/{key}/{relation}/detach", routes::detach::<U>);
                     route.post("/related/{resource}/{key}/{relation}/link/{child}", routes::link::<U>);
+                    route.get("/_batches/{batch}", routes::batches::<U>);
+                    route.post("/_batches/{batch}", routes::stop_batch::<U>);
                     route.get("/", routes::dashboard::<U>);
                     // What a form of the application's own dashboard sends.
                     if dashboard.is_some() {

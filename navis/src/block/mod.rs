@@ -34,6 +34,7 @@ mod figures;
 mod input;
 mod layout;
 mod live;
+pub(crate) mod progress;
 
 pub use self::chart::Chart;
 pub use self::content::*;
@@ -41,6 +42,7 @@ pub use self::figures::*;
 pub use self::input::*;
 pub use self::layout::*;
 pub use self::live::*;
+pub use self::progress::Progress;
 
 /// One block of a page, as any of its kinds turns into: [`Page::add`](crate::Page) takes
 /// anything that does.
@@ -794,6 +796,7 @@ const CAPTIONS: &[(&str, &[&str])] = &[
     ("badge", &["tooltip"]),
     ("stat", &["label", "description"]),
     ("chart", &["heading"]),
+    ("progress", &["label"]),
     ("entry", &["label", "hint", "helper", "placeholder"]),
 ];
 
@@ -872,10 +875,11 @@ fn among_fields(block: &Block) -> Block {
 }
 
 settings!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live, Chart<T, K, S>
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live, Progress, Chart<T, K, S>
 );
 into_block!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live,
+    Progress
 );
 
 #[cfg(test)]

@@ -1,0 +1,25 @@
+error[E0599]: no method named `then` found for struct `Notice` in the current scope
+ --> tests/compile-fail/notice_then_without_progress.rs:5:51
+  |
+5 |     let _ = Notice::new("Sending the newsletter").then("The newsletter is sent");
+  |                                                   ^^^^
+  |
+help: there is a method `when` with a similar name, but with different arguments
+ --> src/lib.rs
+  |
+  |         pub fn when(self, condition: bool, then: impl FnOnce(Self) -> Self) -> Self {
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+ ::: src/action.rs
+  |
+  |     conditional!();
+  |     -------------- in this macro invocation
+  = note: this error originates in the macro `conditional` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no method named `cancellable` found for struct `Notice` in the current scope
+ --> tests/compile-fail/notice_then_without_progress.rs:6:51
+  |
+6 |     let _ = Notice::new("Sending the newsletter").cancellable();
+  |                                                   ^^^^^^^^^^^ method not found in `Notice`
+  |
+  = note: the method was found for `Notice<Following>`

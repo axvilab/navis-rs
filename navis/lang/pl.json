@@ -400,5 +400,16 @@
     "Some results could not be loaded.": "Nie udało się wczytać części wyników.",
     "Type at least two letters.": "Wpisz co najmniej dwie litery.",
     "Try other words.": "Spróbuj innych słów.",
-    "There are more places to look. Search in:": "Są jeszcze inne miejsca do przeszukania. Szukaj w:"
+    "There are more places to look. Search in:": "Są jeszcze inne miejsca do przeszukania. Szukaj w:",
+    ":done done": "Wykonano: :done",
+    ":done done, :failed failed": "Wykonano: :done, z błędem: :failed",
+    ":count failed": "z błędem: :count",
+    "Stopped at :done of :total": "Zatrzymano na :done z :total",
+    "Stopped: a job failed": "Zatrzymano: jedno z zadań się nie powiodło",
+    "Stopped": "Zatrzymano",
+    "There was nothing to do.": "Nie było nic do zrobienia.",
+    "Waiting for a queue worker": "Oczekiwanie na proces kolejki",
+    "Stop": "Zatrzymaj",
+    "Stop this?": "Zatrzymać to?",
+    "What is done stays done; the rest won't run.": "To, co zrobione, zostanie; reszta się nie wykona."
 }

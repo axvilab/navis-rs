@@ -1797,6 +1797,72 @@ mod buttons_guide {
     }
 }
 
+/// A notice that follows a batch, from `docs/actions.md`, and the bar on a page, from
+/// `docs/pages.md`.
+mod progress_guide {
+    use std::time::Duration;
+
+    use laravel::prelude::Inject;
+    use laravel::queue::{self, BatchId};
+    use navis::block::{Block, Live, Progress, Text};
+    use navis::{Action, BulkAction, Done, Notice, Page, RecordContext};
+
+    use super::shop::{Order, Orders};
+    use crate::support::User;
+
+    #[derive(laravel::queue::Queueable)]
+    pub struct SendInvoice {
+        pub order: i64,
+    }
+
+    #[queue::job]
+    impl SendInvoice {
+        async fn handle(self) {}
+    }
+
+    /// Where the shop keeps its last batch of invoices.
+    pub struct Invoices;
+
+    impl Invoices {
+        fn batch(&self) -> Option<BatchId> {
+            None
+        }
+    }
+
+    fn send_invoices() -> impl BulkAction<Order> {
+        Action::new("send-invoices")
+            .label("Email the invoices")
+            .run_many(async |orders: Vec<Order>| {
+                let invoices = orders.iter().map(|order| SendInvoice { order: order.id });
+                let batch = queue::batch(invoices).allow_failures().await?;
+                Ok(Done::notice(
+                    Notice::new("Emailing the invoices")
+                        .progress(batch)
+                        .then("The invoices are sent")
+                        .cancellable(),
+                ))
+            })
+    }
+
+    #[navis::page(resource = Orders, slug = "invoices", label = "Invoices")]
+    async fn invoices(cx: RecordContext<User, Order>) -> navis::Result<Page> {
+        Ok(Page::new(format!("Invoices of {}", cx.record().number))
+            .add(Progress::new("Paid", 61, 93))
+            .add(Live::new(sending).refresh(Duration::from_secs(5))))
+    }
+
+    async fn sending(invoices: Inject<Invoices>) -> navis::Result<Block> {
+        let batch = match invoices.batch() {
+            Some(id) => queue::find_batch(id).await?,
+            None => None,
+        };
+        Ok(match batch {
+            Some(batch) => Progress::of("Sent", &batch).into(),
+            None => Text::new("Not sent yet").into(),
+        })
+    }
+}
+
 /// A resource's own handlers when saving, from `docs/forms.md`.
 #[allow(unused_variables, reason = "the guide's handlers leave the input to the builder")]
 mod controller_guide {

@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use laravel::time::tz::TimeZone;
-use navis::block::{Badge, Button, Callout, Chart, Grid, Live, Row, Section, Stat, Text, Trend};
+use navis::block::{Badge, Button, Callout, Chart, Grid, Live, Progress, Row, Section, Stat, Text, Trend};
 use navis::{Color, Columns, Currency, Icon, Justify, Look, Page, PageContext, Space, url};
 
 use crate::admin;
@@ -73,6 +73,7 @@ pub async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
                     false,
                 )),
         )
+        .add(Live::new(on_their_way).refresh(Duration::from_secs(15)))
         .add(
             Chart::bar("Sales by month", sales, |(month, ..)| month.clone())
                 .series("Paid", |(_, paid, _)| *paid)
@@ -115,6 +116,19 @@ async fn to_pack() -> navis::Result<Stat> {
         .icon(Icon::PackageOpen)
         .description("paid, not shipped")
         .link(url::list::<admin::Orders>()))
+}
+
+/// How many of the orders paid for have left the shop.
+async fn on_their_way() -> navis::Result<Progress> {
+    let shipped = Order::query()
+        .filter(Order::status.is_in([OrderStatus::Shipped, OrderStatus::Delivered]))
+        .count()
+        .await?;
+    let waiting = Order::query()
+        .filter(Order::status.eq(OrderStatus::Paid))
+        .count()
+        .await?;
+    Ok(Progress::new("Paid orders shipped", shipped, shipped + waiting))
 }
 
 /// The products about to run out.

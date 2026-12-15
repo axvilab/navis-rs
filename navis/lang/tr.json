@@ -400,5 +400,16 @@
     "Some results could not be loaded.": "Bazı sonuçlar yüklenemedi.",
     "Type at least two letters.": "En az iki harf yazın.",
     "Try other words.": "Başka sözcükler deneyin.",
-    "There are more places to look. Search in:": "Aranacak başka yerler de var. Şurada ara:"
+    "There are more places to look. Search in:": "Aranacak başka yerler de var. Şurada ara:",
+    ":done done": ":done tamamlandı",
+    ":done done, :failed failed": ":done tamamlandı, :failed başarısız",
+    ":count failed": ":count başarısız",
+    "Stopped at :done of :total": ":total işin :done tanesinde durduruldu",
+    "Stopped: a job failed": "Durduruldu: bir iş başarısız oldu",
+    "Stopped": "Durduruldu",
+    "There was nothing to do.": "Yapılacak bir şey yoktu.",
+    "Waiting for a queue worker": "Kuyruk işleyicisi bekleniyor",
+    "Stop": "Durdur",
+    "Stop this?": "Durdurulsun mu?",
+    "What is done stays done; the rest won't run.": "Yapılanlar kalır, geri kalanı çalıştırılmaz."
 }

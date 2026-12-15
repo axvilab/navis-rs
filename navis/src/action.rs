@@ -944,9 +944,12 @@ fn read_sent<T: DeserializeOwned>(sent: &Value) -> Option<T> {
 /// Ok(Done::notice("Restocked"))
 /// Ok(Done::notice(Notice::new("Archived").color(Color::Info).body("Archived products stay out of the shop.")))
 /// ```
+///
+/// `S` is how it goes away: [`Plain`], by itself or when it is closed, or [`Following`] a batch
+/// of queued jobs, from [`progress`](Notice::progress) on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[must_use]
-pub struct Notice {
+pub struct Notice<S = Plain> {
     pub(crate) title: String,
     pub(crate) color: Color,
     pub(crate) body: Option<String>,
@@ -957,11 +960,19 @@ pub struct Notice {
     /// Its buttons, each as its block is drawn from.
     pub(crate) actions: Vec<Value>,
     pub(crate) size: Option<crate::Size>,
+    pub(crate) batch: Option<Box<crate::progress::Follow>>,
+    state: PhantomData<fn() -> S>,
 }
 
-impl Notice {
-    conditional!();
+/// A [`Notice`] that tells something and goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Plain(());
 
+/// A [`Notice`] that follows a batch of queued jobs: see [`Notice::progress`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Following(());
+
+impl Notice {
     /// A notice with this text, good news by default.
     pub fn new(text: impl Into<String>) -> Self {
         Self {
@@ -974,6 +985,88 @@ impl Notice {
             link: None,
             actions: Vec::new(),
             size: None,
+            batch: None,
+            state: PhantomData,
+        }
+    }
+
+    /// Closes by itself after this long, whatever its colour.
+    pub const fn closes_after(mut self, after: std::time::Duration) -> Self {
+        self.closes_after = Some(after);
+        self.stays_open = false;
+        self
+    }
+
+    /// Stays until it is closed, whatever its colour.
+    pub const fn stays_open(mut self) -> Self {
+        self.stays_open = true;
+        self.closes_after = None;
+        self
+    }
+
+    /// Follows this batch of the framework's queue: the notice stays, with a bar and how many of
+    /// the batch's jobs have run, comes back on the next page, and turns into the news of how
+    /// the batch ended:
+    ///
+    /// ```ignore
+    /// let batch = queue::batch(letters).allow_failures().await?;
+    /// Ok(Done::notice(Notice::new("Sending the newsletter").progress(batch).then("The newsletter is sent")))
+    /// ```
+    ///
+    /// Only the user it is shown to may ask about the batch. Its colour, icon, link and buttons
+    /// are those of the good news at the end; when some of the jobs failed, or the batch was
+    /// stopped, the notice says so instead, and stays until it is closed. The batch needs the
+    /// tables of the framework's `queue::tables!()` migration and a running worker.
+    pub fn progress(self, batch: laravel::queue::BatchId) -> Notice<Following> {
+        Notice {
+            batch: Some(Box::new(crate::progress::Follow::new(batch))),
+            ..self.in_state()
+        }
+    }
+}
+
+impl Notice<Following> {
+    /// What its title says once every job has run well, in place of "1,200 done" under the
+    /// title it has.
+    pub fn then(mut self, text: impl Into<String>) -> Self {
+        if let Some(follow) = &mut self.batch {
+            follow.then = Some(text.into());
+        }
+        self
+    }
+
+    /// A "Stop" button in it, which asks first and then cancels the batch: its jobs that
+    /// haven't started never run, and what is done stays done.
+    pub fn cancellable(mut self) -> Self {
+        if let Some(follow) = &mut self.batch {
+            follow.cancellable = true;
+        }
+        self
+    }
+}
+
+impl From<Notice<Following>> for Notice {
+    fn from(notice: Notice<Following>) -> Self {
+        notice.in_state()
+    }
+}
+
+impl<S> Notice<S> {
+    conditional!();
+
+    fn in_state<T>(self) -> Notice<T> {
+        Notice {
+            title: self.title,
+            color: self.color,
+            body: self.body,
+            icon: self.icon,
+            closes_after: self.closes_after,
+            stays_open: self.stays_open,
+            link: self.link,
+            actions: self.actions,
+            size: self.size,
+            batch: self.batch,
+            state: PhantomData,
         }
     }
 
@@ -996,20 +1089,6 @@ impl Notice {
     /// An icon of its own, in place of its colour's.
     pub const fn icon(mut self, icon: crate::Icon) -> Self {
         self.icon = Some(icon);
-        self
-    }
-
-    /// Closes by itself after this long, whatever its colour.
-    pub const fn closes_after(mut self, after: std::time::Duration) -> Self {
-        self.closes_after = Some(after);
-        self.stays_open = false;
-        self
-    }
-
-    /// Stays until it is closed, whatever its colour.
-    pub const fn stays_open(mut self) -> Self {
-        self.stays_open = true;
-        self.closes_after = None;
         self
     }
 
@@ -1049,9 +1128,10 @@ impl Notice {
         laravel::context::add_hidden(SENT_KEY, sent);
     }
 
-    /// The notice as a session or a request keeps it, its texts not yet translated.
+    /// The notice as a session or a request keeps it, its texts not yet translated. One that
+    /// follows a batch is remembered for the user's next pages too.
     pub(crate) fn stored(&self) -> crate::shell::Notice {
-        crate::shell::Notice {
+        let stored = crate::shell::Notice {
             title: self.title.clone(),
             body: self.body.clone(),
             color: self.color,
@@ -1063,7 +1143,12 @@ impl Notice {
             link: self.link.clone(),
             actions: self.actions.clone(),
             size: self.size.map(|size| size.as_str().to_owned()),
+            batch: self.batch.as_deref().cloned(),
+        };
+        if stored.batch.is_some() {
+            crate::progress::remember(&stored);
         }
+        stored
     }
 }
 

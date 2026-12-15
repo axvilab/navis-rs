@@ -54,6 +54,7 @@ mod menu;
 pub mod page;
 mod panel;
 mod parent;
+mod progress;
 pub mod record_view;
 mod relation;
 mod resource;

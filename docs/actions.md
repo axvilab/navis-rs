@@ -198,6 +198,67 @@ fn actions(actions: Actions<Product>) -> Actions<Product> {
 
 An action named in one place only needs no constant: `Action::new("refund")`.
 
+## Progress of queued work
+
+Work for many records goes to the framework's queue as a batch, a job each, and
+`Notice::progress(batch)` shows how far it is. The notice stays, with a bar and "340 / 1,200",
+comes back on the user's next pages, and turns into the news of how the batch ended:
+
+```rust
+Action::new("send-invoices")
+    .label("Email the invoices")
+    .run_many(async |orders: Vec<Order>| {
+        let invoices = orders.iter().map(|order| SendInvoice { order: order.id });
+        let batch = queue::batch(invoices).allow_failures().await?;
+        Ok(Done::notice(
+            Notice::new("Emailing the invoices")
+                .progress(batch)
+                .then("The invoices are sent")
+                .cancellable(),
+        ))
+    })
+```
+
+It needs two things of the application:
+
+- **The queue's tables.** A batch keeps its counts in `job_batches` and `job_batch_jobs`, on every
+  queue connection. The framework's migration makes them, with the jobs' own table: a file such as
+  `database/migrations/0001_01_01_000002_create_jobs_table.rs` that holds `laravel::queue::tables!();`.
+  Without them `queue::batch(..).await?` fails, so the action does.
+- **A worker.** `queue:work` runs the jobs. With none running the bar stays at zero; after 15
+  seconds a debug build says "Waiting for a queue worker" in the notice. On the `sync` connection
+  every job runs before the action answers, so the notice comes with the news at once.
+
+The numbers are jobs. A job for each order reads as orders; a job for a hundred of them reads as
+hundreds.
+
+What it says at the end:
+
+| The batch | The notice |
+| --- | --- |
+| Every job ran well | `.then(..)`'s text, or the notice's own title with "1,200 done"; closes as good news does |
+| Some jobs failed, with `.allow_failures()` | "1,180 done, 20 failed", a warning |
+| A job failed, without `.allow_failures()`: the batch stops at its first failure | "Stopped: a job failed" |
+| The user stopped it | "Stopped at 340 of 1,200" |
+| It had no jobs | "There was nothing to do." |
+
+All but the good news stay until they are closed. The colour, icon, link and buttons given to the
+notice are those of the good news; while the batch runs the notice is neutral.
+
+- `.cancellable()` adds a "Stop" button, which asks first. The jobs that haven't started never run;
+  what is done stays done, so a job should finish what it began.
+- Only the user who got the notice may ask about the batch or stop it. The browser keeps which
+  batches they follow, up to five at once, in encrypted cookies of the panel.
+- Closing the notice puts it out of sight while the batch runs; the news at the end still comes.
+- The page asks every two seconds, every ten after a minute, and not at all while nobody sees its
+  tab. Like any refresh, this keeps the user signed in. Without the script each page shows how far
+  the batch was when it was opened.
+- `.then(..)` and `.cancellable()` come after `.progress(..)`, and `.closes_after(..)` before it,
+  for the good news: elsewhere they don't compile.
+
+To show a batch to everyone who may see a page, keep its `BatchId` in a column of your own and put
+a [`Progress`](pages.md#how-much-is-done) block on the page.
+
 ## A field's action
 
 A form's field can carry an action in its box, `.suffix_action(..)` or `.prefix_action(..)`; it
@@ -293,7 +354,8 @@ addresses answer as for a resource without that form. Who may is still the polic
 `Done::notice(..)` goes back where the action was run with a notice; `Done::redirect(url)` goes
 on to another page, `.and_notice(..)` with a notice there. A field's action answers with
 `Filled` (`Filled::set(..)`, `Filled::invalid(..)`), and a `Done` it returns works there too. An action that takes long dispatches a
-queued job, as the bulk action above does, and answers at once.
+queued job, as the bulk action above does, and answers at once; for many of them, see
+[Progress of queued work](#progress-of-queued-work).
 
 ## Before 0.4
 

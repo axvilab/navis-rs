@@ -6,6 +6,7 @@ use navis::{Icon, InputForm, Language, MenuItem, Navigation, Panel};
 
 use crate::account::{self, UpdateProfile};
 use crate::admin;
+use crate::invoices;
 use crate::models::User;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -21,7 +22,7 @@ fn navigation() -> Navigation {
 /// The application, or what is wrong with its settings.
 pub fn configure() -> laravel::Result<ApplicationBuilder> {
     let kyiv = TimeZone::get("Europe/Kyiv")?;
-    Ok(Application::configure()
+    Ok(invoices::with_worker(Application::configure())
         .with_migrations(migrations())
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();

@@ -198,6 +198,24 @@
 {%- if dismiss_label %}</details>{% endif %}
 {%- endmacro %}
 
+{#- How much of something is done: "340 / 1,200" and a bar, what failed in red after what is
+    done. `p` holds the label, the numbers, and `ended` for a batch that was cancelled, which has
+    no bar; a bar without numbers isn't known yet. Nothing here is announced by itself: a count
+    that changes every moment would interrupt a screen reader, which reads the bar when asked. -#}
+{% macro progress(p, label_hidden=false) -%}
+{%- set shown = navis_progress(p) -%}
+{%- set ended = p.ended | default(none) -%}
+{%- set text -%}
+{%- if ended == "failed" %}{{ __("Stopped: a job failed") }}{% elif ended %}{{ __("Stopped") }}{% elif shown.known %}{{ shown.done }} / {{ shown.total }}{% if shown.failed %} · {{ __(":count failed", count=shown.failed) }}{% endif %}{% endif -%}
+{%- endset -%}
+<div class="nv-meter">
+  <div class="nv-meter-text">{% if not label_hidden %}<span>{{ p.label }}</span>{% endif %}<span class="nv-meter-count">{{ text }}</span></div>
+  {%- if not ended %}
+  <div class="nv-meter-bar" role="progressbar" aria-label="{{ p.label }}"{% if shown.known %} aria-valuemin="0" aria-valuemax="{{ shown.max }}" aria-valuenow="{{ shown.value }}" aria-valuetext="{{ text }}"{% endif %}><span class="nv-meter-done" style="width: {{ shown.done_width }}"></span><span class="nv-meter-failed" style="width: {{ shown.failed_width }}"></span></div>
+  {%- endif %}
+</div>
+{%- endmacro %}
+
 {#- Nothing here yet: an icon in sonar rings, a heading, what to do next. -#}
 {% macro empty_state(heading=none, description=none, icon="inbox", icon_alias=none, icon_color="primary", heading_tag="h2", compact=false, contained=true, actions=none) -%}
 <div class="nv-empty-state{% if compact %} is-compact{% endif %}{% if not contained %} is-plain{% endif %}">

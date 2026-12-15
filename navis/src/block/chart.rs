@@ -228,7 +228,7 @@ impl<T, K, S: HasSeries> From<Chart<T, K, S>> for Block {
 
 /// `value` as the chart draws it; nothing for an empty one and for one that isn't finite. Some
 /// numbers, a `Decimal` among them, are written as text.
-fn number_of(value: impl Serialize) -> Option<f64> {
+pub(super) fn number_of(value: impl Serialize) -> Option<f64> {
     let number = match serde_json::to_value(value).ok()? {
         Value::Number(number) => number.as_f64(),
         Value::String(text) => text.trim().parse().ok(),
