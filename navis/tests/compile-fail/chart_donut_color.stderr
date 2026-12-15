@@ -1,0 +1,17 @@
+error[E0277]: a donut's series has no colour of its own
+  --> tests/compile-fail/chart_donut_color.rs:15:14
+   |
+15 |             .color(navis::Color::Success),
+   |              ^^^^^ `.color(..)` on a donut
+   |
+   = help: the trait `TakesSeriesColor` is not implemented for `Slices`
+   = note: each slice takes its own colour of the panel's palette, so they are told apart; `.color(..)` follows a series of `Chart::line(..)` or `Chart::bar(..)`
+note: required by a bound in `Chart::<T, K>::color`
+  --> src/block/chart.rs
+   |
+   | impl<T, K> Chart<T, K, OnSeries> {
+...
+   |     pub fn color(mut self, color: Color) -> Self
+   |     where
+   |         K: TakesSeriesColor,
+   |            ^^^^^^^^^^^^^^^^ required by this bound in `Chart::<T, K>::color`

@@ -21,6 +21,12 @@ All notable changes to Navis are written down here. The format follows
   in the menu `.group(..)`, `.sort(..)` and `.badge_using(..)`, which an entry of the user menu
   doesn't take.
 - `navis::url` builds the address of such a link before the panel starts.
+- Charts: `block::Chart::line(..)`, `::bar(..)` and `::donut(heading, rows, |row| label)` draw
+  your rows, `.series(label, |row| number)` says what of each. `.color(..)` follows a series,
+  `.stacked()` is for bars, `.money(Currency::USD)` and `.numeric(2)` say how the numbers are
+  written, in the reader's language. The same numbers are a table under the chart, which is what
+  shows without the script. Chart.js draws them, and only a page with a chart loads it.
+- `usize` is a number (`navis::Numerical`): a `.len()` in a chart's series.
 
 ### Changed
 

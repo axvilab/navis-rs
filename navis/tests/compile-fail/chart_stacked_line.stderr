@@ -1,0 +1,10 @@
+error[E0599]: no method named `stacked` found for struct `Chart<Month, navis::block::chart::Lines>` in the current scope
+  --> tests/compile-fail/chart_stacked_line.rs:16:14
+   |
+13 |         Chart::line("Sales", months, |month| month.name.clone())
+14 |             .series("Paid", |month| month.paid)
+15 |             .series("Refunded", |month| month.refunded)
+16 |             .stacked(),
+   |              ^^^^^^^ method not found in `Chart<Month, navis::block::chart::Lines>`
+   |
+   = note: the method was found for `Chart<T, Bars, S>`

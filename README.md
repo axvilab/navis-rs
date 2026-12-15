@@ -282,5 +282,5 @@ If Navis saves you time, you can support its development by getting one of my bo
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT)
 at your option. The third-party files the crate ships (htmx, its morph extension, Tom Select,
-Vanilla Calendar Pro, the Lucide icons) are listed with their licenses in
+Vanilla Calendar Pro, Chart.js, the Lucide icons) are listed with their licenses in
 [`navis/THIRD-PARTY-LICENSES`](navis/THIRD-PARTY-LICENSES).

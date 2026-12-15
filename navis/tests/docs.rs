@@ -1420,6 +1420,29 @@ mod pages_guide {
     }
 }
 
+/// A chart, from `docs/pages.md`.
+mod charts_guide {
+    use navis::block::Chart;
+    use navis::block::chart::Bars;
+    use navis::{Color, Currency};
+
+    struct Month {
+        name: String,
+        paid: f64,
+        refunded: f64,
+    }
+
+    fn sales(months: Vec<Month>) -> Chart<Month, Bars> {
+        Chart::bar("Sales", months, |month| month.name.clone())
+            .series("Paid", |month| month.paid)
+            .color(Color::Success)
+            .series("Refunded", |month| month.refunded)
+            .color(Color::Danger)
+            .stacked()
+            .money(Currency::USD)
+    }
+}
+
 /// Entries under others and links of the application's own, from `docs/pages.md`.
 mod menu_guide {
     use laravel::model::model;

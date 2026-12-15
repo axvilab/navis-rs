@@ -28,11 +28,13 @@ use crate::form::Columns;
 use crate::look::{Align, ButtonContent, Color, Height, Justify, Look, Screen, Side, Size, Space, Span, Weight, Width};
 use crate::record_view::LabelPosition;
 
+pub mod chart;
 mod content;
 mod figures;
 mod input;
 mod layout;
 
+pub use self::chart::Chart;
 pub use self::content::*;
 pub use self::figures::*;
 pub use self::input::*;
@@ -260,8 +262,8 @@ struct Drawing<'a> {
 
 /// The settings every block takes, written once for each kind.
 macro_rules! settings {
-    ($($kind:ident),* $(,)?) => {$(
-        impl $kind {
+    ($($kind:ident $(<$($of:ident),*>)?),* $(,)?) => {$(
+        impl $(<$($of),*>)? $kind $(<$($of),*>)? {
             conditional!();
 
             /// The room inside it, on every side.
@@ -383,7 +385,12 @@ macro_rules! settings {
                 self
             }
         }
+    )*};
+}
 
+/// Each of these kinds is a block as it is; a chart is one only once it has a series.
+macro_rules! into_block {
+    ($($kind:ident),* $(,)?) => {$(
         impl From<$kind> for Block {
             fn from(block: $kind) -> Self {
                 block.0
@@ -715,6 +722,7 @@ const CAPTIONS: &[(&str, &[&str])] = &[
     ("text", &["tooltip"]),
     ("badge", &["tooltip"]),
     ("stat", &["label", "description"]),
+    ("chart", &["heading"]),
     ("entry", &["label", "hint", "helper", "placeholder"]),
 ];
 
@@ -751,6 +759,13 @@ fn translate_props(kind: &str, props: &mut Map<String, Value>, names: &crate::i1
     for caption in captions {
         translate_text(props.get_mut(*caption), names);
     }
+    if kind == "chart"
+        && let Some(Value::Array(all)) = props.get_mut("series")
+    {
+        for series in all {
+            translate_text(series.get_mut("label"), names);
+        }
+    }
     if kind == "steps"
         && let Some(Value::Array(steps)) = props.get_mut("steps")
     {
@@ -786,6 +801,9 @@ fn among_fields(block: &Block) -> Block {
 }
 
 settings!(
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Chart<T, K, S>
+);
+into_block!(
     Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps
 );
 

@@ -116,10 +116,6 @@ async fn the_script_loads_in_the_head_before_the_libraries() -> laravel::Result<
     app.get("/vendor/navis/vendor/sortable-1.15.6.min.js")
         .await
         .assert_not_found();
-    // No chart library until the panel draws charts.
-    app.get("/vendor/navis/vendor/chart-4.6.2.umd.min.js")
-        .await
-        .assert_not_found();
     Ok(())
 }
 

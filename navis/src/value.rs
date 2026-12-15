@@ -122,7 +122,7 @@ macro_rules! marks {
     };
 }
 
-marks!(Numerical: i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, Decimal);
+marks!(Numerical: i8, i16, i32, i64, u8, u16, u32, u64, usize, f32, f64, Decimal);
 marks!(WholeNumber: i8, i16, i32, i64, u8, u16, u32, u64);
 marks!(Dated: Timestamp, ZonedDateTime, Date, DateTime);
 marks!(Timed: Timestamp, ZonedDateTime, DateTime, Time);
