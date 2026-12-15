@@ -35,6 +35,7 @@ use laravel::cookie::Cookie;
 mod account;
 mod actions;
 mod addresses;
+mod batches;
 mod editing;
 mod field_actions;
 mod links;
@@ -50,6 +51,7 @@ mod session;
 pub(crate) use self::account::*;
 pub(crate) use self::actions::*;
 use self::addresses::*;
+pub(crate) use self::batches::*;
 pub(crate) use self::editing::*;
 pub(crate) use self::field_actions::*;
 pub(crate) use self::links::*;
@@ -83,6 +85,8 @@ struct Visit<U> {
     /// The addresses of the application's pages the user may open.
     pages: Vec<String>,
     notices: Vec<Notice>,
+    /// The batches of queued jobs the user follows; none for a request that draws no menu.
+    followed: Vec<crate::progress::Followed>,
     /// The menu's badges, by address; none for a request that draws no menu.
     badges: BTreeMap<String, Value>,
     /// The application's own entries of the menus; none for a request that draws no menu.
@@ -108,6 +112,7 @@ impl<U: PanelUser> Visit<U> {
             resources: &self.resources,
             pages: &self.pages,
             notices: &self.notices,
+            followed: &self.followed,
             badges: &self.badges,
             items: &self.items,
         }
@@ -128,12 +133,28 @@ async fn enter<U: PanelUser>(
         || request.header("hx-history-restore-request") == Some("true");
     let visit = let_in(auth, state, request, draws_menu).await?;
     Ok(match visit {
-        Ok(visit) => Ok(Visit {
-            notices: request.session()?.pull(NOTICES_KEY).unwrap_or_default(),
-            ..visit
-        }),
+        Ok(visit) => {
+            let mut notices: Vec<Notice> = request.session()?.pull(NOTICES_KEY).unwrap_or_default();
+            // One that follows a batch comes from its own cookie, with how far the batch is.
+            notices.retain(|notice| notice.batch.is_none());
+            let followed = if draws_menu {
+                crate::progress::followed(request, &key_of(visit.user.as_ref())?).await
+            } else {
+                Vec::new()
+            };
+            Ok(Visit {
+                notices,
+                followed,
+                ..visit
+            })
+        }
         Err(response) => Err(response),
     })
+}
+
+/// The user's key, as a batch they follow names them.
+fn key_of<U: PanelUser>(user: &U) -> laravel::Result<Value> {
+    Ok(serde_json::to_value(user.auth_id())?)
 }
 
 /// [`enter`] for a request the page makes by itself, such as a live block's: what the session
@@ -175,6 +196,7 @@ async fn let_in<U: PanelUser>(
             resources.push(slug.clone());
         }
     }
+    crate::progress::belongs_to(&key_of(&user)?);
     let user = Arc::new(user);
     let lang = shell::language(&state.0, request);
     // The visit's context, for what is asked about it beside a page, such as an action's or a
@@ -211,6 +233,7 @@ async fn let_in<U: PanelUser>(
         look: shell::look(&state.0, request),
         resources,
         notices: Vec::new(),
+        followed: Vec::new(),
         badges,
         items,
     }))

@@ -400,5 +400,16 @@
     "Some results could not be loaded.": "一部の結果を読み込めませんでした。",
     "Type at least two letters.": "2文字以上入力してください。",
     "Try other words.": "別の言葉でお試しください。",
-    "There are more places to look. Search in:": "ほかにも検索できる場所があります。検索先:"
+    "There are more places to look. Search in:": "ほかにも検索できる場所があります。検索先:",
+    ":done done": ":done件完了",
+    ":done done, :failed failed": ":done件完了、:failed件失敗",
+    ":count failed": ":count件失敗",
+    "Stopped at :done of :total": ":total件中:done件で停止しました",
+    "Stopped: a job failed": "停止しました：ジョブが失敗しました",
+    "Stopped": "停止しました",
+    "There was nothing to do.": "処理するものはありませんでした。",
+    "Waiting for a queue worker": "キューワーカーを待っています",
+    "Stop": "停止",
+    "Stop this?": "停止しますか？",
+    "What is done stays done; the rest won't run.": "完了した分はそのまま残り、残りは実行されません。"
 }

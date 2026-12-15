@@ -175,7 +175,7 @@ header, `.add(block)` one under another, `.width(Width::Medium)` for its content
 ## Blocks
 
 Layout: `Section`, `Grid`, `Row`, `Card`. Content: `Heading`, `Text`, `Button`, `Badge`,
-`Callout`, `EmptyState`, `Stat`, `Chart` ([below](#charts)), `Shortcuts` ([below](#the-dashboard)), and `Detail`, a name and its value as a record's page shows
+`Callout`, `EmptyState`, `Stat`, `Chart` ([below](#charts)), `Progress` ([below](#how-much-is-done)), `Shortcuts` ([below](#the-dashboard)), and `Detail`, a name and its value as a record's page shows
 them: `Detail::new("Status", Badge::new("Paid").color(Color::Success)).hint("..")`, with
 `.label_position(..)`, `.helper(..)`, `.copyable()`, `.link(..)` and `.placeholder(..)`.
 Text is a block where a block is taken: `Detail::new("Email", "olena@example.com")`. `Steps`
@@ -255,6 +255,37 @@ one; with more series than that a table reads better. Your stylesheet may change
 `--nv-chart-1` to `--nv-chart-8`, and `--nv-chart-success` and the like for `.color(..)`. A chart
 in a block that HTMX brings again moves to its new numbers. The library, Chart.js, comes from the
 panel itself, and only a page with a chart loads it.
+
+## How much is done
+
+`Progress::new(label, done, total)` is a label, "61 / 93" and a bar. `Progress::of(label, &batch)`
+shows a batch of the framework's queue, the jobs that failed in red after those that are done; a
+batch that was cancelled says "Stopped" instead. In a [`Live`](#blocks-that-load-later-or-refresh)
+block it moves by itself:
+
+```rust
+#[navis::page(resource = Orders, slug = "invoices", label = "Invoices")]
+async fn invoices(cx: RecordContext<User, Order>) -> navis::Result<Page> {
+    Ok(Page::new(format!("Invoices of {}", cx.record().number))
+        .add(Progress::new("Paid", 61, 93))
+        .add(Live::new(sending).refresh(Duration::from_secs(5))))
+}
+
+async fn sending(invoices: Inject<Invoices>) -> navis::Result<Block> {
+    let batch = match invoices.batch() {
+        Some(id) => queue::find_batch(id).await?,
+        None => None,
+    };
+    Ok(match batch {
+        Some(batch) => Progress::of("Sent", &batch).into(),
+        None => Text::new("Not sent yet").into(),
+    })
+}
+```
+
+The batch is gone after `queue:prune-batches`, so `find_batch` may give `None` later. A notice that
+follows a batch for the user who began it is in
+[Actions](actions.md#progress-of-queued-work).
 
 ## Translations
 

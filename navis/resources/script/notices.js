@@ -62,7 +62,7 @@ NavisParts.push(function notices(nv) {
 
   function notify(notification) {
     var area = notificationArea();
-    if (!area) return;
+    if (!area) return null;
     // The area is a popover in the top layer, above any open dialog; shown again so it also
     // lands above a dialog opened after it.
     if (area.showPopover) {
@@ -94,6 +94,15 @@ NavisParts.push(function notices(nv) {
       body.className = "nv-notification-body";
       body.textContent = notification.body;
       text.appendChild(body);
+    }
+    // How far the batch it follows is, as the server drew it. Not announced as it changes.
+    if (notification.progress) {
+      var progress = document.createElement("div");
+      progress.className = "nv-notification-progress";
+      progress.setAttribute("aria-live", "off");
+      progress.innerHTML = notification.progress;
+      text.appendChild(progress);
+      nv.follow(item, notification.batch);
     }
     // A link the notice leads to.
     if (notification.link && notification.link.url) {
@@ -162,6 +171,10 @@ NavisParts.push(function notices(nv) {
   }
 
   function dismiss(item) {
+    if (item.dataset.batch) {
+      nv.putAway(item);
+      return;
+    }
     item.classList.add("is-leaving");
     setTimeout(function () { item.remove(); }, 200);
   }

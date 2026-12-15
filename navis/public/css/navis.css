@@ -1358,6 +1358,9 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer)) .nv-notificati
 .nv-notification-action:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 1px; }
 /* The buttons the application put in it. */
 .nv-notification-actions { display: flex; flex-wrap: wrap; gap: var(--nv-space-4); margin-top: var(--nv-space-4); }
+/* How far the batch it follows is, with "Stop" under it. */
+.nv-notification[hidden] { display: none; }
+.nv-notification-progress { margin-top: var(--nv-space-3); }
 /* The same notices as callouts, for a page without the script. */
 .nv-kept-notices { display: grid; gap: calc(var(--gap) * 0.75); margin-bottom: var(--gap); }
 [data-script] .nv-kept-notices { display: none; }
@@ -1705,6 +1708,24 @@ a.nv-badge:hover { filter: brightness(0.96); }
 }
 @media (prefers-reduced-motion: reduce) {
   .nv-sonar::after { animation: none; opacity: 0.4; }
+}
+
+/* How much of something is done: its label and its count over a bar, what failed in red after
+   what is done. */
+.nv-meter { display: grid; gap: var(--nv-space-3); min-width: 0; }
+.nv-meter-text { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--nv-space-6); }
+.nv-meter-text > :first-child:not(.nv-meter-count) { font-weight: 600; overflow-wrap: anywhere; }
+.nv-meter-count { color: var(--nv-muted); font-variant-numeric: tabular-nums; }
+.nv-meter-bar { display: flex; height: 0.5rem; border-radius: 1rem; overflow: hidden; background: var(--nv-line); }
+.nv-meter-done, .nv-meter-failed { transition: width 0.4s ease-out; }
+.nv-meter-done { background: var(--nv-success); }
+.nv-meter-failed { background: var(--nv-danger); box-shadow: -2px 0 0 var(--nv-surface); }
+[dir="rtl"] .nv-meter-failed { box-shadow: 2px 0 0 var(--nv-surface); }
+.nv-meter-note { margin: var(--nv-space-3) 0 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.9); }
+@media (forced-colors: active) {
+  .nv-meter-bar { border: 1px solid CanvasText; }
+  .nv-meter-done { background: Highlight; forced-color-adjust: none; }
+  .nv-meter-failed { background: Mark; forced-color-adjust: none; }
 }
 
 /* ---- Components: sections, cards, fieldsets, callouts, empty states --------- */

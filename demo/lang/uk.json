@@ -177,5 +177,9 @@
     "Year": "Рік",
     "Orders by status": "Замовлення за станом",
     "Best sellers": "Найкраще продається",
-    "Latest orders": "Останні замовлення"
+    "Latest orders": "Останні замовлення",
+    "Email the invoices": "Надіслати рахунки",
+    "Emailing the invoices": "Надсилаємо рахунки",
+    "The invoices are sent": "Рахунки надіслано",
+    "Paid orders shipped": "Відправлено оплачених замовлень"
 }

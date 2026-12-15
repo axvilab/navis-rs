@@ -2,7 +2,8 @@
 NavisParts.push(function live(nv) {
   "use strict";
 
-  // For the other files.
+  // For the other files. Another background request keeps out of the way as a block does: it
+  // isn't sent while `isHeld()`, and drops the one on its way at `navis:sending`.
   nv.isLive = isLive;
   nv.isHeld = isHeld;
 
@@ -38,7 +39,8 @@ NavisParts.push(function live(nv) {
   }
 
   function dropFetches() {
-    // The search's list is fetched beside what the user sends too: search.js.
+    // The search's list and the batches' progress are fetched beside what the user sends too:
+    // search.js, progress.js.
     document.dispatchEvent(new CustomEvent("navis:sending"));
     blocks().filter(isFetching).forEach(function (block) {
       block.liveOwed = true;

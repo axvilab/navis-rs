@@ -24,6 +24,7 @@ pub(crate) async fn show_login<U: PanelUser>(
         resources: &[],
         pages: &[],
         notices: &[],
+        followed: &[],
         badges: &BTreeMap::new(),
         items: &crate::menu::Items::default(),
     };

@@ -105,6 +105,9 @@ pub(crate) struct Notice {
     /// `sm`, `md` or `lg`.
     #[serde(default)]
     pub size: Option<String>,
+    /// The batch of queued jobs it follows.
+    #[serde(default)]
+    pub batch: Option<crate::progress::Follow>,
 }
 
 impl Notice {
@@ -119,6 +122,7 @@ impl Notice {
             link: None,
             actions: Vec::new(),
             size: None,
+            batch: None,
         }
     }
 
@@ -126,6 +130,9 @@ impl Notice {
     /// news and a notice with buttons stay until they are closed, unless the notice says
     /// otherwise. Its buttons are blocks still to be drawn.
     pub(crate) fn view(&self, close_after: u64) -> Value {
+        if let Some(follow) = &self.batch {
+            return self.following(follow);
+        }
         let (icon, habit) = match self.color {
             Color::Warning => (Icon::TriangleExclamationPoint, None),
             Color::Danger => (Icon::CircleX, None),
@@ -153,30 +160,50 @@ impl Notice {
             }),
             "actions": self.actions,
             "size": self.size,
+            "batch": null,
+            "progress": null,
         })
+    }
+
+    /// The notice while the batch it follows runs: it stays, says nothing yet of good or bad, and
+    /// has a bar, which is empty until the batch was asked about.
+    pub(crate) fn following(&self, follow: &crate::progress::Follow) -> Value {
+        let running = Self {
+            color: Color::Info,
+            stays_open: true,
+            batch: None,
+            ..self.clone()
+        };
+        let mut view = running.view(0);
+        view["batch"] = Value::from(follow.id());
+        view["progress"] = follow.view(&self.title);
+        view
     }
 }
 
 /// The notices as an answer's header gives them to the page's script, their buttons drawn.
 pub(crate) fn drawn_views(settings: &Settings, notices: &[Notice]) -> laravel::Result<Vec<Value>> {
     let close_after = close_after(settings);
-    notices
-        .iter()
-        .map(|notice| {
-            let mut view = notice.view(close_after);
-            view["actions"] = if notice.actions.is_empty() {
-                Value::Null
-            } else {
-                let nodes = json!({ "nodes": notice.actions });
-                Value::from(
-                    laravel::view::view("navis::partials.blocks", nodes)
-                        .render()?
-                        .into_string(),
-                )
-            };
-            Ok(view)
-        })
-        .collect()
+    notices.iter().map(|notice| drawn(notice.view(close_after))).collect()
+}
+
+/// A notice's view with its buttons and its bar drawn, as `partials/notices-json.html` draws
+/// them for a page.
+pub(crate) fn drawn(mut view: Value) -> laravel::Result<Value> {
+    let draw = |template: &str, data: Value| -> laravel::Result<Value> {
+        Ok(Value::from(laravel::view::view(template, data).render()?.into_string()))
+    };
+    view["actions"] = match view["actions"].take() {
+        Value::Array(nodes) if !nodes.is_empty() => draw("navis::partials.blocks", json!({ "nodes": nodes }))?,
+        _ => Value::Null,
+    };
+    if !view["progress"].is_null() {
+        view["progress"] = draw(
+            "navis::partials.notice-progress",
+            json!({ "progress": view["progress"].take() }),
+        )?;
+    }
+    Ok(view)
 }
 
 /// What a button that runs a row action is drawn from: the action's address, and its label for a
@@ -215,6 +242,9 @@ pub(crate) fn translated(settings: &Settings, lang: &str, mut notice: Notice) ->
     let text = |key: &str| settings.i18n.get(lang, key, &[]);
     notice.title = text(&notice.title);
     notice.link = notice.link.map(|(label, url)| (text(&label), url));
+    if let Some(follow) = &mut notice.batch {
+        follow.then = follow.then.as_deref().map(text);
+    }
     let names = i18n::Names {
         i18n: &settings.i18n,
         lang,
@@ -255,6 +285,8 @@ pub(crate) struct Visitor<'a, U> {
     /// The addresses of the application's pages the user may open, for the menu.
     pub pages: &'a [String],
     pub notices: &'a [Notice],
+    /// The batches of queued jobs the user follows.
+    pub followed: &'a [crate::progress::Followed],
     /// The menu's badges, by the address of the resource or page they stand beside.
     pub badges: &'a BTreeMap<String, Value>,
     /// The application's own entries of the menu and of the user menu that the user gets.
@@ -306,6 +338,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         .notices
         .iter()
         .map(|notice| notice.view(close_after(settings)))
+        .chain(visitor.followed.iter().map(|followed| followed.tell(settings, lang)))
         .collect();
 
     let sign_out = json!({

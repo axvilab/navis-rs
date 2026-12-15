@@ -9,7 +9,11 @@
   {%- if notice.link %}{{ nv.button(label=notice.link.label, href=notice.link.url, variant="outlined", color="gray", size="sm") }}{% endif %}
   {%- if notice.actions %}{% with nodes = notice.actions %}{% include "navis::partials.blocks" %}{% endwith %}{% endif %}
   {%- endset %}
+  {%- if notice.progress %}
+  {% call nv.callout(heading=notice.title, description=notice.body, color=notice.status, icon=notice.icon_name, actions=actions if notice.link or notice.actions else none) %}{% with progress = notice.progress %}{% include "navis::partials.notice-progress" %}{% endwith %}{% endcall %}
+  {%- else %}
   {{ nv.callout(heading=notice.title, description=notice.body, color=notice.status, icon=notice.icon_name, actions=actions if notice.link or notice.actions else none) }}
+  {%- endif %}
   {%- endfor %}
 </div>
 {%- endif %}

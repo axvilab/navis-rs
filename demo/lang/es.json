@@ -142,5 +142,9 @@
     "Best sellers": "Los más vendidos",
     "Latest orders": "Últimos pedidos",
     "All orders": "Todos los pedidos",
-    "All products": "Todos los productos"
+    "All products": "Todos los productos",
+    "Email the invoices": "Enviar las facturas por correo",
+    "Emailing the invoices": "Enviando las facturas",
+    "The invoices are sent": "Las facturas se han enviado",
+    "Paid orders shipped": "Pedidos pagados enviados"
 }

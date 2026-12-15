@@ -1,0 +1,8 @@
+error[E0599]: no method named `closes_after` found for struct `Notice<Following>` in the current scope
+  --> tests/compile-fail/notice_progress_closes_after.rs:10:10
+   |
+ 8 |     Notice::new("Sending the newsletter")
+   |     ------------------------------------- method `closes_after` is available on `Notice`
+ 9 |         .progress(batch)
+10 |         .closes_after(Duration::from_secs(5))
+   |          ^^^^^^^^^^^^ private field, not a method

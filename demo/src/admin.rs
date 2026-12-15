@@ -5,6 +5,7 @@ use laravel::db::Builder;
 use laravel::hash::{self, Password};
 use laravel::http::UploadedFile;
 use laravel::model::{CreateBuilder, joined};
+use laravel::queue;
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
 use laravel::validation::Sometimes;
@@ -18,6 +19,7 @@ use navis::{
 use navis_stock_level::{StockCountFields, StockLevelColumns, StockLevelFilters};
 use std::collections::BTreeMap;
 
+use crate::invoices::SendInvoice;
 use crate::models::{
     BoxItem, Category, Collection, Customer, Finish, Order, OrderLine, OrderStatus, Origin, Placement, Product, Status,
     User,
@@ -681,19 +683,35 @@ impl Resource for Orders {
         relations.list(Order::lines)
     }
 
-    /// A reminder to the order's customer, in the row's menu. From the customer's list of orders
+    /// The invoices of the selected orders, each mailed by a job of its own while a notice says
+    /// how many are sent; and a reminder to the order's customer, in the row's menu. From the customer's list of orders
     /// the customer is the list's record, read already; from the orders' table it is read here.
     fn actions(actions: Actions<Order>) -> Actions<Order> {
-        actions.row(Action::new("Send a reminder").icon(Icon::Mail).shown(Shown::Menu).run(
-            async |cx: RecordContext<User, Order>, customer: Option<Parent<Customer>>| {
-                let customer = match customer {
-                    Some(customer) => Some(customer.into_record()),
-                    None => Customer::find(cx.record().customer_id).await?,
-                };
-                let email = customer.map(|customer| customer.email).unwrap_or_default();
-                Ok(Done::notice(Notice::new("Reminder sent").body(email)))
-            },
-        ))
+        actions
+            .row(Action::new("Send a reminder").icon(Icon::Mail).shown(Shown::Menu).run(
+                async |cx: RecordContext<User, Order>, customer: Option<Parent<Customer>>| {
+                    let customer = match customer {
+                        Some(customer) => Some(customer.into_record()),
+                        None => Customer::find(cx.record().customer_id).await?,
+                    };
+                    let email = customer.map(|customer| customer.email).unwrap_or_default();
+                    Ok(Done::notice(Notice::new("Reminder sent").body(email)))
+                },
+            ))
+            .bulk(
+                Action::new("send-invoices")
+                    .label("Email the invoices")
+                    .icon(Icon::Send)
+                    .run_many(async |orders: Vec<Order>| {
+                        let invoices = orders.iter().map(|order| SendInvoice { order_id: order.id });
+                        let batch = queue::batch(invoices).allow_failures().await?;
+                        let notice = Notice::new("Emailing the invoices")
+                            .progress(batch)
+                            .then("The invoices are sent")
+                            .cancellable();
+                        Ok(Done::notice(notice))
+                    }),
+            )
     }
 }
 

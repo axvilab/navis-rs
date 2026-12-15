@@ -93,6 +93,7 @@ pub(crate) fn respond<U: PanelUser>(
         resources: &[],
         pages: &[],
         notices: &[],
+        followed: &[],
         badges: &BTreeMap::new(),
         items: &Items::default(),
     };
@@ -144,6 +145,7 @@ fn signing_in_later<U: PanelUser>(
         resources: &[],
         pages: &[],
         notices: &[],
+        followed: &[],
         badges: &BTreeMap::new(),
         items: &Items::default(),
     };

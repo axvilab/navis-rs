@@ -60,6 +60,14 @@ All notable changes to Navis are written down here. The format follows
 - `Panel::search_using(async |term: SearchTerm, ..| Ok(vec![SearchResult::new(title, url)]))` adds
   results of your own, each with `.description(..)`, `.icon(..)` and `.group(..)`.
 
+- Progress of queued work: `Notice::progress(batch)` follows a batch of the framework's queue. The
+  notice stays, with a bar and "340 / 1,200", comes back on the next page and turns into the news
+  of how the batch ended. `.then(text)` is the good news' title, and `.cancellable()` adds a "Stop"
+  button that asks first. Only the user who began the batch may ask about it or stop it. It needs
+  the tables of the framework's `queue::tables!()` migration and a running worker.
+- `block::Progress::new(label, done, total)`: how much of something is done, as a bar, and
+  `Progress::of(label, &batch)` for a batch. In a `Live` block that refreshes it moves by itself.
+
 ### Changed
 
 - The entries of a menu group stand by one `sort`: a page with a negative one now comes before
