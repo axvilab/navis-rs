@@ -596,11 +596,23 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     }
 
     /// What an action's form starts with in place of `record`'s values: those [`kept_back`](Self::kept_back),
-    /// and nothing for a column kept from the user.
-    pub(super) async fn kept_from_action(&self, request: &Request, record: &R::Model) -> laravel::Result<StartValues> {
+    /// and nothing for a column kept from the user, nor for a field of `form` that waits for one:
+    /// what it holds would tell the other's value.
+    pub(super) async fn kept_from_action(
+        &self,
+        request: &Request,
+        form: &FormSpec<R::Model>,
+        record: &R::Model,
+    ) -> laravel::Result<StartValues> {
         let mut kept = self.kept_back(request, record).await?;
         let names = self.columns_withheld(request).await?;
         kept.extend(names.into_iter().map(|name| (name.to_owned(), serde_json::Value::Null)));
+        // In the form's order, so a chain goes whole.
+        for wait in form.waits(false, &WithheldFields::default()) {
+            if kept.contains_key(wait.other) {
+                kept.insert(wait.field.to_owned(), serde_json::Value::Null);
+            }
+        }
         Ok(kept)
     }
 
@@ -726,6 +738,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 panel: cx.panel,
                 visible: cx.visible,
                 sent: None,
+                tied: None,
             };
             // A page to read: without what the table or the page keeps from the user, too.
             let own = self.shape(request, &self.table).await?;
@@ -735,7 +748,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     more.push(entry.name);
                 }
             }
-            let mut sections = form::view(form, &withheld.and(more), Some(record), &reader.names(), cx.zone);
+            let withheld = form.with_waiting(withheld.and(more));
+            let mut sections = form::view(form, &withheld, Some(record), &reader.names(), cx.zone);
             self.fill_pickers(request, form, Some(record), None, &mut sections, reader)
                 .await?;
             self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))

@@ -54,11 +54,24 @@ impl<M: Model + Debug> FormSpec<M> {
         (values, others)
     }
 
+    /// The field whose `.allowed(..)` keeps `spec` from some users: its own, or one down the fields
+    /// it offers what fits.
+    fn ruled_by(&self, spec: &FieldSpec) -> Option<&'static str> {
+        let mut at = spec;
+        // The fields each comes after the one it waits for, so this ends.
+        while at.rules.is_empty() {
+            let other = at.depends.as_ref()?.other;
+            at = self.fields.iter().find(|spec| spec.field.name == other)?;
+        }
+        Some(at.field.name)
+    }
+
     /// Stops at start when a form that keeps a field from some users can't be saved without it:
     /// `resource` is the resource's name, `input` the name of the form's input struct and `fields`
     /// its fields.
     pub(crate) fn check_withheld(&self, editing: bool, (resource, input): (&str, &str), fields: &[Field]) {
-        for spec in self.fields.iter().filter(|spec| !spec.rules.is_empty()) {
+        for spec in &self.fields {
+            let Some(ruled) = self.ruled_by(spec) else { continue };
             let name = spec.field.name;
             let field = fields.iter().find(|field| field.name == name);
             let Some(field) = field.filter(|field| self.shows(spec, editing) && !field.may_be_left_out()) else {
@@ -74,8 +87,13 @@ impl<M: Model + Debug> FormSpec<M> {
             } else {
                 "and a new record is saved without it then"
             };
+            let whose = if ruled == name {
+                "`.allowed(..)`".to_owned()
+            } else {
+                format!("it offers what fits `{ruled}`, which is `.allowed(..)`")
+            };
             panic!(
-                "Navis: the form of `{resource}` keeps the field `{name}` from some users (`.allowed(..)`), {why}, so `{input}::{name}` must be an `Option`/`Sometimes`"
+                "Navis: the form of `{resource}` keeps the field `{name}` from some users ({whose}), {why}, so `{input}::{name}` must be an `Option`/`Sometimes`"
             );
         }
     }

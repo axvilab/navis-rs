@@ -158,8 +158,7 @@ impl<M: Model> FormSpec<M> {
         }
     }
 
-    /// The fields the user of `request` isn't allowed, and those that show only while one of them
-    /// holds some value.
+    /// The fields the user of `request` isn't allowed, and those that wait for one of them.
     pub(crate) fn withheld(&self, request: &Request) -> laravel::Result<WithheldFields> {
         let mut names = Vec::new();
         for spec in &self.fields {
@@ -168,13 +167,20 @@ impl<M: Model> FormSpec<M> {
             }
         }
         let ruled = names.len();
+        Ok(self.with_waiting(WithheldFields { names, ruled }))
+    }
+
+    /// `withheld`, and the fields that wait for one of them: those that show only while it holds
+    /// some value, and those that offer what fits it.
+    pub(crate) fn with_waiting(&self, mut withheld: WithheldFields) -> WithheldFields {
         while let Some(waiting) = self.fields.iter().find(|spec| {
-            let waits = spec.when.as_ref().is_some_and(|(other, _)| names.contains(other));
-            waits && !names.contains(&spec.field.name)
+            let shows = spec.when.as_ref().is_some_and(|(other, _)| withheld.has(other));
+            let offers = spec.depends.as_ref().is_some_and(|depends| withheld.has(depends.other));
+            (shows || offers) && !withheld.has(spec.field.name)
         }) {
-            names.push(waiting.field.name);
+            withheld.names.push(waiting.field.name);
         }
-        Ok(WithheldFields { names, ruled })
+        withheld
     }
 
     /// The fields with rules of their own, by name.
@@ -190,15 +196,20 @@ impl<M: Model> FormSpec<M> {
         self.fields
             .iter()
             .map(|spec| spec.field.name)
-            .filter(|name| self.picker(name, PickerDefaults::default()).is_some())
+            .filter(|name| self.picker(name, PickerDefaults::default(), None).is_some())
             .collect()
     }
 
     /// The picker of the field `name`: the key of a belongs-to the resource lists, or the keys of
     /// a many-to-many in `sync(..)`. `defaults` are the panel's, for what neither the field nor
-    /// the form says.
-    pub(crate) fn picker(&self, name: &str, defaults: PickerDefaults) -> Option<Picker> {
+    /// the form says. One that waits for another field offers the records for that field's value,
+    /// `given`, and none without it.
+    pub(crate) fn picker(&self, name: &str, defaults: PickerDefaults, given: Option<&str>) -> Option<Picker> {
         let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
+        let narrowing = match &spec.depends {
+            Some(depends) => depends.narrowing(spec.options.clone(), given),
+            None => spec.options.clone(),
+        };
         self.relations
             .iter()
             .flatten()
@@ -208,7 +219,7 @@ impl<M: Model> FormSpec<M> {
                 {
                     Some(Picker {
                         related: model,
-                        narrowing: spec.options.clone(),
+                        narrowing: narrowing.clone(),
                         owner: *owner,
                         title: spec.record_title.clone(),
                         creatable: spec.creatable.or(self.creatable).unwrap_or(defaults.creatable),
@@ -221,7 +232,7 @@ impl<M: Model> FormSpec<M> {
                 {
                     Some(Picker {
                         related: model,
-                        narrowing: spec.options.clone(),
+                        narrowing: narrowing.clone(),
                         owner: None,
                         title: spec.record_title.clone(),
                         creatable: false,
@@ -231,6 +242,16 @@ impl<M: Model> FormSpec<M> {
                 }
                 _ => None,
             })
+    }
+
+    /// The picker of the field `name` whatever the field it waits for holds: every record it may
+    /// offer.
+    pub(crate) fn picker_of_all(&self, name: &str) -> Option<Picker> {
+        let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
+        Some(Picker {
+            narrowing: spec.options.clone(),
+            ..self.picker(name, PickerDefaults::default(), None)?
+        })
     }
 
     /// The fields that hold the links of a many-to-many in `sync(..)`, written once the record is

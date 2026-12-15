@@ -133,6 +133,53 @@ pub(super) fn form_data<U: PanelUser>(
     Ok((template, data))
 }
 
+/// What the form for a new record was opened from.
+pub(super) struct Opened<'a> {
+    /// The related list the new record joins.
+    pub(super) via: Option<&'a str>,
+    /// The record it copies, and the columns the copy leaves out.
+    pub(super) replicate: Option<&'a str>,
+    pub(super) except: Option<&'a str>,
+}
+
+/// The sections of the form for a new record, as `opened` says, with the related list the record
+/// joins, whose field is tied to the list's record.
+pub(super) async fn new_sections<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    request: &mut Request,
+    opened: Opened<'_>,
+    reader: Reader<'_>,
+) -> laravel::Result<(Vec<SectionView>, Option<ViaShown>)> {
+    let via = match opened.via {
+        Some(via) => Some(via_of(state, visit, request, resource, via).await?.0),
+        None => None,
+    };
+    // Read for `via` already, the list's record is there for a `create` that takes its parent,
+    // and the record copied for one that takes the copy.
+    if let Some(via) = &via {
+        request.extensions_mut().insert(via.parent.clone());
+    }
+    let reader = Reader {
+        tied: via.as_ref().map(|via| (via.foreign_key, via.value.as_str())),
+        ..reader
+    };
+    let mut sections = match opened.replicate {
+        Some(key) => {
+            let copy = resource.original_of(request, key).await?;
+            request.extensions_mut().insert(copy.clone());
+            let except: Vec<&str> = opened.except.unwrap_or("").split(',').collect();
+            resource.replica_form(request, &copy, &except, reader).await?
+        }
+        None => resource.new_form(request, reader).await?,
+    };
+    if let Some(via) = &via {
+        via.lock(&mut sections);
+    }
+    Ok((sections, via))
+}
+
 /// `GET {panel}/{resource}/create`: the form for a new record.
 pub(crate) async fn create<U: PanelUser>(
     auth: Auth<U>,
@@ -165,37 +212,18 @@ pub(crate) async fn create<U: PanelUser>(
         (query.pick_for.as_deref(), query.pick_field.as_deref()),
         false,
     )?;
-    let via = match query.via.as_deref() {
-        Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?.0),
-        None => None,
+    let opened = Opened {
+        via: query.via.as_deref(),
+        replicate: query.replicate.as_deref(),
+        except: query.except.as_deref(),
     };
-    // Read for `via` already, the list's record is there for a `create` that takes its parent,
-    // and the record copied for one that takes the copy.
-    if let Some(via) = &via {
-        request.extensions_mut().insert(via.parent.clone());
-    }
-    let copy = match query.replicate.as_deref() {
-        Some(key) => Some(resource.original_of(&request, key).await?),
-        None => None,
-    };
-    let mut sections = match &copy {
-        Some(copy) => {
-            request.extensions_mut().insert(copy.clone());
-            let except: Vec<&str> = query.except.as_deref().unwrap_or("").split(',').collect();
-            resource
-                .replica_form(&request, copy, &except, reader(&state, &visit))
-                .await?
-        }
-        None => resource.new_form(&request, reader(&state, &visit)).await?,
-    };
+    let reader = reader(&state, &visit);
+    let (sections, via) = new_sections(&state, &visit, resource.as_ref(), &mut request, opened, reader).await?;
     let back = match &via {
         // Back to the record whose list the new one joins, unless the list's own page asks.
         Some(via) if query.back.is_none() => via.back.clone(),
         _ => back,
     };
-    if let Some(via) = &via {
-        via.lock(&mut sections);
-    }
     let (template, mut data) = form_data(
         &state,
         &visit,

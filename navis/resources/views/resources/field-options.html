@@ -1,0 +1,3 @@
+{#- The fields whose options changed with another field, drawn again for the script, which puts
+    each in place of the one the form shows. -#}
+{%- for field in fields %}{% with in_dialog = false %}{% include "navis::partials.form-field" %}{% endwith %}{% endfor %}

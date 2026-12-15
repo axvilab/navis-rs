@@ -76,8 +76,13 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     ) -> laravel::Result<()> {
         let key = record.map(list::key_of);
         let key = key.as_deref();
+        let withheld = form.withheld(request)?;
+        let waiting = Waiting::of((form, &withheld), record, sections, Some((self, key)), request, reader).await?;
+        waiting.offer_values(sections, request, reader);
         for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
-            let Some(picker) = form.picker(field.name, reader.panel.pickers) else {
+            let other = waiting.other(field.name);
+            let given = other.and_then(|(_, given)| given);
+            let Some(picker) = form.picker(field.name, reader.panel.pickers, given) else {
                 continue;
             };
             let Ok(Some(related)) = of_model(&reader.panel.resources, picker.related) else {
@@ -87,24 +92,14 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 let copied = copy
                     .filter(|(_, except)| !except.contains(&field.name))
                     .map(|(source, _)| source);
-                self.fill_links(request, &picker, related.as_ref(), (record, copied), field, reader)
+                let picking = (&picker, &waiting);
+                self.fill_links(request, picking, related.as_ref(), (record, copied), field, reader)
                     .await?;
                 continue;
             }
             // What was sent: by the form drawn again with what is wrong in it, else as the
             // session keeps it, such as a pick made on the picker's own page; else the record's.
-            let sent: Option<String> = match reader.sent {
-                Some(sent) => sent.get(field.name).cloned(),
-                None => request
-                    .session()
-                    .ok()
-                    .and_then(|session| session.old::<serde_json::Value>(field.name)),
-            }
-            .and_then(|value| match value {
-                serde_json::Value::String(text) => Some(text),
-                serde_json::Value::Number(number) => Some(number.to_string()),
-                _ => None,
-            });
+            let sent = sent_for(field.name, request, reader);
             let current = sent
                 .as_deref()
                 .or(Some(field.value.as_str()))
@@ -115,11 +110,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 Some(key) => format!("/{slug}/{}/fields/{}/pick", list::encode_segment(key), field.name),
                 None => format!("/{slug}/fields/{}/pick", field.name),
             };
+            let url = match key {
+                Some(key) => format!("{pick}?key={}", list::encode_segment(key)),
+                None => pick,
+            };
             let mut view = form::PickerView {
-                url: match key {
-                    Some(key) => format!("{pick}?key={}", list::encode_segment(key)),
-                    None => pick,
-                },
+                url: waiting.address(field.name, url),
                 choose: reader.panel.url(&address),
                 remote: false,
                 read_only: None,
@@ -162,6 +158,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             }
             if sees {
                 let offering = related.offer(request, &picker, current).await?;
+                let lost = offering.current.is_none() && sent.as_deref().is_some_and(|sent| !sent.is_empty());
+                field.waits = waiting.view(field.name, lost, reader);
                 if let Some(edit) = &mut view.edit {
                     edit.key = offering.current.as_ref().and_then(|record| record.edit.clone());
                 }
@@ -175,6 +173,15 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             } else {
                 // Shown, not chosen: only the record's own pick, never one the request names,
                 // which would tell the title of any record; what the user may not see is "Hidden".
+                // One that doesn't fit the other field's value any more goes.
+                let lost = other.is_some()
+                    && key.is_some()
+                    && !field.value.is_empty()
+                    && !may_pick((self, key), field.name, &picker, other, &field.value, request, reader).await?;
+                if lost {
+                    field.value.clear();
+                }
+                field.waits = waiting.view(field.name, lost, reader);
                 let stored = Some(field.value.as_str()).filter(|value| !value.is_empty());
                 let title = match stored {
                     Some(value) => related
@@ -207,7 +214,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     async fn fill_links(
         &self,
         request: &Request,
-        picker: &form::Picker,
+        (picker, waiting): (&form::Picker, &Waiting),
         related: &dyn AnyResource,
         (record, copied): (Option<&R::Model>, Option<&R::Model>),
         field: &mut form::FieldView,
@@ -241,11 +248,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             Some(key) => format!("/{slug}/{}/fields/{}/pick", list::encode_segment(key), field.name),
             None => format!("/{slug}/fields/{}/pick", field.name),
         };
+        let url = match &key {
+            Some(key) => format!("{pick}?key={}", list::encode_segment(key)),
+            None => pick,
+        };
         let mut view = form::PickerView {
-            url: match &key {
-                Some(key) => format!("{pick}?key={}", list::encode_segment(key)),
-                None => pick,
-            },
+            url: waiting.address(field.name, url),
             choose: reader.panel.url(&address),
             remote: false,
             read_only: None,
@@ -277,12 +285,29 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 .ok()
                 .and_then(|session| session.old::<serde_json::Value>(field.name)),
         };
-        let picked: Vec<String> = match sent {
+        let was_sent = sent.is_some();
+        let mut picked: Vec<String> = match sent {
             Some(serde_json::Value::Array(values)) => values.iter().filter_map(text_of).collect(),
             Some(value) => text_of(&value).into_iter().collect(),
             None => linked,
         };
-        match related.offer(request, picker, None).await?.all {
+        let all = related.offer(request, picker, None).await?.all;
+        if waiting.other(field.name).is_some() {
+            // Those that fit what the other field holds now.
+            let before = picked.len();
+            let fits: HashSet<String> = match &all {
+                Some(all) => all.iter().map(|record| record.key.clone()).collect(),
+                None => related
+                    .offered_among(request, picker, &picked)
+                    .await?
+                    .into_iter()
+                    .map(|record| record.key)
+                    .collect(),
+            };
+            picked.retain(|key| fits.contains(key));
+            field.waits = waiting.view(field.name, was_sent && picked.len() < before, reader);
+        }
+        match all {
             Some(all) => field.options = all.into_iter().map(choice).collect(),
             None => {
                 view.remote = true;
@@ -367,12 +392,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             }
             if !fresh {
                 // The links the field doesn't offer stay: to records outside the user's scope or
-                // the field's `.options(..)`.
-                let kept = match self
-                    .form
-                    .as_ref()
-                    .and_then(|form| form.picker(name, Default::default()))
-                {
+                // the field's `.options(..)`. One that only doesn't fit the field it waits for goes.
+                let kept = match self.form.as_ref().and_then(|form| form.picker_of_all(name)) {
                     Some(picker) => !related.keeps_offered(request, &picker).await?,
                     None => !related.keeps(request, None).await?,
                 };

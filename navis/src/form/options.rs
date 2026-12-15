@@ -252,6 +252,7 @@ impl<M: Model> FormSpec<M> {
     pub(crate) fn checked(self) -> Self {
         let model = M::META.name;
         check_controls(&self.fields, &format!("the form of `{model}`"));
+        self.check_depends();
         for (at, affix) in self.affixes.iter().enumerate() {
             let side = |prefix: bool| if prefix { "prefix" } else { "suffix" };
             assert!(

@@ -182,17 +182,34 @@ pub struct Customer {
     pub updated_at: Option<Timestamp>,
 }
 
+/// Where a customer's parcels go: one customer may have several.
+#[model(table = "addresses")]
+pub struct Address {
+    pub id: i64,
+    pub customer_id: i64,
+    pub street: String,
+    pub city: String,
+    #[belongs_to]
+    pub customer: BelongsTo<Customer>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
 /// What a customer bought, and where it is on its way.
 #[model]
 pub struct Order {
     pub id: i64,
     pub number: String,
     pub customer_id: i64,
+    /// Which of the customer's addresses it goes to.
+    pub address_id: Option<i64>,
     pub status: OrderStatus,
     pub total_cents: i64,
     pub placed_at: Timestamp,
     #[belongs_to]
     pub customer: BelongsTo<Customer>,
+    #[belongs_to]
+    pub address: BelongsTo<Option<Address>>,
     #[has_many]
     pub lines: HasMany<OrderLine>,
     pub created_at: Option<Timestamp>,

@@ -61,6 +61,7 @@ mod build;
 mod carry;
 mod condition;
 pub mod cursor;
+mod depends;
 mod options;
 mod section;
 mod spec;
@@ -74,6 +75,7 @@ pub use self::cursor::{
     OnFieldset, OnManyToManyField, OnSection, OnStep, OnTab, PickerCursor, SectionCursor, StartsFieldset,
     StartsSection, StartsStep, StartsTab, TabCursor, TakesColumns, TakesDescription,
 };
+pub(crate) use self::depends::{Depends, Wait, WaitView};
 pub(crate) use self::section::*;
 pub(crate) use self::spec::*;
 pub(crate) use self::values::*;

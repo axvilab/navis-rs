@@ -4,6 +4,8 @@ NavisParts.push(function fields(nv) {
 
   // For the other files.
   nv.autosize = autosize;
+  nv.sentValue = sentValue;
+  nv.followConditions = followConditions;
 
   // Words added one by one: Enter or a comma turns what was typed into a chip, Backspace in the
   // empty box takes the last one back, and pasted words separated by commas or lines each become

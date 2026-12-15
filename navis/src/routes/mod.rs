@@ -24,7 +24,8 @@ use crate::panel::State;
 use crate::refusal::{self, Answer, Refusals};
 use crate::relation::RelatedLayout;
 use crate::resource::{
-    ActionInfo, ActionPage, AnyResource, FieldRan, Handler, Kind, Limits, ListBase, Ran, Saved, WindowOf,
+    ActionInfo, ActionPage, AnyResource, FieldRan, Given, Handler, Kind, Limits, ListBase, Ran, Saved, WindowOf, given,
+    may_pick,
 };
 use crate::shell::{
     self, DENSITY_COOKIE, LANGUAGE_KEY, NEXT_KEY, NOTICES_KEY, Notice, Page, THEME_COOKIE, Theme, Visitor,
@@ -51,6 +52,7 @@ mod related;
 mod save;
 mod search;
 mod session;
+mod waits;
 
 pub(crate) use self::account::*;
 pub(crate) use self::actions::*;
@@ -68,6 +70,7 @@ pub(crate) use self::related::*;
 pub(crate) use self::save::*;
 pub(crate) use self::search::*;
 pub(crate) use self::session::*;
+pub(crate) use self::waits::*;
 
 /// The request's parts, kept for a page's arguments to be extracted from as the framework
 /// extracts a route handler's, and the request read from it, which keeps them too for a
@@ -386,6 +389,7 @@ fn reader<'a, U>(state: &'a State, visit: &'a Visit<U>) -> Reader<'a> {
         panel: &state.0,
         visible: &visit.resources,
         sent: None,
+        tied: None,
     }
 }
 

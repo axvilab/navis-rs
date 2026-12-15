@@ -178,6 +178,9 @@ The records offered are the related resource's own: its scope narrows them, and 
 searched by its search and ordered as its table is. The picker above takes more settings:
 
 - `.options(..)` narrows the records offered further, as a query of the related model.
+- `.options_for(..)` narrows them by what another field of the form holds, such as an order's
+  addresses by its customer: see
+  [Options that fit another field](forms.md#options-that-fit-another-field).
 - `.record_title(..)` names the records in this field (its list, its search, the read-only
   text), in place of the related resource's title.
 - `.creatable(true)` puts a button in the field's box that opens the related resource's own
@@ -564,6 +567,7 @@ The panel reads related records in a fixed number of queries, however many rows 
   `.sum(..)` and the rest) is one query.
 - A picker or a filter that offers records asks a count, then the records (up to 50) or only
   those picked; the address it asks as the user types reads one page in one query.
-- Before a save, each picker's keys are checked with one query.
+- Before a save, each picker's keys are checked with one query, and one more for a field that
+  another's `.options_for(..)` or `.choices_for(..)` waits for and that picks a record.
 - The edit page reads, besides the record, a count and a page for each list and one record for
   each card, with the queries of their own columns.

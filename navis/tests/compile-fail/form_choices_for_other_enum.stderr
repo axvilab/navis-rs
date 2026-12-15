@@ -1,0 +1,17 @@
+error[E0277]: `std::option::Option<Speed>` can't hold a value of `Carrier`
+  --> tests/compile-fail/form_choices_for_other_enum.rs:52:10
+   |
+52 |         .choices_for(Order::carrier, |carrier: Carrier| [carrier])
+   |          ^^^^^^^^^^^ a value of another type
+   |
+   = help: the trait `Holds<Carrier>` is not implemented for `std::option::Option<Speed>`
+   = note: give a value of the column's own type, or of the type inside its `Option`: `.color_for(Status::Active, Color::Success)` on a column of `Status` or `Option<Status>`
+note: required by a bound in `form::depends::<impl navis::Form<M, C, I>>::choices_for`
+  --> src/form/depends.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn choices_for<X, K, V, L>(mut self, field: X, choices: impl Fn(V) -> L + Send + Sync + 'static) -> Self
+...
+   |         C::Value: Choosable + Holds<L::Item>,
+   |                               ^^^^^^^^^^^^^^ required by this bound in `form::depends::<impl Form<M, C, I>>::choices_for`

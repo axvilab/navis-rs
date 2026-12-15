@@ -62,6 +62,9 @@ that can't apply doesn't compile:
   `.suggestions(..)` a field of text (see [Choices in sight](#choices-in-sight));
 - `.options(..)` and `.record_title(..)` follow a belongs-to's or a many-to-many's field and take
   the model it leads to, and `.creatable(..)` and `.editable(..)` a belongs-to's;
+- `.options_for(..)` follows the same fields and `.choices_for(..)` a field of one choice, and
+  their closures take the other field's own type (see
+  [Options that fit another field](#options-that-fit-another-field));
 - `.description(..)` follows `.section(..)` or `.step(..)`, the line under its heading;
   `.columns(..)` comes before the first field, for the form, or right after `.section(..)` or
   `.fieldset(..)`, for it;
@@ -577,8 +580,11 @@ sent for it anyway is dropped before anything reads it.
 - **The struct's rules** hold for that value as well. When it breaks one the record isn't saved, and
   the form says that a value the user can't see is wrong, without naming it. A rule of another field
   that compares itself with the hidden one answers by its value: leave such a rule out.
-- **A field that waits for it**, [`.visible_when(..)`](#fields-shown-on-a-condition), is gone with it,
-  as whether it shows would tell the value.
+- **A field that waits for it** is gone with it, as it would tell the value: whether it shows, for
+  [`.visible_when(..)`](#fields-shown-on-a-condition), or what it offers, for
+  [`.options_for(..)` and `.choices_for(..)`](#options-that-fit-another-field). The record keeps both
+  values, and the save doesn't compare them. A required field that offers what fits such a one must
+  be one the struct may go without, too.
 - **A related list** whose new records it would tie to the list's record doesn't create them for
   that user.
 
@@ -621,6 +627,49 @@ earlier step; a step's "Next" reads the condition as a save does. When the other
 fields follow the record, or what was sent when the form comes back with an error.
 
 An action's form takes `.visible_when(..)` the same way, on fields of its own input struct.
+
+## Options that fit another field
+
+An order goes to one of its customer's addresses, a product's size depends on its category.
+`.options_for(..)` narrows the records a relation's field offers by what another field holds, and
+`.choices_for(..)` does the same for an enum's values:
+
+```rust
+form.field(Parcel::customer)
+    .field(Parcel::address)
+    .options_for(Parcel::customer, |addresses, customer: i64| {
+        addresses.filter(Address::customer_id.eq(customer))
+    })
+    .field(Parcel::category)
+    .field(Parcel::size)
+    .choices_for(Parcel::category, |category: Category| category.sizes())
+```
+
+The closure takes the other field's value: the record's key when that is a belongs-to, else the
+column's own type, without its `Option`. It isn't called while the other field is empty: then
+nothing is offered, and the field says "Choose the customer first".
+
+When the other field changes, the field offers what fits it now. A value that still fits stays;
+one that doesn't is cleared, which the field says, also to a screen reader. The other field may
+wait for one itself, such as a city for a region and the region for a country: a change of the
+first goes down the chain. A field that is [hidden](#fields-shown-on-a-condition) holds nothing for the
+one that waits for it; one shown `.disabled()` gives what the record has.
+
+A save checks what was chosen against the other field's value as it was sent, whatever the page
+showed: a value that doesn't fit is an error at its field, and nothing is written. The other
+field's own value is checked first, so the closure never answers about a record the user may not
+pick. A field left out of the request, as a `Sometimes` may be, is checked with the value its
+record keeps. With `.options(..)` on the same field both narrow it. In a many-to-many's field the
+links that don't fit the new value go with the save.
+
+The application doesn't start when a field waits for itself or for one that comes after it in the
+form, or when the other field is a belongs-to that holds another column than the related record's
+key (`owner = ..`): name that one by its column, whose value the closure then takes.
+
+An action's form takes `.choices_for(..)` on fields of its own input struct.
+
+Without the script, a "Show the options" button beside the field sends the form and brings it back
+with what fits and everything typed, but for files chosen before, which are chosen again.
 
 ## After saving
 

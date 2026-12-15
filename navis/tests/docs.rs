@@ -1140,6 +1140,68 @@ mod condition_guide {
     }
 }
 
+/// Options that fit another field, from `docs/forms.md`.
+mod options_for_guide {
+    use laravel::Enum;
+    use laravel::model::{BelongsTo, model};
+    use navis::{Complete, Form};
+    use serde::{Deserialize, Serialize};
+
+    use super::shop::Customer;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+    pub enum Category {
+        Rope,
+        Sails,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+    pub enum Size {
+        Small,
+        Large,
+    }
+
+    impl Category {
+        fn sizes(self) -> Vec<Size> {
+            match self {
+                Self::Rope => vec![Size::Small, Size::Large],
+                Self::Sails => vec![Size::Large],
+            }
+        }
+    }
+
+    #[model]
+    pub struct Address {
+        pub id: i64,
+        pub customer_id: i64,
+        pub street: String,
+    }
+
+    #[model]
+    pub struct Parcel {
+        pub id: i64,
+        pub customer_id: i64,
+        pub address_id: Option<i64>,
+        pub category: Category,
+        pub size: Option<Size>,
+        #[belongs_to]
+        pub customer: BelongsTo<Customer>,
+        #[belongs_to]
+        pub address: BelongsTo<Option<Address>>,
+    }
+
+    fn form(form: Form<Parcel>) -> Form<Parcel, impl Complete> {
+        form.field(Parcel::customer)
+            .field(Parcel::address)
+            .options_for(Parcel::customer, |addresses, customer: i64| {
+                addresses.filter(Address::customer_id.eq(customer))
+            })
+            .field(Parcel::category)
+            .field(Parcel::size)
+            .choices_for(Parcel::category, |category: Category| category.sizes())
+    }
+}
+
 /// Tabs, steps and fieldsets, from `docs/forms.md`.
 mod form_layout_guide {
     use navis::{Columns, Complete, Form, Icon};

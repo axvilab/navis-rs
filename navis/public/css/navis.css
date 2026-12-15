@@ -4246,6 +4246,13 @@ dialog .nv-markdown-mode[data-markdown-mode="side"] { display: none; }
 .nv-pick-choose { justify-self: start; margin-top: var(--nv-space-3); }
 .nv-field:has(.ts-wrapper) .nv-pick-choose,
 .nv-field:has(.ts-wrapper) [data-pick-choose] { display: none; }
+/* A field that offers what fits another's value: the script redraws it as the other changes, so its
+   button shows only without the script, or when that request failed. */
+.nv-show-options { margin-top: var(--nv-space-3); }
+:root[data-script] .nv-form-item:not([data-options-failed]) > .nv-show-options,
+fieldset:disabled .nv-show-options { display: none; }
+.nv-options-cleared { margin: var(--nv-space-3) 0 0; }
+.nv-form-item[data-options-busy] .nv-control { opacity: 0.6; }
 .nv-picker-text { margin: 0; padding-block: calc(var(--px) * 0.45); color: var(--nv-ink); overflow-wrap: anywhere; }
 /* A picker without the script: a search, the records as links back to the form, and pages. */
 .nv-pick-page { display: grid; gap: var(--gap); max-width: 60rem; padding: calc(var(--gap) * 1.5); border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.4); background: var(--nv-surface); }

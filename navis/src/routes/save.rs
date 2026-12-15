@@ -100,7 +100,7 @@ pub(crate) async fn store<U: PanelUser>(
     let hidden = conditions
         .hide(&mut request, &typed, resource.as_ref(), form, reader(&state, &visit))
         .await?;
-    let picks = sent_picks(resource.as_ref(), &mut request).await?;
+    let mut picks = sent_picks(resource.as_ref(), &mut request).await?;
     let picking = pick_target(
         &state,
         &visit,
@@ -118,17 +118,18 @@ pub(crate) async fn store<U: PanelUser>(
         foreign_key: shown.foreign_key,
         attach: shown.attach.clone(),
     });
-    let sending = Sending {
-        picks: &picks,
-        picking: picking.as_ref(),
-        via: shown.as_ref(),
-    };
     if let Some(only) = precognitive(&request) {
         // Nothing wrong so far: the next step opens; else the form comes back with what is.
         let Some(errors) = resource.precognition(&request, typed.refused(), &only).await? else {
             return Ok(precognition_success());
         };
+        typed.over(&mut picks);
         typed.put_back(&mut request);
+        let sending = Sending {
+            picks: &picks,
+            picking: picking.as_ref(),
+            via: shown.as_ref(),
+        };
         return answer(
             &state,
             &visit,
@@ -142,7 +143,7 @@ pub(crate) async fn store<U: PanelUser>(
     }
     let refused = match typed.refused() {
         Some(errors) => Some(errors),
-        None => refused_picks(&state, &visit, resource.as_ref(), &request, &picks, None).await?,
+        None => refused_picks(&state, &visit, resource.as_ref(), &request, &picks, (form, &hidden)).await?,
     };
     let saved = match refused {
         Some(errors) => Saved::Invalid(errors),
@@ -169,11 +170,17 @@ pub(crate) async fn store<U: PanelUser>(
         saved => saved,
     };
     if matches!(saved, Saved::Invalid(_)) {
+        typed.over(&mut picks);
         typed.put_back(&mut request);
         if !from_script(&request) {
             without_stored_secrets(&mut request, resource.as_ref(), sent.replicate.as_deref()).await?;
         }
     }
+    let sending = Sending {
+        picks: &picks,
+        picking: picking.as_ref(),
+        via: shown.as_ref(),
+    };
     answer(&state, &visit, resource.as_ref(), &request, sending, saved, None).await
 }
 
@@ -236,10 +243,13 @@ pub(crate) async fn update<U: PanelUser>(
             .hide(&mut request, &typed, resource.as_ref(), form, reader(&state, &visit))
             .await?,
     };
-    let picks = sent_picks(resource.as_ref(), &mut request).await?;
+    let mut picks = sent_picks(resource.as_ref(), &mut request).await?;
     let refused = match typed.refused() {
         Some(errors) => Some(errors),
-        None => refused_picks(&state, &visit, resource.as_ref(), &request, &picks, Some(&key)).await?,
+        None => {
+            let sent_as = (form, removed.hidden.as_slice());
+            refused_picks(&state, &visit, resource.as_ref(), &request, &picks, sent_as).await?
+        }
     };
     let saved = match refused {
         Some(errors) => Saved::Invalid(errors),
@@ -256,6 +266,7 @@ pub(crate) async fn update<U: PanelUser>(
     };
     if matches!(saved, Saved::Invalid(_)) {
         without_unsent(&mut request, withheld);
+        typed.over(&mut picks);
         typed.put_back(&mut request);
         if !from_script(&request) {
             without_stored_secrets(&mut request, resource.as_ref(), Some(&key)).await?;
@@ -478,19 +489,11 @@ impl Conditions {
             let value = match (condition.from, self.sent.get(other), form) {
                 (form::From::Sent, Some(sent), _) => condition.compared(sent),
                 // Not sent for a record, the field keeps what the record has.
-                (form::From::Sent, None, FormSent::Record(key))
-                | (form::From::Shown, _, FormSent::Record(key) | FormSent::New { copy: Some(key) }) => resource
-                    .shown_value(request, key, other, reader)
-                    .await?
-                    .unwrap_or_default(),
-                (form::From::Shown, _, FormSent::New { copy: None }) => resource
-                    .new_form(request, reader)
-                    .await?
-                    .into_iter()
-                    .flat_map(|section| section.fields)
-                    .find(|field| field.name == other)
-                    .map(|field| field.value)
-                    .unwrap_or_default(),
+                (form::From::Sent, None, FormSent::Record(_)) | (form::From::Shown, _, _) => {
+                    started_with(resource, request, form, other, reader)
+                        .await?
+                        .unwrap_or_default()
+                }
                 _ => String::new(),
             };
             values.insert(other, value);
@@ -514,6 +517,32 @@ impl Conditions {
         }
         Ok(names)
     }
+}
+
+/// What the form started the field `name` with, as its box shows it: for a record also one its
+/// form doesn't show, which holds what the record has.
+pub(super) async fn started_with(
+    resource: &dyn AnyResource,
+    request: &Request,
+    form: FormSent<'_>,
+    name: &str,
+    reader: Reader<'_>,
+) -> laravel::Result<Option<String>> {
+    Ok(match form {
+        FormSent::Record(key) => match resource.shown_value(request, key, name, reader).await? {
+            Some(value) => Some(value),
+            None => resource.stored(request, key, name).await?,
+        },
+        FormSent::New { copy: Some(key) } => resource.shown_value(request, key, name, reader).await?,
+        FormSent::New { copy: None } => resource
+            .new_form(request, reader)
+            .await?
+            .into_iter()
+            .flat_map(|section| section.fields)
+            .find(|field| field.name == name)
+            .map(|field| field.value),
+        FormSent::Action => None,
+    })
 }
 
 /// A password field the browser sent empty, as it sends one nobody typed in, left out: a
@@ -609,6 +638,16 @@ impl Typed {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .retain(|(field, _)| !fields.contains(field));
+    }
+
+    /// `sent`, read from the request after the fields' kinds, with what was typed in place of what
+    /// they made of it: what the form drawn again shows.
+    fn over(&self, sent: &mut serde_json::Map<String, Value>) {
+        for (field, typed) in self.kept.lock().unwrap_or_else(PoisonError::into_inner).iter() {
+            if let Some(sent) = sent.get_mut(*field) {
+                *sent = typed.clone();
+            }
+        }
     }
 
     pub(super) fn put_back(self, request: &mut Request) {

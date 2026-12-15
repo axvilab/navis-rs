@@ -4,7 +4,7 @@ use laravel::storage;
 use laravel::time::civil::date;
 
 use crate::models::{
-    Category, Collection, Customer, Order, OrderLine, OrderStatus, Origin, Placement, Product, Status, User,
+    Address, Category, Collection, Customer, Order, OrderLine, OrderStatus, Origin, Placement, Product, Status, User,
 };
 
 /// The demo's data: two accounts and a shop's worth of products.
@@ -14,6 +14,7 @@ pub async fn demo() -> laravel::Result<()> {
     products().await?;
     collections().await?;
     customers().await?;
+    addresses().await?;
     order_lines().await?;
     wishlists().await
 }
@@ -208,6 +209,42 @@ async fn customers() -> laravel::Result<()> {
                 placed_at: laravel::time::tz::TimeZone::UTC.to_timestamp(placed)?,
             })
             .await?;
+        }
+    }
+    Ok(())
+}
+
+/// One to three addresses of every customer, the first in their own city, which their orders go to.
+async fn addresses() -> laravel::Result<()> {
+    const STREETS: [&str; 5] = [
+        "Harbor Street",
+        "Quay Road",
+        "Lighthouse Lane",
+        "Dock Street",
+        "Anchor Alley",
+    ];
+    if Address::query().count().await? > 0 {
+        return Ok(());
+    }
+    for customer in Customer::query().get().await? {
+        let mut first = None;
+        for number in 0..1 + customer.id % 3 {
+            let at = usize::try_from(customer.id + number).unwrap_or(0);
+            let city = if number == 0 {
+                customer.city.as_str()
+            } else {
+                CITIES[at % CITIES.len()]
+            };
+            let address = create!(Address {
+                customer_id: customer.id,
+                street: format!("{} {}", STREETS[at % STREETS.len()], 3 + customer.id + number * 8),
+                city,
+            })
+            .await?;
+            first.get_or_insert(address.id);
+        }
+        for mut order in customer.orders().get().await? {
+            update!(order { address_id: first }).await?;
         }
     }
     Ok(())

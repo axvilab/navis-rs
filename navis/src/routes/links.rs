@@ -532,6 +532,7 @@ pub(crate) async fn attach_pick<U: PanelUser>(
     let i18n = &state.0.i18n;
     let parent = resource_of(&state, &visit, &slug)?;
     let page = PickPage {
+        waits_for: Vec::new(),
         search: query.search.as_deref(),
         page: query.page,
         slug: &slug,
