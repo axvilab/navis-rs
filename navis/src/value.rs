@@ -62,6 +62,15 @@ pub trait Timed {}
 )]
 pub trait Textual {}
 
+/// Where stored files are: a path as text, or a list of them in a `Json<Vec<String>>` column, or
+/// an `Option` of either. What `.image()` shows as a picture.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't the path of a stored file",
+    label = "needs a column that holds where a file is",
+    note = "a file's path is a `String`, several are a `Json<Vec<String>>`, or an `Option` of either; a newtype over text says so with `impl navis::FilePath for Photo {{}}`"
+)]
+pub trait FilePath {}
+
 /// An amount of money a form's field edits: a number, or text a decimal is read from. Every
 /// [`Numerical`] type is one.
 #[diagnostic::on_unimplemented(
@@ -127,6 +136,7 @@ marks!(WholeNumber: i8, i16, i32, i64, u8, u16, u32, u64);
 marks!(Dated: Timestamp, ZonedDateTime, Date, DateTime);
 marks!(Timed: Timestamp, ZonedDateTime, DateTime, Time);
 marks!(Textual: String);
+marks!(FilePath: String, Json<Vec<String>>);
 
 #[diagnostic::do_not_recommend]
 impl<T: Numerical> Monetary for T {}

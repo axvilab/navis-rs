@@ -105,6 +105,8 @@ impl Resource for Products {
 
     fn table(table: Table<Product>) -> Table<Product> {
         table
+            .column(Product::photo)
+            .image()
             .column(Product::name)
             .searchable()
             .sortable()
@@ -510,6 +512,8 @@ impl Resource for Customers {
 pub struct StoreCollection {
     #[validate(required, max_length(60))]
     pub name: String,
+    #[validate(regex(r"\A#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})\z"))]
+    pub color: Option<String>,
 }
 
 /// The collections the shop shows products in, each with the products it holds, which its
@@ -528,6 +532,9 @@ impl Resource for Collections {
             .column(Collection::name)
             .searchable()
             .sortable()
+            .column(Collection::color)
+            .swatch()
+            .toggleable()
             .column(Collection::products)
             .column(Collection::products)
             .count()
@@ -541,7 +548,11 @@ impl Resource for Collections {
     /// A new collection opens in a dialog; an existing one on its page, with its products
     /// listed under the form.
     fn form(form: Form<Collection>) -> Form<Collection> {
-        form.create_in(Place::Modal).field(Collection::name)
+        form.create_in(Place::Modal)
+            .field(Collection::name)
+            .field(Collection::color)
+            .placeholder("#1f7a4d")
+            .helper("The colour of its labels in the shop.")
     }
 
     fn relations(relations: Relations<Collection>) -> Relations<Collection> {

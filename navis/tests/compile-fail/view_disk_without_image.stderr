@@ -1,0 +1,17 @@
+error[E0277]: `.round()` and `.disk(..)` follow `.image()`, but here they follow `OnDetail<std::option::Option<std::string::String>>`
+  --> tests/compile-fail/view_disk_without_image.rs:26:41
+   |
+26 |     view.detail(Product::photo).badge().disk("s3")
+   |                                         ^^^^ needs `.image()` before it
+   |
+   = help: the trait `ImageCursor` is not implemented for `OnDetail<std::option::Option<std::string::String>>`
+   = note: they say how a picture shows and where its file is: `.column(Product::photo).image().round()`
+note: required by a bound in `RecordView::<M, C>::disk`
+  --> src/record_view/mod.rs
+   |
+   | impl<M: Model, C> RecordView<M, C> {
+...
+   |     pub fn disk(mut self, name: impl Into<String>) -> Self
+   |     where
+   |         C: ImageCursor,
+   |            ^^^^^^^^^^^ required by this bound in `RecordView::<M, C>::disk`

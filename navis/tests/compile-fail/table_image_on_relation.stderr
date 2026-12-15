@@ -1,0 +1,17 @@
+error[E0277]: `RelatedRecord<Category>` isn't the path of a stored file
+  --> tests/compile-fail/table_image_on_relation.rs:27:37
+   |
+27 |     table.column(Product::category).image()
+   |                                     ^^^^^ needs a column that holds where a file is
+   |
+   = help: the trait `navis::FilePath` is not implemented for `RelatedRecord<Category>`
+   = note: a file's path is a `String`, several are a `Json<Vec<String>>`, or an `Option` of either; a newtype over text says so with `impl navis::FilePath for Photo {}`
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::image`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn image(self) -> Table<M, OnImage<C>>
+...
+   |         C::Value: FilePath,
+   |                   ^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::image`

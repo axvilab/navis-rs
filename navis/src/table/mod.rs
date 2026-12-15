@@ -52,7 +52,7 @@ use laravel::model::{Column, Eager, JoinItem, ManyToMany, Model, Numeric, Ordere
 use crate::Currency;
 use crate::form::ByColumn;
 use crate::icon::Icon;
-use crate::kind::{MinorMoneyKind, MoneyKind, Shows};
+use crate::kind::{ImageKind, MinorMoneyKind, MoneyKind, Shows};
 pub use crate::look::{Align, ButtonContent, Color, Screen, Width};
 use crate::relation::{Related, RelationKind, RelationSpec};
 
@@ -64,10 +64,10 @@ mod spec;
 mod table_options;
 
 pub use self::cursor::{
-    AfterSetting, ColumnCursor, ColumnItem, Complete, Cursor, FilterCursor, FilterItem, NoItem, OnAggregate, OnColumn,
-    OnComputed, OnCountFilter, OnFilter, OnManyToMany, OnManyToManyFilter, OnRelated, OnRelatedFilter, RelatedRecord,
-    RelationCursor, RelationFilterCursor, RelationTo, SearchableCursor, ShowsRecord, SortableCursor, TypedFilterCursor,
-    ValueCursor,
+    AfterSetting, ColumnCursor, ColumnItem, Complete, Cursor, FilterCursor, FilterItem, ImageCursor, NoItem,
+    OnAggregate, OnColumn, OnComputed, OnCountFilter, OnFilter, OnImage, OnManyToMany, OnManyToManyFilter, OnRelated,
+    OnRelatedFilter, RelatedRecord, RelationCursor, RelationFilterCursor, RelationTo, SearchableCursor, ShowsRecord,
+    SortableCursor, TypedFilterCursor, ValueCursor,
 };
 pub(crate) use self::many::*;
 pub(crate) use self::spec::*;

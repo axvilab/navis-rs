@@ -1,5 +1,6 @@
 use laravel::db::seeder;
 use laravel::model::{create, joined, update};
+use laravel::storage;
 use laravel::time::civil::date;
 
 use crate::models::{
@@ -62,19 +63,20 @@ const ORIGINS: [Origin; 13] = [
     Origin::Sweden,
     Origin::Ukraine,
 ];
-const NAMES: [&str; 12] = [
-    "Braided dock line",
-    "Admiralty anchor",
-    "Brass compass",
-    "Life jacket",
-    "Mooring rope",
-    "Folding grapnel",
-    "Chart plotter",
-    "Signal flare",
-    "Halyard",
-    "Plough anchor",
-    "Sextant",
-    "Throw bag",
+/// What the shop sells, each with a picture drawn for the demo.
+const GOODS: [(&str, &[u8]); 12] = [
+    ("Braided dock line", include_bytes!("photos/braided-dock-line.png")),
+    ("Admiralty anchor", include_bytes!("photos/admiralty-anchor.png")),
+    ("Brass compass", include_bytes!("photos/brass-compass.png")),
+    ("Life jacket", include_bytes!("photos/life-jacket.png")),
+    ("Mooring rope", include_bytes!("photos/mooring-rope.png")),
+    ("Folding grapnel", include_bytes!("photos/folding-grapnel.png")),
+    ("Chart plotter", include_bytes!("photos/chart-plotter.png")),
+    ("Signal flare", include_bytes!("photos/signal-flare.png")),
+    ("Halyard", include_bytes!("photos/halyard.png")),
+    ("Plough anchor", include_bytes!("photos/plough-anchor.png")),
+    ("Sextant", include_bytes!("photos/sextant.png")),
+    ("Throw bag", include_bytes!("photos/throw-bag.png")),
 ];
 
 /// Sixty products, the same on every run.
@@ -84,10 +86,20 @@ async fn products() -> laravel::Result<()> {
     }
     for number in 0..60_i64 {
         let at = usize::try_from(number).unwrap_or(0);
-        let size = ["S", "M", "L", "XL", "XXL"][at / NAMES.len()];
+        let size = ["S", "M", "L", "XL", "XXL"][at / GOODS.len()];
+        let (name, picture) = GOODS[at % GOODS.len()];
+        let sku = format!("HS-{:04}", 1000 + number * 7);
+        // A file of its own each, as deleting a product deletes its photo; a few have none.
+        let mut photo = None;
+        if number % 8 != 7 {
+            let path = format!("products/{}.png", sku.to_lowercase());
+            storage::disk("public")?.put(&path, picture).await?;
+            photo = Some(path);
+        }
         create!(Product {
-            name: format!("{} {size}", NAMES[at % NAMES.len()]),
-            sku: format!("HS-{:04}", 1000 + number * 7),
+            name: format!("{name} {size}"),
+            sku,
+            photo,
             category: CATEGORIES[at % CATEGORIES.len()],
             origin: (number % 9 != 0).then(|| ORIGINS[(at * 5) % ORIGINS.len()]),
             price_cents: 1_299 + number * 1_875,
@@ -107,19 +119,20 @@ async fn products() -> laravel::Result<()> {
     Ok(())
 }
 
-const COLLECTIONS: [&str; 12] = [
-    "Bestsellers",
-    "New arrivals",
-    "Racing",
-    "Cruising",
-    "Safety first",
-    "Gifts",
-    "Winter storage",
-    "Sale",
-    "Liveaboard",
-    "Day sailing",
-    "Club picks",
-    "Refit",
+/// The collections, each with the colour of its labels in the shop.
+const COLLECTIONS: [(&str, Option<&str>); 12] = [
+    ("Bestsellers", Some("#fc3820")),
+    ("New arrivals", Some("#1f7a4d")),
+    ("Racing", Some("#15232d")),
+    ("Cruising", Some("#9fd0e6")),
+    ("Safety first", Some("#ef6a2a")),
+    ("Gifts", Some("#be123c")),
+    ("Winter storage", Some("#ffffff")),
+    ("Sale", Some("#eab308")),
+    ("Liveaboard", Some("#6a55a8")),
+    ("Day sailing", Some("#2f6f95")),
+    ("Club picks", None),
+    ("Refit", Some("#b48a4e")),
 ];
 
 /// Twelve collections of about fifteen products each, more than a form ticks in boxes: every
@@ -130,8 +143,12 @@ async fn collections() -> laravel::Result<()> {
         return Ok(());
     }
     let products: Vec<i64> = Product::query().get().await?.iter().map(|product| product.id).collect();
-    for (at, name) in COLLECTIONS.iter().enumerate() {
-        let collection = create!(Collection { name: *name }).await?;
+    for (at, (name, color)) in COLLECTIONS.into_iter().enumerate() {
+        let collection = create!(Collection {
+            name,
+            color: color.map(str::to_owned),
+        })
+        .await?;
         let held: Vec<_> = products
             .iter()
             .enumerate()

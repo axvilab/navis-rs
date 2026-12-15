@@ -24,6 +24,8 @@ pub(crate) struct Header {
     pub shrink: bool,
     /// A long value goes on over more lines.
     pub wrap: bool,
+    /// The column names the row: on a phone its value heads the row's card.
+    pub heads: bool,
 }
 
 /// Whether a column shows words, which take the room a table has to spare.
@@ -326,6 +328,16 @@ pub(crate) struct PageRelated<'a> {
     pub filters: HashMap<&'static str, RelationFilter>,
 }
 
+impl TableView {
+    /// The table with where the browser loads its pictures from, which their disks say.
+    pub(crate) async fn with_pictures(mut self) -> Self {
+        for cell in self.rows.iter_mut().flat_map(|row| &mut row.cells) {
+            cell.find_picture().await;
+        }
+        self
+    }
+}
+
 /// The view of `page`; `rights` says for each of its rows what the user may do with it,
 /// `bulk_actions` what they may do with the selected rows, and `related` what the columns of
 /// relations show, by the column's name.
@@ -395,6 +407,7 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
                 cell_style: None,
                 shrink: false,
                 wrap: column.wrap,
+                heads: false,
             }
         })
         .collect();
@@ -402,6 +415,11 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
         header.style = style;
         header.cell_style = cell_style;
         header.shrink = shrink;
+    }
+    // The first column, or the first after pictures, which name nothing.
+    let heads = columns.iter().position(|column| !column.is_image()).unwrap_or(0);
+    if let Some(header) = headers.get_mut(heads) {
+        header.heads = true;
     }
 
     let rows: Vec<Row> = page
@@ -417,14 +435,16 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
             cells: columns
                 .iter()
                 .map(|column| {
-                    match (
+                    let mut cell = match (
                         related.titles.get(column.name.as_ref()),
                         related.many.get(column.name.as_ref()),
                     ) {
                         (titles, Some(values)) => to_many(column, model, values.get(at), titles, &cells, cx),
                         (Some(titles), None) => titled(column, model, titles, &cells, cx),
                         (None, None) => cell::cell(column, model, &cells),
-                    }
+                    };
+                    cell.name_picture(&rights.title);
+                    cell
                 })
                 .collect(),
             editable: rights.edit,
@@ -611,6 +631,7 @@ fn titled<M: std::fmt::Debug>(
             let url = cell.url.take();
             cell = cell::related(column, column.look().over(*look), value.clone(), model, cells);
             cell.url = url;
+            cell.name_picture(&record.title);
         }
         _ => {
             cell.text = cell::limited(record.title.clone(), column.limit);

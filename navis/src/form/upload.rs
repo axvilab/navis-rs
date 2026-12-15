@@ -20,6 +20,7 @@
 
 use std::marker::PhantomData;
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use laravel::db::Json;
 use laravel::http::UploadedFile;
@@ -372,6 +373,34 @@ impl FileView {
             extension: extension.to_uppercase(),
             image,
         }
+    }
+}
+
+/// How long the signed address of a picture on a private disk works: longer than a page stays
+/// open with pictures still to load.
+const SIGNED: Duration = Duration::from_secs(60 * 60);
+
+/// Where the browser loads the stored picture `path` from: its address on `disk`, signed for an
+/// hour when the disk is private, or `path` itself when it is a web address. Any other scheme,
+/// such as `javascript:` or `data:`, is no picture.
+pub(crate) async fn picture_address(path: &str, disk: &str) -> Option<String> {
+    let path = path.trim();
+    if let Some((scheme, _)) = path.split_once(':')
+        && !scheme.contains('/')
+    {
+        let web = ["http", "https"].iter().any(|known| scheme.eq_ignore_ascii_case(known));
+        return web.then(|| path.to_owned());
+    }
+    let disk = match storage::disk(disk) {
+        Ok(disk) => disk,
+        Err(error) => {
+            tracing::warn!(path, %error, "Navis: a picture's disk can't be used");
+            return None;
+        }
+    };
+    match disk.url(path).await {
+        Ok(url) => Some(url),
+        Err(_) => disk.temporary_url(path, SIGNED).await.ok(),
     }
 }
 

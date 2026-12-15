@@ -11,8 +11,8 @@ of a related card show a value, what a table's filter asks for, and how a form's
 
 The panel's own kinds work this way. `.money(Currency::USD)` is short for
 `.kind(MoneyKind::new(Currency::USD))`, `.date()` for `.kind(DateKind)`, and so on for
-`.money_minor(..)`, `.numeric(..)`, `.date_time()`, `.time()`, `.since()` and `.badge()`:
-they are in `navis::kind`, beside the trait a plugin implements.
+`.money_minor(..)`, `.numeric(..)`, `.date_time()`, `.time()`, `.since()`, `.image()`,
+`.swatch()` and `.badge()`: they are in `navis::kind`, beside the trait a plugin implements.
 
 ## A kind
 
@@ -59,7 +59,7 @@ impl<T: WholeNumber> ColumnKind<T> for StockLevel {
 
 `T: WholeNumber` is what the kind shows: on a column of whole numbers `.kind(StockLevel::new(5))`
 compiles, on a column of text it doesn't, and the error names what is missing. The value traits
-of `navis::value` (`Numerical`, `WholeNumber`, `Dated`, `Timed`, `Textual`) fit most kinds; a
+of `navis::value` (`Numerical`, `WholeNumber`, `Dated`, `Timed`, `Textual`, `FilePath`) fit most kinds; a
 kind for one type names it, `impl ColumnKind<GeoPoint> for Pin`.
 
 `CellContext` writes values as the panel does, in the reader's language: `cx.number(..)`,

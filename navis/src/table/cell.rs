@@ -10,7 +10,7 @@ use crate::block::Block;
 use crate::form::probe::ValueShape;
 use crate::icon::alias;
 pub(crate) use crate::kind::CellContext;
-use crate::kind::{CellContent, Shape};
+use crate::kind::{CellContent, Shape, Shows};
 
 /// What a column holds. The database value says it even when the value is empty.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,7 +161,7 @@ pub(crate) struct Cell {
     /// The column's name.
     pub name: String,
     pub align: &'static str,
-    /// `text`, `badge`, `icon` or `block`.
+    /// `text`, `badge`, `icon`, `block`, `picture` or `swatch`.
     pub kind: &'static str,
     pub text: String,
     pub color: Option<&'static str>,
@@ -193,6 +193,60 @@ pub(crate) struct Cell {
     pub items: Vec<CellItem>,
     /// What a kind shows as a block.
     pub block: Option<Block>,
+    /// The stored picture of a `picture` cell that holds one.
+    pub picture: Option<Picture>,
+}
+
+/// A stored picture in a cell.
+#[derive(Debug, Serialize)]
+pub(crate) struct Picture {
+    /// Where the browser loads it from; none when its disk gives no address.
+    pub url: Option<String>,
+    /// The title of the record it belongs to.
+    pub alt: String,
+    pub round: bool,
+    /// Its path and disk, for [`Cell::find_picture`].
+    #[serde(skip)]
+    path: String,
+    #[serde(skip)]
+    disk: String,
+}
+
+impl Cell {
+    /// Asks the picture's disk where the browser loads it from, when the cell shows one.
+    pub(crate) async fn find_picture(&mut self) {
+        if self.placeholder {
+            return;
+        }
+        if let Some(picture) = &mut self.picture {
+            picture.url = crate::form::upload::picture_address(&picture.path, &picture.disk).await;
+        }
+    }
+
+    /// Says whose picture the cell shows, unless it is said already.
+    pub(crate) fn name_picture(&mut self, title: &str) {
+        if let Some(picture) = &mut self.picture
+            && picture.alt.is_empty()
+        {
+            title.clone_into(&mut picture.alt);
+        }
+    }
+
+    /// Makes the cell one of an empty value: what the column shows for it, else a dash, or an
+    /// empty picture among pictures.
+    fn leave_empty(&mut self, placeholder: Option<&str>, image: bool, cx: &CellContext<'_>) {
+        self.placeholder = true;
+        self.empty = true;
+        self.copy = None;
+        self.text = match placeholder {
+            Some(text) => cx.i18n.get(cx.lang, text, &[]),
+            None if image => {
+                self.kind = "picture";
+                String::new()
+            }
+            None => "—".into(),
+        };
+    }
 }
 
 /// A related record in a to-many column's cell.
@@ -274,14 +328,11 @@ fn shown<M>(
         tooltip: text_of(&column.tooltip, model),
         lead: None,
         block: None,
+        picture: None,
     };
     let Some(value) = value else {
-        cell.text = column
-            .placeholder
-            .as_deref()
-            .map_or_else(|| "—".into(), |text| cx.i18n.get(cx.lang, text, &[]));
-        cell.placeholder = true;
-        cell.empty = true;
+        let image = look.kind.is_some_and(Shows::is_image);
+        cell.leave_empty(column.placeholder.as_deref(), image, cx);
         return cell;
     };
     let plain = value.plain();
@@ -304,7 +355,11 @@ fn shown<M>(
         ..*cx
     };
     let content = shows.show(&value, &cx);
-    put(&mut cell, content, look, &plain, column.limit);
+    if matches!(&content.shape, Shape::Picture { paths, .. } if paths.is_empty()) {
+        cell.leave_empty(column.placeholder.as_deref(), true, &cx);
+        return cell;
+    }
+    put(&mut cell, content, look, &plain, column.limit, &cx);
     cell
 }
 
@@ -328,7 +383,7 @@ fn automatic_cell(cell: &mut Cell, look: Look<'_>, value: &CellValue, limit: Opt
 
 /// What a kind shows, put in the cell: a badge or an icon takes its own colour, else the
 /// column's for the value.
-fn put(cell: &mut Cell, content: CellContent, look: Look<'_>, plain: &str, limit: Option<usize>) {
+fn put(cell: &mut Cell, content: CellContent, look: Look<'_>, plain: &str, limit: Option<usize>, cx: &CellContext<'_>) {
     let column_color = || {
         look.colors
             .iter()
@@ -357,6 +412,24 @@ fn put(cell: &mut Cell, content: CellContent, look: Look<'_>, plain: &str, limit
             cell.kind = "block";
             cell.text = plain.to_owned();
             cell.block = Some(*block);
+        }
+        Shape::Picture { paths, disk, round } => {
+            cell.kind = "picture";
+            let others = paths.len().saturating_sub(1);
+            if others > 0 {
+                cell.more = Some(cx.i18n.get(cx.lang, "+:count", &[("count", others.to_string())]));
+            }
+            cell.picture = paths.into_iter().next().map(|path| Picture {
+                url: None,
+                alt: String::new(),
+                round,
+                path,
+                disk: disk.unwrap_or_else(|| look.disk.unwrap_or("public").to_owned()),
+            });
+        }
+        Shape::Swatch => {
+            cell.kind = "swatch";
+            cell.text = content.text;
         }
     }
 }

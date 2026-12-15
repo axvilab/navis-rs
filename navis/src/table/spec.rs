@@ -51,6 +51,8 @@ pub(crate) struct Look<'a> {
     pub choices: bool,
     /// A time shows its seconds.
     pub seconds: bool,
+    /// The disk a picture's file is on, unless its kind says.
+    pub disk: Option<&'a str>,
 }
 
 impl<'a> Look<'a> {
@@ -67,6 +69,7 @@ impl<'a> Look<'a> {
             icon: self.icon.or(under.icon),
             choices: self.choices || under.choices,
             seconds: self.seconds || under.seconds,
+            disk: self.disk.or(under.disk),
         }
     }
 }
@@ -159,6 +162,8 @@ pub(crate) struct ColumnSpec<M> {
     pub choices: Option<Vec<&'static str>>,
     /// A time or a moment shows its seconds.
     pub seconds: bool,
+    /// The disk the form's file field of the column's name keeps its files on.
+    pub disk: Option<String>,
     /// The belongs-to the column shows, whose key `read` reads from the row.
     pub relation: Option<RelationColumn>,
     /// The to-many relation the column shows; `read` reads the row's key.
@@ -238,6 +243,18 @@ impl<M> ColumnSpec<M> {
         self.kind.as_ref().and_then(|kind| kind.money)
     }
 
+    /// Whether the column shows pictures.
+    pub(crate) fn is_image(&self) -> bool {
+        self.kind.as_ref().is_some_and(Shows::is_image)
+    }
+
+    /// Changes the picture the column shows, right after `.image()`.
+    pub(super) fn change_image(&mut self, change: impl FnOnce(ImageKind) -> ImageKind) {
+        if let Some(kind) = &mut self.kind {
+            kind.change_image(change);
+        }
+    }
+
     /// How the column shows its values.
     pub(crate) fn look(&self) -> Look<'_> {
         Look {
@@ -247,6 +264,7 @@ impl<M> ColumnSpec<M> {
             icon: self.icon,
             choices: self.choices.is_some(),
             seconds: self.seconds,
+            disk: self.disk.as_deref(),
         }
     }
 
@@ -286,6 +304,7 @@ impl<M> ColumnSpec<M> {
             icons: Vec::new(),
             choices: None,
             seconds: false,
+            disk: None,
             relation: None,
             many: None,
         }
