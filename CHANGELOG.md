@@ -4,7 +4,7 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
-## [0.7.0] - unreleased
+## [0.7.0] - 2026-12-15
 
 ### Added
 
@@ -59,7 +59,6 @@ All notable changes to Navis are written down here. The format follows
   `const IN_SEARCH: bool = false` keeps a resource out.
 - `Panel::search_using(async |term: SearchTerm, ..| Ok(vec![SearchResult::new(title, url)]))` adds
   results of your own, each with `.description(..)`, `.icon(..)` and `.group(..)`.
-
 - Progress of queued work: `Notice::progress(batch)` follows a batch of the framework's queue. The
   notice stays, with a bar and "340 / 1,200", comes back on the next page and turns into the news
   of how the batch ended. `.then(text)` is the good news' title, and `.cancellable()` adds a "Stop"
@@ -73,7 +72,6 @@ All notable changes to Navis are written down here. The format follows
   resource's own `fn query`, `.columns((Order::number, Order::customer))` picks the columns, and
   `.default_sort(..)` and `.per_page(..)` are as on the table. A user who may not see the resource
   gets nothing, nor a section that holds only the list.
-
 - How a window looks: `Window::new()` with `.heading(..)`, `.description(..)`, `.icon(..)`,
   `.width(Width::Wide)` and `.sticky_footer()`, given to an action's form, a resource's form or a
   record with `.window(..)`. Its texts take the question's placeholders, such as `:title`, and a
@@ -110,15 +108,6 @@ All notable changes to Navis are written down here. The format follows
 
 ### Fixed
 
-- The back button keeps the menu's badges and the links of your own, which a table's earlier
-  search, sort or page came back without.
-- After an action run with the script the menu keeps its badges and the links of your own; they
-  came back only with the next page.
-- Notices show without the script, as callouts above the page with their links and buttons.
-- A second click on an action's button while the page it goes on to was loading ran it again.
-- An address with `..` in its path is not one of the panel's to go back to after signing in.
-- In a narrow window the menu's drawer shows the names, headings and badges when the sidebar was
-  folded to its icons in a wide one.
 - **A form no longer loses the value of an encrypted column.** The form of a record with a column
   of the type `Encrypted<String>` showed the ciphertext in its box, and saving it, even unchanged,
   encrypted that text once more: the application then read ciphertext where its value was. A copy
@@ -136,6 +125,15 @@ All notable changes to Navis are written down here. The format follows
 
   A column that holds such texts on purpose is the exception. Keep a backup of the table, and the
   keys in `APP_PREVIOUS_KEYS` until it is done.
+- The back button keeps the menu's badges and the links of your own, which a table's earlier
+  search, sort or page came back without.
+- After an action run with the script the menu keeps its badges and the links of your own; they
+  came back only with the next page.
+- Notices show without the script, as callouts above the page with their links and buttons.
+- A second click on an action's button while the page it goes on to was loading ran it again.
+- An address with `..` in its path is not one of the panel's to go back to after signing in.
+- In a narrow window the menu's drawer shows the names, headings and badges when the sidebar was
+  folded to its icons in a wide one.
 - The ciphertext of an encrypted column no longer shows anywhere: in a table's or a related
   record's column that names it, the copy button, the CSV, a record's page, and the title of a
   record whose `name`, `email` or the like is encrypted. The value shows as `••••••••` there, and
