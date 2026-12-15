@@ -7,6 +7,9 @@
   {%- if warn_unsaved | default(true) %} data-unsaved-alert="{{ __("You have unsaved changes. Close without saving?") if in_dialog else __("You have unsaved changes. Leave this page?") }}" data-unsaved-description="{{ __("Your changes will be lost.") }}" data-unsaved-label="{{ __("Close without saving") if in_dialog else __("Leave without saving") }}"{% endif %}
   {%- if in_dialog %} hx-post="{{ action }}" hx-target="this" hx-select="#nv-action-form" hx-swap="outerHTML"{% endif %}>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  {#- What Enter in a field presses: the first button that sends the form, which would else be a
+      field's own ("+", an action's, a Markdown field's "Preview"). -#}
+  <button type="submit" class="nv-visually-hidden" tabindex="-1" aria-hidden="true"></button>
   <input type="hidden" name="back" value="{{ back_url }}">
   <input type="hidden" name="_confirmed" value="1">
   <input type="hidden" name="_run" value="1">

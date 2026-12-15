@@ -510,7 +510,30 @@ async fn a_fields_action_keeps_its_colour_and_names_the_record(connection: Conne
     Ok(())
 }
 
+/// Enter in a field presses the form's first button of type submit: the form's own, not the one
+/// of a field's action that stands before "Create".
+async fn enter_sends_the_form_not_a_fields_action(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let html = app
+        .get("/admin/products/create")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .text()
+        .to_owned();
+    let form = html.split("id=\"nv-page-form\"").nth(1).unwrap_or_default();
+    let first = form.split("<button type=\"submit\"").nth(1).unwrap_or_default();
+    let first = first.split('>').next().unwrap_or_default();
+    assert!(
+        first.contains("nv-visually-hidden") && !first.contains("formaction"),
+        "{first}"
+    );
+    assert!(form.contains("formaction=\"/admin/products/fields/"));
+    Ok(())
+}
+
 on_each_database! {
+    enter_sends_the_form_not_a_fields_action => "navis_field_actions_enter",
     a_fields_action_keeps_its_colour_and_names_the_record => "navis_field_actions_7",
     a_fields_own_policy_holds_in_the_form_for_a_new_record => "navis_field_actions_6",
     a_fields_action_is_a_button_in_its_box => "navis_field_actions_1",

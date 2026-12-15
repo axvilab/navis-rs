@@ -12,6 +12,9 @@
       field is sent by the script, and a form with what is wrong comes back in place. -#}
   {%- if multipart %} hx-post="{{ action }}" hx-target="this" hx-select="#nv-page-form" hx-swap="outerHTML"{% endif %}{% endif %}>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  {#- What Enter in a field presses: the first button that sends the form, which would else be a
+      field's own ("+", an action's, a Markdown field's "Preview"). -#}
+  <button type="submit" class="nv-visually-hidden" tabindex="-1" aria-hidden="true"></button>
   <input type="hidden" name="back" value="{{ old('back', back_url) }}">
   {%- if picking %}
   {#- The form whose picker the new record is for. -#}

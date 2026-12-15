@@ -4,6 +4,16 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [0.6.1] - 2026-12-15
+
+### Fixed
+
+- Enter in a field sends the form. With a button of a field before "Create" or "Save changes" (a
+  field's action, a picker's "+", a Markdown field's "Preview") it pressed that one instead, and
+  a form with steps in a dialog closed with what was typed.
+- A form's tab, and a field named in the list of what is wrong, open with changes not saved; they
+  asked to leave the page first.
+
 ## [0.6.0] - 2026-12-15
 
 ### Added
