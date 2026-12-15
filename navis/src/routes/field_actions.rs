@@ -372,11 +372,15 @@ async fn field_action<U: PanelUser>(
     // A closure that takes the list's record gets it: of the list a new record joins, as its
     // form read it, or of the one the record is in.
     let handler = Handler::Field(field, action);
+    let list = match (key, sent.via.as_deref()) {
+        (None, Some(via)) => Some(via_of(state, &visit, &request, resource.as_ref(), via).await?.0),
+        _ => None,
+    };
     let parent = match (key, sent.via.as_deref()) {
-        (None, Some(via)) if resource.takes(handler).parent => {
-            Some(via_of(state, &visit, &request, resource.as_ref(), via).await?.0.parent)
-        }
-        (None, _) => None,
+        (None, _) => list
+            .as_ref()
+            .filter(|_| resource.takes(handler).parent)
+            .map(|list| list.parent.clone()),
         (Some(key), via) => {
             let keys = [key.to_owned()];
             parent_of(state, &visit, &request, (resource.as_ref(), handler), (via, &keys)).await?
@@ -495,7 +499,14 @@ async fn field_action<U: PanelUser>(
             ),
             None => return Err(laravel::abort(404)),
         },
-        None => (resource.new_form(&request, reader).await?, None, None),
+        None => {
+            let mut sections = resource.new_form(&request, reader).await?;
+            // Still tied to the list's record.
+            if let Some(list) = &list {
+                list.lock(&mut sections);
+            }
+            (sections, None, None)
+        }
     };
     let editing = editing.as_ref().map(|(key, title, deletable)| Editing {
         key,
@@ -513,6 +524,9 @@ async fn field_action<U: PanelUser>(
     )?;
     if key.is_some() {
         limit_form(state, &request, resource.as_ref(), &mut data).await?;
+    }
+    if let Some(list) = &list {
+        in_list(&mut data, &list.via);
     }
     data["asking"] = asking;
     if !from_dialog(&request) {

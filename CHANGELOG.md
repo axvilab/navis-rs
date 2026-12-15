@@ -121,6 +121,8 @@ What 0.5 deprecated is gone; each line names what replaces it.
 - A resource's `table` runs once at start, not twice.
 - A wrong address of a logo, a favicon, a font or a stylesheet says at start whose it is, and an
   empty one that it is empty.
+- A field's action run in the form for a new record opened from a related list draws the form
+  again still tied to that list; the record saved after it could miss the list.
 
 ## [0.5.2] - 2026-12-14
 
