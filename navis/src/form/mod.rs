@@ -229,7 +229,7 @@ pub struct ResourceInputs;
 #[diagnostic::on_unimplemented(
     message = "only a resource's form has this option, but this is the form of `{Self}`, an action's input",
     label = "not an option of an action's form",
-    note = "an action's form draws its input's fields in the action's own dialog or page and saves no record: where it opens, where it goes once saved, its pickers' buttons, a block among its fields, a field's place in the two forms and a field's action belong to a resource's form; say it in a field's `.helper(..)` or the action's `.confirm(..)`"
+    note = "an action's form draws its input's fields in the action's own dialog or page and saves no record: where it opens, where it goes once saved, its pickers' buttons, a block among its fields, a field's place in the two forms and a field's action belong to a resource's form; say it in a field's `.helper(..)` or the action's `.confirm(..)`, `.window(..)` or `.open_in(..)`"
 )]
 pub trait ResourceForm {}
 
@@ -257,6 +257,8 @@ pub(crate) struct FormSpec<M: Model> {
     unsaved: Option<bool>,
     create_in: Place,
     edit_in: Place,
+    /// How the window both forms open in looks, when the form says.
+    window: Option<crate::Window>,
     /// Where it goes once saved, when the form says; the panel's otherwise.
     after_create: Option<AfterSave>,
     after_update: Option<AfterSave>,

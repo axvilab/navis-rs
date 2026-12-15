@@ -1178,6 +1178,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.get("/{resource}", routes::list::<U>);
                     route.post("/{resource}/actions/{action}", routes::row_action::<U>);
                     route.post("/{resource}/bulk/{action}", routes::bulk_action::<U>);
+                    route.get("/{resource}/actions/{action}", routes::row_action_page::<U>);
+                    route.get("/{resource}/bulk/{action}", routes::bulk_action_page::<U>);
                     // Before the fields' actions: `pick` is a picker's, not an action's.
                     route.post("/{resource}/fields/{field}/pick", routes::choose::<U>);
                     route.post("/{resource}/{key}/fields/{field}/pick", routes::choose_for_record::<U>);

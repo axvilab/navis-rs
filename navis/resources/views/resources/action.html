@@ -2,5 +2,5 @@
 {#- An action's page: its form or its question, without the script. -#}
 {% block content %}
 {% include "navis::partials.page-header" %}
-<div class="nv-action-page">{% include "navis::resources._action" %}</div>
+<div class="nv-action-page"{% if window.width %} data-width="{{ window.width }}"{% endif %}{% if window.length %} style="--nv-modal-width: {{ window.length }}"{% endif %}>{% include "navis::resources._action" %}</div>
 {% endblock content %}

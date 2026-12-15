@@ -211,6 +211,19 @@ fn fill(text: &str, args: &[(&str, String)]) -> String {
     out
 }
 
+/// The first placeholder of `text`, `:name` in any case, that isn't one of `fills`.
+pub(crate) fn unfilled<'a>(text: &'a str, fills: &[&str]) -> Option<&'a str> {
+    text.match_indices(':').find_map(|(at, _)| {
+        let rest = &text[at + 1..];
+        let end = rest
+            .find(|c: char| !(c.is_ascii_alphabetic() || c == '_'))
+            .unwrap_or(rest.len());
+        let name = &rest[..end];
+        let known = name.is_empty() || fills.iter().any(|fill| fill.eq_ignore_ascii_case(name));
+        (!known).then_some(name)
+    })
+}
+
 /// Which of a text's forms a count takes in a language, by the rules Laravel's `trans_choice`
 /// follows.
 fn plural_index(lang: &str, count: i64) -> usize {
@@ -589,8 +602,17 @@ fn replace_word(message: &str, words: &str, label: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{BUILT_IN, I18n, fill, plural_index, relabel, values_in};
+    use super::{BUILT_IN, I18n, fill, plural_index, relabel, unfilled, values_in};
     use crate::Language;
+
+    #[test]
+    fn a_question_names_only_what_its_kind_fills() {
+        let fills = ["title", "count"];
+        assert_eq!(unfilled("Refund :title?", &fills), None);
+        assert_eq!(unfilled(":Title, :COUNT of them at 10:30: sure?", &fills), None);
+        assert_eq!(unfilled("Restock :titel?", &fills), Some("titel"));
+        assert_eq!(unfilled("Archive :count :plural?", &fills), Some("plural"));
+    }
 
     /// A framework message is found by its template and said again with the field's label, in
     /// the language asked; a message the panel doesn't know only gets the label.

@@ -286,6 +286,7 @@ async fn link_view<U>(
                 "confirm": i18n.get(lang, "Detach :title from this record?", &[("title", title)]),
                 "explain": Value::Null,
                 "asks": false,
+                "leaves": false,
                 "shown": Value::Null,
                 "delete": false,
             });
@@ -303,6 +304,7 @@ async fn link_view<U>(
                 "confirm": text("Detach the selected records from this record?"),
                 "explain": Value::Null,
                 "asks": false,
+                "leaves": false,
                 "shown": Value::Null,
                 "delete": false,
             }));

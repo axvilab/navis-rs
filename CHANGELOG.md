@@ -74,6 +74,14 @@ All notable changes to Navis are written down here. The format follows
   `.default_sort(..)` and `.per_page(..)` are as on the table. A user who may not see the resource
   gets nothing, nor a section that holds only the list.
 
+- How a window looks: `Window::new()` with `.heading(..)`, `.description(..)`, `.icon(..)`,
+  `.width(Width::Wide)` and `.sticky_footer()`, given to an action's form, a resource's form or a
+  record with `.window(..)`. Its texts take the question's placeholders, such as `:title`, and a
+  page of its own shows them too.
+- `Action::open_in(Place::Drawer)`: an action's form in a drawer, or with `Place::Page` on a page
+  with an address of its own, which the back button and a reload know.
+- `Action::description(..)`: what running it does, under its question or its window's heading.
+
 ### Changed
 
 - The entries of a menu group stand by one `sort`: a page with a negative one now comes before
@@ -132,6 +140,9 @@ All notable changes to Navis are written down here. The format follows
   its encrypted fields empty in a copy and in an action's form.
 - A form no longer rounds a `Decimal` with more digits than a float keeps, about 17: it showed the
   rounded number, and an unchanged save stored it.
+- Enter on a step of a form before the last opened the next one, and then neither Enter nor the
+  form's button sent the form for ten seconds.
+- A field that takes the focus in a dialog scrolls clear of the header and the buttons that stay.
 
 ### Removed
 

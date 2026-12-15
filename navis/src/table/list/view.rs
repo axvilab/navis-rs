@@ -133,6 +133,8 @@ pub(crate) struct ActionButton {
     pub explain: Option<String>,
     /// It asks for something first, in a form of its own.
     pub asks: bool,
+    /// That form is a page of its own: the button leaves the page it is on.
+    pub leaves: bool,
     /// `inline` or `menu` when the action says where a row shows it.
     pub shown: Option<&'static str>,
     /// It is the built-in delete, the last of a row's actions.

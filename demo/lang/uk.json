@@ -181,5 +181,11 @@
     "Email the invoices": "Надіслати рахунки",
     "Emailing the invoices": "Надсилаємо рахунки",
     "The invoices are sent": "Рахунки надіслано",
-    "Paid orders shipped": "Відправлено оплачених замовлень"
+    "Paid orders shipped": "Відправлено оплачених замовлень",
+    "Refund": "Повернути гроші",
+    "Refund :title": "Повернення грошей: :title",
+    "The customer gets the money in three to five days.": "Клієнт отримає гроші за три–п'ять днів.",
+    "Reason": "Причина",
+    "Refunded": "Гроші повернуто",
+    "Who buys, and where the invoices and the parcels go.": "Хто купує, куди надсилати рахунки й посилки."
 }

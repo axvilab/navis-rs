@@ -25,6 +25,8 @@ pub(super) struct Handle<R: Queries + Access + Writes + Relating> {
     pub(super) related_layout: Option<crate::relation::RelatedLayout>,
     /// Where the record's page opens, when the resource says.
     pub(super) view_place: Option<Place>,
+    /// How the window the record opens in looks, when the resource says.
+    pub(super) view_window: Option<crate::Window>,
     /// Where the labels of the page's values sit, unless a value says.
     view_labels: crate::record_view::LabelPosition,
     /// How the page shows its values, when the resource says.
@@ -77,6 +79,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let lists = named.lists();
         let view = R::view(RecordView::generated(relations.clone())).finished();
         check_view_style::<R>(view.style_asked(), form.is_some());
+        check_window::<R>("form", form.as_ref().and_then(FormSpec::window_asked));
+        check_window::<R>("record", view.window_asked());
         let view_layout = view
             .named()
             .or_else(|| form.as_ref().map(FormSpec::entries))
@@ -114,6 +118,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             lists,
             related_layout,
             view_place: view.place(),
+            view_window: view.window_asked().cloned(),
             view_labels: view.label_default(),
             view_style: view.style_asked(),
             view_empty: view.empty_asked(),
@@ -362,7 +367,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     .explain
                     .as_deref()
                     .filter(|_| spec.confirm.is_some())
-                    .map(|text| reader.i18n.get(reader.lang, text, &[])),
+                    .map(|text| reader.i18n.get(reader.lang, text, &args)),
                 color: spec.color.as_str(),
             };
             let field = sections
@@ -446,8 +451,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 .explain
                 .as_deref()
                 .filter(|_| spec.confirm.is_some() && spec.form.is_none())
-                .map(|text| cx.i18n.get(cx.lang, text, &[])),
+                .map(|text| cx.i18n.get(cx.lang, text, &args)),
             asks: spec.form.is_some(),
+            leaves: spec.form.is_some() && spec.place == Place::Page,
             shown: spec.shown.map(crate::action::Shown::as_str),
             delete: is_delete(spec),
         }

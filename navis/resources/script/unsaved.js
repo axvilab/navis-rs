@@ -115,13 +115,13 @@ NavisParts.push(function unsaved(nv) {
     event.preventDefault();
     event.returnValue = "";
   });
-  // Links inside the panel ask in the panel's dialog; "Confirm" leaves the changes and follows
-  // the link.
+  // Links inside the panel, and a button whose action opens a page of its own, ask in the
+  // panel's dialog; "Confirm" leaves the changes and goes on.
   document.addEventListener("click", function (event) {
-    var link = event.target.closest && event.target.closest("a[href]");
+    var link = event.target.closest && event.target.closest("a[href], [data-leaves]");
     if (!link || link.target === "_blank" || event.ctrlKey || event.metaKey || event.shiftKey) return;
     // A part of this page, such as a form's tab or a field named in the list of what is wrong.
-    if (link.getAttribute("href").charAt(0) === "#") return;
+    if ((link.getAttribute("href") || "").charAt(0) === "#") return;
     // A related list's tab opens in place and leaves the form as it is.
     if (link.hasAttribute("data-related-tab") && window.htmx) return;
     var form = unsavedForm();

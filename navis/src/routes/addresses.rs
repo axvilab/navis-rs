@@ -310,6 +310,45 @@ fn climbs(local: &str) -> bool {
         .any(|segment| segment == "." || segment == "..")
 }
 
+/// How the window of `resource`'s form or record looks, for the record called `title`, or
+/// for a new one.
+pub(super) fn window_view(
+    state: &State,
+    lang: &str,
+    resource: &dyn AnyResource,
+    of: WindowOf,
+    title: Option<String>,
+) -> Value {
+    let i18n = &state.0.i18n;
+    let info = resource.info();
+    let mut args = vec![
+        ("label", info.label(i18n, lang).to_lowercase()),
+        ("plural", info.plural(i18n, lang).to_lowercase()),
+    ];
+    if let Some(title) = title {
+        args.push(("title", title));
+    }
+    let window = resource.window(of).cloned().unwrap_or_default();
+    window.view(&crate::i18n::Names { i18n, lang }, 1, &args)
+}
+
+/// Gives a template the window `window`. On a page of its own its heading, description and icon
+/// are the page's, whose breadcrumbs and title in the browser's tab keep their short names.
+pub(super) fn window_shown(data: &mut Value, window: Value, dialog: bool) {
+    if !dialog {
+        for (own, name) in [
+            ("heading", "heading"),
+            ("description", "subheading"),
+            ("icon", "heading_icon"),
+        ] {
+            if !window[own].is_null() {
+                data[name] = window[own].clone();
+            }
+        }
+    }
+    data["window"] = window;
+}
+
 #[cfg(test)]
 mod tests {
     use super::{inside_panel, local_part, sent_back};

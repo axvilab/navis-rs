@@ -35,6 +35,7 @@ impl<M: Model> FormSpec<M> {
             unsaved: None,
             create_in: Place::Page,
             edit_in: Place::Page,
+            window: None,
             after_create: None,
             after_update: None,
             create_another: true,
@@ -66,6 +67,11 @@ impl<M: Model> FormSpec<M> {
     /// Where the form opens: for an existing record when `editing`.
     pub(crate) const fn place(&self, editing: bool) -> Place {
         if editing { self.edit_in } else { self.create_in }
+    }
+
+    /// How the window both forms open in looks, when the form says.
+    pub(crate) const fn window_asked(&self) -> Option<&crate::Window> {
+        self.window.as_ref()
     }
 
     /// Where the form goes once saved, when it says: for an existing record when `editing`.
@@ -293,6 +299,29 @@ impl<M: Model, C: Cursor, I> Form<M, C, I> {
         I: ResourceForm,
     {
         self.setting(|form| (form.create_in, form.edit_in) = (place, place))
+    }
+
+    /// How the dialog or drawer both forms open in looks: its width, its heading in place of
+    /// "Edit ..." and "New ...", what it says under it. A form on a page of its own shows them
+    /// too, at the page's own width.
+    ///
+    /// ```ignore
+    /// form.open_in(Place::Drawer).window(Window::new().width(Width::Wide).icon(Icon::Package))
+    /// ```
+    ///
+    /// `:title` in its texts is the record's title; the form for a new record, which has none yet,
+    /// leaves such a text out and keeps its own heading. An action's form takes its window from the action:
+    /// [`Action::window`](crate::Action::window).
+    ///
+    /// # Panics
+    ///
+    /// At start, when a text names a placeholder other than `:title`, `:label` and `:plural`.
+    #[must_use]
+    pub fn window(self, window: crate::Window) -> Form<M, C::Settled, I>
+    where
+        I: ResourceForm,
+    {
+        self.setting(|form| form.window = Some(window))
     }
 
     /// Where the form for a new record goes once the record is created: back where it was

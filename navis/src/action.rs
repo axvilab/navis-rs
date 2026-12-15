@@ -71,11 +71,12 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::block::InputField;
-use crate::form::{Complete, Form, FormSpec, NoItem};
+use crate::form::{Complete, Form, FormSpec, NoItem, Place};
 use crate::icon::Icon;
 use crate::page::{Doing, RecordContext};
 use crate::table::Color;
 use crate::user::{PanelUser, UserType};
+use crate::window::Window;
 
 mod handler;
 pub mod kind;
@@ -261,8 +262,12 @@ pub(crate) struct Spec<M: Model> {
     pub icon: Option<Icon>,
     pub color: Color,
     pub confirm: Option<String>,
-    /// What running it does, said under its question.
+    /// What running it does, said under its question or its window's heading.
     pub explain: Option<String>,
+    /// How the window of its form looks, when the action says.
+    pub window: Option<Window>,
+    /// Where its form opens.
+    pub place: Place,
     /// The form of what the action asks, generated from its input struct.
     pub form: Option<FormSpec<M>>,
     pub read: Read,
@@ -479,6 +484,8 @@ impl<M: Model + Send + Sync + 'static> Action<M> {
             color: Color::Neutral,
             confirm: None,
             explain: None,
+            window: None,
+            place: Place::Modal,
             form: None,
             read: Arc::new(nothing_asked),
             allowed: None,
@@ -547,12 +554,34 @@ impl<M: Model + Send + Sync + 'static, K, T: Send + 'static, G> Action<M, K, Wit
     ///
     /// What only a resource's form does doesn't compile on it: a field's
     /// `suffix_action`/`prefix_action`, a `.block(..)` among the fields, `disabled` and the
-    /// other places in the two forms, `create_in`, `edit_in`, `open_in`, `after_create`,
-    /// `after_update`, `without_create_another` and the pickers' settings.
+    /// other places in the two forms, `create_in`, `edit_in`, `open_in`, `window` (both are the
+    /// action's own), `after_create`, `after_update`, `without_create_another` and the pickers'
+    /// settings.
     pub fn form<C: Complete>(mut self, change: impl FnOnce(Form<M, NoItem, T>) -> Form<M, C, T>) -> Self {
         if let Some(form) = self.spec.form.take() {
             self.spec.form = Some(change(Form::at(form)).finished().checked());
         }
+        self
+    }
+
+    /// How the window of the action's form looks: its width, its heading, what it says under it.
+    /// After [`run`](Action::run), as [`form`](Action::form) is; an action that asks for nothing
+    /// opens no window of its own, so it doesn't compile on one.
+    ///
+    /// ```ignore
+    /// .window(Window::new().heading("Refund :title").width(Width::Wide).icon(Icon::Wallet))
+    /// ```
+    pub fn window(mut self, window: Window) -> Self {
+        self.spec.window = Some(window);
+        self
+    }
+
+    /// Where the action's form opens: a dialog, [`Place::Modal`], by default, a drawer, or a page
+    /// of its own, which has an address and the browser's back button. Without the script it is
+    /// a page whatever this says. A bulk action on so many records that their keys don't fit in
+    /// an address opens in a dialog instead of on a page.
+    pub fn open_in(mut self, place: Place) -> Self {
+        self.spec.place = place;
         self
     }
 }
@@ -765,9 +794,15 @@ impl<M: Model + Send + Sync + 'static, K, I, G> Action<M, K, I, G> {
         self
     }
 
-    /// What running it does, said under its question (the panel's own delete says the record
-    /// goes for good).
-    pub(crate) fn explain(mut self, text: impl Into<String>) -> Self {
+    /// What running it does, said under its question, or under its window's heading when it asks
+    /// for something without one: `"The customer gets the money in three to five days."`. It is
+    /// translated like any text and takes the question's placeholders. An action that runs at
+    /// once, with neither a question nor a form, shows it nowhere.
+    ///
+    /// # Panics
+    ///
+    /// At start, when it names a placeholder its kind doesn't fill, as [`confirm`](Action::confirm).
+    pub fn description(mut self, text: impl Into<String>) -> Self {
         self.spec.explain = Some(text.into());
         self
     }

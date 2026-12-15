@@ -125,10 +125,64 @@ and its tabs, steps and fieldsets (`.tab(..)`, `.step(..)`, `.fieldset(..)`): a 
 checks each step on "Next" before the action runs.
 It names only its own struct's fields, so a misspelled field, a column of the model or a field of
 another struct doesn't compile; nor does what only a resource's form has, such as
-`.open_in(..)`, `.block(..)`, `.disabled()` or a field's `.suffix_action(..)`.
+`.create_in(..)`, `.block(..)`, `.disabled()` or a field's `.suffix_action(..)`.
 
 The form shows in the panel's dialog, or on a page of its own without the script; what breaks
 the struct's rules comes back under its fields.
+
+`.description(..)` says what running the action does: under its question, or under its window's
+heading when it asks for something without one. An action that runs at once, with neither, shows
+it nowhere.
+
+## How its window looks, and where it opens
+
+`.window(Window::new())` says how the window of the action's form looks, and `.open_in(..)` where
+it opens, both after `.run(..)`:
+
+```rust
+Action::new("refund")
+    .description("The customer gets the money in three to five days.")
+    .run(async |cx: RecordContext<User, Order>, input: Refund| {
+        let mut order = cx.into_record();
+        order.update().status(OrderStatus::Cancelled).await?;
+        Ok(Done::notice(Notice::new("Refunded").body(input.reason)))
+    })
+    .window(
+        Window::new()
+            .heading("Refund :title")
+            .icon(Icon::Wallet)
+            .width(Width::Wide),
+    )
+    .open_in(Place::Drawer)
+```
+
+| Option of `Window` | What it does |
+| --- | --- |
+| `.heading(text)` | In place of the action's label |
+| `.description(text)` | Under the heading |
+| `.icon(icon)` | Before the heading, in the action's colour |
+| `.width(width)` | `Narrow` (24 rem), `Medium` (32, as without it), `Wide` (48), `Full` (the width of the screen) or an exact `Length`. On a phone one wider than the screen takes all of it |
+| `.sticky_footer()` | The form's buttons stay in view while a long form scrolls, see below |
+
+- The texts are translated like any caption and take the question's placeholders: `:title` on a
+  row action, `:count` (with the language's count forms, `"One product|:count products"`),
+  `:label` and `:plural`. Another one stops the application at start.
+- When both the action and its window have a description and the action has no question, the
+  window's stands under the heading and the action's above the form.
+- `Place::Modal` is the default. `Place::Drawer` opens from the side, over the same page.
+  `Place::Page` is a page with an address, so the back button and a reload work; it comes back
+  where the action was run. A bulk action on so many records that their keys don't fit in an
+  address opens in a dialog instead.
+- Without the script each of them is a page, which shows the heading, the description and the
+  icon too.
+- In a dialog and a drawer the form's buttons always stay at the foot while the form scrolls.
+  `.sticky_footer()` keeps them there on a page as well, and a step's "Next" in all of them, and on
+  a phone above the keyboard.
+
+An action that asks for nothing opens no window of its own, so `.window(..)` and `.open_in(..)`
+don't compile on it: its question stands in the panel's own dialog, with the action's icon and
+`.description(..)`. A resource's form and a record's page take the same `Window`: see
+[Forms](forms.md#how-its-window-looks).
 
 ## Who may run it
 

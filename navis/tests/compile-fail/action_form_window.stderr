@@ -1,0 +1,21 @@
+error[E0277]: only a resource's form has this option, but this is the form of `Restock`, an action's input
+  --> tests/compile-fail/action_form_window.rs:31:27
+   |
+31 |         .form(|form| form.window(Window::new()));
+   |                           ^^^^^^ not an option of an action's form
+   |
+help: the trait `ResourceForm` is not implemented for `Restock`
+  --> tests/compile-fail/action_form_window.rs:24:1
+   |
+24 | pub struct Restock {
+   | ^^^^^^^^^^^^^^^^^^
+   = note: an action's form draws its input's fields in the action's own dialog or page and saves no record: where it opens, where it goes once saved, its pickers' buttons, a block among its fields, a field's place in the two forms and a field's action belong to a resource's form; say it in a field's `.helper(..)` or the action's `.confirm(..)`, `.window(..)` or `.open_in(..)`
+note: required by a bound in `form::build::<impl navis::Form<M, C, I>>::window`
+  --> src/form/build.rs
+   |
+   | impl<M: Model, C: Cursor, I> Form<M, C, I> {
+...
+   |     pub fn window(self, window: crate::Window) -> Form<M, C::Settled, I>
+   |     where
+   |         I: ResourceForm,
+   |            ^^^^^^^^^^^^ required by this bound in `form::build::<impl Form<M, C, I>>::window`

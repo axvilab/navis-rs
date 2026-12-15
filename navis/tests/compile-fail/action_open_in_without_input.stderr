@@ -1,0 +1,9 @@
+error[E0599]: no method named `open_in` found for struct `navis::Action<Product, RowReady>` in the current scope
+  --> tests/compile-fail/action_open_in_without_input.rs:31:10
+   |
+29 |     let _ = Action::<Product>::new("archive")
+30 |         .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Archived")))
+31 |         .open_in(Place::Drawer);
+   |          ^^^^^^^ method not found in `navis::Action<Product, RowReady>`
+   |
+   = note: the method was found for `navis::Action<M, K, WithInput<T>, G>`

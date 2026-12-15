@@ -51,6 +51,8 @@ pub(super) fn form_data<U: PanelUser>(
         None => (info.create_label(&state.0.i18n, &visit.lang), table.clone()),
     };
     let place = resource.place(editing.is_some());
+    let called = editing.map(|editing| editing.title.to_owned());
+    let window = window_view(state, &visit.lang, resource, WindowOf::Form, called);
     // The form's own page, which a dialog showing it names to the requests sent from it.
     let page = match editing {
         Some(_) => format!("{action}/edit"),
@@ -84,6 +86,7 @@ pub(super) fn form_data<U: PanelUser>(
         data["back"] = serde_json::json!({ "label": plural, "url": back });
         data
     };
+    window_shown(&mut data, window, dialog);
     // A form with a file field sends the file too.
     let multipart = sections
         .iter()

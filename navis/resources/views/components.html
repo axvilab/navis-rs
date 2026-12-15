@@ -15,7 +15,7 @@
     `outlined` or `ghost`; `loading` shows a spinner while an HTMX request it sends
     runs; `keys` such as "mod+s" press it from the keyboard. `summary=true` draws it as
     the `<summary>` that opens a `dropdown`. -#}
-{% macro button(label=none, color="primary", variant="solid", size=none, icon=none, icon_alias=none, icon_after=false, href=none, target=none, type="button", disabled=false, loading=true, badge=none, badge_color="danger", tooltip=none, keys=none, label_hidden=false, labeled_from=none, class=none, confirm=none, confirm_description=none, confirm_label=none, summary=false, attrs={}) -%}
+{% macro button(label=none, color="primary", variant="solid", size=none, icon=none, icon_alias=none, icon_after=false, href=none, target=none, type="button", disabled=false, loading=true, badge=none, badge_color="danger", tooltip=none, keys=none, label_hidden=false, labeled_from=none, class=none, confirm=none, confirm_description=none, confirm_label=none, leaves=false, summary=false, attrs={}) -%}
 {%- set tag = "summary" if summary else ("a" if href and not disabled else "button") -%}
 <{{ tag }} class="nv-btn{% if summary %} nv-dd-trigger{% endif %}{% if class %} {{ class }}{% endif %}" data-variant="{{ variant }}" data-color="{{ color }}"
   {%- if summary %} data-dropdown-trigger{% endif %}
@@ -28,6 +28,7 @@
   {%- if label_hidden or labeled_from %} aria-label="{{ label }}"{% endif %}
   {%- if labeled_from %} data-labeled-from="{{ labeled_from }}"{% endif %}
   {%- if confirm %} data-confirm="{% if confirm != true %}{{ confirm }}{% endif %}"{% if confirm_description %} data-confirm-description="{{ confirm_description }}"{% endif %}{% if confirm_label %} data-confirm-label="{{ confirm_label }}"{% endif %}{% endif %}
+  {%- if leaves %} data-leaves{% endif %}
   {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
   {%- if icon or icon_alias %}<span class="nv-btn-icon{% if icon_after %} is-after{% endif %}">{% if icon_alias %}{{ svg_icon(alias=icon_alias) }}{% else %}{{ svg_icon(name=icon) }}{% endif %}</span>{% endif -%}
   <span class="nv-btn-spinner" aria-hidden="true"></span>
@@ -588,11 +589,14 @@
     and closes with Escape. Open it with `data-modal-open="{id}"` on any button,
     `Navis.openModal("{id}")`, or an HTMX response's `HX-Trigger: {"navis:open-modal":
     {"id": "{id}"}}`; close it with `data-modal-close` inside. `width`: `xs`…`7xl` or
-    `screen`; `slide_over` makes it a panel from the side; `alert` a centred warning. `page`:
+    `screen`, or `length`, a length in CSS. `sized` says it was asked for: one wider than a
+    phone then takes the phone's whole screen. `above_keyboard` keeps its foot above a phone's
+    keyboard. `slide_over` makes it a panel from the side; `alert` a centred warning. `page`:
     the address of the page of its own that what it shows has; every HTMX request from inside
     sends it (`Navis-Page`), so that signing in again after the session ended comes back there. -#}
-{% macro modal(id=none, heading=none, description=none, eyebrow=none, icon=none, icon_color="primary", width="md", slide_over=false, slide_from="end", alert=false, close_button=true, close_by_clicking_away=true, close_by_escaping=true, sticky_header=false, sticky_footer=false, footer=none, footer_align="end", header_actions=none, open=false, page=none, lang=none) -%}
-<dialog class="nv-modal{% if slide_over %} is-slide-over{% endif %}{% if alert %} is-alert{% endif %}" id="{{ id }}" data-modal data-width="{{ width }}"
+{% macro modal(id=none, heading=none, description=none, eyebrow=none, icon=none, icon_color="primary", width="md", slide_over=false, slide_from="end", alert=false, close_button=true, close_by_clicking_away=true, close_by_escaping=true, sticky_header=false, sticky_footer=false, footer=none, footer_align="end", header_actions=none, open=false, page=none, lang=none, length=none, sized=false, above_keyboard=false) -%}
+<dialog class="nv-modal{% if slide_over %} is-slide-over{% endif %}{% if alert %} is-alert{% endif %}{% if sized %} is-sized{% endif %}{% if above_keyboard %} is-above-keyboard{% endif %}" id="{{ id }}" data-modal data-width="{{ width }}"
+  {%- if length %} style="--nv-modal-width: {{ length }}"{% endif %}
   {%- if slide_over %} data-slide-from="{{ slide_from }}"{% endif %}
   {%- if heading %} aria-labelledby="{{ id }}-heading"{% endif %}
   {%- if description %} aria-describedby="{{ id }}-description"{% endif %}
@@ -638,7 +642,7 @@
 {%- set menu_delete = delete and crowded %}
 {%- set fold = ns.menu or menu_delete or ns.buttons | length > 1 %}
 {%- for action in ns.buttons %}
-{{ button(label=action.label, type="submit", color=action.color, variant="outlined", size=size, icon=action.icon, class="is-folding" if fold else none, attrs={"form": ids ~ "record-actions", "formaction": action.url, "name": "records[]", "value": actions.key, "data-confirm-color": action.color}, confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label if action.confirm else none) }}
+{{ button(label=action.label, type="submit", color=action.color, variant="outlined", size=size, icon=action.icon, class="is-folding" if fold else none, attrs={"form": ids ~ "record-actions", "formaction": action.url, "name": "records[]", "value": actions.key, "data-confirm-color": action.color}, confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label if action.confirm else none, leaves=action.leaves) }}
 {%- endfor %}
 {%- if fold %}
 {%- set more_label = __("More actions", lang=lang) %}
@@ -647,7 +651,7 @@
 {%- call dropdown(label=more_label, trigger=trigger, placement="bottom-end", width="14rem") %}
 <div class="nv-dd-list" role="group">
   {%- for action in ns.buttons + ns.menu %}
-  <button type="submit" form="{{ ids }}record-actions" formaction="{{ action.url }}" name="records[]" value="{{ actions.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if loop.index0 < ns.buttons | length %} data-folded{% endif %}{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
+  <button type="submit" form="{{ ids }}record-actions" formaction="{{ action.url }}" name="records[]" value="{{ actions.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if loop.index0 < ns.buttons | length %} data-folded{% endif %}{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}{% if action.leaves %} data-leaves{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
   {%- endfor %}
   {%- if menu_delete %}
   <button type="submit" form="{{ ids }}delete-record" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="danger" data-confirm="{{ delete.question }}" data-confirm-description="{{ __("This record will be deleted permanently.", lang=lang) }}" data-confirm-label="{{ __("Delete", lang=lang) }}" data-confirm-color="danger">{{ svg_icon(name="trash") }}<span class="nv-dd-label">{{ __("Delete", lang=lang) }}</span></button>

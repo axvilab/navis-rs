@@ -235,6 +235,8 @@ NavisParts.push(function stepsAndTabs(nv) {
     if (currentStep(steps) >= stepsOf(steps).length - 1) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    // It wasn't sent, so the last step can be.
+    nv.formSent(event.target);
     checkStep(steps);
   }, true);
 });

@@ -1,7 +1,8 @@
 {% import "navis::components" as nv %}
-{#- An action's form in a dialog over the table, which the script puts in the page's overlay and
-    opens. A click beside it closes it as Escape does, unless the form or the panel says not to;
-    with changes not saved, it asks first. -#}
-{% call nv.modal(id="nv-action-dialog", heading=title, width="lg", open=true, close_by_clicking_away=click_away | default(true)) %}
+{#- An action's form in a dialog over the table, or a drawer from the side, which the script puts
+    in the page's overlay and opens, looking as the action's window says. A click beside it closes
+    it as Escape does, unless the form or the panel says not to; with changes not saved, it asks
+    first. -#}
+{% call nv.modal(id="nv-action-dialog", heading=window.heading or title, description=window.description, icon=window.icon, length=window.length, sized=window.width is not none, above_keyboard=window.sticky_footer, icon_color="primary" if color == "gray" else color, width=window.width or ("xl" if drawer else "lg"), slide_over=drawer, sticky_header=drawer, open=true, close_by_clicking_away=click_away | default(true)) %}
 {% include "navis::resources._action" %}
 {% endcall %}

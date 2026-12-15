@@ -74,6 +74,11 @@ async fn ask_to_stop<U: PanelUser>(
         },
     );
     data["action"] = Value::from(request.path());
+    let names = crate::i18n::Names {
+        i18n: &state.0.i18n,
+        lang: &visit.lang,
+    };
+    data["window"] = crate::Window::new().view(&names, 1, &[]);
     data["question"] = Value::from(text("Stop this?"));
     data["explain"] = Value::from(text("What is done stays done; the rest won't run."));
     data["subject"] = Value::from(text(followed.title()));

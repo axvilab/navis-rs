@@ -2,6 +2,9 @@
 NavisParts.push(function requests(nv) {
   "use strict";
 
+  // For the other files.
+  nv.formSent = formSent;
+
   var root = document.documentElement;
 
   // A form being sent: its submit button shows a spinner, and pressing it again does

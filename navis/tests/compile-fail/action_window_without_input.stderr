@@ -1,0 +1,13 @@
+error[E0599]: no method named `window` found for struct `navis::Action<Product, RowReady>` in the current scope
+  --> tests/compile-fail/action_window_without_input.rs:32:10
+   |
+29 |     let _ = Action::<Product>::new("archive")
+   |             --------------------------------- method `window` is available on `navis::Action<Product>`
+30 |         .confirm("Archive :title?")
+   |          -------------------------- method `window` is available on `navis::Action<Product>`
+31 |         .run(async |_: RecordContext<User, Product>| Ok(Done::notice("Archived")))
+32 |         .window(Window::new());
+   |          ^^^^^^
+   |
+help: there is a method `into` with a similar name, but with different arguments
+  --> $RUST/core/src/convert/mod.rs
