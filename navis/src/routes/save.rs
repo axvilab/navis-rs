@@ -392,6 +392,7 @@ impl Conditions {
         }
         let hidden: Vec<(&'static str, Option<Value>)> = form::hidden(&self.all, &values)
             .into_iter()
+            .filter(|condition| condition.sent)
             .map(|condition| (condition.field, condition.empty.clone()))
             .collect();
         let names: Vec<&'static str> = hidden.iter().map(|(field, _)| *field).collect();

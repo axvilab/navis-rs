@@ -11,8 +11,8 @@ use laravel::foundation::ServiceProvider;
 use laravel::http::middleware::Throttle;
 use laravel::time::Weekday;
 use laravel::time::tz::TimeZone;
-use laravel::view::minijinja::Error;
-use laravel::view::minijinja::value::Kwargs;
+use laravel::view::minijinja::value::{Kwargs, Value};
+use laravel::view::minijinja::{Error, State as JinjaState};
 
 use crate::Language;
 use crate::csp::{self, Csp, Policy};
@@ -959,6 +959,12 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             environment.add_function("navis_sent_notices", move |lang: &str| {
                 crate::shell::sent_views(&notices, lang)
             });
+            environment.add_function(
+                "navis_field_shown",
+                |state: &JinjaState<'_, '_>, when: Value, old: Option<Value>| {
+                    crate::form::draws(state, &when, old.as_ref())
+                },
+            );
             let icons = icons.clone();
             environment.add_function("svg_icon", move |kwargs: Kwargs| icon::icon_function(&icons, &kwargs));
             // `__` and `trans_choice`, as the framework's coming translations name them.

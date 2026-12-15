@@ -368,7 +368,14 @@ impl PageForm {
     /// Its sections, as the panel's forms draw them.
     pub(crate) fn view(&self, names: &Names<'_>, zone: &TimeZone) -> Vec<SectionView> {
         let read = |spec: &FieldSpec| self.values.get(spec.field.name).and_then(json_scalar);
-        sections_of(&self.fields, (&[], &[], &[]), self.sections.columns, &read, names, zone)
+        sections_of(
+            (&self.fields, &[]),
+            (&[], &[], &[]),
+            self.sections.columns,
+            &read,
+            names,
+            zone,
+        )
     }
 }
 

@@ -683,10 +683,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             let field = fields.remove(entry.name);
             // A password never shows; a field the form shows only on a condition, only then.
             if let Some(field) = &field {
-                let hidden = field
-                    .when
-                    .as_ref()
-                    .is_some_and(|when| !when.values.contains(&when.current));
+                let hidden = field.when.as_ref().is_some_and(|when| !when.starts_shown());
                 if field.control == "password" || hidden {
                     continue;
                 }

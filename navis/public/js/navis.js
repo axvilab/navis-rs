@@ -1970,7 +1970,14 @@ document.addEventListener("DOMContentLoaded", function () {
     });
     return value;
   }
+  // A hidden field holds nothing for a field that waits for it, wherever each stands in the
+  // form: followed until nothing changes, as the server reads it.
   function followConditions(form) {
+    var rounds = form.querySelectorAll("[data-visible-when]").length;
+    while (rounds-- > 0 && followOnce(form));
+  }
+  function followOnce(form) {
+    var changed = false;
     form.querySelectorAll("[data-visible-when]").forEach(function (item) {
       var values = JSON.parse(item.dataset.visibleValues || "[]");
       var shown = values.indexOf(sentValue(form, item.dataset.visibleWhen)) !== -1;
@@ -1979,6 +1986,7 @@ document.addEventListener("DOMContentLoaded", function () {
         void item.offsetWidth;
         item.classList.add("is-appearing");
       }
+      if (item.hidden === shown) changed = true;
       item.hidden = !shown;
       item.querySelectorAll("input, select, textarea, button").forEach(function (control) {
         if (!shown && !control.disabled) {
@@ -1995,6 +2003,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
       });
     });
+    return changed;
   }
   function followAllConditions() {
     document.querySelectorAll("form").forEach(function (form) {

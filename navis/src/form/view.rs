@@ -171,7 +171,7 @@ fn drawn<M: Model>(
     let hidden = form.hidden_in(editing);
     let disabled = form.disabled_in(editing);
     sections_of(
-        &form.fields,
+        (&form.fields, &form.conditions(editing)),
         (&form.blocks, &hidden, &disabled),
         form.sections.columns,
         read,
@@ -181,9 +181,10 @@ fn drawn<M: Model>(
 }
 
 /// The sections of a form of `fields` but those `hidden`, those `disabled` shown so, with
-/// `blocks` at its end, each field's value as `read` gives it.
+/// `blocks` at its end, each field's value as `read` gives it; `conditions` say when a field
+/// shows.
 pub(super) fn sections_of(
-    fields: &[FieldSpec],
+    (fields, conditions): (&[FieldSpec], &[Condition]),
     (blocks, hidden, disabled): (&[crate::block::Block], &[&'static str], &[&'static str]),
     columns: Option<Columns>,
     read: &dyn Fn(&FieldSpec) -> Option<CellValue>,
@@ -270,18 +271,11 @@ pub(super) fn sections_of(
         .flat_map(|section| &section.fields)
         .map(|field| (field.name, field.value.clone()))
         .collect();
-    let whens: std::collections::HashMap<&str, &(&'static str, Vec<String>)> = fields
-        .iter()
-        .filter_map(|spec| Some((spec.field.name, spec.when.as_ref()?)))
-        .collect();
     for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
-        if let Some((other, shown)) = whens.get(field.name) {
-            field.when = Some(WhenView {
-                field: other,
-                values: shown.clone(),
-                current: values.get(other).cloned().unwrap_or_default(),
-            });
-        }
+        field.when = conditions
+            .iter()
+            .find(|condition| condition.field == field.name)
+            .map(|condition| WhenView::of(condition, conditions, &values));
     }
     sections
 }
@@ -478,15 +472,6 @@ pub(super) fn is_file(kind: &ValueShape) -> bool {
         ValueShape::List(item) => **item == ValueShape::File,
         _ => false,
     }
-}
-
-/// When a field is shown: while `field` holds one of `values`. `current` is that field's value
-/// in the record, for a form that hasn't been sent back.
-#[derive(Debug, Serialize)]
-pub(crate) struct WhenView {
-    pub field: &'static str,
-    pub values: Vec<String>,
-    pub current: String,
 }
 
 /// One field of a row in a list of rows, as the template draws it.

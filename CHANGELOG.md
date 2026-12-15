@@ -126,6 +126,9 @@ What 0.5 deprecated is gone; each line names what replaces it.
 - A form that goes to the record's page or its edit form once saved (`AfterSave::View`,
   `AfterSave::Edit`) opens it in the related list it was opened from, so the list's
   `.without_delete()` and `.read_only()` hold there.
+- A field that waits by `.visible_when(..)` for a field that waits for another is drawn hidden
+  while any of them is, on the form and on the record's page, as the server reads it, whatever
+  their order in the form.
 
 ## [0.5.2] - 2026-12-14
 
