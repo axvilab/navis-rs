@@ -4,13 +4,14 @@ use std::{env, fs, io};
 /// The panel's script is kept in files by topic, `resources/script/<name>.js`, and served as one,
 /// joined here in this order: `start` first, then what the others use, `page` last. Listeners of
 /// one event run in the order the files add them.
-const SCRIPT: [&str; 18] = [
+const SCRIPT: [&str; 19] = [
     "start",
     "shared",
     "theme",
     "hints",
     "requests",
     "tables",
+    "live",
     "notices",
     "sections",
     "unsaved",

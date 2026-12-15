@@ -386,5 +386,7 @@
     "The password is incorrect.": "Hasło jest nieprawidłowe.",
     "This password reset token is invalid.": "Ten link do resetowania hasła jest nieprawidłowy.",
     "opens in a new tab": "otwiera się w nowej karcie",
-    "has a badge inside": "zawiera plakietkę"
+    "has a badge inside": "zawiera plakietkę",
+    "This could not be loaded.": "Nie udało się tego wczytać.",
+    "Try again": "Spróbuj ponownie"
 }

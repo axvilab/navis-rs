@@ -87,7 +87,8 @@ NavisParts.push(function requests(nv) {
   if (window.Idiomorph) window.Idiomorph.defaults.ignoreActiveValue = true;
   // That setting also keeps the focused element's content as it was, so a pressed
   // button would keep its old label: only a field being typed in stays focused.
-  document.addEventListener("htmx:beforeSwap", function () {
+  document.addEventListener("htmx:beforeSwap", function (event) {
+    if (nv.isLive(event.detail.target)) return; // It keeps the focus: live.js.
     var active = document.activeElement;
     if (active && active !== document.body && !active.matches("input, textarea, select")) active.blur();
   });

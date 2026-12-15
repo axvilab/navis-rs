@@ -386,5 +386,7 @@
     "The password is incorrect.": "Le mot de passe est incorrect.",
     "This password reset token is invalid.": "Ce lien de réinitialisation du mot de passe n’est pas valide.",
     "opens in a new tab": "s’ouvre dans un nouvel onglet",
-    "has a badge inside": "contient un badge"
+    "has a badge inside": "contient un badge",
+    "This could not be loaded.": "Le chargement a échoué.",
+    "Try again": "Réessayer"
 }

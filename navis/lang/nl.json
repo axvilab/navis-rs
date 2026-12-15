@@ -386,5 +386,7 @@
     "The password is incorrect.": "Het wachtwoord is onjuist.",
     "This password reset token is invalid.": "Deze link om je wachtwoord opnieuw in te stellen is ongeldig.",
     "opens in a new tab": "opent in een nieuw tabblad",
-    "has a badge inside": "bevat een badge"
+    "has a badge inside": "bevat een badge",
+    "This could not be loaded.": "Dit kon niet worden geladen.",
+    "Try again": "Opnieuw proberen"
 }

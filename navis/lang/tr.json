@@ -386,5 +386,7 @@
     "The password is incorrect.": "Şifre yanlış.",
     "This password reset token is invalid.": "Bu şifre sıfırlama bağlantısı geçersiz.",
     "opens in a new tab": "yeni sekmede açılır",
-    "has a badge inside": "içinde bir rozet var"
+    "has a badge inside": "içinde bir rozet var",
+    "This could not be loaded.": "Yüklenemedi.",
+    "Try again": "Tekrar dene"
 }

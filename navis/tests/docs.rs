@@ -1443,6 +1443,35 @@ mod charts_guide {
     }
 }
 
+/// Blocks with handlers of their own, from `docs/pages.md`.
+mod live_guide {
+    use std::time::Duration;
+
+    use navis::block::{Block, Heading, Live, Stat};
+    use navis::{Currency, Height, Page, PageContext};
+
+    use crate::support::{Order, User};
+
+    #[navis::page(label = "Today")]
+    async fn today(_cx: PageContext<User>) -> navis::Result<Page> {
+        Ok(Page::new("Today in the shop")
+            .add(Live::new(waiting).refresh(Duration::from_secs(30)))
+            .add(Live::new(sales).lazy().placeholder_height(Height::Medium)))
+    }
+
+    async fn waiting() -> navis::Result<Stat> {
+        let orders = Order::query().count().await?;
+        Ok(Stat::new("Waiting", orders))
+    }
+
+    async fn sales(cx: PageContext<User>) -> navis::Result<Vec<Block>> {
+        Ok(vec![
+            Heading::new("Sales").into(),
+            Stat::new("Paid", cx.money(2061.5, Currency::USD)).into(),
+        ])
+    }
+}
+
 /// Entries under others and links of the application's own, from `docs/pages.md`.
 mod menu_guide {
     use laravel::model::model;

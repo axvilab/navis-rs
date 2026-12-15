@@ -27,6 +27,12 @@ All notable changes to Navis are written down here. The format follows
   written, in the reader's language. The same numbers are a table under the chart, which is what
   shows without the script. Chart.js draws them, and only a page with a chart loads it.
 - `usize` is a number (`navis::Numerical`): a `.len()` in a chart's series.
+- `block::Live::new(handler)`: a block of a page with an async handler of its own, which takes
+  extractors as a page does. `.lazy()` fetches it when the user scrolls to it, `.refresh(Duration)`
+  again at that pace while the tab is seen, and `.placeholder_height(..)` keeps room for a lazy
+  one. A handler that fails leaves a message with "Try again" in the block's place, not an error
+  page. A block the user doesn't get on the page can't be fetched either.
+- `Block::from(vec![..])`: several blocks as one, under each other.
 
 ### Changed
 

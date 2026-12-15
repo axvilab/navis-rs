@@ -386,5 +386,7 @@
     "The password is incorrect.": "A senha está incorreta.",
     "This password reset token is invalid.": "Este link de redefinição de senha é inválido.",
     "opens in a new tab": "abre em uma nova aba",
-    "has a badge inside": "contém um selo"
+    "has a badge inside": "contém um selo",
+    "This could not be loaded.": "Não foi possível carregar.",
+    "Try again": "Tentar novamente"
 }

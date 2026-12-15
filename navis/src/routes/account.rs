@@ -556,7 +556,7 @@ pub(crate) async fn profile<U: PanelUser>(
         visit,
         "/profile",
         page,
-        (None, Value::Null),
+        About::default(),
         serde_json::json!({}),
         (parts, &request),
     )

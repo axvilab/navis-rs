@@ -386,5 +386,7 @@
     "The password is incorrect.": "La contraseña es incorrecta.",
     "This password reset token is invalid.": "Este enlace para restablecer la contraseña no es válido.",
     "opens in a new tab": "se abre en una pestaña nueva",
-    "has a badge inside": "contiene un distintivo"
+    "has a badge inside": "contiene un distintivo",
+    "This could not be loaded.": "No se pudo cargar.",
+    "Try again": "Intentar de nuevo"
 }
