@@ -55,7 +55,8 @@ impl navis::PanelUser for User {
 ```
 
 Describe a model. With nothing else, Navis builds its table and form from the model and writes
-through your `#[laravel::input]` struct, so your validation rules apply:
+through your `#[laravel::input]` struct, so your validation rules apply. `laravel navis:resource Post`
+writes the file for you, the struct with its rules read from the table:
 
 ```rust
 use navis::Resource;
@@ -155,8 +156,8 @@ error pages in the panel's look.
 The guides in [`docs/`](docs) describe [tables and filters](docs/tables.md), [forms](docs/forms.md),
 [relations](docs/relations.md), [record pages](docs/record-pages.md),
 [pages of your own](docs/pages.md), [the user's account](docs/account.md),
-[the panel's search](docs/search.md) and
-[writing a plugin's kinds](docs/plugins.md).
+[the panel's search](docs/search.md), [the console commands](docs/commands.md), among them one that
+makes the first user, and [writing a plugin's kinds](docs/plugins.md).
 
 <p>
   <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/form.png" alt="A product's edit page at spacious density: fields, sections and helper texts" width="49%">

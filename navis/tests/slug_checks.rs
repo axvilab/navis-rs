@@ -18,15 +18,25 @@ fn routes() -> Vec<String> {
         .collect()
 }
 
-/// The words of the macros' `const name: [&str; _] = [..];`.
-fn macro_list(name: &str) -> BTreeSet<String> {
-    let macros = include_str!("../../navis-macros/src/lib.rs");
-    let (_, rest) = macros
-        .split_once(&format!("const {name}: [&str; "))
-        .expect("the list in navis-macros");
+/// The words of `const name: [&str; _] = [..];` in `code`.
+fn list(code: &str, name: &str) -> BTreeSet<String> {
+    let (_, rest) = code.split_once(&format!("const {name}: [&str; ")).expect("the list");
     let (_, rest) = rest.split_once("= [").expect("the list's start");
     let (list, _) = rest.split_once("];").expect("the list's end");
     list.split('"').skip(1).step_by(2).map(str::to_owned).collect()
+}
+
+/// [`list`] of the macros.
+fn macro_list(name: &str) -> BTreeSet<String> {
+    list(include_str!("../../navis-macros/src/lib.rs"), name)
+}
+
+#[test]
+fn the_commands_know_the_panels_own_addresses() {
+    assert_eq!(
+        list(include_str!("../src/commands/names.rs"), "RESERVED"),
+        macro_list("RESERVED")
+    );
 }
 
 #[test]

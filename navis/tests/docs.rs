@@ -2204,3 +2204,85 @@ mod windows_guide {
         )
     }
 }
+
+/// What the guide's models are to the file `navis:resource` writes, which looks for them here.
+mod models {
+    use laravel::model::model;
+    use laravel::time::civil::Date;
+
+    #[model]
+    pub struct Supplier {
+        pub id: i64,
+        pub name: String,
+        pub code: String,
+        pub country_id: i64,
+        pub partner_since: Option<Date>,
+    }
+}
+
+/// What the commands write, from `docs/commands.md`: the file of `navis:resource`.
+mod commands_guide {
+    use laravel::http::Request;
+    use laravel::time::civil::Date;
+    use laravel::validation::{DatabaseRules, Rule, Rules, ValidatesRequest};
+    use navis::Resource;
+
+    use crate::models::Supplier;
+
+    #[laravel::input(fills = Supplier)]
+    pub struct StoreSupplier {
+        #[validate(required, max_length(80))]
+        pub name: String,
+        #[validate(required, max_length(20))]
+        pub code: String,
+        #[validate(exists("countries", "id"))]
+        pub country_id: i64,
+        pub partner_since: Option<Date>,
+        // `contacts` (json): add it with the type your form takes.
+    }
+
+    impl ValidatesRequest for StoreSupplier {
+        async fn authorize(_request: &Request) -> laravel::Result<bool> {
+            Ok(true)
+        }
+
+        async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+            // The record being changed keeps its own value; a new one has no key.
+            let key: Option<i64> = request.route_as("key")?;
+            Ok(rules.field("code", [Rule::unique(Supplier::code).ignore(key)]))
+        }
+    }
+
+    pub struct Suppliers;
+
+    #[navis::resource(input = StoreSupplier)]
+    impl Resource for Suppliers {
+        type Model = Supplier;
+    }
+}
+
+/// The page of `navis:page` and `make_user`, from `docs/commands.md`.
+mod commands_page_guide {
+    use laravel::model::create;
+    use navis::block::Text;
+    use navis::{NewUser, Page, PageContext, Panel};
+
+    use crate::support::User;
+
+    #[navis::page]
+    pub async fn sales_report(_cx: PageContext<User>) -> navis::Result<Page> {
+        Ok(Page::new("Sales report").add(Text::new("Nothing here yet.")))
+    }
+
+    fn panel() -> Panel<User> {
+        Panel::<User>::new().make_user(async |new: NewUser| {
+            create!(User {
+                name: new.name,
+                email: new.email,
+                password: new.password,
+                is_admin: true,
+            })
+            .await
+        })
+    }
+}

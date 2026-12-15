@@ -196,6 +196,8 @@ pub(crate) struct Settings {
     pub search: Option<Vec<crate::search::Source>>,
     /// The resources' own pages, by the resource's address and the page's.
     pub resource_pages: crate::page::ResourcePages,
+    /// The name of the panel's type of user, which a page written by `navis:page` takes.
+    pub user_type: &'static str,
     /// Which tables' unique columns, which title records, have been read from the database.
     pub titles: crate::title::Learning,
 }
@@ -264,6 +266,7 @@ pub struct Panel<U> {
     theme: crate::theme::Theme,
     logo: Option<crate::theme::Logo>,
     favicon: Option<String>,
+    make_user: Option<crate::commands::UserMaker>,
     user: PhantomData<fn() -> U>,
 }
 
@@ -325,6 +328,7 @@ impl<U: PanelUser> Panel<U> {
             theme: crate::theme::Theme::new(),
             logo: None,
             favicon: None,
+            make_user: None,
             user: PhantomData,
         }
     }
@@ -843,6 +847,28 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// How a user of the panel is made, which adds the command `navis:user`. It asks for a name,
+    /// an email address no user has and a password, then calls this:
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().make_user(async |new: NewUser| {
+    ///     create!(User { name: new.name, email: new.email, password: new.password, is_admin: true }).await
+    /// })
+    /// ```
+    ///
+    /// Give the user what [`can_access_panel`](PanelUser::can_access_panel) asks for; the command
+    /// says when the one it made may not enter. Without `make_user` there is no such command.
+    #[must_use]
+    pub fn make_user<F, Fut>(mut self, handler: F) -> Self
+    where
+        U: laravel::model::Model,
+        F: Fn(crate::NewUser) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = laravel::Result<U>> + Send + 'static,
+    {
+        self.make_user = Some(crate::commands::UserMaker::of(handler));
+        self
+    }
+
     /// "Forgot your password?" on the sign-in page: a user gives their email address and gets a
     /// link to choose a new password, which works for 60 minutes and once. The page says the
     /// same whether the address has an account or not, and only users who may enter the panel
@@ -1033,6 +1059,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             user_menu: started(&self.user_menu),
             search: self.search.then(|| self.search_sources.clone()),
             resource_pages,
+            user_type: resource::short_name(std::any::type_name::<U>()),
             titles: crate::title::Learning::default(),
         });
 
@@ -1101,6 +1128,10 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             });
         });
         app.instance(State(settings.clone()));
+        crate::commands::register(app.commands(), self.make_user.is_some());
+        if let Some(maker) = &self.make_user {
+            app.instance(maker.clone());
+        }
 
         let path = settings.path.clone();
         let attempts = settings.login_attempts;
