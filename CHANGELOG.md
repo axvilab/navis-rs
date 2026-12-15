@@ -4,6 +4,32 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [0.7.0] - unreleased
+
+### Added
+
+- Menu groups fold: `MenuGroup::collapsible()`, and `.collapsed()` to start folded. The browser
+  remembers a group as the user left it, the group of the open page is always open, and a folded
+  one shows a dot when an entry inside has a badge. Without the script they fold too.
+- `const SORT: i32` on a resource: its place in its menu group.
+- Entries under others, one level deep: `const UNDER: Option<MenuParent>` on a resource, with
+  `MenuParent::resource::<Orders>()` or `MenuParent::page::<reports>()`, and `under = Orders` on
+  `#[navis::page]`. They show while the parent or one of them is open. A parent that is out of
+  the menu or itself under another doesn't compile.
+- Links of your own: `Panel::menu([..])` in the menu and `Panel::user_menu([..])` above "Sign
+  out", each a `MenuItem::link(label, url)` with `.icon(..)`, `.new_tab()` and `.allowed(..)`, and
+  in the menu `.group(..)`, `.sort(..)` and `.badge_using(..)`, which an entry of the user menu
+  doesn't take.
+- `navis::url` builds the address of such a link before the panel starts.
+
+### Changed
+
+- The entries of a menu group stand by one `sort`: a page with a negative one now comes before
+  the group's resources, not only before its other pages. With every `sort` at `0` the order is
+  as before.
+- In the top bar a group's heading shows a dot when an entry inside has a badge.
+- The `badge` of a resource with `IN_MENU = false` is no longer worked out, as nothing shows it.
+
 ## [0.6.0] - 2026-12-15
 
 ### Added

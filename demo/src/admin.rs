@@ -7,11 +7,11 @@ use laravel::model::{CreateBuilder, joined};
 use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
 use laravel::validation::Sometimes;
-use navis::block::{Button, Grid, Stat};
+use navis::block::{Badge, Button, Grid, Stat};
 use navis::{
-    Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon, MenuGroup, Notice,
-    PageContext, Parent, Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen, Screens, Shown,
-    Table, Values,
+    Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon, MenuGroup,
+    MenuParent, Notice, PageContext, Parent, Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen,
+    Screens, Shown, Table, Values,
 };
 
 use navis_stock_level::{StockCountFields, StockLevelColumns, StockLevelFilters};
@@ -23,8 +23,8 @@ use crate::models::{
 };
 
 /// The menu's groups, each defined once and named by the resources and pages in it.
-pub const SHOP: MenuGroup = MenuGroup::new("Shop").icon(Icon::Store);
-pub const SALES: MenuGroup = MenuGroup::new("Sales").icon(Icon::Wallet).sort(1);
+pub const SHOP: MenuGroup = MenuGroup::new("Shop").icon(Icon::Store).collapsible();
+pub const SALES: MenuGroup = MenuGroup::new("Sales").icon(Icon::Wallet).sort(1).collapsible();
 
 /// What the product form may write.
 #[laravel::input(fills = Product)]
@@ -470,6 +470,7 @@ impl Resource for Collections {
     type Model = Collection;
     const ICON: Icon = Icon::LayoutGrid;
     const GROUP: Option<MenuGroup> = Some(SHOP);
+    const UNDER: Option<MenuParent> = Some(MenuParent::resource::<Products>());
 
     fn table(table: Table<Collection>) -> Table<Collection> {
         table
@@ -520,6 +521,20 @@ impl Resource for Orders {
     type Model = Order;
     const ICON: Icon = Icon::Receipt;
     const GROUP: Option<MenuGroup> = Some(SALES);
+    const SORT: i32 = -1;
+
+    /// How many paid orders wait to be shipped.
+    async fn badge(cx: PageContext<User>) -> navis::Result<Option<Badge>> {
+        let paid = Order::query()
+            .filter(Order::status.eq(OrderStatus::Paid))
+            .count()
+            .await?;
+        Ok((paid > 0).then(|| {
+            Badge::new(paid.to_string())
+                .color(Color::Warning)
+                .tooltip(cx.text("Waiting to be shipped"))
+        }))
+    }
 
     /// Figures over the list and a link to the reports in its header.
     fn screens(screens: Screens<Order>) -> Screens<Order> {

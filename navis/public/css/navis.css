@@ -355,6 +355,23 @@ summary.nv-nav-group:hover { color: var(--nv-ink); }
 details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-90deg); }
 
 
+/* An entry that opens a new tab: a small arrow after its label. */
+.nv-new-tab-mark { width: 0.85em; height: 0.85em; margin-inline-start: 0.3em; vertical-align: -0.05em; opacity: 0.7; }
+[dir="rtl"] .nv-new-tab-mark { transform: scaleX(-1); }
+/* A dot beside a heading that hides its entries, when one of them has a badge; gone once the
+   group is open and the badge itself shows. */
+.nv-badge-inside {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--nv-c-fg);
+}
+.nv-nav-item > .nv-badge-inside { margin-inline-start: auto; }
+details[open] > .nv-nav-group > .nv-badge-inside,
+details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
+[data-sidebar="collapsed"] .nv-nav-item > .nv-badge-inside { position: absolute; top: 0.3rem; inset-inline-end: 0.3rem; }
+
 /* The main column fills the window, so on a short page the footer sits at its foot
    instead of halfway up the screen. */
 .nv-main { display: flex; flex-direction: column; min-width: 0; min-height: 100dvh; }
@@ -2972,6 +2989,11 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
   [data-sidebar="collapsed"] .nv-brand-mark { display: none; }
   [data-sidebar="collapsed"] .nv-nav-item,
   [data-sidebar="collapsed"] .nv-brand { justify-content: flex-start; padding-inline: var(--px); }
+  [data-sidebar="collapsed"] .nv-nav-group { display: flex; }
+  [data-sidebar="collapsed"] .nv-nav-group + .nv-nav-items { padding-inline-start: var(--nv-nav-indent); }
+  [data-sidebar="collapsed"] details.nv-nav-section:not([open])::details-content { content-visibility: hidden; }
+  [data-sidebar="collapsed"] .nv-nav-section:has(> .nv-nav-group):not(:first-child) { margin-top: 0; padding-top: 0; border-top: 0; }
+  [data-sidebar="collapsed"] .nv-nav-item > .nv-badge-inside { position: static; }
   .nv-scrim {
     position: fixed;
     inset: 0;

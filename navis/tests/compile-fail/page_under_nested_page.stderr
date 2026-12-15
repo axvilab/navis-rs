@@ -1,0 +1,25 @@
+error[E0080]: evaluation panicked: an entry of the menu can't stand under one that is itself under another: the menu is one level deep
+  --> tests/compile-fail/page_under_nested_page.rs:25:23
+   |
+25 | #[navis::page(under = monthly)]
+   |                       ^^^^^^^ evaluation of `_::_::__INVENTORY::UNDER` failed inside this call
+   |
+note: inside `MenuParent::of::<monthly>`
+  --> $RUST/core/src/panic.rs
+   |
+   |           $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the failure occurred here
+   |
+  ::: src/menu.rs
+   |
+   | /         assert!(
+   | |             !E::NESTED,
+   | |             "an entry of the menu can't stand under one that is itself under another: the menu is one level deep"
+   | |         );
+   | |_________- in this macro invocation
+
+note: erroneous constant encountered
+  --> tests/compile-fail/page_under_nested_page.rs:25:23
+   |
+25 | #[navis::page(under = monthly)]
+   |                       ^^^^^^^

@@ -383,5 +383,7 @@
     "The email address of your :brand account is now :new.": "L’adresse e-mail de votre compte :brand est désormais :new.",
     "If you didn't change it, tell the people who run :brand at once.": "Si ce n’est pas vous, prévenez tout de suite les responsables de :brand.",
     "The password is incorrect.": "Le mot de passe est incorrect.",
-    "This password reset token is invalid.": "Ce lien de réinitialisation du mot de passe n’est pas valide."
+    "This password reset token is invalid.": "Ce lien de réinitialisation du mot de passe n’est pas valide.",
+    "opens in a new tab": "s’ouvre dans un nouvel onglet",
+    "has a badge inside": "contient un badge"
 }

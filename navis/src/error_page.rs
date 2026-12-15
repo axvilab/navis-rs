@@ -12,6 +12,7 @@ use laravel::view::{Html, view};
 use serde_json::json;
 
 use crate::csp::Policy;
+use crate::menu::Items;
 use crate::panel::Settings;
 use crate::shell::{self, Page, Visitor};
 use crate::user::PanelUser;
@@ -93,6 +94,7 @@ pub(crate) fn respond<U: PanelUser>(
         pages: &[],
         notices: &[],
         badges: &BTreeMap::new(),
+        items: &Items::default(),
     };
     let page = Page {
         title: heading.clone(),
@@ -143,6 +145,7 @@ fn signing_in_later<U: PanelUser>(
         pages: &[],
         notices: &[],
         badges: &BTreeMap::new(),
+        items: &Items::default(),
     };
     let page = Page {
         title: settings.i18n.get(lang, "Please sign in", &[]),

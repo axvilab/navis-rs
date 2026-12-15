@@ -77,7 +77,7 @@ pub use crate::language::Language;
 pub use crate::look::{
     Align, ButtonContent, Color, Height, Justify, Length, Look, Screen, Side, Size, Space, Span, Weight, Width,
 };
-pub use crate::menu::MenuGroup;
+pub use crate::menu::{MenuGroup, MenuItem, MenuParent};
 pub use crate::page::{Page, PageContext, RecordContext};
 pub use crate::panel::{Density, Navigation, NoticePosition, Panel};
 pub use crate::parent::{Original, Parent};
@@ -105,6 +105,7 @@ pub mod __private {
     pub use crate::form::json::AsJson;
     pub use crate::form::probe::{Field, fields};
     pub use crate::form::upload::{StoredPaths, Taken, UploadField, Uploads};
+    pub use crate::menu::{MenuEntry, page_entry};
     pub use crate::page::{ErasedPage, PageRegistration, SubmitHandler, handler_parts, page_context, with_record};
     pub use crate::page::{page_allowed, record_allowed};
     pub use crate::parent::{Need, NeedOfAnything, NeedOfExtractor, NeedProbe};

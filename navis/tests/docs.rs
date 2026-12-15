@@ -1420,6 +1420,61 @@ mod pages_guide {
     }
 }
 
+/// Entries under others and links of the application's own, from `docs/pages.md`.
+mod menu_guide {
+    use laravel::model::model;
+    use navis::block::Badge;
+    use navis::{Icon, MenuGroup, MenuItem, MenuParent, Page, PageContext, Panel, Resource};
+
+    use super::screens_guide::Orders;
+    use crate::support::User;
+
+    const SYSTEM: MenuGroup = MenuGroup::new("System").collapsed();
+
+    #[model]
+    pub struct Refund {
+        pub id: i64,
+        pub reason: String,
+    }
+
+    pub struct Refunds;
+
+    #[navis::resource]
+    impl Resource for Refunds {
+        type Model = Refund;
+        const UNDER: Option<MenuParent> = Some(MenuParent::resource::<Orders>());
+    }
+
+    #[navis::page(under = Orders)]
+    async fn returns(cx: PageContext<User>) -> navis::Result<Page> {
+        Ok(Page::new(cx.text("Returns")))
+    }
+
+    #[navis::page]
+    async fn help(_cx: PageContext<User>) -> navis::Result<Page> {
+        Ok(Page::new("Help"))
+    }
+
+    async fn failed_jobs(_cx: &PageContext<User>) -> navis::Result<Option<Badge>> {
+        Ok(None)
+    }
+
+    pub fn panel() -> Panel<User> {
+        Panel::<User>::new()
+            .menu([
+                MenuItem::link("Shop", "https://shop.example.com")
+                    .icon(Icon::Store)
+                    .new_tab(),
+                MenuItem::link("Queue", "/horizon")
+                    .group(SYSTEM)
+                    .sort(9)
+                    .allowed(|cx: &PageContext<User>| cx.user().is_admin)
+                    .badge_using(async |cx: PageContext<User>| failed_jobs(&cx).await),
+            ])
+            .user_menu([MenuItem::link("Help", navis::url::page::<help>()).icon(Icon::CircleQuestionMark)])
+    }
+}
+
 /// A page taking a service beside its context, from `docs/pages.md`.
 mod extractors_guide {
     use laravel::prelude::Inject;

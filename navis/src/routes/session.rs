@@ -25,6 +25,7 @@ pub(crate) async fn show_login<U: PanelUser>(
         pages: &[],
         notices: &[],
         badges: &BTreeMap::new(),
+        items: &crate::menu::Items::default(),
     };
     let mut data = shell::context(&state.0, &visitor, &page);
     // What a page before it says once it is done, such as "your password is changed".

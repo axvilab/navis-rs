@@ -31,7 +31,7 @@ use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
 use crate::form::{self, Condition, Form, FormSpec, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
-use crate::menu::MenuGroup;
+use crate::menu::{MenuGroup, MenuParent};
 use crate::page::ErasedPage;
 use crate::record_view::{EntrySection, EntrySpec, RecordView};
 use crate::relation::{
@@ -122,6 +122,15 @@ pub trait Resource: Send + Sync + 'static {
     /// The menu group the resource sits in, a constant defined once:
     /// `const GROUP: Option<MenuGroup> = Some(SALES);`. Without one it sits at the top.
     const GROUP: Option<MenuGroup> = None;
+
+    /// The resource's place in its group, lowest first. Entries of one `sort` stand as resources
+    /// by their address, then pages.
+    const SORT: i32 = 0;
+
+    /// The resource or the page the resource's entry stands under:
+    /// `const UNDER: Option<MenuParent> = Some(MenuParent::resource::<Orders>());`. The menu is
+    /// one level deep, so a parent that is itself under another doesn't compile.
+    const UNDER: Option<MenuParent> = None;
 
     /// Whether the resource has an entry in the menu. `false` keeps out of it a resource whose
     /// records are reached through other records, such as an order's lines; its pages still
@@ -250,6 +259,8 @@ pub(crate) struct Info {
     pub plural: String,
     pub icon: Icon,
     pub group: Option<MenuGroup>,
+    pub sort: i32,
+    pub under: Option<MenuParent>,
     pub in_menu: bool,
     /// The model it shows, by its type, its name and the name a polymorphic relation's type
     /// column stores for it.
@@ -381,6 +392,8 @@ mod tests {
             plural: plural.into(),
             icon: Icon::Table,
             group: None,
+            sort: 0,
+            under: None,
             in_menu: true,
             model: TypeId::of::<M>(),
             resource: TypeId::of::<M>(),

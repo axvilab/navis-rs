@@ -528,6 +528,17 @@
 </details>
 {%- endmacro %}
 
+{#- Marks a link that opens a new tab, after its label: an arrow for the eye, words for a
+    screen reader. -#}
+{% macro new_tab_mark(lang=none) -%}
+{{ svg_icon(name="arrow-up-right", class="nv-new-tab-mark") }}<span class="nv-visually-hidden"> ({{ __("opens in a new tab", lang=lang) }})</span>
+{%- endmacro %}
+
+{#- A dot on a heading of the menu that hides its entries: one of them has a badge. -#}
+{% macro badge_inside(color="gray", lang=none) -%}
+<span class="nv-badge-inside" data-color="{{ color }}"></span><span class="nv-visually-hidden nv-badge-inside-text"> ({{ __("has a badge inside", lang=lang) }})</span>
+{%- endmacro %}
+
 {#- A heading inside a menu, such as the signed-in user's name. -#}
 {% macro dropdown_header(label=none, icon=none, color="gray") -%}
 <div class="nv-dd-header" data-color="{{ color }}">{% if icon %}{{ svg_icon(name=icon) }}{% endif %}<span>{{ label }}</span></div>

@@ -41,8 +41,9 @@ fn admins(cx: &PageContext<User>) -> bool {
 | `slug = "reports"` | the page's address, `/admin/reports`: lower-case letters, digits, `-` and `_`, beginning and ending with a letter or a digit. One of the panel's own addresses (`login`, `columns`, `pick`, `related` and the like) doesn't compile | the function's name, `sales_report` → `sales-report` |
 | `label = "Reports"` | its name in the menu, translated | the function's name, `Sales report` |
 | `icon = Icon::ChartColumn` | its icon in the menu | a page |
-| `group = SALES` | the menu group it is in, a `MenuGroup` constant ([below](#menu-groups)), after that group's resources | no group |
-| `sort = 2` | its order among the pages of its group | `0` |
+| `group = SALES` | the menu group it is in, a `MenuGroup` constant ([below](#the-menu)), after that group's resources | no group |
+| `sort = 2` | its place in its group, lowest first | `0` |
+| `under = Orders` | the resource, or the page, whose entry it stands under in the menu ([below](#entries-under-others)) | none |
 | `allowed = admins` | `fn(cx: &PageContext<User>) -> bool`, on a record's page `fn(cx: &RecordContext<User, Order>) -> bool`: who sees it in the menu and may open it; anyone else gets a 403. Every `allowed` takes the context of where it is asked, by reference: an action's takes the record's, a resource's the page's and the operation | everyone who enters the panel |
 | `badge = waiting` | `async fn(PageContext<User>) -> navis::Result<Option<Badge>>`: a badge beside it in the menu | none |
 
@@ -55,7 +56,7 @@ badge is the `Badge` block: `Badge::new("5").color(Color::Warning).tooltip("New 
 icon or a dot if you like. It is worked out on every page that shows the menu, so keep it to one
 quick query, or cache it.
 
-## Menu groups
+## The menu
 
 A group of the menu is a constant, defined once with its heading, its icon and its place among
 the groups, as `SALES` above. The pages in it name it, `group = SALES`, and so do the resources,
@@ -66,10 +67,74 @@ the groups, as `SALES` above. The pages in it name it, `group = SALES`, and so d
 | `MenuGroup::new("Sales")` | the group's heading, translated | — |
 | `.icon(Icon::Wallet)` | an icon beside the heading | none |
 | `.sort(1)` | its place among the groups, lowest first; groups of one `sort` keep the order they first appear in | `0` |
+| `.collapsible()` | a click on the heading folds the group, and the browser remembers it as the user left it | always open |
+| `.collapsed()` | it starts folded; makes it collapsible | open |
 
-The resources and pages without a group come first. In a group its resources come first, then
-its pages by their `sort`. The panel stops at start when two groups share a heading but differ in
-their icon or `sort`, naming who uses each: define the group once and name that constant.
+The group of the open page is open whatever was remembered. A folded group shows a dot when an
+entry inside has a badge. In the top bar every group is a drop-down already.
+
+The dashboard comes first, then the entries without a group, then the groups. In a group the
+entries stand by their `sort`: `sort = 2` on a page, `const SORT: i32 = 2;` on a resource,
+`.sort(2)` on a link of your own. Those of one `sort` stand as resources, pages and then links.
+The panel stops at start when two groups share a heading but differ in their icon, `sort` or
+folding, naming who uses each: define the group once and name that constant.
+
+### Entries under others
+
+An entry may stand under another one's, named by its type:
+
+```rust
+impl Resource for Refunds {
+    type Model = Refund;
+    const UNDER: Option<MenuParent> = Some(MenuParent::resource::<Orders>());
+}
+
+#[navis::page(under = Orders)]
+async fn returns(cx: PageContext<User>) -> navis::Result<Page> {
+    Ok(Page::new(cx.text("Returns")))
+}
+```
+
+`MenuParent::page::<reports>()` names a page; `under` on a page takes either. The entries under
+another show while it, or one of them, is open; until then the parent shows a dot when one of
+them has a badge. In the top bar they are always in the drop-down, under their parent. A user who
+may not see the parent finds them in their own group, or in the parent's when they name none.
+
+The menu is one level deep: standing under an entry that is itself under another doesn't compile,
+nor does standing under a resource with `IN_MENU = false` or under a resource's own page.
+
+### Links of your own
+
+`Panel::menu(..)` puts links beside the resources and the pages, `Panel::user_menu(..)` in the
+user menu, above "Sign out":
+
+```rust
+Panel::<User>::new()
+    .menu([
+        MenuItem::link("Shop", "https://shop.example.com")
+            .icon(Icon::Store)
+            .new_tab(),
+        MenuItem::link("Queue", "/horizon")
+            .group(SYSTEM)
+            .sort(9)
+            .allowed(|cx: &PageContext<User>| cx.user().is_admin)
+            .badge_using(async |cx: PageContext<User>| failed_jobs(&cx).await),
+    ])
+    .user_menu([MenuItem::link("Help", navis::url::page::<help>()).icon(Icon::CircleQuestionMark)])
+```
+
+| `MenuItem` | What it does | Default |
+|---|---|---|
+| `MenuItem::link("Queue", "/horizon")` | its label, translated, and where it leads: a text, or an address from `navis::url`. An address such as `javascript:` stops the panel at start | — |
+| `.icon(Icon::Store)` | its icon | a link in the menu, none in the user menu |
+| `.new_tab()` | opens in a new tab, with a small arrow that says so | the same tab |
+| `.allowed(..)` | who gets it. It hides the link only: what it leads to keeps its own checks | everyone who enters the panel |
+| `.group(SYSTEM)` | the menu group it is in | no group |
+| `.sort(9)` | its place in its group | `0` |
+| `.badge_using(..)` | a badge beside it: `async \|cx: PageContext<User>\|` returning `navis::Result<Option<Badge>>`, worked out on every page that shows the menu, for who gets the link | none |
+
+An entry of the user menu stands in the order written and takes no `group`, `sort` or
+`badge_using`: one that has them doesn't compile there.
 
 ## The context
 
