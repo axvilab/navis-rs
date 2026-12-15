@@ -103,9 +103,9 @@ async fn the_script_loads_in_the_head_before_the_libraries() -> laravel::Result<
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("<script src=\"http://localhost/vendor/navis/js/navis.js")
+        .assert_see("<script src=\"http://localhost/vendor/navis-script/navis.js")
         .assert_see_in_order(&[
-            "js/navis.js",
+            "navis-script/navis.js",
             "vendor/htmx-2.0.11.min.js",
             "vendor/idiomorph-ext-0.8.0.min.js",
             "</head>",
@@ -150,9 +150,24 @@ fn every_vendor_file_has_its_license() {
 /// The script asks only for addresses the panel answers.
 #[test]
 fn the_script_asks_only_for_routes_that_exist() {
-    let script = include_str!("../public/js/navis.js");
+    let script = include_str!(concat!(env!("OUT_DIR"), "/script/navis.js"));
     for gone in ["/session", "/login?next="] {
         assert!(!script.contains(gone), "navis.js still asks for {gone}");
+    }
+}
+
+/// The script is joined from its files when the crate is built: one left out of the build
+/// script's list would be missing without a word.
+#[test]
+fn every_file_of_the_script_is_joined() {
+    let script = include_str!(concat!(env!("OUT_DIR"), "/script/navis.js"));
+    for entry in std::fs::read_dir(format!("{}/resources/script", env!("CARGO_MANIFEST_DIR"))).unwrap() {
+        let file = entry.unwrap().path();
+        assert!(
+            script.contains(&std::fs::read_to_string(&file).unwrap()),
+            "{} isn't listed in build.rs",
+            file.display()
+        );
     }
 }
 
@@ -489,7 +504,7 @@ async fn a_stale_form_says_so_and_a_refusal_stays_one() -> laravel::Result<()> {
         .assert_dont_see("This page has expired");
 
     // The script tells the stale form's 403 from a refusal by the header.
-    let script = app.get("/vendor/navis/js/navis.js").await;
+    let script = app.get("/vendor/navis-script/navis.js").await;
     script.assert_ok();
     assert!(
         script
@@ -602,7 +617,7 @@ async fn cancel_leaves_a_form_without_asking() -> laravel::Result<()> {
         .assert_dont_see("data-unsaved-skip")
         .assert_see("data-modal-close");
 
-    let script = app.get("/vendor/navis/js/navis.js").await;
+    let script = app.get("/vendor/navis-script/navis.js").await;
     assert!(
         script.text().contains("data-unsaved-skip"),
         "navis.js doesn't know the mark"

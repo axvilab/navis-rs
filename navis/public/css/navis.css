@@ -3532,6 +3532,8 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 .nv-markdown { display: grid; gap: var(--nv-space-3); }
 .nv-markdown-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nv-space-3) var(--nv-space-6); }
 .nv-markdown-bar[hidden] { display: none; }
+/* Its room is kept while the field's part of the script loads, so the text doesn't move. */
+:root[data-script] .nv-markdown-bar[hidden] { display: flex; visibility: hidden; }
 .nv-markdown-modes { display: inline-flex; padding: var(--nv-space-1); border-radius: calc(var(--r) * 0.9); background: var(--nv-surface-2); box-shadow: inset 0 0 0 1px var(--nv-line); }
 .nv-markdown-mode {
   padding: var(--nv-space-2) var(--nv-space-6);

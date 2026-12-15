@@ -29,6 +29,10 @@ All notable changes to Navis are written down here. The format follows
   as before.
 - In the top bar a group's heading shows a dot when an entry inside has a badge.
 - The `badge` of a resource with `IN_MENU = false` is no longer worked out, as nothing shows it.
+- The panel's script is served at `/vendor/navis-script/navis.js`, not
+  `/vendor/navis/js/navis.js`: a proxy or CDN rule that names `/vendor/navis/` needs both. The
+  part for Markdown fields, `/vendor/navis/js/markdown.js`, is loaded only where a form has such
+  a field.
 
 ### Fixed
 
