@@ -85,8 +85,8 @@ All notable changes to Navis are written down here. The format follows
 ### Changed
 
 - Notices pop up in the middle under the top bar, no longer in the top end corner, where one that
-  stays covered the page's buttons and a table's filters; in a window narrower than 80rem they show at the foot.
-  `.notice_position(NoticePosition::TopEnd)` brings the corner back.
+  stays covered the page's buttons and a table's filters; in a window narrower than 80rem they
+  show at the foot. `.notice_position(NoticePosition::TopEnd)` brings the corner back.
 - The entries of a menu group stand by one `sort`: a page with a negative one now comes before
   the group's resources, not only before its other pages. With every `sort` at `0` the order is
   as before.
@@ -145,6 +145,7 @@ All notable changes to Navis are written down here. The format follows
   rounded number, and an unchanged save stored it.
 - Enter on a step of a form before the last opened the next one, and then neither Enter nor the
   form's button sent the form for ten seconds.
+- The trend line of a `Stat` stands on its card's bottom edge when the card beside it is taller.
 - A field that takes the focus in a dialog scrolls clear of the header and the buttons that stay.
 
 ### Removed

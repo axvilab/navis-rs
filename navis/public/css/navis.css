@@ -3207,12 +3207,16 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-stat-description { display: flex; align-items: center; gap: var(--nv-space-2); color: var(--nv-c-fg, var(--nv-muted)); font-size: calc(var(--fs) * 0.9); font-weight: 500; }
 .nv-stat-description[data-color="gray"] { color: var(--nv-muted); }
 .nv-stat-description svg { width: 1rem; height: 1rem; flex: none; }
-/* The trend runs along the card's foot, edge to edge. */
+/* The trend runs along the card's foot, edge to edge, also in a card stretched to a taller
+   neighbour's height. */
+.nv-stat:has(> .nv-stat-chart) { display: flex; flex-direction: column; }
+.nv-stat > :has(+ .nv-stat-chart) { margin-bottom: var(--nv-space-3); }
 .nv-stat-chart {
   display: block;
   width: calc(100% + 2 * var(--px));
   height: 2.25rem;
-  margin: var(--nv-space-3) calc(-1 * var(--px)) calc(-1 * var(--px));
+  flex: none;
+  margin: auto calc(-1 * var(--px)) calc(-1 * var(--px));
   color: var(--nv-c-solid, var(--nv-muted));
 }
 .nv-stat-chart-area { fill: currentColor; opacity: 0.12; }
