@@ -121,7 +121,15 @@ fn orders(table: Table<Order>) -> Table<Order, impl Complete> {
 
 fn customers(table: Table<Customer>) -> Table<Customer, impl Complete> {
     table
+        .column(Customer::name)
+        .image()
+        .round()
+        .disk("s3")
+        .label("Photo")
+        .searchable()
+        .sortable()
         .column(Customer::notes)
+        .swatch()
         .wrap()
         .when_some(Some(Color::Warning), |column, color| column.color_for("vip", color))
         .column(Customer::orders)

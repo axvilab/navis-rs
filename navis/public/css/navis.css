@@ -1089,16 +1089,51 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-sort-icon.is-sorted { opacity: 1; color: var(--nv-brand-ink); }
 
 .nv-cell-text.is-placeholder { color: var(--nv-muted); }
-/* Colour swatches. background-color only: a colour, never an image to load. */
-.nv-swatches { display: inline-flex; flex-wrap: wrap; gap: var(--nv-space-2); vertical-align: middle; }
-.nv-swatch {
-  display: inline-block;
-  width: calc(var(--fs) * 1.5);
-  height: calc(var(--fs) * 1.5);
-  border-radius: calc(var(--r) * 0.6);
+/* A colour as a dot of it, with a ring that shows on any background. background-color only: a
+   colour, never an image to load. Where there is no pointer to rest on it, the value stands
+   beside it; a table's cell keeps it for a screen reader. */
+.nv-swatch { display: inline-flex; align-items: center; gap: var(--nv-space-3); vertical-align: middle; }
+.nv-swatch-dot {
+  flex: none;
+  width: calc(var(--fs) * 1.35);
+  height: calc(var(--fs) * 1.35);
+  border: 1px solid var(--nv-muted);
+  border-radius: 50%;
   background-color: var(--nv-swatch);
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
 }
+@media (min-width: 40rem) and (hover: hover) {
+  .nv-table .nv-swatch { position: relative; }
+  .nv-table .nv-swatch-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* A stored picture: a tile of one size, as tall as a control, which the picture fills once it
+   loads. Without one, or with its file gone, the tile shows a quiet mark. */
+.nv-picture {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--h);
+  height: var(--h);
+  overflow: hidden;
+  border: 1px solid var(--nv-line);
+  border-radius: calc(var(--r) * 0.75);
+  background: var(--nv-surface-2);
+  vertical-align: middle;
+}
+.nv-picture[data-round] { border-radius: 50%; }
+.nv-picture > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.nv-picture > img[hidden] { display: none; }
+/* The browser draws the mark over an image only when it couldn't load it. */
+.nv-picture:not(:has(> img:not([hidden])))::after,
+.nv-picture > img::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--nv-surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238496a2' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Ccircle cx='9' cy='9' r='2'/%3E%3Cpath d='m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21'/%3E%3C/svg%3E") center / 50% no-repeat;
+}
+/* A record's page has the room for a larger one. */
+.nv-entry .nv-picture { width: calc(var(--h) * 2); height: calc(var(--h) * 2); border-radius: var(--r); }
+.nv-entry .nv-picture[data-round] { border-radius: 50%; }
 
 /* Lists in a cell: inline with commas, one per line, or bulleted. */
 .nv-cell-list[data-list="inline"] .nv-cell-list-item:has(+ .nv-cell-list-item, + .nv-cell-list-more, + .nv-cell-list-toggle)::after { content: ", "; }
@@ -3699,7 +3734,7 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
   .nv-table tbody td.nv-select-cell { grid-column: 1; grid-row: 1 / 3; align-self: start; padding: 0; }
   .nv-table tbody td[data-first] { grid-column: 1 / 3; grid-row: 1; }
   .nv-table tbody td[data-first] .nv-cell-main { font-weight: 600; }
-  .nv-table tbody td.nv-select-cell + td[data-first] { grid-column: 2; }
+  .nv-table tbody td.nv-select-cell ~ td[data-first] { grid-column: 2; }
   .nv-table tbody td[data-trailing] { grid-column: 3; grid-row: 1; align-self: start; position: static; width: auto; padding: 0; background: none; }
   .nv-table tbody td[data-trailing] .nv-row-actions { min-height: 0; }
   .nv-table tbody td[data-trailing]::before { content: none; }

@@ -14,6 +14,11 @@
   // Styles that only make sense with this file running, such as the column manager's grip.
   root.setAttribute("data-script", "");
   if (root.dataset.userTheme === "system" && matchMedia("(prefers-color-scheme: dark)").matches) root.dataset.theme = "dark";
+  // A picture in a cell whose file is gone gives its place to the tile under it. Listening from
+  // the start, as pictures load before the rest of this script.
+  document.addEventListener("error", function (event) {
+    if (event.target.matches && event.target.matches(".nv-picture > img")) event.target.hidden = true;
+  }, true);
   // The sidebar as the user left it, when the panel lets them fold it.
   var sidebar = localStorage.getItem("nv-sidebar");
   if (sidebar === "collapsed" && root.dataset.sidebarMode === "rail") root.dataset.sidebar = "collapsed";

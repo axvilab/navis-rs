@@ -153,6 +153,17 @@ impl<M: Model> TableSpec<M> {
         self
     }
 
+    /// Each column of files reads them from the disk the form's file field of its name keeps
+    /// them on.
+    pub(crate) fn on_disks(mut self, shelves: &[crate::form::upload::Shelf]) -> Self {
+        for column in self.generated.iter_mut().chain(&mut self.named) {
+            if let Some(shelf) = shelves.iter().find(|shelf| shelf.field == column.name) {
+                column.disk = Some(shelf.disk.clone());
+            }
+        }
+        self
+    }
+
     /// The column of the titles of the many-to-many `name`, when it is one.
     fn titles_of(&self, name: &'static str) -> Option<ColumnSpec<M>> {
         let relation = self.relations.iter().find(|relation| relation.name == name)?;

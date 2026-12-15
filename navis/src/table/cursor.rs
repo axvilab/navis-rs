@@ -21,7 +21,7 @@ use std::marker::PhantomData;
 use serde::de::DeserializeOwned;
 
 use crate::cursor::cursor;
-pub use crate::cursor::{AfterSetting, Complete, Cursor, NoItem};
+pub use crate::cursor::{AfterSetting, Complete, Cursor, ImageCursor, NoItem, OnImage};
 use crate::form::probe::{self, ValueShape};
 use crate::value::Textual;
 
@@ -211,6 +211,23 @@ impl<N> ValueCursor for OnManyToMany<N> {
 }
 #[diagnostic::do_not_recommend]
 impl<N> ColumnCursor for OnManyToMany<N> {}
+
+// A column shown as a picture is the column it was.
+#[diagnostic::do_not_recommend]
+impl<C: ColumnCursor> ValueCursor for OnImage<C> {
+    type Value = C::Value;
+    type Item = ColumnItem;
+}
+#[diagnostic::do_not_recommend]
+impl<C: ColumnCursor> ColumnCursor for OnImage<C> {}
+#[diagnostic::do_not_recommend]
+impl<C: SortableCursor> SortableCursor for OnImage<C> {}
+#[diagnostic::do_not_recommend]
+impl<C: SearchableCursor> SearchableCursor for OnImage<C> {
+    fn kind() -> Option<ValueShape> {
+        C::kind()
+    }
+}
 
 #[diagnostic::do_not_recommend]
 impl<T> ValueCursor for OnFilter<T> {

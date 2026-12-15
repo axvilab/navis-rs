@@ -84,6 +84,8 @@ pub struct Product {
 pub struct Collection {
     pub id: i64,
     pub name: String,
+    /// The colour of its labels in the shop, as `#1f7a4d`.
+    pub color: Option<String>,
     #[belongs_to_many]
     pub products: BelongsToMany<Product, Placement>,
     pub created_at: Option<Timestamp>,

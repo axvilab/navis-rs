@@ -43,7 +43,7 @@ use crate::format::Formats;
 use crate::i18n::I18n;
 use crate::icon::{Icon, IconSet};
 use crate::look::{Align, Color};
-use crate::value::{Dated, Numerical, Timed, WholeNumber};
+use crate::value::{Dated, FilePath, Numerical, Textual, Timed, WholeNumber};
 use crate::{Currency, resource};
 
 pub use crate::table::cell::CellValue;
@@ -98,6 +98,14 @@ pub(crate) enum Shape {
     Badge,
     Icon(Icon),
     Block(Box<Block>),
+    /// The stored pictures at `paths`, the first of them shown.
+    Picture {
+        paths: Vec<String>,
+        disk: Option<String>,
+        round: bool,
+    },
+    /// A dot of the colour the text is, `#rgb` or `#rrggbb`.
+    Swatch,
 }
 
 impl CellContent {
@@ -289,6 +297,18 @@ impl Shows {
     pub(crate) fn align(&self) -> Align {
         (self.align)(self.kind.as_ref())
     }
+
+    pub(crate) fn is_image(&self) -> bool {
+        self.kind.is::<ImageKind>()
+    }
+
+    /// Changes the kind, when it is a picture: a definition does while it is built, before
+    /// anything shares it.
+    pub(crate) fn change_image(&mut self, change: impl FnOnce(ImageKind) -> ImageKind) {
+        if let Some(image) = Arc::get_mut(&mut self.kind).and_then(|kind| kind.downcast_mut::<ImageKind>()) {
+            *image = change(std::mem::take(image));
+        }
+    }
 }
 
 impl std::fmt::Debug for Shows {
@@ -444,5 +464,77 @@ pub struct BadgeKind;
 impl<T> ColumnKind<T> for BadgeKind {
     fn show(&self, value: &CellValue, cx: &CellContext<'_>) -> CellContent {
         CellContent::badge(cx.text(&resource::words(&value.plain())))
+    }
+}
+
+/// A stored picture, small and of one size; of several the first, and "+N". `.image()`.
+#[derive(Clone, Debug, Default)]
+pub struct ImageKind {
+    disk: Option<String>,
+    round: bool,
+}
+
+impl ImageKind {
+    /// A picture with square corners, on the disk the form's file field of the column's name
+    /// keeps files on, else on `public`.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The disk its file is on.
+    #[must_use]
+    pub fn disk(mut self, name: impl Into<String>) -> Self {
+        self.disk = Some(name.into());
+        self
+    }
+
+    /// In a circle.
+    #[must_use]
+    pub const fn round(mut self) -> Self {
+        self.round = true;
+        self
+    }
+}
+
+impl<T: FilePath> ColumnKind<T> for ImageKind {
+    fn show(&self, value: &CellValue, _cx: &CellContext<'_>) -> CellContent {
+        let mut paths = match value {
+            CellValue::Json(json) => json
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|path| path.as_str().map(str::to_owned))
+                .collect(),
+            other => vec![other.plain()],
+        };
+        paths.retain(|path| !path.trim().is_empty());
+        CellContent {
+            shape: Shape::Picture {
+                paths,
+                disk: self.disk.clone(),
+                round: self.round,
+            },
+            ..CellContent::text("")
+        }
+    }
+}
+
+/// A colour written as `#rgb` or `#rrggbb`, as a dot of it; any other text as it is.
+/// `.swatch()`.
+#[derive(Clone, Copy, Debug)]
+pub struct SwatchKind;
+
+impl<T: Textual> ColumnKind<T> for SwatchKind {
+    fn show(&self, value: &CellValue, _cx: &CellContext<'_>) -> CellContent {
+        let text = value.plain();
+        // The text goes into a style, so nothing but a colour may.
+        let is_color = text
+            .strip_prefix('#')
+            .is_some_and(|digits| matches!(digits.len(), 3 | 6) && digits.chars().all(|c| c.is_ascii_hexdigit()));
+        CellContent {
+            shape: if is_color { Shape::Swatch } else { Shape::Text },
+            ..CellContent::text(text)
+        }
     }
 }

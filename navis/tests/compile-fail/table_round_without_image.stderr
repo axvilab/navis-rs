@@ -1,0 +1,17 @@
+error[E0277]: `.round()` and `.disk(..)` follow `.image()`, but here they follow `OnColumn<std::option::Option<std::string::String>>`
+  --> tests/compile-fail/table_round_without_image.rs:26:34
+   |
+26 |     table.column(Product::photo).round()
+   |                                  ^^^^^ needs `.image()` before it
+   |
+   = help: the trait `ImageCursor` is not implemented for `OnColumn<std::option::Option<std::string::String>>`
+   = note: they say how a picture shows and where its file is: `.column(Product::photo).image().round()`
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::round`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn round(mut self) -> Self
+   |     where
+   |         C: ImageCursor,
+   |            ^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::round`

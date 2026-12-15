@@ -37,7 +37,8 @@ apply doesn't compile:
 - after `.filter(..)` or a setting, a column's option has no column to change;
 - `.money_minor(..)` takes a column of whole numbers, `.money(..)` and `.numeric(..)` of numbers,
   `.date()` and `.since()` of dates or moments, `.time()` and `.with_seconds()` of values with a
-  time of day, `.date_time()` of both, and `.limit(..)` and `.wrap()` of text;
+  time of day, `.date_time()` of both, `.limit(..)`, `.wrap()` and `.swatch()` of text, and `.image()` of
+  stored files' paths;
 - `.kind(..)` takes a kind that shows the column's type: these options are short for the
   built-in kinds of `navis::kind`, and a plugin adds its own ([Writing a plugin: kinds](plugins.md));
 - `.sortable()` and `.searchable()` don't follow a computed column, which the database doesn't
@@ -204,6 +205,52 @@ Forms and filters of the same column show the same words, icons and colours.
 .color_for(OrderStatus::Paid, Color::Success)
 .icon_for(OrderStatus::Shipped, Icon::Truck)
 ```
+
+## Pictures and colours
+
+```rust
+table
+    .column(Product::photo)
+    .image()
+    .round()
+    .column(Product::name)
+    .column(Product::gallery)
+    .image()
+    .column(Product::color)
+    .swatch()
+```
+
+`.image()` shows the stored picture a column names: a `String`, or a `Json<Vec<String>>` of
+several, which shows the first and "+N". Every picture is a small tile of one size, so rows don't
+move while pictures load, and loads only once it is near the window. `.round()` cuts it to a
+circle. A screen reader reads the record's title. An empty column, and a file that is gone, show a
+quiet tile; `.placeholder("No photo")` shows words for an empty one. On a phone the first column
+after the pictures heads the row's card.
+
+- **The disk** is the one the form's file field of the same name keeps its files on, else
+  `public`. `.image().disk("s3")` names another.
+- **A private disk** works as far as the framework can sign an address: a local disk with a mount
+  and a private Laravel Cloud bucket show their pictures through a temporary address that works
+  for an hour, for anyone who has it. A disk without a mount has no address, so its pictures stay
+  empty tiles. An S3 disk always gives its public address: in a private bucket the browser is
+  refused, and the tile stays empty.
+- **A web address** in the column, `https://..` or `http://..`, shows as it is. Any other scheme,
+  such as `data:` or `javascript:`, is never loaded.
+- **Another host**, an S3 bucket's, a CDN's or a web address's, has to be allowed by the panel's
+  Content-Security-Policy, as for a picture in Markdown:
+
+```rust
+Panel::<User>::new().content_security_policy(Csp::new().img(Source::host("images.example.com")))
+```
+
+`.swatch()` shows a colour written as `#rgb` or `#rrggbb` as a dot of it, ringed so that it shows
+on any background. The value is there for a screen reader and where the pointer rests, and stands
+beside the dot on a touch screen and on the record's page. Any other text shows as text.
+
+A related list, a card, a page's `RecordList` and a belongs-to's `.show(Product::photo).image()`
+draw the same cells, and a download holds the path or the colour as text. Neither compiles on a
+column that can't hold one, such as a number, and `.round()` and `.disk(..)` follow `.image()`. A
+newtype over a path opts in with `impl navis::FilePath for Photo {}`.
 
 ## Filters
 

@@ -11,6 +11,8 @@
 //! A cursor is a zero-sized marker kept in `PhantomData`: it costs nothing when a definition is
 //! built and is gone before a request is served.
 
+use std::marker::PhantomData;
+
 /// Nothing named yet.
 pub struct NoItem;
 
@@ -33,6 +35,18 @@ pub trait Cursor {
 )]
 pub trait Complete: Cursor {}
 
+/// A column or a detail, the state `C`, that [`.image()`](crate::Table::image) shows as a picture:
+/// what followed it before still does, and the picture's own options with it.
+pub struct OnImage<C>(PhantomData<fn() -> C>);
+
+/// A state whose last item is shown as a picture: the picture's options follow it.
+#[diagnostic::on_unimplemented(
+    message = "`.round()` and `.disk(..)` follow `.image()`, but here they follow `{Self}`",
+    label = "needs `.image()` before it",
+    note = "they say how a picture shows and where its file is: `.column(Product::photo).image().round()`"
+)]
+pub trait ImageCursor: Cursor {}
+
 /// Makes each state a [`Cursor`], settling into the state after `=>`, and a [`Complete`] one:
 /// `cursor! { OnColumn<T>, T => AfterSetting; }`.
 macro_rules! cursor {
@@ -52,7 +66,11 @@ pub(crate) use cursor;
 cursor! {
     NoItem => NoItem;
     AfterSetting => AfterSetting;
+    OnImage<C>, C => AfterSetting;
 }
+
+#[diagnostic::do_not_recommend]
+impl<C> ImageCursor for OnImage<C> {}
 
 /// A section just started, waiting for its first field or detail: `.section("Visibility")`.
 pub struct OnSection;

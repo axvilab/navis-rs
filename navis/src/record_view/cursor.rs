@@ -25,8 +25,8 @@ use std::marker::PhantomData;
 
 use crate::cursor::cursor;
 pub use crate::cursor::{
-    AfterSetting, Complete, Cursor, NoItem, NotSection, OnFieldset, OnSection, OnTab, SectionCursor, StartsFieldset,
-    StartsSection, StartsTab, TakesColumns,
+    AfterSetting, Complete, Cursor, ImageCursor, NoItem, NotSection, OnFieldset, OnImage, OnSection, OnTab,
+    SectionCursor, StartsFieldset, StartsSection, StartsTab, TakesColumns,
 };
 
 /// A detail showing a value of `T`: a column of the model, `Order::number`, or the record a
@@ -83,6 +83,18 @@ impl<N> DetailCursor for OnManyToManyDetail<N> {
 // the whole, so only a detail of one value takes them.
 #[diagnostic::do_not_recommend]
 impl<T> SingleValueCursor for OnDetail<T> {}
+
+// A detail shown as a picture is the detail it was.
+#[diagnostic::do_not_recommend]
+impl<C: DetailCursor> DetailCursor for OnImage<C> {
+    type Value = C::Value;
+}
+#[diagnostic::do_not_recommend]
+impl<C: SingleValueCursor> SingleValueCursor for OnImage<C> {}
+#[diagnostic::do_not_recommend]
+impl<C: PageOrDetail> PageOrDetail for OnImage<C> {}
+#[diagnostic::do_not_recommend]
+impl<C: NotSection> NotSection for OnImage<C> {}
 
 #[diagnostic::do_not_recommend]
 impl PageOrDetail for NoItem {}

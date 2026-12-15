@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::form::probe::ValueShape;
-use crate::kind::{BadgeKind, DateKind, DateTimeKind, KeptKind, KindOf, NumberKind, SinceKind, TimeKind};
-use crate::value::{Dated, Holds, Numerical, Textual, Timed, WholeNumber};
+use crate::kind::{BadgeKind, DateKind, DateTimeKind, KeptKind, KindOf, NumberKind, SinceKind, SwatchKind, TimeKind};
+use crate::value::{Dated, FilePath, Holds, Numerical, Textual, Timed, WholeNumber};
 
 impl<M: Model> TableSpec<M> {
     /// The badge's colour for the value written as `value`.
@@ -285,6 +285,56 @@ impl<M: Model, C> Table<M, C> {
         C::Value: Dated,
     {
         self.kind(SinceKind)
+    }
+
+    /// Shows the stored picture the value names, small and of one size, the record's title as its
+    /// text for a screen reader. A column of several shows the first and "+N". Its file is on the
+    /// disk the form's file field of that name keeps files on, else on `public`, unless
+    /// [`disk`](Self::disk) says; an `http` or `https` address shows as it is. An empty value, or
+    /// a file that is gone, shows a quiet tile in its place.
+    ///
+    /// ```ignore
+    /// table.column(Product::photo).image().round()
+    /// ```
+    #[must_use]
+    pub fn image(self) -> Table<M, OnImage<C>>
+    where
+        C: ColumnCursor,
+        C::Value: FilePath,
+    {
+        Table::at(self.kind(ImageKind::new()).spec)
+    }
+
+    /// Shows the [picture](Self::image) in a circle, such as a person's.
+    #[must_use]
+    pub fn round(mut self) -> Self
+    where
+        C: ImageCursor,
+    {
+        self.spec.last().change_image(ImageKind::round);
+        self
+    }
+
+    /// The disk the [picture](Self::image)'s file is on, as the application's `filesystems`
+    /// names it.
+    #[must_use]
+    pub fn disk(mut self, name: impl Into<String>) -> Self
+    where
+        C: ImageCursor,
+    {
+        self.spec.last().change_image(|image| image.disk(name));
+        self
+    }
+
+    /// Shows a colour written as `#rgb` or `#rrggbb` as a dot of it, with the value where the
+    /// pointer rests and for a screen reader. Any other text shows as it is.
+    #[must_use]
+    pub fn swatch(self) -> Self
+    where
+        C: ColumnCursor,
+        C::Value: Textual,
+    {
+        self.kind(SwatchKind)
     }
 
     /// Where the text sits in the cell.

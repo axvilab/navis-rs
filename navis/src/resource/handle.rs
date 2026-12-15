@@ -67,6 +67,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .mark_choices(&choices);
         let form = fields.map(|fields| checked_form::<R>(fields, apart, &relations).borrow_marks(table.columns()));
         let shelves = form.as_ref().map(|form| form.shelves(&slug)).unwrap_or_default();
+        let table = table.on_disks(&shelves);
         let actions = checked_actions::<R>(R::actions(Actions::new()), &shelves);
         // A resource's one input gives it both forms; it may go without either.
         let (creates, edits) = (creates && actions.create, edits && actions.edit);
@@ -251,7 +252,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             relation_filters(request, &shape, state, &self.info.slug, cx).await?
         };
         let related = list::PageRelated { titles, many, filters };
-        Ok(list::view(&shape, &page, &rights, &bulk, &related, state, cx))
+        let view = list::view(&shape, &page, &rights, &bulk, &related, state, cx);
+        Ok(view.with_pictures().await)
     }
 
     /// Every action of the resource: its row and bulk actions and its form's fields' actions.
@@ -625,6 +627,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             filters: HashMap::new(),
         };
         let shown = list::view(&shape, &page, &rights, &[], &related, &state, cx);
+        let shown = shown.with_pictures().await;
         let mut cells: HashMap<String, cell::Cell> = shown
             .rows
             .into_iter()
@@ -737,7 +740,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 .as_ref()
                 .is_some_and(|form| form.link_fields().contains(&entry.name));
             let shown = match field {
-                Some(field) if !linked && crate::record_view::FIELD_KINDS.contains(&field.control) => {
+                Some(field)
+                    if !linked && !entry.as_cell && crate::record_view::FIELD_KINDS.contains(&field.control) =>
+                {
                     Some(crate::record_view::field_entry(entry.name, label, span, field))
                 }
                 _ => shape

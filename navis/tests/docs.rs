@@ -532,6 +532,41 @@ mod forum {
     }
 }
 
+/// Pictures and colours in a table, from `docs/tables.md`.
+mod pictures {
+    use laravel::db::Json;
+    use laravel::model::model;
+    use navis::csp::{Csp, Source};
+    use navis::{Complete, Panel, Table};
+
+    use crate::support::User;
+
+    #[model]
+    pub struct Product {
+        pub id: i64,
+        pub name: String,
+        pub photo: Option<String>,
+        pub gallery: Option<Json<Vec<String>>>,
+        pub color: Option<String>,
+    }
+
+    fn table(table: Table<Product>) -> Table<Product, impl Complete> {
+        table
+            .column(Product::photo)
+            .image()
+            .round()
+            .column(Product::name)
+            .column(Product::gallery)
+            .image()
+            .column(Product::color)
+            .swatch()
+    }
+
+    fn panel() -> Panel<User> {
+        Panel::<User>::new().content_security_policy(Csp::new().img(Source::host("images.example.com")))
+    }
+}
+
 /// The panel's settings the guides show.
 mod settings {
     use laravel::time::Weekday;

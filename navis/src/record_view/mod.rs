@@ -27,22 +27,23 @@ use crate::form::{ByColumn, Columns, FieldOf, FieldView, Place, ResourceInputs};
 use crate::i18n::Names;
 use crate::icon::Icon;
 use crate::kind::{
-    BadgeKind, ColumnKind, DateKind, DateTimeKind, MinorMoneyKind, MoneyKind, NumberKind, Shows, SinceKind, TimeKind,
+    BadgeKind, ColumnKind, DateKind, DateTimeKind, ImageKind, MinorMoneyKind, MoneyKind, NumberKind, Shows, SinceKind,
+    SwatchKind, TimeKind,
 };
 use crate::look::Span;
 use crate::relation::RelationSpec;
 use crate::table::cell::Cell;
 use crate::table::{ByJoin, ByQuery, Color, row_text};
-use crate::value::{Dated, Numerical, Timed, WholeNumber};
+use crate::value::{Dated, FilePath, Numerical, Textual, Timed, WholeNumber};
 use crate::window::Window;
 
 pub mod cursor;
 mod spec;
 
 pub use self::cursor::{
-    AfterSetting, Complete, Cursor, DetailCursor, NoItem, NotSection, OnDetail, OnFieldset, OnManyToManyDetail,
-    OnSection, OnTab, PageOrDetail, SectionCursor, SingleValueCursor, StartsFieldset, StartsSection, StartsTab,
-    TakesColumns,
+    AfterSetting, Complete, Cursor, DetailCursor, ImageCursor, NoItem, NotSection, OnDetail, OnFieldset, OnImage,
+    OnManyToManyDetail, OnSection, OnTab, PageOrDetail, SectionCursor, SingleValueCursor, StartsFieldset,
+    StartsSection, StartsTab, TakesColumns,
 };
 pub(crate) use self::spec::*;
 
@@ -522,6 +523,7 @@ impl<M: Model, C> RecordView<M, C> {
         K: ColumnKind<C::Value>,
     {
         self.spec.look().kind = Some(Shows::new::<K, C::Value>(kind));
+        self.spec.last().as_cell = true;
         self
     }
 
@@ -614,6 +616,56 @@ impl<M: Model, C> RecordView<M, C> {
         C: SingleValueCursor,
     {
         self.kind(BadgeKind)
+    }
+
+    /// Shows the stored picture the value names, small and of one size, the record's title as its
+    /// text for a screen reader. A column of several shows the first and "+N". Its file is on the
+    /// disk the form's file field of that name keeps files on, else on `public`, unless
+    /// [`disk`](Self::disk) says; an `http` or `https` address shows as it is. An empty value, or
+    /// a file that is gone, shows a quiet tile in its place.
+    ///
+    /// ```ignore
+    /// view.detail(Product::photo).image().round()
+    /// ```
+    #[must_use]
+    pub fn image(self) -> RecordView<M, OnImage<C>>
+    where
+        C: SingleValueCursor,
+        C::Value: FilePath,
+    {
+        RecordView::at(self.kind(ImageKind::new()).spec)
+    }
+
+    /// Shows the [picture](Self::image) in a circle, such as a person's.
+    #[must_use]
+    pub fn round(mut self) -> Self
+    where
+        C: ImageCursor,
+    {
+        self.spec.look().change_image(ImageKind::round);
+        self
+    }
+
+    /// The disk the [picture](Self::image)'s file is on, as the application's `filesystems`
+    /// names it.
+    #[must_use]
+    pub fn disk(mut self, name: impl Into<String>) -> Self
+    where
+        C: ImageCursor,
+    {
+        self.spec.look().change_image(|image| image.disk(name));
+        self
+    }
+
+    /// Shows a colour written as `#rgb` or `#rrggbb` as a dot of it, with the value where the
+    /// pointer rests and for a screen reader. Any other text shows as it is.
+    #[must_use]
+    pub fn swatch(self) -> Self
+    where
+        C: SingleValueCursor,
+        C::Value: Textual,
+    {
+        self.kind(SwatchKind)
     }
 }
 

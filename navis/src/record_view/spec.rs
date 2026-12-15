@@ -6,7 +6,7 @@ use laravel::model::Model;
 use super::{DetailOf, Empty, LabelPosition, ViewStyle};
 use crate::form::{Columns, Parts, Place, Section, Sections};
 use crate::icon::Icon;
-use crate::kind::Shows;
+use crate::kind::{ImageKind, Shows};
 use crate::relation::RelationSpec;
 use crate::table::{Color, RowText, TableSpec};
 
@@ -44,6 +44,15 @@ pub(super) struct Look<M> {
     /// The kind the value shows as, and whether its time to the second.
     pub kind: Option<Shows>,
     pub seconds: bool,
+}
+
+impl<M> Look<M> {
+    /// Changes the picture the value shows as, right after `.image()`.
+    pub(super) fn change_image(&mut self, change: impl FnOnce(ImageKind) -> ImageKind) {
+        if let Some(kind) = &mut self.kind {
+            kind.change_image(change);
+        }
+    }
 }
 
 impl<M> Default for Look<M> {
@@ -85,6 +94,8 @@ pub(crate) struct EntrySpec {
     pub prefix: Option<String>,
     pub suffix: Option<String>,
     pub color: Option<Color>,
+    /// The page names the value's kind, so it shows as a table's cell, not as its form field.
+    pub as_cell: bool,
 }
 
 impl EntrySpec {
@@ -105,6 +116,7 @@ impl EntrySpec {
             prefix: None,
             suffix: None,
             color: None,
+            as_cell: false,
         }
     }
 }

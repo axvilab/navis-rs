@@ -1,0 +1,21 @@
+error[E0277]: `i64` isn't the path of a stored file
+  --> tests/compile-fail/table_image_kind_on_number.rs:26:39
+   |
+26 |     table.column(Product::stock).kind(navis::kind::ImageKind::new())
+   |                                  ---- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needs a column that holds where a file is
+   |                                  |
+   |                                  required by a bound introduced by this call
+   |
+   = help: the trait `navis::FilePath` is not implemented for `i64`
+   = note: a file's path is a `String`, several are a `Json<Vec<String>>`, or an `Option` of either; a newtype over text says so with `impl navis::FilePath for Photo {}`
+   = note: required for `ImageKind` to implement `ColumnKind<i64>`
+   = note: required for `ImageKind` to implement `navis::kind::KindOf<i64, ColumnItem>`
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::kind`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn kind<K>(mut self, kind: K) -> Self
+...
+   |         K: KindOf<C::Value, C::Item>,
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::kind`

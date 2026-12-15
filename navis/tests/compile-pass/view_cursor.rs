@@ -120,6 +120,15 @@ fn kinds(view: RecordView<Order>) -> RecordView<Order, impl Complete> {
         .badge()
         .detail(Order::notes)
         .kind(navis::kind::BadgeKind)
+        .section("Pictures")
+        .detail(Order::notes)
+        .image()
+        .label_position(LabelPosition::Hidden)
+        .round()
+        .copyable()
+        .section("Colours")
+        .detail(Order::number)
+        .swatch()
 }
 
 fn chained(view: RecordView<Order>) -> RecordView<Order, impl Complete> {
