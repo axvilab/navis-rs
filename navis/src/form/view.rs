@@ -2,6 +2,9 @@
 
 use std::fmt::Debug;
 
+use laravel::db::Value;
+use laravel::numeric::Decimal;
+
 use super::*;
 use crate::encrypted;
 
@@ -166,7 +169,17 @@ pub(crate) fn replica<M: Model + Debug>(
 /// The value of `record`'s column `name` as a form edits it, when the model has such a column.
 fn column_value<M: Model + Debug>(record: &M, name: &str) -> Option<CellValue> {
     let column = M::META.columns.iter().find(|column| column.name == name)?;
-    cell::read(encrypted::plain(record, column)).1
+    match encrypted::plain(record, column) {
+        // More digits than a float keeps: edited as written, or saving it would round it.
+        Value::Decimal(Some(decimal)) if !fits_a_float(&decimal) => Some(CellValue::Text(decimal.to_string())),
+        value => cell::read(value).1,
+    }
+}
+
+/// Whether `decimal` is the same number after it was read as a float.
+fn fits_a_float(decimal: &Decimal) -> bool {
+    let float = decimal.to_string().parse::<f64>();
+    float.is_ok_and(|float| float.to_string().parse::<Decimal>().is_ok_and(|read| read == *decimal))
 }
 
 /// The form for a record, when `editing`, or for a new record, each field's value as `read`
@@ -527,4 +540,19 @@ pub(crate) struct ColumnView {
     pub options: Vec<Choice>,
     /// Its share of the row: text the most, numbers and dates less, a box to tick its own size.
     pub width: &'static str,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fits_a_float;
+
+    #[test]
+    fn a_decimal_with_more_digits_than_a_float_is_told() {
+        for same in ["0", "19.9900", "-0.05", "123456789012.25", "9007199254740992"] {
+            assert!(fits_a_float(&same.parse().unwrap()), "{same}");
+        }
+        for rounded in ["12345678901234567.01", "9007199254740993", "0.12345678901234567891"] {
+            assert!(!fits_a_float(&rounded.parse().unwrap()), "{rounded}");
+        }
+    }
 }

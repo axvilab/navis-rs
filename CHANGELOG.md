@@ -130,6 +130,8 @@ All notable changes to Navis are written down here. The format follows
   record whose `name`, `email` or the like is encrypted. The value shows as `••••••••` there, and
   such a record is titled by its next column or its key. A user who may not change a record gets
   its encrypted fields empty in a copy and in an action's form.
+- A form no longer rounds a `Decimal` with more digits than a float keeps, about 17: it showed the
+  rounded number, and an unchanged save stored it.
 
 ### Removed
 
