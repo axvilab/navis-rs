@@ -228,12 +228,18 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
-    pub(crate) fn learn<M: Model + Serialize>(model: &M) -> Self {
+    pub(crate) fn learn<M: Model + Serialize + std::fmt::Debug>(model: &M) -> Self {
         let json = serde_json::to_value(model).unwrap_or_default();
         let mut kinds = HashMap::new();
         let mut exposed = HashSet::new();
         for field in M::META.columns {
-            kinds.insert(field.name, cell::read((field.value)(model)).0);
+            // Ciphertext holds nothing to search or sort by.
+            let kind = if crate::encrypted::holds(model, field) {
+                Kind::Other
+            } else {
+                cell::read((field.value)(model)).0
+            };
+            kinds.insert(field.name, kind);
             if json.get(field.field).is_some() {
                 exposed.insert(field.name);
             }

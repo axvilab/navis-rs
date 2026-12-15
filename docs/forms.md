@@ -326,6 +326,24 @@ language's decimal separator; people may type it their own way (`1 234,50`, or `
 thousand and more where the decimals follow a point), and the form reads it back in the
 currency's own decimals.
 
+## Encrypted columns
+
+A field of a column of the framework's `Encrypted` type, such as `Encrypted<String>`, holds the
+plain value: a save encrypts it again, and one that changes nothing writes nothing. Only the
+forms of a user who may change the record show it: its own, a copy's and a row action's. A copy
+made by a user who may not change the record starts with that field empty.
+
+Everywhere else (a table, a record's page, a download, a record's title) the value shows as
+`••••••••`, which says only that there is one. To show more of it, work it out yourself:
+
+```rust
+.computed("iban", |account: &Account| account.iban.chars().take(4).collect::<String>() + "…")
+```
+
+A value with several lines, such as a private key, needs `.textarea()`: a box of one line drops
+the breaks. A column of plain text that the application encrypts itself is text to the panel: it
+shows, and saves, what the column holds.
+
 ## Fields' actions
 
 `.suffix_action(..)` and `.prefix_action(..)` put an action's button in a field's box. It runs

@@ -260,7 +260,7 @@ pub(super) struct RelatedGroup<'a, 'c, M> {
     pub(super) columns: Vec<&'c ColumnSpec<M>>,
 }
 
-impl<M> RelatedGroup<'_, '_, M> {
+impl<M: std::fmt::Debug> RelatedGroup<'_, '_, M> {
     /// The values of the rows that lead to the group's records: what the belongs-to columns'
     /// rows hold, and the keys the to-many columns loaded (`many`, by column, by row).
     fn values(&self, rows: &[M], many: &HashMap<String, Vec<ManyCell>>) -> Vec<laravel::db::Value<'static>> {
@@ -357,7 +357,7 @@ pub(crate) fn many_values<M: Model + serde::Serialize>(
 
 /// What the columns of relations show for `rows`, whose to-many columns hold `many`: one query
 /// for each related resource.
-pub(super) async fn page_titles<'a, M: Model>(
+pub(super) async fn page_titles<'a, M: Model + std::fmt::Debug>(
     request: &Request,
     shape: &Shape<'_, M>,
     rows: &[M],
@@ -423,7 +423,10 @@ pub(super) fn titled<R: Resource>(row: &R::Model, shows: &[&'static str], edit: 
                 .columns
                 .iter()
                 .find(|field| field.name == *show)?;
-            Some((*show, (field.value)(row).into_owned()))
+            Some((
+                *show,
+                crate::encrypted::shown(row, field.field, (field.value)(row)).into_owned(),
+            ))
         })
         .collect();
     Titled {

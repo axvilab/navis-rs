@@ -893,6 +893,26 @@ fn every_rust_block_of_the_guides_is_in_this_file() {
     );
 }
 
+/// What a table shows of an encrypted column, from `docs/forms.md`.
+mod encrypted_guide {
+    use laravel::crypt::Encrypted;
+    use laravel::model::model;
+    use navis::{Complete, Table};
+
+    #[model]
+    pub struct Account {
+        pub id: i64,
+        #[serde(skip)]
+        pub iban: Encrypted<String>,
+    }
+
+    #[rustfmt::skip]
+    fn table(table: Table<Account>) -> Table<Account, impl Complete> {
+        table
+            .computed("iban", |account: &Account| account.iban.chars().take(4).collect::<String>() + "…")
+    }
+}
+
 /// Fields per form, replicate, and the built-in actions taken away, from `docs/forms.md` and
 /// `docs/actions.md`.
 mod per_form_guide {

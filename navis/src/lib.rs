@@ -40,6 +40,7 @@ pub mod auth;
 pub mod block;
 pub mod csp;
 mod cursor;
+mod encrypted;
 mod error_page;
 pub mod form;
 mod format;

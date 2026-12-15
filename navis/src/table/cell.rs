@@ -224,7 +224,7 @@ fn by_kind(look: Look<'_>, kind: Option<Kind>) -> Align {
 }
 
 /// The cell of `column` for one model.
-pub(crate) fn cell<M>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -> Cell {
+pub(crate) fn cell<M: std::fmt::Debug>(column: &ColumnSpec<M>, model: &M, cx: &CellContext<'_>) -> Cell {
     let (kind, value) = read(column.read.value(model));
     shown(column, column.look(), kind, value, model, cx)
 }
@@ -284,10 +284,10 @@ fn shown<M>(
         cell.empty = true;
         return cell;
     };
-    if column.copyable {
-        cell.copy = Some(value.plain());
-    }
     let plain = value.plain();
+    if column.copyable && plain != crate::encrypted::HIDDEN {
+        cell.copy = Some(plain.clone());
+    }
     let lead = look
         .icons
         .iter()

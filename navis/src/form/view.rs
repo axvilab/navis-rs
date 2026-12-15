@@ -1,6 +1,9 @@
 //! A form as the template draws it: its sections and fields, with their values.
 
+use std::fmt::Debug;
+
 use super::*;
+use crate::encrypted;
 
 /// One field, as the form template draws it.
 #[derive(Debug, Serialize)]
@@ -103,20 +106,22 @@ impl PartView {
     }
 }
 
-/// The form for `record`, or for a new record when there is none. Fields the form can't draw
-/// yet (lists, nested structs) are left out.
-pub(crate) fn view<M: Model>(
+/// The form for `record` as someone who only looks at it sees it: an encrypted value is there,
+/// but hidden. Fields the form can't draw yet (lists, nested structs) are left out.
+pub(crate) fn view<M: Model + Debug>(
     form: &FormSpec<M>,
     record: Option<&M>,
     names: &Names<'_>,
     zone: &TimeZone,
 ) -> Vec<SectionView> {
-    starting(form, record, None, names, zone)
+    let hidden = record.map(|record| encrypted::each(record, &encrypted::HIDDEN.into()));
+    starting(form, record, hidden.as_ref(), names, zone)
 }
 
-/// [`view`], each field starting from its value in `start`, what the resource's `create` or
-/// `edit` gave, when it is there; from the record otherwise, or empty.
-pub(crate) fn starting<M: Model>(
+/// The form to fill in, for `record`, which the user may change, or for a new record when there
+/// is none: each field starts from its value in `start`, what the resource's `create` or `edit`
+/// gave, when it is there; from the record otherwise, an encrypted value in plain text, or empty.
+pub(crate) fn starting<M: Model + Debug>(
     form: &FormSpec<M>,
     record: Option<&M>,
     start: Option<&serde_json::Map<String, serde_json::Value>>,
@@ -136,7 +141,7 @@ pub(crate) fn starting<M: Model>(
 /// column of the model starts from the source's value, but those `except` names and file
 /// fields, which a copy never shares; any other field from its value in `start`, what the
 /// resource's `create` gave, or empty.
-pub(crate) fn replica<M: Model>(
+pub(crate) fn replica<M: Model + Debug>(
     form: &FormSpec<M>,
     source: &M,
     except: &[&'static str],
@@ -158,10 +163,10 @@ pub(crate) fn replica<M: Model>(
     drawn(form, false, &read, names, zone)
 }
 
-/// The value of `record`'s column `name`, when the model has such a column.
-fn column_value<M: Model>(record: &M, name: &str) -> Option<CellValue> {
+/// The value of `record`'s column `name` as a form edits it, when the model has such a column.
+fn column_value<M: Model + Debug>(record: &M, name: &str) -> Option<CellValue> {
     let column = M::META.columns.iter().find(|column| column.name == name)?;
-    cell::read((column.value)(record)).1
+    cell::read(encrypted::plain(record, column)).1
 }
 
 /// The form for a record, when `editing`, or for a new record, each field's value as `read`

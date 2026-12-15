@@ -248,6 +248,12 @@ async fn choose_for<U: PanelUser>(
     for unkept in resource.unkept_fields() {
         input.remove(unkept);
     }
+    let copied = input.get("_replicate").and_then(sent_text);
+    if let Some(record) = key.as_deref().or(copied.as_deref()) {
+        for (secret, _) in resource.encrypted_values(&request, record).await? {
+            input.remove(secret);
+        }
+    }
     let sent = input.get(&field).and_then(sent_text).filter(|value| !value.is_empty());
     trim_draft(&mut input);
     let at = laravel::now().timestamp().as_second();
@@ -402,6 +408,9 @@ async fn field_action<U: PanelUser>(
         .await?;
     let back = back_on(state, resource.as_ref(), &request, sent.back.as_deref());
     let script = request.header("hx-request") == Some("true");
+    if !script {
+        save::without_stored_secrets(&mut request, resource.as_ref(), key.or(sent.replicate.as_deref())).await?;
+    }
     let i18n = &state.0.i18n;
     let mut asking = Value::Null;
     let mut notices = Vec::new();

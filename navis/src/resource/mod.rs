@@ -99,7 +99,7 @@ pub use self::traits::*;
 )]
 pub trait Resource: Send + Sync + 'static {
     /// The model the resource shows.
-    type Model: Model + Serialize + Send + Sync;
+    type Model: Model + Serialize + std::fmt::Debug + Send + Sync;
 
     /// The name of one record, such as "Product". The model's name in words by default.
     const LABEL: Option<&'static str> = None;
@@ -346,10 +346,13 @@ fn only<'a>(infos: impl Iterator<Item = &'a Info>, wanted: impl Fn(&Info) -> boo
 
 /// A record's title when the resource gives none: a column that usually names a record, else the
 /// table's first unique column, else the key, as `#12`.
-fn default_title<M: Model>(record: &M) -> String {
+fn default_title<M: Model + std::fmt::Debug>(record: &M) -> String {
     const NAMING: [&str; 7] = ["name", "title", "label", "subject", "reference", "sku", "email"];
     let text = |name: &str| {
         let column = M::META.columns.iter().find(|column| column.name == name)?;
+        if crate::encrypted::holds(record, column) {
+            return None;
+        }
         match crate::table::cell::read((column.value)(record)).1? {
             crate::table::cell::CellValue::Text(text) if !text.trim().is_empty() => Some(text),
             _ => None,
