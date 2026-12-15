@@ -876,7 +876,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             .as_ref()
             .map(|logo| logo.checked().unwrap_or_else(|error| panic!("Navis: {error}")));
         if let Some(favicon) = &self.favicon {
-            crate::theme::safe_url(favicon).unwrap_or_else(|error| panic!("Navis: {error}"));
+            crate::theme::safe_url("the favicon", favicon).unwrap_or_else(|error| panic!("Navis: {error}"));
         }
         let slugs: Vec<String> = resources.keys().cloned().collect();
         let pages = crate::page::all::<U>(&slugs);

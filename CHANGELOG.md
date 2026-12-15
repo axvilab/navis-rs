@@ -119,6 +119,8 @@ What 0.5 deprecated is gone; each line names what replaces it.
 - `ViewStyle::DisabledForm` on a resource without a form stops the application at start, naming
   it; it was ignored.
 - A resource's `table` runs once at start, not twice.
+- A wrong address of a logo, a favicon, a font or a stylesheet says at start whose it is, and an
+  empty one that it is empty.
 
 ## [0.5.2] - 2026-12-14
 
