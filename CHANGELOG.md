@@ -30,6 +30,11 @@ All notable changes to Navis are written down here. The format follows
 - In the top bar a group's heading shows a dot when an entry inside has a badge.
 - The `badge` of a resource with `IN_MENU = false` is no longer worked out, as nothing shows it.
 
+### Fixed
+
+- In a narrow window the menu's drawer shows the names, headings and badges when the sidebar was
+  folded to its icons in a wide one.
+
 ## [0.6.0] - 2026-12-15
 
 ### Added

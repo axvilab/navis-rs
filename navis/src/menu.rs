@@ -224,7 +224,10 @@ pub struct MenuItem<U, P = InMenu> {
     place: PhantomData<fn() -> (U, P)>,
 }
 
-type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+/// Who gets an entry, and its badge, each with the type of user forgotten.
+type Asked = Arc<dyn Fn(&ErasedPage) -> bool + Send + Sync>;
+type Badged =
+    Arc<dyn Fn(ErasedPage) -> Pin<Box<dyn Future<Output = laravel::Result<Option<Badge>>> + Send>> + Send + Sync>;
 
 /// A [`MenuItem`] with its types forgotten.
 #[derive(Clone)]
@@ -235,8 +238,8 @@ pub(crate) struct Item {
     pub new_tab: bool,
     group: Option<MenuGroup>,
     sort: i32,
-    allowed: Option<Arc<dyn Fn(&ErasedPage) -> bool + Send + Sync>>,
-    badge: Option<Arc<dyn Fn(ErasedPage) -> Boxed<laravel::Result<Option<Badge>>> + Send + Sync>>,
+    allowed: Option<Asked>,
+    badge: Option<Badged>,
 }
 
 /// Where a [`MenuItem`] leads: a text, or an address from [`url`](crate::url).
