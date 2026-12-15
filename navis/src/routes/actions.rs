@@ -326,6 +326,13 @@ async fn run_action<U: PanelUser>(
     if let Some(parent) = parent_of(state, &visit, request, handler, (via.as_deref(), &keys)).await? {
         parts.extensions.insert(parent);
     }
+    // A row action's form started from its record.
+    if let (Kind::Row, true, Some(key)) = (kind, info.asks, keys.first()) {
+        let times = resource
+            .exact_times(request, key, Some(action), reader(state, &visit))
+            .await?;
+        with_exact_times(request, &typed, times);
+    }
     let ran = match (typed.refused(), precognitive(request)) {
         (errors, Some(only)) => {
             // Nothing wrong so far: the next step opens; else the form comes back with what is.
