@@ -97,6 +97,16 @@ pub(super) fn check_unsent<R: Queries + Access + Writes>(form: &FormSpec<R::Mode
     }
 }
 
+/// Stops at start when the resource asks for its record's page as its form shown disabled, but
+/// has no form.
+pub(super) fn check_view_style<R: Resource>(style: Option<crate::record_view::ViewStyle>, has_form: bool) {
+    assert!(
+        has_form || style != Some(crate::record_view::ViewStyle::DisabledForm),
+        "Navis: `{}` shows its record's page as a disabled form (`ViewStyle::DisabledForm`), but it has no form; give it an `input = ..`, or leave the style out",
+        short_name(std::any::type_name::<R>())
+    );
+}
+
 /// Stops at start when the resource lists [`Action::replicate`](crate::Action::replicate) but
 /// creates no records, so the copy would have no form to open.
 pub(super) fn check_replicate<R: Queries + Access + Writes>(actions: &Actions<R::Model>, creates: bool) {

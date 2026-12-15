@@ -116,6 +116,8 @@ What 0.5 deprecated is gone; each line names what replaces it.
 - A field that picks several records takes at most 10,000, a filter at most 200 values from the
   address, and a page of a picker's records far past the last one is empty: none of them is an
   error of the database.
+- `ViewStyle::DisabledForm` on a resource without a form stops the application at start, naming
+  it; it was ignored.
 
 ## [0.5.2] - 2026-12-14
 
