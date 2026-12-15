@@ -118,6 +118,7 @@ What 0.5 deprecated is gone; each line names what replaces it.
   error of the database.
 - `ViewStyle::DisabledForm` on a resource without a form stops the application at start, naming
   it; it was ignored.
+- A resource's `table` runs once at start, not twice.
 
 ## [0.5.2] - 2026-12-14
 

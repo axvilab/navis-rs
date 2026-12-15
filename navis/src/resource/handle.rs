@@ -82,10 +82,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .or_else(|| form.as_ref().map(FormSpec::entries))
             .map(|(columns, entries)| {
                 let names: Vec<&'static str> = entries.iter().map(|entry| entry.name).collect();
-                let table = R::table(Table::generated(relations.clone()))
-                    .finished()
-                    .checked()
-                    .mark_choices(&choices)
+                let table = table
+                    .clone()
                     .for_record(&names)
                     .money_as(&form.as_ref().map(FormSpec::money_fields).unwrap_or_default());
                 (columns, entries, view.dress(table))
