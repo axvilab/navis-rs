@@ -483,8 +483,10 @@ impl<M: Model, C, I> Form<M, C, I> {
 
     /// Shows the field only while another field holds `value`: a box ticked (`true`), a choice
     /// made (`Status::Draft`), a word typed. Called again for the same field, any of the values
-    /// shows it. While hidden the field isn't sent, so the input struct must let it be missing:
-    /// an `Option`, or a rule such as `required_if`. The other field is named as
+    /// shows it. While hidden the field isn't sent, and a value sent for it anyway is dropped
+    /// before the input struct reads it, so the struct must let it be missing: a `Sometimes`,
+    /// which keeps the record's value, or an `Option`, which writes it empty, with a rule such
+    /// as `required_if` when it is needed once shown. The other field is named as
     /// [`field`](Self::field) names one: a column of the model or a field of the input struct,
     /// on an action's form a field of the action's input struct.
     ///

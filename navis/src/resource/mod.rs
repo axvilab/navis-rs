@@ -29,7 +29,7 @@ use crate::action::{self, Actions, Done, Gate, Permission, Run, Spec};
 use crate::form::probe::Field;
 use crate::form::upload::Shelf;
 use crate::form::upload::{FileView, Uploads};
-use crate::form::{self, Form, FormSpec, ListShape, Money, Place, SectionView, Shapes};
+use crate::form::{self, Condition, Form, FormSpec, ListShape, Money, Place, SectionView, Shapes};
 use crate::i18n::Reader;
 use crate::menu::MenuGroup;
 use crate::page::ErasedPage;

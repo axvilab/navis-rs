@@ -478,7 +478,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let Some(form) = &self.form else {
             return Uploads::new(Vec::new(), removed.fields, removed.files);
         };
-        Uploads::new(form.shelves(&self.info.slug), removed.fields, removed.files).without(form.unsent(editing))
+        let mut unsent = form.unsent(editing);
+        unsent.extend(removed.hidden);
+        Uploads::new(form.shelves(&self.info.slug), removed.fields, removed.files).without(unsent)
     }
 
     /// The files the fields hold now, with where they can be opened.

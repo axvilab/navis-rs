@@ -56,6 +56,7 @@ use crate::table::list::Choice;
 use crate::table::{ByJoin, ByQuery, ColumnSpec, Marks, listed};
 
 mod build;
+mod condition;
 pub mod cursor;
 mod options;
 mod section;
@@ -63,6 +64,7 @@ mod spec;
 mod values;
 mod view;
 
+pub(crate) use self::condition::{Condition, From, hidden};
 pub use self::cursor::{
     AfterSetting, BelongsToCursor, Complete, Cursor, FieldCursor, NoItem, NotSection, OnBelongsToField, OnField,
     OnFieldset, OnManyToManyField, OnSection, OnStep, OnTab, PickerCursor, SectionCursor, StartsFieldset,

@@ -729,6 +729,25 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
+    fn shown_value<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        field: &'a str,
+        reader: Reader<'a>,
+    ) -> Boxed<'a, Option<String>> {
+        Box::pin(async move {
+            let (Some(form), Some(record)) = (&self.form, self.find(request, key).await?) else {
+                return Ok(None);
+            };
+            Ok(form::view(form, Some(&record), &reader.names(), reader.zone)
+                .into_iter()
+                .flat_map(|section| section.fields)
+                .find(|view| view.name == field)
+                .map(|view| view.value))
+        })
+    }
+
     fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>> {
         Box::pin(async move {
             let Some(form) = &self.form else {
@@ -875,6 +894,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(|form| form.unsent(editing)).unwrap_or_default()
     }
 
+    fn conditions(&self, editing: bool) -> Vec<Condition> {
+        self.form
+            .as_ref()
+            .map(|form| form.conditions(editing))
+            .unwrap_or_default()
+    }
+
     fn precognition<'a>(
         &'a self,
         request: &'a Request,
@@ -896,6 +922,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn store<'a>(
         &'a self,
         request: &'a Request,
+        hidden: Vec<&'static str>,
         picking: Option<&'a form::Picker>,
         seen: Seen<'a>,
         via: Option<Via>,
@@ -915,7 +942,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 None => (None, "", None),
             };
             let outside = std::sync::atomic::AtomicBool::new(false);
-            let uploads = self.uploads(Removed::default(), false);
+            let uploads = self.uploads(
+                Removed {
+                    hidden,
+                    ..Removed::default()
+                },
+                false,
+            );
             let links = Links::default();
             // The record and its links together, or neither; and, from a related list, only
             // when the list's relation holds it.
@@ -1029,6 +1062,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.spec(kind, slug)
             .and_then(|spec| spec.form.as_ref())
             .map(FormSpec::shapes)
+            .unwrap_or_default()
+    }
+
+    fn action_conditions(&self, kind: Kind, slug: &str) -> Vec<Condition> {
+        self.spec(kind, slug)
+            .and_then(|spec| spec.form.as_ref())
+            .map(|form| form.conditions(false))
             .unwrap_or_default()
     }
 

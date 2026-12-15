@@ -90,6 +90,13 @@ What 0.5 deprecated is gone; each line names what replaces it.
 | `Done::invalid(..)`, `.and_invalid(..)` | `Filled::invalid(..)`, `.and_invalid(..)` |
 | `Row::wrap(bool)` | `.without_wrap()` for `false`; leave `true` out |
 
+### Fixed
+
+- A field hidden by `.visible_when(..)` is hidden for the server too: a value sent for it anyway
+  is dropped before the input struct reads it, in a resource's and an action's form, and its
+  files aren't stored or removed. A hidden list that is an `Option` or a `Sometimes` is left out,
+  as any other hidden field, instead of written empty.
+
 ## [0.5.2] - 2026-12-14
 
 ### Added
