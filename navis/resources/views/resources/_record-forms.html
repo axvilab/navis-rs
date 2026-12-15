@@ -1,6 +1,6 @@
 {#- The forms the buttons in a record's header send: its delete, and its other actions, each
     sent to its own address as a row's are. -#}
-{%- if delete is defined %}
+{%- if delete is defined and not delete.refused %}
 <form method="post" action="{{ delete.url }}{% if dialog_page is defined and dialog_page %}?from={{ dialog_page | urlencode }}{% endif %}" id="{{ record_ids | default("nv-") }}delete-record" hidden>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
   <input type="hidden" name="records[]" value="{{ delete.key }}">

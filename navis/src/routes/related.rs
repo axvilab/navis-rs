@@ -112,8 +112,12 @@ async fn related_view<U: PanelUser>(
     }
     let creates = editable
         && (base.fill.is_some() || (base.list.linked && base.list.create && links.is_some() && child.has_form()));
-    let create = match creates {
-        true if child.may_create(request).await? => {
+    let may_create = match creates {
+        true => child.may_create(request).await?,
+        false => refusal::no(),
+    };
+    let create = match refusal::is_plain(&may_create) {
+        false => {
             let mut query = form_urlencoded::Serializer::new(String::new());
             query.append_pair("via", &via);
             query.append_pair("back", back);
@@ -122,9 +126,10 @@ async fn related_view<U: PanelUser>(
                 "label": info.create_label(i18n, &visit.lang),
                 "attrs": opener(&address, child.place(false)),
                 "url": address,
+                "refused": why(state, &visit.lang, &may_create),
             })
         }
-        _ => Value::Null,
+        true => Value::Null,
     };
     Ok(Some(serde_json::json!({
         "id": format!("nv-related-{relation}"),
@@ -205,10 +210,11 @@ pub(super) async fn card_view<U: PanelUser>(
         .filter(|(column, _)| !column.hidden)
         .map(|(column, cell)| serde_json::json!({ "label": column.label, "cell": cell }))
         .collect();
-    let edit = (base.list.edit && row.editable).then(|| {
+    let edit = (row.editable || row.edit_refused.is_some()).then(|| {
         serde_json::json!({
             "url": row.edit_url,
             "attrs": opener(&row.edit_url, child.place(true)),
+            "refused": row.edit_refused,
         })
     });
     let view = row.view_url.as_ref().map(|url| {
@@ -223,7 +229,9 @@ pub(super) async fn card_view<U: PanelUser>(
         .url
         .as_ref()
         .map(|url| serde_json::json!({ "url": url, "attrs": { "hx-boost": "false" } }));
-    let link = own.or_else(|| view.clone()).or_else(|| edit.clone());
+    let link = own
+        .or_else(|| view.clone())
+        .or_else(|| edit.clone().filter(|_| row.editable));
     Ok(Some(serde_json::json!({
         "id": format!("nv-card-{relation}"),
         "heading": heading,
@@ -289,6 +297,7 @@ async fn link_view<U>(
                 "leaves": false,
                 "shown": Value::Null,
                 "delete": false,
+                "refused": Value::Null,
             });
             if let Some(actions) = row["actions"].as_array_mut() {
                 actions.push(detach);
@@ -307,9 +316,11 @@ async fn link_view<U>(
                 "leaves": false,
                 "shown": Value::Null,
                 "delete": false,
+                "refused": Value::Null,
             }));
         }
         table["selectable"] = Value::Bool(true);
+        table["boxes"] = Value::Bool(true);
         table["has_actions"] = Value::Bool(true);
         // With "Detach" on every row, a row with an action of its own has two: they are placed
         // again.

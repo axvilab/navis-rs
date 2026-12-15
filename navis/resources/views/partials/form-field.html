@@ -3,7 +3,9 @@
 {#- A field's action: a button in its box that sends the whole form to the action. With the
     script the form comes back in place; without it, the page does. -#}
 {%- macro field_action(view, url, form) -%}
-{%- if view.confirm %}
+{%- if view.refused %}
+{{- "" }}<button type="button" class="nv-affix-button" aria-disabled="true" data-refused data-tooltip="{{ view.refused }}">{{ svg_icon(name=view.icon or "wand-sparkles") }}<span class="nv-visually-hidden">{{ view.label }}</span>{{ nv.why(view.refused) }}</button>
+{%- elif view.confirm %}
 {{- nv.affix_button(label=view.label, icon=view.icon or "wand-sparkles", type="submit", attrs={"formaction": url, "formnovalidate": "", "hx-post": url, "hx-target": "#" ~ form, "hx-select": "#" ~ form, "hx-swap": "morph:outerHTML", "hx-push-url": "false", "data-confirm": view.confirm, "data-confirm-description": view.explain or "", "data-confirm-label": view.label, "data-confirm-color": view.color}, color=view.color) -}}
 {%- else %}
 {{- nv.affix_button(label=view.label, icon=view.icon or "wand-sparkles", type="submit", attrs={"formaction": url, "formnovalidate": "", "hx-post": url, "hx-target": "#" ~ form, "hx-select": "#" ~ form, "hx-swap": "morph:outerHTML", "hx-push-url": "false"}, color=view.color) -}}

@@ -108,7 +108,7 @@ pub(crate) async fn pick<U: PanelUser>(
     let key = query.key.as_deref().filter(|key| !key.is_empty());
     let allowed = match key {
         Some(key) => resource.may_update(&request, key).await?,
-        None => resource.may_create(&request).await?,
+        None => resource.may_create(&request).await?.allowed(),
     };
     if !allowed {
         return Err(laravel::abort(403));
@@ -124,7 +124,9 @@ pub(crate) async fn pick<U: PanelUser>(
     // "Create …": the related resource's form, which comes back to the form with the new record.
     let scripted = request.header("hx-request") == Some("true");
     let create = match back {
-        Some(back) if !scripted && picker.creatable && related.has_form() && related.may_create(&request).await? => {
+        Some(back)
+            if !scripted && picker.creatable && related.has_form() && related.may_create(&request).await?.allowed() =>
+        {
             let mut pairs = form_urlencoded::Serializer::new(String::new());
             pairs.append_pair("pick_for", back);
             pairs.append_pair("pick_field", &field);

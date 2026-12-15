@@ -1345,7 +1345,7 @@ fn access(
                 true,
                 quote! {
                     let ::std::option::Option::Some(cx) = ::navis::__private::page_context::<#user>(request).await? else {
-                        return ::std::result::Result::Ok(false);
+                        return ::navis::__private::Allowance::answer(false);
                     };
                     ::navis::__private::Allowance::answer(#resource::allowed(&cx, operation).await)
                 },
@@ -1355,15 +1355,15 @@ fn access(
             true,
             quote! {
                 match operation {
-                    ::navis::__private::Operation::ViewAny => request.can(#policy::view_any, ()).await,
-                    ::navis::__private::Operation::View(record) => request.can(#policy::view, record).await,
-                    ::navis::__private::Operation::Create => request.can(#policy::create, ()).await,
-                    ::navis::__private::Operation::Update(record) => request.can(#policy::update, record).await,
-                    ::navis::__private::Operation::Delete(record) => request.can(#policy::delete, record).await,
+                    ::navis::__private::Operation::ViewAny => ::navis::__private::decided(request, #policy::view_any, ()).await,
+                    ::navis::__private::Operation::View(record) => ::navis::__private::decided(request, #policy::view, record).await,
+                    ::navis::__private::Operation::Create => ::navis::__private::decided(request, #policy::create, ()).await,
+                    ::navis::__private::Operation::Update(record) => ::navis::__private::decided(request, #policy::update, record).await,
+                    ::navis::__private::Operation::Delete(record) => ::navis::__private::decided(request, #policy::delete, record).await,
                 }
             },
         ),
-        (None, None) => (false, quote! { ::std::result::Result::Ok(true) }),
+        (None, None) => (false, quote! { ::navis::__private::Allowance::answer(true) }),
     };
     quote! {
         impl ::navis::__private::Access for #resource {
@@ -1373,7 +1373,7 @@ fn access(
             async fn allows(
                 request: &::navis::__private::Request,
                 operation: ::navis::__private::Operation<'_, #model>,
-            ) -> ::navis::__private::Result<bool> {
+            ) -> ::navis::__private::Result<::navis::__private::Answer> {
                 #answer
             }
 

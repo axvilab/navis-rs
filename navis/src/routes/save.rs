@@ -637,11 +637,9 @@ async fn answer<U: PanelUser>(
                     (None, sections, None)
                 }
             };
-            let editing = editing.as_ref().map(|(key, title, deletable)| Editing {
-                key,
-                title,
-                deletable: *deletable,
-            });
+            let editing = editing
+                .as_ref()
+                .map(|(key, title, deletable)| Editing { key, title, deletable });
             let (template, mut data) = form_data(state, visit, resource, sections, editing, &back, dialog)?;
             if key.is_some() {
                 limit_form(state, request, resource, &mut data).await?;

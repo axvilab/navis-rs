@@ -469,8 +469,10 @@ async fn allowed(cx: &PageContext<User>, operation: Operation<'_, Post>) -> bool
 }
 ```
 
-It hides the buttons a user may not use and refuses their routes with a 403. It answers `bool`,
-or `navis::Result<bool>` when it asks something that may fail, such as a policy:
+It hides the buttons a user may not use and refuses their routes with a 403. It answers `bool`, or
+`laravel::auth::Access`, whose `Access::deny("Published posts stay")` shows the button
+[disabled, with the reason](actions.md#shown-disabled-with-the-reason), or a `navis::Result` of
+either when it asks something that may fail, such as a policy:
 `cx.user().can(PostPolicy::publish, post).await`. A resource with both `policy` and `allowed`
 doesn't compile.
 

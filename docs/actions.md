@@ -205,6 +205,50 @@ A user who may not run an action doesn't see its button, and the server refuses 
 when it is sent anyway. Of the selected records, a bulk action runs on those the user may run it
 on and says how many were left out.
 
+### Shown disabled, with the reason
+
+A plain `false` leaves the button out. Where the user should know why, answer with the framework's
+`laravel::auth::Access`, as a policy method may: refused with `Access::deny("..")`, the button
+shows disabled and says why.
+
+```rust
+Action::new("refund").allowed(|cx: &RecordContext<User, Order>| match cx.record().status {
+    OrderStatus::Paid => Access::allow(),
+    OrderStatus::Placed => Access::deny("Nothing has been paid yet"),
+    _ => false.into(),
+})
+```
+
+A policy says it the same way, for Edit, Delete, Create and Duplicate too:
+
+```rust
+#[policy]
+impl OrderPolicy {
+    pub fn delete(user: &User, order: &Order) -> Access {
+        if order.status == OrderStatus::Paid {
+            return Access::deny("Paid orders can't be deleted");
+        }
+        user.is_admin.into()
+    }
+}
+```
+
+- It holds wherever the action shows: a row and its menu, a record's header, the bar of the
+  selected rows, a `RecordList`, a form's field, and a [button](#running-it-from-elsewhere) of a
+  page or a notice.
+- The reason shows where the button is pointed at, focused or pressed, and under the item's label in
+  a menu. The button keeps its place among the keyboard's stops, and a screen reader reads the reason
+  with its label. It works without the script.
+- It is translated like any caption. It may hold data, `Access::deny(format!("{} holds it", user.name))`,
+  and is escaped.
+- When both `allowed` and the policy refuse, a plain refusal wins and the button isn't shown: the
+  reason is for those who could run the action but for that. `Access::deny_as_not_found()`,
+  `Access::deny_with_status(..)` and the framework's own sentence are plain refusals too.
+- In the bar of the selected rows an action shows disabled when it runs on none of the page's rows.
+  A row no bulk action takes has its box disabled, with the reason.
+- The server refuses the action however it is sent, and says the reason: in a notice, or on the page
+  of the 403 without the script. A bulk action leaves such records out and its notice says why.
+
 ## Running it from elsewhere
 
 `Button::action(..)` is a button that runs a row action on a record, in a notice or on any page
@@ -244,8 +288,9 @@ fn actions(actions: Actions<Product>) -> Actions<Product> {
 - A button may be older than what it acts on: the record may have changed, or be gone. The action
   then doesn't run and a notice says why. Let `allowed` say when the action still makes sense, as
   `UNARCHIVE` does: without the script a second click sends it a second time.
-- The button shows to everyone who sees the page. Where that isn't right, add it under a
-  condition.
+- The button shows as the action's own does: not where the user may not run the action, and
+  disabled, with the reason, where the refusal [gives one](#shown-disabled-with-the-reason). Each
+  resource's records are read for it with one query.
 - A record of another resource's model doesn't compile. A name the resource doesn't list, or
   lists as a bulk action, stops the page in a debug build; a release build draws no button and
   logs it.

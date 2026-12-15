@@ -26,8 +26,8 @@
     {{- nv.icon_button(label=__("Previous record"), icon="chevron-left", variant="outlined", href=walk.previous, disabled=not walk.previous, keys="arrowleft") }}
     {{- nv.icon_button(label=__("Next record"), icon="chevron-right", variant="outlined", href=walk.next, disabled=not walk.next, keys="arrowright") }}
     {%- endcall %}{% endif %}
-    {%- if lead %}{{ nv.button(label=__("Edit"), href=lead.url, color="primary", variant="outlined", icon="pencil", keys="e", attrs=lead.attrs) }}{% endif %}
+    {%- if lead %}{{ nv.button(label=__("Edit"), href=lead.url, color="primary", variant="outlined", icon="pencil", keys="e", refused=lead.refused, attrs=lead.attrs) }}{% endif %}
     {%- if record or record_extra %}{{ nv.record_actions(delete=record, actions=record_extra, lang=lang) }}{% endif %}
-    {%- if own %}{{ nv.button(label=own.label, href=own.url, color=own.color, variant=own.variant, icon=own.icon, type=own.type, confirm=own.confirm, confirm_description=own.confirm_description, confirm_label=own.confirm_label, attrs=own.attrs) }}{% endif %}
+    {%- if own %}{{ nv.button(label=own.label, href=own.url, color=own.color, variant=own.variant, icon=own.icon, type=own.type, confirm=own.confirm, confirm_description=own.confirm_description, confirm_label=own.confirm_label, refused=own.refused, attrs=own.attrs) }}{% endif %}
     {{- slots.page_actions | default("") | safe }}{{ slots.page_header_actions_after | default("") | safe }}{% endcall %}{% endif %}
 </header>

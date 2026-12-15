@@ -212,28 +212,45 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         // A card's record has no actions: only whether it may be changed is asked.
         let allowed = |spec: &&Spec<R::Model>| !limits.one && (limits.delete || !deletes(spec));
         let mut rights = Vec::with_capacity(page.rows.len());
-        let mut bulk = vec![false; self.actions.bulk.len()];
+        // For each bulk action, whether it may run on some row, or the first reason why not.
+        let mut bulk: Vec<Option<Answer>> = vec![None; self.actions.bulk.len()];
         for row in &page.rows {
             let title = R::title(row);
             let mut actions = Vec::new();
             for spec in self.actions.row.iter().filter(allowed) {
-                if self.may_run(request, spec, row).await? {
-                    actions.push(self.button(Kind::Row, spec, Some(&title), cx));
+                let answer = self.may_run(request, spec, row).await?;
+                if !refusal::is_plain(&answer) {
+                    actions.push(self.button(Kind::Row, spec, Some(&title), &answer, cx));
                 }
             }
             let mut selectable = false;
+            let mut select_refused = None;
             for (at, spec) in self.actions.bulk.iter().enumerate() {
-                if limits.bulk && allowed(&spec) && self.may_run(request, spec, row).await? {
-                    bulk[at] = true;
+                if !limits.bulk || !allowed(&spec) {
+                    continue;
+                }
+                let answer = self.may_run(request, spec, row).await?;
+                if answer.allowed() {
                     selectable = true;
+                    bulk[at] = Some(answer);
+                } else if let Some(reason) = refusal::reason(&answer) {
+                    select_refused.get_or_insert_with(|| cx.i18n.get(cx.lang, &reason, &[]));
+                    bulk[at].get_or_insert(answer);
                 }
             }
+            let edit = if limits.edit {
+                self.may_edit(request, row).await?
+            } else {
+                refusal::no()
+            };
             rights.push(RowRights {
-                edit: limits.edit && self.edits && policy_allows::<R>(request, Operation::Update(row)).await?,
+                edit: edit.allowed(),
+                edit_refused: refusal::reason(&edit).map(|reason| cx.i18n.get(cx.lang, &reason, &[])),
                 view: self.actions.view && policy_allows::<R>(request, Operation::View(row)).await?,
                 title,
                 actions,
                 selectable,
+                select_refused: select_refused.filter(|_| !selectable),
             });
         }
         let bulk: Vec<ActionButton> = self
@@ -241,8 +258,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .bulk
             .iter()
             .zip(bulk)
-            .filter(|(_, offered)| *offered)
-            .map(|(spec, _)| self.button(Kind::Bulk, spec, None, cx))
+            .filter_map(|(spec, answer)| Some(self.button(Kind::Bulk, spec, None, &answer?, cx)))
             .collect();
         let many = many_values(&shape, &page.rows, cx);
         let titles = page_titles(request, &shape, &page.rows, &many, cx).await?;
@@ -276,35 +292,58 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     }
 
     /// Whether the user of `request` may run `spec` on `record`: its `allowed` and the policy
-    /// allow it.
+    /// allow it. The reason either refuses with is the answer's only when the other doesn't
+    /// refuse plainly: it is for who could run it but for that.
     pub(super) async fn may_run(
         &self,
         request: &Request,
         spec: &Spec<R::Model>,
         record: &R::Model,
-    ) -> laravel::Result<bool> {
-        if !spec.allows(request, record)? {
-            return Ok(false);
+    ) -> laravel::Result<Answer> {
+        let allowed = spec.allows(request, record)?;
+        if refusal::is_plain(&allowed) {
+            return Ok(allowed);
         }
-        match &spec.gate {
-            Gate::Permission(Permission::Update) => policy_allows::<R>(request, Operation::Update(record)).await,
-            Gate::Permission(Permission::Delete) => policy_allows::<R>(request, Operation::Delete(record)).await,
+        let policy = match &spec.gate {
+            Gate::Permission(Permission::Update) => policy_answer::<R>(request, Operation::Update(record)).await?,
+            Gate::Permission(Permission::Delete) => policy_answer::<R>(request, Operation::Delete(record)).await?,
             // A copy is a new record, made by someone who sees the record it copies.
-            Gate::Permission(Permission::Replicate) => self.may_copy(request, record).await,
+            Gate::Permission(Permission::Replicate) => self.may_copy(request, record).await?,
             Gate::Policy(asks) => {
                 // The action's own policy method, one per action.
                 let question = format!("{:p}", Arc::as_ptr(asks).cast::<()>());
-                crate::answers::answer(request, &question, list::key_of(record), asks(request, record)).await
+                crate::answers::answer(request, &question, list::key_of(record), asks(request, record)).await?
             }
+        };
+        Ok(refusal::both(allowed, policy))
+    }
+
+    /// Whether the user of `request` may change `record` in its form, when the resource has one.
+    pub(super) async fn may_edit(&self, request: &Request, record: &R::Model) -> laravel::Result<Answer> {
+        if !self.edits {
+            return Ok(refusal::no());
         }
+        policy_answer::<R>(request, Operation::Update(record)).await
+    }
+
+    /// Whether the user of `request` may delete `record`, when the resource offers it.
+    pub(super) async fn may_delete(&self, request: &Request, record: &R::Model) -> laravel::Result<Answer> {
+        if !self.actions.delete {
+            return Ok(refusal::no());
+        }
+        policy_answer::<R>(request, Operation::Delete(record)).await
     }
 
     /// Whether the user of `request` may make a copy of `record`: a copy is a new record, made
     /// by someone who sees the record it copies.
-    pub(super) async fn may_copy(&self, request: &Request, record: &R::Model) -> laravel::Result<bool> {
-        Ok(self.creates
-            && policy_allows::<R>(request, Operation::Create).await?
-            && policy_allows::<R>(request, Operation::View(record)).await?)
+    pub(super) async fn may_copy(&self, request: &Request, record: &R::Model) -> laravel::Result<Answer> {
+        if !self.creates {
+            return Ok(refusal::no());
+        }
+        Ok(refusal::both(
+            policy_answer::<R>(request, Operation::Create).await?,
+            policy_answer::<R>(request, Operation::View(record)).await?,
+        ))
     }
 
     /// Whether the user of `request` may run a form's field action, for `record` or, without
@@ -316,23 +355,21 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         request: &Request,
         spec: &Spec<R::Model>,
         record: Option<&R::Model>,
-    ) -> laravel::Result<bool> {
+    ) -> laravel::Result<Answer> {
         if let Some(record) = record {
             return self.may_run(request, spec, record).await;
         }
         let own = match (&spec.gate, &spec.gate_new) {
             (Gate::Permission(Permission::Delete | Permission::Replicate), _) | (Gate::Policy(_), None) => {
-                return Ok(false);
+                return Ok(refusal::no());
             }
             (_, Some(asks)) => Some(asks),
             (Gate::Permission(_), None) => None,
         };
-        if !policy_allows::<R>(request, Operation::Create).await? {
-            return Ok(false);
-        }
+        let create = policy_answer::<R>(request, Operation::Create).await?;
         match own {
-            Some(asks) => asks(request).await,
-            None => Ok(true),
+            Some(asks) if !refusal::is_plain(&create) => Ok(refusal::both(create, asks(request).await?)),
+            _ => Ok(create),
         }
     }
 
@@ -354,10 +391,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         ];
         for affix in form.affixes() {
             let spec = &affix.spec;
-            if !self.may_run_in_form(request, spec, record).await? {
+            let answer = self.may_run_in_form(request, spec, record).await?;
+            if refusal::is_plain(&answer) {
                 continue;
             }
             let view = form::AffixView {
+                refused: refusal::reason(&answer).map(|reason| reader.i18n.get(reader.lang, &reason, &[])),
                 slug: spec.slug(),
                 label: reader.i18n.get(reader.lang, &spec.label, &[]),
                 icon: spec.icon,
@@ -423,12 +462,14 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         Ok((records, gone))
     }
 
-    /// The button of `spec` for `record` (none for a bulk action), in `cx`'s language.
+    /// The button of `spec` for `record` (none for a bulk action), in `cx`'s language: disabled,
+    /// with the reason, when `answer` refuses it.
     pub(super) fn button(
         &self,
         kind: Kind,
         spec: &Spec<R::Model>,
         title: Option<&str>,
+        answer: &Answer,
         cx: &ViewContext<'_>,
     ) -> ActionButton {
         let mut args = vec![
@@ -458,6 +499,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             leaves: spec.form.is_some() && spec.place == Place::Page,
             shown: spec.shown.map(crate::action::Shown::as_str),
             delete: is_delete(spec),
+            refused: refusal::reason(answer).map(|reason| cx.i18n.get(cx.lang, &reason, &[])),
         }
     }
 
@@ -470,8 +512,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let Some(record) = self.find(request, key).await? else {
             return Ok(None);
         };
-        if !policy_allows::<R>(request, Operation::Update(&record)).await? {
-            return Err(laravel::abort(403));
+        let answer = self.may_edit(request, &record).await?;
+        if !answer.allowed() {
+            return Err(refusal::error(&answer));
         }
         Ok(Some(record))
     }
@@ -579,8 +622,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             return Err(laravel::abort(403));
         }
         let title = R::title(record);
-        let editable = self.edits && policy_allows::<R>(request, Operation::Update(record)).await?;
-        let deletable = self.actions.delete && policy_allows::<R>(request, Operation::Delete(record)).await?;
+        let editable = self.may_edit(request, record).await?;
+        let deletable = self.may_delete(request, record).await?;
         let lists = self.bases(record, &cx.panel.resources);
 
         // The edit form, every control disabled, in place of the values, when asked for.
@@ -617,9 +660,11 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let rights = [RowRights {
             title: title.clone(),
             edit: false,
+            edit_refused: None,
             view: false,
             actions: Vec::new(),
             selectable: false,
+            select_refused: None,
         }];
         let related = list::PageRelated {
             titles,

@@ -183,12 +183,12 @@ NavisParts.push(function notices(nv) {
     (event.detail.notifications || []).forEach(notify);
   });
 
-  function failed(texts, status) {
+  function failed(texts, status, body) {
     if (!texts) return;
     var text = (status && texts[String(status)]) || texts["default"];
     // The app asked for no notification for this status, and handles it itself.
     if (!text || text.hidden) return;
-    notify({ title: text.title, body: text.body, status: "danger", duration: 6000,
+    notify({ title: text.title, body: body || text.body, status: "danger", duration: 6000,
       icon: '<svg class="nv-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg>' });
   }
 
@@ -197,7 +197,9 @@ NavisParts.push(function notices(nv) {
     // A form whose page went stale gets a 403 marked by this header; it isn't a refusal, so it
     // gets the general notice, not the one for a 403.
     var stale = xhr.getResponseHeader("X-CSRF-Error") === "token-mismatch";
-    failed(nv.readJson("nv-error-notifications"), stale ? null : xhr.status);
+    // What the user may not do says why, when the policy does.
+    var refused = xhr.getResponseHeader("Navis-Refused");
+    failed(nv.readJson("nv-error-notifications"), stale ? null : xhr.status, refused && JSON.parse(refused));
   });
 
   document.addEventListener("htmx:sendError", function () {

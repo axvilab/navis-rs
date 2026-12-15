@@ -1,6 +1,6 @@
 //! The shop's resources in the panel.
 
-use laravel::auth::policy;
+use laravel::auth::{Access, policy};
 use laravel::db::Builder;
 use laravel::hash::{self, Password};
 use laravel::http::UploadedFile;
@@ -735,8 +735,10 @@ impl Resource for Orders {
                     .icon(Icon::Undo2)
                     .shown(Shown::Menu)
                     .description("The customer gets the money in three to five days.")
-                    .allowed(|cx: &RecordContext<User, Order>| {
-                        matches!(cx.record().status, OrderStatus::Paid | OrderStatus::Shipped)
+                    .allowed(|cx: &RecordContext<User, Order>| match cx.record().status {
+                        OrderStatus::Paid | OrderStatus::Shipped => Access::allow(),
+                        OrderStatus::Placed => Access::deny("Nothing has been paid yet"),
+                        OrderStatus::Delivered | OrderStatus::Cancelled => false.into(),
                     })
                     .on_record()
                     .run(async |cx: RecordContext<User, Order>, refund: Refund| {

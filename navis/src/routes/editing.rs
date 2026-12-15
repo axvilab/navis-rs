@@ -9,7 +9,7 @@ pub(super) struct Editing<'a> {
     /// What the record is called, such as "Casey Customer".
     pub(super) title: &'a str,
     /// Whether the user may delete it, so the form offers that too.
-    pub(super) deletable: bool,
+    pub(super) deletable: &'a Answer,
 }
 
 /// A resource's form for a new record, or for the one being edited: a page of its own, or a
@@ -117,11 +117,12 @@ pub(super) fn form_data<U: PanelUser>(
     data["create_another"] = Value::from(state.0.create_another && resource.creates_another());
     data["picking"] = Value::Null;
     data["via"] = Value::Null;
-    if let Some(editing) = editing.filter(|editing| editing.deletable) {
+    if let Some(editing) = editing.filter(|editing| !refusal::is_plain(editing.deletable)) {
         data["delete"] = serde_json::json!({
             "url": format!("{table}/actions/delete"),
             "key": editing.key,
             "question": state.0.i18n.get(&visit.lang, "Delete :title?", &[("title", editing.title.to_owned())]),
+            "refused": why(state, &visit.lang, editing.deletable),
         });
     }
     let template = if dialog {
@@ -150,8 +151,9 @@ pub(crate) async fn create<U: PanelUser>(
     if !resource.has_form() {
         return Err(laravel::abort(404));
     }
-    if !resource.may_create(&request).await? {
-        return Err(laravel::abort(403));
+    let may_create = resource.may_create(&request).await?;
+    if !may_create.allowed() {
+        return Err(refusal::error(&may_create));
     }
     let back = back_on(&state, resource.as_ref(), &request, query.back.as_deref());
     restore_draft(&request, &state.0.url(&format!("/{slug}/create")))?;
@@ -274,7 +276,7 @@ pub(crate) async fn edit<U: PanelUser>(
     let editing = Editing {
         key: &key,
         title: &form.title,
-        deletable: form.deletable && deletes,
+        deletable: if deletes { &form.deletable } else { &refusal::no() },
     };
     let dialog = from_dialog(&request);
     let (template, mut data) = form_data(

@@ -27,7 +27,8 @@ pub(crate) async fn batches<U: PanelUser>(
     if let Some(visit) = visit {
         let user = key_of(visit.user.as_ref())?;
         for id in batches.split(',').filter_map(|id| id.parse().ok()).take(progress::MOST) {
-            if let Some(followed) = progress::find(&request, &user, id).await? {
+            if let Some(mut followed) = progress::find(&request, &user, id).await? {
+                settle_notices(&state.0, &request, [followed.notice_mut()]).await?;
                 views.push(shell::drawn(followed.tell(&state.0, &visit.lang))?);
             }
         }
@@ -115,6 +116,7 @@ pub(crate) async fn stop_batch<U: PanelUser>(
     if followed.may_stop() {
         followed.stop().await?;
     }
+    settle_notices(&state.0, &request, [followed.notice_mut()]).await?;
     if request.header("hx-request") == Some("true") {
         return Ok(Json([shell::drawn(followed.tell(&state.0, &visit.lang))?]).into_response());
     }

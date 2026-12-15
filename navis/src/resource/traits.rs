@@ -54,7 +54,7 @@ pub trait Access: Resource {
     fn allows(
         request: &Request,
         operation: Operation<'_, Self::Model>,
-    ) -> impl Future<Output = laravel::Result<bool>> + Send;
+    ) -> impl Future<Output = laravel::Result<Answer>> + Send;
 
     /// The types of user the resource's handlers and its `allowed` are written for, by the
     /// function's name, which the panel checks at start against its own.
@@ -77,11 +77,19 @@ pub trait Access: Resource {
     }
 }
 
-/// The policy's answer about `operation`, asked once a request for each record.
+/// Whether the policy allows `operation`: its [`policy_answer`], without the reason.
 pub(super) async fn policy_allows<R: Access>(
     request: &Request,
     operation: Operation<'_, R::Model>,
 ) -> laravel::Result<bool> {
+    Ok(policy_answer::<R>(request, operation).await?.allowed())
+}
+
+/// The policy's answer about `operation`, asked once a request for each record.
+pub(super) async fn policy_answer<R: Access>(
+    request: &Request,
+    operation: Operation<'_, R::Model>,
+) -> laravel::Result<Answer> {
     let (name, key) = match &operation {
         Operation::ViewAny => ("view_any", String::new()),
         Operation::View(record) => ("view", list::key_of(*record)),
@@ -214,26 +222,32 @@ impl<'a, M: Model> UpdateArgument<'a, M> for laravel::model::UpdateBuilder<'a, M
     }
 }
 
-/// What a resource's `allowed` answers: `bool`, or `navis::Result<bool>` when it asks
-/// something that may fail, such as a policy.
+/// What a resource's `allowed` answers: `bool`, `laravel::auth::Access` to say why not, or
+/// `navis::Result` of either when it asks something that may fail, such as a policy.
 #[doc(hidden)]
 #[diagnostic::on_unimplemented(
-    message = "a resource's `allowed` answers `bool` or `navis::Result<bool>`, not `{Self}`",
+    message = "a resource's `allowed` answers `bool`, `Access` or a `navis::Result` of either, not `{Self}`",
     label = "not an answer of `allowed`"
 )]
 pub trait Allowance {
-    fn answer(self) -> laravel::Result<bool>;
+    fn answer(self) -> laravel::Result<Answer>;
 }
 
 impl Allowance for bool {
-    fn answer(self) -> laravel::Result<bool> {
+    fn answer(self) -> laravel::Result<Answer> {
+        Ok(self.into())
+    }
+}
+
+impl Allowance for Answer {
+    fn answer(self) -> laravel::Result<Answer> {
         Ok(self)
     }
 }
 
-impl Allowance for laravel::Result<bool> {
-    fn answer(self) -> laravel::Result<bool> {
-        self
+impl<T: Allowance> Allowance for laravel::Result<T> {
+    fn answer(self) -> laravel::Result<Answer> {
+        self?.answer()
     }
 }
 

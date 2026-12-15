@@ -97,7 +97,9 @@ pub(super) async fn place_blocks<U: PanelUser>(
     request: &Request,
     data: &mut Value,
 ) -> laravel::Result<()> {
-    let Some(mut placed) = resource.screen(which, record, request).await? else {
+    let placed = resource.screen(which, record, request).await?;
+    settle_sent(state, request).await?;
+    let Some(mut placed) = placed else {
         return Ok(());
     };
     for blocks in [
@@ -116,24 +118,25 @@ pub(super) async fn place_blocks<U: PanelUser>(
         i18n: &state.0.i18n,
         lang: &visit.lang,
     };
-    let html = |blocks: &[crate::block::Block]| -> laravel::Result<String> {
+    let html = async |blocks: &[crate::block::Block]| -> laravel::Result<String> {
         if blocks.is_empty() {
             return Ok(String::new());
         }
         let mut nodes = serde_json::to_value(blocks)?;
+        refusal::settle_buttons(&state.0, request, &mut nodes).await?;
         crate::block::translate_captions(&mut nodes, &names);
         Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes }))
             .render()?
             .into_string())
     };
     data["screen"] = serde_json::json!({
-        "above": html(&placed.above)?,
-        "below": html(&placed.below)?,
-        "aside": html(&placed.aside)?,
+        "above": html(&placed.above).await?,
+        "below": html(&placed.below).await?,
+        "aside": html(&placed.aside).await?,
         "aside_width": placed.aside_width,
     });
     if !placed.header.is_empty() {
-        data["slots"]["page_actions"] = Value::from(html(&placed.header)?);
+        data["slots"]["page_actions"] = Value::from(html(&placed.header).await?);
     }
     Ok(())
 }
@@ -217,11 +220,12 @@ pub(super) async fn resource_page<U: PanelUser>(
         // them, as the record's own page doesn't.
         let limits = relation_limits(state, resource, query_param(request, "via").as_deref());
         let here = with_via(&here, limits.as_ref());
+        let (editable, deletable) = resource.record_rights(request, record).await?;
         let header = HeaderOf {
             key,
             title: &title,
             record,
-            rights: resource.record_rights(request, record).await?,
+            rights: (&editable, &deletable),
             limits: limits.as_ref(),
         };
         record_header(
@@ -328,6 +332,7 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         let mut ids = crate::block::ListIds::default();
         draw_record_lists(state, &visit, request, &mut part, (&mut ids, &name)).await?;
         let mut nodes = serde_json::to_value(part)?;
+        refusal::settle_buttons(&state.0, request, &mut nodes).await?;
         crate::block::translate_captions(&mut nodes, &names);
         return Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes })).into_response());
     }
@@ -390,11 +395,13 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         .as_deref()
         .map_or(Value::Null, |description| Value::from(names.text(description)));
     let mut blocks = serde_json::to_value(&built.blocks)?;
+    refusal::settle_buttons(&state.0, request, &mut blocks).await?;
     crate::block::translate_captions(&mut blocks, &names);
     data["blocks"] = blocks;
     data["warn_unsaved"] = Value::from(state.0.warn_unsaved);
     if !built.actions.is_empty() {
         let mut actions = serde_json::to_value(&built.actions)?;
+        refusal::settle_buttons(&state.0, request, &mut actions).await?;
         crate::block::translate_captions(&mut actions, &names);
         let actions = view("navis::partials.blocks", serde_json::json!({ "nodes": actions }))
             .render()?
@@ -406,6 +413,7 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
             .css(["64rem", "72rem", "80rem", "100%"])
             .map_or(Value::Null, Value::from);
     }
+    settle_sent(state, request).await?;
     Ok(view("navis::own-page", data).into_response())
 }
 
@@ -580,7 +588,7 @@ async fn page_form_submit<U: PanelUser>(
         .collect();
     // The address the form was sent to, with the page's filters.
     let next = done.redirect.unwrap_or_else(|| page_address(request));
-    back_with(&state.0, request, notices, next)
+    back_with(&state.0, request, notices, next).await
 }
 
 /// The record a page of a resource is about, allowed for the user, or why not.
@@ -721,11 +729,14 @@ async fn shortcuts<U>(state: &State, visit: &Visit<U>, request: &Request) -> lar
         };
         let url = state.0.url(&format!("/{}", info.slug));
         let count = resource.count(request).await?;
-        let create = match resource.may_create(request).await? {
-            true => {
-                serde_json::json!({ "url": format!("{url}/create"), "label": info.create_label(i18n, &visit.lang) })
-            }
-            false => Value::Null,
+        let may_create = resource.may_create(request).await?;
+        let create = match refusal::is_plain(&may_create) {
+            false => serde_json::json!({
+                "url": format!("{url}/create"),
+                "label": info.create_label(i18n, &visit.lang),
+                "refused": why(state, &visit.lang, &may_create),
+            }),
+            true => Value::Null,
         };
         shortcuts.push(serde_json::json!({
             "label": info.plural(i18n, &visit.lang),

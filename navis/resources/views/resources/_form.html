@@ -56,7 +56,7 @@
     {%- endif %}
   </div>
 </form>
-{%- if delete is defined %}
+{%- if delete is defined and not delete.refused %}
 {#- The record's own delete form follows this one, as forms can't hold forms; its button sits in
     the page's or the dialog's header, with the record's other actions. -#}
 <form method="post" action="{{ delete.url }}{% if dialog_page is defined and dialog_page %}?from={{ dialog_page | urlencode }}{% endif %}" id="{{ record_ids | default("nv-") }}delete-record" hidden>

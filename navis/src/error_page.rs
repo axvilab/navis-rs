@@ -28,6 +28,15 @@ pub(crate) fn respond<U: PanelUser>(
     error: &Error,
     request: &Request,
 ) -> Response {
+    let lang = shell::language(settings, request);
+    let text = |key: &str| settings.i18n.get(&lang, key, &[]);
+    // Why the user may not, as the policy says: for the script, which shows it in a notice, and
+    // for the page.
+    let refused = crate::refusal::reason_of(error).map(text);
+    let response = match &refused {
+        Some(reason) => response.with_header(crate::refusal::HEADER, crate::routes::header_json(&json!(reason))),
+        None => response,
+    };
     let status = response.status();
     let in_panel = request.path() == settings.path || request.path().starts_with(&format!("{}/", settings.path));
     let html = response
@@ -51,8 +60,6 @@ pub(crate) fn respond<U: PanelUser>(
         }
     };
 
-    let lang = shell::language(settings, request);
-    let text = |key: &str| settings.i18n.get(&lang, key, &[]);
     if status == StatusCode::TOO_MANY_REQUESTS
         && request.path() == settings.url("/login")
         && let Some(page) = signing_in_later::<U>(settings, &response, request, &lang)
@@ -70,11 +77,14 @@ pub(crate) fn respond<U: PanelUser>(
                 "It was open for a long time, or you signed in again in another tab. Go back to the page and send it once more.",
             ),
         ),
-        403 => (
-            "shield-x",
-            text("No access"),
-            text("Your account cannot open this page."),
-        ),
+        403 => match refused {
+            Some(reason) => ("shield-x", text("You may not do this"), reason),
+            None => (
+                "shield-x",
+                text("No access"),
+                text("Your account cannot open this page."),
+            ),
+        },
         404 => (
             "compass",
             text("Page not found"),

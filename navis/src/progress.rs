@@ -271,6 +271,11 @@ impl Followed {
         }
     }
 
+    /// Its notice, for its buttons to be settled before it is shown.
+    pub(crate) fn notice_mut(&mut self) -> &mut shell::Notice {
+        &mut self.kept.notice
+    }
+
     /// Cancels the batch and remembers how far it was.
     pub(crate) async fn stop(&mut self) -> laravel::Result<()> {
         let id = self.follow.id;

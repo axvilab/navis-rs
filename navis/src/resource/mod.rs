@@ -34,6 +34,7 @@ use crate::i18n::Reader;
 use crate::menu::{MenuGroup, MenuParent};
 use crate::page::ErasedPage;
 use crate::record_view::{EntrySection, EntrySpec, RecordView};
+use crate::refusal::{self, Answer, Refusals};
 use crate::relation::{
     Linker, Linking, ListSpec, Owner, Pending, Related, RelatedQuery, RelationKind, RelationSpec, Relations,
 };

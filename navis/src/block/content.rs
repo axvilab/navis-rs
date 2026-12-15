@@ -35,8 +35,8 @@ impl Button {
     /// resource's scope and policy, the action's `allowed`, its question and its form. It comes
     /// back to the page the button was on.
     ///
-    /// It shows to whoever sees the page; where the user may not run the action, leave it out
-    /// with `.when(..)`'s condition or a plain `if`. An action its resource doesn't list, or
+    /// It shows as the action's own button does: not where the user may not run the action, and
+    /// disabled, with the reason, where the refusal gives one. An action its resource doesn't list, or
     /// lists as a bulk one, stops the page in a debug build; a release build draws no button and
     /// logs it.
     pub fn action<R: crate::Resource>(name: crate::ActionName<R>, record: &R::Model) -> Self {

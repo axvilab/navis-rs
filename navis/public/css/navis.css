@@ -1601,6 +1601,65 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-fo
 .nv-btn:disabled,
 .nv-btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; transform: none; }
 .nv-btn.is-square { width: var(--h); padding: 0; }
+
+/* What the user may not do now, with the reason (`.nv-why`). It looks off by its colours, not by
+   an opacity, which the reason inside it would share. */
+:is(.nv-btn, .nv-row-action, .nv-dd-item, .nv-affix-button)[data-refused][aria-disabled] { cursor: not-allowed; color: var(--nv-muted); }
+.nv-btn[data-refused] {
+  --nv-btn-bg: var(--nv-surface-2);
+  --nv-btn-fg: var(--nv-muted);
+  --nv-btn-line: var(--nv-line);
+  opacity: 1;
+  box-shadow: none;
+}
+.nv-btn[data-refused]:is(:hover, :active) { --nv-btn-bg: var(--nv-surface-2); --nv-btn-line: var(--nv-line); transform: none; box-shadow: none; }
+:is(.nv-row-action, .nv-dd-item, .nv-btn, .nv-affix-button)[data-refused] .nv-icon { opacity: 0.5; }
+.nv-row-action[data-refused][data-style="label-button"] { border-style: dashed; }
+/* Without the script the reason stands at the window's foot while the button is pointed at,
+   focused or pressed; with it, it is the button's tooltip. */
+.nv-why { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html:not([data-script]) [data-refused]:is(:hover, :focus, :active):not(.nv-kept-notices *) > .nv-why {
+  position: fixed;
+  z-index: 70;
+  inset: auto var(--nv-space-5) var(--nv-space-7);
+  width: fit-content;
+  max-width: min(28rem, calc(100vw - 2 * var(--nv-space-5)));
+  height: auto;
+  margin-inline: auto;
+  padding: var(--nv-space-4) var(--nv-space-6);
+  clip-path: none;
+  border-radius: calc(var(--r) * 0.8);
+  background: var(--nv-ink);
+  color: var(--nv-canvas);
+  font: 500 calc(var(--fs) * 0.92) / 1.4 var(--nv-font);
+  text-align: start;
+  white-space: normal;
+}
+html:not([data-script]) .nv-table [data-trailing]:has([data-refused]:is(:hover, :focus, :active)) { z-index: 3; }
+/* A menu and a notice have the room: the reason stands under the label, with the script or
+   without. */
+html .nv-dd-item[data-refused] .nv-why,
+html :is(.nv-notification, .nv-kept-notices) [data-refused] > .nv-why {
+  position: static;
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  clip-path: none;
+  background: none;
+  color: var(--nv-muted);
+  font-size: calc(var(--fs) * 0.86);
+  font-weight: 400;
+  line-height: 1.35;
+  white-space: normal;
+}
+.nv-dd-item[data-refused] { align-items: flex-start; padding-block: var(--nv-space-3); }
+.nv-dd-item[data-refused]:hover { background: none; }
+.nv-dd-item[data-refused] > .nv-icon { flex: none; margin-top: 0.15em; }
+:is(.nv-notification, .nv-kept-notices) .nv-btn[data-refused] { flex-wrap: wrap; justify-content: flex-start; height: auto; padding-block: var(--nv-space-3); text-align: start; }
+:is(.nv-notification, .nv-kept-notices) .nv-btn[data-refused] .nv-why { flex-basis: 100%; }
 .nv-btn-icon { display: inline-grid; }
 .nv-btn-icon svg { width: calc(var(--fs) * 1.2); height: calc(var(--fs) * 1.2); }
 .nv-btn-icon.is-after { order: 2; }
@@ -3644,6 +3703,8 @@ tr:has([data-select-row]:checked) > td { background: color-mix(in oklch, var(--n
 .nv-cell-link.is-row-link:hover .nv-cell-text { text-decoration: none; }
 tr:has(.is-row-link) { cursor: pointer; }
 tr:has(.is-row-link):hover > td { background: var(--nv-surface-2); }
+/* A row's box no bulk action takes: it says why as a button does. */
+.nv-checkbox[data-refused] { border-style: dashed; cursor: not-allowed; }
 /* Hidden labels in the table (such as the actions' header) stay inside its scrolling
    box, not stretching the page on phones. */
 .nv-table-scroll { position: relative; }
@@ -3651,7 +3712,7 @@ tr:has(.is-row-link):hover > td { background: var(--nv-surface-2); }
    table's end, on the row's own background, with a soft edge while there is more to scroll. */
 .nv-table [data-trailing] { position: sticky; inset-inline-end: 0; z-index: 1; background-color: var(--nv-surface); }
 /* A row's open menu stays above the rows under it. */
-.nv-table [data-trailing]:has([data-dropdown].is-open) { z-index: 2; }
+.nv-table [data-trailing]:has([data-dropdown][open]) { z-index: 2; }
 .nv-table th[data-trailing],
 .nv-group-row > [data-trailing],
 .nv-table-striped tbody tr:nth-child(even) > [data-trailing],

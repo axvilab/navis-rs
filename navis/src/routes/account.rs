@@ -521,7 +521,7 @@ pub(crate) async fn verify_email<U: PanelUser>(
                 Color::Success,
                 state.0.i18n.get(&lang, "Your email address is verified.", &[]),
             );
-            back_with(&state.0, &request, vec![notice], state.0.url("/"))
+            back_with(&state.0, &request, vec![notice], state.0.url("/")).await
         }
         Err(error) if error.status() == StatusCode::FORBIDDEN => {
             let mut blocks = vec![line(
