@@ -792,6 +792,44 @@ async fn a_page_form_goes_back_to_the_table_it_came_from(connection: ConnectionC
         .form(planted)
         .await
         .assert_redirect_to("/admin/products");
+
+    // The address names the table when the browser doesn't say where it came from.
+    app.get("/admin/products/2/edit?back=%2Fadmin%2Fproducts%3Fsort%3Dname")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("name=\"back\" value=\"/admin/products?sort=name\"");
+    Ok(())
+}
+
+/// What no redirect can carry, a line break or a letter a browser writes encoded, is no table to
+/// go back to: the save and the action are done, and lead to the plain table.
+async fn an_address_no_redirect_carries_is_not_gone_back_to(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    products(&app, 3).await?;
+    for (key, back) in [
+        ("1", "/admin/products?search=a\nb"),
+        ("2", "/admin/products?search=\u{44f}"),
+        ("3", "/admin/products/3\r\nx/edit"),
+    ] {
+        app.post(format!("/admin/products/{key}"))
+            .acting_as(&admin)
+            .form([
+                ("name", "Hawser"),
+                ("price_cents", "100"),
+                ("status", "active"),
+                ("in_stock", "0"),
+                ("back", back),
+            ])
+            .await
+            .assert_redirect_to("/admin/products");
+        app.post("/admin/products/actions/delete")
+            .acting_as(&admin)
+            .form([("records[]", key), ("_confirmed", "1"), ("back", back)])
+            .await
+            .assert_redirect_to("/admin/products");
+    }
+    app.assert_database_count("products", 0).await;
     Ok(())
 }
 
@@ -891,6 +929,7 @@ on_each_database! {
     a_dialog_shows_its_errors_in_place => "navis_forms_8",
     a_saved_dialog_brings_back_the_table_it_came_from => "navis_forms_9",
     a_page_form_goes_back_to_the_table_it_came_from => "navis_forms_10",
+    an_address_no_redirect_carries_is_not_gone_back_to => "navis_forms_back",
     forms_speak_the_language_of_the_request => "navis_forms_11",
     records_are_called_by_their_names => "navis_forms_12",
     an_edit_form_offers_to_delete_what_the_user_may_delete => "navis_forms_13",

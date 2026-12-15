@@ -107,6 +107,10 @@ What 0.5 deprecated is gone; each line names what replaces it.
   shows without a link.
 - A money field reads `1,234` as a thousand and more where the language's decimals follow a
   point, and `1.234` where they follow a comma; it was refused as having too many decimals.
+- A `back` with a line break or a letter a browser writes encoded no longer answers a save or an
+  action with a server error: it leads to the plain table.
+- A record's edit page goes back to the table its address names in `?back=`, as the form for a new
+  record does.
 
 ## [0.5.2] - 2026-12-14
 

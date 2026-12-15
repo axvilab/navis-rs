@@ -270,7 +270,11 @@ pub(crate) async fn edit<U: PanelUser>(
         return Err(laravel::abort(404));
     };
     let deletes = limits.as_ref().is_none_or(|limits| limits.delete);
-    let back = back_to(&state, resource.as_ref(), came_from(&request));
+    let back = back_to(
+        &state,
+        resource.as_ref(),
+        query.back.as_deref().or_else(|| came_from(&request)),
+    );
     let editing = Editing {
         key: &key,
         title: &form.title,

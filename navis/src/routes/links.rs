@@ -334,7 +334,7 @@ async fn linked_list<'a, U>(
 fn back_to_list(state: &State, (slug, key, relation): (&str, &str, &str), back: Option<&str>) -> String {
     let form = edit_url(state, slug, key);
     let list = related_url(state, slug, key, relation);
-    back.map(local_part)
+    back.and_then(sent_back)
         .filter(|back| {
             let path = back.split(['?', '#']).next().unwrap_or(back);
             (path == form || path == list) && !back.contains("//")

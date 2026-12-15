@@ -91,7 +91,7 @@ async fn run_action<U: PanelUser>(
     }
     // A row action run from a record's own form comes back to that form's page.
     let table = state.0.url(&format!("/{slug}"));
-    let back = match sent.back.as_deref().map(local_part) {
+    let back = match sent.back.as_deref().and_then(sent_back) {
         Some(page) if kind == Kind::Row && any_record_page_key(state, &table, page).is_some() => page.to_owned(),
         _ => back_to(state, resource.as_ref(), sent.back.as_deref()),
     };
