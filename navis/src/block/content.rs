@@ -21,7 +21,7 @@ impl Button {
     /// [`navis::url`](crate::url), or a string for a link out of the panel.
     pub fn link(label: impl Into<String>, url: impl Into<String>) -> Self {
         let mut button = Self::new(label);
-        button.0.set("href", url.into());
+        button.0.set_link("href", url.into());
         button
     }
 
@@ -140,7 +140,7 @@ impl Badge {
 
     /// Where a click on it leads.
     pub fn link(mut self, url: impl Into<String>) -> Self {
-        self.0.set("link", url.into());
+        self.0.set_link("link", url.into());
         self
     }
 

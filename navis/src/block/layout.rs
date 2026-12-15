@@ -175,7 +175,7 @@ impl Card {
 
     /// Where a click anywhere on it leads.
     pub fn link(mut self, url: impl Into<String>) -> Self {
-        self.0.set("link", url.into());
+        self.0.set_link("link", url.into());
         self
     }
 

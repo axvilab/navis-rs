@@ -269,7 +269,7 @@ fn shown<M>(
         empty: false,
         copy: None,
         description: text_of(&column.description, model),
-        url: text_of(&column.url, model),
+        url: text_of(&column.url, model).and_then(crate::url::link_address),
         new_tab: column.new_tab,
         tooltip: text_of(&column.tooltip, model),
         lead: None,

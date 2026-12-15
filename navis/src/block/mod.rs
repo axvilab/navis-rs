@@ -171,6 +171,13 @@ impl Block {
         self.props.insert(name.to_owned(), value.into());
     }
 
+    /// Where a click leads, under `name`, when a link may lead there.
+    fn set_link(&mut self, name: &str, url: String) {
+        if let Some(url) = crate::url::link_address(url) {
+            self.set(name, url);
+        }
+    }
+
     fn css(&mut self, property: &str, value: Option<String>) {
         if let Some(value) = value {
             self.style.push_str(&format!("{property}: {value}; "));

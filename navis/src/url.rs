@@ -51,6 +51,31 @@ impl PanelAddress {
     }
 }
 
+/// `url` as a link leads there: an address without a scheme, such as one of the panel's, or a web
+/// page, an email or a phone number. `None` for any other scheme: an address kept in a record
+/// may be anything its author typed, `javascript:` too.
+pub(crate) fn link_address(url: String) -> Option<String> {
+    // As a browser reads it: no spaces or control characters before it, no line breaks in it.
+    let read: String = url
+        .trim_start_matches(|c: char| c.is_ascii_control() || c == ' ')
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+        .collect();
+    let scheme = read
+        .split_once(':')
+        .map(|(scheme, _)| scheme)
+        .filter(|scheme| !scheme.contains(['/', '?', '#']));
+    let safe = scheme.is_none_or(|scheme| {
+        ["http", "https", "mailto", "tel"]
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known))
+    });
+    if !safe {
+        tracing::debug!("Navis: a link to {url:?} is left out: it leads to no web page, email or phone number");
+    }
+    safe.then_some(url)
+}
+
 impl fmt::Display for PanelAddress {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
@@ -218,4 +243,41 @@ pub(crate) fn start(path: &str) {
 /// Keeps which resources have no record pages, once they are built.
 pub(crate) fn without_view(resources: Vec<TypeId>) {
     let _ = WITHOUT_VIEW.set(resources);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::link_address;
+
+    #[test]
+    fn a_link_leads_to_a_page_an_email_or_a_phone_number() {
+        for url in [
+            "/admin/orders?page=2",
+            "orders/5",
+            "?tab=a:b",
+            "#notes",
+            "//cdn.example/x",
+            "https://example.com/a:b",
+            "HTTP://example.com",
+            "mailto:olena@example.com",
+            "tel:+380441234567",
+            "/a:b",
+            "",
+        ] {
+            assert_eq!(link_address(url.to_owned()).as_deref(), Some(url));
+        }
+        for url in [
+            "javascript:alert(1)",
+            "JavaScript:alert(1)",
+            " javascript:alert(1)",
+            "\u{1}javascript:alert(1)",
+            "java\tscript:alert(1)",
+            "javascript\n:alert(1)",
+            "data:text/html,x",
+            "vbscript:x",
+            "file:///etc/passwd",
+        ] {
+            assert_eq!(link_address(url.to_owned()), None, "{url:?}");
+        }
+    }
 }

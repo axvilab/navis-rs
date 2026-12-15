@@ -101,6 +101,10 @@ What 0.5 deprecated is gone; each line names what replaces it.
   the list, so Edit and Delete don't come back there.
 - A page's form (`InputForm`), the profile's too, asks before its unsaved changes are left, as
   the panel's `.warn_unsaved(..)` says.
+- A link made from a record's value (a column's, a detail's, a row's, a block's or a notice's
+  `.link(..)`, `.row_link(..)` and `Button::link`) leads only to an address without a scheme, or
+  one of `http`, `https`, `mailto` or `tel`; with any other, such as `javascript:`, the value
+  shows without a link.
 
 ## [0.5.2] - 2026-12-14
 
