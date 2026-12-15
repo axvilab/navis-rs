@@ -141,6 +141,7 @@
     {{ slots.content_before | default("") | safe }}
     <main class="nv-content" id="content" data-page="{{ current }}"{% if content_width %} style="--nv-content: {{ content_width }}"{% endif %}>
       {{ slots.content_start | default("") | safe }}
+      {% include "navis::partials.kept-notices" %}
       {{ slots.page_start | default("") | safe }}
       {% block content %}{% endblock content %}
       {{ slots.page_end | default("") | safe }}
@@ -156,6 +157,14 @@
     it, over that one. -#}
 <div id="nv-overlay"></div>
 <div id="nv-overlay-pick"></div>
+{#- What a button that runs an action on a record sends, wherever it stands, a notice included:
+    each names its action and its record, as a row's do. -#}
+{% if user %}
+<form id="nv-buttons" method="post" action="{{ home }}" hx-post="{{ home }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" hidden>
+  <input type="hidden" name="_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="_button" value="1">
+</form>
+{% endif %}
 <div class="nv-notifications" popover="manual" data-position="{{ notice_position }}" role="status" aria-live="polite" aria-atomic="false"
      data-close-label="{{ __("Close", lang=lang) }}"></div>
 {#- The icon of each kind of notification, for those the script makes itself. -#}
@@ -188,8 +197,8 @@
   "clear": __("Clear", lang=lang),
   "close": __("Close", lang=lang)
 } | tojson }}</script>
-<script type="application/json" id="nv-flashed-notifications">{{ flashed_notifications | safe }}</script>
-<script type="application/json" id="nv-sent-notifications">{{ navis_sent_notices(lang) | safe }}</script>
+<script type="application/json" id="nv-flashed-notifications">{% with notices = flashed_notifications %}{% include "navis::partials.notices-json" %}{% endwith %}</script>
+<script type="application/json" id="nv-sent-notifications">{% with notices = navis_sent_notices(lang) %}{% include "navis::partials.notices-json" %}{% endwith %}</script>
 <script type="application/json" id="nv-error-notifications">{{ error_notifications | safe }}</script>
 {#- The one dialog that asks before an action marked with `confirm`; navis.js fills in
     the question and the button's colour from the element that asked. #}

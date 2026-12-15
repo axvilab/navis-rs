@@ -115,6 +115,16 @@ NavisParts.push(function notices(nv) {
       });
       text.appendChild(act);
     }
+    // The notice's own buttons, as the server drew them: links, and buttons of the layout's form
+    // that runs an action on a record.
+    if (notification.actions) {
+      var actions = document.createElement("div");
+      actions.className = "nv-notification-actions";
+      actions.innerHTML = notification.actions;
+      text.appendChild(actions);
+      // htmx learns which button was pressed, and so the address to send to, from the button.
+      if (window.htmx) window.htmx.process(actions);
+    }
     item.appendChild(text);
     var close = document.createElement("button");
     close.type = "button";
@@ -129,14 +139,24 @@ NavisParts.push(function notices(nv) {
       var left = notification.duration;
       var started = Date.now();
       var timer = setTimeout(function () { dismiss(item); }, left);
-      item.addEventListener("mouseenter", function () {
+      var waiting = false;
+      // It waits while it is pointed at or holds the focus.
+      var wait = function () {
+        if (waiting) return;
+        waiting = true;
         clearTimeout(timer);
         left -= Date.now() - started;
-      });
-      item.addEventListener("mouseleave", function () {
+      };
+      var goOn = function () {
+        if (!waiting || item.matches(":hover") || item.contains(document.activeElement)) return;
+        waiting = false;
         started = Date.now();
         timer = setTimeout(function () { dismiss(item); }, Math.max(left, 1000));
-      });
+      };
+      item.addEventListener("mouseenter", wait);
+      item.addEventListener("mouseleave", goOn);
+      item.addEventListener("focusin", wait);
+      item.addEventListener("focusout", function () { setTimeout(goOn, 0); });
     }
     return item;
   }

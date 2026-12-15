@@ -583,8 +583,7 @@ async fn field_action<U: PanelUser>(
     }
     let response = form.into_response();
     if !notices.is_empty() {
-        let close_after = shell::close_after(&state.0);
-        let views: Vec<Value> = notices.iter().map(|notice| notice.view(close_after)).collect();
+        let views = shell::drawn_views(&state.0, &notices)?;
         let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
         return Ok(response.with_header("hx-trigger", header_json(&trigger)));
     }

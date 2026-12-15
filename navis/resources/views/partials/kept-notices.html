@@ -1,0 +1,15 @@
+{#- The notices kept for this page, as plain callouts for a page without the script, which shows
+    them in the corner instead: `navis.css` hides these once it runs. -#}
+{% import "navis::components" as nv %}
+{%- set kept = flashed_notifications + navis_sent_notices(lang, keep=true) %}
+{%- if kept %}
+<div class="nv-kept-notices">
+  {%- for notice in kept %}
+  {%- set actions %}
+  {%- if notice.link %}{{ nv.button(label=notice.link.label, href=notice.link.url, variant="outlined", color="gray", size="sm") }}{% endif %}
+  {%- if notice.actions %}{% with nodes = notice.actions %}{% include "navis::partials.blocks" %}{% endwith %}{% endif %}
+  {%- endset %}
+  {{ nv.callout(heading=notice.title, description=notice.body, color=notice.status, icon=notice.icon_name, actions=actions if notice.link or notice.actions else none) }}
+  {%- endfor %}
+</div>
+{%- endif %}

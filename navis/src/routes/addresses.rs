@@ -68,6 +68,24 @@ pub(super) fn sent_back(back: &str) -> Option<&str> {
     Some(local_part(back)).filter(|local| carried(local))
 }
 
+/// `back`, an address a row action names to come back to, when it is a page of the panel on this
+/// site: any page, as a button that runs an action may stand on any. An address the panel only
+/// takes an action at, where a page was drawn in answer to one, is none to open.
+pub(super) fn panel_page(state: &State, request: &Request, back: &str) -> Option<String> {
+    let local = back.strip_prefix(request.origin().as_str()).unwrap_or(back);
+    let local = local.split('#').next().unwrap_or(local);
+    if !inside_panel(local, &state.0.path) {
+        return None;
+    }
+    let rest = local.strip_prefix(&state.0.url("/")).unwrap_or_default();
+    let path = rest.split('?').next().unwrap_or(rest);
+    let takes_actions = matches!(
+        path.split('/').collect::<Vec<_>>().as_slice(),
+        [_, "actions" | "bulk", _]
+    );
+    (!takes_actions).then(|| local.to_owned())
+}
+
 /// Whether a header can carry the address `local`: nothing a browser writes encoded, such as a
 /// line break, and no backslash, which browsers read as `/`.
 fn carried(local: &str) -> bool {
@@ -232,12 +250,24 @@ pub(super) fn local_part(url: &str) -> &str {
 
 /// Whether `local`, a path with an optional query, is a page of the panel at `path`. Never one
 /// with a backslash or a control character: browsers read `/\host` as `//host`, another site.
-/// Nor one a redirect can't carry.
+/// Nor one with a `..` in its path, which they take out, leaving the panel, nor one a redirect
+/// can't carry.
 pub(super) fn inside_panel(local: &str, path: &str) -> bool {
     !local.contains("://")
+        && local.starts_with('/')
         && !local.starts_with("//")
         && carried(local)
+        && !climbs(local)
         && (local == path || local.starts_with(&format!("{path}/")) || local.starts_with(&format!("{path}?")))
+}
+
+/// Whether the path of `local` has a segment a browser resolves away, `.` or `..`, written
+/// plainly or encoded.
+fn climbs(local: &str) -> bool {
+    let path = local.split(['?', '#']).next().unwrap_or(local);
+    path.split('/')
+        .map(|segment| segment.to_ascii_lowercase().replace("%2e", "."))
+        .any(|segment| segment == "." || segment == "..")
 }
 
 #[cfg(test)]
@@ -278,5 +308,24 @@ mod tests {
         assert!(!inside_panel("/\\/evil.example", ""));
         assert!(!inside_panel("/admin/\\evil", "/admin"));
         assert!(!inside_panel("/\tevil.example", ""));
+        // Nothing but an address from the root of the host.
+        for local in ["", "?page=2", "evil.example", "%2F%2Fevil.example", "%2Fadmin"] {
+            assert!(!inside_panel(local, ""), "{local}");
+            assert!(!inside_panel(local, "/admin"), "{local}");
+        }
+        // Browsers take `..` out of a path, encoded or not.
+        for local in [
+            "/admin/../secret",
+            "/admin/%2e%2E/secret",
+            "/admin/.%2e/secret",
+            "/admin/./products",
+            "/admin/..",
+        ] {
+            assert!(!inside_panel(local, "/admin"), "{local}");
+        }
+        assert!(inside_panel("/admin/products?search=../a", "/admin"));
+        assert!(inside_panel("/admin/products/1..2", "/admin"));
+        // What stays encoded stays a path on this host.
+        assert!(inside_panel("/%2Fevil.example", ""));
     }
 }

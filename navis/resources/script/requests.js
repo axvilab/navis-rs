@@ -61,7 +61,18 @@ NavisParts.push(function requests(nv) {
     if (busy) event.preventDefault();
   });
 
+  // An answer that goes on to another page: the form stays busy until that page is in, which
+  // takes the mark away, so a second click meanwhile doesn't send it again.
+  function goesOn(xhr) {
+    try {
+      return JSON.parse(xhr.getResponseHeader("HX-Location")).target === "body";
+    } catch (error) {
+      return false;
+    }
+  }
+
   document.addEventListener("htmx:afterRequest", function (event) {
+    if (event.detail.successful && goesOn(event.detail.xhr)) return;
     formSent(event.detail.elt.closest && event.detail.elt.closest("form"));
   });
   // A page brought back with the Back button shows its forms ready again.

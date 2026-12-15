@@ -19,6 +19,10 @@ pub(crate) struct ActionSent {
     /// The related list the record's page, dialog or form it is sent from was opened from.
     #[serde(default, rename = "_via")]
     via: Option<String>,
+    /// Sent by a button of a notice or of a page of blocks ([`crate::block::Button::action`]),
+    /// which may have stood there while the record changed.
+    #[serde(default, rename = "_button")]
+    button: Option<String>,
 }
 
 /// `POST {panel}/{resource}/actions/{action}`: a row action on its record.
@@ -28,7 +32,14 @@ pub(crate) async fn row_action<U: PanelUser>(
     Params((slug, action)): Params<(String, String)>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
-    run_action(&auth, &state, (&slug, &action), Kind::Row, split(raw).await?).await
+    let (parts, mut request) = split(raw).await?;
+    let ran = run_action(&auth, &state, (&slug, &action), Kind::Row, (parts, &mut request)).await;
+    match ran {
+        Err(error) if matches!(error.status(), StatusCode::FORBIDDEN | StatusCode::NOT_FOUND) => {
+            not_run(&state, &slug, &request, error).await
+        }
+        ran => ran,
+    }
 }
 
 /// `POST {panel}/{resource}/bulk/{action}`: a bulk action on the selected records.
@@ -38,7 +49,58 @@ pub(crate) async fn bulk_action<U: PanelUser>(
     Params((slug, action)): Params<(String, String)>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
-    run_action(&auth, &state, (&slug, &action), Kind::Bulk, split(raw).await?).await
+    let (parts, mut request) = split(raw).await?;
+    run_action(&auth, &state, (&slug, &action), Kind::Bulk, (parts, &mut request)).await
+}
+
+/// A row action that didn't run, as its record is gone or the user may not run it on it. Sent by
+/// a button of a notice or of a page, which may be older than that, without the script: back
+/// where the user was, with a notice that says so. Else `error` itself, which the script shows
+/// as a notice.
+async fn not_run(state: &State, slug: &str, request: &Request, error: laravel::Error) -> laravel::Result<Response> {
+    if request.header("hx-request") == Some("true") {
+        return Err(error);
+    }
+    let sent: ActionSent = request.validate().await?;
+    if sent.button.is_none() {
+        return Err(error);
+    }
+    let Some(resource) = state.0.resources.get(slug) else {
+        return Err(error);
+    };
+    let next = if resource.may_view(request).await? {
+        let back = row_action_back(state, slug, request, &sent);
+        off_gone_record(state, resource.as_ref(), request, &sent.records, back).await?
+    } else {
+        state.0.url("/")
+    };
+    let (title, body) = if error.status() == StatusCode::NOT_FOUND {
+        ("This record is gone", "Someone may have deleted it.")
+    } else {
+        (
+            "You may not do this",
+            "The record may have changed since the button was shown.",
+        )
+    };
+    let lang = shell::language(&state.0, request);
+    let text = |key: &str| state.0.i18n.get(&lang, key, &[]);
+    let mut notice = Notice::new(Color::Danger, text(title));
+    notice.body = Some(text(body));
+    back_with(&state.0, request, vec![notice], next)
+}
+
+/// Where a row action goes back to: the page of the panel it names in `back`, or, for a button
+/// of a notice or of a page, which names none, the page it was pressed on; else the resource's
+/// table.
+fn row_action_back(state: &State, slug: &str, request: &Request, sent: &ActionSent) -> String {
+    let named = sent.back.as_deref().and_then(|back| panel_page(state, request, back));
+    let pressed_on = || {
+        let page = came_from(request).filter(|_| sent.button.is_some())?;
+        panel_page(state, request, local_part(page))
+    };
+    named
+        .or_else(pressed_on)
+        .unwrap_or_else(|| state.0.url(&format!("/{slug}")))
 }
 
 /// An action sent from a row, the bar of the selected rows or its own form:
@@ -56,26 +118,22 @@ async fn run_action<U: PanelUser>(
     state: &State,
     (slug, action): (&str, &str),
     kind: Kind,
-    (mut parts, mut request): (Parts, Request),
+    (mut parts, request): (Parts, &mut Request),
 ) -> laravel::Result<Response> {
-    let visit = match enter(auth, state, &request).await? {
+    let visit = match enter(auth, state, request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
-    parts.extensions.insert(crate::page::ErasedPage::current(&request)?);
+    parts.extensions.insert(crate::page::ErasedPage::current(request)?);
     let resource = resource_of(state, &visit, slug)?;
     let Some(info) = resource.action(kind, action) else {
         return Err(laravel::abort(404));
     };
-    let conditions = Conditions::sent(&mut request, resource.action_conditions(kind, action)).await?;
-    let typed = as_the_input_struct_reads_it(
-        &mut request,
-        &resource.action_shapes(kind, action),
-        (state, &visit.lang),
-    );
+    let conditions = Conditions::sent(request, resource.action_conditions(kind, action)).await?;
+    let typed = as_the_input_struct_reads_it(request, &resource.action_shapes(kind, action), (state, &visit.lang));
     conditions
         .hide(
-            &mut request,
+            request,
             &typed,
             resource.as_ref(),
             FormSent::Action,
@@ -83,18 +141,22 @@ async fn run_action<U: PanelUser>(
         )
         .await?;
     let sent: ActionSent = request.validate().await?;
+    let table = state.0.url(&format!("/{slug}"));
+    let back = match kind {
+        Kind::Row => row_action_back(state, slug, request, &sent),
+        Kind::Bulk => back_to(state, resource.as_ref(), sent.back.as_deref()),
+    };
     // Sent from a related list without delete, or from a page opened from one, nothing that
     // deletes runs.
-    let via = sent_via(state, sent.via.as_deref(), sent.back.as_deref());
+    let from = if sent.button.is_some() {
+        Some(back.as_str())
+    } else {
+        sent.back.as_deref()
+    };
+    let via = sent_via(state, sent.via.as_deref(), from);
     if info.deletes && relation_limits(state, resource.as_ref(), via.as_deref()).is_some_and(|limits| !limits.delete) {
         return Err(laravel::abort(403));
     }
-    // A row action run from a record's own form comes back to that form's page.
-    let table = state.0.url(&format!("/{slug}"));
-    let back = match sent.back.as_deref().and_then(sent_back) {
-        Some(page) if kind == Kind::Row && any_record_page_key(state, &table, page).is_some() => page.to_owned(),
-        _ => back_to(state, resource.as_ref(), sent.back.as_deref()),
-    };
     let mut keys = sent.records;
     // Each record once, however often it was sent.
     let mut seen = std::collections::HashSet::new();
@@ -117,13 +179,14 @@ async fn run_action<U: PanelUser>(
                 &[],
             ),
         );
-        return back_with(&state.0, &request, vec![notice], back);
+        return back_with(&state.0, request, vec![notice], back);
     }
     let shown = ShownAction {
         kind,
         slug: action,
         info: &info,
         back: &back,
+        button: sent.button.is_some(),
     };
     let asks_first = if info.asks {
         sent.run.is_none()
@@ -132,7 +195,7 @@ async fn run_action<U: PanelUser>(
     };
     if asks_first {
         let Some(page) = resource
-            .action_page(&request, kind, action, &keys, reader(state, &visit))
+            .action_page(request, kind, action, &keys, reader(state, &visit))
             .await?
         else {
             return Err(laravel::abort(404));
@@ -145,13 +208,13 @@ async fn run_action<U: PanelUser>(
             }
             return back_with(
                 &state.0,
-                &request,
+                request,
                 left_out(state, &visit.lang, page.refused, page.gone),
                 back,
             );
         }
-        let view = action_view(state, &visit, resource.as_ref(), &shown, page, &request)?;
-        return Ok(into_overlay(view.into_response(), &request));
+        let view = action_view(state, &visit, resource.as_ref(), &shown, page, request)?;
+        return Ok(into_overlay(view.into_response(), request));
     }
     if let (Some(key), Some(except)) = (keys.first(), &info.replicate) {
         // The form for a new record, filled from the record; it asks again who may.
@@ -162,18 +225,18 @@ async fn run_action<U: PanelUser>(
         }
         query.append_pair("back", &back);
         let form = format!("{table}/create?{}", query.finish());
-        return Ok(open_form(&request, resource.place(false), form));
+        return Ok(open_form(request, resource.place(false), form));
     }
     // A closure that takes the list's record gets it, with the records it runs on in that list.
     let handler = (resource.as_ref(), Handler::Action(kind, action));
-    if let Some(parent) = parent_of(state, &visit, &request, handler, (via.as_deref(), &keys)).await? {
+    if let Some(parent) = parent_of(state, &visit, request, handler, (via.as_deref(), &keys)).await? {
         parts.extensions.insert(parent);
     }
-    let ran = match (typed.refused(), precognitive(&request)) {
+    let ran = match (typed.refused(), precognitive(request)) {
         (errors, Some(only)) => {
             // Nothing wrong so far: the next step opens; else the form comes back with what is.
             match resource
-                .action_precognition(&request, (kind, action), &keys, errors, &only)
+                .action_precognition(request, (kind, action), &keys, errors, &only)
                 .await?
             {
                 Some(errors) => Ran::Invalid(errors),
@@ -181,13 +244,13 @@ async fn run_action<U: PanelUser>(
             }
         }
         (Some(errors), None) => Ran::Invalid(errors),
-        (None, None) => resource.run_action((&request, parts), kind, action, &keys).await?,
+        (None, None) => resource.run_action((request, parts), kind, action, &keys).await?,
     };
     match ran {
         Ran::Invalid(errors) => {
-            typed.put_back(&mut request);
+            typed.put_back(request);
             let page = resource
-                .action_page(&request, kind, action, &keys, reader(state, &visit))
+                .action_page(request, kind, action, &keys, reader(state, &visit))
                 .await?
                 .filter(|page| !page.keys.is_empty())
                 .ok_or_else(|| laravel::abort(404))?;
@@ -198,10 +261,10 @@ async fn run_action<U: PanelUser>(
                 .map(|field| (field.name, field.label.clone()))
                 .collect();
             let errors = crate::i18n::relabel(errors, &labels, &state.0.i18n, &visit.lang);
-            let view = action_view(state, &visit, resource.as_ref(), &shown, page, &request)?;
+            let view = action_view(state, &visit, resource.as_ref(), &shown, page, request)?;
             Ok(view
                 .with_errors(errors)
-                .with_input(&request)
+                .with_input(request)
                 .with_status(StatusCode::UNPROCESSABLE_ENTITY)
                 .into_response())
         }
@@ -218,9 +281,9 @@ async fn run_action<U: PanelUser>(
             notices.extend(left_out(state, &visit.lang, refused, gone));
             let next = match done.redirect {
                 Some(next) => next,
-                None => off_gone_record(state, resource.as_ref(), &request, &keys, back).await?,
+                None => off_gone_record(state, resource.as_ref(), request, &keys, back).await?,
             };
-            back_with(&state.0, &request, notices, next)
+            back_with(&state.0, request, notices, next)
         }
     }
 }
@@ -316,7 +379,6 @@ pub(super) fn back_with(
             .into_iter()
             .map(|notice| shell::translated(settings, &lang, notice)),
     );
-    let close_after = shell::close_after(settings);
     if request.header("hx-request") != Some("true") {
         request.session()?.flash(NOTICES_KEY, notices);
         return Ok(Redirect::to(next).into_response());
@@ -328,7 +390,7 @@ pub(super) fn back_with(
         if notices.is_empty() {
             return Ok(response);
         }
-        let views: Vec<Value> = notices.iter().map(|notice| notice.view(close_after)).collect();
+        let views = shell::drawn_views(settings, &notices)?;
         let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
         return Ok(response.with_header("hx-trigger", header_json(&trigger)));
     }
@@ -353,8 +415,10 @@ struct ShownAction<'a> {
     kind: Kind,
     slug: &'a str,
     info: &'a ActionInfo,
-    /// The table to come back to.
+    /// The table, or the page, to come back to.
     back: &'a str,
+    /// Run from a button of a notice or of a page of blocks, as its form says again.
+    button: bool,
 }
 
 /// An action's answer that the script opens as a dialog over the table, when the script asked
@@ -455,6 +519,7 @@ fn action_view<U: PanelUser>(
     data["asks"] = Value::from(shown.info.asks);
     data["color"] = Value::from(shown.info.color.as_str());
     data["back_url"] = Value::from(shown.back);
+    data["button"] = Value::from(shown.button);
     data["in_dialog"] = Value::from(dialog);
     let (click_away, unsaved) = shown.info.guards;
     data["click_away"] = Value::from(click_away.unwrap_or(state.0.close_on_click_away));

@@ -12,7 +12,7 @@ use laravel::http::middleware::Throttle;
 use laravel::time::Weekday;
 use laravel::time::tz::TimeZone;
 use laravel::view::minijinja::value::{Kwargs, Value};
-use laravel::view::minijinja::{Error, State as JinjaState};
+use laravel::view::minijinja::{Error, ErrorKind, State as JinjaState};
 
 use crate::Language;
 use crate::csp::{self, Csp, Policy};
@@ -995,8 +995,24 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         app.views().minijinja(move |environment| {
             // The notices sent with `Notice::send` while the page was drawn.
             let notices = notices.clone();
-            environment.add_function("navis_sent_notices", move |lang: &str| {
-                crate::shell::sent_views(&notices, lang)
+            let buttons = notices.clone();
+            environment.add_function("navis_sent_notices", move |lang: &str, kwargs: Kwargs| {
+                let keep: Option<bool> = kwargs.get("keep")?;
+                kwargs.assert_all_used()?;
+                let sent = crate::shell::sent_views(&notices, lang, keep.unwrap_or_default());
+                Ok::<_, Error>(Value::from_serialize(sent))
+            });
+            // What a button that runs an action is drawn from. A name its resource doesn't list
+            // stops the page in a debug build; a release build leaves the button out.
+            environment.add_function("navis_row_action", move |resource: &str, name: &str| {
+                match crate::shell::row_action(&buttons, resource, name) {
+                    Ok(action) => Ok(Value::from_serialize(action)),
+                    Err(wrong) if cfg!(debug_assertions) => Err(Error::new(ErrorKind::InvalidOperation, wrong)),
+                    Err(wrong) => {
+                        tracing::error!("{wrong}; the button is left out");
+                        Ok(Value::from(()))
+                    }
+                }
             });
             environment.add_function(
                 "navis_field_shown",

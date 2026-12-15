@@ -301,24 +301,29 @@ impl Shown {
     }
 }
 
+/// An action's part of its address: its name in lower case with dashes, `mark-shipped`. Letters
+/// outside ASCII are left out; `Action::new` refuses a name of none of them.
+fn slug_of(name: &str) -> String {
+    let mut slug = String::new();
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    let slug = slug.trim_end_matches('-');
+    if slug.is_empty() {
+        "action".to_owned()
+    } else {
+        slug.to_owned()
+    }
+}
+
 impl<M: Model> Spec<M> {
-    /// The action's part of its address: its name in lower case with dashes, `mark-shipped`.
-    /// Letters outside ASCII are left out; `new` refuses a name of none of them.
+    /// The action's part of its address.
     pub(crate) fn slug(&self) -> String {
-        let mut slug = String::new();
-        for ch in self.name.chars() {
-            if ch.is_ascii_alphanumeric() {
-                slug.push(ch.to_ascii_lowercase());
-            } else if !slug.is_empty() && !slug.ends_with('-') {
-                slug.push('-');
-            }
-        }
-        let slug = slug.trim_end_matches('-');
-        if slug.is_empty() {
-            "action".to_owned()
-        } else {
-            slug.to_owned()
-        }
+        slug_of(&self.name)
     }
 
     /// What the action does to a record, as it is allowed: deleting it for an action allowed as
@@ -346,6 +351,72 @@ impl<M: Model> Spec<M> {
             self.read = asked.read;
         }
         self
+    }
+}
+
+/// The name of a row action of the resource `R`, for a button elsewhere that runs it
+/// ([`Button::action`](crate::block::Button::action)), such as "Undo" in a notice. Define it
+/// once, as a `const`, and name it in both places, so a misspelt name doesn't compile:
+///
+/// ```ignore
+/// pub const UNARCHIVE: ActionName<Orders> = ActionName::new("unarchive");
+///
+/// actions.row(Action::new(UNARCHIVE).run(unarchive))
+/// Button::action(UNARCHIVE, cx.record()).label("Undo")
+/// ```
+///
+/// An action named in one place only needs none: `Action::new("refund")`.
+pub struct ActionName<R> {
+    name: &'static str,
+    resource: PhantomData<fn() -> R>,
+}
+
+impl<R: crate::Resource> ActionName<R> {
+    /// The name, as [`Action::new`] takes it: in Latin letters, digits and dashes.
+    ///
+    /// # Panics
+    ///
+    /// When the name has no Latin letter or digit; a `const` then doesn't compile.
+    #[must_use]
+    pub const fn new(name: &'static str) -> Self {
+        let bytes = name.as_bytes();
+        let mut at = 0;
+        while at < bytes.len() && !bytes[at].is_ascii_alphanumeric() {
+            at += 1;
+        }
+        assert!(
+            at < bytes.len(),
+            "Navis: an action's name has no Latin letters, which its address is made of; name it in them, `ActionName::new(\"restock\")`"
+        );
+        Self {
+            name,
+            resource: PhantomData,
+        }
+    }
+
+    /// The action's part of its address.
+    pub(crate) fn slug(self) -> String {
+        slug_of(self.name)
+    }
+}
+
+impl<R> Clone for ActionName<R> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<R> Copy for ActionName<R> {}
+
+impl<R> std::fmt::Debug for ActionName<R> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("ActionName").field(&self.name).finish()
+    }
+}
+
+impl<R> From<ActionName<R>> for String {
+    fn from(name: ActionName<R>) -> Self {
+        name.name.to_owned()
     }
 }
 
@@ -883,6 +954,8 @@ pub struct Notice {
     pub(crate) closes_after: Option<std::time::Duration>,
     pub(crate) stays_open: bool,
     pub(crate) link: Option<(String, String)>,
+    /// Its buttons, each as its block is drawn from.
+    pub(crate) actions: Vec<Value>,
     pub(crate) size: Option<crate::Size>,
 }
 
@@ -899,13 +972,15 @@ impl Notice {
             closes_after: None,
             stays_open: false,
             link: None,
+            actions: Vec::new(),
             size: None,
         }
     }
 
     /// Its colour: good news, [`Color::Success`], goes after a while, as do
     /// [`Color::Info`], [`Color::Primary`] and [`Color::Neutral`]; [`Color::Warning`] and
-    /// [`Color::Danger`] stay until they are closed.
+    /// [`Color::Danger`] stay until they are closed, and so does a notice with
+    /// [`actions`](Self::actions).
     pub const fn color(mut self, color: Color) -> Self {
         self.color = color;
         self
@@ -944,6 +1019,21 @@ impl Notice {
         self
     }
 
+    /// Buttons under its text: links, and buttons that run an action on a record, such as
+    /// "Undo":
+    ///
+    /// ```ignore
+    /// Notice::new("Archived").actions([Button::action(UNARCHIVE, cx.record()).label("Undo")])
+    /// ```
+    ///
+    /// They are small, outlined and neutral unless a button says otherwise. The notice then
+    /// stays until it is closed or the user goes on to another page, so there is time to press
+    /// one; [`closes_after`](Self::closes_after) says otherwise.
+    pub fn actions(mut self, buttons: impl IntoIterator<Item = crate::block::Button>) -> Self {
+        self.actions = buttons.into_iter().map(crate::block::Button::in_notice).collect();
+        self
+    }
+
     /// How big it is: [`Size::Large`](crate::Size) for a notice that must be read.
     pub const fn size(mut self, size: crate::Size) -> Self {
         self.size = Some(size);
@@ -954,7 +1044,7 @@ impl Notice {
     /// somewhere, on the next one. Works from anywhere in a request of the panel: a page, a
     /// form's handler, the blocks of a screen, or code they call.
     pub fn send(self) {
-        let mut sent: Vec<crate::shell::Notice> = laravel::context::get_hidden(SENT_KEY).unwrap_or_default();
+        let mut sent = sent();
         sent.push(self.stored());
         laravel::context::add_hidden(SENT_KEY, sent);
     }
@@ -971,6 +1061,7 @@ impl Notice {
                 .map(|after| u64::try_from(after.as_millis()).unwrap_or(u64::MAX)),
             stays_open: self.stays_open,
             link: self.link.clone(),
+            actions: self.actions.clone(),
             size: self.size.map(|size| size.as_str().to_owned()),
         }
     }
@@ -979,9 +1070,14 @@ impl Notice {
 /// Where a request keeps the notices sent during it.
 pub(crate) const SENT_KEY: &str = "navis.notices";
 
+/// The notices sent so far during this request.
+pub(crate) fn sent() -> Vec<crate::shell::Notice> {
+    laravel::context::get_hidden(SENT_KEY).unwrap_or_default()
+}
+
 /// The notices sent during this request, taken: each is shown once.
 pub(crate) fn take_sent() -> Vec<crate::shell::Notice> {
-    let sent: Vec<crate::shell::Notice> = laravel::context::get_hidden(SENT_KEY).unwrap_or_default();
+    let sent = sent();
     if !sent.is_empty() {
         laravel::context::forget_hidden(SENT_KEY);
     }

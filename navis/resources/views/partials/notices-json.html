@@ -1,0 +1,8 @@
+{#- `notices` for the page's script, as JSON inside a <script>, their buttons drawn: the script puts
+    them in the notice as they are. -#}
+{%- set drawn = namespace(notices=[]) %}
+{%- for notice in notices %}
+{%- set actions %}{% if notice.actions %}{% with nodes = notice.actions %}{% include "navis::partials.blocks" %}{% endwith %}{% endif %}{% endset %}
+{%- set drawn.notices = drawn.notices + [dict(notice, actions=actions if notice.actions else none)] %}
+{%- endfor %}
+{{- drawn.notices | tojson }}
