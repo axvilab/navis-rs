@@ -2,11 +2,21 @@
 
 use super::*;
 
-/// The `back` of the request's own query: the table a record's page was opened from.
-pub(super) fn back_param(request: &Request) -> Option<String> {
+/// The value of `name` in the request's own query, such as the `back` of a record's page: the
+/// table it was opened from.
+pub(super) fn query_param(request: &Request, name: &str) -> Option<String> {
     form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
-        .find(|(name, _)| name == "back")
+        .find(|(sent, _)| sent == name)
         .map(|(_, value)| value.into_owned())
+}
+
+/// The request's own page, where its forms go and come back to, still naming the related list a
+/// record's page was opened from, whose limits hold on it.
+pub(super) fn here_in_list(request: &Request) -> String {
+    match query_param(request, "via") {
+        Some(via) => format!("{}?via={}", request.path(), crate::table::list::encode(&via)),
+        None => request.path().to_owned(),
+    }
 }
 
 /// Whether the request came from a form in a modal or a drawer: the script fetches the form into

@@ -96,6 +96,9 @@ What 0.5 deprecated is gone; each line names what replaces it.
   is dropped before the input struct reads it, in a resource's and an action's form, and its
   files aren't stored or removed. A hidden list that is an `Option` or a `Sometimes` is left out,
   as any other hidden field, instead of written empty.
+- A record opened from a related list keeps the list's limits (`.without_delete()`,
+  `.read_only()`) on the pages the application wrote for it: their tabs, header and forms name
+  the list, so Edit and Delete don't come back there.
 
 ## [0.5.2] - 2026-12-14
 

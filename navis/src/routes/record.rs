@@ -188,7 +188,15 @@ pub(crate) async fn show<U: PanelUser>(
         let place = (crate::screen::Which::Record, Some(&page.record));
         place_blocks(&state, &visit, resource.as_ref(), place, &request, &mut data).await?;
         let back = listed.then_some(back.as_str());
-        data["record_tabs"] = record_tabs(&state, &visit, resource.as_ref(), &key, &request, ("view", back)).await?;
+        data["record_tabs"] = record_tabs(
+            &state,
+            &visit,
+            resource.as_ref(),
+            &key,
+            &request,
+            ("view", back, limits.as_ref()),
+        )
+        .await?;
     }
     let template = if dialog {
         "navis::resources.record-dialog"
