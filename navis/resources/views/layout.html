@@ -40,7 +40,7 @@
 {#- History snapshots stay off: htmx would keep pages, with their records, in the
     browser's storage; going back fetches the page fresh instead. With SPA links, the
     body is morphed so the menu keeps its scroll and open groups. -#}
-<body class="nv-body" data-panel="{{ panel }}" hx-ext="morph" hx-history="false" data-csrf="{{ "" if no_session | default(false) else csrf_token() }}"{% if spa %} hx-boost="true" hx-swap="morph:innerHTML" data-spa-exceptions="{{ spa_exceptions }}"{% endif %}>
+<body class="nv-body" id="nv-body" data-panel="{{ panel }}" hx-ext="morph" hx-history="false" data-csrf="{{ "" if no_session | default(false) else csrf_token() }}"{% if spa %} hx-boost="true" hx-swap="morph:innerHTML" data-spa-exceptions="{{ spa_exceptions }}"{% endif %}>
 {% if spa %}<div class="nv-progress" aria-hidden="true"></div>{% endif %}
 {{ slots.body_start | default("") | safe }}
 <a class="nv-skip-link" href="#content">{{ __("Skip to content", lang=lang) }}</a>

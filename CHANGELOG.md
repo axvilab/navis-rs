@@ -59,6 +59,8 @@ All notable changes to Navis are written down here. The format follows
 
 ### Fixed
 
+- After an action run with the script the menu keeps its badges and the links of your own; they
+  came back only with the next page.
 - Notices show without the script, as callouts above the page with their links and buttons.
 - A second click on an action's button while the page it goes on to was loading ran it again.
 - An address with `..` in its path is not one of the panel's to go back to after signing in.
