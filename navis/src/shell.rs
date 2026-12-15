@@ -9,6 +9,7 @@ use crate::i18n;
 use crate::icon::alias;
 use crate::menu::{Items, Link, arranged};
 use crate::panel::{Navigation, Settings};
+use crate::resource::Kind;
 use crate::user::PanelUser;
 use crate::{Color, Density, Icon, Language, MenuGroup};
 
@@ -97,6 +98,10 @@ pub(crate) struct Notice {
     /// A link inside it: its text and where it leads.
     #[serde(default)]
     pub link: Option<(String, String)>,
+    /// Its buttons, as their blocks are drawn from. They name an action and a record and are
+    /// trusted with nothing: the action asks who may run it.
+    #[serde(default)]
+    pub actions: Vec<Value>,
     /// `sm`, `md` or `lg`.
     #[serde(default)]
     pub size: Option<String>,
@@ -112,12 +117,14 @@ impl Notice {
             closes_after: None,
             stays_open: false,
             link: None,
+            actions: Vec::new(),
             size: None,
         }
     }
 
-    /// The notice as the page's script shows it: good news closes after `close_after`
-    /// milliseconds, bad news stays until it is closed, unless the notice says otherwise.
+    /// The notice as a page shows it: good news closes after `close_after` milliseconds, bad
+    /// news and a notice with buttons stay until they are closed, unless the notice says
+    /// otherwise. Its buttons are blocks still to be drawn.
     pub(crate) fn view(&self, close_after: u64) -> Value {
         let (icon, habit) = match self.color {
             Color::Warning => (Icon::TriangleExclamationPoint, None),
@@ -125,6 +132,7 @@ impl Notice {
             Color::Success => (Icon::CircleCheck, Some(close_after)),
             _ => (Icon::Info, Some(close_after)),
         };
+        let habit = habit.filter(|_| self.actions.is_empty());
         let icon = self.icon.as_deref().and_then(Icon::from_name).unwrap_or(icon);
         let duration = if self.stays_open {
             None
@@ -137,22 +145,83 @@ impl Notice {
             "body": self.body,
             "status": status,
             "icon": icon.svg("nv-icon"),
+            "icon_name": icon.name(),
             "duration": duration,
             "link": self.link.as_ref().and_then(|(label, url)| {
                 let url = crate::url::link_address(url.clone())?;
                 Some(json!({ "label": label, "url": url }))
             }),
+            "actions": self.actions,
             "size": self.size,
         })
     }
 }
 
-/// A notice with its captions, its title and its link's text, in the user's language. Its body
+/// The notices as an answer's header gives them to the page's script, their buttons drawn.
+pub(crate) fn drawn_views(settings: &Settings, notices: &[Notice]) -> laravel::Result<Vec<Value>> {
+    let close_after = close_after(settings);
+    notices
+        .iter()
+        .map(|notice| {
+            let mut view = notice.view(close_after);
+            view["actions"] = if notice.actions.is_empty() {
+                Value::Null
+            } else {
+                let nodes = json!({ "nodes": notice.actions });
+                Value::from(
+                    laravel::view::view("navis::partials.blocks", nodes)
+                        .render()?
+                        .into_string(),
+                )
+            };
+            Ok(view)
+        })
+        .collect()
+}
+
+/// What a button that runs a row action is drawn from: the action's address, and its label for a
+/// button without one. `resource` and `name` are what [`Button::action`](crate::block::Button)
+/// was given.
+///
+/// # Errors
+///
+/// With what is wrong, when the panel has no such resource or it lists no such row action.
+pub(crate) fn row_action(settings: &Settings, resource: &str, name: &str) -> Result<Value, String> {
+    let Some(of) = settings.resources.get(resource) else {
+        return Err(format!(
+            "Navis: `Button::action` runs `{name}` of `{resource}`, a resource this panel doesn't have"
+        ));
+    };
+    if let Some(action) = of.action(Kind::Row, name) {
+        return Ok(json!({
+            "url": settings.url(&format!("/{resource}/{}/{name}", Kind::Row.path())),
+            "label": action.label,
+        }));
+    }
+    Err(if of.action(Kind::Bulk, name).is_some() {
+        format!(
+            "Navis: `Button::action` runs `{name}`, which `{resource}` lists as a bulk action; a button runs a row action, `.row(Action::new(..))`"
+        )
+    } else {
+        format!(
+            "Navis: `Button::action` runs `{name}`, which `{resource}` doesn't list; add `.row(Action::new(..))` with that name to its `fn actions`"
+        )
+    })
+}
+
+/// A notice with its captions, its title, its link's text and its buttons', in the user's language. Its body
 /// is free text, which may be data, and stays as it was written.
 pub(crate) fn translated(settings: &Settings, lang: &str, mut notice: Notice) -> Notice {
     let text = |key: &str| settings.i18n.get(lang, key, &[]);
     notice.title = text(&notice.title);
     notice.link = notice.link.map(|(label, url)| (text(&label), url));
+    let names = i18n::Names {
+        i18n: &settings.i18n,
+        lang,
+    };
+    for action in &mut notice.actions {
+        crate::block::translate_captions(action, &names);
+    }
     notice
 }
 
@@ -161,15 +230,18 @@ pub(crate) fn close_after(settings: &Settings) -> u64 {
     u64::try_from(settings.notices_close_after.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// The notices sent with `Notice::send` while this page was drawn, as its script shows them:
-/// what the layout asks for last, once the page's own code has run.
-pub(crate) fn sent_views(settings: &Settings, lang: &str) -> String {
-    let views: Vec<Value> = crate::action::take_sent()
-        .into_iter()
+/// The notices sent with `Notice::send` while this page was drawn, for the layout, which asks
+/// twice: first with `keep`, for those it shows as callouts, and last, once the page's own code
+/// has run, for those the script shows.
+pub(crate) fn sent_views(settings: &Settings, lang: &str, keep: bool) -> Vec<Value> {
+    let sent = if keep {
+        crate::action::sent()
+    } else {
+        crate::action::take_sent()
+    };
+    sent.into_iter()
         .map(|notice| translated(settings, lang, notice).view(close_after(settings)))
-        .collect();
-    // Inside a <script>: "</" would end it early.
-    Value::from(views).to_string().replace("</", "<\\/")
+        .collect()
 }
 
 /// Who is looking at the panel, and what surrounds every page they see.
@@ -367,8 +439,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "user_initials": initials,
         "languages": languages,
         "notice_position": settings.notice_position.as_str(),
-        // Inside a <script>: "</" would end it early.
-        "flashed_notifications": Value::from(notices).to_string().replace("</", "<\\/"),
+        "flashed_notifications": notices,
         // What a failed request in the page says, by status, else "default". Inside a <script>.
         "error_notifications": json!({
             "default": { "title": text("Something went wrong"), "body": text("Nothing was changed. Try again in a moment.") },
@@ -528,7 +599,15 @@ pub(crate) fn initials_of(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{hue_of, initials_of};
+    use super::{Notice, hue_of, initials_of};
+
+    #[test]
+    fn a_notice_kept_before_it_had_buttons_is_read() {
+        let kept = r#"{"title":"Archived","body":null,"color":"Success"}"#;
+        let notice: Notice = serde_json::from_str(kept).unwrap();
+        assert!(notice.actions.is_empty());
+        assert_eq!(notice.view(6000)["duration"], 6000);
+    }
 
     #[test]
     fn initials_skip_punctuation() {

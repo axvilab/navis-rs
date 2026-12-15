@@ -1697,6 +1697,45 @@ mod actions_guide {
     }
 }
 
+/// An action run from a notice, from `docs/actions.md` and `docs/pages.md`.
+mod buttons_guide {
+    use navis::block::Button;
+    use navis::{Action, ActionName, Actions, Done, Notice, RecordContext, url};
+
+    use super::shop::{Product, Products, Status};
+    use crate::support::User;
+
+    pub const UNARCHIVE: ActionName<Products> = ActionName::new("unarchive");
+
+    fn actions(actions: Actions<Product>) -> Actions<Product> {
+        actions
+            .row(Action::new("archive").run(async |cx: RecordContext<User, Product>| {
+                let mut product = cx.record().clone();
+                product.update().status(Status::Archived).await?;
+                Ok(Done::notice(
+                    Notice::new("Archived").actions([Button::action(UNARCHIVE, &product).label("Undo")]),
+                ))
+            }))
+            .row(
+                Action::new(UNARCHIVE)
+                    .label("Put back on sale")
+                    .allowed(|cx: &RecordContext<User, Product>| cx.record().status == Status::Archived)
+                    .run(async |cx: RecordContext<User, Product>| {
+                        let mut product = cx.into_record();
+                        product.update().status(Status::Active).await?;
+                        Ok(Done::notice("Back on sale"))
+                    }),
+            )
+    }
+
+    fn archived(product: Product) -> Notice {
+        Notice::new("Archived").actions([
+            Button::action(UNARCHIVE, &product).label("Undo"),
+            Button::link("All products", url::list::<Products>()),
+        ])
+    }
+}
+
 /// A resource's own handlers when saving, from `docs/forms.md`.
 #[allow(unused_variables, reason = "the guide's handlers leave the input to the builder")]
 mod controller_guide {

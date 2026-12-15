@@ -13,6 +13,7 @@
   <input type="hidden" name="back" value="{{ back_url }}">
   <input type="hidden" name="_confirmed" value="1">
   <input type="hidden" name="_run" value="1">
+  {%- if button | default(false) %}<input type="hidden" name="_button" value="1">{% endif %}
   {%- for key in records %}<input type="hidden" name="records[]" value="{{ key }}">{% endfor %}
   {%- if question %}<p class="nv-action-question">{{ question }}</p>{% endif %}
   {%- if explain %}<p class="nv-action-explain">{{ explain }}</p>{% endif %}

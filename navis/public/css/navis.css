@@ -1281,6 +1281,11 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer)) .nv-notificati
 }
 .nv-notification-action:hover { background: var(--nv-surface-2); }
 .nv-notification-action:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 1px; }
+/* The buttons the application put in it. */
+.nv-notification-actions { display: flex; flex-wrap: wrap; gap: var(--nv-space-4); margin-top: var(--nv-space-4); }
+/* The same notices as callouts, for a page without the script. */
+.nv-kept-notices { display: grid; gap: calc(var(--gap) * 0.75); margin-bottom: var(--gap); }
+[data-script] .nv-kept-notices { display: none; }
 
 /* Signing in again in a dialog, without leaving the page. */
 .nv-reauth { display: grid; gap: var(--gap); }

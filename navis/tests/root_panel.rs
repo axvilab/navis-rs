@@ -75,3 +75,43 @@ async fn a_panel_path_is_written_one_way() -> laravel::Result<()> {
         .assert_not_found();
     Ok(())
 }
+
+/// At the root every path of the host is the panel's, and another host still isn't.
+#[tokio::test]
+async fn an_action_comes_back_only_to_the_panels_host() -> laravel::Result<()> {
+    let (app, admin, _) = app_with(sqlite(), |panel| panel.path("/")).await?;
+    let outside = [
+        "",
+        "?page=2",
+        "https://evil.example/products",
+        "http://localhost.evil.example/products",
+        "http://localhost@evil.example/products",
+        "//evil.example",
+        "http://localhost//evil.example",
+        "/\\evil.example",
+        "/\\/evil.example",
+        "%2F%2Fevil.example",
+        "/\tevil.example",
+        "/\t/evil.example",
+        "/..//evil.example",
+        "/%2e%2e//evil.example",
+        "javascript:alert(1)",
+        "/products\r\nSet-Cookie: a=b",
+        "/products/actions/delete",
+    ];
+    let inside = ["/", "/desk?a=1", "/%2Fevil.example", "/products?page=2"];
+    products(&app, i64::try_from(outside.len() + inside.len()).expect("a few")).await?;
+    let cases = outside
+        .iter()
+        .map(|back| (*back, "/products"))
+        .chain(inside.iter().map(|back| (*back, *back)));
+    for (at, (back, to)) in cases.enumerate() {
+        let key = (at + 1).to_string();
+        app.post("/products/actions/delete")
+            .acting_as(&admin)
+            .form([("records[]", key.as_str()), ("_confirmed", "1"), ("back", back)])
+            .await
+            .assert_redirect_to(to);
+    }
+    Ok(())
+}

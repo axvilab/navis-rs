@@ -488,10 +488,21 @@ Notice::new("Ship delayed")
     .send();
 ```
 
-Its title and its link's text are translated; its body is free text, shown as written, so
-`cx.text(..)` translates it when it is words of yours. Good news closes after six seconds and
-bad news stays until it is closed, unless the notice
-says `.closes_after(..)` or `.stays_open()`. The panel sets where notices pop up and how long
+`.actions([..])` puts buttons in it, links and buttons that run an action on a record, such as
+"Undo" (see [Actions](actions.md#running-it-from-elsewhere)):
+
+```rust
+Notice::new("Archived").actions([
+    Button::action(UNARCHIVE, &product).label("Undo"),
+    Button::link("All products", url::list::<Products>()),
+])
+```
+
+Its title, its link's text and its buttons' labels are translated; its body is free text, shown
+as written, so `cx.text(..)` translates it when it is words of yours. Good news closes after six
+seconds; bad news and a notice with buttons stay until they are closed or another page opens,
+unless the notice says `.closes_after(..)` or `.stays_open()`. Without the script the notices
+show as callouts above the page. The panel sets where notices pop up and how long
 good news stays: `.notice_position(NoticePosition::TopEnd)` and
 `.notices_close_after(Duration::from_secs(5))`.
 

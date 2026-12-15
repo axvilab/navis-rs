@@ -12,8 +12,6 @@ impl Button {
     pub fn new(label: impl Into<String>) -> Self {
         let mut block = Block::new("button");
         block.set("label", label.into());
-        block.set("look", Look::Solid.as_str());
-        block.set("color", Color::Primary.as_str());
         Self(block)
     }
 
@@ -23,6 +21,55 @@ impl Button {
         let mut button = Self::new(label);
         button.0.set_link("href", url.into());
         button
+    }
+
+    /// A button that runs the row action `name` of its resource on `record`, on any page of
+    /// blocks or in a notice ([`Notice::actions`](crate::Notice::actions)):
+    ///
+    /// ```ignore
+    /// Button::action(UNARCHIVE, &order).label("Undo")
+    /// ```
+    ///
+    /// It says what the action's own button says until [`label`](Self::label) says otherwise.
+    /// The click goes to the action's own address, where everything is asked again: the
+    /// resource's scope and policy, the action's `allowed`, its question and its form. It comes
+    /// back to the page the button was on.
+    ///
+    /// It shows to whoever sees the page; where the user may not run the action, leave it out
+    /// with `.when(..)`'s condition or a plain `if`. An action its resource doesn't list, or
+    /// lists as a bulk one, stops the page in a debug build; a release build draws no button and
+    /// logs it.
+    pub fn action<R: crate::Resource>(name: crate::ActionName<R>, record: &R::Model) -> Self {
+        let mut block = Block::new("button");
+        block.set(
+            "action",
+            serde_json::json!({
+                "resource": R::SLUG,
+                "name": name.slug(),
+                "key": crate::table::list::key_of(record),
+            }),
+        );
+        Self(block)
+    }
+
+    /// What it says, translated like any caption.
+    pub fn label(mut self, text: impl Into<String>) -> Self {
+        self.0.set("label", text.into());
+        self
+    }
+
+    /// The button as a notice keeps it: small, outlined and neutral unless it says otherwise.
+    pub(crate) fn in_notice(mut self) -> Value {
+        for (name, value) in [
+            ("size", Size::Small.as_str()),
+            ("look", Look::Outline.as_str()),
+            ("color", Color::Neutral.as_str()),
+        ] {
+            if !self.0.props.contains_key(name) {
+                self.0.set(name, value);
+            }
+        }
+        serde_json::to_value(self.0).unwrap_or_default()
     }
 
     /// How it is drawn.

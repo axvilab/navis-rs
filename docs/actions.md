@@ -151,6 +151,53 @@ A user who may not run an action doesn't see its button, and the server refuses 
 when it is sent anyway. Of the selected records, a bulk action runs on those the user may run it
 on and says how many were left out.
 
+## Running it from elsewhere
+
+`Button::action(..)` is a button that runs a row action on a record, in a notice or on any page
+of blocks. The action is named by a constant, typed by its resource, which the resource and the
+button both use:
+
+```rust
+pub const UNARCHIVE: ActionName<Products> = ActionName::new("unarchive");
+
+fn actions(actions: Actions<Product>) -> Actions<Product> {
+    actions
+        .row(Action::new("archive").run(async |cx: RecordContext<User, Product>| {
+            let mut product = cx.record().clone();
+            product.update().status(Status::Archived).await?;
+            Ok(Done::notice(
+                Notice::new("Archived").actions([Button::action(UNARCHIVE, &product).label("Undo")]),
+            ))
+        }))
+        .row(
+            Action::new(UNARCHIVE)
+                .label("Put back on sale")
+                .allowed(|cx: &RecordContext<User, Product>| cx.record().status == Status::Archived)
+                .run(async |cx: RecordContext<User, Product>| {
+                    let mut product = cx.into_record();
+                    product.update().status(Status::Active).await?;
+                    Ok(Done::notice("Back on sale"))
+                }),
+        )
+}
+```
+
+- The button says the action's label until `.label(..)` says otherwise, and takes a button's other
+  options. In a notice it is small and outlined by default.
+- The click goes to the action's own address, where everything is asked again: the resource's
+  scope and policy, the action's `allowed`, its question and its form. Then it comes back to the
+  page the button was on.
+- A button may be older than what it acts on: the record may have changed, or be gone. The action
+  then doesn't run and a notice says why. Let `allowed` say when the action still makes sense, as
+  `UNARCHIVE` does: without the script a second click sends it a second time.
+- The button shows to everyone who sees the page. Where that isn't right, add it under a
+  condition.
+- A record of another resource's model doesn't compile. A name the resource doesn't list, or
+  lists as a bulk action, stops the page in a debug build; a release build draws no button and
+  logs it.
+
+An action named in one place only needs no constant: `Action::new("refund")`.
+
 ## A field's action
 
 A form's field can carry an action in its box, `.suffix_action(..)` or `.prefix_action(..)`; it

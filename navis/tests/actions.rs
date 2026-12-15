@@ -666,8 +666,8 @@ async fn a_records_form_offers_its_actions(connection: ConnectionConfig) -> lara
         .assert_ok()
         .assert_see("formaction=\"/admin/desk/actions/remind\" name=\"records[]\" value=\"2\"")
         .assert_dont_see("formaction=\"/admin/desk/actions/ship\"");
-    // Run from the form, an action comes back to the record's page; any other record page is
-    // another resource's, and the action goes back to its table.
+    // Run from the form, an action comes back to the record's page, and from any other page of
+    // the panel to that one; an address out of the panel leads to the resource's table.
     app.post("/admin/desk/actions/ship")
         .acting_as(&admin)
         .form([("records[]", "1"), ("back", "/admin/desk/1/edit")])
@@ -676,6 +676,11 @@ async fn a_records_form_offers_its_actions(connection: ConnectionConfig) -> lara
     app.post("/admin/desk/actions/ship")
         .acting_as(&admin)
         .form([("records[]", "1"), ("back", "/admin/ledger/1/edit")])
+        .await
+        .assert_redirect_to("/admin/ledger/1/edit");
+    app.post("/admin/desk/actions/ship")
+        .acting_as(&admin)
+        .form([("records[]", "1"), ("back", "/elsewhere")])
         .await
         .assert_redirect_to("/admin/desk");
     Ok(())

@@ -1,0 +1,15 @@
+error[E0308]: mismatched types
+  --> tests/compile-fail/button_action_other_model.rs:26:31
+   |
+26 |     Button::action(UNARCHIVE, product)
+   |     --------------            ^^^^^^^ expected `&Order`, found `&Product`
+   |     |
+   |     arguments to this function are incorrect
+   |
+   = note: expected reference `&Order`
+              found reference `&Product`
+note: associated function defined here
+  --> src/block/content.rs
+   |
+   |     pub fn action<R: crate::Resource>(name: crate::ActionName<R>, record: &R::Model) -> Self {
+   |            ^^^^^^

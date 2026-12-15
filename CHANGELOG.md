@@ -33,6 +33,14 @@ All notable changes to Navis are written down here. The format follows
   one. A handler that fails leaves a message with "Try again" in the block's place, not an error
   page. A block the user doesn't get on the page can't be fetched either.
 - `Block::from(vec![..])`: several blocks as one, under each other.
+- Buttons in a notice: `Notice::actions([..])`, links and buttons that run an action. Such a
+  notice stays until it is closed, unless it says `.closes_after(..)`.
+- `Button::action(UNARCHIVE, &order)` runs a row action on a record, in a notice ("Undo") and on
+  any page of blocks, through the action's own address, with its policy, `allowed`, question and
+  form. `.label(..)` says something else than the action's own label. The action is named by a
+  constant, `const UNARCHIVE: ActionName<Orders> = ActionName::new("unarchive")`, which
+  `Action::new(..)` takes too. A record of another resource doesn't compile; a name the resource
+  doesn't list stops the page in a debug build, and a release build draws no button and logs it.
 
 ### Changed
 
@@ -45,9 +53,15 @@ All notable changes to Navis are written down here. The format follows
   `/vendor/navis/js/navis.js`: a proxy or CDN rule that names `/vendor/navis/` needs both. The
   part for Markdown fields, `/vendor/navis/js/markdown.js`, is loaded only where a form has such
   a field.
+- A row action comes back to whichever page of the panel it was run from, not only to the pages
+  of its own resource. An address out of the panel still leads to the resource's table.
+- A notice that closes by itself waits while the keyboard is in it, as it does under the pointer.
 
 ### Fixed
 
+- Notices show without the script, as callouts above the page with their links and buttons.
+- A second click on an action's button while the page it goes on to was loading ran it again.
+- An address with `..` in its path is not one of the panel's to go back to after signing in.
 - In a narrow window the menu's drawer shows the names, headings and badges when the sidebar was
   folded to its icons in a wide one.
 

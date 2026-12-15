@@ -9,9 +9,9 @@ use laravel::time::civil::{Date, Time};
 use laravel::validation::Sometimes;
 use navis::block::{Badge, Button, Grid, Stat};
 use navis::{
-    Action, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon, MenuGroup,
-    MenuParent, Notice, PageContext, Parent, Place, RecordContext, RecordView, Relations, Resource, RowActions, Screen,
-    Screens, Shown, Table, Values,
+    Action, ActionName, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon,
+    MenuGroup, MenuParent, Notice, PageContext, Parent, Place, RecordContext, RecordView, Relations, Resource,
+    RowActions, Screen, Screens, Shown, Table, Values,
 };
 
 use navis_stock_level::{StockCountFields, StockLevelColumns, StockLevelFilters};
@@ -25,6 +25,10 @@ use crate::models::{
 /// The menu's groups, each defined once and named by the resources and pages in it.
 pub const SHOP: MenuGroup = MenuGroup::new("Shop").icon(Icon::Store).collapsible();
 pub const SALES: MenuGroup = MenuGroup::new("Sales").icon(Icon::Wallet).sort(1).collapsible();
+
+/// Puts an archived product back on sale: in the product's menu, and as "Undo" in the notice
+/// that says it was archived.
+pub const UNARCHIVE: ActionName<Products> = ActionName::new("unarchive");
 
 /// What the product form may write.
 #[laravel::input(fills = Product)]
@@ -215,6 +219,35 @@ impl Resource for Products {
                         let mut product = cx.into_record();
                         product.update().is_featured(true).await?;
                         Ok(Done::notice("Featured"))
+                    }),
+            )
+            .row(
+                Action::new("archive")
+                    .icon(Icon::Archive)
+                    .shown(Shown::Menu)
+                    .allowed(|cx: &RecordContext<User, Product>| cx.record().status == Status::Active)
+                    .on_record()
+                    .run(async |cx: RecordContext<User, Product>| {
+                        let mut product = cx.record().clone();
+                        product.update().status(Status::Archived).await?;
+                        Ok(Done::notice(
+                            Notice::new("Archived")
+                                .body(cx.text("Archived products stay out of the shop."))
+                                .actions([Button::action(UNARCHIVE, &product).label("Undo").icon(Icon::Undo2)]),
+                        ))
+                    }),
+            )
+            .row(
+                Action::new(UNARCHIVE)
+                    .label("Put back on sale")
+                    .icon(Icon::Undo2)
+                    .shown(Shown::Menu)
+                    .allowed(|cx: &RecordContext<User, Product>| cx.record().status == Status::Archived)
+                    .on_record()
+                    .run(async |cx: RecordContext<User, Product>| {
+                        let mut product = cx.into_record();
+                        product.update().status(Status::Active).await?;
+                        Ok(Done::notice("Back on sale"))
                     }),
             )
             .bulk(
