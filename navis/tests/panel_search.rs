@@ -449,7 +449,19 @@ async fn the_list_takes_nothing_from_the_next_page(connection: ConnectionConfig)
     Ok(())
 }
 
+/// What names a record is looked through first: a ticket called so stands before one whose desk is.
+async fn a_record_named_so_comes_first(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = helpdesk(connection).await?;
+    let found = search(&app, &admin, "_part=list&q=de").await;
+    let at = |ticket: &str| found.find(&format!("href=\"/admin/tickets/{ticket}\""));
+    let (named, by_desk) = (at("5"), at("1"));
+    assert!(named.is_some() && named < by_desk && by_desk < at("2"), "{found}");
+    assert_eq!(found.matches("href=\"/admin/tickets/5\"").count(), 1, "{found}");
+    Ok(())
+}
+
 on_each_database! {
+    a_record_named_so_comes_first => "navis_panel_search_8",
     records_the_user_may_not_see_leave_no_trace => "navis_panel_search_1",
     a_resource_is_searched_by_its_own_columns => "navis_panel_search_2",
     the_menu_is_found_by_name => "navis_panel_search_3",

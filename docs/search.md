@@ -23,7 +23,8 @@ Each user finds what they may open:
 - records outside the resource's `fn query` aren't found;
 - a record whose `view` is denied is left out, and not counted.
 
-Five records of a resource are listed, with a link that opens its table with the same search, and
+Records that hold what was typed in the first searched column, usually the one that names them, come
+before the others. Five records of a resource are listed, with a link that opens its table with the same search, and
 twenty-five in all. Past those the page names the tables it didn't ask, each a link. At least two
 letters are looked for.
 
