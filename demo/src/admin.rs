@@ -6,8 +6,8 @@ use laravel::hash::{self, Password};
 use laravel::http::UploadedFile;
 use laravel::model::{CreateBuilder, joined};
 use laravel::queue;
-use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time};
+use laravel::time::{SignedDuration, Timestamp};
 use laravel::validation::Sometimes;
 use navis::block::{Badge, Button, Grid, Stat};
 use navis::{
@@ -722,6 +722,12 @@ impl Resource for Orders {
             .column(Order::placed_at)
             .label("Placed")
             .sortable()
+            .tab("Unpaid", Order::status.eq(OrderStatus::Placed))
+            .tab("To ship", Order::status.eq(OrderStatus::Paid))
+            .tab_using("Last 90 days", async || {
+                let start = laravel::now().timestamp() - SignedDuration::from_hours(90 * 24);
+                Ok(Order::placed_at.ge(start))
+            })
             .filter(Order::status)
             .filter(Order::customer)
             .default_sort(Order::placed_at, Direction::Descending)

@@ -307,9 +307,9 @@ impl Shown {
     }
 }
 
-/// An action's part of its address: its name in lower case with dashes, `mark-shipped`. Letters
+/// An action's or a tab's part of its address: its name in lower case with dashes, `mark-shipped`. Letters
 /// outside ASCII are left out; `Action::new` refuses a name of none of them.
-fn slug_of(name: &str) -> String {
+pub(crate) fn slug_of(name: &str) -> String {
     let mut slug = String::new();
     for ch in name.chars() {
         if ch.is_ascii_alphanumeric() {

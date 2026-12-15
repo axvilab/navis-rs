@@ -150,14 +150,17 @@ impl<'a, M: Model> Shape<'a, M> {
             .find(|column| column.name == name && (column.relation.is_some() || column.many.is_some()))
     }
 
-    /// `state` with only the filters this table has, each written as the table understood it.
+    /// `state` with only the filters this table has, each written as the table understood it, and
+    /// the tab it names, else the one the list opens with.
     pub(crate) fn clean(&self, state: &ListState) -> ListState {
         let filters = self
             .chosen(state)
             .into_iter()
             .map(|(filter, chosen)| (filter.name.to_owned(), filter.write(&chosen)))
             .collect();
+        let named = state.tab.clone().filter(|slug| self.table.tab(slug).is_some());
         ListState {
+            tab: named.or_else(|| self.table.opens_with().tab),
             filters,
             ..state.clone()
         }

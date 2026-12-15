@@ -43,6 +43,8 @@ impl<M: Model> TableSpec<M> {
             manager_columns: crate::form::Columns::One,
             row_url: None,
             filters: Vec::new(),
+            tabs: Vec::new(),
+            all_tab: true,
             search_debounce: None,
             chip_values: None,
             search_on: Trigger::Typing,
@@ -102,7 +104,7 @@ impl<M: Model> TableSpec<M> {
     }
 
     /// The table as a list of records on a page shows it: without its search, sorting, filters,
-    /// download and count, with only the columns `picked`, when there are any, which then show
+    /// tabs, download and count, with only the columns `picked`, when there are any, which then show
     /// whatever the user hid.
     pub(crate) fn for_list(
         mut self,
@@ -121,6 +123,8 @@ impl<M: Model> TableSpec<M> {
             column.sortable = Some(false);
         }
         self.filters = Vec::new();
+        self.tabs = Vec::new();
+        self.all_tab = true;
         self.export = false;
         self.counted = false;
         self.default_sort = sort.or(self.default_sort);
@@ -420,6 +424,7 @@ impl<M: Model> TableSpec<M> {
             (None, Some(first)) => pages_checked(M::META.name, "table", &[first], None),
             (None, None) => {}
         }
+        self.check_tabs();
         for (at, column) in self.named.iter().enumerate() {
             assert!(
                 self.named[..at].iter().all(|named| named.name != column.name),

@@ -15,6 +15,15 @@
      hx-target="#{{ list_id }}" hx-select="#{{ list_id }}" hx-swap="morph:outerHTML" hx-push-url="{{ push_url | default("true") }}"
      {%- if list_id != "nv-list" %} hx-headers='{"Navis-List": "{{ list_id }}"}'{% endif %}>
   <div class="nv-table-card">
+    {%- if table.tabs %}
+    {#- Parts of the list under names of their own: links, the open one marked as the current page.
+        Each keeps the search, the filters and the sort. -#}
+    <nav class="nv-tabs nv-list-tabs" id="{{ own_id }}tabs" aria-label="{{ __("Tabs") }}">
+      {%- for tab in table.tabs %}
+      <a class="nv-tab" id="{{ own_id }}tab-{{ tab.slug }}" href="{{ tab.url }}" hx-get="{{ tab.url }}"{% if tab.current %} aria-current="page"{% endif %}><span>{{ tab.label }}</span>{% if tab.count is not none %}<span class="nv-badge" data-color="gray" data-size="xs">{{ tab.count }}</span>{% endif %}</a>
+      {%- endfor %}
+    </nav>
+    {%- endif %}
     {%- set related_tools = related is defined and related and (related.attach or related.create) %}
     {% if table.searchable or table.manager or table.filters or table.export_url or related_tools %}
     <div class="nv-table-header">

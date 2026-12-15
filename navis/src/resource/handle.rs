@@ -268,10 +268,20 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let parent = (&self.info, self.relations.as_slice());
         let related = relation_query::<R::Model>(request, &shape, state, parent, true, cx).await?;
         let scoped = R::scoped_from(request, base).await?;
-        let page = if limits.one {
-            list::first(scoped, &shape, state, related).await?
+        let (page, tabs) = if limits.one {
+            (list::first(scoped, &shape, state, related).await?, Vec::new())
         } else {
-            list::load(scoped, &shape, state, related, cx).await?
+            let found = list::query(scoped.clone(), &shape, state, &related, cx);
+            let read = async {
+                let scoped = shape.in_tab(scoped, state, request).await?;
+                let page = list::load(scoped, &shape, state, related, cx).await?;
+                let tabs = shape.tab_links(&found, page.total, state, request, cx).await?;
+                Ok((page, tabs))
+            };
+            match read.await {
+                Ok(read) => read,
+                Err(error) => return Err(shape.blame_tab(error, &found, request).await),
+            }
         };
         // A card's record has no actions: only whether it may be changed is asked.
         let allowed = |spec: &&Spec<R::Model>| !limits.one && (limits.delete || !deletes(spec));
@@ -332,7 +342,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             relation_filters(request, &shape, state, &self.info.slug, cx).await?
         };
         let related = list::PageRelated { titles, many, filters };
-        let view = list::view(&shape, &page, &rights, &bulk, &related, state, cx);
+        let mut view = list::view(&shape, &page, &rights, &bulk, &related, state, cx);
+        view.tabs = tabs;
         Ok(view.with_pictures().await)
     }
 

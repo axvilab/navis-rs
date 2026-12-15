@@ -113,8 +113,9 @@ pub(crate) async fn export<U: PanelUser>(
     state: Inject<State>,
     Params(slug): Params<String>,
     Query(params): Query<ListParams>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (_, request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),

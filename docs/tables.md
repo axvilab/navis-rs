@@ -6,7 +6,7 @@ order: 1
 # Tables and filters
 
 A resource's table is generated from the model: a column for each column the model shows. `fn
-table` chooses the columns, how they look, and the filters.
+table` chooses the columns, how they look, the filters and the tabs.
 
 ```rust
 fn table(table: Table<Product>) -> Table<Product> {
@@ -281,6 +281,49 @@ on a table, or on the panel for every table, names more or fewer; `0` only count
 
 Relations filter too: by their records, by whether a row has any, or by how many it has. See
 [Relations](relations.md#filters).
+
+## Tabs
+
+A tab is a condition with a name, over the list: the records people look for most, one click away.
+
+```rust
+fn table(table: Table<Order>) -> Table<Order> {
+    table
+        .tab("Unpaid", Order::status.eq(OrderStatus::Placed))
+        .tab(
+            "On its way",
+            Order::status.eq(OrderStatus::Paid) | Order::status.eq(OrderStatus::Shipped),
+        )
+        .tab_using("Mine", async |cx: PageContext<User>| {
+            Ok(Order::seller_id.eq(cx.user().id))
+        })
+}
+```
+
+"All" comes first by itself, then the tabs in their order. `.tab(..)` takes the condition, as a
+query's `.filter(..)` does. `.tab_using(..)` takes a handler, for a condition that needs the user or
+the time: its arguments are extractors, such as `PageContext<User>`, and it runs on each visit.
+
+- Each tab says how many records it holds under the search and the filters set, so the number is
+  what a click on it shows. All of them take one more query, with a count for each tab; a table
+  `.without_count()` shows tabs without numbers and asks nothing for them.
+- The open tab is in the address by its name in English, `?tab=on-its-way`, beside the search, the
+  filters, the sort and the page, and another tab keeps all but the page. A saved record, an action
+  and the back button come back to it, and the CSV has its rows. A name the table doesn't have
+  opens the first tab.
+- `.without_all_tab()` leaves out "All": the list opens with its first tab.
+- The names are translated as the application's other texts are. One needs a Latin letter or a digit,
+  for the address, and two tabs of one address stop the application at start, as does a filter of a
+  column named `tab`.
+
+A tab is a convenience, not a limit. It never shows a record the resource's `fn query` keeps from
+the user, also when its condition says "or"; and whoever sees the list may open every tab. A tab may
+name a column [some users don't get](#columns-some-users-dont-get): its records then tell those
+users something about the column.
+
+A related list has the same tabs, over its record's own records. A card and a page's `RecordList`
+have none. A condition holds no model in its type, so one about another model's column compiles; the
+list then fails on its first visit, and the error names the tab.
 
 ## Columns some users don't get
 

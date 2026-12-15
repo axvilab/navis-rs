@@ -64,7 +64,8 @@ pub struct InUpdate<M>(PhantomData<fn() -> M>);
 /// A resource's `destroy`: deleting a record of `M`, in its `RecordContext`.
 pub struct InDestroy<M>(PhantomData<fn() -> M>);
 
-/// Blocks worked out on a visit to the list of `M`: [`Screens::list`](crate::Screens::list).
+/// Blocks worked out on a visit to the list of `M`, [`Screens::list`](crate::Screens::list), and the
+/// condition of a tab over it, [`Table::tab_using`](crate::Table::tab_using).
 pub struct InListScreen<M>(PhantomData<fn() -> M>);
 
 /// Blocks worked out on a visit to the page that creates a record of `M`:

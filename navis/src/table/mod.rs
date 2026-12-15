@@ -64,6 +64,7 @@ pub mod cursor;
 mod many;
 mod spec;
 mod table_options;
+pub(crate) mod tabs;
 
 pub use self::cursor::{
     AfterSetting, ColumnCursor, ColumnItem, Complete, Cursor, FilterCursor, FilterItem, ImageCursor, NoItem,
@@ -73,6 +74,7 @@ pub use self::cursor::{
 };
 pub(crate) use self::many::*;
 pub(crate) use self::spec::*;
+pub(crate) use self::tabs::TabSpec;
 
 /// Where a row's actions show, besides edit, which is always a button: in the row's "⋯" menu,
 /// as buttons beside edit, or the first few as buttons and the rest in the menu.
@@ -385,6 +387,9 @@ pub(crate) struct TableSpec<M> {
     /// Where a click on a row leads, instead of the row's form.
     pub(crate) row_url: Option<RowText<M>>,
     pub(crate) filters: Vec<filter::FilterSpec>,
+    /// The tabs over the list, and whether "All" comes before them.
+    pub(crate) tabs: Vec<TabSpec>,
+    pub(crate) all_tab: bool,
     /// How long typing pauses before a search; the panel's when not set.
     pub(crate) search_debounce: Option<Duration>,
     /// How many of a filter's values its chip names; the panel's when not set.
