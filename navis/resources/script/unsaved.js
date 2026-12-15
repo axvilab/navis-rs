@@ -112,6 +112,8 @@ NavisParts.push(function unsaved(nv) {
   document.addEventListener("click", function (event) {
     var link = event.target.closest && event.target.closest("a[href]");
     if (!link || link.target === "_blank" || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    // A part of this page, such as a form's tab or a field named in the list of what is wrong.
+    if (link.getAttribute("href").charAt(0) === "#") return;
     // A related list's tab opens in place and leaves the form as it is.
     if (link.hasAttribute("data-related-tab") && window.htmx) return;
     var form = unsavedForm();

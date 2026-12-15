@@ -15,6 +15,8 @@ NavisParts.push(function requests(nv) {
     }
     form.setAttribute("data-submitting", "");
     var button = event.submitter || form.querySelector('[type="submit"]');
+    // Enter presses the form's unseen button: the one people see turns.
+    if (button && button.classList.contains("nv-visually-hidden")) button = form.querySelector('.nv-form-actions [type="submit"]') || button;
     if (button) {
       button.classList.add("is-submitting");
       button.setAttribute("aria-busy", "true");
