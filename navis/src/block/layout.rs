@@ -145,14 +145,6 @@ impl Row {
         self
     }
 
-    /// Whether its blocks go on to the next line when there isn't room; on by default.
-    #[deprecated(since = "0.5.0", note = "it wraps by default; use `.without_wrap()` to stop it")]
-    pub fn wrap(mut self, wrap: bool) -> Self {
-        self.0
-            .css("flex-wrap", Some(if wrap { "wrap" } else { "nowrap" }.to_owned()));
-        self
-    }
-
     /// A block inside it.
     #[allow(
         clippy::should_implement_trait,

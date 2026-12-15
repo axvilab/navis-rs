@@ -299,16 +299,6 @@ impl<M: Model, C> RecordView<M, C> {
         self
     }
 
-    /// A line under the heading of the section just started.
-    #[deprecated(since = "0.5.0", note = "use `.description(..)` right after `.section(..)`")]
-    #[must_use]
-    pub fn section_description(self, text: impl Into<String>) -> Self
-    where
-        C: SectionCursor,
-    {
-        self.description(text)
-    }
-
     /// Lets the user fold the section just started by its heading; it starts open.
     #[must_use]
     pub fn collapsible(mut self) -> Self
@@ -351,14 +341,6 @@ impl<M: Model, C> RecordView<M, C> {
         C: TakesColumns,
     {
         self.spec.sections.columns(columns);
-        self
-    }
-
-    /// Where every label of the page sits.
-    #[deprecated(since = "0.5.0", note = "use `.label_position(..)` before the first detail")]
-    #[must_use]
-    pub const fn labels(mut self, position: LabelPosition) -> Self {
-        self.spec.labels = position;
         self
     }
 

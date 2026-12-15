@@ -60,17 +60,6 @@ impl MenuGroup {
     }
 }
 
-/// A group named by its heading, as `#[navis::page(group = "Sales")]` did.
-#[doc(hidden)]
-#[deprecated(
-    since = "0.5.0",
-    note = "name a `MenuGroup` constant: `pub const SALES: MenuGroup = MenuGroup::new(\"Sales\");` and `group = SALES`"
-)]
-#[must_use]
-pub const fn group_named(label: &'static str) -> MenuGroup {
-    MenuGroup::new(label)
-}
-
 /// Stops the application when two groups have one heading but differ in their icon or `sort`;
 /// `groups` are each group and who names it.
 ///

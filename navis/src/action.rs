@@ -804,21 +804,7 @@ impl<M> Values<M> {
     /// What the field of this column holds, as text; `None` when the form doesn't send it.
     #[must_use]
     pub fn text<T>(&self, column: Column<M, T>) -> Option<&str> {
-        self.sent_text(column.name())
-    }
-
-    /// What the field of this name holds, as text, for a field that isn't a column.
-    #[deprecated(
-        since = "0.5.0",
-        note = "derive `navis::Fields` on the input struct and read the field through it: `form.get(StoreProduct::note)`"
-    )]
-    #[must_use]
-    pub fn text_named(&self, name: &str) -> Option<&str> {
-        self.sent_text(name)
-    }
-
-    fn sent_text(&self, name: &str) -> Option<&str> {
-        self.values.get(name).and_then(Value::as_str)
+        self.values.get(column.name()).and_then(Value::as_str)
     }
 }
 
@@ -1049,42 +1035,6 @@ impl Done {
     pub fn and_notice(mut self, notice: impl Into<Notice>) -> Self {
         self.notice = Some(notice.into());
         self
-    }
-
-    /// From a field's action: the form's field of this column holds `value` now.
-    #[deprecated(
-        since = "0.5.0",
-        note = "a field's action returns `Filled::set(..)`; elsewhere `set` does nothing"
-    )]
-    pub fn set<M, T: Serialize>(column: Column<M, T>, value: impl Into<T>) -> Self {
-        Filled::set(column, value).0
-    }
-
-    /// Another field the action fills.
-    #[deprecated(
-        since = "0.5.0",
-        note = "a field's action returns `Filled::set(..).and_set(..)`; elsewhere `set` does nothing"
-    )]
-    pub fn and_set<M, T: Serialize>(self, column: Column<M, T>, value: impl Into<T>) -> Self {
-        Filled(self).and_set(column, value).0
-    }
-
-    /// From a field's action that can't run on what the form holds: `message` under the field.
-    #[deprecated(
-        since = "0.5.0",
-        note = "a field's action returns `Filled::invalid(..)`; elsewhere `invalid` does nothing"
-    )]
-    pub fn invalid<M, T>(column: Column<M, T>, message: impl Into<String>) -> Self {
-        Filled::invalid(column, message).0
-    }
-
-    /// Another field with something wrong.
-    #[deprecated(
-        since = "0.5.0",
-        note = "a field's action returns `Filled::invalid(..).and_invalid(..)`; elsewhere `invalid` does nothing"
-    )]
-    pub fn and_invalid<M, T>(self, column: Column<M, T>, message: impl Into<String>) -> Self {
-        Filled(self).and_invalid(column, message).0
     }
 }
 

@@ -18,8 +18,6 @@ use laravel::numeric::Decimal;
 use laravel::time::civil::{Date, DateTime, Time};
 use laravel::time::{Timestamp, ZonedDateTime};
 
-use crate::form::cursor::Unchecked;
-
 /// A number: whole numbers, `f32`, `f64` and `Decimal`, or an `Option` of one.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` isn't a number",
@@ -114,16 +112,6 @@ impl<T: Numerical> Monetary for T {}
 impl Monetary for String {}
 #[diagnostic::do_not_recommend]
 impl Monetary for Option<String> {}
-
-// A field named by its text has a type the form doesn't know: each option about a kind of value
-// but files compiles after it, and the form checks the input struct's field at start. A file
-// field is named through the input struct, so it needs no such check.
-#[diagnostic::do_not_recommend]
-impl Numerical for Unchecked {}
-#[diagnostic::do_not_recommend]
-impl WholeNumber for Unchecked {}
-#[diagnostic::do_not_recommend]
-impl Textual for Unchecked {}
 
 #[diagnostic::do_not_recommend]
 impl Uploaded for UploadedFile {}

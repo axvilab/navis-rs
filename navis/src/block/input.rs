@@ -257,15 +257,6 @@ impl<T, C, R> InputForm<T, C, R> {
         self
     }
 
-    /// A line under the heading of the section just started.
-    #[deprecated(since = "0.5.0", note = "use `.description(..)` right after `.section(..)`")]
-    pub fn section_description(self, text: impl Into<String>) -> Self
-    where
-        C: SectionCursor + TakesDescription,
-    {
-        self.description(text)
-    }
-
     /// The field's label, in place of its name in words.
     pub fn label(mut self, text: impl Into<String>) -> Self
     where

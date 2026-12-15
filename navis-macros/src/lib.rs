@@ -1597,20 +1597,15 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         |label| label.value(),
     );
     let icon = icon.map_or_else(|| quote!(None), |icon| quote!(Some(#icon)));
-    // A group is a `MenuGroup` constant, so a misspelt one doesn't compile. A heading in quotes,
-    // as before, still works and is deprecated, at the text.
+    // A group is a `MenuGroup` constant, so a misspelt one doesn't compile. Through a typed
+    // constant, so a value of another type says only what it expected.
     let group = group.map_or_else(
         || quote!(None),
-        |group| match &group {
-            syn::Expr::Lit(syn::ExprLit {
-                lit: syn::Lit::Str(label),
-                ..
-            }) => quote_spanned!(label.span()=> Some(::navis::__private::group_named(#label))),
-            // Through a typed constant, so a value of another type says only what it expected.
-            _ => quote_spanned!(group.span()=> Some({
+        |group| {
+            quote_spanned!(group.span()=> Some({
                 const GROUP: ::navis::MenuGroup = #group;
                 GROUP
-            })),
+            }))
         },
     );
     let sort = sort.map_or_else(|| quote!(0), |sort| quote!(#sort));
@@ -1687,7 +1682,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     );
     let page_name = name.to_string();
     // The function's `allow`s reach the code written for it: `#[allow(deprecated)]` quiets
-    // a group in quotes.
+    // a deprecated item of the application's own that the attribute or an argument names.
     let allows = function
         .attrs
         .iter()

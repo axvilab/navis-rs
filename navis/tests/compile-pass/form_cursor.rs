@@ -120,16 +120,6 @@ fn form(form: Form<Order>) -> Form<Order, impl Complete> {
         .after_create(AfterSave::View)
 }
 
-/// A section's old description and a field named by its text still compile, deprecated.
-#[allow(deprecated)]
-fn described(form: Form<Order>) -> Form<Order, impl Complete> {
-    form.section("Money")
-        .section_description("Tax included.")
-        .field(Order::total_cents)
-        .field_named("notes")
-        .textarea()
-}
-
 /// A function of its own takes the form in any state and ends on a finished item.
 fn money<C: Cursor>(form: Form<Order, C>) -> Form<Order, impl Complete> {
     form.field(Order::total_cents).money_minor(Currency::USD)
@@ -229,12 +219,11 @@ fn message() -> InputForm<Message, impl Complete> {
         .submit_label("Send")
 }
 
-/// A page form's fields may come before its handler, and the old description still compiles.
-#[allow(deprecated)]
+/// A page form's fields may come before its handler.
 fn message_first() -> InputForm<Message, impl Complete> {
     InputForm::new()
         .section("Text")
-        .section_description("Plain text.")
+        .description("Plain text.")
         .field(Message::body)
         .run(send)
 }

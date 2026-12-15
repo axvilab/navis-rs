@@ -206,24 +206,6 @@ impl<M: Model, C> Table<M, C> {
         self
     }
 
-    /// The badge's colour for a value, of any type.
-    ///
-    /// # Panics
-    ///
-    /// When the value doesn't serialize to text or a number.
-    #[deprecated(
-        since = "0.5.0",
-        note = "use `.color_for(value, color)`, which takes a value of the column's own type"
-    )]
-    #[must_use]
-    pub fn color(mut self, value: impl serde::Serialize, color: Color) -> Self
-    where
-        C: ColumnCursor,
-    {
-        self.spec.colored(value_text(value), color);
-        self
-    }
-
     /// Shows the value as money in `currency`, such as [`Currency::USD`].
     #[must_use]
     pub fn money(self, currency: Currency) -> Self
@@ -417,16 +399,6 @@ impl<M: Model, C> Table<M, C> {
     {
         self.spec.last().description = Some(row_text(text));
         self
-    }
-
-    /// A second, quieter line under the value, worked out from the row.
-    #[deprecated(since = "0.5.0", note = "use `.helper(..)`")]
-    #[must_use]
-    pub fn description(self, text: impl Fn(&M) -> String + Send + Sync + 'static) -> Self
-    where
-        C: ColumnCursor,
-    {
-        self.helper(text)
     }
 
     /// Makes the value a link to the address worked out from the row; `None`, or an empty

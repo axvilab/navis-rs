@@ -391,24 +391,6 @@ impl<M: Model, C, I> Form<M, C, I> {
         Form::at(self.spec.field(column))
     }
 
-    /// Names a field of the input struct by its text. Its type isn't known, so the options
-    /// about text and numbers are checked at start instead, and a file's options don't
-    /// compile; `#[derive(navis::Fields)]` on the input struct names the field with its type:
-    /// `.field(Restock::note)`.
-    ///
-    /// # Panics
-    ///
-    /// When the input struct has no field of that name.
-    #[deprecated(
-        since = "0.5.0",
-        note = "derive `navis::Fields` on the input struct and name the field through it: `.field(Restock::note)`"
-    )]
-    #[must_use]
-    #[track_caller]
-    pub fn field_named(self, name: &str) -> Form<M, OnField<Unchecked>, I> {
-        Form::at(self.spec.field_named(name))
-    }
-
     /// Which of the related records the field offers, from the related resource's own, which
     /// its scope already narrows:
     ///
