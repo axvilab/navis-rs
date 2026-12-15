@@ -622,6 +622,51 @@ mod empty_values {
     }
 }
 
+/// Columns, fields and details some users don't get, from `docs/tables.md`, `docs/forms.md` and
+/// `docs/record-pages.md`.
+mod allowed_guide {
+    use laravel::model::model;
+    use navis::{Complete, Currency, Form, PageContext, RecordView, Table};
+
+    use crate::shop::Category;
+    use crate::support::User;
+
+    #[model]
+    pub struct Product {
+        pub id: i64,
+        pub name: String,
+        pub category: Category,
+        pub price_cents: i64,
+        pub cost_cents: Option<i64>,
+    }
+
+    fn table(table: Table<Product>) -> Table<Product, impl Complete> {
+        table
+            .column(Product::name)
+            .column(Product::cost_cents)
+            .money_minor(Currency::USD)
+            .sortable()
+            .allowed(|cx: &PageContext<User>| cx.user().is_admin)
+            .filter(Product::cost_cents)
+            .filter(Product::category)
+            .allowed(|cx: &PageContext<User>| cx.user().is_admin)
+    }
+
+    fn form(form: Form<Product>) -> Form<Product, impl Complete> {
+        form.field(Product::price_cents)
+            .field(Product::cost_cents)
+            .money_minor(Currency::USD)
+            .allowed(|cx: &PageContext<User>| cx.user().is_admin)
+    }
+
+    fn view(view: RecordView<Product>) -> RecordView<Product, impl Complete> {
+        view.detail(Product::name)
+            .detail(Product::cost_cents)
+            .money_minor(Currency::USD)
+            .allowed(|cx: &PageContext<User>| cx.user().is_admin)
+    }
+}
+
 /// The application starts with every resource of the guides: their relations, lists, cards,
 /// columns and filters pass the checks the panel makes at start.
 #[tokio::test]

@@ -2,6 +2,7 @@
 //! one, the first column the table keeps unique, such as an order's number. The model doesn't
 //! say which columns are unique, so the panel asks the database on its first request.
 
+use std::any::TypeId;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
@@ -30,6 +31,30 @@ fn table_on<M: Model>() -> TableOn {
 pub(crate) fn unique_column<M: Model>() -> Option<&'static str> {
     let known = unique_columns().read().unwrap_or_else(PoisonError::into_inner);
     known.get(&table_on::<M>()).copied().flatten()
+}
+
+/// By model: its columns that `.allowed(..)` keeps from some users, which no default title shows:
+/// a title is worked out from the record alone, for everyone alike.
+fn guarded_columns() -> &'static RwLock<HashMap<TypeId, HashSet<&'static str>>> {
+    static GUARDED: OnceLock<RwLock<HashMap<TypeId, HashSet<&'static str>>>> = OnceLock::new();
+    GUARDED.get_or_init(RwLock::default)
+}
+
+/// Keeps the model's columns `names` out of its records' default titles.
+pub(crate) fn guard<M: Model>(names: impl IntoIterator<Item = &'static str>) {
+    let names: HashSet<&'static str> = names.into_iter().collect();
+    if !names.is_empty() {
+        let mut guarded = guarded_columns().write().unwrap_or_else(PoisonError::into_inner);
+        guarded.entry(TypeId::of::<M>()).or_default().extend(names);
+    }
+}
+
+/// Whether a default title leaves the model's column `name` out.
+pub(crate) fn is_guarded<M: Model>(name: &str) -> bool {
+    let guarded = guarded_columns().read().unwrap_or_else(PoisonError::into_inner);
+    guarded
+        .get(&TypeId::of::<M>())
+        .is_some_and(|names| names.contains(name))
 }
 
 /// Asks the database for the model's table's indexes. Never the key, and never a column whose

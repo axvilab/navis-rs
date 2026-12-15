@@ -1067,6 +1067,16 @@ fn writes(
         )*
         ::std::result::Result::Ok(::std::result::Result::Ok(record))
     };
+    // The columns of the fields the user isn't allowed keep the record's values, whatever the input
+    // struct made of them.
+    let own = quote! {
+        let own = uploads.written::<#model>().map(|written| (::std::clone::Clone::clone(&record), written));
+    };
+    let keep_own = quote! {
+        if let ::std::option::Option::Some((own, written)) = &own {
+            write = write.fill(own.replicate().except(::std::clone::Clone::clone(written)));
+        }
+    };
     let update = match (&update_input, &handlers.update) {
         (None, _) => not_found_update,
         (Some(input), None) => {
@@ -1082,6 +1092,7 @@ fn writes(
                     #validate
                     #take
                     #old_files
+                    #own
                     let saved = async {
                         let mut write = record.update().fill(input);
                         #write_json
@@ -1090,6 +1101,7 @@ fn writes(
                                 write = write.#files(value);
                             }
                         )*
+                        #keep_own
                         write.await
                     }
                     .await;
@@ -1115,6 +1127,7 @@ fn writes(
                     #validate
                     #take
                     #old_files
+                    #own
                     let mut parts = ::navis::__private::handler_parts::<#user>(request).await?;
                     ::navis::__private::with_record(
                         &mut parts,
@@ -1129,6 +1142,7 @@ fn writes(
                                 write = write.set(<#model>::#files, value);
                             }
                         )*
+                        #keep_own
                         ::std::convert::identity::<#answer>(#resource::update(#(#arguments,)* &input, #builder).await)
                     }
                     .await;

@@ -47,6 +47,18 @@ pub struct OnImage<C>(PhantomData<fn() -> C>);
 )]
 pub trait ImageCursor: Cursor {}
 
+/// A table's state whose last item is a column or a filter: who gets it follows it. It isn't
+/// exported: it only bounds [`Table::allowed`](crate::Table::allowed).
+#[diagnostic::on_unimplemented(
+    message = "`.allowed(..)` follows the column or the filter it is about, but here it follows `{Self}`",
+    label = "needs a column or a filter right before it",
+    note = "name the item first: `.column(Order::margin_cents).allowed(..)`, `.filter(Order::margin_cents).allowed(..)`; who sees the whole table is the resource's `allowed` or its policy"
+)]
+pub trait TakesAllowed: Cursor {
+    /// Whether the item is a filter.
+    const FILTER: bool;
+}
+
 /// Makes each state a [`Cursor`], settling into the state after `=>`, and a [`Complete`] one:
 /// `cursor! { OnColumn<T>, T => AfterSetting; }`.
 macro_rules! cursor {

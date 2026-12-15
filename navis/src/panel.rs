@@ -958,6 +958,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             // only the start can tell a handler written for another type.
             resource.check_users(crate::user::UserType::of::<U>());
             resource.check_needs(&resources);
+            resource.borrow_rules(&resources);
         }
         for user in self.search_sources.iter().flat_map(|source| &source.users) {
             user.check(crate::user::UserType::of::<U>(), "the panel's `search_using`");

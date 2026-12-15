@@ -132,6 +132,7 @@
     "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.": "Nichts wurde getan: Wählen Sie höchstens einen Eintrag auf einmal.|Nichts wurde getan: Wählen Sie höchstens :count Einträge auf einmal.",
     "Numbered list": "Nummerierte Liste",
     "One field needs your attention.|:count fields need your attention.": "Ein Feld muss überprüft werden.|:count Felder müssen überprüft werden.",
+    "This record can't be saved: a value you can't see here breaks one of its rules. Ask someone who can see it.": "Dieser Datensatz kann nicht gespeichert werden: Ein Wert, den Sie hier nicht sehen, verletzt eine seiner Regeln. Wenden Sie sich an jemanden, der ihn sehen kann.",
     "Next": "Weiter",
     "Back": "Zurück",
     "One error|:count errors": "Ein Fehler|:count Fehler",

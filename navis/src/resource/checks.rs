@@ -97,6 +97,46 @@ pub(super) fn check_unsent<R: Queries + Access + Writes>(form: &FormSpec<R::Mode
     }
 }
 
+/// Stops at start when a form of the resource can't be saved without a field that `.allowed(..)`
+/// keeps from some users: see [`FormSpec::check_withheld`].
+pub(super) fn check_withheld<R: Queries + Access + Writes>(form: &FormSpec<R::Model>, creates: bool, edits: bool) {
+    let resource = short_name(std::any::type_name::<R>());
+    let (store_input, update_input) = R::inputs();
+    for (editing, offered, fields, input) in [
+        (false, creates, R::fields(), store_input),
+        (true, edits, R::update_fields(), update_input),
+    ] {
+        if let (true, Some(fields)) = (offered, fields) {
+            let input = input.map_or("the input struct", short_name);
+            form.check_withheld(editing, (resource, input), &fields);
+        }
+    }
+}
+
+/// Keeps out of the records' default titles the columns that a rule of the table, the form or the
+/// record's page keeps from some users.
+pub(super) fn guard_titles<M: Model>(
+    table: &TableSpec<M>,
+    form: Option<&FormSpec<M>>,
+    view: Option<&super::handle::ViewLayout<M>>,
+) {
+    let of_table = |name: &str| {
+        table
+            .columns()
+            .iter()
+            .any(|column| column.name == name && !column.rules.is_empty())
+    };
+    let columns = M::META
+        .columns
+        .iter()
+        .map(|column| column.name)
+        .filter(|name| of_table(name));
+    let fields = form.into_iter().flat_map(FormSpec::rules).map(|(name, _)| name);
+    let details = view.into_iter().flat_map(|(_, entries, _)| entries);
+    let details = details.filter(|entry| !entry.rules.is_empty()).map(|entry| entry.name);
+    crate::title::guard::<M>(columns.chain(fields).chain(details));
+}
+
 /// Stops at start when the resource asks for its record's page as its form shown disabled, but
 /// has no form.
 pub(super) fn check_view_style<R: Resource>(style: Option<crate::record_view::ViewStyle>, has_form: bool) {

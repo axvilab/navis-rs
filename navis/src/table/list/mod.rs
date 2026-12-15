@@ -14,7 +14,7 @@ use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::filter::{self, Chosen, FilterShape, FilterSpec};
 use super::{
     ButtonContent, ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, RowActions, Screen, TableSpec, Titled,
-    Width,
+    Width, Withheld,
 };
 use super::{COLUMN_WIDTHS, COMMITTED, text_of, typing};
 use crate::form::probe::Search;

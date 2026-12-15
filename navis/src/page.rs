@@ -291,12 +291,12 @@ impl ErasedPage {
     }
 
     /// The context of the visit `request` belongs to, as the panel remembered it on letting the
-    /// user in: what an action's `allowed` is asked with.
+    /// user in: what the `allowed` of an action, a column or a field is asked with.
     pub(crate) fn current(request: &laravel::http::Request) -> laravel::Result<Self> {
         request
             .extension::<Arc<Visiting>>()
             .and_then(|visiting| visiting.0.lock().unwrap_or_else(PoisonError::into_inner).clone())
-            .ok_or_else(|| laravel::Error::msg("Navis: an action's `allowed` is asked only in a request of the panel"))
+            .ok_or_else(|| laravel::Error::msg("Navis: an `allowed` is asked only in a request of the panel"))
     }
 
     /// Remembers this context as the one of the visit `request` belongs to.

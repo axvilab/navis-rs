@@ -29,7 +29,7 @@ pub(crate) async fn pick_filter<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let Some((model, owner)) = resource.records_filter(&filter) else {
+    let Some((model, owner)) = resource.records_filter(&request, &filter)? else {
         return Err(laravel::abort(404));
     };
     let picker = form::Picker {
@@ -101,7 +101,7 @@ pub(crate) async fn pick<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let Some(picker) = resource.picker(&field, state.0.pickers) else {
+    let Some(picker) = resource.picker(&request, &field, state.0.pickers)? else {
         return Err(laravel::abort(404));
     };
     let related = picked_resource(&state, &visit, &picker)?;
@@ -376,36 +376,31 @@ impl PickTarget {
 
 /// The form at `form` (its address) with a picker `field` of `related`'s records that creates
 /// them, or changes them when `editing`, among the resources the user sees; `None` when
-/// anything about it is off.
+/// anything about it is off, such as a field the user of `request` isn't allowed.
 pub(super) fn pick_target<U>(
     state: &State,
     visit: &Visit<U>,
+    request: &Request,
     related: &dyn AnyResource,
-    form: Option<&str>,
-    field: Option<&str>,
+    (form, field): (Option<&str>, Option<&str>),
     editing: bool,
-) -> Option<PickTarget> {
-    let (form, field) = (form?, field?);
-    let rest = local_part(form).strip_prefix(&state.0.url("/"))?;
-    let rest = rest.split(['?', '#']).next().unwrap_or(rest);
-    let (slug, key) = match rest.split('/').collect::<Vec<_>>().as_slice() {
-        [slug, "create"] => ((*slug).to_owned(), None),
-        [slug, key, "edit"] => {
-            let key = form_urlencoded::parse(format!("k={key}").as_bytes())
-                .next()
-                .map(|(_, key)| key.into_owned())?;
-            ((*slug).to_owned(), Some(key))
-        }
-        _ => return None,
+) -> laravel::Result<Option<PickTarget>> {
+    let (Some(form), Some(field)) = (form, field) else {
+        return Ok(None);
     };
-    if !visit.resources.contains(&slug) {
-        return None;
-    }
-    let picker = state.0.resources.get(&slug)?.picker(field, state.0.pickers)?;
-    let allowed = if editing { picker.editable } else { picker.creatable };
-    if picker.related != related.info().model || !allowed {
-        return None;
-    }
+    let Some((slug, key)) = form_at(state, form).filter(|(slug, _)| visit.resources.contains(slug)) else {
+        return Ok(None);
+    };
+    let picker = match state.0.resources.get(&slug) {
+        Some(resource) => resource.picker(request, field, state.0.pickers)?,
+        None => None,
+    };
+    let Some(picker) = picker.filter(|picker| {
+        let allowed = if editing { picker.editable } else { picker.creatable };
+        picker.related == related.info().model && allowed
+    }) else {
+        return Ok(None);
+    };
     let form = match &key {
         Some(key) => state
             .0
@@ -418,10 +413,26 @@ pub(super) fn pick_target<U>(
     }
     pairs.append_pair("back", &form);
     let pick_page = state.0.url(&format!("/pick/{slug}/{field}?{}", pairs.finish()));
-    Some(PickTarget {
+    Ok(Some(PickTarget {
         form,
         field: field.to_owned(),
         picker,
         pick_page,
-    })
+    }))
+}
+
+/// The resource, by its address, and the record, none for a new one, whose form is at `form`.
+fn form_at(state: &State, form: &str) -> Option<(String, Option<String>)> {
+    let rest = local_part(form).strip_prefix(&state.0.url("/"))?;
+    let rest = rest.split(['?', '#']).next().unwrap_or(rest);
+    match rest.split('/').collect::<Vec<_>>().as_slice() {
+        [slug, "create"] => Some(((*slug).to_owned(), None)),
+        [slug, key, "edit"] => {
+            let key = form_urlencoded::parse(format!("k={key}").as_bytes())
+                .next()
+                .map(|(_, key)| key.into_owned())?;
+            Some(((*slug).to_owned(), Some(key)))
+        }
+        _ => None,
+    }
 }

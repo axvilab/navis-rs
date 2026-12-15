@@ -1,0 +1,17 @@
+error[E0277]: a field's option follows its field, but here it follows `NoItem`
+  --> tests/compile-fail/form_allowed_before_field.rs:53:10
+   |
+53 |     form.allowed(admins).field(Order::number)
+   |          ^^^^^^^ needs a field right before it
+   |
+   = help: the trait `FieldCursor` is not implemented for `NoItem`
+   = note: name the field first, `.field(Product::name).label(..)`; after `.section(..)`, `.block(..)` or a form's setting there is no field to change
+note: required by a bound in `form::build::<impl navis::Form<M, C, I>>::allowed`
+  --> src/form/build.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn allowed<U: PanelUser>(mut self, allowed: impl Fn(&PageContext<U>) -> bool + Send + Sync + 'static) -> Self
+   |     where
+   |         C: FieldCursor,
+   |            ^^^^^^^^^^^ required by this bound in `form::build::<impl Form<M, C, I>>::allowed`

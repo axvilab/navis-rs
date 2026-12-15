@@ -160,11 +160,11 @@ pub(crate) async fn create<U: PanelUser>(
     let picking = pick_target(
         &state,
         &visit,
+        &request,
         resource.as_ref(),
-        query.pick_for.as_deref(),
-        query.pick_field.as_deref(),
+        (query.pick_for.as_deref(), query.pick_field.as_deref()),
         false,
-    );
+    )?;
     let via = match query.via.as_deref() {
         Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?.0),
         None => None,
@@ -331,11 +331,11 @@ pub(crate) async fn edit<U: PanelUser>(
     let picking = pick_target(
         &state,
         &visit,
+        &request,
         resource.as_ref(),
-        query.pick_for.as_deref(),
-        query.pick_field.as_deref(),
+        (query.pick_for.as_deref(), query.pick_field.as_deref()),
         true,
-    );
+    )?;
     if let Some(mut picking) = picking {
         // Without the script, back to the form, its draft and this record picked.
         let value = match picking.picker.owner {

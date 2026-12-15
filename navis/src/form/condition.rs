@@ -39,9 +39,9 @@ pub(crate) enum From {
 
 impl<M: Model> FormSpec<M> {
     /// The conditions of the fields that the form for a record, when `editing`, or for a new
-    /// record, shows.
-    pub(crate) fn conditions(&self, editing: bool) -> Vec<Condition> {
-        let (hidden, disabled) = (self.hidden_in(editing), self.disabled_in(editing));
+    /// record, shows to a user the fields `withheld` are kept from.
+    pub(crate) fn conditions(&self, editing: bool, withheld: &WithheldFields) -> Vec<Condition> {
+        let (hidden, disabled) = (self.hidden_in(editing, withheld), self.disabled_in(editing));
         self.fields
             .iter()
             .filter(|spec| !hidden.contains(&spec.field.name))
@@ -72,7 +72,7 @@ impl<M: Model> FormSpec<M> {
 
 /// What a list, a map or a field of several files that can't be left out is read from when the
 /// form sends nothing for it.
-fn empty_list(field: &Field) -> Option<serde_json::Value> {
+pub(super) fn empty_list(field: &Field) -> Option<serde_json::Value> {
     if field.may_be_left_out() {
         return None;
     }

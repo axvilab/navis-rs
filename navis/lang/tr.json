@@ -132,6 +132,7 @@
     "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.": "Hiçbir işlem yapılmadı: aynı anda en fazla :count kayıt seçin.",
     "Numbered list": "Numaralı liste",
     "One field needs your attention.|:count fields need your attention.": ":count alan kontrol edilmeli.",
+    "This record can't be saved: a value you can't see here breaks one of its rules. Ask someone who can see it.": "Bu kayıt kaydedilemiyor: burada göremediğiniz bir değer kurallarından birine uymuyor. Onu görebilen birine danışın.",
     "Next": "İleri",
     "Back": "Geri",
     "One error|:count errors": ":count hata",

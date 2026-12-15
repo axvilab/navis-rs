@@ -1,6 +1,8 @@
 //! Building a form: where it opens, its fields, pickers and labels, and which form shows a field.
 
 use super::*;
+use crate::page::PageContext;
+use crate::user::PanelUser;
 
 impl<M: Model> FormSpec<M> {
     /// The form generated from the input struct's fields, of the structs `inputs` names by type
@@ -156,6 +158,33 @@ impl<M: Model> FormSpec<M> {
         }
     }
 
+    /// The fields the user of `request` isn't allowed, and those that show only while one of them
+    /// holds some value.
+    pub(crate) fn withheld(&self, request: &Request) -> laravel::Result<WithheldFields> {
+        let mut names = Vec::new();
+        for spec in &self.fields {
+            if !spec.rules.let_in(request)? {
+                names.push(spec.field.name);
+            }
+        }
+        let ruled = names.len();
+        while let Some(waiting) = self.fields.iter().find(|spec| {
+            let waits = spec.when.as_ref().is_some_and(|(other, _)| names.contains(other));
+            waits && !names.contains(&spec.field.name)
+        }) {
+            names.push(waiting.field.name);
+        }
+        Ok(WithheldFields { names, ruled })
+    }
+
+    /// The fields with rules of their own, by name.
+    pub(crate) fn rules(&self) -> impl Iterator<Item = (&'static str, &Rules)> {
+        self.fields
+            .iter()
+            .filter(|spec| !spec.rules.is_empty())
+            .map(|spec| (spec.field.name, &spec.rules))
+    }
+
     /// The fields that pick a related record.
     pub(crate) fn picker_fields(&self) -> Vec<&'static str> {
         self.fields
@@ -215,8 +244,9 @@ impl<M: Model> FormSpec<M> {
             .collect()
     }
 
-    /// Whether the form for a record, when `editing`, or for a new record, shows the field.
-    fn shows(&self, spec: &FieldSpec, editing: bool) -> bool {
+    /// Whether the form for a record, when `editing`, or for a new record, shows the field to
+    /// whoever is allowed it.
+    pub(super) fn shows(&self, spec: &FieldSpec, editing: bool) -> bool {
         let name = spec.field.name;
         match spec.per_form {
             Some(PerForm::Disabled) => true,
@@ -228,11 +258,12 @@ impl<M: Model> FormSpec<M> {
         }
     }
 
-    /// The fields the form for a record, when `editing`, or for a new record, doesn't show.
-    pub(super) fn hidden_in(&self, editing: bool) -> Vec<&'static str> {
+    /// The fields the form for a record, when `editing`, or for a new record, doesn't show,
+    /// `withheld` included.
+    pub(super) fn hidden_in(&self, editing: bool, withheld: &WithheldFields) -> Vec<&'static str> {
         self.fields
             .iter()
-            .filter(|spec| !self.shows(spec, editing))
+            .filter(|spec| !self.shows(spec, editing) || withheld.has(spec.field.name))
             .map(|spec| spec.field.name)
             .collect()
     }
@@ -247,10 +278,10 @@ impl<M: Model> FormSpec<M> {
     }
 
     /// The fields the form for a record, when `editing`, or for a new record, doesn't send:
-    /// those it doesn't show and those it shows disabled. A value sent for one anyway is
-    /// dropped before the input struct reads it.
-    pub(crate) fn unsent(&self, editing: bool) -> Vec<&'static str> {
-        let mut unsent = self.hidden_in(editing);
+    /// those it doesn't show, `withheld` included, and those it shows disabled. A value sent for
+    /// one anyway is dropped before the input struct reads it.
+    pub(crate) fn unsent(&self, editing: bool, withheld: &WithheldFields) -> Vec<&'static str> {
+        let mut unsent = self.hidden_in(editing, withheld);
         unsent.extend(self.disabled_in(editing));
         unsent
     }
@@ -522,6 +553,38 @@ impl<M: Model, C, I> Form<M, C, I> {
         C: FieldCursor,
     {
         self.spec.last().placeholder = Some(text.into());
+        self
+    }
+
+    /// Who gets the field, from the page's context, as everywhere in the panel. Anyone else's form
+    /// doesn't have it, nor a field that [shows only while](Self::visible_when) it holds some value,
+    /// nor does a record's page laid out as the form; a value they send for it anyway is dropped. It
+    /// is asked once a request; given again, both must agree.
+    ///
+    /// ```ignore
+    /// form.field(Order::discount).allowed(|cx: &PageContext<User>| cx.user().is_manager)
+    /// ```
+    ///
+    /// In the form for a new record the input struct must let the field be missing, as an `Option`
+    /// or a `Sometimes`. When a record is saved its own value stays, so the struct's field may be
+    /// one a record needs: the panel gives the struct the value the record has, whose rules are
+    /// checked as any value's.
+    ///
+    /// The field's rule is about the form. The table's column of the same name takes
+    /// [its own](crate::Table::allowed).
+    ///
+    /// # Panics
+    ///
+    /// At start, when `U` isn't the panel's type of user, when the form for a new record can't do
+    /// without the field, and when the form for a record can't and the record has no value to keep
+    /// for it.
+    #[must_use]
+    pub fn allowed<U: PanelUser>(mut self, allowed: impl Fn(&PageContext<U>) -> bool + Send + Sync + 'static) -> Self
+    where
+        C: FieldCursor,
+        I: ResourceForm,
+    {
+        self.spec.last().rules.add(allowed);
         self
     }
 

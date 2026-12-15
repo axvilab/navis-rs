@@ -132,6 +132,7 @@
     "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.": "Er is niets gedaan: selecteer maximaal één record tegelijk.|Er is niets gedaan: selecteer maximaal :count records tegelijk.",
     "Numbered list": "Genummerde lijst",
     "One field needs your attention.|:count fields need your attention.": "Eén veld vraagt je aandacht.|:count velden vragen je aandacht.",
+    "This record can't be saved: a value you can't see here breaks one of its rules. Ask someone who can see it.": "Dit record kan niet worden opgeslagen: een waarde die u hier niet ziet, voldoet niet aan een van de regels. Vraag iemand die deze wel kan zien.",
     "Next": "Volgende",
     "Back": "Terug",
     "One error|:count errors": "Eén fout|:count fouten",

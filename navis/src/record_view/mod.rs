@@ -31,9 +31,11 @@ use crate::kind::{
     SwatchKind, TimeKind,
 };
 use crate::look::Span;
+use crate::page::PageContext;
 use crate::relation::RelationSpec;
 use crate::table::cell::Cell;
 use crate::table::{ByJoin, ByQuery, Color, row_text};
+use crate::user::PanelUser;
 use crate::value::{Dated, FilePath, Numerical, Textual, Timed, WholeNumber};
 use crate::window::Window;
 
@@ -448,6 +450,27 @@ impl<M: Model, C> RecordView<M, C> {
         C: DetailCursor,
     {
         self.spec.last().suffix = Some(text.into());
+        self
+    }
+
+    /// Who gets the value, from the page's context, as everywhere in the panel; for anyone else the
+    /// page doesn't have it. Who doesn't get the table's column of it
+    /// ([`Table::allowed`](crate::Table::allowed)) doesn't get it here either. It is asked once a
+    /// request; given again, both must agree.
+    ///
+    /// ```ignore
+    /// view.detail(Order::margin_cents).allowed(|cx: &PageContext<User>| cx.user().is_admin)
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// At start, when `U` isn't the panel's type of user.
+    #[must_use]
+    pub fn allowed<U: PanelUser>(mut self, allowed: impl Fn(&PageContext<U>) -> bool + Send + Sync + 'static) -> Self
+    where
+        C: DetailCursor,
+    {
+        self.spec.last().rules.add(allowed);
         self
     }
 

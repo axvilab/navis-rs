@@ -132,6 +132,7 @@
     "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.": "何も実行されませんでした。一度に選択できるのは:count件までです。",
     "Numbered list": "番号付きリスト",
     "One field needs your attention.|:count fields need your attention.": ":count件の項目を確認してください。",
+    "This record can't be saved: a value you can't see here breaks one of its rules. Ask someone who can see it.": "このレコードは保存できません。ここに表示されていない値が規則に違反しています。その値を見られる人に相談してください。",
     "Next": "次へ",
     "Back": "戻る",
     "One error|:count errors": ":count件のエラー",

@@ -17,6 +17,8 @@ pub(super) struct Handle<R: Queries + Access + Writes + Relating> {
     pub(super) actions: Actions<R::Model>,
     /// What the first row seen told about the columns.
     facts: OnceLock<Facts>,
+    /// The rules of the related resources' columns its tables show, known once every resource is.
+    pub(super) borrowed: OnceLock<Borrowed>,
     /// The relations the attribute names.
     pub(super) relations: Vec<RelationSpec>,
     /// The related lists under a record's form.
@@ -42,7 +44,7 @@ pub(super) struct Handle<R: Queries + Access + Writes + Relating> {
 }
 
 /// A record page's columns and values, and the table that reads them.
-type ViewLayout<M> = (Option<form::Columns>, Vec<EntrySpec>, TableSpec<M>);
+pub(super) type ViewLayout<M> = (Option<form::Columns>, Vec<EntrySpec>, TableSpec<M>);
 
 impl<R: Queries + Access + Writes + Relating> Handle<R> {
     pub(super) fn new() -> Self {
@@ -73,6 +75,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let (creates, edits) = (creates && actions.create, edits && actions.edit);
         if let Some(form) = &form {
             check_unsent::<R>(form, creates, edits);
+            check_withheld::<R>(form, creates, edits);
         }
         check_replicate::<R>(&actions, creates);
         let named = R::relations(Relations::generated(relations.clone())).finished();
@@ -93,6 +96,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     .money_as(&form.as_ref().map(FormSpec::money_fields).unwrap_or_default());
                 (columns, entries, view.dress(table))
             });
+        guard_titles(&table, form.as_ref(), view_layout.as_ref());
         Self {
             info: Info {
                 slug,
@@ -115,6 +119,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             edits,
             actions,
             facts: OnceLock::new(),
+            borrowed: OnceLock::new(),
             relations,
             lists,
             related_layout,
@@ -130,7 +135,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
 
     /// The related lists under `record`: each the relation's own query, and, when the list
     /// creates records, what ties a new one to `record`.
-    pub(super) fn bases(&self, record: &R::Model, resources: &BTreeMap<String, Arc<dyn AnyResource>>) -> Vec<ListBase> {
+    pub(super) fn bases(
+        &self,
+        request: &Request,
+        record: &R::Model,
+        resources: &BTreeMap<String, Arc<dyn AnyResource>>,
+    ) -> laravel::Result<Vec<ListBase>> {
         let title = R::title(record);
         self.lists
             .iter()
@@ -138,18 +148,27 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 let relation = self.relations.iter().find(|relation| relation.name == list.relation)?;
                 let query = relation.query.as_ref()?.downcast_ref::<RelatedQuery<R::Model>>()?;
                 let tie = crate::relation::tie(resources, &self.info, relation);
-                let fill = tie
+                let mut fill = tie
                     .filter(|(child, foreign_key, _)| list.create && child.has_form() && child.has_field(foreign_key))
                     .map(|(_, foreign_key, owner)| Fill {
                         foreign_key,
                         value: value_of(record, owner.map(|owner| owner.name)),
                     });
+                // Who may not fill the field that ties a new record to this one doesn't create it
+                // from the list, which fills it.
+                if let (Some((child, ..)), Some(Fill { foreign_key, .. })) = (&tie, &fill) {
+                    match child.withheld_fields(request) {
+                        Ok(withheld) if withheld.contains(foreign_key) => fill = None,
+                        Ok(_) => {}
+                        Err(error) => return Some(Err(error)),
+                    }
+                }
                 let links = relation
                     .links
                     .as_ref()
                     .and_then(|links| links.downcast_ref::<Linking<R::Model>>())
                     .map(|links| bound_links(links, record));
-                Some(ListBase {
+                Some(Ok(ListBase {
                     list: list.clone(),
                     title: title.clone(),
                     query: query(record),
@@ -158,15 +177,21 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                         .or_else(|| crate::relation::many_back(resources, &self.info, relation)),
                     fill,
                     links,
-                })
+                }))
             })
             .collect()
     }
 
     /// The resource's table with what a list of records asks for: its columns, order and rows.
-    pub(super) async fn picked_table(&self, asked: &crate::block::Records) -> laravel::Result<TableSpec<R::Model>> {
+    pub(super) async fn picked_table(
+        &self,
+        request: &Request,
+        asked: &crate::block::Records,
+    ) -> laravel::Result<TableSpec<R::Model>> {
         let facts = self.facts().await?;
-        let shown = Shape::new(&self.table, facts).columns();
+        let shape = self.shape(request, &self.table).await?;
+        // With those the user isn't allowed, whose rules go with them: the list leaves them out.
+        let shown = shape.known_columns();
         let mut columns: Vec<ColumnSpec<R::Model>> = Vec::new();
         for pick in asked.columns.iter().flatten() {
             let found: Vec<_> = shown.iter().filter(|column| pick.is(column)).collect();
@@ -184,7 +209,46 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 }
             }
         }
-        Ok(self.table.clone().for_list(columns, asked.sort, asked.per_page))
+        let mut table = self.table.clone().for_list(columns, asked.sort, asked.per_page);
+        // The list may leave out the column it is sorted by, and its rule with it.
+        table.default_sort = table.default_sort.filter(|(name, _)| !shape.withholds(name));
+        Ok(table)
+    }
+
+    /// `table`, the resource's or one made of it, as the user of `request` gets it.
+    pub(super) async fn shape<'a>(
+        &'a self,
+        request: &Request,
+        table: &'a TableSpec<R::Model>,
+    ) -> laravel::Result<Shape<'a, R::Model>> {
+        let withheld = self.withheld(request, table)?;
+        Ok(Shape::new(table, self.facts().await?, withheld))
+    }
+
+    /// What `table` leaves out for the user of `request`.
+    pub(super) fn withheld(&self, request: &Request, table: &TableSpec<R::Model>) -> laravel::Result<Withheld> {
+        let borrowed = self
+            .borrowed
+            .get()
+            .ok_or_else(|| laravel::Error::msg("Navis: a table is read before the panel started"))?;
+        table.withheld(request, borrowed)
+    }
+
+    /// The form's fields the user of `request` isn't allowed.
+    pub(super) fn fields_withheld(&self, request: &Request) -> laravel::Result<WithheldFields> {
+        self.form
+            .as_ref()
+            .map_or_else(|| Ok(WithheldFields::default()), |form| form.withheld(request))
+    }
+
+    /// Every table the resource reads records with: its own, and its record page's.
+    pub(super) fn tables(&self) -> impl Iterator<Item = &TableSpec<R::Model>> {
+        std::iter::once(&self.table).chain(self.view_layout.as_ref().map(|(_, _, table)| table))
+    }
+
+    /// The values the record's page names.
+    pub(super) fn details(&self) -> impl Iterator<Item = &EntrySpec> {
+        self.view_layout.iter().flat_map(|(_, entries, _)| entries)
     }
 
     /// The records of `base` the user sees, as `table` shows them at `state`;
@@ -199,7 +263,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         state: &ListState,
         cx: &ViewContext<'_>,
     ) -> laravel::Result<TableView> {
-        let shape = Shape::new(table, self.facts().await?).without(left_out);
+        let shape = self.shape(request, table).await?.without(left_out);
         let state = &seen_filters(&shape, shape.clean(state), cx);
         let parent = (&self.info, self.relations.as_slice());
         let related = relation_query::<R::Model>(request, &shape, state, parent, true, cx).await?;
@@ -389,7 +453,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             ("label", self.info.label(reader.i18n, reader.lang).to_lowercase()),
             ("plural", self.info.plural(reader.i18n, reader.lang).to_lowercase()),
         ];
-        for affix in form.affixes() {
+        let withheld = self.fields_withheld(request)?;
+        // A field the user isn't allowed isn't there to have a button, nor a reason why not.
+        for affix in form.affixes().iter().filter(|affix| !withheld.has(affix.field)) {
             let spec = &affix.spec;
             let answer = self.may_run_in_form(request, spec, record).await?;
             if refusal::is_plain(&answer) {
@@ -529,6 +595,25 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         Ok(crate::encrypted::each(record, &serde_json::Value::Null))
     }
 
+    /// What an action's form starts with in place of `record`'s values: those [`kept_back`](Self::kept_back),
+    /// and nothing for a column kept from the user.
+    pub(super) async fn kept_from_action(&self, request: &Request, record: &R::Model) -> laravel::Result<StartValues> {
+        let mut kept = self.kept_back(request, record).await?;
+        let names = self.columns_withheld(request).await?;
+        kept.extend(names.into_iter().map(|name| (name.to_owned(), serde_json::Value::Null)));
+        Ok(kept)
+    }
+
+    /// The model's columns the resource's table or form keeps from the user of `request`.
+    pub(super) async fn columns_withheld(&self, request: &Request) -> laravel::Result<Vec<&'static str>> {
+        let shape = self.shape(request, &self.table).await?;
+        let fields = self.fields_withheld(request)?;
+        let columns = <R::Model as Model>::META.columns.iter().map(|column| column.name);
+        Ok(columns
+            .filter(|name| shape.withholds(name) || fields.has(name))
+            .collect())
+    }
+
     /// The record with this key among those the user of `request` sees; `None` when there is
     /// none, or it isn't theirs to see.
     pub(super) async fn find(&self, request: &Request, key: &str) -> laravel::Result<Option<R::Model>> {
@@ -561,13 +646,15 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
 
     /// The file fields of the form for a record, when `editing`, or for a new record, for one
     /// request.
-    pub(super) fn uploads(&self, removed: Removed, editing: bool) -> Uploads {
+    pub(super) fn uploads(&self, removed: Removed, editing: bool, withheld: &WithheldFields) -> Uploads {
         let Some(form) = &self.form else {
             return Uploads::new(Vec::new(), removed.fields, removed.files);
         };
-        let mut unsent = form.unsent(editing);
+        let mut unsent = form.unsent(editing, withheld);
         unsent.extend(removed.hidden);
-        Uploads::new(form.shelves(&self.info.slug), removed.fields, removed.files).without(unsent)
+        Uploads::new(form.shelves(&self.info.slug), removed.fields, removed.files)
+            .without(unsent)
+            .withholding(withheld.names())
     }
 
     /// The files the fields hold now, with where they can be opened.
@@ -608,7 +695,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             return Ok(None);
         };
         let table = self.view_layout.as_ref().map_or(&self.table, |(_, _, table)| table);
-        let shape = Shape::new(table, self.facts().await?);
+        let shape = self.shape(request, table).await?;
+        let withheld = self.fields_withheld(request)?;
         let state = ListState::default();
         let parent = (&self.info, self.relations.as_slice());
         let related = relation_query::<R::Model>(request, &shape, &state, parent, true, cx).await?;
@@ -624,7 +712,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let title = R::title(record);
         let editable = self.may_edit(request, record).await?;
         let deletable = self.may_delete(request, record).await?;
-        let lists = self.bases(record, &cx.panel.resources);
+        let lists = self.bases(request, record, &cx.panel.resources)?;
 
         // The edit form, every control disabled, in place of the values, when asked for.
         let style = self.view_style.unwrap_or(cx.panel.view_style);
@@ -639,7 +727,15 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 visible: cx.visible,
                 sent: None,
             };
-            let mut sections = form::view(form, Some(record), &reader.names(), cx.zone);
+            // A page to read: without what the table or the page keeps from the user, too.
+            let own = self.shape(request, &self.table).await?;
+            let mut more: Vec<&'static str> = form.names().filter(|name| own.withholds(name)).collect();
+            for entry in self.details() {
+                if !entry.rules.let_in(request)? {
+                    more.push(entry.name);
+                }
+            }
+            let mut sections = form::view(form, &withheld.and(more), Some(record), &reader.names(), cx.zone);
             self.fill_pickers(request, form, Some(record), None, &mut sections, reader)
                 .await?;
             self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
@@ -717,7 +813,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         // What the form shows of the record, for the fields drawn as their kind asks.
         let mut fields: HashMap<&'static str, form::FieldView> = HashMap::new();
         if let Some(form) = &self.form {
-            let mut sections = form::view(form, Some(record), &names, cx.zone);
+            let mut sections = form::view(form, &WithheldFields::default(), Some(record), &names, cx.zone);
             self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
                 .await;
             fields.extend(
@@ -769,6 +865,16 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     entries: Vec::new(),
                 });
             }
+            // Not for this user: by the value's own rule, the table's column's, or, laid out as the
+            // form, its field's. One the form shows by a value they don't get would tell it.
+            let kept_back = if entry.of_field {
+                withheld.has(entry.name)
+            } else {
+                withheld.waits(entry.name)
+            };
+            if kept_back || shape.withholds(entry.name) || !entry.rules.let_in(request)? {
+                continue;
+            }
             let label = names.field(entry.name, entry.label.as_deref());
             let span = crate::record_view::span_of(entry.span, entry.wide);
             let field = fields.remove(entry.name);
@@ -810,6 +916,14 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             }
         }
         // A run with nothing to show goes, but a tab it starts stays, for the runs after it.
+        // One none of whose runs has anything for the user goes too.
+        let mut in_tab = false;
+        for section in sections.iter_mut().rev() {
+            in_tab |= !section.entries.is_empty();
+            if section.tab.is_some() && !std::mem::take(&mut in_tab) {
+                section.tab = None;
+            }
+        }
         sections.retain(|section| !section.entries.is_empty() || section.tab.is_some());
         Ok(Some(RecordPage {
             title,

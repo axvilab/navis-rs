@@ -48,6 +48,23 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         for user in self.screens.users() {
             user.check(panel, &format!("`{plural}`'s `screens`"));
         }
+        let table = self
+            .table
+            .rules()
+            .map(|(item, rules)| (format!("the `allowed` of `{plural}`'s {item}"), rules));
+        let fields = self.form.iter().flat_map(FormSpec::rules);
+        let fields = fields.map(|(name, rules)| (format!("the `allowed` of `{plural}`'s field `{name}`"), rules));
+        let details = self.details().map(|entry| {
+            (
+                format!("the `allowed` of `{plural}`'s detail `{}`", entry.name),
+                &entry.rules,
+            )
+        });
+        for (what, rules) in table.chain(fields).chain(details) {
+            for user in rules.users() {
+                user.check(panel, &what);
+            }
+        }
     }
 
     fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
@@ -87,7 +104,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                     ))
                 })?,
             };
-            let table = self.picked_table(asked).await?;
+            let table = self.picked_table(request, asked).await?;
             let limits = Limits {
                 edit: true,
                 delete: true,
@@ -148,6 +165,66 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
+    fn borrow_rules(&self, resources: &BTreeMap<String, Arc<dyn AnyResource>>) {
+        let lent = |(model, column): (TypeId, &'static str)| {
+            let related = of_model(resources, model).ok().flatten()?;
+            let rules = related.column_rules(column);
+            (!rules.is_empty()).then_some(((model, column), rules))
+        };
+        let columns = self.tables().flat_map(TableSpec::columns);
+        let borrowed = columns.filter_map(ColumnSpec::borrowed).filter_map(lent).collect();
+        let _ = self.borrowed.set(borrowed);
+    }
+
+    fn column_rules(&self, column: &str) -> Rules {
+        self.table
+            .spec(column)
+            .map(|column| column.rules.clone())
+            .unwrap_or_default()
+    }
+
+    fn withheld_fields(&self, request: &Request) -> laravel::Result<Vec<&'static str>> {
+        Ok(self.fields_withheld(request)?.names().to_vec())
+    }
+
+    fn stand_ins<'a>(&'a self, request: &'a Request, key: Option<&'a str>, seen: Seen<'a>) -> Boxed<'a, StartValues> {
+        Box::pin(async move {
+            let withheld = self.fields_withheld(request)?;
+            let Some(form) = self.form.as_ref().filter(|_| !withheld.names().is_empty()) else {
+                return Ok(StartValues::new());
+            };
+            let Some(key) = key else {
+                return Ok(form.stand_ins(&withheld));
+            };
+            // Without the record, or the right to change it, the save itself says so.
+            let Some(record) = self.editable(request, key).await? else {
+                return Ok(StartValues::new());
+            };
+            let (mut values, mut others) = form.carried(&record, &withheld);
+            for relation in self.relations.iter().filter(|relation| withheld.has(relation.name)) {
+                let linker = relation.linker.as_ref();
+                let Some(linker) = linker.and_then(|linker| linker.downcast_ref::<Linker<R::Model>>()) else {
+                    continue;
+                };
+                let Related::Model { model, .. } = relation.related else {
+                    continue;
+                };
+                if let Ok(Some(related)) = of_model(seen.resources, model) {
+                    let linked = (linker.linked)(&record, related.keeps(request, None).await?).await?;
+                    values.insert(relation.name.to_owned(), linked.into());
+                    others.retain(|name| *name != relation.name);
+                }
+            }
+            // Not a column's: what the resource's `edit` starts the form with.
+            if !others.is_empty()
+                && let Some(start) = R::edit_values(request, &record).await?
+            {
+                values.extend(start.into_iter().filter(|(name, _)| others.contains(&name.as_str())));
+            }
+            Ok(values)
+        })
+    }
+
     fn has_field(&self, name: &str) -> bool {
         self.form
             .as_ref()
@@ -173,7 +250,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Err(laravel::abort(403));
             }
             Ok(Some(ListsOf {
-                lists: self.bases(&record, resources),
+                lists: self.bases(request, &record, resources)?,
                 viewable,
                 editable,
                 record: Arc::new(record),
@@ -257,9 +334,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         }
     }
 
-    fn choose_columns<'a>(&'a self, kept: &'a Choices, sent: &'a Sent) -> Boxed<'a, Choices> {
+    fn choose_columns<'a>(&'a self, request: &'a Request, kept: &'a Choices, sent: &'a Sent) -> Boxed<'a, Choices> {
         Box::pin(async move {
-            let shape = Shape::new(&self.table, self.facts().await?);
+            let shape = self.shape(request, &self.table).await?;
             Ok(Arranged::new(&self.table, shape.columns(), kept).apply(sent))
         })
     }
@@ -274,7 +351,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if !self.table.export {
                 return Ok(None);
             }
-            let shape = Shape::new(&self.table, self.facts().await?);
+            let shape = self.shape(request, &self.table).await?;
             let state = seen_filters(&shape, shape.clean(state), cx);
             let hidden = cx.i18n.get(cx.lang, "Hidden", &[]);
             let mut related = HashMap::new();
@@ -338,7 +415,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Vec<crate::SearchResult>> {
         Box::pin(async move {
-            let shape = Shape::new(&self.table, self.facts().await?);
+            let shape = self.shape(request, &self.table).await?;
             let parent = (&self.info, self.relations.as_slice());
             let related = relation_query::<R::Model>(request, &shape, state, parent, false, cx).await?;
             // A few more than are shown, for those the policy hides.
@@ -432,7 +509,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let key = meta.key.name();
             let mut kept = R::scoped(request).await?;
             if let Some((term, names)) = search {
-                let shape = Shape::new(&self.table, self.facts().await?);
+                let shape = self.shape(request, &self.table).await?;
                 // `db::any` of nothing matches no row: nothing is found.
                 kept = kept.filter(laravel::db::any(shape.search(term, names)));
             }
@@ -515,7 +592,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         names: &'a crate::i18n::Names<'a>,
     ) -> Boxed<'a, Builder> {
         Box::pin(async move {
-            let shape = Shape::new(&self.table, self.facts().await?);
+            let shape = self.shape(request, &self.table).await?;
             let conditions = match show {
                 Some(column) => shape.search_column(column, term, names),
                 None => shape.search(term, names),
@@ -740,28 +817,47 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
-    fn picker(&self, field: &str, defaults: form::PickerDefaults) -> Option<form::Picker> {
-        self.form.as_ref()?.picker(field, defaults)
+    fn picker(
+        &self,
+        request: &Request,
+        field: &str,
+        defaults: form::PickerDefaults,
+    ) -> laravel::Result<Option<form::Picker>> {
+        let Some(form) = self.form.as_ref() else {
+            return Ok(None);
+        };
+        let withheld = form.withheld(request)?;
+        Ok(form.picker(field, defaults).filter(|_| !withheld.has(field)))
     }
 
-    fn picker_fields(&self) -> Vec<&'static str> {
-        self.form.as_ref().map(FormSpec::picker_fields).unwrap_or_default()
+    fn picker_fields(&self, request: &Request) -> laravel::Result<Vec<&'static str>> {
+        let Some(form) = self.form.as_ref() else {
+            return Ok(Vec::new());
+        };
+        let withheld = form.withheld(request)?;
+        let mut fields = form.picker_fields();
+        fields.retain(|field| !withheld.has(field));
+        Ok(fields)
     }
 
-    fn records_filter(&self, name: &str) -> Option<(TypeId, Option<Owner>)> {
-        let filter = self.table.filters.iter().find(|filter| filter.name == name)?;
+    fn records_filter(&self, request: &Request, name: &str) -> laravel::Result<Option<(TypeId, Option<Owner>)>> {
+        let withheld = self.withheld(request, &self.table)?;
+        let filter = self.table.filters.iter().find(|filter| filter.name == name);
+        let Some(filter) = filter.filter(|filter| !withheld.has_filter(filter)) else {
+            return Ok(None);
+        };
         if !matches!(filter.shape, FilterShape::Records) {
-            return None;
+            return Ok(None);
         }
-        match filter.relation.as_ref()? {
-            FilterRelation::BelongsTo { related, owner, .. } => Some((*related, *owner)),
-            FilterRelation::Many { related, .. } => Some((*related, None)),
-        }
+        Ok(filter.relation.as_ref().map(|relation| match relation {
+            FilterRelation::BelongsTo { related, owner, .. } => (*related, *owner),
+            FilterRelation::Many { related, .. } => (*related, None),
+        }))
     }
 
     fn pick<'a>(&'a self, request: &'a Request, asked: Pick<'a>) -> Boxed<'a, Picked> {
         Box::pin(async move {
-            let shape = Shape::new(&self.table, self.facts().await?);
+            let shape = self.shape(request, &self.table).await?;
             let mut query = R::scoped(request).await?;
             if let Some(narrow) = asked.narrowing.and_then(form::Narrowing::of::<R::Model>) {
                 query = narrow(query);
@@ -795,7 +891,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         Box::pin(async move {
             let query = self.offered(request, picker).await?;
             if query.clone().count().await? <= PRELOAD {
-                let shape = Shape::new(&self.table, self.facts().await?);
+                let shape = self.shape(request, &self.table).await?;
                 let rows = list::ordered(&shape, &ListState::default(), query).get().await?;
                 let mut all = Vec::with_capacity(rows.len());
                 for record in &rows {
@@ -863,11 +959,14 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let (Some(form), Some(record)) = (&self.form, self.find(request, key).await?) else {
                 return Ok(None);
             };
-            Ok(form::starting(form, Some(&record), None, &reader.names(), reader.zone)
-                .into_iter()
-                .flat_map(|section| section.fields)
-                .find(|view| view.name == field)
-                .map(|view| view.value))
+            let withheld = form.withheld(request)?;
+            Ok(
+                form::starting(form, &withheld, Some(&record), None, &reader.names(), reader.zone)
+                    .into_iter()
+                    .flat_map(|section| section.fields)
+                    .find(|view| view.name == field)
+                    .map(|view| view.value),
+            )
         })
     }
 
@@ -886,10 +985,18 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let Some(form) = form.filter(|form| form.edits_times()) else {
                 return Ok(Vec::new());
             };
-            let record = self.find(request, key).await?;
-            Ok(record
-                .map(|record| form::exact_times(form, &record, &reader.names(), reader.zone))
-                .unwrap_or_default())
+            let Some(record) = self.find(request, key).await? else {
+                return Ok(Vec::new());
+            };
+            // Nothing sent is compared with a time the user isn't allowed, whose box was empty or
+            // not there.
+            let withheld = match action {
+                Some(_) => self.columns_withheld(request).await?,
+                None => self.withheld_fields(request)?,
+            };
+            let mut times = form::exact_times(form, &record, &reader.names(), reader.zone);
+            times.retain(|time| !withheld.contains(&time.field));
+            Ok(times)
         })
     }
 
@@ -900,7 +1007,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             };
             let names = reader.names();
             let start = R::create_values(request).await?;
-            let mut sections = form::starting(form, None, start.as_ref(), &names, reader.zone);
+            let withheld = form.withheld(request)?;
+            let mut sections = form::starting(form, &withheld, None, start.as_ref(), &names, reader.zone);
             self.affix_buttons(request, form, None, &mut sections, reader).await?;
             self.fill_pickers(request, form, None, None, &mut sections, reader)
                 .await?;
@@ -947,7 +1055,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let except = &except;
             let names = reader.names();
             let start = R::create_values(request).await?;
-            let mut sections = form::replica(form, source, except, start.as_ref(), &names, reader.zone);
+            let withheld = form.withheld(request)?;
+            let mut sections = form::replica(form, &withheld, source, except, start.as_ref(), &names, reader.zone);
             self.affix_buttons(request, form, None, &mut sections, reader).await?;
             self.fill_pickers(request, form, None, Some((source, except)), &mut sections, reader)
                 .await?;
@@ -962,7 +1071,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             };
             let names = reader.names();
             let start = R::edit_values(request, &record).await?;
-            let mut sections = form::starting(form, Some(&record), start.as_ref(), &names, reader.zone);
+            let withheld = form.withheld(request)?;
+            let mut sections = form::starting(form, &withheld, Some(&record), start.as_ref(), &names, reader.zone);
             self.affix_buttons(request, form, Some(&record), &mut sections, reader)
                 .await?;
             self.fill_pickers(request, form, Some(&record), None, &mut sections, reader)
@@ -974,7 +1084,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 sections,
                 deletable: self.may_delete(request, &record).await?,
                 viewable: self.actions.view && policy_allows::<R>(request, Operation::View(&record)).await?,
-                lists: self.bases(&record, &reader.panel.resources),
+                lists: self.bases(request, &record, &reader.panel.resources)?,
                 record: Box::new(record),
             }))
         })
@@ -1001,7 +1111,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, list::Neighbours> {
         Box::pin(async move {
-            let shape = Shape::new(&self.table, self.facts().await?);
+            let shape = self.shape(request, &self.table).await?;
             let state = &seen_filters(&shape, shape.clean(state), cx);
             let parent = (&self.info, self.relations.as_slice());
             let related = relation_query::<R::Model>(request, &shape, state, parent, false, cx).await?;
@@ -1047,15 +1157,18 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(FormSpec::password_fields).unwrap_or_default()
     }
 
-    fn unsent_fields(&self, editing: bool) -> Vec<&'static str> {
-        self.form.as_ref().map(|form| form.unsent(editing)).unwrap_or_default()
+    fn unsent_fields(&self, request: &Request, editing: bool) -> laravel::Result<Vec<&'static str>> {
+        let Some(form) = &self.form else {
+            return Ok(Vec::new());
+        };
+        Ok(form.unsent(editing, &form.withheld(request)?))
     }
 
-    fn conditions(&self, editing: bool) -> Vec<Condition> {
-        self.form
-            .as_ref()
-            .map(|form| form.conditions(editing))
-            .unwrap_or_default()
+    fn conditions(&self, request: &Request, editing: bool) -> laravel::Result<Vec<Condition>> {
+        let Some(form) = &self.form else {
+            return Ok(Vec::new());
+        };
+        Ok(form.conditions(editing, &form.withheld(request)?))
     }
 
     fn precognition<'a>(
@@ -1072,7 +1185,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if !answer.allowed() {
                 return Err(refusal::error(&answer));
             }
-            let errors = form.validate_only(&form::with_kinds(errors, R::check(request).await?), only);
+            // A field the user isn't allowed is in no step of theirs.
+            let withheld = form.withheld(request)?;
+            let only: Vec<String> = only.iter().filter(|name| !withheld.has(name)).cloned().collect();
+            let errors = form.validate_only(&form::with_kinds(errors, R::check(request).await?), &only);
             Ok((!errors.is_empty()).then_some(errors))
         })
     }
@@ -1107,6 +1223,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                     ..Removed::default()
                 },
                 false,
+                &self.fields_withheld(request)?,
             );
             let links = Links::default();
             // The record and its links together, or neither; and, from a related list, only
@@ -1170,7 +1287,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let Some(record) = self.editable(request, key).await? else {
                 return Ok(Saved::Missing);
             };
-            let uploads = self.uploads(removed, true);
+            let uploads = self.uploads(removed, true, &self.fields_withheld(request)?);
             let links = Links::default();
             // The record and its links together, or neither.
             let saved =
@@ -1229,7 +1346,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn action_conditions(&self, kind: Kind, slug: &str) -> Vec<Condition> {
         self.spec(kind, slug)
             .and_then(|spec| spec.form.as_ref())
-            .map(|form| form.conditions(false))
+            .map(|form| form.conditions(false, &WithheldFields::default()))
             .unwrap_or_default()
     }
 
@@ -1271,10 +1388,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 // A row action's fields start with its record's values.
                 let record = first.as_ref().filter(|_| kind == Kind::Row);
                 let start = match record {
-                    Some(record) => Some(self.kept_back(request, record).await?),
+                    Some(record) => Some(self.kept_from_action(request, record).await?),
                     None => None,
                 };
-                page.sections = form::starting(form, record, start.as_ref(), &reader.names(), reader.zone);
+                let all = WithheldFields::default();
+                page.sections = form::starting(form, &all, record, start.as_ref(), &reader.names(), reader.zone);
             }
             Ok(Some(page))
         })
@@ -1292,6 +1410,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let Some(spec) = self.form.as_ref().and_then(|form| form.affix_of(field, slug)) else {
                 return Err(laravel::abort(404));
             };
+            // Who isn't allowed the field has neither it nor its button.
+            if self.fields_withheld(request)?.has(field) {
+                return Err(laravel::abort(404));
+            }
             let record = match key {
                 Some(key) => {
                     let Some(record) = self.find(request, key).await? else {

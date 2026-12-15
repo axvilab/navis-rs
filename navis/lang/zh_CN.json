@@ -132,6 +132,7 @@
     "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.": "未执行任何操作：一次最多选择 :count 条记录。",
     "Numbered list": "有序列表",
     "One field needs your attention.|:count fields need your attention.": "有 :count 个字段需要检查。",
+    "This record can't be saved: a value you can't see here breaks one of its rules. Ask someone who can see it.": "无法保存此记录：有一个您在此处看不到的值违反了它的规则。请联系能够查看该值的人。",
     "Next": "下一步",
     "Back": "上一步",
     "One error|:count errors": ":count 个错误",
