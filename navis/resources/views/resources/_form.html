@@ -29,6 +29,10 @@
   {%- if replicate is defined and replicate %}
   {#- The record the new record is a copy of. -#}
   <input type="hidden" name="_replicate" value="{{ replicate }}">
+  {%- if except is defined and except %}
+  {#- The columns it left out. -#}
+  <input type="hidden" name="_except" value="{{ except }}">
+  {%- endif %}
   {%- endif %}
   {%- if errors %}
   {% include "navis::partials.error-summary" %}

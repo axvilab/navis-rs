@@ -324,6 +324,9 @@ pub(crate) struct FieldActionSent {
     /// The record the new record is a copy of.
     #[serde(default, rename = "_replicate")]
     replicate: Option<String>,
+    /// The columns the copy left out.
+    #[serde(default, rename = "_except")]
+    except: Option<String>,
 }
 
 /// `POST {panel}/{resource}/fields/{field}/{action}`: a field's action in the form for a new
@@ -491,6 +494,7 @@ async fn field_action<U: PanelUser>(
         for (name, value) in [
             ("via", &sent.via),
             ("replicate", &sent.replicate),
+            ("except", &sent.except),
             ("pick_for", &sent.pick_for),
             ("pick_field", &sent.pick_field),
             ("back", &sent.back),
@@ -565,6 +569,7 @@ async fn field_action<U: PanelUser>(
     }
     if key.is_none() {
         data["replicate"] = Value::from(sent.replicate);
+        data["except"] = Value::from(sent.except);
     }
     data["asking"] = asking;
     if !from_dialog(&request) {
