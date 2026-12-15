@@ -286,7 +286,7 @@ impl Resource for Products {
             .section("Visibility")
             .description("Who sees the product in the shop, and since when.")
             .field(Product::status)
-            .searchable()
+            .buttons()
             .field(Product::is_featured)
             .label("Featured")
             .helper("Shown on the shop's front page.")
