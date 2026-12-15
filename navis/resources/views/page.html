@@ -3,9 +3,7 @@
 {% extends "navis::layout" %}
 {% block content %}
 {% include "navis::partials.page-header" %}
-{%- set row = header_widgets %}{% include "navis::partials.widget-row" %}
 <div class="nv-page-body">
 {% block page %}{% endblock page %}
 </div>
-{%- set row = footer_widgets %}{% include "navis::partials.widget-row" %}
 {% endblock content %}

@@ -2,12 +2,7 @@
 {% import "navis::components" as nv %}
 {% block content %}
 {% include "navis::partials.page-header" %}
-{%- if widgets %}
-<div class="nv-widgets" style="--nv-dashboard-columns: {{ dashboard_columns }}">
-  {%- for widget in widgets %}{% include "navis::partials.widget" %}{% endfor %}
-</div>
-{%- else %}
-{#- No widgets: a greeting, then the resources the user may open, each with how many records
+{#- A greeting, then the resources the user may open, each with how many records
     they see and a way to create one when they may. -#}
 <div class="nv-dashboard">
 {% include "navis::widgets.account" %}
@@ -29,5 +24,4 @@
 {{ nv.empty_state(heading=__("Nothing on the dashboard yet", lang=lang), description=__("Add resources to the panel, and they appear in the menu.", lang=lang), icon="layout-dashboard") }}
 {%- endif %}
 </div>
-{%- endif %}
 {% endblock content %}

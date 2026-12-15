@@ -50,17 +50,6 @@ NavisParts.push(function requests(nv) {
     if (top < 0) list.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   });
 
-  // A table reloading by itself waits while nobody would see it, or while the user is
-  // in a menu, a dialog or the search field.
-  document.addEventListener("htmx:beforeRequest", function (event) {
-    if (!event.detail.elt.hasAttribute("data-poll")) return;
-    var busy = document.visibilityState !== "visible"
-      || document.querySelector("[data-dropdown].is-open")
-      || document.querySelector("dialog[open]")
-      || document.querySelector("#nv-list .htmx-request");
-    if (busy) event.preventDefault();
-  });
-
   // An answer that goes on to another page: the form stays busy until that page is in, which
   // takes the mark away, so a second click meanwhile doesn't send it again.
   function goesOn(xhr) {

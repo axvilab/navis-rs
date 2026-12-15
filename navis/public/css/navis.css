@@ -3050,32 +3050,8 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
   .nv-footer { padding-inline: var(--nv-edge); }
 }
 
-/* ---- Widgets: the dashboard's grid, figures and the user's card ---------------- */
-.nv-widgets {
-  display: grid;
-  grid-template-columns: repeat(var(--nv-dashboard-columns, 2), minmax(0, 1fr));
-  gap: calc(var(--gap) * 1.5);
-  align-items: start;
-}
-.nv-widget { grid-column: span var(--nv-widget-span, 1); min-width: 0; }
-/* Widgets above or below a page's content keep their distance from it. */
-.nv-widget-row { margin-block: calc(var(--gap) * 1.5); }
-@media (max-width: 47.99rem) {
-  .nv-widgets { grid-template-columns: minmax(0, 1fr); }
-  .nv-widget { grid-column: 1 / -1; }
-}
-.nv-widget-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gap); margin-bottom: var(--gap); }
-.nv-widget-titles { min-width: 0; }
-.nv-widget-title { margin: 0; font-size: calc(var(--fs) * 1.05); font-weight: 650; color: var(--nv-ink); }
-.nv-widget-description { margin: var(--nv-space-2) 0 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.92); }
-
+/* ---- The dashboard: figures, charts and the user's card ---------------- */
 /* Figures: each in its own card. */
-.nv-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(var(--nv-stats-columns, 3), minmax(0, 1fr));
-  gap: calc(var(--gap) * 1.5);
-}
-@media (max-width: 47.99rem) { .nv-stats-grid { grid-template-columns: minmax(0, 1fr); } }
 .nv-stat {
   position: relative;
   display: grid;
@@ -3171,7 +3147,7 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-account-widget-greeting { margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; color: var(--nv-ink); overflow-wrap: anywhere; }
 .nv-account-widget-email { margin: var(--nv-space-1) 0 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.92); overflow-wrap: anywhere; }
 
-/* A dashboard without widgets: the user's card, then a card per resource with its count. */
+/* The dashboard: the user's card, then a card per resource with its count. */
 .nv-dashboard { display: grid; gap: calc(var(--gap) * 1.5); }
 .nv-shortcuts {
   display: grid;

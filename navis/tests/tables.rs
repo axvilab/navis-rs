@@ -88,7 +88,7 @@ async fn the_menu_lists_the_resources_in_their_groups(connection: ConnectionConf
     dashboard
         .assert_ok()
         .assert_see_in_order(&["Dashboard", "href=\"/admin/users\"", "Shop", "href=\"/admin/products\""])
-        // A dashboard without widgets greets the user and offers the same places, with their
+        // The dashboard greets the user and offers the same places, with their
         // counts.
         .assert_see("Welcome, Demo Admin")
         .assert_see_in_order(&[

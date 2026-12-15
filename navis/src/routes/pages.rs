@@ -355,8 +355,6 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
     crate::block::translate_captions(&mut blocks, &names);
     data["blocks"] = blocks;
     data["warn_unsaved"] = Value::from(state.0.warn_unsaved);
-    data["header_widgets"] = Value::Array(Vec::new());
-    data["footer_widgets"] = Value::Array(Vec::new());
     if !built.actions.is_empty() {
         let mut actions = serde_json::to_value(&built.actions)?;
         crate::block::translate_captions(&mut actions, &names);
@@ -611,15 +609,13 @@ pub(crate) async fn dashboard<U: PanelUser>(
     };
     let title = state.0.i18n.get(&visit.lang, "Dashboard", &[]);
     let mut data = shell::context(&state.0, &visit.visitor(), &Page { title, current: "/" });
-    data["widgets"] = Value::Array(Vec::new());
     data["shortcuts"] = Value::Array(shortcuts(&state, &visit, &request).await?);
-    data["dashboard_columns"] = Value::from(2);
     Ok(view("navis::dashboard", data).into_response())
 }
 
-/// The dashboard's shortcuts, while it has no widgets: each resource of the menu the user may
-/// see, in the menu's order, with how many records they see (one count query each) and, when
-/// they may create one, the address of its form.
+/// The dashboard's shortcuts: each resource of the menu the user may see, in the menu's order,
+/// with how many records they see (one count query each) and, when they may create one, the
+/// address of its form.
 async fn shortcuts<U>(state: &State, visit: &Visit<U>, request: &Request) -> laravel::Result<Vec<Value>> {
     let i18n = &state.0.i18n;
     let mut infos = Vec::new();

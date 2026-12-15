@@ -67,6 +67,12 @@ All notable changes to Navis are written down here. The format follows
 - In a narrow window the menu's drawer shows the names, headings and badges when the sidebar was
   folded to its icons in a wide one.
 
+### Removed
+
+- Templates that nothing drew: `partials/widget`, `partials/widget-row`, `widgets/stats` and
+  `widgets-page`, with their styles. An application with a copy of `page.html` of its own deletes
+  the two lines that include `navis::partials.widget-row` from it.
+
 ## [0.6.1] - 2026-12-15
 
 ### Fixed
