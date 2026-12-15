@@ -400,7 +400,7 @@ async fn field_action<U: PanelUser>(
     let ran = resource
         .field_action((&request, parts), key, field, action, sent_to)
         .await?;
-    let back = back_to(state, resource.as_ref(), sent.back.as_deref());
+    let back = back_on(state, resource.as_ref(), &request, sent.back.as_deref());
     let script = request.header("hx-request") == Some("true");
     let i18n = &state.0.i18n;
     let mut asking = Value::Null;

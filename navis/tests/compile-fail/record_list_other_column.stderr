@@ -1,0 +1,17 @@
+error[E0277]: `(laravel::model::Column<Order, std::string::String>, laravel::model::Column<Product, std::string::String>)` doesn't name columns of `Order`'s table
+  --> tests/compile-fail/record_list_other_column.rs:26:41
+   |
+26 |     let _ = RecordList::<Orders>::new().columns((Order::number, Product::name));
+   |                                         ^^^^^^^ ------------------------------ `(laravel::model::Column<Order, std::string::String>, laravel::model::Column<Product, std::string::String>)` doesn't satisfy the trait bound
+   |                                         |
+   |                                         not a tuple of columns of this resource's model
+   |
+   = help: the trait `ListColumns<Order, (ByColumn<std::string::String>, _)>` is not implemented for `(laravel::model::Column<Order, std::string::String>, laravel::model::Column<Product, std::string::String>)`
+   = note: name columns and relations of the resource's model in a tuple, one to eight of them: `.columns((Order::number, Order::customer))`; one alone keeps its comma: `.columns((Order::number,))`
+note: required by a bound in `RecordList::<R>::columns`
+  --> src/block/records.rs
+   |
+   | impl<R: Queries + Relating> RecordList<R> {
+...
+   |     pub fn columns<K>(self, columns: impl ListColumns<R::Model, K>) -> Self {
+   |                                           ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `RecordList::<R>::columns`

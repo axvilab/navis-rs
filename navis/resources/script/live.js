@@ -77,9 +77,17 @@ NavisParts.push(function live(nv) {
     if (document.visibilityState !== "visible" || isHeld()) return;
     blocks().forEach(function (block) {
       if (!block.liveAt) block.liveAt = Date.now();
-      if (!isFetching(block) && isDue(block)) fetchNow(block);
+      if (!isFetching(block) && isDue(block) && !isInUse(block)) fetchNow(block);
     });
   }, 1000);
+
+  // A menu open in the block, a button of it held down, or one whose question is being answered:
+  // the block stays as it is until the user is done, and comes right after.
+  function isInUse(block) {
+    if (block.querySelector("[data-dropdown].is-open, :active")) return true;
+    var dialog = document.getElementById("nv-confirm");
+    return !!dialog && dialog.open && !!dialog.confirmFor && block.contains(dialog.confirmFor);
+  }
 
   function isDue(block) {
     if (block.liveOwed) return true;
@@ -107,7 +115,8 @@ NavisParts.push(function live(nv) {
     if (window.Idiomorph) window.Idiomorph.defaults.ignoreActiveValue = !isLive(block) || typing;
     if (!isLive(block)) return;
     // The page changed under the request: the answer is another block's, and this one is asked for.
-    if (event.detail.requestConfig.path !== block.getAttribute("hx-get")) {
+    // Or the user began something in the block meanwhile.
+    if (event.detail.requestConfig.path !== block.getAttribute("hx-get") || isInUse(block)) {
       event.detail.shouldSwap = false;
       block.liveOwed = true;
     }

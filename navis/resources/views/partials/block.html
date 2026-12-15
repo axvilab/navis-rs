@@ -155,6 +155,9 @@
 {%- if p.shortcuts | default(none) %}
 <div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{% with shortcuts = p.shortcuts %}{% include "navis::partials.shortcuts" %}{% endwith %}</div>
 {%- endif %}
+{%- elif node.kind == "records" %}
+{#- A resource's records: the list its table's page draws, without what is around the table. -#}
+<div class="nv-block nv-records{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{% with table = p.table, list_id = p.id, list_url = p.url, slug = p.slug, edit_in = p.edit_in, view_in = p.view_in, back_here = p.back, push_url = "true", related = none %}{% include "navis::resources._list" %}{% endwith %}</div>
 {%- elif node.kind == "steps" %}
 <div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.steps(steps=p.steps, reached=p.reached, moving=p.moving | default(none), color=p.color, vertical=p.vertical | default(false)) }}</div>
 {%- elif node.kind == "stat" %}

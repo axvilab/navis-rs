@@ -1,0 +1,8 @@
+error[E0308]: mismatched types
+  --> tests/compile-fail/record_list_other_query.rs:26:51
+   |
+26 |     let _ = RecordList::<Orders>::new().query(|_| Product::query());
+   |                                                   ^^^^^^^^^^^^^^^^ expected `Builder<Order>`, found `Builder<Product>`
+   |
+   = note: expected struct `Builder<Order>`
+              found struct `Builder<Product>`

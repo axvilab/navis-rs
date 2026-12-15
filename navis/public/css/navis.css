@@ -3231,6 +3231,20 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-chart-table tbody th { font-weight: 500; }
 .nv-chart-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
 
+/* A list of records: the table's own card, which a section or a card is already. There it goes from
+   edge to edge, as the section's heading does, also as what a live block shows. */
+.nv-records { min-width: 0; }
+.nv-records .nv-table-empty { border-top: 0; }
+:is(.nv-section-body, .nv-card) > .nv-records .nv-table-card,
+:is(.nv-section-body, .nv-card) > .nv-live > .nv-records .nv-table-card { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.nv-section:not(.is-plain, .is-aside) > .nv-section-body:has(> .nv-records:only-child, > .nv-live:only-child > .nv-records) { padding: 0; }
+.nv-section:not(.is-plain, .is-aside) > .nv-section-body > .nv-records:only-child .nv-table-card,
+.nv-section:not(.is-plain, .is-aside) > .nv-section-body > .nv-live:only-child > .nv-records .nv-table-card { border-radius: 0 0 calc(var(--r) * 1.4) calc(var(--r) * 1.4); }
+/* Nothing to sort by: no row of headings above a phone's cards. */
+@media (max-width: 39.99rem) { .nv-records .nv-table thead { display: none; } }
+/* A live block whose one list the user may not see takes no room. */
+.nv-live:not(:has(*)) { display: none; }
+
 /* The user's card. */
 .nv-account-widget {
   padding: var(--px);

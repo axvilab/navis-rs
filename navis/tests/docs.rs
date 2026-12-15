@@ -1472,6 +1472,32 @@ mod live_guide {
     }
 }
 
+/// A resource's records as a block, from `docs/pages.md`.
+mod record_list_guide {
+    use navis::block::{Button, Live, RecordList, Section};
+    use navis::{Direction, Page, PageContext, PageSize};
+
+    use super::screens_guide::Orders;
+    use crate::support::{Order, User};
+
+    #[navis::page(label = "Unpaid")]
+    async fn unpaid_orders(_cx: PageContext<User>) -> navis::Result<Page> {
+        Ok(Page::new("Unpaid").add(Live::new(unpaid)))
+    }
+
+    async fn unpaid() -> navis::Result<Section> {
+        Ok(Section::new("Unpaid orders")
+            .actions([Button::link("All orders", navis::url::list::<Orders>())])
+            .add(
+                RecordList::<Orders>::new()
+                    .query(|orders| orders.filter(Order::is_paid.eq(false)))
+                    .columns((Order::reference, Order::created_at))
+                    .default_sort(Order::created_at, Direction::Descending)
+                    .per_page(PageSize::Rows(5)),
+            ))
+    }
+}
+
 /// The dashboard and its filters, from `docs/pages.md`.
 mod dashboard_guide {
     use std::time::Duration;

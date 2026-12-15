@@ -110,23 +110,37 @@ NavisParts.push(function filters(nv) {
 
   if (window.Idiomorph) {
     window.Idiomorph.defaults.callbacks.beforeNodeMorphed = function (old, next) {
-      if (!filtering || old.nodeType !== 1 || next.nodeType !== 1) return true;
+      if (old.nodeType !== 1 || next.nodeType !== 1) return true;
+      if (isFetchedLazy(old, next)) {
+        var moved = old.getAttribute("hx-get") !== next.getAttribute("hx-get");
+        if (!filtering) {
+          // The same page again, as after an action: what the block shows may have changed.
+          if (moved) return true;
+          old.liveOwed = true;
+        } else if (moved) {
+          Array.prototype.forEach.call(next.attributes, function (attribute) {
+            old.setAttribute(attribute.name, attribute.value);
+          });
+        } else {
+          return false;
+        }
+        old.setAttribute("data-stale", "");
+        return false;
+      }
+      if (!filtering) return true;
       if (old.matches("[data-page-filters] .nv-form-item") && valuesIn(old) === valuesIn(next)) return false;
       if (old.matches("form[data-unsaved-alert]") && nv.hasChanges(old)) {
         old.action = next.action;
         old.unsavedKept = true;
         return false;
       }
-      if (nv.isLive(old) && next.querySelector(":scope > .nv-live-wait") && !old.querySelector(":scope > .nv-live-wait")) {
-        if (old.getAttribute("hx-get") === next.getAttribute("hx-get")) return false;
-        Array.prototype.forEach.call(next.attributes, function (attribute) {
-          old.setAttribute(attribute.name, attribute.value);
-        });
-        old.setAttribute("data-stale", "");
-        return false;
-      }
       return true;
     };
+  }
+
+  // A lazy block that has come, on a page where it would wait again.
+  function isFetchedLazy(old, next) {
+    return nv.isLive(old) && next.querySelector(":scope > .nv-live-wait") && !old.querySelector(":scope > .nv-live-wait");
   }
 
   // "Reset" is gone with what it reset: the first filter takes the focus.

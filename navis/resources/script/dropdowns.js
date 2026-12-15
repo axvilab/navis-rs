@@ -197,7 +197,9 @@ NavisParts.push(function dropdowns(nv) {
   // a filter's being changed, stays open.
   var openBeforeSwap = [];
   var focusBeforeSwap = null;
-  document.addEventListener("htmx:beforeSwap", function () {
+  document.addEventListener("htmx:beforeSwap", function (event) {
+    // A live block waits for its own menus (live.js) and leaves those beside it as they are.
+    if (nv.isLive(event.detail.target)) return;
     // A morph leaves a `<details>` element's `open` alone: a menu that can't be found again
     // after the swap is closed before it.
     document.querySelectorAll("[data-dropdown].is-open:not([id])").forEach(function (open) {
@@ -216,7 +218,7 @@ NavisParts.push(function dropdowns(nv) {
     if (nv.isPageSwap(event)) return;
     setUpDropdowns(event.detail.elt || document);
     nv.showKeyHints(event.detail.elt || document);
-    reopenMenus();
+    if (!nv.isLive(event.detail.target)) reopenMenus();
   });
   function reopenMenus() {
     openBeforeSwap.forEach(function (open) {

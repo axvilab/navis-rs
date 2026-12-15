@@ -67,6 +67,12 @@ All notable changes to Navis are written down here. The format follows
   the tables of the framework's `queue::tables!()` migration and a running worker.
 - `block::Progress::new(label, done, total)`: how much of something is done, as a bar, and
   `Progress::of(label, &batch)` for a batch. In a `Live` block that refreshes it moves by itself.
+- `block::RecordList::<Orders>::new()`: a resource's records on any page of blocks, the dashboard
+  and a `Live` block among them, drawn by the resource's own table with its columns, links and row
+  actions, which come back to that page. `.query(|orders| ..)` narrows the records within the
+  resource's own `fn query`, `.columns((Order::number, Order::customer))` picks the columns, and
+  `.default_sort(..)` and `.per_page(..)` are as on the table. A user who may not see the resource
+  gets nothing, nor a section that holds only the list.
 
 ### Changed
 
@@ -81,6 +87,9 @@ All notable changes to Navis are written down here. The format follows
   a field.
 - A row action comes back to whichever page of the panel it was run from, not only to the pages
   of its own resource. An address out of the panel still leads to the resource's table.
+- A record's page and the forms go back to the page their address names in `back` when it is one of
+  the application's own, or a resource's screen with blocks of the application's; before, only to
+  the pages that list the resource's records.
 - Every panel has a search box in its top bar; `Panel::without_search()` takes it away. In a narrow
   window it fills the room between the menu's button and the user menu.
 - `Panel::debounce` is the pause of that box too.

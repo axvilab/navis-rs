@@ -31,7 +31,7 @@ fn page_query(request: &Request) -> Vec<(String, String)> {
 }
 
 /// The page `request` asks for, at its own address with its [`page_query`].
-fn page_address(request: &Request) -> String {
+pub(super) fn page_address(request: &Request) -> String {
     let query = form_urlencoded::Serializer::new(String::new())
         .extend_pairs(page_query(request))
         .finish();
@@ -107,6 +107,10 @@ pub(super) async fn place_blocks<U: PanelUser>(
         &mut placed.aside,
     ] {
         draw_shortcuts(state, visit, request, blocks).await?;
+    }
+    let mut ids = crate::block::ListIds::default();
+    for blocks in [&mut placed.above, &mut placed.below, &mut placed.aside] {
+        draw_record_lists(state, visit, request, blocks, (&mut ids, "")).await?;
     }
     let names = crate::i18n::Names {
         i18n: &state.0.i18n,
@@ -316,11 +320,14 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         lang: &lang,
     };
     if let Some(name) = query_param(request, PART) {
-        let Some(mut part) = crate::block::Block::draw_part(&mut built.blocks, &name, &live).await else {
+        let Some(part) = crate::block::Block::draw_part(&mut built.blocks, &name, &live).await else {
             return Err(laravel::abort(404));
         };
-        draw_shortcuts(state, &visit, request, std::slice::from_mut(&mut part)).await?;
-        let mut nodes = serde_json::to_value([part])?;
+        let mut part = vec![part];
+        draw_shortcuts(state, &visit, request, &mut part).await?;
+        let mut ids = crate::block::ListIds::default();
+        draw_record_lists(state, &visit, request, &mut part, (&mut ids, &name)).await?;
+        let mut nodes = serde_json::to_value(part)?;
         crate::block::translate_captions(&mut nodes, &names);
         return Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes })).into_response());
     }
@@ -329,6 +336,8 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
     // The header's are drawn with the page.
     crate::block::Block::draw_live(&mut built.actions, &live, None).await;
     draw_shortcuts(state, &visit, request, &mut built.blocks).await?;
+    let mut ids = crate::block::ListIds::default();
+    draw_record_lists(state, &visit, request, &mut built.blocks, (&mut ids, "")).await?;
     // On a page with filters its other forms keep them: the page is built with them again for what
     // a form sends, and shown with them after it.
     let filtered = crate::block::Block::place_filters(&mut built.blocks, request.path(), &page_query(request));

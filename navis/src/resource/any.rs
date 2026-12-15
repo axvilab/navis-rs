@@ -59,6 +59,15 @@ pub(crate) trait AnyResource: Send + Sync {
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, TableView>;
 
+    /// The records a list among a page's blocks asks for, as the table shows them: those its
+    /// query keeps that the user sees, with what the user may do to each row.
+    fn record_list<'a>(
+        &'a self,
+        request: &'a Request,
+        asked: &'a crate::block::Records,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, TableView>;
+
     /// The to-many columns of its table sorted by a sum or another value of a column of the
     /// related records, by the relation's name: such a sort follows the relation back.
     fn sorted_aggregates(&self) -> Vec<&'static str>;
@@ -248,6 +257,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Whether the user of `request` may open the own page of the record with this key: records
     /// have one, it is theirs to see and the policy agrees.
     fn may_view_record<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, bool>;
+
+    /// Whether the resource has blocks of its own on screen `which`.
+    fn has_screen(&self, which: crate::screen::Which) -> bool;
 
     /// The resource's own blocks on screen `which` for one visit of `request`, about `record` on
     /// the edit page and a record's page, `None` when it has none.
@@ -557,6 +569,8 @@ pub(crate) struct Fill {
 pub(crate) struct Limits {
     pub edit: bool,
     pub delete: bool,
+    /// Whether the selected rows have actions.
+    pub bulk: bool,
     /// Only the first record, as a card shows it: no count, actions or filters.
     pub one: bool,
 }

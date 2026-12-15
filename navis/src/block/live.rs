@@ -269,7 +269,7 @@ pub(super) fn misplaced<S: serde::Serializer>(_: &Option<LiveRun>, serializer: S
 }
 
 /// Says `message` about a page's code: a debug build stops there, a release build logs it.
-pub(super) fn mistake(message: &str) {
+pub(crate) fn mistake(message: &str) {
     if cfg!(debug_assertions) {
         panic!("{message}");
     }

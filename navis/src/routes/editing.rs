@@ -150,11 +150,7 @@ pub(crate) async fn create<U: PanelUser>(
     if !resource.may_create(&request).await? {
         return Err(laravel::abort(403));
     }
-    let back = back_to(
-        &state,
-        resource.as_ref(),
-        query.back.as_deref().or_else(|| came_from(&request)),
-    );
+    let back = back_on(&state, resource.as_ref(), &request, query.back.as_deref());
     restore_draft(&request, &state.0.url(&format!("/{slug}/create")))?;
     let picking = pick_target(
         &state,
@@ -270,11 +266,7 @@ pub(crate) async fn edit<U: PanelUser>(
         return Err(laravel::abort(404));
     };
     let deletes = limits.as_ref().is_none_or(|limits| limits.delete);
-    let back = back_to(
-        &state,
-        resource.as_ref(),
-        query.back.as_deref().or_else(|| came_from(&request)),
-    );
+    let back = back_on(&state, resource.as_ref(), &request, query.back.as_deref());
     let editing = Editing {
         key: &key,
         title: &form.title,

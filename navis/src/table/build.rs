@@ -101,6 +101,36 @@ impl<M: Model> TableSpec<M> {
         self
     }
 
+    /// The table as a list of records on a page shows it: without its search, sorting, filters,
+    /// download and count, with only the columns `picked`, when there are any, which then show
+    /// whatever the user hid.
+    pub(crate) fn for_list(
+        mut self,
+        picked: Vec<ColumnSpec<M>>,
+        sort: Option<(&'static str, Direction)>,
+        per_page: Option<PageSize>,
+    ) -> Self {
+        if !picked.is_empty() {
+            self.named = picked;
+            for column in &mut self.named {
+                column.toggle = Toggle::Fixed;
+            }
+        }
+        for column in self.named.iter_mut().chain(&mut self.generated) {
+            column.searchable = Some(false);
+            column.sortable = Some(false);
+        }
+        self.filters = Vec::new();
+        self.export = false;
+        self.counted = false;
+        self.default_sort = sort.or(self.default_sort);
+        if per_page.is_some() {
+            self.per_page = per_page;
+            self.paginated = true;
+        }
+        self
+    }
+
     /// The column of a record's page that shows `name`.
     pub(crate) fn record_column_mut(&mut self, name: &str) -> Option<&mut ColumnSpec<M>> {
         self.named.iter_mut().find(|column| column.shows(name))
