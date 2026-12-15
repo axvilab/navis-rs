@@ -300,6 +300,16 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The value the record with this key holds in the column `column`, as a form sends it.
     fn stored<'a>(&'a self, request: &'a Request, key: &'a str, column: &'a str) -> Boxed<'a, Option<String>>;
 
+    /// What the form for the record with this key shows in `field`, as its box sends it; `None`
+    /// when there is no such record among those the user sees, or no such field.
+    fn shown_value<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        field: &'a str,
+        reader: Reader<'a>,
+    ) -> Boxed<'a, Option<String>>;
+
     /// The form for a new record.
     fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>>;
 
@@ -362,6 +372,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The fields the form for a record, when `editing`, or for a new record, doesn't send:
     /// what comes for them anyway is dropped.
     fn unsent_fields(&self, editing: bool) -> Vec<&'static str>;
+    /// The fields the form for a record, when `editing`, or for a new record, sends only while
+    /// another field holds some value.
+    fn conditions(&self, editing: bool) -> Vec<Condition>;
 
     /// A Precognition request to the form for a new record, when the user may create one:
     /// what is wrong with the fields `only` names, with `errors` the fields' kinds found
@@ -377,10 +390,12 @@ pub(crate) trait AnyResource: Send + Sync {
     ///
     /// `picking` is the picker of another form the record is created for: the record saved comes
     /// back as that picker offers it. `via` is the related list of another record it is created
-    /// from: the record is kept only when that list then holds it.
+    /// from: the record is kept only when that list then holds it. `hidden` are the fields hidden
+    /// as the form was sent, whose files aren't stored.
     fn store<'a>(
         &'a self,
         request: &'a Request,
+        hidden: Vec<&'static str>,
         picking: Option<&'a form::Picker>,
         seen: Seen<'a>,
         via: Option<Via>,
@@ -403,6 +418,8 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// What a field of the action's form needs before its input struct reads what was sent.
     fn action_shapes(&self, kind: Kind, slug: &str) -> Shapes;
+    /// The fields the action's form sends only while another field holds some value.
+    fn action_conditions(&self, kind: Kind, slug: &str) -> Vec<Condition>;
 
     /// The records with these keys that the user may run the action on, with the action's form:
     /// what its page or dialog shows, and how many were refused or gone. `None` when the resource
@@ -685,6 +702,8 @@ pub(crate) enum Ran {
 pub(crate) struct Removed {
     pub fields: Vec<String>,
     pub files: Vec<String>,
+    /// The fields hidden as the form was sent, whose files stay as they are.
+    pub hidden: Vec<&'static str>,
 }
 
 /// The form for an existing record.

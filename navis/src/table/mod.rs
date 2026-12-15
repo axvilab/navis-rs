@@ -347,6 +347,7 @@ pub struct Table<M: Model, C = NoItem> {
 
 /// What a table's definition holds, as the panel keeps it. Every option's work is done here,
 /// once per model; [`Table`] only adds the cursor, so its methods stay one line each.
+#[derive(Clone)]
 pub(crate) struct TableSpec<M> {
     /// A column for every column of the model.
     generated: Vec<ColumnSpec<M>>,

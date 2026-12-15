@@ -67,11 +67,21 @@ async fn run_action<U: PanelUser>(
     let Some(info) = resource.action(kind, action) else {
         return Err(laravel::abort(404));
     };
+    let conditions = Conditions::sent(&mut request, resource.action_conditions(kind, action)).await?;
     let typed = as_the_input_struct_reads_it(
         &mut request,
         &resource.action_shapes(kind, action),
         (state, &visit.lang),
     );
+    conditions
+        .hide(
+            &mut request,
+            &typed,
+            resource.as_ref(),
+            FormSent::Action,
+            reader(state, &visit),
+        )
+        .await?;
     let sent: ActionSent = request.validate().await?;
     // Sent from a related list without delete, or from a page opened from one, nothing that
     // deletes runs.
@@ -81,7 +91,7 @@ async fn run_action<U: PanelUser>(
     }
     // A row action run from a record's own form comes back to that form's page.
     let table = state.0.url(&format!("/{slug}"));
-    let back = match sent.back.as_deref().map(local_part) {
+    let back = match sent.back.as_deref().and_then(sent_back) {
         Some(page) if kind == Kind::Row && any_record_page_key(state, &table, page).is_some() => page.to_owned(),
         _ => back_to(state, resource.as_ref(), sent.back.as_deref()),
     };

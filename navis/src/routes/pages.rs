@@ -102,7 +102,7 @@ pub(super) async fn resource_page<U: PanelUser>(
     let mut head = serde_json::json!({});
     if let (Some(key), Some(record)) = (key, &record) {
         // The record's header, as on its own page, with the page's own actions after it.
-        let (back, listed) = opened_from(state, resource, key, back_param(request).as_deref(), request);
+        let (back, listed) = opened_from(state, resource, key, query_param(request, "back").as_deref(), request);
         let path = format!(
             "/{}/{}/{}",
             info.slug,
@@ -114,12 +114,16 @@ pub(super) async fn resource_page<U: PanelUser>(
         } else {
             state.0.url(&path)
         };
+        // Opened from a related list that takes editing or deleting away, the page doesn't offer
+        // them, as the record's own page doesn't.
+        let limits = relation_limits(state, resource, query_param(request, "via").as_deref());
+        let here = with_via(&here, limits.as_ref());
         let header = HeaderOf {
             key,
             title: &title,
             record,
             rights: resource.record_rights(request, record).await?,
-            limits: None,
+            limits: limits.as_ref(),
         };
         record_header(
             state,
@@ -156,7 +160,7 @@ pub(super) async fn resource_page<U: PanelUser>(
             resource,
             key,
             request,
-            (page.slug, listed.then_some(back.as_str())),
+            (page.slug, listed.then_some(back.as_str()), limits.as_ref()),
         )
         .await?;
     }
@@ -206,7 +210,7 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         i18n: &state.0.i18n,
         lang: &lang,
     };
-    let action = request.path().to_owned();
+    let action = here_in_list(request);
     // What was wrong with what a form of the page sent, and which form sent it: each form shows
     // its own.
     let session = request.session()?;
@@ -253,6 +257,7 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
     let mut blocks = serde_json::to_value(&built.blocks)?;
     crate::block::translate_captions(&mut blocks, &names);
     data["blocks"] = blocks;
+    data["warn_unsaved"] = Value::from(state.0.warn_unsaved);
     data["header_widgets"] = Value::Array(Vec::new());
     data["footer_widgets"] = Value::Array(Vec::new());
     if !built.actions.is_empty() {
@@ -274,14 +279,15 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
 /// The tabs of a record whose resource has pages of a record the application wrote: its own
 /// page, as "Overview", and those pages the user may open, `current` marked; `null` without such
 /// pages. Its form is the header's Edit button, not a tab. Opened from the table, `back`, each
-/// tab still leads back to it and walks it.
+/// tab still leads back to it and walks it; opened from a related list, `limits`, each keeps
+/// what that list takes away.
 pub(super) async fn record_tabs<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
     resource: &dyn AnyResource,
     key: &str,
     request: &Request,
-    (current, back): (&str, Option<&str>),
+    (current, back, limits): (&str, Option<&str>, Option<&RelationLimits>),
 ) -> laravel::Result<Value> {
     let info = resource.info();
     let pages: Vec<_> = state
@@ -299,9 +305,12 @@ pub(super) async fn record_tabs<U: PanelUser>(
     };
     let base = format!("/{}/{}", info.slug, crate::table::list::encode_segment(key));
     let text = |text: &str| state.0.i18n.get(&visit.lang, text, &[]);
-    let address = |path: String| match back {
-        Some(back) => format!("{}?back={}", state.0.url(&path), crate::table::list::encode(back)),
-        None => state.0.url(&path),
+    let address = |path: String| {
+        let url = match back {
+            Some(back) => format!("{}?back={}", state.0.url(&path), crate::table::list::encode(back)),
+            None => state.0.url(&path),
+        };
+        with_via(&url, limits)
     };
     let tab = |label: String, path: String, name: &str| serde_json::json!({ "label": label, "url": address(path), "active": name == current });
     let mut tabs = Vec::new();
@@ -436,7 +445,7 @@ async fn page_form_submit<U: PanelUser>(
         .iter()
         .map(|notice| shown_notice(state, &visit.lang, notice))
         .collect();
-    let next = done.redirect.unwrap_or_else(|| request.path().to_owned());
+    let next = done.redirect.unwrap_or_else(|| here_in_list(request));
     back_with(&state.0, request, notices, next)
 }
 

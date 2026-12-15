@@ -76,15 +76,14 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let related_layout = named.layout_asked();
         let lists = named.lists();
         let view = R::view(RecordView::generated(relations.clone())).finished();
+        check_view_style::<R>(view.style_asked(), form.is_some());
         let view_layout = view
             .named()
             .or_else(|| form.as_ref().map(FormSpec::entries))
             .map(|(columns, entries)| {
                 let names: Vec<&'static str> = entries.iter().map(|entry| entry.name).collect();
-                let table = R::table(Table::generated(relations.clone()))
-                    .finished()
-                    .checked()
-                    .mark_choices(&choices)
+                let table = table
+                    .clone()
                     .for_record(&names)
                     .money_as(&form.as_ref().map(FormSpec::money_fields).unwrap_or_default());
                 (columns, entries, view.dress(table))
@@ -478,7 +477,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let Some(form) = &self.form else {
             return Uploads::new(Vec::new(), removed.fields, removed.files);
         };
-        Uploads::new(form.shelves(&self.info.slug), removed.fields, removed.files).without(form.unsent(editing))
+        let mut unsent = form.unsent(editing);
+        unsent.extend(removed.hidden);
+        Uploads::new(form.shelves(&self.info.slug), removed.fields, removed.files).without(unsent)
     }
 
     /// The files the fields hold now, with where they can be opened.

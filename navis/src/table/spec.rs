@@ -112,6 +112,7 @@ impl<M> Read<M> {
 }
 
 /// One column of a table.
+#[derive(Clone)]
 pub(crate) struct ColumnSpec<M> {
     /// The column's name in the database, which is also its name in the address bar.
     pub name: Cow<'static, str>,

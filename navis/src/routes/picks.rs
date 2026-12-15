@@ -209,6 +209,10 @@ pub(super) struct PickPage<'a> {
     pub(super) crumbs: Vec<(String, Option<String>)>,
 }
 
+/// The last page of records a pick address answers with: past it no database counts the rows to
+/// skip.
+const LAST_PICK_PAGE: u64 = 1_000_000;
+
 /// What a pick address answers, once it knows what `picker` may pick from `related`: the
 /// records matching the words searched, 20 a page. A script gets the `<option>`s, and
 /// `Navis-Pick-Next` when another page follows; without it the answer is a page with a search,
@@ -222,7 +226,7 @@ pub(super) async fn pick_answer<U: PanelUser>(
     shown: PickPage<'_>,
 ) -> laravel::Result<Response> {
     let search = shown.search.unwrap_or("").trim().chars().take(100).collect::<String>();
-    let page = shown.page.unwrap_or(1).max(1);
+    let page = shown.page.unwrap_or(1).clamp(1, LAST_PICK_PAGE);
     let picked = related
         .pick(
             request,

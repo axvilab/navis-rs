@@ -557,9 +557,10 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
-    /// Whether leaving a form with changes not saved asks first: on by default. Reloading or
-    /// closing the tab asks in the browser's own words, a link or closing a dialog in the
-    /// panel's. A form may say otherwise ([`Form::warn_unsaved`](crate::Form::warn_unsaved)).
+    /// Whether leaving a form with changes not saved asks first, a page's form too: on by
+    /// default. Reloading or closing the tab asks in the browser's own words, a link or closing a
+    /// dialog in the panel's. A resource's or an action's form may say otherwise
+    /// ([`Form::warn_unsaved`](crate::Form::warn_unsaved)).
     ///
     /// ```ignore
     /// Panel::<User>::new().close_on_click_away(false).warn_unsaved(false)
@@ -875,7 +876,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             .as_ref()
             .map(|logo| logo.checked().unwrap_or_else(|error| panic!("Navis: {error}")));
         if let Some(favicon) = &self.favicon {
-            crate::theme::safe_url(favicon).unwrap_or_else(|error| panic!("Navis: {error}"));
+            crate::theme::safe_url("the favicon", favicon).unwrap_or_else(|error| panic!("Navis: {error}"));
         }
         let slugs: Vec<String> = resources.keys().cloned().collect();
         let pages = crate::page::all::<U>(&slugs);

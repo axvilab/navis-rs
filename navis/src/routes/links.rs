@@ -235,17 +235,29 @@ pub(super) async fn limit_form(
     {
         data.remove("delete");
     }
-    data["via"] = Value::from(limits.via);
+    in_list(data, &limits.via);
     Ok(())
+}
+
+/// Names the related list `via` in a form's data: the form sends it, and the form's own page,
+/// which a dialog names to the requests sent from it, opens in the same list.
+pub(super) fn in_list(data: &mut Value, via: &str) {
+    data["via"] = Value::from(via);
+    if let Some(page) = data["page"].as_str() {
+        data["page"] = Value::from(url_in_list(page, via));
+    }
+}
+
+/// `url` with the related list `via` it was opened from.
+fn url_in_list(url: &str, via: &str) -> String {
+    let join = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{join}via={}", crate::table::list::encode(via))
 }
 
 /// `url` with the related list it was opened from.
 pub(super) fn with_via(url: &str, limits: Option<&RelationLimits>) -> String {
     match limits {
-        Some(limits) => {
-            let join = if url.contains('?') { '&' } else { '?' };
-            format!("{url}{join}via={}", crate::table::list::encode(&limits.via))
-        }
+        Some(limits) => url_in_list(url, &limits.via),
         None => url.to_owned(),
     }
 }
@@ -334,7 +346,7 @@ async fn linked_list<'a, U>(
 fn back_to_list(state: &State, (slug, key, relation): (&str, &str, &str), back: Option<&str>) -> String {
     let form = edit_url(state, slug, key);
     let list = related_url(state, slug, key, relation);
-    back.map(local_part)
+    back.and_then(sent_back)
         .filter(|back| {
             let path = back.split(['?', '#']).next().unwrap_or(back);
             (path == form || path == list) && !back.contains("//")

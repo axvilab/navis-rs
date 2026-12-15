@@ -249,6 +249,7 @@
     "Choose one to attach.": "関連付けるものを選択してください。",
     "Choose…": "選択…",
     "Choose one of the offered records.": "表示されたレコードから選択してください。",
+    "Choose at most :count records.": ":count件以内で選択してください。",
     "Hidden": "非表示",
     "Loading more…": "さらに読み込み中…",
     "+:count": "+:count",

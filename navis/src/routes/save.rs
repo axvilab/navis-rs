@@ -49,6 +49,7 @@ pub(crate) async fn store<U: PanelUser>(
         return page_submit(&state, visit, page, None, (parts, &mut request)).await;
     }
     let resource = resource_of(&state, &visit, &slug)?;
+    let conditions = Conditions::sent(&mut request, resource.conditions(false)).await?;
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), (&state, &visit.lang));
     without_unsent(&mut request, resource.unsent_fields(false));
     let sent: Sent = request.validate().await?;
@@ -74,6 +75,12 @@ pub(crate) async fn store<U: PanelUser>(
         let copy = resource.original_of(&request, key).await?;
         request.extensions_mut().insert(copy);
     }
+    let form = FormSent::New {
+        copy: sent.replicate.as_deref(),
+    };
+    let hidden = conditions
+        .hide(&mut request, &typed, resource.as_ref(), form, reader(&state, &visit))
+        .await?;
     let picks = sent_picks(resource.as_ref(), &mut request).await?;
     let picking = pick_target(
         &state,
@@ -124,6 +131,7 @@ pub(crate) async fn store<U: PanelUser>(
             resource
                 .store(
                     &request,
+                    hidden,
                     picking.as_ref().map(|picking| &picking.picker),
                     visit.seen(&state),
                     via,
@@ -166,6 +174,7 @@ pub(crate) async fn update<U: PanelUser>(
         page_record(resource.as_ref(), page, None, &request).await?;
         return page_submit(&state, visit, page, None, (parts, &mut request)).await;
     }
+    let conditions = Conditions::sent(&mut request, resource.conditions(true)).await?;
     without_empty_passwords(&mut request, resource.password_fields());
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), (&state, &visit.lang));
     without_unsent(&mut request, resource.unsent_fields(true));
@@ -188,9 +197,13 @@ pub(crate) async fn update<U: PanelUser>(
         sent.pick_field.as_deref(),
         true,
     );
+    let form = FormSent::Record(&key);
     let removed = crate::resource::Removed {
         fields: sent.remove,
         files: sent.drop,
+        hidden: conditions
+            .hide(&mut request, &typed, resource.as_ref(), form, reader(&state, &visit))
+            .await?,
     };
     let picks = sent_picks(resource.as_ref(), &mut request).await?;
     let refused = match typed.refused() {
@@ -313,6 +326,90 @@ fn without_unsent(request: &mut Request, fields: Vec<&'static str>) {
     });
 }
 
+/// The form that sent the values its conditions are read from.
+#[derive(Clone, Copy)]
+pub(super) enum FormSent<'a> {
+    /// The form for a new record, filled from the record with the key `copy` when it is a copy.
+    New { copy: Option<&'a str> },
+    /// The form for the record with this key.
+    Record(&'a str),
+    /// An action's form, which sends every field it shows.
+    Action,
+}
+
+/// The fields a form shows only while another field holds some value, with what was sent for
+/// those others, as typed: their conditions compare that, not what a kind made of it.
+pub(super) struct Conditions {
+    all: Vec<Condition>,
+    sent: serde_json::Map<String, Value>,
+}
+
+impl Conditions {
+    /// `all`, read from the request before anything rewrites it.
+    pub(super) async fn sent(request: &mut Request, all: Vec<Condition>) -> laravel::Result<Self> {
+        let sent = if all.is_empty() {
+            serde_json::Map::new()
+        } else {
+            sent_values(request).await?
+        };
+        Ok(Self { all, sent })
+    }
+
+    /// Leaves out of the request what came for the fields hidden as the form was sent, which the
+    /// script doesn't send, and answers with them: a value sent for one anyway never reaches the
+    /// input struct, nor does what its kind says of it. Called after the other rewrites, which may
+    /// put a field back.
+    pub(super) async fn hide(
+        &self,
+        request: &mut Request,
+        typed: &Typed,
+        resource: &dyn AnyResource,
+        form: FormSent<'_>,
+        reader: Reader<'_>,
+    ) -> laravel::Result<Vec<&'static str>> {
+        let mut values = std::collections::HashMap::new();
+        for condition in &self.all {
+            let other = condition.other;
+            let value = match (condition.from, self.sent.get(other), form) {
+                (form::From::Sent, Some(sent), _) => condition.compared(sent),
+                // Not sent for a record, the field keeps what the record has.
+                (form::From::Sent, None, FormSent::Record(key))
+                | (form::From::Shown, _, FormSent::Record(key) | FormSent::New { copy: Some(key) }) => resource
+                    .shown_value(request, key, other, reader)
+                    .await?
+                    .unwrap_or_default(),
+                (form::From::Shown, _, FormSent::New { copy: None }) => resource
+                    .new_form(request, reader)
+                    .await?
+                    .into_iter()
+                    .flat_map(|section| section.fields)
+                    .find(|field| field.name == other)
+                    .map(|field| field.value)
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            values.insert(other, value);
+        }
+        let hidden: Vec<(&'static str, Option<Value>)> = form::hidden(&self.all, &values)
+            .into_iter()
+            .map(|condition| (condition.field, condition.empty.clone()))
+            .collect();
+        let names: Vec<&'static str> = hidden.iter().map(|(field, _)| *field).collect();
+        if !hidden.is_empty() {
+            typed.forgive(&names);
+            request.transform_input(move |input| {
+                for (field, empty) in &hidden {
+                    input.remove(*field);
+                    if let Some(empty) = empty {
+                        input.insert((*field).to_owned(), empty.clone());
+                    }
+                }
+            });
+        }
+        Ok(names)
+    }
+}
+
 /// A password field the browser sent empty, as it sends one nobody typed in, left out: a
 /// `Sometimes` field then keeps the record's password, and any other is required as before.
 fn without_empty_passwords(request: &mut Request, fields: Vec<&'static str>) {
@@ -364,6 +461,15 @@ impl Typed {
         Some(refused.iter().fold(InvalidInput::new(), |errors, (field, message)| {
             errors.with(*field, message.clone())
         }))
+    }
+
+    /// Forgets what the kinds of `fields` couldn't read: those fields are hidden, so nothing is
+    /// wrong with them.
+    fn forgive(&self, fields: &[&'static str]) {
+        self.refused
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|(field, _)| !fields.contains(field));
     }
 
     pub(super) fn put_back(self, request: &mut Request) {
@@ -468,7 +574,7 @@ async fn answer<U: PanelUser>(
                 data["picking"] = picking.view();
             }
             if let Some(via) = via {
-                data["via"] = Value::from(via.via.clone());
+                in_list(&mut data, &via.via);
             }
             if key.is_none() {
                 data["replicate"] = Value::from(sent.replicate.clone());

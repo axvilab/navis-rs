@@ -212,7 +212,7 @@ closing the tab, in the browser's own words. Nothing asks when nothing changed, 
 form is saved; a form sent back with what is wrong counts as changed. Without the script nothing
 asks, and every form still works.
 
-Both are on by default. The nearest setting wins: a form's `.close_on_click_away(false)` and
+A form of a page (`InputForm`) asks too, as the panel says. Both are on by default. The nearest setting wins: a form's `.close_on_click_away(false)` and
 `.warn_unsaved(false)`, an action's form's, or the panel's, for every form:
 
 ```rust
@@ -272,8 +272,9 @@ text as the panel draws it on a page of its own in a new tab; the form keeps wha
 
 `.money_minor(Currency::USD)` edits an amount held in cents (`.money(..)` for whole units). The
 box shows the currency's code (`USD`) on the side the language writes it, and the amount with the
-language's decimal separator; people may type it their own way (`1 234,50`), and the form
-reads it back in the currency's own decimals.
+language's decimal separator; people may type it their own way (`1 234,50`, or `1,234` for a
+thousand and more where the decimals follow a point), and the form reads it back in the
+currency's own decimals.
 
 ## Fields' actions
 
@@ -446,6 +447,43 @@ With two input structs, `store`'s and `update`'s, a field only one of them has i
 alone already; `.disabled_on_edit()` then shows a field only `store`'s has in the edit form too,
 disabled. A resource whose one input would give it both forms may go without either:
 `actions.without_create()` or `actions.without_edit()` (see [Actions](actions.md)).
+
+## Fields shown on a condition
+
+`.visible_when(..)` shows a field only while another holds a value: a box ticked, a choice made,
+a word typed. Called again for the same other field, any of the values shows it:
+
+```rust
+form.field(Product::status)
+    .field(Product::released_on)
+    .visible_when(Product::status, Status::Active)
+```
+
+The field appears and goes as the other one changes. While hidden it isn't sent, and the server
+checks the condition again on what came: a value sent for a hidden field anyway is dropped before
+the input struct reads it, its files aren't stored, and its rules see nothing sent. So the input
+struct must let the field be left out:
+
+- a `Sometimes` keeps what the record has, and an `Option` writes it empty; a list or a map that
+  is neither is written empty too;
+- when the field is needed once shown, its rule names the same condition:
+
+```rust
+#[laravel::input(fills = Product)]
+#[validate(anyone)]
+pub struct StoreProduct {
+    pub status: Status,
+    #[validate(required_if(status, "active"))]
+    pub released_on: Sometimes<Option<Date>>,
+}
+```
+
+A field that waits for a hidden one is hidden too. The other field may be in another tab or an
+earlier step; a step's "Next" reads the condition as a save does. When the other field is shown
+`.disabled()`, or isn't sent for a record, what the record has decides. Without the script the
+fields follow the record, or what was sent when the form comes back with an error.
+
+An action's form takes `.visible_when(..)` the same way, on fields of its own input struct.
 
 ## After saving
 

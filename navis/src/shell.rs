@@ -137,7 +137,10 @@ impl Notice {
             "status": status,
             "icon": icon.svg("nv-icon"),
             "duration": duration,
-            "link": self.link.as_ref().map(|(label, url)| json!({ "label": label, "url": url })),
+            "link": self.link.as_ref().and_then(|(label, url)| {
+                let url = crate::url::link_address(url.clone())?;
+                Some(json!({ "label": label, "url": url }))
+            }),
             "size": self.size,
         })
     }

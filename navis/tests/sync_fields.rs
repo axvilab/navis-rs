@@ -277,6 +277,31 @@ async fn saving_links_exactly_those_picked_and_keeps_the_hidden(connection: Conn
     Ok(())
 }
 
+/// More records than one query takes are refused under the field, not by the database; one sent
+/// many times is one. Sent as JSON: the framework caps the fields of a form.
+async fn a_field_takes_only_so_many_records(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    blog(&app, 0).await?;
+    let many: Vec<u32> = (1..=10_001).collect();
+    app.post("/admin/posts/1")
+        .acting_as(&admin)
+        .header("hx-request", "true")
+        .header("hx-target", "nv-dialog-form")
+        .json(serde_json::json!({ "title": "Hello", "tags": many }))
+        .await
+        .assert_unprocessable()
+        .assert_see("Choose at most 10,000 records.");
+
+    app.post("/admin/posts/1")
+        .acting_as(&admin)
+        .header("hx-request", "true")
+        .header("hx-target", "nv-dialog-form")
+        .json(serde_json::json!({ "title": "Hello", "tags": vec![3; 10_001] }))
+        .await
+        .assert_dont_see("Choose at most");
+    Ok(())
+}
+
 async fn a_record_the_field_doesnt_offer_is_refused(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
     blog(&app, 0).await?;
@@ -480,6 +505,7 @@ async fn a_link_the_field_doesnt_offer_stays(connection: ConnectionConfig) -> la
 on_each_database! {
     a_new_record_is_saved_with_its_links => "navis_sync_fields_1",
     saving_links_exactly_those_picked_and_keeps_the_hidden => "navis_sync_fields_2",
+    a_field_takes_only_so_many_records => "navis_sync_most",
     a_record_the_field_doesnt_offer_is_refused => "navis_sync_fields_3",
     a_link_that_fails_saves_nothing => "navis_sync_fields_4",
     many_records_are_asked_for => "navis_sync_fields_5",

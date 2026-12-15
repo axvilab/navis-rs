@@ -997,6 +997,29 @@ mod form_block {
     }
 }
 
+/// Fields shown on a condition, from `docs/forms.md`.
+mod condition_guide {
+    use laravel::time::civil::Date;
+    use laravel::validation::Sometimes;
+    use navis::{Complete, Form};
+
+    use crate::shop::{Product, Status};
+
+    #[laravel::input(fills = Product)]
+    #[validate(anyone)]
+    pub struct StoreProduct {
+        pub status: Status,
+        #[validate(required_if(status, "active"))]
+        pub released_on: Sometimes<Option<Date>>,
+    }
+
+    fn form(form: Form<Product>) -> Form<Product, impl Complete> {
+        form.field(Product::status)
+            .field(Product::released_on)
+            .visible_when(Product::status, Status::Active)
+    }
+}
+
 /// Tabs, steps and fieldsets, from `docs/forms.md`.
 mod form_layout_guide {
     use navis::{Columns, Complete, Form, Icon};

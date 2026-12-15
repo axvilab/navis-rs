@@ -144,7 +144,7 @@ impl Theme {
     /// with a value the application gave.
     pub(crate) fn css(&self) -> Result<String, String> {
         for url in &self.stylesheets {
-            safe_url(url)?;
+            safe_url("the stylesheet", url)?;
         }
         let mut light = String::new();
         let mut dark = String::new();
@@ -153,7 +153,7 @@ impl Theme {
         for (font, variable, fallback) in [(&self.font, "--nv-font", SANS), (&self.mono, "--nv-mono", MONO)] {
             if let Some(Font::File { family, url }) = font {
                 safe_family(family)?;
-                safe_url(url)?;
+                safe_url("the font", url)?;
                 let _ = write!(
                     faces,
                     "@font-face{{font-family:\"{family}\";src:url(\"{url}\");font-weight:100 900;font-display:swap}}"
@@ -464,9 +464,9 @@ impl Logo {
 
     /// The logo as the layout draws it, or what is wrong with it.
     pub(crate) fn checked(&self) -> Result<(String, Option<String>, String), String> {
-        safe_url(&self.url)?;
+        safe_url("the logo", &self.url)?;
         if let Some(dark) = &self.dark {
-            safe_url(dark)?;
+            safe_url("the logo for the dark theme", dark)?;
         }
         let height = self
             .height
@@ -481,16 +481,18 @@ impl Logo {
 const SANS: &str = "ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,\"Helvetica Neue\",Arial,sans-serif";
 const MONO: &str = "ui-monospace,\"SFMono-Regular\",Menlo,Consolas,monospace";
 
-/// A URL that can sit inside `url("…")` and `href="…"`: no quotes, brackets, spaces or
-/// backslashes.
-pub(crate) fn safe_url(url: &str) -> Result<(), String> {
-    let bad = url.is_empty()
-        || url
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control() || "\"'\\<>(){};".contains(c));
+/// The address of `what`, such as the logo, when it can sit inside `url("…")` and `href="…"`: no
+/// quotes, brackets, spaces or backslashes; else what is wrong with it.
+pub(crate) fn safe_url(what: &str, url: &str) -> Result<(), String> {
+    if url.is_empty() {
+        return Err(format!("the address of {what} is empty"));
+    }
+    let bad = url
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || "\"'\\<>(){};".contains(c));
     if bad {
         return Err(format!(
-            "the theme's address `{url}` holds a quote, a space or a bracket"
+            "the address of {what}, `{url}`, holds a space, a quote, a bracket, a semicolon or a backslash"
         ));
     }
     Ok(())
@@ -552,6 +554,22 @@ mod tests {
         ] {
             assert!(css.contains(part), "{part} in {css}");
         }
+    }
+
+    #[test]
+    fn a_wrong_address_says_whose_it_is() {
+        assert_eq!(
+            super::safe_url("the favicon", ""),
+            Err("the address of the favicon is empty".to_owned())
+        );
+        assert_eq!(
+            super::safe_url("the logo", "/my logo.svg"),
+            Err(
+                "the address of the logo, `/my logo.svg`, holds a space, a quote, a bracket, a semicolon or a backslash"
+                    .to_owned()
+            )
+        );
+        assert_eq!(super::safe_url("the logo", "/logo.svg?v=2"), Ok(()));
     }
 
     #[test]

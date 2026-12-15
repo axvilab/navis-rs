@@ -7,7 +7,7 @@ mod support;
 use laravel::model::{BelongsTo, HasMany, create, model};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use navis::{Action, Actions, Done, Permission, RecordContext, Relations, Resource};
+use navis::{Action, Actions, Done, InputForm, Page, Permission, RecordContext, Relations, Resource};
 use support::{User, app, sqlite};
 
 #[model]
@@ -76,6 +76,24 @@ impl Resource for Posts {
                 .run(async |_: RecordContext<User, Post>| Ok(Done::notice("Shredded"))),
         )
     }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+#[derive(navis::Fields)]
+pub struct Remark {
+    #[validate(required)]
+    pub text: String,
+}
+
+/// A post's own page, with a form.
+#[navis::page(resource = Posts, slug = "remarks", label = "Remarks")]
+async fn remarks(cx: RecordContext<User, Post>) -> navis::Result<Page> {
+    Ok(Page::new(format!("Remarks on {}", cx.record().title)).add(InputForm::new().run(remark).field(Remark::text)))
+}
+
+async fn remark(_cx: RecordContext<User, Post>, _remark: Remark) -> navis::Result<Done> {
+    Ok(Done::notice("Noted"))
 }
 
 /// Ann (1) with "Ann one" (1).
@@ -187,6 +205,10 @@ async fn a_record_opened_from_the_list_keeps_its_limits() -> laravel::Result<()>
         assert!(!html.contains("/admin/posts/actions/shred"), "{dialog}");
         assert!(html.contains("name=\"_via\" value=\"authors/1/posts\""), "{dialog}");
 
+        // The form's own page, which its dialog names to what is sent from it, is in the list too.
+        let page = format!("\"Navis-Page\":\"/admin/posts/1/edit?{POSTS}\"");
+        assert_eq!(html.contains(&page), dialog, "{html}");
+
         // From the read-only list: no Edit, no Delete, and no form.
         let html = get(&app, &admin, &format!("/admin/posts/1?{SHOWN}"), dialog).await;
         assert!(!html.contains("/admin/posts/1/edit"), "{dialog}");
@@ -196,6 +218,28 @@ async fn a_record_opened_from_the_list_keeps_its_limits() -> laravel::Result<()>
         .acting_as(&admin)
         .await
         .assert_forbidden();
+    Ok(())
+}
+
+/// A form in a dialog that comes back with what is wrong is still in the list.
+#[tokio::test]
+async fn a_dialog_sent_back_stays_in_the_list() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    blog(&app).await?;
+    for (url, page) in [
+        ("/admin/posts/1", "/admin/posts/1/edit"),
+        ("/admin/posts", "/admin/posts/create"),
+    ] {
+        app.post(url)
+            .acting_as(&admin)
+            .header("HX-Request", "true")
+            .header("HX-Target", "nv-dialog-form")
+            .form([("_via", "authors/1/posts"), ("author_id", "1"), ("title", "")])
+            .await
+            .assert_unprocessable()
+            .assert_see("name=\"_via\" value=\"authors/1/posts\"")
+            .assert_see(&format!("\"Navis-Page\":\"{page}?{POSTS}\""));
+    }
     Ok(())
 }
 
@@ -231,5 +275,45 @@ async fn what_the_list_takes_away_the_server_refuses() -> laravel::Result<()> {
         .form([("records[]", "1"), ("_confirmed", "1")])
         .await
         .assert_redirect();
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_records_own_pages_keep_the_lists_limits() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    blog(&app).await?;
+    // The tabs lead on in the same list.
+    let html = get(&app, &admin, &format!("/admin/posts/1?{POSTS}"), false).await;
+    assert!(
+        html.contains(&format!("href=\"/admin/posts/1/remarks?{POSTS}\"")),
+        "{html}"
+    );
+
+    // Without a list the page offers everything, and its tabs name none.
+    let html = get(&app, &admin, "/admin/posts/1/remarks", false).await;
+    assert!(html.contains("id=\"nv-delete-record\""));
+    assert!(html.contains("/admin/posts/actions/shred"));
+    assert!(html.contains("href=\"/admin/posts/1/edit\""));
+    assert!(!html.contains("via="));
+
+    // From the list without delete: Edit, still in that list, but nothing that deletes.
+    let html = get(&app, &admin, &format!("/admin/posts/1/remarks?{POSTS}"), false).await;
+    assert!(!html.contains("nv-delete-record"));
+    assert!(!html.contains("/admin/posts/actions/shred"));
+    assert!(html.contains(&format!("href=\"/admin/posts/1/edit?{POSTS}\"")));
+    assert!(html.contains(&format!("href=\"/admin/posts/1?{POSTS}\"")));
+    assert!(html.contains(&format!("action=\"/admin/posts/1/remarks?{POSTS}\"")));
+
+    // From the read-only list: no Edit either.
+    let html = get(&app, &admin, &format!("/admin/posts/1/remarks?{SHOWN}"), false).await;
+    assert!(!html.contains("/admin/posts/1/edit"));
+    assert!(!html.contains("nv-delete-record"));
+
+    // Sent, the page's form comes back to the page as it was opened.
+    app.post(format!("/admin/posts/1/remarks?{POSTS}"))
+        .acting_as(&admin)
+        .form([("_form", "remark"), ("text", "Good")])
+        .await
+        .assert_redirect_to(format!("/admin/posts/1/remarks?{POSTS}"));
     Ok(())
 }

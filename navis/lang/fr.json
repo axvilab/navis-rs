@@ -249,6 +249,7 @@
     "Choose one to attach.": "Choisissez ce qu’il faut associer.",
     "Choose…": "Choisir…",
     "Choose one of the offered records.": "Choisissez l'un des enregistrements proposés.",
+    "Choose at most :count records.": "Choisissez au maximum :count enregistrements.",
     "Hidden": "Masqué",
     "Loading more…": "Chargement de la suite…",
     "+:count": "+:count",

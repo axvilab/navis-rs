@@ -90,6 +90,38 @@ What 0.5 deprecated is gone; each line names what replaces it.
 | `Done::invalid(..)`, `.and_invalid(..)` | `Filled::invalid(..)`, `.and_invalid(..)` |
 | `Row::wrap(bool)` | `.without_wrap()` for `false`; leave `true` out |
 
+### Fixed
+
+- A field hidden by `.visible_when(..)` is hidden for the server too: a value sent for it anyway
+  is dropped before the input struct reads it, in a resource's and an action's form, and its
+  files aren't stored or removed. A hidden list that is an `Option` or a `Sometimes` is left out,
+  as any other hidden field, instead of written empty.
+- A record opened from a related list keeps the list's limits (`.without_delete()`,
+  `.read_only()`) on the pages the application wrote for it: their tabs, header and forms name
+  the list, so Edit and Delete don't come back there.
+- A page's form (`InputForm`), the profile's too, asks before its unsaved changes are left, as
+  the panel's `.warn_unsaved(..)` says.
+- A link made from a record's value (a column's, a detail's, a row's, a block's or a notice's
+  `.link(..)`, `.row_link(..)` and `Button::link`) leads only to an address without a scheme, or
+  one of `http`, `https`, `mailto` or `tel`; with any other, such as `javascript:`, the value
+  shows without a link.
+- A money field reads `1,234` as a thousand and more where the language's decimals follow a
+  point, and `1.234` where they follow a comma; it was refused as having too many decimals.
+- A `back` with a line break or a letter a browser writes encoded no longer answers a save or an
+  action with a server error: it leads to the plain table.
+- A record's edit page goes back to the table its address names in `?back=`, as the form for a new
+  record does.
+- A form in a dialog opened from a related list names the list in its own page's address, so
+  signing in again or deleting from it keeps the list's limits.
+- A field that picks several records takes at most 10,000, a filter at most 200 values from the
+  address, and a page of a picker's records far past the last one is empty: none of them is an
+  error of the database.
+- `ViewStyle::DisabledForm` on a resource without a form stops the application at start, naming
+  it; it was ignored.
+- A resource's `table` runs once at start, not twice.
+- A wrong address of a logo, a favicon, a font or a stylesheet says at start whose it is, and an
+  empty one that it is empty.
+
 ## [0.5.2] - 2026-12-14
 
 ### Added

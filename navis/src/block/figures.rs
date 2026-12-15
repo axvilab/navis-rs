@@ -88,7 +88,7 @@ impl Stat {
 
     /// Where a click on it leads.
     pub fn link(mut self, url: impl Into<String>) -> Self {
-        self.0.set("link", url.into());
+        self.0.set_link("link", url.into());
         self
     }
 
@@ -172,7 +172,7 @@ impl Detail {
 
     /// Where a click on its value leads.
     pub fn link(mut self, url: impl Into<String>) -> Self {
-        self.0.set("link", url.into());
+        self.0.set_link("link", url.into());
         self
     }
 
@@ -297,7 +297,9 @@ impl Step {
 
     /// Where a click on its name leads.
     pub fn link(mut self, url: impl Into<String>) -> Self {
-        self.0.insert("link".into(), Value::from(url.into()));
+        if let Some(url) = crate::url::link_address(url.into()) {
+            self.0.insert("link".into(), Value::from(url));
+        }
         self
     }
 }

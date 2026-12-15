@@ -428,7 +428,7 @@ pub(crate) fn view<M: Model>(
             editable: rights.edit,
             actions: rights.actions.clone(),
             selectable: rights.selectable,
-            url: text_of(&shape.table.row_url, model),
+            url: text_of(&shape.table.row_url, model).and_then(crate::url::link_address),
         })
         .collect();
 

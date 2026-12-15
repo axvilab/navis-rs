@@ -2,11 +2,21 @@
 
 use super::*;
 
-/// The `back` of the request's own query: the table a record's page was opened from.
-pub(super) fn back_param(request: &Request) -> Option<String> {
+/// The value of `name` in the request's own query, such as the `back` of a record's page: the
+/// table it was opened from.
+pub(super) fn query_param(request: &Request, name: &str) -> Option<String> {
     form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
-        .find(|(name, _)| name == "back")
+        .find(|(sent, _)| sent == name)
         .map(|(_, value)| value.into_owned())
+}
+
+/// The request's own page, where its forms go and come back to, still naming the related list a
+/// record's page was opened from, whose limits hold on it.
+pub(super) fn here_in_list(request: &Request) -> String {
+    match query_param(request, "via") {
+        Some(via) => format!("{}?via={}", request.path(), crate::table::list::encode(&via)),
+        None => request.path().to_owned(),
+    }
 }
 
 /// Whether the request came from a form in a modal or a drawer: the script fetches the form into
@@ -52,11 +62,23 @@ pub(super) fn from_page_script(request: &Request) -> bool {
     request.header("hx-request") == Some("true") && request.header("hx-target") == Some("nv-page-form")
 }
 
+/// The path and query of `back`, an address a request names to go back to, when a redirect can
+/// carry it: printable ASCII, as the panel writes its addresses, and no backslash.
+pub(super) fn sent_back(back: &str) -> Option<&str> {
+    Some(local_part(back)).filter(|local| carried(local))
+}
+
+/// Whether a header can carry the address `local`: nothing a browser writes encoded, such as a
+/// line break, and no backslash, which browsers read as `/`.
+fn carried(local: &str) -> bool {
+    local.chars().all(|c| (c.is_ascii_graphic() || c == ' ') && c != '\\')
+}
+
 /// The table to come back to after a form: the address in `back` when it is this resource's
 /// table, with its search, sort and page; else the plain table.
 pub(super) fn back_to(state: &State, resource: &dyn AnyResource, back: Option<&str>) -> String {
     let table = state.0.url(&format!("/{}", resource.info().slug));
-    back.map(local_part)
+    back.and_then(sent_back)
         .filter(|local| {
             *local == table
                 || local.starts_with(&format!("{table}?"))
@@ -210,17 +232,28 @@ pub(super) fn local_part(url: &str) -> &str {
 
 /// Whether `local`, a path with an optional query, is a page of the panel at `path`. Never one
 /// with a backslash or a control character: browsers read `/\host` as `//host`, another site.
+/// Nor one a redirect can't carry.
 pub(super) fn inside_panel(local: &str, path: &str) -> bool {
     !local.contains("://")
         && !local.starts_with("//")
-        && !local.contains('\\')
-        && !local.chars().any(char::is_control)
+        && carried(local)
         && (local == path || local.starts_with(&format!("{path}/")) || local.starts_with(&format!("{path}?")))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{inside_panel, local_part};
+    use super::{inside_panel, local_part, sent_back};
+
+    #[test]
+    fn only_an_address_a_redirect_carries_is_gone_back_to() {
+        assert_eq!(
+            sent_back("http://localhost/admin/products?search=a%0Ab"),
+            Some("/admin/products?search=a%0Ab")
+        );
+        assert_eq!(sent_back("/admin/products?search=a\nb"), None);
+        assert_eq!(sent_back("/admin/products?search=\u{44f}"), None);
+        assert_eq!(sent_back("/\\evil.example"), None);
+    }
 
     #[test]
     fn only_panel_pages_are_followed_after_sign_in() {

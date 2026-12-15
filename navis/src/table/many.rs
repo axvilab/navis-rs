@@ -9,6 +9,7 @@ pub(super) type EagerOf<M, N> = Arc<dyn Fn(Condition) -> Eager<M, N> + Send + Sy
 /// A column that shows the records a to-many relation (has-many, many-to-many, through) leads
 /// to: their titles, or a count or another aggregate of them. Every value is read for the whole
 /// page with the page's query, and each counts only the related records the user sees.
+#[derive(Clone)]
 pub(crate) struct ManyColumn<M> {
     /// The relation's name; the column is named by it and by what it shows: `orders_count`.
     pub relation: &'static str,
