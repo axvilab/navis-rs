@@ -84,6 +84,9 @@ All notable changes to Navis are written down here. The format follows
 
 ### Changed
 
+- Notices pop up in the middle under the top bar, no longer in the top end corner, where one that
+  stays covered the page's buttons and a table's filters; in a window narrower than 80rem they show at the foot.
+  `.notice_position(NoticePosition::TopEnd)` brings the corner back.
 - The entries of a menu group stand by one `sort`: a page with a negative one now comes before
   the group's resources, not only before its other pages. With every `sort` at `0` the order is
   as before.

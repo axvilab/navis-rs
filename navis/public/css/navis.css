@@ -1277,15 +1277,15 @@ a.nv-page:hover { background: var(--nv-surface-2); }
   padding: var(--nv-space-7);
   pointer-events: none;
 }
-/* Under the top bar, so a notification never covers the user's menu. At the foot in the middle
-   by default: at the top it would cover the page header's buttons, and in a corner a table
-   row's actions. */
+/* Under the top bar, so a notification never covers the search or the user's menu. In the middle
+   by default: in the corner it would cover the buttons of the page's header, of a table's bar and
+   of its rows, and one that stays, such as a batch's progress, would keep them covered. */
 .nv-notifications[data-position^="top"] { top: calc(var(--h) + var(--gap) * 1.5); }
 [data-no-topbar] .nv-notifications[data-position^="top"] { top: 0; }
 .nv-notifications[data-position^="bottom"] { bottom: 0; align-content: end; }
-/* Above the buttons a dialog or a drawer keeps at its foot. */
-html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer)) .nv-notifications[data-position^="bottom"] {
-  bottom: calc(var(--h) + var(--gap) * 2);
+/* Above the buttons a dialog, a drawer or a page keeps at its foot. */
+html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-footer-sticky) .nv-notifications[data-position^="bottom"] {
+  bottom: calc(var(--h) + var(--gap) * 2 + var(--nv-keyboard, 0px));
 }
 .nv-notifications[data-position$="-start"] { inset-inline-start: 0; }
 .nv-notifications[data-position$="-end"] { inset-inline-end: 0; }
@@ -1331,6 +1331,16 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer)) .nv-notificati
   .nv-notifications[data-position^="top"] { top: calc(var(--h) + var(--nv-space-4)); }
   .nv-notification { gap: var(--nv-space-5); padding: var(--nv-space-5) var(--nv-space-6); font-size: calc(var(--fs) * 0.94); }
   .nv-notification-icon .nv-icon { width: calc(var(--fs) * 1.2); height: calc(var(--fs) * 1.2); }
+}
+/* Unless the panel says where, at the foot of a window with no room for it between the page's
+   heading and its buttons. The page gets room to scroll its last rows clear of it. */
+@media (max-width: 79.99rem) {
+  .nv-notifications[data-narrow-foot][data-position] { top: auto; bottom: var(--nv-keyboard, 0); align-content: end; }
+  .nv-notifications[data-narrow-foot] .nv-notification { animation-name: nv-notification-up; }
+  html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-footer-sticky) .nv-notifications[data-narrow-foot] {
+    bottom: calc(var(--h) + var(--gap) * 2 + var(--nv-keyboard, 0px));
+  }
+  html:has(.nv-notifications[data-narrow-foot] > .nv-notification) .nv-main { padding-bottom: 9rem; }
 }
 .nv-notification-close {
   display: inline-grid;

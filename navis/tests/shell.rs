@@ -424,8 +424,8 @@ async fn the_menus_forms_go_back_only_inside_the_panel() -> laravel::Result<()> 
     Ok(())
 }
 
-/// Notices pop up in the top end corner, as most panels show them, unless the panel puts them
-/// elsewhere.
+/// Notices pop up in the middle under the top bar, and at the foot of a narrow window,
+/// unless the panel puts them elsewhere.
 #[tokio::test]
 async fn notices_pop_up_where_the_panel_says() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;
@@ -433,7 +433,7 @@ async fn notices_pop_up_where_the_panel_says() -> laravel::Result<()> {
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("class=\"nv-notifications\" popover=\"manual\" data-position=\"top-end\"");
+        .assert_see("class=\"nv-notifications\" popover=\"manual\" data-position=\"top-center\" data-narrow-foot role");
 
     let (app, admin, _) = app_with(sqlite(), |panel| {
         panel.notice_position(navis::NoticePosition::BottomCenter)
@@ -442,6 +442,6 @@ async fn notices_pop_up_where_the_panel_says() -> laravel::Result<()> {
     app.get("/admin")
         .acting_as(&admin)
         .await
-        .assert_see("data-position=\"bottom-center\"");
+        .assert_see("data-position=\"bottom-center\" role");
     Ok(())
 }

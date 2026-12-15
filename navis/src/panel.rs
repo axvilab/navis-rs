@@ -35,9 +35,9 @@ pub enum NoticePosition {
     /// The top corner on the start side.
     TopStart,
     /// The top, in the middle.
+    #[default]
     TopCenter,
     /// The top corner on the end side: on the right, in a language written left to right.
-    #[default]
     TopEnd,
     /// The bottom corner on the start side.
     BottomStart,
@@ -120,7 +120,8 @@ pub(crate) struct Settings {
     pub mark: String,
     pub density: Density,
     pub navigation: Navigation,
-    pub notice_position: NoticePosition,
+    /// Where notices pop up, when the panel says.
+    pub notice_position: Option<NoticePosition>,
     pub notices_close_after: std::time::Duration,
     pub density_switch: bool,
     pub theme_switch: bool,
@@ -227,7 +228,7 @@ pub struct Panel<U> {
     user_menu: Vec<crate::menu::Item>,
     search: bool,
     search_sources: Vec<crate::search::Source>,
-    notice_position: NoticePosition,
+    notice_position: Option<NoticePosition>,
     notices_close_after: std::time::Duration,
     density_switch: bool,
     theme_switch: bool,
@@ -288,7 +289,7 @@ impl<U: PanelUser> Panel<U> {
             user_menu: Vec::new(),
             search: true,
             search_sources: Vec::new(),
-            notice_position: NoticePosition::default(),
+            notice_position: None,
             notices_close_after: std::time::Duration::from_secs(6),
             density_switch: true,
             theme_switch: true,
@@ -434,14 +435,17 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
-    /// Where notices pop up: the top end corner by default, as most panels show them.
+    /// Where notices pop up: by default in the middle under the top bar, clear of the search, the
+    /// user's menu and the buttons of the page and of its table, and at the foot of a window
+    /// narrower than 80rem (a tablet, a phone), where they would cover the page's heading. A
+    /// position given here holds in every window.
     ///
     /// ```ignore
     /// Panel::<User>::new().notice_position(NoticePosition::BottomCenter)
     /// ```
     #[must_use]
     pub fn notice_position(mut self, position: NoticePosition) -> Self {
-        self.notice_position = position;
+        self.notice_position = Some(position);
         self
     }
 
