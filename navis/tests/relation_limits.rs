@@ -288,6 +288,6 @@ async fn the_records_own_pages_keep_the_lists_limits() -> laravel::Result<()> {
         .acting_as(&admin)
         .form([("_form", "remark"), ("text", "Good")])
         .await
-        .assert_redirect_to(&format!("/admin/posts/1/remarks?{POSTS}"));
+        .assert_redirect_to(format!("/admin/posts/1/remarks?{POSTS}"));
     Ok(())
 }

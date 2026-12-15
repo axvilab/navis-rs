@@ -99,6 +99,8 @@ What 0.5 deprecated is gone; each line names what replaces it.
 - A record opened from a related list keeps the list's limits (`.without_delete()`,
   `.read_only()`) on the pages the application wrote for it: their tabs, header and forms name
   the list, so Edit and Delete don't come back there.
+- A page's form (`InputForm`), the profile's too, asks before its unsaved changes are left, as
+  the panel's `.warn_unsaved(..)` says.
 
 ## [0.5.2] - 2026-12-14
 

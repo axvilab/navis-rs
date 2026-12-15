@@ -120,7 +120,9 @@
 </div>
 {%- elif node.kind == "field" %}{% with field = p.field, in_dialog = in_dialog | default(false), action = action | default("") %}{% include "navis::partials.form-field" %}{% endwith %}
 {%- elif node.kind == "input-form" %}
-<form method="post" action="{{ p.action }}" class="nv-block nv-form{% if node.class %} {{ node.class | trim }}{% endif %}" novalidate{% if p.multipart %} enctype="multipart/form-data"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+{#- With changes not saved, leaving the page asks first, as a resource's form does; a form of the
+    pages before signing in, which say nothing of it, doesn't ask. -#}
+<form method="post" action="{{ p.action }}" class="nv-block nv-form{% if node.class %} {{ node.class | trim }}{% endif %}" novalidate{% if p.multipart %} enctype="multipart/form-data"{% endif %}{% if warn_unsaved | default(false) %} data-unsaved-alert="{{ __("You have unsaved changes. Leave this page?") }}" data-unsaved-description="{{ __("Your changes will be lost.") }}" data-unsaved-label="{{ __("Leave without saving") }}"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
   {%- if p.name | default(none) %}
   <input type="hidden" name="_form" value="{{ p.name }}">

@@ -257,6 +257,7 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
     let mut blocks = serde_json::to_value(&built.blocks)?;
     crate::block::translate_captions(&mut blocks, &names);
     data["blocks"] = blocks;
+    data["warn_unsaved"] = Value::from(state.0.warn_unsaved);
     data["header_widgets"] = Value::Array(Vec::new());
     data["footer_widgets"] = Value::Array(Vec::new());
     if !built.actions.is_empty() {

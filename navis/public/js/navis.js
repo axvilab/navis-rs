@@ -1068,11 +1068,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // Leaving a form with changes not saved asks first, when the panel and the form say so
   // (`data-unsaved-alert`). A form has changes when what it would send differs from what it held
-  // when it arrived, or when it came back with what is wrong: what it holds isn't saved yet.
+  // when it arrived, or when it came back with what is wrong: what it holds isn't saved yet. The
+  // current password isn't a change: the browser fills it in by itself.
   function formState(form) {
     var parts = [];
+    var given = form.querySelector('input[autocomplete="current-password"]');
     new FormData(form).forEach(function (value, name) {
-      if (name === "_token") return;
+      if (name === "_token" || (given && name === given.name)) return;
       parts.push(name + "=" + (typeof value === "string" ? value : value.name + ":" + value.size));
     });
     return parts.join("&");

@@ -212,7 +212,7 @@ closing the tab, in the browser's own words. Nothing asks when nothing changed, 
 form is saved; a form sent back with what is wrong counts as changed. Without the script nothing
 asks, and every form still works.
 
-Both are on by default. The nearest setting wins: a form's `.close_on_click_away(false)` and
+A form of a page (`InputForm`) asks too, as the panel says. Both are on by default. The nearest setting wins: a form's `.close_on_click_away(false)` and
 `.warn_unsaved(false)`, an action's form's, or the panel's, for every form:
 
 ```rust

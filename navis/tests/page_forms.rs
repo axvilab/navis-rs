@@ -10,7 +10,7 @@ use laravel::testing::prelude::*;
 use navis::block::Text;
 use navis::{Done, InputForm, Page, PageContext, RecordContext, Resource};
 use serde::Serialize;
-use support::{Product, User, app, app_serving, products, sqlite};
+use support::{Product, User, app, app_serving, app_with, products, sqlite};
 
 #[laravel::input(fills = Product)]
 #[validate(anyone)]
@@ -123,6 +123,34 @@ async fn a_page_has_a_form_of_its_input_struct() -> laravel::Result<()> {
         .await
         .assert_see("Settings saved")
         .assert_see("value=\"Harbor Supplies\"");
+    Ok(())
+}
+
+/// A page's form asks before its changes are left, as a resource's does, unless the panel says
+/// not to; the forms before signing in never ask.
+#[tokio::test]
+async fn a_page_form_warns_of_unsaved_changes_as_the_panel_says() -> laravel::Result<()> {
+    let (app, admin, _) = app_with(sqlite(), |panel| panel.password_reset()).await?;
+    for page in ["/admin/settings", "/admin/profile"] {
+        app.get(page)
+            .acting_as(&admin)
+            .await
+            .assert_ok()
+            .assert_see("data-unsaved-alert=\"You have unsaved changes. Leave this page?\"")
+            .assert_see("data-unsaved-label=\"Leave without saving\"");
+    }
+    app.get("/admin/forgot-password")
+        .await
+        .assert_ok()
+        .assert_see("<form")
+        .assert_dont_see("data-unsaved-alert");
+
+    let (app, admin, _) = app_with(sqlite(), |panel| panel.warn_unsaved(false)).await?;
+    app.get("/admin/settings")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("data-unsaved-alert");
     Ok(())
 }
 
