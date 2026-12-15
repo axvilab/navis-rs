@@ -177,7 +177,7 @@ fn stats(html: &str) -> Vec<&str> {
 }
 
 /// A resource and a page put a badge beside themselves in the menu; a piece of a page HTMX asks
-/// for draws no menu, so it works none out.
+/// for draws no menu, so it works none out; the whole page does.
 #[tokio::test]
 async fn the_menu_shows_badges() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;
@@ -196,5 +196,24 @@ async fn the_menu_shows_badges() -> laravel::Result<()> {
         .await
         .assert_ok()
         .assert_dont_see("In stock");
+    // The whole page, put into the body after an action, has its menu.
+    app.get("/admin/help")
+        .acting_as(&admin)
+        .header("hx-request", "true")
+        .header("hx-target", "nv-body")
+        .await
+        .assert_ok()
+        .assert_see("<body class=\"nv-body\" id=\"nv-body\"")
+        .assert_see("data-tooltip=\"In stock\">3");
+    // An action sent for no record goes back to the table as any other does, not as a page put
+    // where the script puts a dialog.
+    app.post("/admin/products/bulk/delete")
+        .acting_as(&admin)
+        .header("hx-request", "true")
+        .header("hx-target", "nv-overlay")
+        .form([("back", "/admin/products"), ("_confirmed", "1")])
+        .await
+        .assert_ok()
+        .assert_header_contains("hx-location", "\"path\":\"/admin/products\"");
     Ok(())
 }

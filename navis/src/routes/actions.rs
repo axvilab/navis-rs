@@ -165,7 +165,7 @@ async fn run_action<U: PanelUser>(
         keys.truncate(1);
     }
     if keys.is_empty() {
-        return Ok(Redirect::to(back).into_response());
+        return back_with(&state.0, request, Vec::new(), back);
     }
     let limit = resource.bulk_limit();
     if keys.len() > limit {
