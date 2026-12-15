@@ -574,7 +574,7 @@ async fn answer<U: PanelUser>(
                 data["picking"] = picking.view();
             }
             if let Some(via) = via {
-                data["via"] = Value::from(via.via.clone());
+                in_list(&mut data, &via.via);
             }
             if key.is_none() {
                 data["replicate"] = Value::from(sent.replicate.clone());

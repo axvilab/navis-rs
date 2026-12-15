@@ -111,6 +111,8 @@ What 0.5 deprecated is gone; each line names what replaces it.
   action with a server error: it leads to the plain table.
 - A record's edit page goes back to the table its address names in `?back=`, as the form for a new
   record does.
+- A form in a dialog opened from a related list names the list in its own page's address, so
+  signing in again or deleting from it keeps the list's limits.
 
 ## [0.5.2] - 2026-12-14
 

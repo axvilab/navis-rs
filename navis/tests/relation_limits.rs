@@ -205,6 +205,10 @@ async fn a_record_opened_from_the_list_keeps_its_limits() -> laravel::Result<()>
         assert!(!html.contains("/admin/posts/actions/shred"), "{dialog}");
         assert!(html.contains("name=\"_via\" value=\"authors/1/posts\""), "{dialog}");
 
+        // The form's own page, which its dialog names to what is sent from it, is in the list too.
+        let page = format!("\"Navis-Page\":\"/admin/posts/1/edit?{POSTS}\"");
+        assert_eq!(html.contains(&page), dialog, "{html}");
+
         // From the read-only list: no Edit, no Delete, and no form.
         let html = get(&app, &admin, &format!("/admin/posts/1?{SHOWN}"), dialog).await;
         assert!(!html.contains("/admin/posts/1/edit"), "{dialog}");
@@ -214,6 +218,28 @@ async fn a_record_opened_from_the_list_keeps_its_limits() -> laravel::Result<()>
         .acting_as(&admin)
         .await
         .assert_forbidden();
+    Ok(())
+}
+
+/// A form in a dialog that comes back with what is wrong is still in the list.
+#[tokio::test]
+async fn a_dialog_sent_back_stays_in_the_list() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    blog(&app).await?;
+    for (url, page) in [
+        ("/admin/posts/1", "/admin/posts/1/edit"),
+        ("/admin/posts", "/admin/posts/create"),
+    ] {
+        app.post(url)
+            .acting_as(&admin)
+            .header("HX-Request", "true")
+            .header("HX-Target", "nv-dialog-form")
+            .form([("_via", "authors/1/posts"), ("author_id", "1"), ("title", "")])
+            .await
+            .assert_unprocessable()
+            .assert_see("name=\"_via\" value=\"authors/1/posts\"")
+            .assert_see(&format!("\"Navis-Page\":\"{page}?{POSTS}\""));
+    }
     Ok(())
 }
 

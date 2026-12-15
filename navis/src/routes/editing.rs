@@ -292,7 +292,7 @@ pub(crate) async fn edit<U: PanelUser>(
     )?;
     data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
     if let Some(limits) = &limits {
-        data["via"] = Value::from(limits.via.clone());
+        in_list(&mut data, &limits.via);
     }
     let page = with_via(&edit_url(&state, &slug, &key), limits.as_ref());
     data["record_actions"] = record_actions(
