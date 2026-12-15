@@ -31,6 +31,8 @@ pub(crate) struct FieldSpec {
     pub(super) accept: Vec<FileKind>,
     /// Shown only while another field holds one of these values, as the form sends them.
     pub(super) when: Option<(&'static str, Vec<String>)>,
+    /// Offers what fits another field's value.
+    pub(super) depends: Option<Depends>,
     /// A select with search whatever the number of its values.
     pub(super) searchable: bool,
     /// Its values laid out to pick from, in place of the control its type takes.
@@ -62,7 +64,8 @@ pub(crate) struct FieldSpec {
 pub(crate) struct WithheldFields {
     pub(super) names: Vec<&'static str>,
     /// How many of the first of them have a rule that says so; the rest wait for one of them
-    /// ([`Form::visible_when`]), so whether they show would tell its value.
+    /// ([`Form::visible_when`], [`Form::options_for`], [`Form::choices_for`]), so whether they show,
+    /// or what they offer, would tell its value.
     pub(super) ruled: usize,
 }
 
@@ -372,6 +375,7 @@ impl FieldSpec {
             directory: None,
             accept: Vec::new(),
             when: None,
+            depends: None,
             searchable: false,
             layout: None,
             suggestions: Vec::new(),

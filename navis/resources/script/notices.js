@@ -4,6 +4,7 @@ NavisParts.push(function notices(nv) {
 
   // For the other files.
   nv.notify = notify;
+  nv.announce = announce;
 
   // Copy buttons: the text in `data-copy`, or the text of the element `data-copy-from`
   // points at. They say what happened in a tooltip and to screen readers, and say so

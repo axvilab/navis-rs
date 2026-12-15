@@ -1,0 +1,19 @@
+error[E0631]: type mismatch in closure arguments
+  --> tests/compile-fail/form_options_for_other_type.rs:52:10
+   |
+52 |         .options_for(Order::customer, |tags: Builder<Tag>, customer: String| tags.filter(Tag::name.eq(customer)))
+   |          ^^^^^^^^^^^                  -------------------------------------- found signature defined here
+   |          |
+   |          expected due to this
+   |
+   = note: expected closure signature `fn(Builder<Tag>, i64) -> _`
+              found closure signature `fn(Builder<Tag>, std::string::String) -> _`
+note: required by a bound in `form::depends::<impl navis::Form<M, C, I>>::options_for`
+  --> src/form/depends.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn options_for<X, K, V>(
+...
+   |         narrow: impl Fn(Builder<C::Related>, V) -> Builder<C::Related> + Send + Sync + 'static,
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `form::depends::<impl Form<M, C, I>>::options_for`

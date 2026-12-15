@@ -338,6 +338,7 @@ async fn run_action<U: PanelUser>(
             .await?;
         with_exact_times(request, &typed, times);
     }
+    let waits = resource.action_waits(kind, action);
     let ran = match (typed.refused(), precognitive(request)) {
         (errors, Some(only)) => {
             // Nothing wrong so far: the next step opens; else the form comes back with what is.
@@ -350,13 +351,25 @@ async fn run_action<U: PanelUser>(
             }
         }
         (Some(errors), None) => Ran::Invalid(errors),
-        (None, None) => resource.run_action((request, parts), kind, action, &keys).await?,
+        (None, None) => match refused_choices(&waits, request, reader(state, &visit)).await? {
+            Some(errors) => Ran::Invalid(errors),
+            None => resource.run_action((request, parts), kind, action, &keys).await?,
+        },
     };
     match ran {
         Ran::Invalid(errors) => {
             typed.put_back(request);
+            let values = if waits.is_empty() {
+                None
+            } else {
+                Some(sent_values(request).await?)
+            };
+            let reader = Reader {
+                sent: values.as_ref(),
+                ..reader(state, &visit)
+            };
             let page = resource
-                .action_page(request, kind, action, &keys, reader(state, &visit))
+                .action_page(request, kind, action, &keys, reader)
                 .await?
                 .filter(|page| !page.keys.is_empty())
                 .ok_or_else(|| laravel::abort(404))?;
@@ -392,6 +405,90 @@ async fn run_action<U: PanelUser>(
             back_with(&state.0, request, notices, next).await
         }
     }
+}
+
+/// `POST {panel}/{resource}/actions/{action}/fields/{field}/_options`: see [`action_options`].
+pub(crate) async fn row_action_options<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, action, field)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    action_options(&auth, &state, (&slug, &action, &field), Kind::Row, request).await
+}
+
+/// `POST {panel}/{resource}/bulk/{action}/fields/{field}/_options`: the same for a bulk action.
+pub(crate) async fn bulk_action_options<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    Params((slug, action, field)): Params<(String, String, String)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    action_options(&auth, &state, (&slug, &action, &field), Kind::Bulk, request).await
+}
+
+/// What the fields of an action's form offer once the field `field` waits for holds another
+/// value: the script gets those fields drawn again, a page without it the whole form with what
+/// was typed. Nothing runs.
+async fn action_options<U: PanelUser>(
+    auth: &Auth<U>,
+    state: &State,
+    (slug, action, field): (&str, &str, &str),
+    kind: Kind,
+    mut request: Request,
+) -> laravel::Result<Response> {
+    let script = request.header("hx-request") == Some("true");
+    let entered = if script {
+        enter_quietly(auth, state, &request).await?
+    } else {
+        enter(auth, state, &request).await?
+    };
+    let visit = match entered {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let resource = resource_of(state, &visit, slug)?;
+    let waits = resource.action_waits(kind, action);
+    let info = resource.action(kind, action);
+    let Some(info) = info.filter(|_| waits.iter().any(|wait| wait.field == field)) else {
+        return Err(laravel::abort(404));
+    };
+    as_lists(&mut request, resource.action_shapes(kind, action).lists);
+    if script {
+        with_empty(&mut request, &waits);
+    }
+    let sent: ActionSent = request.validate().await?;
+    if sent.records.len() > resource.bulk_limit() {
+        return Err(laravel::abort(422));
+    }
+    let values = sent_values(&mut request).await?;
+    let reader = Reader {
+        sent: Some(&values),
+        ..reader(state, &visit)
+    };
+    let page = resource
+        .action_page(&request, kind, action, &sent.records, reader)
+        .await?
+        .filter(|page| !page.keys.is_empty())
+        .ok_or_else(|| laravel::abort(404))?;
+    let address = state.0.url(&format!("/{slug}/{}/{action}", kind.path()));
+    if script {
+        return drawn_options(state, &visit, page.sections, (&waits, field), address, request);
+    }
+    let back = match kind {
+        Kind::Row => row_action_back(state, slug, &request, &sent),
+        Kind::Bulk => back_to(state, resource.as_ref(), sent.back.as_deref()),
+    };
+    let shown = ShownAction {
+        kind,
+        slug: action,
+        info: &info,
+        back: &back,
+        button: sent.button.is_some(),
+        dialog: false,
+    };
+    let view = action_view(state, &visit, resource.as_ref(), &shown, page)?;
+    Ok(view.with_input(&request).into_response())
 }
 
 /// Goes on to a resource's form at `url`: its page, or, when the script asked and the form opens

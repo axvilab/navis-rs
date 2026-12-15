@@ -161,7 +161,7 @@ impl std::fmt::Debug for Owner {
 }
 
 /// The value of type `T` that `text` stands for: a text as it is, a number or a flag as written.
-fn from_text<T: serde::de::DeserializeOwned>(text: &str) -> Option<T> {
+pub(crate) fn from_text<T: serde::de::DeserializeOwned>(text: &str) -> Option<T> {
     serde_json::from_value::<T>(serde_json::Value::String(text.to_owned()))
         .or_else(|_| serde_json::from_str::<T>(text))
         .ok()

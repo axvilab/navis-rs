@@ -58,6 +58,8 @@ pub(crate) struct FieldView {
     pub items: serde_json::Value,
     /// Shown only while another field holds one of some values.
     pub when: Option<WhenView>,
+    /// Offers what fits another field's value.
+    pub waits: Option<WaitView>,
     /// For a list of rows: the fields of a row.
     pub columns: Vec<ColumnView>,
     /// For the key of a belongs-to: how it picks the related record.
@@ -457,6 +459,7 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
         },
         items,
         when: None,
+        waits: None,
         suggestions: spec.suggestions.clone(),
         autofocus: spec.autofocus,
         columns: columns(field, names),

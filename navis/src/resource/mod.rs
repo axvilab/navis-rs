@@ -57,6 +57,7 @@ mod handle_any;
 mod pickers;
 mod related;
 mod traits;
+mod waits;
 
 pub(crate) use self::any::*;
 use self::checks::*;
@@ -64,6 +65,8 @@ use self::handle::*;
 use self::pickers::*;
 pub(crate) use self::related::*;
 pub use self::traits::*;
+pub(crate) use self::waits::{Given, given, may_pick};
+use self::waits::{Waiting, sent_for};
 
 /// A model's screens in the panel. Implement it on a unit struct, with `#[navis::resource]` on
 /// the `impl`.

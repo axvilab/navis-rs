@@ -60,6 +60,7 @@ pub(crate) async fn pick_filter<U: PanelUser>(
         action: state.0.url(&format!("/pick/{slug}/filters/{filter}")),
         key: None,
         back,
+        waits_for: Vec::new(),
         sent_as: filter.clone(),
         create: None,
         heading: None,
@@ -101,10 +102,9 @@ pub(crate) async fn pick<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let Some(picker) = resource.picker(&request, &field, state.0.pickers)? else {
+    if !resource.picker_fields(&request)?.contains(&field.as_str()) {
         return Err(laravel::abort(404));
-    };
-    let related = picked_resource(&state, &visit, &picker)?;
+    }
     let key = query.key.as_deref().filter(|key| !key.is_empty());
     let allowed = match key {
         Some(key) => resource.may_update(&request, key).await?,
@@ -113,6 +113,17 @@ pub(crate) async fn pick<U: PanelUser>(
     if !allowed {
         return Err(laravel::abort(403));
     }
+    // What the form holds in the fields this one waits for.
+    let waits_for = waits_for(&request);
+    let sent = waits_for
+        .iter()
+        .map(|(name, value)| (name.clone(), Value::from(value.as_str())))
+        .collect();
+    let given = given_to(resource.as_ref(), &field, &request, &sent, key, reader(&state, &visit)).await?;
+    let Some(picker) = resource.picker(&request, &field, state.0.pickers, given.as_deref())? else {
+        return Err(laravel::abort(404));
+    };
+    let related = picked_resource(&state, &visit, &picker)?;
 
     // Without the script the records lead back to the form, which the page came from.
     let form = state.0.url(&format!("/{slug}/"));
@@ -164,6 +175,7 @@ pub(crate) async fn pick<U: PanelUser>(
         action: state.0.url(&format!("/pick/{slug}/{field}")),
         key,
         back,
+        waits_for,
         sent_as: format!("_picked[{field}]"),
         create,
         heading: label,
@@ -199,6 +211,9 @@ pub(super) struct PickPage<'a> {
     pub(super) key: Option<&'a str>,
     /// The table or form to go back to, already checked to be the one the page picks for.
     pub(super) back: Option<&'a str>,
+    /// What the form holds in the fields the one picked for waits for, by name, kept in the page's
+    /// links.
+    pub(super) waits_for: Vec<(String, String)>,
     /// The name the picked record's key is added to `back` under.
     pub(super) sent_as: String,
     /// The "Create …" link, when the page offers one.
@@ -280,6 +295,9 @@ pub(super) async fn pick_answer<U: PanelUser>(
         if let Some(back) = shown.back {
             pairs.append_pair("back", back);
         }
+        for (name, value) in &shown.waits_for {
+            pairs.append_pair(&format!("_for[{name}]"), value);
+        }
         if page > 1 {
             pairs.append_pair("page", &page.to_string());
         }
@@ -321,6 +339,7 @@ pub(super) async fn pick_answer<U: PanelUser>(
         "search": search,
         "key": shown.key,
         "back": shown.back,
+        "waits_for": shown.waits_for,
         "records": records,
         "previous": (page > 1).then(|| here(page - 1)),
         "next": picked.more.then(|| here(page + 1)),
@@ -392,7 +411,7 @@ pub(super) fn pick_target<U>(
         return Ok(None);
     };
     let picker = match state.0.resources.get(&slug) {
-        Some(resource) => resource.picker(request, field, state.0.pickers)?,
+        Some(resource) => resource.picker(request, field, state.0.pickers, None)?,
         None => None,
     };
     let Some(picker) = picker.filter(|picker| {

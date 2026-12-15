@@ -311,13 +311,22 @@ pub(crate) trait AnyResource: Send + Sync {
     /// query.
     fn may_run_on<'a>(&'a self, request: &'a Request, asked: &'a [(String, String)]) -> Boxed<'a, Vec<Answer>>;
 
+    /// The fields that wait for another in the form for a record, when `editing`, or for a new
+    /// record, in the form's order, of those the user of `request` is allowed.
+    fn waits(&self, request: &Request, editing: bool) -> laravel::Result<Vec<form::Wait>>;
+
+    /// The fields of an action's form that wait for another, in the form's order.
+    fn action_waits(&self, kind: Kind, slug: &str) -> Vec<form::Wait>;
+
     /// The picker of the form's field `field`, the key of a belongs-to the resource lists, when
-    /// the user of `request` is allowed the field; `defaults` are the panel's.
+    /// the user of `request` is allowed the field; `defaults` are the panel's. One that waits for
+    /// another offers the records for that field's value, `given`, and none without it.
     fn picker(
         &self,
         request: &Request,
         field: &str,
         defaults: form::PickerDefaults,
+        given: Option<&str>,
     ) -> laravel::Result<Option<form::Picker>>;
 
     /// The form's fields that pick a related record, of those the user of `request` is allowed.
@@ -351,6 +360,14 @@ pub(crate) trait AnyResource: Send + Sync {
         picker: &'a form::Picker,
         values: &'a [String],
     ) -> Boxed<'a, bool>;
+
+    /// The records among `values`, by key, that a picker of this resource's model offers.
+    fn offered_among<'a>(
+        &'a self,
+        request: &'a Request,
+        picker: &'a form::Picker,
+        values: &'a [String],
+    ) -> Boxed<'a, Vec<Offered>>;
 
     /// The value the record with this key holds in the column `column`, as a form sends it.
     fn stored<'a>(&'a self, request: &'a Request, key: &'a str, column: &'a str) -> Boxed<'a, Option<String>>;

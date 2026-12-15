@@ -822,12 +822,27 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         request: &Request,
         field: &str,
         defaults: form::PickerDefaults,
+        given: Option<&str>,
     ) -> laravel::Result<Option<form::Picker>> {
         let Some(form) = self.form.as_ref() else {
             return Ok(None);
         };
         let withheld = form.withheld(request)?;
-        Ok(form.picker(field, defaults).filter(|_| !withheld.has(field)))
+        Ok(form.picker(field, defaults, given).filter(|_| !withheld.has(field)))
+    }
+
+    fn waits(&self, request: &Request, editing: bool) -> laravel::Result<Vec<form::Wait>> {
+        let Some(form) = self.form.as_ref() else {
+            return Ok(Vec::new());
+        };
+        Ok(form.waits(editing, &form.withheld(request)?))
+    }
+
+    fn action_waits(&self, kind: Kind, slug: &str) -> Vec<form::Wait> {
+        self.spec(kind, slug)
+            .and_then(|spec| spec.form.as_ref())
+            .map(|form| form.waits(false, &WithheldFields::default()))
+            .unwrap_or_default()
     }
 
     fn picker_fields(&self, request: &Request) -> laravel::Result<Vec<&'static str>> {
@@ -936,6 +951,22 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let distinct: HashSet<&String> = values.iter().collect();
             let offered = self.offered(request, picker).await?;
             Ok(self.among(offered, None, values).count().await? == distinct.len() as u64)
+        })
+    }
+
+    fn offered_among<'a>(
+        &'a self,
+        request: &'a Request,
+        picker: &'a form::Picker,
+        values: &'a [String],
+    ) -> Boxed<'a, Vec<Offered>> {
+        Box::pin(async move {
+            let rows = self
+                .among(self.offered(request, picker).await?, None, values)
+                .get()
+                .await?;
+            let title = picker.title.as_ref();
+            Ok(rows.iter().map(|row| offered::<R>(row, None, title)).collect())
         })
     }
 
@@ -1388,11 +1419,14 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 // A row action's fields start with its record's values.
                 let record = first.as_ref().filter(|_| kind == Kind::Row);
                 let start = match record {
-                    Some(record) => Some(self.kept_from_action(request, record).await?),
+                    Some(record) => Some(self.kept_from_action(request, form, record).await?),
                     None => None,
                 };
                 let all = WithheldFields::default();
                 page.sections = form::starting(form, &all, record, start.as_ref(), &reader.names(), reader.zone);
+                Waiting::of((form, &all), record, &page.sections, None, request, reader)
+                    .await?
+                    .offer_values(&mut page.sections, request, reader);
             }
             Ok(Some(page))
         })

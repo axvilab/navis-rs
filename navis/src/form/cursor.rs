@@ -52,7 +52,7 @@ pub trait FieldCursor: Cursor {
 /// A field that picks related records of [`Related`](Self::Related): which of them it offers
 /// and what it calls each follow it.
 #[diagnostic::on_unimplemented(
-    message = "`.options(..)` and `.record_title(..)` follow a relation's field, but here they follow `{Self}`",
+    message = "`.options(..)`, `.options_for(..)` and `.record_title(..)` follow a relation's field, but here they follow `{Self}`",
     label = "needs a belongs-to's or a many-to-many's field right before it",
     note = "name the field by its relation, which the resource lists in `relations(..)`: `.field(Order::customer).options(..)`; a field named by the key column, `Order::customer_id`, picks too, but takes these options only through the relation"
 )]

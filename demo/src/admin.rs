@@ -21,8 +21,8 @@ use std::collections::BTreeMap;
 
 use crate::invoices::SendInvoice;
 use crate::models::{
-    BoxItem, Category, Collection, Customer, Finish, Order, OrderLine, OrderStatus, Origin, Placement, Product, Status,
-    User,
+    Address, BoxItem, Category, Collection, Customer, Finish, Order, OrderLine, OrderStatus, Origin, Placement,
+    Product, Status, User,
 };
 
 /// The menu's groups, each defined once and named by the resources and pages in it.
@@ -580,6 +580,45 @@ impl Resource for Collections {
     }
 }
 
+/// What the address form may write.
+#[laravel::input(fills = Address)]
+#[validate(anyone)]
+pub struct StoreAddress {
+    pub customer_id: i64,
+    #[validate(required, max_length(120))]
+    pub street: String,
+    #[validate(required, max_length(60))]
+    pub city: String,
+}
+
+/// Where the customers' parcels go; an order picks one of its own customer's.
+pub struct Addresses;
+
+#[navis::resource(input = StoreAddress, relations(customer))]
+impl Resource for Addresses {
+    type Model = Address;
+    const ICON: Icon = Icon::MapPin;
+    const GROUP: Option<MenuGroup> = Some(SALES);
+    const UNDER: Option<MenuParent> = Some(MenuParent::resource::<Customers>());
+
+    fn title(address: &Address) -> String {
+        format!("{}, {}", address.street, address.city)
+    }
+
+    fn table(table: Table<Address>) -> Table<Address> {
+        table
+            .column(Address::street)
+            .searchable()
+            .column(Address::city)
+            .searchable()
+            .sortable()
+            .column(Address::customer)
+            .show(Customer::name)
+            .searchable()
+            .default_sort(Address::street, Direction::Ascending)
+    }
+}
+
 /// What the order form may write.
 #[laravel::input(fills = Order)]
 #[validate(anyone)]
@@ -587,6 +626,7 @@ pub struct StoreOrder {
     #[validate(required, max_length(20))]
     pub number: String,
     pub customer_id: i64,
+    pub address_id: Option<i64>,
     pub status: OrderStatus,
     #[validate(min_value(0))]
     pub total_cents: i64,
@@ -605,7 +645,7 @@ pub struct Refund {
 /// The shop's orders, each by a customer the form picks; the order's page shows the customer.
 pub struct Orders;
 
-#[navis::resource(input = StoreOrder, relations(customer, lines))]
+#[navis::resource(input = StoreOrder, relations(customer, address, lines))]
 impl Resource for Orders {
     type Model = Order;
     const ICON: Icon = Icon::Receipt;
@@ -696,6 +736,11 @@ impl Resource for Orders {
             .record_title(|customer: &Customer| format!("{} — {}", customer.name, customer.city))
             .creatable(true)
             .editable(true)
+            .field(Order::address)
+            .options_for(Order::customer, |addresses, customer: i64| {
+                addresses.filter(Address::customer_id.eq(customer))
+            })
+            .helper("One of the customer's addresses.")
             .step("Payment")
             .field(Order::status)
             .field(Order::total_cents)

@@ -22,7 +22,13 @@
 {#- A field shown only while another holds some value: hidden from the start when it doesn't,
     by what was sent or else by the record; the script follows the other field from there. -#}
 {%- set shown = navis_field_shown(field.when, old if keep_old else none) -%}
+{#- A field that offers what fits another's value: the script follows the other from here, and
+    without it a button sends the form as it stands for what the field offers now. -#}
+{%- set waits = field.waits %}
+{%- set options_url = action ~ "/fields/" ~ field.name ~ "/_options" if waits and waits.other else none -%}
+{%- set select_hint = waits.first if waits and waits.first else __("Select an option") -%}
 <div class="nv-form-item" data-span="{{ field.span }}"
+  {%- if options_url %} data-options-of="{{ field.name }}" data-options-for="{{ waits.other }}" data-options-given="{{ waits.given }}" data-options-url="{{ options_url }}"{% endif %}
   {%- if field.when %} data-visible-when="{{ field.when.field }}" data-visible-values='{{ field.when.values | tojson }}'{% endif %}
   {%- if not shown %} hidden{% endif %}>
 {#- A field shown but never sent: its controls, hidden ones too, are off, so the browser leaves
@@ -45,7 +51,11 @@
     {%- elif field.helper %} aria-describedby="{{ field.id }}-helper"{% endif %}>
     <div class="nv-field-top"><span class="nv-field-label" id="{{ field.id }}-label">{{ field.label }}{% if field.required %}<sup class="nv-required" aria-hidden="true">*</sup>{% endif %}</span></div>
     <div class="nv-field-control">
+      {%- if waits and waits.first and not (field.picker and field.picker.read_only is not none) %}
+      <p class="nv-picker-text" id="{{ field.id }}">{{ waits.first }}</p>
+      {%- else %}
       {% include "navis::partials.list-" ~ field.control %}
+      {%- endif %}
       {%- if field.helper %}<p class="nv-field-helper" id="{{ field.id }}-helper">{{ field.helper }}</p>{% endif %}
       {%- if problem %}<p class="nv-field-error" id="{{ field.id }}-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
     </div>
@@ -76,9 +86,9 @@
         which the select with search makes needless. -#}
     {%- set choose = nv.affix_button(label=__("Choose…"), icon="text-search", type="submit", attrs={"formaction": field.picker.choose, "formnovalidate": "", "data-pick-choose": "", "title": __("Choose…")}) if field.picker.remote else "" %}
     {%- set buttons %}{{ choose }}{{ edit }}{{ create }}{% endset %}
-    {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, autofocus=focus, suffix_action=buttons if (field.picker.create or field.picker.edit or field.picker.remote) else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=select_hint, invalid=true if problem else false, required=field.required, autofocus=focus, suffix_action=buttons if (field.picker.create or field.picker.edit or field.picker.remote) else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
   {%- elif field.control == "select" %}
-    {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, autofocus=focus) }}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=select_hint, invalid=true if problem else false, required=field.required, autofocus=focus) }}
   {%- elif field.control == "tags" %}
     {%- set items = (old(field.name, field.items) if keep_old else field.items) %}
     {% include "navis::partials.list-tags" %}
@@ -105,6 +115,12 @@
     {%- endif %}
   {%- endif %}
   {% endcall %}
+{%- endif %}
+{%- if waits and waits.cleared and not problem %}
+<p class="nv-field-helper nv-options-cleared" data-options-cleared>{{ waits.cleared }}</p>
+{%- endif %}
+{%- if options_url %}
+<div class="nv-show-options">{{ nv.button(label=__("Show the options"), type="submit", size="sm", variant="soft", color="gray", attrs={"formaction": options_url, "formnovalidate": "", "aria-label": field.label ~ ": " ~ __("Show the options")}) }}</div>
 {%- endif %}
 {%- if field.disabled %}</fieldset>{% endif %}
 </div>

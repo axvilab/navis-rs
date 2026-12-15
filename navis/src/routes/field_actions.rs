@@ -51,7 +51,7 @@ pub(super) async fn sent_values(request: &mut Request) -> laravel::Result<serde_
 }
 
 /// A sent value as text: what a form sends for one field.
-fn sent_text(value: &Value) -> Option<String> {
+pub(super) fn sent_text(value: &Value) -> Option<String> {
     match value {
         Value::String(text) => Some(text.clone()),
         Value::Number(number) => Some(number.to_string()),
@@ -59,11 +59,15 @@ fn sent_text(value: &Value) -> Option<String> {
     }
 }
 
-/// What the form sent to its pickers: nothing is read when it has none.
+/// What the form sent to its pickers, or everything when one of its fields waits for another:
+/// nothing is read when it has neither.
 pub(super) async fn sent_picks(
     resource: &dyn AnyResource,
     request: &mut Request,
 ) -> laravel::Result<serde_json::Map<String, Value>> {
+    if !resource.waits(request, true)?.is_empty() || !resource.waits(request, false)?.is_empty() {
+        return sent_values(request).await;
+    }
     let fields = resource.picker_fields(request)?;
     if fields.is_empty() {
         return Ok(serde_json::Map::new());
@@ -77,21 +81,32 @@ pub(super) async fn sent_picks(
 /// SQLite takes 32,766 of them.
 const MOST_PICKS: usize = 10_000;
 
-/// The picks the form sent that its pickers don't offer, as messages at their fields: a value
-/// outside the related resource's scope or the field's options, or, where the user doesn't see
-/// the related records, any other than the record's own.
+/// What the form sent that its fields don't offer, as messages at them: a pick outside the
+/// related resource's scope or the field's options, or, where the user doesn't see the related
+/// records, any other than the record's own; and, in a field that waits for another, what doesn't
+/// fit the other's value as it was sent. `hidden` are the fields hidden as the form was sent.
 pub(super) async fn refused_picks<U>(
     state: &State,
     visit: &Visit<U>,
     resource: &dyn AnyResource,
     request: &Request,
     sent: &serde_json::Map<String, Value>,
-    key: Option<&str>,
+    (form, hidden): (FormSent<'_>, &[&'static str]),
 ) -> laravel::Result<Option<InvalidInput>> {
+    let key = match form {
+        FormSent::Record(key) => Some(key),
+        FormSent::New { .. } | FormSent::Action => None,
+    };
+    let reader = reader(state, visit);
+    let waits = resource.waits(request, key.is_some())?;
+    let given = given_as_sent(resource, &waits, request, sent, (form, hidden), reader).await?;
     let mut refused = Vec::new();
     let mut too_many = Vec::new();
     for field in resource.picker_fields(request)? {
-        let Some(picker) = resource.picker(request, field, state.0.pickers)? else {
+        let wait = waits.iter().find(|wait| wait.field == field);
+        let other = wait.map(|wait| (wait.other, given.get(wait.other).map(String::as_str)));
+        let for_other = other.and_then(|(_, given)| given);
+        let Some(picker) = resource.picker(request, field, state.0.pickers, for_other)? else {
             continue;
         };
         let Ok(Some(related)) = crate::resource::of_model(&state.0.resources, picker.related) else {
@@ -121,6 +136,13 @@ pub(super) async fn refused_picks<U>(
         }
         // One record: a list or anything else that isn't a key is refused, not passed over.
         let value = match sent.get(field) {
+            // Left out, the record keeps its own, which the other field's new value may not fit.
+            None if wait.is_some_and(|wait| wait.sent && wait.kept) && !hidden.contains(&field) => {
+                match own_value(resource, request, key, field).await? {
+                    Some(value) => value,
+                    None => continue,
+                }
+            }
             None | Some(Value::Null) => continue,
             Some(sent_value) => match sent_text(sent_value) {
                 Some(value) if value.is_empty() => continue,
@@ -131,19 +153,26 @@ pub(super) async fn refused_picks<U>(
                 }
             },
         };
-        let offered = if sees {
-            related.offers(request, &picker, &value).await?
-        } else {
-            match key {
-                Some(key) => resource.stored(request, key, field).await?.as_deref() == Some(value.as_str()),
-                None => false,
-            }
-        };
-        if !offered {
+        if !may_pick((resource, key), field, &picker, other, &value, request, reader).await? {
             refused.push(field);
         }
     }
-    if refused.is_empty() && too_many.is_empty() {
+    let mut values = Vec::new();
+    for wait in &waits {
+        let Some(offered) = wait.values(given.get(wait.other).map(String::as_str)) else {
+            continue;
+        };
+        let value = match sent.get(wait.field) {
+            None if wait.sent && wait.kept && !hidden.contains(&wait.field) => {
+                own_value(resource, request, key, wait.field).await?.unwrap_or_default()
+            }
+            value => sent_choice(value),
+        };
+        if !value.is_empty() && !offered.contains(&value) {
+            values.push(wait.field);
+        }
+    }
+    if refused.is_empty() && too_many.is_empty() && values.is_empty() {
         return Ok(None);
     }
     let i18n = &state.0.i18n;
@@ -153,11 +182,105 @@ pub(super) async fn refused_picks<U>(
     let errors = refused.into_iter().fold(InvalidInput::new(), |errors, field| {
         errors.with(field, not_offered.clone())
     });
+    let errors = values.into_iter().fold(errors, |errors, field| {
+        errors.with(field, i18n.get(&visit.lang, NOT_A_CHOICE, &[]))
+    });
     Ok(Some(
         too_many
             .into_iter()
             .fold(errors, |errors, field| errors.with(field, fewer.clone())),
     ))
+}
+
+/// What is wrong with a value that a field waiting for another doesn't offer for what the other
+/// holds.
+const NOT_A_CHOICE: &str = "Choose one of the offered values.";
+
+/// What was sent for a field of one choice, as text: a list, or anything else that isn't one
+/// value, as no choice is written, so it is refused, not passed over.
+fn sent_choice(sent: Option<&Value>) -> String {
+    match sent {
+        None | Some(Value::Null) => String::new(),
+        Some(value) => sent_text(value).unwrap_or_else(|| value.to_string()),
+    }
+}
+
+/// What the record with the key `key` holds in `field`, unless that is nothing.
+async fn own_value(
+    resource: &dyn AnyResource,
+    request: &Request,
+    key: Option<&str>,
+    field: &str,
+) -> laravel::Result<Option<String>> {
+    let Some(key) = key else { return Ok(None) };
+    let own = resource.stored(request, key, field).await?;
+    Ok(own.filter(|value| !value.is_empty()))
+}
+
+/// What the fields of a resource's form that wait for another are given by what it sent, `sent`,
+/// as the input struct reads it: a field shown but not sent gives what the form starts it with, a
+/// hidden one nothing.
+pub(super) async fn given_as_sent(
+    resource: &dyn AnyResource,
+    waits: &[form::Wait],
+    request: &Request,
+    sent: &serde_json::Map<String, Value>,
+    (form, hidden): (FormSent<'_>, &[&'static str]),
+    reader: Reader<'_>,
+) -> laravel::Result<Given> {
+    let mut held = std::collections::HashMap::new();
+    for wait in waits {
+        let other = wait.other;
+        let record = matches!(form, FormSent::Record(_));
+        let value = match (wait.from, sent.get(other)) {
+            _ if hidden.contains(&other) => None,
+            (form::From::Sent, Some(sent)) => sent_text(sent),
+            // Not sent for a record, the field keeps what the record has.
+            (form::From::Sent, None) if !record => None,
+            (form::From::Absent, _) if !record => None,
+            _ => started_with(resource, request, form, other, reader)
+                .await?
+                .and_then(|typed| wait.read(&typed, reader)),
+        };
+        if let Some(value) = value {
+            held.insert(other, value);
+        }
+    }
+    let key = match form {
+        FormSent::Record(key) => Some(key),
+        FormSent::New { .. } | FormSent::Action => None,
+    };
+    given(waits, &held, Some((resource, key)), request, reader).await
+}
+
+/// What an action's form sent that its fields waiting for another don't offer for what
+/// the other holds.
+pub(super) async fn refused_choices(
+    waits: &[form::Wait],
+    request: &mut Request,
+    reader: Reader<'_>,
+) -> laravel::Result<Option<InvalidInput>> {
+    if waits.is_empty() {
+        return Ok(None);
+    }
+    let sent = sent_values(request).await?;
+    let text = |field: &str| sent.get(field).and_then(sent_text).unwrap_or_default();
+    let held = waits.iter().map(|wait| (wait.other, text(wait.other))).collect();
+    let given = given(waits, &held, None, request, reader).await?;
+    let refused: Vec<&'static str> = waits
+        .iter()
+        .filter(|wait| {
+            let value = sent_choice(sent.get(wait.field));
+            let offered = wait.values(given.get(wait.other).map(String::as_str));
+            !value.is_empty() && offered.is_some_and(|offered| !offered.contains(&value))
+        })
+        .map(|wait| wait.field)
+        .collect();
+    Ok((!refused.is_empty()).then(|| {
+        refused.into_iter().fold(InvalidInput::new(), |errors, field| {
+            errors.with(field, reader.i18n.get(reader.lang, NOT_A_CHOICE, &[]))
+        })
+    }))
 }
 
 /// A form opened again with `?_picked[field]=value`, from the page its user chose a record on:
@@ -233,9 +356,9 @@ async fn choose_for<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    let Some(picker) = resource.picker(&request, &field, state.0.pickers)? else {
+    if !resource.picker_fields(&request)?.contains(&field.as_str()) {
         return Err(laravel::abort(404));
-    };
+    }
     let form = match key.as_deref() {
         Some(key) => state
             .0
@@ -243,6 +366,29 @@ async fn choose_for<U: PanelUser>(
         None => state.0.url(&format!("/{slug}/create")),
     };
     let mut input = sent_values(&mut request).await?;
+    let given = given_to(
+        resource.as_ref(),
+        &field,
+        &request,
+        &input,
+        key.as_deref(),
+        reader(&state, &visit),
+    )
+    .await?;
+    let Some(picker) = resource.picker(&request, &field, state.0.pickers, given.as_deref())? else {
+        return Err(laravel::abort(404));
+    };
+    // What the form holds in the fields this one waits for, which its page of records keeps.
+    let waits_for: Vec<(&'static str, String)> = waits_before(&resource.waits(&request, key.is_some())?, &field)
+        .iter()
+        .filter(|wait| wait.from == form::From::Sent)
+        .map(|wait| {
+            (
+                wait.other,
+                input.get(wait.other).and_then(sent_text).unwrap_or_default(),
+            )
+        })
+        .collect();
     input.remove("_token");
     // Never a password or another secret, nor a file, in the session.
     for unkept in resource.unkept_fields() {
@@ -303,6 +449,9 @@ async fn choose_for<U: PanelUser>(
         pairs.append_pair("key", key);
     }
     pairs.append_pair("back", &form);
+    for (name, value) in &waits_for {
+        pairs.append_pair(&format!("_for[{name}]"), value);
+    }
     let pick = state.0.url(&format!("/pick/{slug}/{field}?{}", pairs.finish()));
     Ok(Redirect::to(pick).into_response())
 }
@@ -313,12 +462,12 @@ async fn choose_for<U: PanelUser>(
 #[validate(anyone)]
 pub(crate) struct FieldActionSent {
     #[serde(default)]
-    back: Option<String>,
+    pub(super) back: Option<String>,
     #[serde(default, rename = "_confirmed")]
     confirmed: Option<String>,
     /// The related list the form was opened from.
     #[serde(default, rename = "_via")]
-    via: Option<String>,
+    pub(super) via: Option<String>,
     /// The form whose picker the record is for, and the picker's field.
     #[serde(default, rename = "_pick_for")]
     pick_for: Option<String>,
@@ -326,10 +475,10 @@ pub(crate) struct FieldActionSent {
     pick_field: Option<String>,
     /// The record the new record is a copy of.
     #[serde(default, rename = "_replicate")]
-    replicate: Option<String>,
+    pub(super) replicate: Option<String>,
     /// The columns the copy left out.
     #[serde(default, rename = "_except")]
-    except: Option<String>,
+    pub(super) except: Option<String>,
 }
 
 /// `POST {panel}/{resource}/fields/{field}/{action}`: a field's action in the form for a new
@@ -358,7 +507,9 @@ pub(crate) async fn record_field_action<U: PanelUser>(
 /// in place, without it as the form's page. Nothing is saved. An action with a question asks it
 /// in the form first when the script didn't, with a button that answers it. The action's closure
 /// takes its arguments from `parts`, the visit's context in their extensions.
-async fn field_action<U: PanelUser>(
+///
+/// [`OPTIONS`] is no action of the application's: it only brings the form back.
+pub(super) async fn field_action<U: PanelUser>(
     auth: &Auth<U>,
     state: &State,
     slug: &str,
@@ -412,9 +563,14 @@ async fn field_action<U: PanelUser>(
     if let Some(parent) = parent {
         parts.extensions.insert(parent);
     }
-    let ran = resource
-        .field_action((&request, parts), key, field, action, sent_to)
-        .await?;
+    let ran = if action == OPTIONS {
+        may_redraw(resource.as_ref(), &request, key, field).await?;
+        FieldRan::Done(crate::action::Done::default())
+    } else {
+        resource
+            .field_action((&request, parts), key, field, action, sent_to)
+            .await?
+    };
     let back = back_on(state, resource.as_ref(), &request, sent.back.as_deref());
     let script = request.header("hx-request") == Some("true");
     if !script {

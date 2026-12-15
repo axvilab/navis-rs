@@ -1,4 +1,4 @@
-error[E0277]: `.options(..)` and `.record_title(..)` follow a relation's field, but here they follow `OnField<i64>`
+error[E0277]: `.options(..)`, `.options_for(..)` and `.record_title(..)` follow a relation's field, but here they follow `OnField<i64>`
   --> tests/compile-fail/form_options_on_column.rs:48:36
    |
 48 |     form.field(Order::customer_id).options(|customers: Builder<Customer>| customers)

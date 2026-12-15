@@ -1219,6 +1219,20 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     // Before the fields' actions: `pick` is a picker's, not an action's.
                     route.post("/{resource}/fields/{field}/pick", routes::choose::<U>);
                     route.post("/{resource}/{key}/fields/{field}/pick", routes::choose_for_record::<U>);
+                    // So is `_options`: what a field that waits for another offers now.
+                    route.post("/{resource}/fields/{field}/_options", routes::options::<U>);
+                    route.post(
+                        "/{resource}/{key}/fields/{field}/_options",
+                        routes::options_for_record::<U>,
+                    );
+                    route.post(
+                        "/{resource}/actions/{action}/fields/{field}/_options",
+                        routes::row_action_options::<U>,
+                    );
+                    route.post(
+                        "/{resource}/bulk/{action}/fields/{field}/_options",
+                        routes::bulk_action_options::<U>,
+                    );
                     route.post("/{resource}/fields/{field}/{action}", routes::new_field_action::<U>);
                     route.post(
                         "/{resource}/{key}/fields/{field}/{action}",

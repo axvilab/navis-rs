@@ -86,6 +86,7 @@ fn form(form: Form<Order>) -> Form<Order, impl Complete> {
         .editable(true)
         .field(Order::tags)
         .options(|tags: Builder<Tag>| tags)
+        .options_for(Order::customer, |tags, customer: i64| tags.filter(Tag::id.ne(customer)))
         .record_title(|tag| tag.name.clone())
         .field(Order::status)
         .searchable()
