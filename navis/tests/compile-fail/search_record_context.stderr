@@ -1,0 +1,17 @@
+error[E0277]: `{async closure@$DIR/tests/compile-fail/search_record_context.rs:22:31: 22:72}` can't answer the panel's search
+  --> tests/compile-fail/search_record_context.rs:22:31
+   |
+22 |     Panel::new().search_using(async |_cx: RecordContext<User, Product>| Ok(Vec::new()))
+   |                  ------------ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not a search handler
+   |                  |
+   |                  required by a bound introduced by this call
+   |
+   = help: the trait `navis::search::SearchHandler<_>` is not implemented for `{async closure@$DIR/tests/compile-fail/search_record_context.rs:22:31: 22:72}`
+   = note: `search_using` takes an async closure or an `async fn` returning `navis::Result<Vec<SearchResult>>`, whose arguments are extractors: `SearchTerm`, which is what was typed, `PageContext<User>` or `Inject<Docs>`; a `RecordContext` doesn't fit, as a search is about no record
+note: required by a bound in `Panel::<U>::search_using`
+  --> src/panel.rs
+   |
+   | impl<U: PanelUser> Panel<U> {
+...
+   |     pub fn search_using<F: crate::search::SearchHandler<Args>, Args>(mut self, handler: F) -> Self {
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Panel::<U>::search_using`
