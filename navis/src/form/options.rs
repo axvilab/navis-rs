@@ -291,6 +291,16 @@ impl<M: Model> FormSpec<M> {
         self
     }
 
+    /// Whether one of its fields holds a time.
+    pub(crate) fn edits_times(&self) -> bool {
+        self.fields.iter().any(|spec| {
+            matches!(
+                spec.field.kind,
+                ValueShape::Moment | ValueShape::DateTime | ValueShape::Time
+            )
+        })
+    }
+
     /// Each field and the kind it is read by.
     pub(crate) fn kinds(&self) -> Vec<(&'static str, Fills)> {
         kinds(&self.fields)

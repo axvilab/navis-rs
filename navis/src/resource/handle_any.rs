@@ -847,6 +847,28 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
+    fn exact_times<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        action: Option<&'a str>,
+        reader: Reader<'a>,
+    ) -> Boxed<'a, Vec<form::ExactTime>> {
+        Box::pin(async move {
+            let form = match action {
+                Some(action) => self.spec(Kind::Row, action).and_then(|spec| spec.form.as_ref()),
+                None => self.form.as_ref(),
+            };
+            let Some(form) = form.filter(|form| form.edits_times()) else {
+                return Ok(Vec::new());
+            };
+            let record = self.find(request, key).await?;
+            Ok(record
+                .map(|record| form::exact_times(form, &record, &reader.names(), reader.zone))
+                .unwrap_or_default())
+        })
+    }
+
     fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>> {
         Box::pin(async move {
             let Some(form) = &self.form else {

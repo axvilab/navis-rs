@@ -206,6 +206,7 @@ pub(crate) async fn create<U: PanelUser>(
     data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
     // The copy's form names the record copied to its save.
     data["replicate"] = Value::from(query.replicate.clone());
+    data["except"] = Value::from(query.except.clone());
     if let Some(via) = &via {
         data["via"] = Value::from(via.via.clone());
         // The form's own page joins the new record to the same list.

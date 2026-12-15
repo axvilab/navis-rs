@@ -338,6 +338,16 @@ pub(crate) trait AnyResource: Send + Sync {
         reader: Reader<'a>,
     ) -> Boxed<'a, Option<String>>;
 
+    /// The times of the record with this key, as its form shows them, or the form of its row
+    /// action `action`, and as the record keeps them. No query when the form edits none.
+    fn exact_times<'a>(
+        &'a self,
+        request: &'a Request,
+        key: &'a str,
+        action: Option<&'a str>,
+        reader: Reader<'a>,
+    ) -> Boxed<'a, Vec<form::ExactTime>>;
+
     /// The form for a new record.
     fn new_form<'a>(&'a self, request: &'a Request, reader: Reader<'a>) -> Boxed<'a, Vec<SectionView>>;
 

@@ -28,6 +28,9 @@ pub(crate) struct Sent {
     /// The record the new record is a copy of, by [`Action::replicate`](crate::Action::replicate).
     #[serde(default, rename = "_replicate")]
     replicate: Option<String>,
+    /// The columns the copy left out, by name, joined by commas.
+    #[serde(default, rename = "_except")]
+    except: Option<String>,
 }
 
 /// `POST {panel}/{resource}`: creates a record from the form.
@@ -74,6 +77,15 @@ pub(crate) async fn store<U: PanelUser>(
     {
         let copy = resource.original_of(&request, key).await?;
         request.extensions_mut().insert(copy);
+    }
+    if let Some(key) = sent.replicate.as_deref() {
+        let mut times = resource
+            .exact_times(&request, key, None, reader(&state, &visit))
+            .await?;
+        // A column left out of the copy was typed, whatever the record copied has there.
+        let except = sent.except.as_deref().unwrap_or_default();
+        times.retain(|time| !except.split(',').any(|name| name == time.field));
+        with_exact_times(&mut request, &typed, times);
     }
     let form = FormSent::New {
         copy: sent.replicate.as_deref(),
@@ -200,6 +212,10 @@ pub(crate) async fn update<U: PanelUser>(
         sent.pick_field.as_deref(),
         true,
     );
+    let times = resource
+        .exact_times(&request, &key, None, reader(&state, &visit))
+        .await?;
+    with_exact_times(&mut request, &typed, times);
     let form = FormSent::Record(&key);
     let removed = crate::resource::Removed {
         fields: sent.remove,
@@ -301,6 +317,34 @@ fn by_kinds(request: &mut Request, kinds: Vec<(&'static str, Fills)>, (state, la
         }
     });
     typed
+}
+
+/// A time sent as its record's form shows it, which nobody changed, as the record keeps it: the
+/// box goes to the minute, and sent back as shown it would lose the seconds. Called before the
+/// input struct reads the request, so its rules see what is saved; `typed` keeps what was sent.
+pub(super) fn with_exact_times(request: &mut Request, typed: &Typed, times: Vec<form::ExactTime>) {
+    if times.is_empty() {
+        return;
+    }
+    let kept = Arc::clone(&typed.kept);
+    request.transform_input(move |input| {
+        let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+        for time in &times {
+            // Not sent, or left out of what came.
+            let Some(read) = input.get(time.field) else {
+                continue;
+            };
+            let sent = kept
+                .iter()
+                .find(|(field, _)| *field == time.field)
+                .map_or(read, |(_, sent)| sent);
+            if sent.as_str() != Some(time.shown.as_str()) {
+                continue;
+            }
+            kept.push((time.field, Value::String(time.shown.clone())));
+            input.insert(time.field.to_owned(), Value::String(time.exact.clone()));
+        }
+    });
 }
 
 /// A field of several files with no new one sent: a browser leaves it out, and the input
@@ -618,6 +662,7 @@ async fn answer<U: PanelUser>(
             }
             if key.is_none() {
                 data["replicate"] = Value::from(sent.replicate.clone());
+                data["except"] = Value::from(sent.except.clone());
             }
             Ok(view(template, data)
                 .with_errors(errors)

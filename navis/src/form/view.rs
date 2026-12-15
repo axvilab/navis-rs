@@ -176,6 +176,37 @@ fn column_value<M: Model + Debug>(record: &M, name: &str) -> Option<CellValue> {
     }
 }
 
+/// The times of `record` that `form` edits, each as its box shows it and as the record keeps it.
+pub(crate) fn exact_times<M: Model + Debug>(
+    form: &FormSpec<M>,
+    record: &M,
+    names: &Names<'_>,
+    zone: &TimeZone,
+) -> Vec<ExactTime> {
+    let formats = Formats::new(names.lang);
+    let exact = |spec: &FieldSpec| {
+        let field = spec.field.name;
+        let value = column_value(record, field)?;
+        let exact = match (&spec.field.kind, &value) {
+            (ValueShape::Moment, CellValue::Moment(moment)) => moment.to_string(),
+            (ValueShape::DateTime, value) => value.as_date_time(zone)?.to_string(),
+            (ValueShape::Time, CellValue::Time(time)) => time.to_string(),
+            _ => return None,
+        };
+        let cx = FieldContext {
+            name: field,
+            lang: names.lang,
+            i18n: names.i18n,
+            formats: &formats,
+            zone,
+            now: laravel::time::Timestamp::now(),
+        };
+        let shown = spec.fills()?.fill(&value, &cx);
+        Some(ExactTime { field, shown, exact })
+    };
+    form.fields.iter().filter_map(exact).collect()
+}
+
 /// Whether `decimal` is the same number after it was read as a float.
 fn fits_a_float(decimal: &Decimal) -> bool {
     let float = decimal.to_string().parse::<f64>();

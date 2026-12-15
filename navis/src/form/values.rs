@@ -100,6 +100,16 @@ pub(crate) fn without_groups(typed: &str, digits: u32, decimal: char) -> String 
 /// How a date with a time is written in a form: what `<input type="datetime-local">` sends.
 pub(crate) const LOCAL: &str = "%Y-%m-%dT%H:%M";
 
+/// A time of a record whose box shows less than the record keeps: a box goes to the minute, and
+/// doesn't tell the two hours of a clock set back apart.
+pub(crate) struct ExactTime {
+    pub field: &'static str,
+    /// What the box shows, and sends when nobody changes it.
+    pub shown: String,
+    /// The record's own value, as the input struct reads it.
+    pub exact: String,
+}
+
 /// How a list or map is edited, which also says how the panel tidies what it sends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ListShape {
