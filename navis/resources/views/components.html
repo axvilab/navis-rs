@@ -315,14 +315,14 @@
 {%- endmacro %}
 
 {#- Several lines of text; `autosize` grows it with its content. -#}
-{% macro textarea(name=none, id=none, value=none, placeholder=none, rows=3, autosize=false, invalid=false, disabled=false, readonly=false, required=false, maxlength=none, described_by=none, attrs={}) -%}
+{% macro textarea(name=none, id=none, value=none, placeholder=none, rows=3, autosize=false, invalid=false, disabled=false, readonly=false, required=false, autofocus=false, maxlength=none, described_by=none, attrs={}) -%}
 {% call input_wrapper(invalid=invalid, disabled=disabled) %}
 <textarea class="nv-control-input" name="{{ name }}" id="{{ id if id else name }}" rows="{{ rows }}"
   {%- if autosize %} data-autosize{% endif %}
   {%- if placeholder %} placeholder="{{ placeholder }}"{% endif %}
   {%- if invalid %} aria-invalid="true"{% endif %}
   {%- if described_by %} aria-describedby="{{ described_by }}"{% endif %}
-  {%- if disabled %} disabled{% endif %}{% if readonly %} readonly{% endif %}{% if required %} required{% endif %}
+  {%- if disabled %} disabled{% endif %}{% if readonly %} readonly{% endif %}{% if required %} required{% endif %}{% if autofocus %} autofocus{% endif %}
   {%- if maxlength %} maxlength="{{ maxlength }}"{% endif %}
   {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>{% if value %}{{ value }}{% endif %}</textarea>
 {% endcall %}
@@ -336,7 +336,7 @@
     draws beside its label, and an `edit`, the key of a picker's record the user may change.
     `label` names a select no `<label>` names. `placeholder` is the native select's empty
     line; the box with search says it searches ("Search…", or `search_placeholder`). -#}
-{% macro select(name=none, id=none, options=[], value=none, values=[], multiple=false, searchable=false, label=none, placeholder=none, search_placeholder=none, prefix_icon=none, invalid=false, disabled=false, required=false, described_by=none, size=none, suffix_action=none, attrs={}) -%}
+{% macro select(name=none, id=none, options=[], value=none, values=[], multiple=false, searchable=false, label=none, placeholder=none, search_placeholder=none, prefix_icon=none, invalid=false, disabled=false, required=false, autofocus=false, described_by=none, size=none, suffix_action=none, attrs={}) -%}
 {%- set extra = caller() if caller is defined else "" -%}
 {%- set id = id if id else name -%}
 {% call input_wrapper(prefix_icon=prefix_icon, invalid=invalid, disabled=disabled, size=size, suffix_action=suffix_action) %}
@@ -345,7 +345,7 @@
   {%- if label %} aria-label="{{ label }}"{% endif %}
   {%- if invalid %} aria-invalid="true"{% endif %}
   {%- if described_by %} aria-describedby="{{ described_by }}"{% endif %}
-  {%- if disabled %} disabled{% endif %}{% if required %} required{% endif %}
+  {%- if disabled %} disabled{% endif %}{% if required %} required{% endif %}{% if autofocus %} autofocus{% endif %}
   {%- if searchable %} data-select-search data-script="{{ vendor_asset("navis", "vendor/tom-select-2.7.0.min.js") }}" data-no-results="{{ __("No results") }}" data-remove-label="{{ __("Remove :name", name="{name}") }}" data-placeholder="{{ search_placeholder if search_placeholder else __("Search…") }}"{% endif %}
   {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
   {%- if placeholder and not multiple %}<option value=""{% if not value %} selected{% endif %}{% if required %} disabled{% endif %}>{{ placeholder }}</option>{% endif %}
@@ -369,11 +369,11 @@
 
 {#- A checkbox with its label and an optional line under it. Without `name` it is not
     sent with its form: a control for the page itself, such as showing a column. -#}
-{% macro checkbox(label=none, name=none, id=none, value="1", checked=false, description=none, invalid=false, disabled=false, required=false, attrs={}) -%}
+{% macro checkbox(label=none, name=none, id=none, value="1", checked=false, description=none, invalid=false, disabled=false, required=false, autofocus=false, attrs={}) -%}
 {%- set own_id = id if id else name ~ "-" ~ value -%}
 <label class="nv-choice{% if disabled %} is-disabled{% endif %}{% if invalid %} is-invalid{% endif %}" for="{{ own_id }}">
   <input class="nv-checkbox" type="checkbox"{% if name %} name="{{ name }}"{% endif %} id="{{ own_id }}" value="{{ value }}"
-    {%- if checked %} checked{% endif %}{% if disabled %} disabled{% endif %}{% if required %} required{% endif %}
+    {%- if checked %} checked{% endif %}{% if disabled %} disabled{% endif %}{% if required %} required{% endif %}{% if autofocus %} autofocus{% endif %}
     {%- if invalid %} aria-invalid="true"{% endif %}
     {%- if description %} aria-describedby="{{ own_id }}-description"{% endif %}
     {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
@@ -382,11 +382,11 @@
 {%- endmacro %}
 
 {#- A radio button with its label; put several with one `name` in an `nv.fieldset`. -#}
-{% macro radio(name=none, value=none, label=none, id=none, checked=false, description=none, invalid=false, disabled=false, attrs={}) -%}
+{% macro radio(name=none, value=none, label=none, id=none, checked=false, description=none, invalid=false, disabled=false, autofocus=false, attrs={}) -%}
 {%- set own_id = id if id else name ~ "-" ~ value -%}
 <label class="nv-choice{% if disabled %} is-disabled{% endif %}{% if invalid %} is-invalid{% endif %}" for="{{ own_id }}">
   <input class="nv-radio" type="radio" name="{{ name }}" id="{{ own_id }}" value="{{ value }}"
-    {%- if checked %} checked{% endif %}{% if disabled %} disabled{% endif %}
+    {%- if checked %} checked{% endif %}{% if disabled %} disabled{% endif %}{% if autofocus %} autofocus{% endif %}
     {%- if invalid %} aria-invalid="true"{% endif %}
     {%- if description %} aria-describedby="{{ own_id }}-description"{% endif %}
     {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
@@ -394,13 +394,25 @@
 </label>
 {%- endmacro %}
 
+{#- One of a row of buttons of which one is pressed: a radio button under it, so the arrows move
+    between them and the form sends the one chosen. Put them in a `nv-choice-buttons`. -#}
+{% macro choice_button(name=none, value=none, label=none, id=none, icon=none, checked=false, invalid=false, disabled=false, autofocus=false) -%}
+{%- set own_id = id if id else name ~ "-" ~ value -%}
+<label class="nv-choice-button" for="{{ own_id }}">
+  <input class="nv-choice-button-input" type="radio" name="{{ name }}" id="{{ own_id }}" value="{{ value }}"
+    {%- if checked %} checked{% endif %}{% if disabled %} disabled{% endif %}{% if autofocus %} autofocus{% endif %}
+    {%- if invalid %} aria-invalid="true"{% endif %}>
+  {%- if icon %}{{ icon | safe }}{% endif %}<span>{{ label }}</span>
+</label>
+{%- endmacro %}
+
 {#- An on/off switch: a checkbox with the `switch` role. -#}
-{% macro toggle(name=none, label=none, id=none, value="1", checked=false, description=none, on_color="primary", on_icon=none, off_icon=none, disabled=false, label_hidden=false, attrs={}) -%}
+{% macro toggle(name=none, label=none, id=none, value="1", checked=false, description=none, on_color="primary", on_icon=none, off_icon=none, disabled=false, autofocus=false, label_hidden=false, attrs={}) -%}
 {%- set own_id = id if id else name -%}
 <label class="nv-choice nv-toggle-choice{% if disabled %} is-disabled{% endif %}" for="{{ own_id }}">
   <span class="nv-toggle" data-color="{{ on_color }}">
     <input class="nv-toggle-input" type="checkbox" role="switch" name="{{ name }}" id="{{ own_id }}" value="{{ value }}"
-      {%- if checked %} checked{% endif %}{% if disabled %} disabled{% endif %}
+      {%- if checked %} checked{% endif %}{% if disabled %} disabled{% endif %}{% if autofocus %} autofocus{% endif %}
       {%- if description %} aria-describedby="{{ own_id }}-description"{% endif %}
       {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
     <span class="nv-toggle-track" aria-hidden="true"><span class="nv-toggle-knob">

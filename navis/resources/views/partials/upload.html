@@ -43,7 +43,7 @@
     <input class="nv-upload-input" type="file" name="{{ field.name }}" id="{{ field.id }}"
       {%- if field.accept %} accept="{{ field.accept }}"{% endif %}
       {%- if field.required and not field.file %} required{% endif %}
-      {%- if error(field.name) %} aria-invalid="true" aria-describedby="{{ field.id }}-error"{% endif %} data-upload-input>
+      {%- if error(field.name) %} aria-invalid="true" aria-describedby="{{ field.id }}-error"{% endif %}{% if focus %} autofocus{% endif %} data-upload-input>
     <span class="nv-upload-icon" aria-hidden="true">{{ svg_icon(name="cloud-upload") }}</span>
     <span class="nv-upload-text">{{ __("Drop a new file here or" if field.file else "Drop a file here or") }} <span class="nv-upload-choose">{{ __("choose one") }}</span></span>
   </label>

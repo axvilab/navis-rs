@@ -34,7 +34,7 @@
     </div>
   </div>
   <div data-markdown-editor>
-  {{ nv.textarea(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if problem else false, required=field.required, attrs={"data-markdown-input": "", "spellcheck": "true"}) }}
+  {{ nv.textarea(name=field.name, id=field.id, value=old(field.name, field.value), placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if problem else false, required=field.required, autofocus=focus, attrs={"data-markdown-input": "", "spellcheck": "true"}) }}
   </div>
   <div class="nv-markdown-output nv-prose" data-markdown-output data-empty="{{ __("Nothing to preview yet.") }}" data-failed="{{ __("The preview couldn't be drawn. Try again.") }}" tabindex="0" hidden></div>
   <p class="nv-markdown-note" data-markdown-note hidden>{{ __("The preview updates when you stop typing for 2 seconds.") }}</p>

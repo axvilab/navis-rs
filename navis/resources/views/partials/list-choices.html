@@ -19,11 +19,11 @@
 {%- else %}
 {%- set compact = {"data-chip-values": chip_values | default(2), "data-more-label": more, "data-checks-script": checks} %}
 {%- endif %}
-{{ nv.select(name=field.name ~ "[]", id=field.id, options=field.options, values=items, multiple=true, searchable=true, label=field.label, placeholder=field.placeholder if field.placeholder else __("Select an option"), search_placeholder=field.placeholder, invalid=true if problem else false, described_by=field.id ~ "-helper" if field.helper else none, suffix_action=choose | default(none), attrs=compact) }}
+{{ nv.select(name=field.name ~ "[]", id=field.id, options=field.options, values=items, multiple=true, searchable=true, label=field.label, placeholder=field.placeholder if field.placeholder else __("Select an option"), search_placeholder=field.placeholder, autofocus=focus, invalid=true if problem else false, described_by=field.id ~ "-helper" if field.helper else none, suffix_action=choose | default(none), attrs=compact) }}
 {%- else %}
-<div class="nv-choices">
+<div class="nv-choices" id="{{ field.id }}">
   {%- for option in field.options %}
-  {{ nv.checkbox(label=option.label, name=field.name ~ "[]", id=field.id ~ "-" ~ option.value, value=option.value, checked=option.value in items, invalid=true if problem else false) }}
+  {{ nv.checkbox(label=option.label, name=field.name ~ "[]", id=field.id ~ "-" ~ option.value, value=option.value, checked=option.value in items, autofocus=focus and loop.first, invalid=true if problem else false) }}
   {%- endfor %}
 </div>
 {%- endif %}

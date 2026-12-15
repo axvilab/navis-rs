@@ -8,7 +8,8 @@ pub(crate) struct FieldView {
     pub name: &'static str,
     pub id: String,
     pub label: String,
-    /// `text`, `textarea`, `number`, `date`, `password`, `checkbox`, `select`, a browser's
+    /// `text`, `textarea`, `number`, `date`, `password`, `checkbox`, `select`, the same choices
+    /// as `radio` or `buttons`, a browser's
     /// own box such as `color`, or a control drawn in its own way, such as `files`.
     pub control: &'static str,
     /// The record's value; empty for a new record and always for a password.
@@ -25,6 +26,10 @@ pub(crate) struct FieldView {
     /// A select picked in a list with a search box; for an enum's values to tick, a select of
     /// several instead of boxes.
     pub searchable: bool,
+    /// What a box of text offers as the user types; any other text may be typed.
+    pub suggestions: Vec<String>,
+    /// The cursor starts in it when the form opens.
+    pub autofocus: bool,
     pub helper: Option<String>,
     pub placeholder: Option<String>,
     pub rows: Option<u8>,
@@ -254,6 +259,7 @@ pub(super) fn sections_of(
             if disabled.contains(&spec.field.name) {
                 // Nothing to fill in: it is never sent.
                 view.disabled = true;
+                view.autofocus = false;
                 view.required = false;
             }
             section.fields.push(view);
@@ -297,6 +303,10 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
     let control = drawn
         .as_ref()
         .map_or_else(|| control(field).unwrap_or("text"), |drawn| drawn.shape.name());
+    let control = match spec.layout {
+        Some(layout @ (ChoiceLayout::Radio | ChoiceLayout::Buttons)) if control == "select" => layout.name(),
+        _ => control,
+    };
     // A list or map, as the template walks it.
     let items = match (&read, &field.kind) {
         (Some(CellValue::Json(json)), ValueShape::List(_) | ValueShape::Map(_)) => json.clone(),
@@ -317,6 +327,38 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
         Drawn::Select(Some(choices)) => Some(choices),
         _ => None,
     };
+    let mut options = match &field.kind {
+        _ if let Some(choices) = own_choices => choices
+            .iter()
+            .map(|(value, label)| Choice {
+                value: value.clone(),
+                label: label.clone(),
+                icon: None,
+                color: None,
+                edit: None,
+            })
+            .collect(),
+        ValueShape::Choice(values) => choices(names, values, &spec.marks),
+        ValueShape::List(item) => match &**item {
+            ValueShape::Choice(values) => choices(names, values, &spec.marks),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    // A radio button can't be taken back, so nothing is a choice of its own.
+    if matches!(control, "radio" | "buttons") && field.optional && options.iter().all(|choice| !choice.value.is_empty())
+    {
+        options.insert(
+            0,
+            Choice {
+                value: String::new(),
+                label: names.text("None"),
+                icon: None,
+                color: None,
+                edit: None,
+            },
+        );
+    }
     FieldView {
         name: field.name,
         id: format!("nv-field-{}", field.name),
@@ -329,35 +371,22 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
         min: drawn.min.clone(),
         max: drawn.max.clone(),
         decimal_keys: drawn.decimal_keys,
-        options: match &field.kind {
-            _ if let Some(choices) = own_choices => choices
-                .iter()
-                .map(|(value, label)| Choice {
-                    value: value.clone(),
-                    label: label.clone(),
-                    icon: None,
-                    color: None,
-                    edit: None,
-                })
-                .collect(),
-            ValueShape::Choice(values) => choices(names, values, &spec.marks),
-            ValueShape::List(item) => match &**item {
-                ValueShape::Choice(values) => choices(names, values, &spec.marks),
-                _ => Vec::new(),
-            },
-            _ => Vec::new(),
-        },
+        options,
         searchable: match &field.kind {
             _ if let Some(choices) = own_choices => spec.searchable || choices.len() > SEARCH_ABOVE,
             ValueShape::Choice(values) => spec.searchable || values.len() > SEARCH_ABOVE,
             ValueShape::List(item) => match &**item {
-                ValueShape::Choice(values) => spec.searchable || values.len() > TICK_UP_TO,
+                ValueShape::Choice(values) => {
+                    spec.searchable || (values.len() > TICK_UP_TO && spec.layout != Some(ChoiceLayout::Checkboxes))
+                }
                 _ => false,
             },
             _ => false,
         },
         items,
         when: None,
+        suggestions: spec.suggestions.clone(),
+        autofocus: spec.autofocus,
         columns: columns(field, names),
         picker: None,
         helper: spec.helper.as_deref().map(|text| names.text(text)),
@@ -387,6 +416,14 @@ fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone
         suffix: drawn.suffix.clone(),
         prefix_action: None,
         suffix_action: None,
+    }
+}
+
+/// The same form without a field the cursor starts in: one drawn again in place, where the
+/// cursor is somewhere already.
+pub(crate) fn without_autofocus(sections: &mut [SectionView]) {
+    for field in sections.iter_mut().flat_map(|section| &mut section.fields) {
+        field.autofocus = false;
     }
 }
 

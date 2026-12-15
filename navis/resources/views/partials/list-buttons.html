@@ -1,0 +1,12 @@
+{#- One of several choices as a row of buttons, radio buttons under them; the icons are those the
+    table's column of the same name gives the values. An `Option` has "None" first. -#}
+{% import "navis::components" as nv %}
+{%- set value = old(field.name, field.value) if keep_old else field.value %}
+{#- "None" comes back from the server as nothing. -#}
+{%- set value = "" if value is none else value | string %}
+{%- set picked = field.options | selectattr("value", "equalto", value) | list | length > 0 %}
+<div class="nv-choice-buttons" id="{{ field.id }}">
+  {%- for option in field.options %}
+  {{ nv.choice_button(name=field.name, id=field.id ~ "-" ~ loop.index0, value=option.value, label=option.label, icon=option.icon, checked=option.value == value, autofocus=focus and (option.value == value or (not picked and loop.first)), invalid=true if problem else false) }}
+  {%- endfor %}
+</div>

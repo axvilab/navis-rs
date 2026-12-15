@@ -4,11 +4,12 @@ use std::marker::PhantomData;
 
 use super::*;
 pub use crate::action::kind::NotRun;
+use crate::form::ChoiceLayout;
 use crate::form::cursor::{
     Complete, Cursor, FieldCursor, NoItem, OnField, OnFieldset, OnSection, OnStep, OnTab, SectionCursor,
     StartsFieldset, StartsSection, StartsStep, StartsTab, TabCursor, TakesColumns, TakesDescription,
 };
-use crate::value::Textual;
+use crate::value::{Choosable, Textual, Tickable};
 
 /// A form of the page's own, of the fields of the input struct `T`, and the handler that takes
 /// what it sends, checked by `T`'s rules first, with what is wrong shown under its fields:
@@ -315,6 +316,81 @@ impl<T, C, R> InputForm<T, C, R> {
         self.form
             .last()
             .set_kind(crate::kind::Fills::new::<K, C::Value>(kind), input);
+        self
+    }
+
+    /// Shows the field's choices as a list of radio buttons, as a resource's
+    /// [`Form::radio`](crate::Form::radio) does.
+    ///
+    /// # Panics
+    ///
+    /// When the page is drawn, if the field is neither an enum's value nor of a kind with fixed
+    /// choices.
+    pub fn radio(mut self) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Choosable,
+    {
+        self.form.last().lay_out(ChoiceLayout::Radio);
+        self
+    }
+
+    /// Shows the field's choices as a row of buttons, as a resource's
+    /// [`Form::buttons`](crate::Form::buttons) does.
+    ///
+    /// # Panics
+    ///
+    /// When the page is drawn, as [`radio`](Self::radio).
+    pub fn buttons(mut self) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Choosable,
+    {
+        self.form.last().lay_out(ChoiceLayout::Buttons);
+        self
+    }
+
+    /// Ticks a list of an enum's values in boxes, however many the enum has, as a resource's
+    /// [`Form::checkboxes`](crate::Form::checkboxes) does.
+    ///
+    /// # Panics
+    ///
+    /// When the page is drawn, if the list holds no enum's values.
+    pub fn checkboxes(mut self) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Tickable,
+    {
+        self.form.last().lay_out(ChoiceLayout::Checkboxes);
+        self
+    }
+
+    /// Offers these texts in the box as the user types; any other may still be typed.
+    ///
+    /// # Panics
+    ///
+    /// When the page is drawn, if the field isn't edited in a box of one line of text.
+    pub fn suggestions<S: Into<String>>(mut self, texts: impl IntoIterator<Item = S>) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Textual,
+    {
+        self.form.last().suggestions = texts.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Starts the cursor in the field when the page opens. A form sent back with what is wrong
+    /// doesn't take the cursor from its mistakes.
+    ///
+    /// # Panics
+    ///
+    /// When the form starts the cursor in another field already.
+    #[track_caller]
+    pub fn autofocus(mut self) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.form.autofocus();
         self
     }
 

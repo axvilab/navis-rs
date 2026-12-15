@@ -490,7 +490,7 @@ async fn field_action<U: PanelUser>(
         sent: Some(&picks),
         ..reader(state, &visit)
     };
-    let (sections, editing, record) = match key {
+    let (mut sections, editing, record) = match key {
         Some(key) => match resource.edit_form(&request, key, reader).await? {
             Some(form) => (
                 form.sections,
@@ -508,6 +508,7 @@ async fn field_action<U: PanelUser>(
             (sections, None, None)
         }
     };
+    form::without_autofocus(&mut sections);
     let editing = editing.as_ref().map(|(key, title, deletable)| Editing {
         key,
         title,

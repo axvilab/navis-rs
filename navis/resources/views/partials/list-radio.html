@@ -1,0 +1,11 @@
+{#- One of several choices as radio buttons, all in sight. An `Option` has "None" first. -#}
+{% import "navis::components" as nv %}
+{%- set value = old(field.name, field.value) if keep_old else field.value %}
+{#- "None" comes back from the server as nothing. -#}
+{%- set value = "" if value is none else value | string %}
+{%- set picked = field.options | selectattr("value", "equalto", value) | list | length > 0 %}
+<div class="nv-radio-group" id="{{ field.id }}">
+  {%- for option in field.options %}
+  {{ nv.radio(name=field.name, id=field.id ~ "-" ~ loop.index0, value=option.value, label=option.label, checked=option.value == value, autofocus=focus and (option.value == value or (not picked and loop.first)), invalid=true if problem else false) }}
+  {%- endfor %}
+</div>

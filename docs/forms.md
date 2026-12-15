@@ -58,6 +58,8 @@ that can't apply doesn't compile:
 - `.textarea()` and `.markdown()` take a field of text, `.money_minor(..)` one of whole numbers,
   `.money(..)` one of numbers or text, and `.accept(..)`, `.disk(..)` and `.directory(..)` a
   file field (see [Files](#files));
+- `.radio()` and `.buttons()` take a field of one choice, `.checkboxes()` a list of them, and
+  `.suggestions(..)` a field of text (see [Choices in sight](#choices-in-sight));
 - `.options(..)` and `.record_title(..)` follow a belongs-to's or a many-to-many's field and take
   the model it leads to, and `.creatable(..)` and `.editable(..)` a belongs-to's;
 - `.description(..)` follows `.section(..)` or `.step(..)`, the line under its heading;
@@ -75,7 +77,8 @@ error[E0277]: `i64` isn't text
 What a type can't say is checked when the application starts. A field named by the model's
 column is saved through the input struct, whose field may be of another type, so
 `.markdown()`, `.money(..)` and `.money_minor(..)` are checked against it too; `.searchable()`
-asks for an enum's values, which carry no mark of their own; and a field of another input
+asks for an enum's values, which carry no mark of their own, as `.radio()`, `.buttons()` and
+`.checkboxes()` do; and a field of another input
 struct than the form saves through stops the application, naming both.
 
 ## Files
@@ -232,6 +235,53 @@ button that shows the rest. The select's list ticks the values picked and puts t
 
 The browser's select stays in the page and is what the form sends, so the form works the same
 without the script.
+
+## Choices in sight
+
+An enum's value is picked in a select. With few values, or when the user should see them all
+before choosing, the field lays them out instead:
+
+```rust
+form.field(Product::status)
+    .buttons()
+    .field(Product::category)
+    .radio()
+```
+
+`.buttons()` is a row of buttons with the chosen one pressed, for two to five short values; the
+row wraps when it is too narrow, and the values have the icons the table's column of the same name
+gives them. `.radio()` is a list of radio buttons, for longer labels. Both are the browser's own
+radio buttons: the arrows move between them, the form sends the one chosen, and both work without
+the script. An `Option` starts with "None", which leaves the field empty; a field that must be
+chosen has nothing chosen in the form for a new record.
+
+`.checkboxes()` ticks a list of an enum's values (`Vec<Category>`) in boxes however many the enum
+has, where more than seven would be a select with search.
+
+`.radio()` and `.buttons()` also lay out the fixed choices of a field kind that draws
+`Control::select(..)`, named after `.kind(..)`. On a field with no fixed choices they stop the
+application at start. Of `.searchable()` and these, the one named last holds.
+
+## Suggestions and the first field
+
+`.suggestions(..)` offers texts as the user types, in the browser's own list; any other text may
+still be typed. `.autofocus()` starts the cursor in the field when the form opens, on its page or
+in a dialog:
+
+```rust
+form.field(Customer::name)
+    .autofocus()
+    .field(Customer::city)
+    .suggestions(["Odesa", "Gdansk", "Rotterdam"])
+```
+
+Suggestions go with a box of one line, not with `.textarea()` or `.markdown()`. One field of a
+form takes the cursor; a second `.autofocus()` stops the application at start, naming both. A form
+sent back with what is wrong leads to its first mistake instead, and a field not shown when the
+form opens doesn't take the cursor.
+
+All of these work the same on an action's form and a page's `InputForm`; what stops the
+application at start there stops a page's form when the page is drawn.
 
 ## Dates and times
 

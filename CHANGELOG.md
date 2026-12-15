@@ -51,6 +51,17 @@ All notable changes to Navis are written down here. The format follows
   two seconds. The reader's choice is kept in the browser (`nv-markdown-mode`).
 - Without the script a markdown field has a "Preview" button that opens the text, as the panel
   draws it, on a page of its own in a new tab (`POST {panel}/markdown/page`).
+- Choices laid out on the form, on a resource's and an action's `Form` and on a page's
+  `InputForm`: `.radio()` shows an enum's values as radio buttons, `.buttons()` as a row of
+  buttons with the chosen one pressed, and `.checkboxes()` ticks a list of them in boxes however
+  many there are. An `Option` starts with "None". `.radio()` and `.buttons()` also lay out the
+  choices of a field kind that draws `Control::select(..)`. They are the browser's own controls
+  and work without the script. On a field of the wrong type they don't compile
+  (`navis::value::Choosable`, `Tickable`).
+- `.suggestions([..])` on a field of text: the browser offers them as the user types, and any
+  other text may be typed.
+- `.autofocus()`: the cursor starts in this field, on a page or in a dialog, unless the form came
+  back with what is wrong. Two in one form stop the application at start.
 
 ### Changed
 

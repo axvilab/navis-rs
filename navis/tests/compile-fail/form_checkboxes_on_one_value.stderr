@@ -1,0 +1,21 @@
+error[E0277]: `Finish` isn't a list of choices
+  --> tests/compile-fail/form_checkboxes_on_one_value.rs:56:31
+   |
+56 |     form.field(Order::finish).checkboxes()
+   |                               ^^^^^^^^^^ needs a field that holds several choices
+   |
+help: the trait `Tickable` is not implemented for `Finish`
+  --> tests/compile-fail/form_checkboxes_on_one_value.rs:11:1
+   |
+11 | pub enum Finish {
+   | ^^^^^^^^^^^^^^^
+   = note: `.checkboxes()` ticks the values of a `Vec` of an enum that derives `laravel::Enum`, of the `Json` column that keeps one, or of an `Option` of either; a field of one choice takes `.radio()` or `.buttons()`
+note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::checkboxes`
+  --> src/form/options.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn checkboxes(mut self) -> Self
+...
+   |         C::Value: Tickable,
+   |                   ^^^^^^^^ required by this bound in `form::options::<impl Form<M, C, I>>::checkboxes`
