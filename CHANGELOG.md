@@ -123,6 +123,9 @@ What 0.5 deprecated is gone; each line names what replaces it.
   empty one that it is empty.
 - A field's action run in the form for a new record opened from a related list draws the form
   again still tied to that list; the record saved after it could miss the list.
+- A form that goes to the record's page or its edit form once saved (`AfterSave::View`,
+  `AfterSave::Edit`) opens it in the related list it was opened from, so the list's
+  `.without_delete()` and `.read_only()` hold there.
 
 ## [0.5.2] - 2026-12-14
 
