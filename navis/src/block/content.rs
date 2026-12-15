@@ -255,6 +255,27 @@ impl Callout {
     }
 }
 
+/// The resources of the menu the user may see, each a card with how many records they see and, when
+/// they may create one, a button to: what the panel's own dashboard shows, for a dashboard of the
+/// application's:
+///
+/// ```ignore
+/// Page::new("Today in the shop").add(Shortcuts::new())
+/// ```
+///
+/// One count query for each resource, the same as on the panel's dashboard.
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct Shortcuts(pub(super) Block);
+
+impl Shortcuts {
+    /// The shortcuts, in the menu's order.
+    #[allow(clippy::new_without_default, reason = "a block is made by `new`, as the others are")]
+    pub fn new() -> Self {
+        Self(Block::new("shortcuts"))
+    }
+}
+
 /// Nothing here yet: an icon, a heading, what to do next.
 #[derive(Clone, Debug)]
 #[must_use]

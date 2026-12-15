@@ -41,6 +41,16 @@ All notable changes to Navis are written down here. The format follows
   constant, `const UNARCHIVE: ActionName<Orders> = ActionName::new("unarchive")`, which
   `Action::new(..)` takes too. A record of another resource doesn't compile; a name the resource
   doesn't list stops the page in a debug build, and a release build draws no button and logs it.
+- The dashboard is yours: `#[navis::page(dashboard)]` puts a page of blocks at the panel's own
+  address, with its forms, live blocks and filters, as any page. Its `label` and `icon` name it in
+  the menu; `url::page::<home>()` is its address. Without one the panel's greeting and shortcuts
+  stay as they were. An `allowed`, which would lock out who signs in, doesn't compile.
+- Filters of a page: `InputForm::new().filters(&chosen)`, in the place of `.run(handler)`, draws a
+  `#[laravel::query]` struct as a form that sets the page's address, so a link and the back button
+  keep what is chosen and live blocks read it as the same `Query<..>`. With the script a change
+  applies at once and in place; without it there is an "Apply" button. "Reset" goes back to the
+  struct's defaults, and a wrong value in the address is read as them.
+- `block::Shortcuts::new()`: the panel's cards of the resources, with their counts, as a block.
 
 ### Changed
 
@@ -59,6 +69,8 @@ All notable changes to Navis are written down here. The format follows
 
 ### Fixed
 
+- The back button keeps the menu's badges and the links of your own, which a table's earlier
+  search, sort or page came back without.
 - After an action run with the script the menu keeps its badges and the links of your own; they
   came back only with the next page.
 - Notices show without the script, as callouts above the page with their links and buttons.

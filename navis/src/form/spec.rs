@@ -353,6 +353,13 @@ impl FieldSpec {
     }
 }
 
+/// A page's form that sets the page's address.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Filtering {
+    /// Whether something else than the defaults is chosen.
+    pub chosen: bool,
+}
+
 /// A form of a page of the application's own: the fields of its input struct, the values it
 /// starts from, its columns and its button.
 pub(crate) struct PageForm {
@@ -367,6 +374,8 @@ pub(crate) struct PageForm {
     pub check: Option<crate::page::Check>,
     /// What the form is known by among the page's forms: its handler's name.
     pub key: Option<String>,
+    /// Whether it filters its page instead of running a handler.
+    pub filters: Option<Filtering>,
     /// The field being described: the last one named.
     current: Option<usize>,
     /// Its input struct's name, for what stops it.
@@ -387,9 +396,15 @@ impl PageForm {
             run: None,
             check: None,
             key: None,
+            filters: None,
             current: None,
             input: std::any::type_name::<T>().rsplit("::").next().unwrap_or_default(),
         }
+    }
+
+    /// Whether one of its fields has this name.
+    pub(crate) fn has_field(&self, name: &str) -> bool {
+        self.fields.iter().any(|spec| spec.field.name == name)
     }
 
     /// Names the field described next; it takes a section announced before it.
@@ -430,6 +445,28 @@ impl PageForm {
     /// Stops when a field's control can't be drawn as the form asks.
     pub(crate) fn check_controls(&self) {
         check_controls(&self.fields, &format!("the page's form of `{}`", self.input));
+        if self.filters.is_some() {
+            self.check_filters();
+        }
+    }
+
+    /// Stops when a filter can't stand in the page's address as its box gives it: the address is
+    /// read by the framework alone, before the panel knows the form.
+    fn check_filters(&self) {
+        for spec in &self.fields {
+            let (name, input) = (spec.field.name, self.input);
+            let money = spec.fills().is_some_and(|kind| kind.money.is_some());
+            let wrong = match control(&spec.field) {
+                Some("file" | "files") => "a file",
+                Some("password") => "a password",
+                _ if spec.field.kind == ValueShape::Moment => {
+                    "a moment, which the address would hold in UTC; take a `Date`"
+                }
+                _ if money => "an amount of money as people write it; take a number",
+                _ => continue,
+            };
+            panic!("Navis: the filter `{name}` of `{input}` can't stand in the page's address: it is {wrong}");
+        }
     }
 
     /// The cursor starts in the field being described.

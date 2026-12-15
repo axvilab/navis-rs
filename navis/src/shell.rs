@@ -301,7 +301,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
     let url = |path: &str| settings.url(path);
     let home = url("/");
 
-    let navigation = navigation(settings, lang, visitor, &text("Dashboard"), page.current);
+    let navigation = navigation(settings, lang, visitor, page.current);
     let notices: Vec<Value> = visitor
         .notices
         .iter()
@@ -463,7 +463,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
 
 /// The menu: the dashboard, then the entries the user gets, each group under its heading and each
 /// entry with those under it, in the order [`arranged`] puts them.
-fn navigation<U>(settings: &Settings, lang: &str, visitor: &Visitor<'_, U>, dashboard: &str, current: &str) -> Value {
+fn navigation<U>(settings: &Settings, lang: &str, visitor: &Visitor<'_, U>, current: &str) -> Value {
     let drawn = |link: Link<'_>| match link {
         Link::Resource(info) => {
             let path = format!("/{}", info.slug);
@@ -509,7 +509,16 @@ fn navigation<U>(settings: &Settings, lang: &str, visitor: &Visitor<'_, U>, dash
             .collect();
     // The entries without a group are always first, and before them the dashboard.
     if let Some((_, top)) = groups.first_mut() {
-        let mut home = entry(settings, visitor, current, "/", dashboard, Icon::LayoutDashboard);
+        let label = settings.dashboard.map_or("Dashboard", |page| page.label);
+        let icon = settings.dashboard.and_then(|page| page.icon);
+        let mut home = entry(
+            settings,
+            visitor,
+            current,
+            "/",
+            &settings.i18n.get(lang, label, &[]),
+            icon.unwrap_or(Icon::LayoutDashboard),
+        );
         home["open"] = Value::from(false);
         home["badge_inside"] = Value::Null;
         home["children"] = Value::Array(Vec::new());

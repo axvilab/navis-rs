@@ -110,7 +110,9 @@ NavisParts.push(function live(nv) {
   });
 
   document.addEventListener("htmx:afterSwap", function (event) {
-    if (isLive(event.detail.target)) keepFocus(event.detail.target);
+    if (!isLive(event.detail.target)) return;
+    event.detail.target.removeAttribute("data-stale");
+    keepFocus(event.detail.target);
   });
 
   // What had the focus is gone: the block takes it, so the keyboard goes on from here.

@@ -168,7 +168,8 @@ impl MenuParent {
     message = "`{Self}` has no entry in the menu",
     label = "not a resource or a page of the menu",
     note = "an entry stands under a resource, `under = Orders`, or under a page of the panel's own, `under = reports`, \
-            the name of an `async fn` marked `#[navis::page]`; a resource's own page (`resource = ..`) isn't in the menu"
+            the name of an `async fn` marked `#[navis::page]`; a resource's own page (`resource = ..`) isn't in the menu, and \
+            nothing stands under the dashboard"
 )]
 pub trait MenuEntry {
     const IN_MENU: bool;

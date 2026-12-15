@@ -26,8 +26,9 @@ use crate::value::{Choosable, Textual, Tickable};
 /// `.textarea()` only after a field of text, and a section's options only right after the
 /// section. A section with no field after it doesn't compile.
 ///
-/// `R` is whether it has its handler: [`NotRun`] from [`new`](Self::new), [`Runs`] after
-/// [`run`](Self::run). A page takes only a form that runs.
+/// `R` is what it does with what is chosen in it: [`NotRun`] from [`new`](Self::new), [`Runs`]
+/// after [`run`](Self::run), [`Filters`] after [`filters`](Self::filters). A page takes only a form
+/// that has one of the two.
 #[must_use]
 pub struct InputForm<T, C = NoItem, R = Runs> {
     form: crate::form::PageForm,
@@ -41,10 +42,14 @@ pub struct InputForm<T, C = NoItem, R = Runs> {
 /// A page's form given its handler: [`InputForm::run`].
 pub struct Runs;
 
+/// A page's form that filters the page: [`InputForm::filters`].
+pub struct Filters;
+
 /// A page's form that takes what it sends: the state a page takes a form in.
 #[diagnostic::on_unimplemented(
     message = "a page's form needs its handler, `.run(..)`, but this one is `{Self}`",
     label = "a form without `.run(..)`",
+    note = "a form that filters the page has `.filters(&values)` in its place",
     note = "give it the handler that takes what it sends: `InputForm::new().run(save)`, with `async fn save(cx: PageContext<User>, input: Settings) -> navis::Result<Done>`; without one the form accepts nothing"
 )]
 pub trait HasRun {}
@@ -52,11 +57,16 @@ pub trait HasRun {}
 #[diagnostic::do_not_recommend]
 impl HasRun for Runs {}
 
-/// A page's form that has no handler yet: the state [`InputForm::run`] takes a form in.
+#[diagnostic::do_not_recommend]
+impl HasRun for Filters {}
+
+/// A page's form that has no handler yet: the state [`InputForm::run`] and
+/// [`InputForm::filters`] take a form in.
 #[diagnostic::on_unimplemented(
-    message = "a page's form has one handler, but this one has `.run(..)` already",
-    label = "a second `.run(..)`",
-    note = "a form runs one handler; to do two things on a send, call both from one `async fn`"
+    message = "a page's form takes one `.run(..)` or `.filters(..)`, but this one has its own already",
+    label = "a second `.run(..)` or `.filters(..)`",
+    note = "a form runs one handler; to do two things on a send, call both from one `async fn`",
+    note = "a form that filters the page runs none: the page's function takes what is chosen as `Query<..>`"
 )]
 pub trait TakesHandler {}
 
@@ -130,6 +140,67 @@ impl<T, C: Cursor, R> InputForm<T, C, R> {
         }
     }
 
+    /// A form that filters the page, in the place of one that runs a handler: what is chosen goes
+    /// into the page's address, `?period=week`, where the page's function and its
+    /// [`Live`](super::Live) blocks read it as the framework's `Query<..>`. So a link and the back
+    /// button keep it.
+    ///
+    /// `values` are the ones the page was given, which the form shows; its fields are those of
+    /// their `#[laravel::query]` struct:
+    ///
+    /// ```ignore
+    /// #[laravel::query]
+    /// #[derive(serde::Serialize, navis::Fields)]
+    /// pub struct SalesPeriod {
+    ///     #[default = Period::Month]
+    ///     pub period: Period,
+    /// }
+    ///
+    /// #[navis::page(dashboard)]
+    /// async fn home(_cx: PageContext<User>, Query(chosen): Query<SalesPeriod>) -> navis::Result<Page> {
+    ///     Ok(Page::new("Today").add(InputForm::new().filters(&chosen).field(SalesPeriod::period).buttons()))
+    /// }
+    /// ```
+    ///
+    /// With the script a change applies at once, in place; without it the form has an "Apply"
+    /// button. While something is chosen, "Reset" goes back to the struct's defaults.
+    ///
+    /// Give every field a fallback, `#[default]`, `#[default = ..]` or an `Option`: the framework
+    /// then reads a missing or a wrong value in the address as that, so no address breaks the
+    /// page. A field without one answers such an address with a 400, the page's plain address too.
+    ///
+    /// # Panics
+    ///
+    /// In a debug build, when a field has no fallback; a release build logs it. When the page is
+    /// drawn, if a field can't stand in an address: a file, a password, or a moment
+    /// (`Timestamp`), for which a filter takes a `Date`.
+    #[track_caller]
+    pub fn filters(self, values: &T) -> InputForm<T, C::Settled, Filters>
+    where
+        R: TakesHandler,
+        T: laravel::http::QueryInput + serde::de::DeserializeOwned + serde::Serialize,
+    {
+        let defaults = serde_json::from_value::<T>(Value::Object(Map::new()));
+        if let Err(error) = &defaults {
+            super::mistake(&format!(
+                "Navis: a filter of `{}` has no fallback ({error}); give it `#[default]`, `#[default = ..]` or an `Option`",
+                std::any::type_name::<T>()
+            ));
+        }
+        let defaults = defaults.ok().and_then(|defaults| serde_json::to_value(defaults).ok());
+        let mut set = self.fill(values);
+        let chosen = Some(Value::Object(set.form.values.clone())) != defaults;
+        set.form.filters = Some(crate::form::Filtering { chosen });
+        set.form.key = Some("filters".to_owned());
+        set.settings.kind = "filters-form";
+        InputForm {
+            form: set.form,
+            settings: set.settings,
+            input: PhantomData,
+            handler: PhantomData,
+        }
+    }
+
     /// The values it starts from, by field name: a model, an input struct or a map.
     ///
     /// # Panics
@@ -143,7 +214,7 @@ impl<T, C: Cursor, R> InputForm<T, C, R> {
         self.setting(|form| form.values = values)
     }
 
-    /// The text of its button, `Save` by default.
+    /// The text of its button, `Save` by default; `Apply` on one that filters the page.
     pub fn submit_label(self, text: impl Into<String>) -> InputForm<T, C::Settled, R> {
         let text = text.into();
         self.setting(|form| form.submit = Some(text))

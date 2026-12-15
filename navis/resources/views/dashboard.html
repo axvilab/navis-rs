@@ -7,19 +7,7 @@
 <div class="nv-dashboard">
 {% include "navis::widgets.account" %}
 {%- if shortcuts %}
-<ul class="nv-shortcuts" role="list">
-  {%- for shortcut in shortcuts %}
-  <li class="nv-shortcut">
-    <a class="nv-shortcut-link" href="{{ shortcut.url }}">
-      <span class="nv-shortcut-label"><span class="nv-shortcut-icon" aria-hidden="true">{{ shortcut.icon | safe }}</span><span class="nv-shortcut-name">{{ shortcut.label }}</span></span>
-      <span class="nv-shortcut-count">{{ shortcut.count }}</span>
-    </a>
-    {%- if shortcut.create %}
-    {{ nv.button(label=__("Create", lang=lang), href=shortcut.create.url, icon="plus", variant="outlined", color="gray", size="sm", tooltip=shortcut.create.label, class="nv-shortcut-create", attrs={"aria-label": shortcut.create.label}) }}
-    {%- endif %}
-  </li>
-  {%- endfor %}
-</ul>
+{% include "navis::partials.shortcuts" %}
 {%- else %}
 {{ nv.empty_state(heading=__("Nothing on the dashboard yet", lang=lang), description=__("Add resources to the panel, and they appear in the menu.", lang=lang), icon="layout-dashboard") }}
 {%- endif %}

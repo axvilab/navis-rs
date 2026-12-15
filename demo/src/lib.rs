@@ -3,6 +3,7 @@
 pub mod account;
 pub mod admin;
 pub mod app;
+pub mod home;
 pub mod models;
 pub mod packing;
 pub mod reports;

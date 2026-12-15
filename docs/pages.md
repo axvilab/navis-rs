@@ -47,6 +47,8 @@ fn admins(cx: &PageContext<User>) -> bool {
 | `allowed = admins` | `fn(cx: &PageContext<User>) -> bool`, on a record's page `fn(cx: &RecordContext<User, Order>) -> bool`: who sees it in the menu and may open it; anyone else gets a 403. Every `allowed` takes the context of where it is asked, by reference: an action's takes the record's, a resource's the page's and the operation | everyone who enters the panel |
 | `badge = waiting` | `async fn(PageContext<User>) -> navis::Result<Option<Badge>>`: a badge beside it in the menu | none |
 
+`#[navis::page(dashboard)]` is the page at the panel's own address ([below](#the-dashboard)).
+
 The panel stops at start when a page shares its address with a resource or another page, or
 when its `PageContext` is of another type of user than the panel's.
 
@@ -173,7 +175,7 @@ header, `.add(block)` one under another, `.width(Width::Medium)` for its content
 ## Blocks
 
 Layout: `Section`, `Grid`, `Row`, `Card`. Content: `Heading`, `Text`, `Button`, `Badge`,
-`Callout`, `EmptyState`, `Stat`, `Chart` ([below](#charts)), and `Detail`, a name and its value as a record's page shows
+`Callout`, `EmptyState`, `Stat`, `Chart` ([below](#charts)), `Shortcuts` ([below](#the-dashboard)), and `Detail`, a name and its value as a record's page shows
 them: `Detail::new("Status", Badge::new("Paid").color(Color::Success)).hint("..")`, with
 `.label_position(..)`, `.helper(..)`, `.copyable()`, `.link(..)` and `.placeholder(..)`.
 Text is a block where a block is taken: `Detail::new("Email", "olena@example.com")`. `Steps`
@@ -349,6 +351,84 @@ that draws everything with the page, and nothing refreshes.
 A form goes on the page itself, not in a live block, and a live block not in the actions or the
 footer of another block. On a resource's screens, in a page's header and inside another live
 block, it is drawn at once and doesn't refresh.
+
+## The dashboard
+
+Without a page of yours the panel's own address, `/admin`, greets the user and shows the resources
+they may open, each with how many records they see. `#[navis::page(dashboard)]` puts your page
+there instead, built of blocks as any other:
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Period {
+    Week,
+    Month,
+    Year,
+}
+
+#[laravel::query]
+#[derive(Serialize, navis::Fields)]
+pub struct SalesPeriod {
+    #[default = Period::Month]
+    pub period: Period,
+}
+
+#[navis::page(dashboard)]
+pub async fn home(cx: PageContext<User>, Query(chosen): Query<SalesPeriod>) -> navis::Result<Page> {
+    Ok(Page::new("Today in the shop")
+        .add(InputForm::new().filters(&chosen).field(SalesPeriod::period).buttons())
+        .add(Live::new(waiting).refresh(Duration::from_secs(30)))
+        .when(cx.user().is_admin, |page| page.add(Live::new(sales).lazy()))
+        .add(Shortcuts::new()))
+}
+
+async fn waiting() -> navis::Result<Stat> {
+    Ok(Stat::new("Waiting", Order::query().count().await?))
+}
+
+async fn sales(Query(chosen): Query<SalesPeriod>) -> navis::Result<Block> {
+    let days = sales_by_day(chosen.period).await?;
+    Ok(Chart::line("Sales", days, |day| day.name.clone())
+        .series("Paid", |day| day.paid)
+        .money(Currency::USD)
+        .into())
+}
+```
+
+It is the menu's first entry, named "Dashboard" unless the page has a `label`, with an `icon` of its
+own if you like, and it takes no other setting. Everyone who signs in lands on it, so it has no
+`allowed`: leave out what a user may not see with `.when(..)`, as above, and a live block left out
+can't be fetched either. `url::page::<home>()` is its address. A panel has one dashboard; a second
+one stops it at start, and any other such page is a page with an address of its own.
+
+`Shortcuts::new()` is the panel's own cards of the resources as a block, for any page. It costs a
+count query for each resource.
+
+### Filters of a page
+
+`InputForm::new().filters(&chosen)`, in the place of `.run(handler)`, is a form that filters its
+page. What is chosen goes into the page's address, `/admin?period=week`, so a link and the back
+button keep it. The page's function and its live blocks read it there as the framework's `Query`:
+the form's fields are those of the `#[laravel::query]` struct, with the options any form's fields
+take. It works on every page of your own.
+
+- With the script a change applies at once and in place: the focus, the scroll and a form with
+  changes not saved stay. Without it the form has an "Apply" button, whose text is
+  `.submit_label(..)`. While something else than the defaults is chosen, "Reset" goes back to them.
+- Give every field a fallback: `#[default]`, `#[default = ..]` or an `Option`. The framework then
+  reads a missing, blank or wrong value, `?period=decade`, as the fallback, and the form shows it, so
+  no address breaks the page. A required field answers with a 400, at the page's plain address
+  too, and a debug build stops at a form that has one.
+- The address holds what the boxes send, and the framework reads it as it is. So a file, a
+  password, an amount with a money kind and a moment (`Timestamp`), which would be in UTC,
+  can't be filters, and the page that draws one says so: take a number or a `Date`.
+- A form with `.run(..)` on the same page keeps the filters: its handler may take the `Query` too, and
+  the page comes back with them.
+- The fields stand in a row; `.columns(..)` lays them out in columns, as in any form.
+
+Another `Query` struct on the page, or a value read with `cx.query("tab")`, keeps its place in the
+address when the filters change.
 
 ## Addresses
 

@@ -1,4 +1,4 @@
-// The filter menu and the filters' forms.
+// The filter menu, the filters' forms, and the filters of a page of the application's own.
 NavisParts.push(function filters(nv) {
   "use strict";
 
@@ -72,5 +72,83 @@ NavisParts.push(function filters(nv) {
       var label = entry.querySelector(".nv-filter-item-label");
       entry.hidden = words !== "" && label.textContent.toLowerCase().indexOf(words) === -1;
     });
+  });
+
+  // A page's own filters (`data-page-filters`) bring the page again, morphed in place. What the
+  // user has there stays: the focus, with the list or the calendar built over a filter; a form with
+  // changes not saved; and a lazy block already fetched, whose old figures wait, dimmed, for the new
+  // ones rather than fold up under the reader.
+  var filtering = null;
+  function filtersOf(event) {
+    var source = event.detail.requestConfig && event.detail.requestConfig.elt;
+    return source && source.closest ? source.closest("[data-page-filters]") : null;
+  }
+  document.addEventListener("htmx:beforeSwap", function (event) {
+    filtering = filtersOf(event);
+    // Changed again since it was sent: the next request is about to go, with that change.
+    if (filtering && filtering.filtersChanged) event.detail.shouldSwap = false;
+  });
+  document.addEventListener("change", function (event) {
+    var form = event.target.closest && event.target.closest("[data-page-filters]");
+    if (form) form.filtersChanged = true;
+  });
+  document.addEventListener("htmx:configRequest", function (event) {
+    if (event.detail.elt.matches("[data-page-filters]")) event.detail.elt.filtersChanged = false;
+  });
+
+  // What the controls in `item` would send, as text.
+  function valuesIn(item) {
+    return Array.prototype.filter.call(item.querySelectorAll("input[name], select[name], textarea[name]"), function (control) {
+      return control.checked || !/^(radio|checkbox)$/.test(control.type);
+    }).map(function (control) {
+      var values = control.selectedOptions
+        ? Array.prototype.map.call(control.selectedOptions, function (option) { return option.value; })
+        : [control.value];
+      return control.name + "=" + JSON.stringify(values);
+    }).join("&");
+  }
+
+  if (window.Idiomorph) {
+    window.Idiomorph.defaults.callbacks.beforeNodeMorphed = function (old, next) {
+      if (!filtering || old.nodeType !== 1 || next.nodeType !== 1) return true;
+      if (old.matches("[data-page-filters] .nv-form-item") && valuesIn(old) === valuesIn(next)) return false;
+      if (old.matches("form[data-unsaved-alert]") && nv.hasChanges(old)) {
+        old.action = next.action;
+        old.unsavedKept = true;
+        return false;
+      }
+      if (nv.isLive(old) && next.querySelector(":scope > .nv-live-wait") && !old.querySelector(":scope > .nv-live-wait")) {
+        if (old.getAttribute("hx-get") === next.getAttribute("hx-get")) return false;
+        Array.prototype.forEach.call(next.attributes, function (attribute) {
+          old.setAttribute(attribute.name, attribute.value);
+        });
+        old.setAttribute("data-stale", "");
+        return false;
+      }
+      return true;
+    };
+  }
+
+  // "Reset" is gone with what it reset: the first filter takes the focus.
+  document.addEventListener("htmx:afterSettle", function (event) {
+    var sent = event.detail.requestConfig;
+    if (!filtering || !sent || sent.elt === filtering) return;
+    var form = document.getElementById(filtering.id);
+    if (!form || form.contains(document.activeElement)) return;
+    var first = form.querySelector("input:checked, input:not([type=hidden]):not([type=radio]), select, textarea");
+    if (first) first.focus({ preventScroll: true });
+  });
+
+  // Back to the filters before brings the same page again: it stays where it is scrolled to. The
+  // browser would look for the place by what stood there, which a lazy block no longer does.
+  var left = null;
+  window.addEventListener("popstate", function () {
+    var form = document.querySelector("[data-page-filters]");
+    left = form && { page: form.getAttribute("action"), top: window.scrollY };
+  }, true);
+  document.addEventListener("htmx:historyRestore", function () {
+    var form = document.querySelector("[data-page-filters]");
+    if (left && form && form.getAttribute("action") === left.page) window.scrollTo(0, left.top);
+    left = null;
   });
 });

@@ -9,7 +9,7 @@ help: the trait `navis::__private::MenuEntry` is not implemented for `import`
    |
 28 | #[navis::page(resource = Products)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   = note: an entry stands under a resource, `under = Orders`, or under a page of the panel's own, `under = reports`, the name of an `async fn` marked `#[navis::page]`; a resource's own page (`resource = ..`) isn't in the menu
+   = note: an entry stands under a resource, `under = Orders`, or under a page of the panel's own, `under = reports`, the name of an `async fn` marked `#[navis::page]`; a resource's own page (`resource = ..`) isn't in the menu, and nothing stands under the dashboard
 help: the trait `navis::__private::MenuEntry` is implemented for `log`
   --> tests/compile-fail/page_under_resource_page.rs:33:1
    |

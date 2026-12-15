@@ -2934,6 +2934,8 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-live { display: grid; align-content: stretch; min-width: 0; }
 .nv-live > * { min-width: 0; }
 .nv-live:focus { outline: none; }
+/* Figures of the filters before, until those of the ones chosen now come. */
+.nv-live[data-stale] > * { opacity: 0.45; transition: opacity 0.15s; }
 .nv-live-wait { display: grid; align-content: center; }
 [data-script] .nv-live-show,
 :root:not([data-script]) .nv-live-wait > .nv-skeleton { display: none; }
@@ -3327,6 +3329,20 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
    columns become two where they would be too narrow for a date and time, and a narrow form is
    one column. */
 .nv-form { container-type: inline-size; }
+/* The filters of a page: a row, each as wide as it needs, with its button at the end. Nothing here
+   is to be filled in, so no stars. With the script a change applies at once, so only "Reset"
+   stays, and what the filters are for fades when the answer takes a moment. */
+.nv-page-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--gap); }
+.nv-page-filters > .nv-form-grid[data-columns="0"] { display: flex; flex-wrap: wrap; align-items: flex-end; }
+.nv-page-filters > .nv-form-grid:not([data-columns="0"]) { flex: 1 1 100%; }
+.nv-form-grid[data-columns="0"] > .nv-form-item { max-width: 100%; }
+.nv-form-grid[data-columns="0"] > .nv-form-item:not(:has([role="radiogroup"], .nv-toggle)) { width: 14rem; }
+/* A switch, which has no label above it, stands in the middle of the boxes beside it. */
+.nv-form-grid[data-columns="0"] > .nv-form-item:has(.nv-toggle) { display: grid; align-content: center; min-height: var(--h); }
+.nv-page-filters .nv-required { display: none; }
+[data-script] .nv-page-filters > .nv-form-actions > [type="submit"],
+[data-script] .nv-page-filters:not([data-chosen]) > .nv-form-actions { display: none; }
+.nv-page-filters.htmx-request ~ * { opacity: 0.45; transition: opacity 0.15s 0.15s; }
 /* A record's form shown disabled on its own page: a fieldset without a frame of its own. */
 .nv-form-disabled { min-width: 0; margin: 0; padding: 0; border: 0; }
 .nv-form-disabled + .nv-form-actions { margin-top: calc(var(--gap) * 1.25); }

@@ -1512,6 +1512,10 @@ fn written_slug(expr: &syn::Expr) -> syn::Result<Option<syn::LitStr>> {
 /// lower-case letters, digits, `-` and `_`, beginning and ending with a letter or a digit, and none
 /// of the panel's own pages, or under a resource none of its own addresses (`create`, `edit` and
 /// the like).
+///
+/// `#[navis::page(dashboard)]` is the page at the panel's own address, in place of the greeting and
+/// the shortcuts the panel shows there. It takes a `label` and an `icon` for its entry in the menu,
+/// and nothing else: it is the first entry, and everyone who enters the panel lands on it.
 #[proc_macro_attribute]
 pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let function = parse_macro_input!(item as syn::ItemFn);
@@ -1524,8 +1528,18 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let mut allowed: Option<Path> = None;
     let mut badge: Option<Path> = None;
     let mut resource: Option<Path> = None;
+    let mut dashboard = false;
+    // The settings the dashboard doesn't take, where they are written.
+    let mut not_for_dashboard: Vec<(String, proc_macro2::Span)> = Vec::new();
     let parser = syn::meta::parser(|meta| {
-        if meta.path.is_ident("slug") {
+        if let Some(name) = meta.path.get_ident()
+            && !["dashboard", "label", "icon"].contains(&name.to_string().as_str())
+        {
+            not_for_dashboard.push((name.to_string(), name.span()));
+        }
+        if meta.path.is_ident("dashboard") {
+            dashboard = true;
+        } else if meta.path.is_ident("slug") {
             slug = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("label") {
             label = Some(meta.value()?.parse()?);
@@ -1544,7 +1558,9 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         } else if meta.path.is_ident("resource") {
             resource = Some(meta.value()?.parse()?);
         } else {
-            return Err(meta.error("a page takes slug, label, icon, group, sort, under, allowed, badge and resource"));
+            return Err(meta.error(
+                "a page takes slug, label, icon, group, sort, under, allowed, badge and resource, or dashboard",
+            ));
         }
         Ok(())
     });
@@ -1560,6 +1576,9 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         Ok(found) => found,
         Err(error) => return error.to_compile_error().into(),
     };
+    if dashboard && let Err(error) = check_dashboard(&not_for_dashboard, record.is_some().then_some(context)) {
+        return error.to_compile_error().into();
+    }
     if record.is_some() && resource.is_none() {
         return syn::Error::new(
             context,
@@ -1586,11 +1605,19 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         ),
     };
     let own: &[&str] = if resource.is_some() { &TAKEN } else { &RESERVED };
-    if let Err(error) = check_slug(&slug, own, span, fix) {
+    // The dashboard has no address of its own below the panel's.
+    let slug = if dashboard {
+        String::new()
+    } else if let Err(error) = check_slug(&slug, own, span, fix) {
         return error.to_compile_error().into();
-    }
+    } else {
+        slug
+    };
     let label = label.map_or_else(
         || {
+            if dashboard {
+                return "Dashboard".to_owned();
+            }
             let spaced = words.replace('_', " ");
             let mut chars = spaced.chars();
             chars
@@ -1718,6 +1745,12 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
                 const RESOURCE: ::std::option::Option<&'static str> = <#resource as ::navis::Resource>::SLUG;
             }
         },
+        _ if dashboard => quote! {
+            impl ::navis::url::PageRoute for #name {
+                const SLUG: &'static str = #slug;
+                const RESOURCE: ::std::option::Option<&'static str> = ::std::option::Option::None;
+            }
+        },
         _ => quote! {
             impl ::navis::url::PageRoute for #name {
                 const SLUG: &'static str = #slug;
@@ -1758,6 +1791,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
                 ::navis::__private::PageRegistration {
                     name: #page_name,
                     slug: #slug,
+                    dashboard: #dashboard,
                     label: #label,
                     icon: #icon,
                     group: #group,
@@ -1774,6 +1808,36 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         };
     }
     .into()
+}
+
+/// Checks what `#[navis::page(dashboard)]` is written with: `others` are the settings besides its
+/// `label` and `icon`, and `record` is where it takes a `RecordContext`.
+fn check_dashboard(others: &[(String, proc_macro2::Span)], record: Option<proc_macro2::Span>) -> syn::Result<()> {
+    if let Some((name, span)) = others.first() {
+        let why = match name.as_str() {
+            "allowed" => {
+                "everyone who signs in lands on the dashboard, so an `allowed` would lock them out; leave out what a user may not see in the page itself, `.when(cx.user().is_admin, ..)`"
+            }
+            "slug" => "the dashboard is at the panel's own address, so it takes no `slug`",
+            "resource" => "the dashboard belongs to no resource, so it takes no `resource`",
+            _ => {
+                return Err(syn::Error::new(
+                    *span,
+                    format!(
+                        "the dashboard is the menu's first entry, so it takes no `{name}`, only a `label` and an `icon`"
+                    ),
+                ));
+            }
+        };
+        return Err(syn::Error::new(*span, why));
+    }
+    match record {
+        Some(span) => Err(syn::Error::new(
+            span,
+            "the dashboard is about no record: take a context, `cx: PageContext<YourUser>`",
+        )),
+        None => Ok(()),
+    }
 }
 
 /// The page's user type, its record type when it takes a `RecordContext<User, Model>`, and

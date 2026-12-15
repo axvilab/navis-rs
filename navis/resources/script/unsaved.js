@@ -3,6 +3,7 @@ NavisParts.push(function unsaved(nv) {
   "use strict";
 
   // For the other files.
+  nv.hasChanges = hasChanges;
   nv.unsavedForm = unsavedForm;
   nv.unsavedAsking = unsavedAsking;
 
@@ -25,6 +26,11 @@ NavisParts.push(function unsaved(nv) {
     // After the selects and calendars of the same settling have set up.
     setTimeout(function () {
       forms.forEach(function (form) {
+        // Left as the user has it while the page around it came again (filters.js).
+        if (form.unsavedKept) {
+          form.unsavedKept = false;
+          return;
+        }
         form.unsavedFrom = formState(form);
         form.unsavedSending = false;
         form.unsavedRejected = !!form.querySelector(".nv-field.is-invalid, .nv-callout[data-color='danger']");

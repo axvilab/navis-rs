@@ -39,11 +39,12 @@ pub struct PanelAddress {
 }
 
 impl PanelAddress {
-    /// The address in the panel of `rest`, a path that starts with `/`.
+    /// The address in the panel of `rest`, a path that starts with `/`; `/` alone is the panel's
+    /// own address.
     fn of(rest: &str) -> Self {
         match PATH.get() {
             Some(path) => Self {
-                text: format!("{path}{rest}"),
+                text: under(path, rest),
                 early: false,
             },
             None => Self {
@@ -64,7 +65,7 @@ impl PanelAddress {
     /// The address as text, in the panel at `path` when it was built before any panel started.
     pub(crate) fn started(&self, path: &str) -> String {
         if self.early {
-            format!("{path}{}", self.text)
+            under(path, &self.text)
         } else {
             self.text.clone()
         }
@@ -83,6 +84,15 @@ impl PanelAddress {
             "Navis: `navis::url` before the panel started; build addresses in a request or in a resource's screens"
         );
         &self.text
+    }
+}
+
+/// `rest`, a path that starts with `/`, in the panel at `path`: `/admin/orders`, and `/admin` for
+/// `/` alone, or `/` for a panel at the root.
+fn under(path: &str, rest: &str) -> String {
+    match rest {
+        "/" if !path.is_empty() => path.to_owned(),
+        _ => format!("{path}{rest}"),
     }
 }
 
@@ -209,7 +219,8 @@ impl<R: Resource> From<CopyAddress<R>> for String {
 }
 
 /// A page of your own, of the panel or of a resource: `url::page::<reports>()`, the page
-/// `#[navis::page] async fn reports(..)`, at `/admin/reports`.
+/// `#[navis::page] async fn reports(..)`, at `/admin/reports`. The dashboard's,
+/// `#[navis::page(dashboard)]`, is the panel's own address, `/admin`.
 pub fn page<P: PageRoute>() -> PanelAddress {
     match P::RESOURCE {
         Some(resource) => PanelAddress::of(&format!("/{resource}/{}", P::SLUG)),
