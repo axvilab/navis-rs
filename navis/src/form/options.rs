@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::kind::{Fills, MarkdownKind, MinorMoneyKind, MoneyKind, TextareaKind};
-use crate::value::{Monetary, Textual, Uploaded, WholeNumber};
+use crate::value::{Choosable, Monetary, Textual, Tickable, Uploaded, WholeNumber};
 
 impl<M: Model> FormSpec<M> {
     /// Stops at start when the input struct's field isn't text: the model's column may be.
@@ -46,6 +46,14 @@ impl<M: Model> FormSpec<M> {
             spec.field.name
         );
         spec.searchable = true;
+        spec.layout = None;
+    }
+
+    /// Stops at start when the cursor starts in another field already.
+    #[track_caller]
+    fn autofocus(&mut self) {
+        self.last().autofocus = true;
+        check_autofocus(&self.fields, &format!("the form of `{}`", M::META.name));
     }
 
     /// Stops at start when the input struct's field holds neither a number nor text.
@@ -243,6 +251,7 @@ impl<M: Model> FormSpec<M> {
     /// field doesn't compile: its cursor isn't one a form may end on.
     pub(crate) fn checked(self) -> Self {
         let model = M::META.name;
+        check_controls(&self.fields, &format!("the form of `{model}`"));
         for (at, affix) in self.affixes.iter().enumerate() {
             let side = |prefix: bool| if prefix { "prefix" } else { "suffix" };
             assert!(
@@ -417,6 +426,108 @@ impl<M: Model, C, I> Form<M, C, I> {
         C: FieldCursor,
     {
         self.spec.searchable();
+        self
+    }
+
+    /// Shows the field's choices as a list of radio buttons, all in sight, instead of a select:
+    ///
+    /// ```ignore
+    /// form.field(Order::status).radio()
+    /// ```
+    ///
+    /// An `Option` starts with "None", which leaves the field empty. After
+    /// [`kind`](Self::kind) it lays out the fixed choices of a kind that draws
+    /// [`Control::select`](crate::kind::Control::select).
+    ///
+    /// # Panics
+    ///
+    /// At start, when the field is neither an enum's value nor of a kind with fixed choices: an
+    /// enum carries no mark of its own in its type. A list, a file or a relation doesn't
+    /// compile.
+    #[must_use]
+    pub fn radio(mut self) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Choosable,
+    {
+        self.spec.last().lay_out(ChoiceLayout::Radio);
+        self
+    }
+
+    /// Shows the field's choices as a row of buttons, the chosen one pressed, for a few short
+    /// ones; they wrap when the row is too narrow. Takes the same fields as
+    /// [`radio`](Self::radio).
+    ///
+    /// ```ignore
+    /// form.field(Product::status).buttons()
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// At start, as [`radio`](Self::radio).
+    #[must_use]
+    pub fn buttons(mut self) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Choosable,
+    {
+        self.spec.last().lay_out(ChoiceLayout::Buttons);
+        self
+    }
+
+    /// Ticks a list of an enum's values in boxes, however many the enum has; without it a list
+    /// of more than seven values is a select with search.
+    ///
+    /// ```ignore
+    /// form.field(Product::finishes).checkboxes()
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// At start, when the list holds no enum's values. A field of one value doesn't compile.
+    #[must_use]
+    pub fn checkboxes(mut self) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Tickable,
+    {
+        self.spec.last().lay_out(ChoiceLayout::Checkboxes);
+        self
+    }
+
+    /// Offers these texts in the box as the user types; any other may still be typed.
+    ///
+    /// ```ignore
+    /// form.field(Customer::city).suggestions(["Odesa", "Gdansk", "Rotterdam"])
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// At start, when the field isn't edited in a box of one line of text, such as after
+    /// [`textarea`](Self::textarea).
+    #[must_use]
+    pub fn suggestions<S: Into<String>>(mut self, texts: impl IntoIterator<Item = S>) -> Self
+    where
+        C: FieldCursor,
+        C::Value: Textual,
+    {
+        self.spec.last().suggestions = texts.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Starts the cursor in the field when the form opens, on its page or in a dialog. A form
+    /// sent back with what is wrong leads to its first mistake instead.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the form starts the cursor in another field already.
+    #[must_use]
+    #[track_caller]
+    pub fn autofocus(mut self) -> Self
+    where
+        C: FieldCursor,
+    {
+        self.spec.autofocus();
         self
     }
 

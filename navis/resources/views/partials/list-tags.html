@@ -14,7 +14,7 @@
   </ul>
   <input class="nv-tags-input" type="text" name="{{ field.name }}[]" id="{{ field.id }}" autocomplete="off"
     placeholder="{{ field.placeholder if field.placeholder else __("Type and press Enter") }}"
-    {%- if field.helper %} aria-describedby="{{ field.id }}-helper"{% endif %} data-tags-input
+    {%- if field.helper %} aria-describedby="{{ field.id }}-helper"{% endif %} data-tags-input{% if focus %} autofocus{% endif %}
     data-remove-label="{{ __("Remove :name", name="{name}") }}">
   <template data-tags-template>
     <li class="nv-tag" data-tag>

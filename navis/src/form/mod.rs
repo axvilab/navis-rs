@@ -64,7 +64,7 @@ mod spec;
 mod values;
 mod view;
 
-pub(crate) use self::condition::{Condition, From, hidden};
+pub(crate) use self::condition::{Condition, From, WhenView, draws, hidden};
 pub use self::cursor::{
     AfterSetting, BelongsToCursor, Complete, Cursor, FieldCursor, NoItem, NotSection, OnBelongsToField, OnField,
     OnFieldset, OnManyToManyField, OnSection, OnStep, OnTab, PickerCursor, SectionCursor, StartsFieldset,

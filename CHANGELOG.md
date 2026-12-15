@@ -51,6 +51,17 @@ All notable changes to Navis are written down here. The format follows
   two seconds. The reader's choice is kept in the browser (`nv-markdown-mode`).
 - Without the script a markdown field has a "Preview" button that opens the text, as the panel
   draws it, on a page of its own in a new tab (`POST {panel}/markdown/page`).
+- Choices laid out on the form, on a resource's and an action's `Form` and on a page's
+  `InputForm`: `.radio()` shows an enum's values as radio buttons, `.buttons()` as a row of
+  buttons with the chosen one pressed, and `.checkboxes()` ticks a list of them in boxes however
+  many there are. An `Option` starts with "None". `.radio()` and `.buttons()` also lay out the
+  choices of a field kind that draws `Control::select(..)`. They are the browser's own controls
+  and work without the script. On a field of the wrong type they don't compile
+  (`navis::value::Choosable`, `Tickable`).
+- `.suggestions([..])` on a field of text: the browser offers them as the user types, and any
+  other text may be typed.
+- `.autofocus()`: the cursor starts in this field, on a page or in a dialog, unless the form came
+  back with what is wrong. Two in one form stop the application at start.
 
 ### Changed
 
@@ -121,6 +132,14 @@ What 0.5 deprecated is gone; each line names what replaces it.
 - A resource's `table` runs once at start, not twice.
 - A wrong address of a logo, a favicon, a font or a stylesheet says at start whose it is, and an
   empty one that it is empty.
+- A field's action run in the form for a new record opened from a related list draws the form
+  again still tied to that list; the record saved after it could miss the list.
+- A form that goes to the record's page or its edit form once saved (`AfterSave::View`,
+  `AfterSave::Edit`) opens it in the related list it was opened from, so the list's
+  `.without_delete()` and `.read_only()` hold there.
+- A field that waits by `.visible_when(..)` for a field that waits for another is drawn hidden
+  while any of them is, on the form and on the record's page, as the server reads it, whatever
+  their order in the form.
 
 ## [0.5.2] - 2026-12-14
 

@@ -13,10 +13,12 @@
 //! The traits are markers: they have no methods, cost nothing at run time, and only change what
 //! compiles.
 
+use laravel::db::{Decode, Json, JsonElement};
 use laravel::http::UploadedFile;
 use laravel::numeric::Decimal;
 use laravel::time::civil::{Date, DateTime, Time};
 use laravel::time::{Timestamp, ZonedDateTime};
+use laravel::validation::Sometimes;
 
 /// A number: whole numbers, `f32`, `f64` and `Decimal`, or an `Option` of one.
 #[diagnostic::on_unimplemented(
@@ -88,6 +90,26 @@ pub trait Uploaded: sealed::Stored {}
 )]
 pub trait Holds<V>: sealed::OwnValue<V> {}
 
+/// One value that a form may offer as a choice of several, for `.radio()` and `.buttons()`: an
+/// enum that derives `laravel::Enum`, a value a field kind offers with fixed choices
+/// ([`Control::select`](crate::kind::Control::select)), such as a whole number or text, or an
+/// `Option` of one.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't one value of several choices",
+    label = "needs a field that holds one choice",
+    note = "`.radio()` and `.buttons()` pick one value of an enum that derives `laravel::Enum`, or an `Option` of one; a list of them, `Vec<Finish>`, takes `.checkboxes()`"
+)]
+pub trait Choosable {}
+
+/// A list of values ticked in boxes, for `.checkboxes()`: a `Vec` of an enum that derives
+/// `laravel::Enum`, the `Json` column that keeps one, a `Sometimes` or an `Option` of one.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't a list of choices",
+    label = "needs a field that holds several choices",
+    note = "`.checkboxes()` ticks the values of a `Vec` of an enum that derives `laravel::Enum`, of the `Json` column that keeps one, or of an `Option` of either; a field of one choice takes `.radio()` or `.buttons()`"
+)]
+pub trait Tickable {}
+
 /// Implements a marker trait for each type, and for an `Option` of each type that has it.
 macro_rules! marks {
     ($trait:ident: $($type:ty),* $(,)?) => {
@@ -127,6 +149,18 @@ impl<V> Holds<V> for Option<V> {}
 impl Holds<&str> for String {}
 #[diagnostic::do_not_recommend]
 impl Holds<&str> for Option<String> {}
+
+#[diagnostic::do_not_recommend]
+impl<T: JsonElement + Decode> Choosable for T {}
+
+#[diagnostic::do_not_recommend]
+impl<T: Choosable> Tickable for Vec<T> {}
+#[diagnostic::do_not_recommend]
+impl<T: Tickable> Tickable for Json<T> {}
+#[diagnostic::do_not_recommend]
+impl<T: Tickable> Tickable for Sometimes<T> {}
+#[diagnostic::do_not_recommend]
+impl<T: Tickable> Tickable for Option<T> {}
 
 /// The supertraits that keep [`Uploaded`] and [`Holds`] to Navis's own impls.
 mod sealed {

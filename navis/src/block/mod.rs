@@ -109,8 +109,14 @@ impl Block {
         for block in blocks {
             if let Some(form) = block.form.clone() {
                 form.check_columns(drawing.columns);
+                form.check_controls();
                 let name = form.key.as_deref().map(|key| form_name(key, drawn));
                 let mut sections = form.view(drawing.names, drawing.zone);
+                // A page with what is wrong in one of its forms leads to that, not to a field of
+                // another form.
+                if drawing.flashed.errors.is_some() {
+                    crate::form::without_autofocus(&mut sections);
+                }
                 if let Some(name) = &name {
                     // Two forms may have fields of the same name; their boxes keep apart.
                     for field in sections.iter_mut().flat_map(|section| &mut section.fields) {

@@ -1,0 +1,17 @@
+error[E0277]: `laravel::db::Json<Vec<Finish>>` isn't one value of several choices
+  --> tests/compile-fail/form_radio_on_list.rs:56:33
+   |
+56 |     form.field(Order::finishes).radio()
+   |                                 ^^^^^ needs a field that holds one choice
+   |
+   = help: the trait `Choosable` is not implemented for `laravel::db::Json<Vec<Finish>>`
+   = note: `.radio()` and `.buttons()` pick one value of an enum that derives `laravel::Enum`, or an `Option` of one; a list of them, `Vec<Finish>`, takes `.checkboxes()`
+note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::radio`
+  --> src/form/options.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn radio(mut self) -> Self
+...
+   |         C::Value: Choosable,
+   |                   ^^^^^^^^^ required by this bound in `form::options::<impl Form<M, C, I>>::radio`

@@ -33,6 +33,12 @@ pub(crate) struct FieldSpec {
     pub(super) when: Option<(&'static str, Vec<String>)>,
     /// A select with search whatever the number of its values.
     pub(super) searchable: bool,
+    /// Its values laid out to pick from, in place of the control its type takes.
+    pub(super) layout: Option<ChoiceLayout>,
+    /// What its box of text offers as the user types.
+    pub(crate) suggestions: Vec<String>,
+    /// The cursor starts in it when the form opens.
+    pub(super) autofocus: bool,
     /// The icons and colours of its values, borrowed from the table's column of the same name.
     pub(super) marks: Marks,
     /// For a belongs-to's key: which of the related records it offers.
@@ -46,6 +52,27 @@ pub(crate) struct FieldSpec {
     /// Which of the resource's forms show it, and which show it without sending it, when the
     /// form says.
     pub(super) per_form: Option<PerForm>,
+}
+
+/// How a field's choices are laid out on the form, all in sight: [`Form::radio`],
+/// [`Form::buttons`] or [`Form::checkboxes`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChoiceLayout {
+    Radio,
+    Buttons,
+    Checkboxes,
+}
+
+impl ChoiceLayout {
+    /// The method that asks for it, which is also the control the form's template knows one
+    /// choice by.
+    pub(super) const fn name(self) -> &'static str {
+        match self {
+            Self::Radio => "radio",
+            Self::Buttons => "buttons",
+            Self::Checkboxes => "checkboxes",
+        }
+    }
 }
 
 /// What a resource's form says of one field's place in its two forms, the form for a new record
@@ -252,6 +279,38 @@ impl FieldSpec {
         self.kind = Some(kind);
     }
 
+    /// Lays its choices out as `layout` says, in place of a select with search.
+    pub(crate) fn lay_out(&mut self, layout: ChoiceLayout) {
+        self.layout = Some(layout);
+        self.searchable = false;
+    }
+
+    /// Stops when its choices can't be laid out or its box takes no suggestions: an enum and a
+    /// kind's fixed choices carry no mark of their own in a field's type.
+    fn check_control(&self, form: &str) {
+        if self.layout.is_none() && self.suggestions.is_empty() {
+            return;
+        }
+        let name = self.field.name;
+        let drawn = self.fills().map(|kind| kind.name());
+        match self.layout {
+            Some(ChoiceLayout::Checkboxes) => assert!(
+                list_shape(&self.field.kind) == Some(ListShape::Choices),
+                "Navis: {form} ticks the values of `{name}` in `.checkboxes()`, which isn't a list of an enum's values"
+            ),
+            Some(layout) => assert!(
+                drawn == Some("select"),
+                "Navis: {form} shows `{name}` with `.{}()`, which has no fixed choices: it takes an enum's value, or a field kind that draws `Control::select(..)`",
+                layout.name()
+            ),
+            None => {}
+        }
+        assert!(
+            self.suggestions.is_empty() || matches!(drawn, Some("text" | "email" | "url" | "tel")),
+            "Navis: {form} gives `{name}` suggestions, which only a box of one line of text shows"
+        );
+    }
+
     /// Its money, when its kind is money.
     pub(crate) fn money(&self) -> Option<Money> {
         let (currency, minor) = self.kind.as_ref()?.money?;
@@ -281,6 +340,9 @@ impl FieldSpec {
             accept: Vec::new(),
             when: None,
             searchable: false,
+            layout: None,
+            suggestions: Vec::new(),
+            autofocus: false,
             marks: Marks::default(),
             options: None,
             record_title: None,
@@ -365,10 +427,29 @@ impl PageForm {
         check_spans(&self.fields, self.sections.columns.map_or(panel, Columns::count), &form);
     }
 
+    /// Stops when a field's control can't be drawn as the form asks.
+    pub(crate) fn check_controls(&self) {
+        check_controls(&self.fields, &format!("the page's form of `{}`", self.input));
+    }
+
+    /// The cursor starts in the field being described.
+    #[track_caller]
+    pub(crate) fn autofocus(&mut self) {
+        self.last().autofocus = true;
+        check_autofocus(&self.fields, &format!("the page's form of `{}`", self.input));
+    }
+
     /// Its sections, as the panel's forms draw them.
     pub(crate) fn view(&self, names: &Names<'_>, zone: &TimeZone) -> Vec<SectionView> {
         let read = |spec: &FieldSpec| self.values.get(spec.field.name).and_then(json_scalar);
-        sections_of(&self.fields, (&[], &[], &[]), self.sections.columns, &read, names, zone)
+        sections_of(
+            (&self.fields, &[]),
+            (&[], &[], &[]),
+            self.sections.columns,
+            &read,
+            names,
+            zone,
+        )
     }
 }
 
@@ -437,6 +518,22 @@ pub(crate) fn with_kinds(
         }
     }
     errors
+}
+
+/// Stops when a field's control can't be drawn as `form` asks.
+pub(super) fn check_controls(fields: &[FieldSpec], form: &str) {
+    for spec in fields {
+        spec.check_control(form);
+    }
+}
+
+/// Stops when the cursor would start in two fields of `form`.
+#[track_caller]
+pub(super) fn check_autofocus(fields: &[FieldSpec], form: &str) {
+    let mut asked = fields.iter().filter(|spec| spec.autofocus).map(|spec| spec.field.name);
+    if let (Some(first), Some(second)) = (asked.next(), asked.next()) {
+        panic!("Navis: {form} starts the cursor in both `{first}` and `{second}`; keep `.autofocus()` on one field");
+    }
 }
 
 /// Stops when a field of `fields` spans more columns than its section has; `columns` is the
@@ -516,4 +613,83 @@ pub(crate) struct AffixView {
     /// What running it does, said under the question.
     pub explain: Option<String>,
     pub color: &'static str,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChoiceLayout, PageForm};
+    use laravel::Enum;
+    use serde::{Deserialize, Serialize};
+
+    #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+    enum Rig {
+        Sloop,
+        Ketch,
+    }
+
+    #[laravel::input]
+    struct Trip {
+        rig: Option<Rig>,
+        rigs: Vec<Rig>,
+        harbour: String,
+        words: Vec<String>,
+        notes: String,
+        windy: bool,
+    }
+
+    /// A form whose field `name` is changed by `change`, its controls checked.
+    fn checked(name: &str, change: impl Fn(&mut PageForm)) {
+        let mut form = PageForm::of::<Trip>();
+        form.select(name, "Trip");
+        change(&mut form);
+        form.check_controls();
+    }
+
+    #[test]
+    fn choices_are_laid_out_and_text_takes_suggestions() {
+        checked("rig", |form| form.last().lay_out(ChoiceLayout::Radio));
+        checked("rig", |form| form.last().lay_out(ChoiceLayout::Buttons));
+        checked("rigs", |form| form.last().lay_out(ChoiceLayout::Checkboxes));
+        checked("harbour", |form| form.last().suggestions = vec!["Odesa".to_owned()]);
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "Navis: the page's form of `Trip` shows `harbour` with `.radio()`, which has no fixed choices"
+    )]
+    fn radio_buttons_need_choices() {
+        checked("harbour", |form| form.last().lay_out(ChoiceLayout::Radio));
+    }
+
+    #[test]
+    #[should_panic(expected = "shows `windy` with `.buttons()`, which has no fixed choices")]
+    fn a_yes_or_no_is_a_switch() {
+        checked("windy", |form| form.last().lay_out(ChoiceLayout::Buttons));
+    }
+
+    #[test]
+    #[should_panic(expected = "ticks the values of `words` in `.checkboxes()`, which isn't a list of an enum's values")]
+    fn checkboxes_need_an_enums_values() {
+        checked("words", |form| form.last().lay_out(ChoiceLayout::Checkboxes));
+    }
+
+    #[test]
+    #[should_panic(expected = "gives `notes` suggestions, which only a box of one line of text shows")]
+    fn a_box_of_several_lines_takes_no_suggestions() {
+        checked("notes", |form| {
+            let notes = form.last();
+            notes.suggestions = vec!["Calm".to_owned()];
+            notes.kind = Some(crate::kind::Fills::new::<_, String>(crate::kind::TextareaKind::new(4)));
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "starts the cursor in both `rig` and `harbour`; keep `.autofocus()` on one field")]
+    fn the_cursor_starts_in_one_field() {
+        checked("rig", |form| {
+            form.autofocus();
+            form.select("harbour", "Trip");
+            form.autofocus();
+        });
+    }
 }

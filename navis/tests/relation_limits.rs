@@ -7,7 +7,10 @@ mod support;
 use laravel::model::{BelongsTo, HasMany, create, model};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use navis::{Action, Actions, Done, InputForm, Page, Permission, RecordContext, Relations, Resource};
+use navis::{
+    Action, Actions, AfterSave, Done, Filled, Form, InputForm, Page, Permission, RecordContext, Relations, Resource,
+    Values,
+};
 use support::{User, app, sqlite};
 
 #[model]
@@ -61,12 +64,23 @@ pub struct StorePost {
     pub title: String,
 }
 
-/// Posts, with an action allowed as deleting is, offered on the record too.
+/// Posts, with an action allowed as deleting is, offered on the record too, and one that fills
+/// the title.
 pub struct Posts;
 
 #[navis::resource(input = StorePost, relations(author))]
 impl Resource for Posts {
     type Model = Post;
+
+    fn form(form: Form<Post>) -> Form<Post> {
+        form.after_create(AfterSave::View)
+            .after_update(AfterSave::View)
+            .field(Post::title)
+            .suffix_action(
+                Action::new("Suggest")
+                    .run_form(async |_: Option<Post>, _: Values<Post>| Ok(Filled::set(Post::title, "Suggested"))),
+            )
+    }
 
     fn actions(actions: Actions<Post>) -> Actions<Post> {
         actions.row(
@@ -240,6 +254,60 @@ async fn a_dialog_sent_back_stays_in_the_list() -> laravel::Result<()> {
             .assert_see("name=\"_via\" value=\"authors/1/posts\"")
             .assert_see(&format!("\"Navis-Page\":\"{page}?{POSTS}\""));
     }
+    Ok(())
+}
+
+/// A field's action run by the script draws the form again, still in the list.
+#[tokio::test]
+async fn a_fields_action_keeps_the_form_in_the_list() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    blog(&app).await?;
+    for (form, page) in [("nv-page-form", false), ("nv-dialog-form", true)] {
+        let html = app
+            .post("/admin/posts/fields/title/suggest")
+            .acting_as(&admin)
+            .header("HX-Request", "true")
+            .header("HX-Target", form)
+            .form([("_via", "authors/1/posts"), ("author_id", "7"), ("title", "")])
+            .await
+            .assert_ok()
+            .text();
+        assert!(html.contains("value=\"Suggested\""), "{html}");
+        assert!(html.contains("name=\"_via\" value=\"authors/1/posts\""), "{html}");
+        // The new post's author stays the list's, shown and not asked.
+        assert!(
+            html.contains("<p class=\"nv-picker-text\" id=\"nv-field-author_id\">Ann</p>"),
+            "{html}"
+        );
+        assert!(!html.contains("_another"), "{html}");
+        let named = html.contains(&format!("\"Navis-Page\":\"/admin/posts/create?{POSTS}\""));
+        assert_eq!(named, page, "{html}");
+    }
+    Ok(())
+}
+
+/// A form that goes to the record once saved opens it in the list it was opened from, so the
+/// list's limits hold there too.
+#[tokio::test]
+async fn a_saved_record_opens_in_the_list() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    blog(&app).await?;
+    for (url, page) in [("/admin/posts/1", "/admin/posts/1"), ("/admin/posts", "/admin/posts/2")] {
+        let sent = app
+            .post(url)
+            .acting_as(&admin)
+            .form([("_via", "authors/1/posts"), ("author_id", "1"), ("title", "Saved")])
+            .await;
+        sent.assert_redirect_to(format!("{page}?{POSTS}"));
+        let html = get(&app, &admin, &format!("{page}?{POSTS}"), false).await;
+        assert!(!html.contains("nv-delete-record"));
+    }
+    // On its own, the record opens as it is.
+    app.post("/admin/posts/1")
+        .acting_as(&admin)
+        .form([("author_id", "1"), ("title", "Saved")])
+        .await
+        .assert_redirect_to("/admin/posts/1");
     Ok(())
 }
 

@@ -1605,7 +1605,9 @@ document.addEventListener("DOMContentLoaded", function () {
     // The browser focuses the first control, the close button; the window takes the
     // focus instead, unless a control asks for it with autofocus.
     var window_ = dialog.querySelector(".nv-modal-window");
-    if (window_ && !dialog.querySelector("[autofocus]")) window_.focus({ preventScroll: true });
+    var wanted = dialog.querySelector("[autofocus]");
+    if (wanted && wanted.tomselect) focusClosed(wanted.tomselect);
+    else if (window_ && document.activeElement !== wanted) window_.focus({ preventScroll: true });
   }
 
   function closeModal(dialog) {
@@ -1970,7 +1972,14 @@ document.addEventListener("DOMContentLoaded", function () {
     });
     return value;
   }
+  // A hidden field holds nothing for a field that waits for it, wherever each stands in the
+  // form: followed until nothing changes, as the server reads it.
   function followConditions(form) {
+    var rounds = form.querySelectorAll("[data-visible-when]").length;
+    while (rounds-- > 0 && followOnce(form));
+  }
+  function followOnce(form) {
+    var changed = false;
     form.querySelectorAll("[data-visible-when]").forEach(function (item) {
       var values = JSON.parse(item.dataset.visibleValues || "[]");
       var shown = values.indexOf(sentValue(form, item.dataset.visibleWhen)) !== -1;
@@ -1979,6 +1988,7 @@ document.addEventListener("DOMContentLoaded", function () {
         void item.offsetWidth;
         item.classList.add("is-appearing");
       }
+      if (item.hidden === shown) changed = true;
       item.hidden = !shown;
       item.querySelectorAll("input, select, textarea, button").forEach(function (control) {
         if (!shown && !control.disabled) {
@@ -1995,6 +2005,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
       });
     });
+    return changed;
   }
   function followAllConditions() {
     document.querySelectorAll("form").forEach(function (form) {
@@ -2171,6 +2182,8 @@ document.addEventListener("DOMContentLoaded", function () {
       };
     }
     if (built.indexOf(select) === -1) built.push(select);
+    // The field the cursor starts in: the box drawn over it takes the focus on.
+    var focused = document.activeElement === select;
     var ts = new window.TomSelect(select, Object.assign({
       maxOptions: null,
       maxItems: multiple ? null : 1,
@@ -2234,6 +2247,7 @@ document.addEventListener("DOMContentLoaded", function () {
       },
     }, remote, compact));
     if (compact.plugins) foldChips(ts, chipValues, select.dataset.moreLabel || "");
+    if (focused) focusClosed(ts);
     classes.split(" ").filter(Boolean).forEach(function (name) { select.classList.add(name); });
     ["dropdown_open", "dropdown_close", "blur", "type", "item_add", "item_remove"].forEach(function (event) {
       ts.on(event, function () {
@@ -2243,6 +2257,15 @@ document.addEventListener("DOMContentLoaded", function () {
         makeRoomInMenu(ts);
       });
     });
+  }
+
+  // Puts the cursor in the box of `ts` without opening its list, as a native select takes it; a
+  // picker that asks the server for its records opens with those it finds.
+  function focusClosed(ts) {
+    ts.settings.openOnFocus = false;
+    ts.focus();
+    // Tom Select answers to the focus right after this.
+    setTimeout(function () { ts.settings.openOnFocus = true; }, 0);
   }
 
   // Shows the first `count` chips of `ts` and a "+N" for the others, which shows them all; a

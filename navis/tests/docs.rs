@@ -997,6 +997,26 @@ mod form_block {
     }
 }
 
+/// Choices laid out on the form, suggestions and the first field, from `docs/forms.md`.
+mod choices_guide {
+    use navis::{Complete, Form};
+
+    use super::shop::{Customer, Product};
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn product(form: Form<Product>) -> Form<Product, impl Complete> {
+        form.field(Product::status).buttons().field(Product::category).radio()
+    }
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn customer(form: Form<Customer>) -> Form<Customer, impl Complete> {
+        form.field(Customer::name)
+            .autofocus()
+            .field(Customer::city)
+            .suggestions(["Odesa", "Gdansk", "Rotterdam"])
+    }
+}
+
 /// Fields shown on a condition, from `docs/forms.md`.
 mod condition_guide {
     use laravel::time::civil::Date;

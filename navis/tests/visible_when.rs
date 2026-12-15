@@ -259,6 +259,76 @@ async fn a_field_waiting_for_a_hidden_one_is_hidden_too(connection: ConnectionCo
     Ok(())
 }
 
+/// Whether the page shows the field `name`.
+fn shows(html: &str, name: &str) -> bool {
+    let at = html.find(&format!("id=\"nv-field-{name}\"")).expect("the field");
+    let item = html[..at].rfind("<div class=\"nv-form-item\"").expect("its place");
+    let tag = &html[item..item + html[item..].find('>').expect("the tag's end")];
+    !tag.ends_with(" hidden")
+}
+
+/// The page draws a chain of conditions as the server reads it: a field whose own condition
+/// holds, but whose other field is hidden, is hidden too.
+async fn a_chain_is_drawn_as_the_server_reads_it(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin) = shop(connection).await?;
+    let page = async |url: &'static str| app.get(url).acting_as(&admin).await.assert_ok().text();
+    app.scope(async || {
+        Refund::find(1)
+            .await?
+            .expect("the refund")
+            .update()
+            .status("open")
+            .reason("other".to_owned())
+            .await
+    })
+    .await?;
+    let html = page("/admin/refunds/1/edit").await;
+    assert!(!shows(&html, "reason"));
+    assert!(!shows(&html, "details"));
+    // Nor does the record's page show them.
+    let html = page("/admin/refunds/1").await;
+    assert!(!html.contains("Reason") && !html.contains("Details"), "{html}");
+    // The status is only shown there, and decides the same.
+    let html = page("/admin/frozen-refunds/1/edit").await;
+    assert!(!shows(&html, "reason") && !shows(&html, "details"));
+
+    app.scope(async || {
+        Refund::find(1)
+            .await?
+            .expect("the refund")
+            .update()
+            .status("refused")
+            .await
+    })
+    .await?;
+    let html = page("/admin/refunds/1/edit").await;
+    assert!(shows(&html, "reason") && shows(&html, "details"));
+
+    // Sent back with what is wrong, the form shows what the server read in it.
+    for (status, shown) in [("open", false), ("refused", true)] {
+        let html = app
+            .post("/admin/refunds/1")
+            .acting_as(&admin)
+            .header("HX-Request", "true")
+            .header("HX-Target", "nv-dialog-form")
+            .form([
+                ("status", status),
+                ("is_partial", "1"),
+                ("reason", "other"),
+                ("details", ""),
+            ])
+            .await
+            .assert_unprocessable()
+            .text();
+        assert_eq!(
+            (shows(&html, "reason"), shows(&html, "details")),
+            (shown, shown),
+            "{status}"
+        );
+    }
+    Ok(())
+}
+
 async fn a_field_not_sent_holds_what_the_record_has(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin) = shop(connection).await?;
     // The status isn't sent, so the record stays refused, and its reason shows.
@@ -328,6 +398,7 @@ on_each_database! {
     a_value_sent_for_a_hidden_field_is_not_written => "navis_visible_when_hidden",
     a_shown_field_is_written_and_its_rules_hold => "navis_visible_when_shown",
     a_field_waiting_for_a_hidden_one_is_hidden_too => "navis_visible_when_chain",
+    a_chain_is_drawn_as_the_server_reads_it => "navis_visible_when_drawn",
     a_field_not_sent_holds_what_the_record_has => "navis_visible_when_not_sent",
     a_step_and_an_action_read_the_condition_too => "navis_visible_when_step",
 }

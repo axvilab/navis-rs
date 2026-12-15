@@ -13,11 +13,13 @@
 {%- set before = field_action(field.prefix_action, action ~ "/fields/" ~ field.name ~ "/" ~ field.prefix_action.slug, form_id) if field.prefix_action else none -%}
 {%- set after = field_action(field.suffix_action, action ~ "/fields/" ~ field.name ~ "/" ~ field.suffix_action.slug, form_id) if field.suffix_action else none -%}
 {%- set problem = error(field.name) -%}
+{#- The cursor starts here, unless the form came back with what is wrong: it leads there. -#}
+{%- set focus = field.autofocus and not (errors | default(false)) -%}
 {#- A page's form that wasn't the one sent back shows its own values, not what was typed in another. -#}
 {%- set keep_old = not (fresh | default(false)) -%}
 {#- A field shown only while another holds some value: hidden from the start when it doesn't,
     by what was sent or else by the record; the script follows the other field from there. -#}
-{%- set shown = ((old(field.when.field, field.when.current) if keep_old else field.when.current) | string) in field.when.values if field.when else true -%}
+{%- set shown = navis_field_shown(field.when, old if keep_old else none) -%}
 <div class="nv-form-item" data-span="{{ field.span }}"
   {%- if field.when %} data-visible-when="{{ field.when.field }}" data-visible-values='{{ field.when.values | tojson }}'{% endif %}
   {%- if not shown %} hidden{% endif %}>
@@ -28,14 +30,18 @@
   <div class="nv-field{% if problem %} is-invalid{% endif %}">
   {#- An unticked box sends nothing, so "0" goes first. -#}
   <input type="hidden" name="{{ field.name }}" value="0">
-  {{ nv.toggle(name=field.name, id=field.id, label=field.label, description=field.helper, checked=(old(field.name, field.value) if keep_old else field.value) == "1") }}
+  {{ nv.toggle(name=field.name, id=field.id, label=field.label, description=field.helper, checked=(old(field.name, field.value) if keep_old else field.value) == "1", autofocus=focus) }}
   {%- if problem %}<p class="nv-field-error" id="{{ field.id }}-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
   </div>
-{%- elif field.control in ["choices", "rows", "pairs"] %}
+{%- elif field.control in ["choices", "radio", "buttons", "rows", "pairs"] %}
   {#- Several controls under one label: a group the label names. -#}
+  {%- set one = field.control in ["radio", "buttons"] %}
   {%- set items = (old(field.name, field.items) if keep_old else field.items) %}
-  <div class="nv-field{% if problem %} is-invalid{% endif %}" role="group" aria-labelledby="{{ field.id }}-label"{% if field.helper %} aria-describedby="{{ field.id }}-helper"{% endif %}>
-    <div class="nv-field-top"><span class="nv-field-label" id="{{ field.id }}-label">{{ field.label }}</span></div>
+  <div class="nv-field{% if problem %} is-invalid{% endif %}" role="{{ "radiogroup" if one else "group" }}" aria-labelledby="{{ field.id }}-label"
+    {%- if one and field.required %} aria-required="true"{% endif %}
+    {%- if one and problem %} aria-describedby="{{ field.id }}-error{% if field.helper %} {{ field.id }}-helper{% endif %}"
+    {%- elif field.helper %} aria-describedby="{{ field.id }}-helper"{% endif %}>
+    <div class="nv-field-top"><span class="nv-field-label" id="{{ field.id }}-label">{{ field.label }}{% if field.required %}<sup class="nv-required" aria-hidden="true">*</sup>{% endif %}</span></div>
     <div class="nv-field-control">
       {% include "navis::partials.list-" ~ field.control %}
       {%- if field.helper %}<p class="nv-field-helper" id="{{ field.id }}-helper">{{ field.helper }}</p>{% endif %}
@@ -68,9 +74,9 @@
         which the select with search makes needless. -#}
     {%- set choose = nv.affix_button(label=__("Choose…"), icon="text-search", type="submit", attrs={"formaction": field.picker.choose, "formnovalidate": "", "data-pick-choose": "", "title": __("Choose…")}) if field.picker.remote else "" %}
     {%- set buttons %}{{ choose }}{{ edit }}{{ create }}{% endset %}
-    {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, suffix_action=buttons if (field.picker.create or field.picker.edit or field.picker.remote) else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, autofocus=focus, suffix_action=buttons if (field.picker.create or field.picker.edit or field.picker.remote) else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
   {%- elif field.control == "select" %}
-    {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required) }}
+    {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=__("Select an option"), invalid=true if problem else false, required=field.required, autofocus=focus) }}
   {%- elif field.control == "tags" %}
     {%- set items = (old(field.name, field.items) if keep_old else field.items) %}
     {% include "navis::partials.list-tags" %}
@@ -81,16 +87,20 @@
   {%- elif field.control == "markdown" %}
     {% include "navis::partials.markdown" %}
   {%- elif field.control == "textarea" %}
-    {{ nv.textarea(name=field.name, id=field.id, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if problem else false, required=field.required) }}
+    {{ nv.textarea(name=field.name, id=field.id, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, rows=field.rows, autosize=true, invalid=true if problem else false, required=field.required, autofocus=focus) }}
   {%- elif field.control in ["date", "time", "datetime-local"] %}
     {#- The browser's own box, which takes typing; the script opens a calendar beside it. -#}
     {%- set calendar %}{{ nv.calendar_button(kind=field.control) }}{% if after %}{{ after }}{% endif %}{% endset %}
-    {{ nv.input(name=field.name, id=field.id, type=field.control, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, step=field.step, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=calendar, attrs={"data-calendar": "", "data-script": vendor_asset("navis", "vendor/vanilla-calendar-pro-3.4.2.min.js"), "data-first-day": first_day, "data-time-zone": time_zone}) }}
+    {{ nv.input(name=field.name, id=field.id, type=field.control, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, step=field.step, invalid=true if problem else false, required=field.required, autofocus=focus, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=calendar, attrs={"data-calendar": "", "data-script": vendor_asset("navis", "vendor/vanilla-calendar-pro-3.4.2.min.js"), "data-first-day": first_day, "data-time-zone": time_zone}) }}
   {%- elif field.control == "password" %}
-    {{ nv.input(name=field.name, id=field.id, type="password", autocomplete="current-password" if field.name == "current_password" else "new-password", invalid=true if problem else false, required=field.required) }}
+    {{ nv.input(name=field.name, id=field.id, type="password", autocomplete="current-password" if field.name == "current_password" else "new-password", invalid=true if problem else false, required=field.required, autofocus=focus) }}
   {%- else %}
     {#- An amount is typed in a box of text, not a number box: people write amounts their own way, `1 234,50`. -#}
-    {{ nv.input(name=field.name, id=field.id, type=field.control, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, inputmode="decimal" if field.decimal_keys else none, autocomplete="off" if field.decimal_keys else none, min=field.min, max=field.max, step=field.step, prefix=field.prefix, suffix=field.suffix, invalid=true if problem else false, required=field.required, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after) }}
+    {{ nv.input(name=field.name, id=field.id, type=field.control, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, inputmode="decimal" if field.decimal_keys else none, autocomplete="off" if field.decimal_keys else none, min=field.min, max=field.max, step=field.step, prefix=field.prefix, suffix=field.suffix, invalid=true if problem else false, required=field.required, autofocus=focus, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=after, attrs={"list": field.id ~ "-suggestions"} if field.suggestions else {}) }}
+    {%- if field.suggestions %}
+    {#- The browser's own list of what to type; any other text may be typed. -#}
+    <datalist id="{{ field.id }}-suggestions">{% for text in field.suggestions %}<option value="{{ text }}"></option>{% endfor %}</datalist>
+    {%- endif %}
   {%- endif %}
   {% endcall %}
 {%- endif %}

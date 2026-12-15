@@ -2562,7 +2562,8 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-checkbox:disabled,
 .nv-radio:disabled { opacity: 0.55; }
 .nv-choice.is-invalid .nv-checkbox,
-.nv-choice.is-invalid .nv-radio { outline: 2px solid var(--nv-danger); outline-offset: 1px; border-radius: 0.2rem; }
+.nv-choice.is-invalid .nv-radio { outline: 2px solid var(--nv-danger); outline-offset: 1px; }
+.nv-choice.is-invalid .nv-checkbox { border-radius: 0.2rem; }
 .nv-choice-text { display: grid; gap: var(--nv-space-1); }
 .nv-choice-label { font-weight: 500; }
 .nv-choice-description { color: var(--nv-muted); font-size: calc(var(--fs) * 0.9); }
@@ -3190,6 +3191,52 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 }
 .nv-radio-group { display: grid; gap: var(--nv-space-4); }
 .nv-radio-group.is-inline { display: flex; flex-wrap: wrap; gap: var(--nv-space-4) var(--nv-space-8); }
+/* One choice as a row of buttons: a group like the theme switch's, whose buttons go on to the
+   next line when the row is too narrow. The radio button under each takes the focus and the
+   click, unseen. */
+.nv-choice-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px;
+  border: 1px solid var(--nv-line-strong);
+  border-radius: var(--r);
+  background: var(--nv-surface-2);
+}
+.nv-choice-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nv-space-3);
+  min-width: 0;
+  max-width: 100%;
+  min-height: calc(var(--h) - 6px);
+  padding: var(--nv-space-1) calc(var(--h) * 0.35);
+  border: 1px solid transparent;
+  border-radius: calc(var(--r) * 0.75);
+  color: var(--nv-muted);
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.nv-choice-button:hover { color: var(--nv-ink); }
+.nv-choice-button svg { flex: none; width: calc(var(--fs) * 1.15); height: calc(var(--fs) * 1.15); }
+.nv-choice-button-input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+.nv-choice-button:has(:checked) {
+  border-color: var(--nv-line);
+  background: var(--nv-surface);
+  color: var(--nv-brand-ink);
+  box-shadow: var(--nv-shadow);
+}
+.nv-choice-button:has(:focus-visible) { outline: 2px solid var(--nv-focus); outline-offset: 1px; }
+.nv-field.is-invalid .nv-choice-buttons { border-color: var(--nv-danger); }
+.nv-form-disabled .nv-choice-button { cursor: not-allowed; }
+.nv-choice-label { overflow-wrap: anywhere; }
 /* By the form's own width, so a dialog or a drawer counts as well as the window: three or four
    columns become two where they would be too narrow for a date and time, and a narrow form is
    one column. */

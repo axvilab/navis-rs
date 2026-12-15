@@ -80,6 +80,15 @@
       </div>
       {% endcall %}
     </div>
+    <div class="nv-form-item">
+      {% call nv.fieldset(label="Status", contained=false) %}
+      <div class="nv-choice-buttons">
+        {{ nv.choice_button(name="g-status", value="draft", label="Draft", checked=true) }}
+        {{ nv.choice_button(name="g-status", value="active", label="Active") }}
+        {{ nv.choice_button(name="g-status", value="archived", label="Archived") }}
+      </div>
+      {% endcall %}
+    </div>
     <div class="nv-form-item">{{ nv.search_field(name="g-search", label="Search", placeholder="Search") }}</div>
     <div class="nv-form-item">{{ nv.one_time_code(name="g-code", label="Code") }}</div>
   </div>

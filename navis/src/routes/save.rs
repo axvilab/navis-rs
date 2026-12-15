@@ -392,6 +392,7 @@ impl Conditions {
         }
         let hidden: Vec<(&'static str, Option<Value>)> = form::hidden(&self.all, &values)
             .into_iter()
+            .filter(|condition| condition.sent)
             .map(|condition| (condition.field, condition.empty.clone()))
             .collect();
         let names: Vec<&'static str> = hidden.iter().map(|(field, _)| *field).collect();
@@ -621,7 +622,7 @@ async fn answer<U: PanelUser>(
                 let table = state.0.url(&format!("/{}", resource.info().slug));
                 format!("{table}/create?back={}", crate::table::list::encode(&back))
             } else {
-                after_save(state, resource, request, &saved, key.is_some())
+                after_save(state, resource, request, &saved, key.is_some(), sent.via.as_deref())
                     .await?
                     .unwrap_or(back)
             };
@@ -644,23 +645,28 @@ async fn answer<U: PanelUser>(
 
 /// Where a form goes once the record with key `saved` is saved, as the form or else the panel
 /// says: `None` for back where it came from, which is also where it goes when the record has no
-/// page of its own the user may open, or the user may not change it.
+/// page of its own the user may open, or the user may not change it. Saved from a related list,
+/// `via`, the record opens in that list, whose limits hold on its pages too.
 async fn after_save(
     state: &State,
     resource: &dyn AnyResource,
     request: &Request,
     saved: &str,
     editing: bool,
+    via: Option<&str>,
 ) -> laravel::Result<Option<String>> {
+    let limits = relation_limits(state, resource, via);
+    let may_edit = limits.as_ref().is_none_or(|limits| limits.edit);
     let panel = if editing {
         state.0.after_update
     } else {
         state.0.after_create
     };
     let slug = &resource.info().slug;
-    Ok(match resource.after_save(editing).unwrap_or(panel) {
+    let next = match resource.after_save(editing).unwrap_or(panel) {
         AfterSave::View if resource.may_view_record(request, saved).await? => view_url(state, slug, saved),
-        AfterSave::Edit if resource.may_update(request, saved).await? => Some(edit_url(state, slug, saved)),
+        AfterSave::Edit if may_edit && resource.may_update(request, saved).await? => Some(edit_url(state, slug, saved)),
         _ => None,
-    })
+    };
+    Ok(next.map(|url| with_via(&url, limits.as_ref())))
 }

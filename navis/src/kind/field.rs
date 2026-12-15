@@ -1,7 +1,7 @@
 //! Field kinds: how a form's field is edited, what it starts with, and how what was sent is read.
 
 use std::any::Any;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use laravel::time::Timestamp;
 use laravel::time::civil::{self, Date};
@@ -378,6 +378,22 @@ impl Fills {
 
     pub(crate) fn control(&self, cx: &FieldContext<'_>) -> Control {
         (self.control)(self.kind.as_ref(), cx)
+    }
+
+    /// The name of the control it draws, as the form's template knows it. Which control it is
+    /// doesn't follow the reader, so the panel's texts in English will do.
+    pub(crate) fn name(&self) -> &'static str {
+        static ENGLISH: LazyLock<I18n> =
+            LazyLock::new(|| I18n::new(&[], &[]).unwrap_or_else(|error| panic!("Navis: {error}")));
+        let cx = FieldContext {
+            name: "",
+            lang: "en",
+            i18n: &ENGLISH,
+            formats: &Formats::new("en"),
+            zone: &TimeZone::UTC,
+            now: Timestamp::now(),
+        };
+        self.control(&cx).shape.name()
     }
 
     pub(crate) fn fill(&self, value: &CellValue, cx: &FieldContext<'_>) -> String {
