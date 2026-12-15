@@ -386,5 +386,7 @@
     "The password is incorrect.": "Das Passwort ist falsch.",
     "This password reset token is invalid.": "Dieser Link zum Zurücksetzen des Passworts ist ungültig.",
     "opens in a new tab": "wird in einem neuen Tab geöffnet",
-    "has a badge inside": "enthält ein Badge"
+    "has a badge inside": "enthält ein Badge",
+    "This could not be loaded.": "Das konnte nicht geladen werden.",
+    "Try again": "Erneut versuchen"
 }

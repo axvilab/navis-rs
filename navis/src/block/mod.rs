@@ -33,12 +33,14 @@ mod content;
 mod figures;
 mod input;
 mod layout;
+mod live;
 
 pub use self::chart::Chart;
 pub use self::content::*;
 pub use self::figures::*;
 pub use self::input::*;
 pub use self::layout::*;
+pub use self::live::*;
 
 /// One block of a page, as any of its kinds turns into: [`Page::add`](crate::Page) takes
 /// anything that does.
@@ -58,6 +60,9 @@ pub struct Block {
     /// A page's form, whose fields are drawn when the page is.
     #[serde(skip)]
     form: Option<std::sync::Arc<crate::form::PageForm>>,
+    /// A live block's handler, until the block is worked out.
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "live::misplaced")]
+    live: Option<live::LiveRun>,
 }
 
 impl Block {
@@ -72,6 +77,7 @@ impl Block {
             hide_on: None,
             span: None,
             form: None,
+            live: None,
         }
     }
 
@@ -444,6 +450,16 @@ impl From<String> for Block {
     }
 }
 
+/// Several blocks as one, under each other: what a [`Live`] block's handler gives for more than
+/// one.
+impl From<Vec<Block>> for Block {
+    fn from(blocks: Vec<Block>) -> Self {
+        let mut group = Block::new("group");
+        group.children = blocks;
+        group
+    }
+}
+
 /// A record's page, as blocks: its sections, each a grid of its values drawn as the table and
 /// the form draw them, in their tabs, with their fieldsets.
 pub(crate) fn record_blocks(sections: &[crate::record_view::EntrySection], columns: u8) -> Vec<Block> {
@@ -801,10 +817,10 @@ fn among_fields(block: &Block) -> Block {
 }
 
 settings!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Chart<T, K, S>
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Live, Chart<T, K, S>
 );
 into_block!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Live
 );
 
 #[cfg(test)]

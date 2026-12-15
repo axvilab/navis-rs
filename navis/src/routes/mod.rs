@@ -119,6 +119,40 @@ async fn enter<U: PanelUser>(
     state: &State,
     request: &Request,
 ) -> laravel::Result<Result<Visit<U>, Response>> {
+    // A piece of a page that HTMX asked for doesn't draw the menu.
+    let draws_menu = request.header("hx-request") != Some("true");
+    let visit = let_in(auth, state, request, draws_menu).await?;
+    Ok(match visit {
+        Ok(visit) => Ok(Visit {
+            notices: request.session()?.pull(NOTICES_KEY).unwrap_or_default(),
+            ..visit
+        }),
+        Err(response) => Err(response),
+    })
+}
+
+/// [`enter`] for a request the page makes by itself, such as a live block's: what the session
+/// keeps for the next request (notices, a form's errors and what was typed) waits for the one the
+/// user makes, and no menu is worked out. The session is saved whole at the end of every request,
+/// the last one winning, so the script also keeps such requests out of the way of those the user
+/// sends (`live.js`).
+async fn enter_quietly<U: PanelUser>(
+    auth: &Auth<U>,
+    state: &State,
+    request: &Request,
+) -> laravel::Result<Result<Visit<U>, Response>> {
+    request.session()?.reflash();
+    let_in(auth, state, request, false).await
+}
+
+/// What [`enter`] and [`enter_quietly`] share: the visit without its notices, with the menu's
+/// badges and entries when it `draws_menu`.
+async fn let_in<U: PanelUser>(
+    auth: &Auth<U>,
+    state: &State,
+    request: &Request,
+    draws_menu: bool,
+) -> laravel::Result<Result<Visit<U>, Response>> {
     let Some(user) = auth.user().await? else {
         return Ok(Err(to_sign_in(state, request)?));
     };
@@ -156,15 +190,13 @@ async fn enter<U: PanelUser>(
         .filter(|(_, page)| page.lets_in(&context, None))
         .map(|(slug, _)| slug.clone())
         .collect();
-    // A piece of a page that HTMX asked for doesn't draw the menu, so it needs no badges and
-    // none of the application's own entries.
-    let (badges, items) = if request.header("hx-request") == Some("true") {
-        Default::default()
-    } else {
+    let (badges, items) = if draws_menu {
         (
             badges(state, &context, (&resources, &pages)).await?,
             crate::menu::Items::of(&state.0, &context).await?,
         )
+    } else {
+        Default::default()
     };
     context.remember(request);
     Ok(Ok(Visit {
@@ -173,7 +205,7 @@ async fn enter<U: PanelUser>(
         lang,
         look: shell::look(&state.0, request),
         resources,
-        notices: request.session()?.pull(NOTICES_KEY).unwrap_or_default(),
+        notices: Vec::new(),
         badges,
         items,
     }))

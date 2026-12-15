@@ -2925,6 +2925,27 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-skeleton-table { display: grid; grid-template-columns: repeat(var(--nv-skeleton-columns), 1fr); gap: var(--nv-space-6) var(--nv-space-8); }
 .nv-skeleton-table .is-head { height: 0.65rem; width: 60%; opacity: 0.7; }
 
+/* A live block: what it shows fills it, and until it comes the placeholder keeps its room. */
+.nv-live { display: grid; align-content: stretch; min-width: 0; }
+.nv-live > * { min-width: 0; }
+.nv-live:focus { outline: none; }
+.nv-live-wait { display: grid; align-content: center; }
+[data-script] .nv-live-show,
+:root:not([data-script]) .nv-live-wait > .nv-skeleton { display: none; }
+.nv-live-show { justify-self: center; }
+.nv-live-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nv-space-5);
+  padding: var(--gap);
+  border: 1px dashed var(--nv-line);
+  border-radius: var(--r);
+  color: var(--nv-muted);
+}
+.nv-live-failed > svg { flex: none; width: 1.15em; height: 1.15em; color: var(--nv-danger); }
+
 .nv-table-empty { border-top: 1px solid var(--nv-line); }
 
 /* Error pages: the status in large type above the explanation, clear of it. */

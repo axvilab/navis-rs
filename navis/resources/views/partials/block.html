@@ -177,4 +177,18 @@
   </details>
   {%- endif %}
 </section>
+{%- elif node.kind == "group" %}
+<div class="nv-block nv-blocks"{{ common }}>{{ body }}</div>
+{%- elif node.kind == "live" %}
+{#- What it shows is swapped inside it, so the block itself, and the focus on it, stay. A link in
+    it is the page's, not the block's: it takes none of what the block is fetched with. Nothing
+    here is announced to a screen reader: a figure that changes by itself would interrupt it. -#}
+<div class="nv-block nv-live{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}
+  {%- if p.url | default(none) %} id="nv-live-{{ p.name }}" tabindex="-1" data-live{% if p.refresh | default(none) %} data-refresh="{{ p.refresh }}"{% endif %} hx-get="{{ p.url }}" hx-trigger="{% if p.waits %}intersect once, {% endif %}navis:live" hx-target="this" hx-swap="morph:innerHTML" hx-push-url="false" hx-headers='{"X-Requested-With": "XMLHttpRequest"}' hx-disinherit="hx-target hx-push-url hx-headers"{% endif %}>
+  {%- if p.waits %}
+  {%- set height = p.placeholder_height | default("8rem") %}
+  <div class="nv-live-wait" style="min-height: {{ height }}">{{ nv.skeleton(shape="block", height=height) }}<a class="nv-btn nv-live-show" data-variant="outlined" data-color="gray" href="{{ p.everything }}#nv-live-{{ p.name }}"><span class="nv-btn-label">{{ __("Show") }}</span></a></div>
+  {%- else %}{{ body }}{% endif -%}
+</div>
+{%- elif node.kind == "live-failed" %}{% include "navis::partials.live-failed" %}
 {%- endif %}

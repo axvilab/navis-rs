@@ -299,6 +299,57 @@ pages aren't in the menu, so they take no `group`, `sort` or `badge`. Under a re
 `export`, `edit`, `actions`, `bulk` and `fields` are the panel's own addresses, so a page there
 doesn't compile.
 
+## Blocks that load later or refresh
+
+A `Live` block has a handler of its own: an `async fn` that takes any extractors, as a page does,
+and gives a block, or a `Vec<Block>` for several. It is drawn with the page, unless you say
+otherwise:
+
+```rust
+#[navis::page(label = "Today")]
+async fn today(_cx: PageContext<User>) -> navis::Result<Page> {
+    Ok(Page::new("Today in the shop")
+        .add(Live::new(waiting).refresh(Duration::from_secs(30)))
+        .add(Live::new(sales).lazy().placeholder_height(Height::Medium)))
+}
+
+async fn waiting() -> navis::Result<Stat> {
+    let orders = Order::query().count().await?;
+    Ok(Stat::new("Waiting", orders))
+}
+
+async fn sales(cx: PageContext<User>) -> navis::Result<Vec<Block>> {
+    Ok(vec![
+        Heading::new("Sales").into(),
+        Stat::new("Paid", cx.money(2061.5, Currency::USD)).into(),
+    ])
+}
+```
+
+- `.lazy()` fetches it after the page, when the user scrolls to it: for a slow block, or one far
+  down. `.placeholder_height(..)` is the room kept for it meanwhile.
+- `.refresh(Duration)` fetches it again at that pace, a second at the least, while the browser's
+  tab is seen. The focus stays where it is, and a screen reader isn't told of each change. A page
+  that refreshes keeps its user signed in.
+
+A fetch asks the page's own address: the page's function runs again, the block is found in what
+it built, and only that block's handler runs. So the page's `allowed`, its filters and a
+`.when(cx.user().is_admin, ..)` around the block hold for the fetch too: a block the user doesn't
+get on the page can't be fetched. It also means the page's function runs once for each fetch, so
+on such a page keep the queries in the live blocks, and the function free of side effects.
+
+A block is known by its handler's name, and a second one with the same handler by its place after
+the first; a closure goes by the function it is written in. On a record's page a handler may take
+the page's `RecordContext`, and the record is read again for it.
+
+When a handler fails, the error is reported as any other, and the block shows a short message with
+"Try again" in its place; the rest of the page stays. Without the script a lazy block is a link
+that draws everything with the page, and nothing refreshes.
+
+A form goes on the page itself, not in a live block, and a live block not in the actions or the
+footer of another block. On a resource's screens, in a page's header and inside another live
+block, it is drawn at once and doesn't refresh.
+
 ## Addresses
 
 A link or a redirect to a screen of the panel is built from types, in `navis::url`, so a renamed

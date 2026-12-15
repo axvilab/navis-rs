@@ -386,5 +386,7 @@
     "The password is incorrect.": "密码不正确。",
     "This password reset token is invalid.": "此密码重置链接无效。",
     "opens in a new tab": "在新标签页中打开",
-    "has a badge inside": "内含徽标"
+    "has a badge inside": "内含徽标",
+    "This could not be loaded.": "无法加载。",
+    "Try again": "重试"
 }

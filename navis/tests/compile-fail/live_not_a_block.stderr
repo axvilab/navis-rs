@@ -1,0 +1,19 @@
+error[E0277]: `fn(PageContext<User>) -> impl Future<Output = Result<navis::Done, laravel::Error>> {visitors}` can't work out a live block
+  --> tests/compile-fail/live_not_a_block.rs:18:41
+   |
+18 |     Ok(Page::new("Today").add(Live::new(visitors)))
+   |                               --------- ^^^^^^^^ not a live block's handler
+   |                               |
+   |                               required by a bound introduced by this call
+   |
+   = help: the trait `navis::block::LiveHandler<_>` is not implemented for fn item `fn(PageContext<User>) -> impl Future<Output = Result<navis::Done, laravel::Error>> {visitors}`
+   = note: a live block's handler is an `async fn` returning `navis::Result` of a block, such as `navis::Result<Stat>` or `navis::Result<Vec<Block>>`, whose arguments are extractors, such as `PageContext<User>`, `Inject<Stats>` or `Query<Period>`; on a record's page `RecordContext<User, Model>` gives the page's record
+note: required by a bound in `Live::new`
+  --> src/block/live.rs
+   |
+   | impl Live {
+...
+   |     pub fn new<F, Args>(handler: F) -> Self
+   |     where
+   |         F: LiveHandler<Args>,
+   |            ^^^^^^^^^^^^^^^^^ required by this bound in `Live::new`

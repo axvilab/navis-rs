@@ -386,5 +386,7 @@
     "The password is incorrect.": "Пароль неправильний.",
     "This password reset token is invalid.": "Посилання для зміни пароля недійсне.",
     "opens in a new tab": "відкриється в новій вкладці",
-    "has a badge inside": "усередині є позначка"
+    "has a badge inside": "усередині є позначка",
+    "This could not be loaded.": "Не вдалося завантажити.",
+    "Try again": "Спробувати ще раз"
 }

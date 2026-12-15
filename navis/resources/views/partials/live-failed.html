@@ -1,0 +1,7 @@
+{#- In the place of a live block that couldn't be worked out or fetched. The link opens the page
+    again; the script fetches the block alone instead. -#}
+{% import "navis::components" as nv %}
+<div class="nv-live-failed" data-live-failed>
+  {{ svg_icon(name="circle-exclamation-point") }}<span>{{ __("This could not be loaded.") }}</span>
+  <a class="nv-btn" data-variant="outlined" data-color="gray" data-size="sm" href="" data-live-again><span class="nv-btn-label">{{ __("Try again") }}</span></a>
+</div>

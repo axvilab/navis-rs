@@ -40,7 +40,7 @@ pub(crate) async fn show<U: PanelUser>(
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
     let (parts, request) = split(raw).await?;
-    let visit = match enter(&auth, &state, &request).await? {
+    let visit = match enter_page(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };

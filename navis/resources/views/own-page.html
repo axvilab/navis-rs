@@ -3,5 +3,6 @@
 {% block page %}
 {% include "navis::partials.record-tabs" %}
 <div class="nv-blocks">{% for node in blocks %}{% include "navis::partials.block" %}{% endfor %}</div>
+{%- if has_live %}<template id="nv-live-failed">{% include "navis::partials.live-failed" %}</template>{% endif %}
 {% include "navis::resources._record-forms" %}
 {% endblock page %}

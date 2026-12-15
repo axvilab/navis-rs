@@ -2,6 +2,79 @@
 
 use super::*;
 
+/// The query parameter that asks a page for one of its live blocks alone, by the block's name.
+const PART: &str = "_part";
+
+/// The query parameter that asks a page for its lazy blocks drawn with it, `_parts=all`.
+const PARTS: &str = "_parts";
+
+/// [`enter`] for an address that may be a page of blocks: quietly when the page asks it for one
+/// of its live blocks.
+pub(super) async fn enter_page<U: PanelUser>(
+    auth: &Auth<U>,
+    state: &State,
+    request: &Request,
+) -> laravel::Result<Result<Visit<U>, Response>> {
+    match query_param(request, PART) {
+        Some(_) => enter_quietly(auth, state, request).await,
+        None => enter(auth, state, request).await,
+    }
+}
+
+/// Where the live blocks of the page `request` asks for are fetched from: the page's own
+/// address, with its filters.
+fn fetching(request: &Request) -> crate::block::Fetching {
+    let mut query = form_urlencoded::Serializer::new(String::new());
+    for (name, value) in form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes()) {
+        if name != PART && name != PARTS {
+            query.append_pair(&name, &value);
+        }
+    }
+    let query = query.finish();
+    let page = match query.as_str() {
+        "" => format!("{}?", request.path()),
+        query => format!("{}?{query}&", request.path()),
+    };
+    crate::block::Fetching {
+        part: format!("{page}{PART}="),
+        everything: format!("{page}{PARTS}=all"),
+        draws_everything: query_param(request, PARTS).as_deref() == Some("all"),
+    }
+}
+
+/// What the live blocks of a page take their arguments from: the page's parts and context, and
+/// the record of a record's page, read again for each block that takes it.
+struct PageParts<'a> {
+    parts: Parts,
+    context: crate::page::ErasedPage,
+    of: Option<(&'a dyn AnyResource, &'a str)>,
+    request: &'a Request,
+}
+
+impl crate::block::LiveParts for PageParts<'_> {
+    async fn parts(&self, takes_record: bool) -> laravel::Result<Parts> {
+        let mut context = self.context.clone();
+        if takes_record && let Some((resource, key)) = self.of {
+            let Some((record, _)) = resource.record_for_page(self.request, key).await? else {
+                return Err(laravel::abort(404));
+            };
+            context = context.about(record);
+        }
+        let mut parts = self.parts.clone();
+        parts.extensions.insert(context);
+        Ok(parts)
+    }
+}
+
+/// What a page of blocks is about: the record of a record's page, with its resource and key, and
+/// the breadcrumbs above the page's own name.
+#[derive(Default)]
+pub(super) struct About<'a> {
+    record: Option<crate::resource::Record>,
+    of: Option<(&'a dyn AnyResource, &'a str)>,
+    crumbs: Value,
+}
+
 /// The resource's own blocks on screen `which` drawn into the page's places: its header, above,
 /// below and beside its content. Nothing when it has none, or the screen is in a dialog.
 pub(super) async fn place_blocks<U: PanelUser>(
@@ -57,7 +130,7 @@ pub(super) async fn own_page<U: PanelUser>(
         visit,
         &format!("/{slug}"),
         page,
-        (None, Value::Null),
+        About::default(),
         serde_json::json!({}),
         (parts, request),
     )
@@ -100,7 +173,9 @@ pub(super) async fn resource_page<U: PanelUser>(
     }
     let current = format!("/{}", info.slug);
     let mut head = serde_json::json!({});
-    if let (Some(key), Some(record)) = (key, &record) {
+    // One block alone has no header around it.
+    let whole = query_param(request, PART).is_none();
+    if let (true, Some(key), Some(record)) = (whole, key, &record) {
         // The record's header, as on its own page, with the page's own actions after it.
         let (back, listed) = opened_from(state, resource, key, query_param(request, "back").as_deref(), request);
         let path = format!(
@@ -169,7 +244,11 @@ pub(super) async fn resource_page<U: PanelUser>(
         visit,
         &current,
         page,
-        (record, Value::Array(crumbs)),
+        About {
+            record,
+            of: key.map(|key| (resource, key)),
+            crumbs: Value::Array(crumbs),
+        },
         head,
         (parts, request),
     )
@@ -184,11 +263,11 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
     visit: Visit<U>,
     current: &str,
     page: &crate::page::PageRegistration,
-    about: (Option<crate::resource::Record>, Value),
+    about: About<'_>,
     head: Value,
     (mut parts, request): (Parts, &Request),
 ) -> laravel::Result<Response> {
-    let (record, crumbs) = about;
+    let About { record, of, crumbs } = about;
     let label = state.0.i18n.get(&visit.lang, page.label, &[]);
     let mut data = shell::context(&state.0, &visit.visitor(), &Page { title: label, current });
     let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
@@ -201,6 +280,12 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         query,
         (state.0.i18n.clone(), state.0.timezone.clone()),
     );
+    let live = PageParts {
+        parts: parts.clone(),
+        context: context.clone(),
+        of,
+        request,
+    };
     if let Some(record) = record {
         context = context.about(record);
     }
@@ -210,6 +295,18 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         i18n: &state.0.i18n,
         lang: &lang,
     };
+    if let Some(name) = query_param(request, PART) {
+        let Some(part) = crate::block::Block::draw_part(&mut built.blocks, &name, &live).await else {
+            return Err(laravel::abort(404));
+        };
+        let mut nodes = serde_json::to_value([part])?;
+        crate::block::translate_captions(&mut nodes, &names);
+        return Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes })).into_response());
+    }
+    data["has_live"] =
+        Value::from(crate::block::Block::draw_live(&mut built.blocks, &live, Some(&fetching(request))).await);
+    // The header's are drawn with the page.
+    crate::block::Block::draw_live(&mut built.actions, &live, None).await;
     let action = here_in_list(request);
     // What was wrong with what a form of the page sent, and which form sent it: each form shows
     // its own.
@@ -336,7 +433,7 @@ pub(crate) async fn record_page<U: PanelUser>(
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
     let (parts, request) = split(raw).await?;
-    let visit = match enter(&auth, &state, &request).await? {
+    let visit = match enter_page(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };

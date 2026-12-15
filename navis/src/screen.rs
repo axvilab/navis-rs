@@ -248,7 +248,7 @@ impl Placing {
 
     /// The screen's blocks for one visit, each place's in order; each closure takes its
     /// arguments from parts of its own, `parts()`.
-    pub(crate) async fn placed(&self, parts: impl Fn() -> Parts) -> laravel::Result<Placed> {
+    pub(crate) async fn placed(&self, parts: impl Fn() -> Parts + Sync) -> laravel::Result<Placed> {
         Ok(Placed {
             header: fill(&self.header, &parts).await?,
             above: fill(&self.above, &parts).await?,
@@ -263,7 +263,7 @@ impl Placing {
 }
 
 /// The blocks of `fills`, those worked out each from parts of their own.
-async fn fill(fills: &[Fill], parts: &impl Fn() -> Parts) -> laravel::Result<Vec<Block>> {
+async fn fill(fills: &[Fill], parts: &(impl Fn() -> Parts + Sync)) -> laravel::Result<Vec<Block>> {
     let mut blocks = Vec::new();
     for fill in fills {
         match fill {
@@ -271,7 +271,19 @@ async fn fill(fills: &[Fill], parts: &impl Fn() -> Parts) -> laravel::Result<Vec
             Fill::Live(live) => blocks.extend(live(parts()).await?),
         }
     }
+    // A live block of a screen is drawn with it: fetching one alone would draw the whole screen.
+    Block::draw_live(&mut blocks, &ScreenParts(parts), None).await;
     Ok(blocks)
+}
+
+/// The parts a screen's live blocks take their arguments from: each time with the screen's
+/// record, when it has one.
+struct ScreenParts<'a, F>(&'a F);
+
+impl<F: Fn() -> Parts + Sync> crate::block::LiveParts for ScreenParts<'_, F> {
+    async fn parts(&self, _takes_record: bool) -> laravel::Result<Parts> {
+        Ok((self.0)())
+    }
 }
 
 /// A screen's blocks for one visit, by place.

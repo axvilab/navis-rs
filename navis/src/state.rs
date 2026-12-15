@@ -1,5 +1,5 @@
 //! Where a handler runs, as a type: the state its arguments are extracted with. A page, a page's
-//! form, a resource's `create`/`store`/`edit`/`update`/`destroy`, an action's closure and the
+//! form, a live block, a resource's `create`/`store`/`edit`/`update`/`destroy`, an action's closure and the
 //! blocks a resource's screen works out on a visit each extract theirs in a state of their own, so an extractor that makes sense only in some places
 //! is a compile error elsewhere: [`RecordContext`] holds one record, and only a handler about one
 //! record of its model takes it. [`PageContext`] fits every handler. The framework's
@@ -33,6 +33,11 @@ pub struct InRecordPage<M>(PhantomData<fn() -> M>);
 /// page, and its type doesn't say which, so a `RecordContext` fits here and gets the record of a
 /// record's page: on another page it is an error when the form is sent.
 pub struct InPageForm(());
+
+/// A live block's handler, [`Live::new`](crate::block::Live::new). Like a page's form, the block
+/// is built inside a page its type doesn't name, so a `RecordContext` fits here and gets the
+/// record of a record's page: elsewhere the block shows that it couldn't load.
+pub struct InLive(());
 
 /// A row action's closure, `.run(..)`: one record of `M`, in its `RecordContext`.
 pub struct InRowAction<M>(PhantomData<fn() -> M>);
@@ -102,6 +107,13 @@ pub trait Extract<S>: Sized + Send {
         None
     }
 
+    /// Whether it takes the record of the page it is on, which the panel reads for a live block
+    /// only when its handler asks.
+    #[doc(hidden)]
+    fn takes_record() -> bool {
+        false
+    }
+
     /// The argument, from the request's parts.
     #[doc(hidden)]
     fn extract(parts: &mut Parts) -> impl Future<Output = laravel::Result<Self>> + Send;
@@ -143,6 +155,7 @@ states! {
     InPage = InPage(());
     InRecordPage<M> = InRecordPage::<M>(PhantomData);
     InPageForm = InPageForm(());
+    InLive = InLive(());
     InRowAction<M> = InRowAction::<M>(PhantomData);
     InBulkAction<M> = InBulkAction::<M>(PhantomData);
     InFieldAction<M> = InFieldAction::<M>(PhantomData);
@@ -169,6 +182,10 @@ macro_rules! about_a_record {
                     Some(UserType::of::<U>())
                 }
 
+                fn takes_record() -> bool {
+                    true
+                }
+
                 async fn extract(parts: &mut Parts) -> laravel::Result<Self> {
                     ErasedPage::of(parts)?.typed_record::<U, M>($doing)
                 }
@@ -185,7 +202,8 @@ about_a_record!(
     InDestroy<M> => Some(Doing::Delete),
     InEditScreen<M> => Some(Doing::Update),
     InRecordScreen<M> => Some(Doing::View),
-    InPageForm => Some(Doing::View)
+    InPageForm => Some(Doing::View),
+    InLive => Some(Doing::View)
 );
 
 /// One argument of a handler that runs in `S`, extracted from the request's parts.

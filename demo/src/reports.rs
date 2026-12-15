@@ -1,14 +1,17 @@
 //! The shop's own page: how it is doing, built of Navis's blocks.
 
+use std::time::Duration;
+
 use laravel::time::tz::TimeZone;
-use navis::block::{Badge, Button, Callout, Chart, Grid, Row, Section, Stat, Text, Trend};
+use navis::block::{Badge, Button, Callout, Chart, Grid, Live, Row, Section, Stat, Text, Trend};
 use navis::{Color, Columns, Currency, Icon, Justify, Look, Page, PageContext, Space, url};
 
 use crate::admin;
 use crate::models::{Order, OrderStatus, Product, User};
 
 /// Figures of the shop, for the admins: each a total, with a line of its last months and how the
-/// last month went against the one before.
+/// last month went against the one before. How many orders wait to be packed keeps up by itself;
+/// the low stock comes when scrolled to.
 #[navis::page(icon = Icon::ChartColumn, group = admin::SALES, allowed = admins)]
 pub async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
     let orders = Order::query().get().await?;
@@ -50,41 +53,15 @@ pub async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
     });
     let cancelled = orders.iter().filter(|order| is_cancelled(order)).count();
 
-    let mut low: Vec<Product> = Product::query()
-        .get()
-        .await?
-        .into_iter()
-        .filter(|product| product.stock < 10)
-        .collect();
-    low.sort_by_key(|product| product.stock);
-    let mut low_stock = Section::new("Low stock")
-        .description("Products with fewer than ten left")
-        .icon(Icon::PackageOpen)
-        .actions([Button::link("All products", url::list::<admin::Products>())
-            .look(Look::Outline)
-            .color(Color::Neutral)]);
-    for product in low.iter().take(5) {
-        let left = if product.stock == 0 {
-            Color::Danger
-        } else {
-            Color::Warning
-        };
-        low_stock = low_stock.add(
-            Row::new()
-                .justify(Justify::Between)
-                .add(Text::new(product.name.clone()))
-                .add(Badge::new(product.stock).color(left)),
-        );
-    }
-
     Ok(Page::new("Reports")
         .description("How the shop is doing")
         .actions([Button::link("All orders", url::list::<admin::Orders>())
             .look(Look::Outline)
             .color(Color::Neutral)])
         .add(
-            Grid::new(Columns::Three)
+            Grid::new(Columns::Four)
                 .gap(Space::Large)
+                .add(Live::new(to_pack).refresh(Duration::from_secs(15)))
                 .add(by_month(
                     &cx,
                     Stat::new("Orders", orders.len()).icon(Icon::ShoppingCart),
@@ -113,13 +90,56 @@ pub async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
                 .money(Currency::USD),
         )
         .add(
-            Grid::new(Columns::Two).add(low_stock).add(
+            Grid::new(Columns::Two).add(Live::new(low_stock).lazy()).add(
                 Callout::new("Restock before the weekend")
                     .description("Orders double on Saturdays.")
                     .color(Color::Warning)
                     .dismissible(),
             ),
         ))
+}
+
+/// The orders paid for and not shipped yet.
+async fn to_pack() -> navis::Result<Stat> {
+    let waiting = Order::query()
+        .filter(Order::status.eq(OrderStatus::Paid))
+        .count()
+        .await?;
+    Ok(Stat::new("To pack", waiting)
+        .icon(Icon::PackageOpen)
+        .description("paid, not shipped")
+        .link(url::list::<admin::Orders>()))
+}
+
+/// The products about to run out.
+async fn low_stock() -> navis::Result<Section> {
+    let mut low: Vec<Product> = Product::query()
+        .get()
+        .await?
+        .into_iter()
+        .filter(|product| product.stock < 10)
+        .collect();
+    low.sort_by_key(|product| product.stock);
+    let mut section = Section::new("Low stock")
+        .description("Products with fewer than ten left")
+        .icon(Icon::PackageOpen)
+        .actions([Button::link("All products", url::list::<admin::Products>())
+            .look(Look::Outline)
+            .color(Color::Neutral)]);
+    for product in low.iter().take(5) {
+        let left = if product.stock == 0 {
+            Color::Danger
+        } else {
+            Color::Warning
+        };
+        section = section.add(
+            Row::new()
+                .justify(Justify::Between)
+                .add(Text::new(product.name.clone()))
+                .add(Badge::new(product.stock).color(left)),
+        );
+    }
+    Ok(section)
 }
 
 /// A figure with the line of its months and how the last one went against the one before, in
