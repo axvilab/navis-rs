@@ -108,6 +108,30 @@ All notable changes to Navis are written down here. The format follows
 - An address with `..` in its path is not one of the panel's to go back to after signing in.
 - In a narrow window the menu's drawer shows the names, headings and badges when the sidebar was
   folded to its icons in a wide one.
+- **A form no longer loses the value of an encrypted column.** The form of a record with a column
+  of the type `Encrypted<String>` showed the ciphertext in its box, and saving it, even unchanged,
+  encrypted that text once more: the application then read ciphertext where its value was. A copy
+  made by `Action::replicate()` and a row action's form that starts with the record's values did
+  the same. They now hold the plain value, and an unchanged save writes nothing.
+
+  Check the records saved in the panel before this: a value encrypted twice, decrypted once, is a
+  text that decrypts again. Loading the model decrypts it once, so for each such column:
+
+  ```rust
+  while let Ok(inner) = laravel::crypt::decrypt_string(&account.iban) {
+      update!(account { iban: inner }).await?;
+  }
+  ```
+
+  A column that holds such texts on purpose is the exception. Keep a backup of the table, and the
+  keys in `APP_PREVIOUS_KEYS` until it is done.
+- The ciphertext of an encrypted column no longer shows anywhere: in a table's or a related
+  record's column that names it, the copy button, the CSV, a record's page, and the title of a
+  record whose `name`, `email` or the like is encrypted. The value shows as `••••••••` there, and
+  such a record is titled by its next column or its key. A user who may not change a record gets
+  its encrypted fields empty in a copy and in an action's form.
+- A form no longer rounds a `Decimal` with more digits than a float keeps, about 17: it showed the
+  rounded number, and an unchanged save stored it.
 
 ### Removed
 

@@ -391,6 +391,9 @@ pub(crate) trait AnyResource: Send + Sync {
     fn file_lists(&self) -> Vec<&'static str>;
     /// The fields a form's draft never keeps: passwords, secrets and files.
     fn unkept_fields(&self) -> Vec<&'static str>;
+    /// The columns of the record with this key that hold an encrypted value, each with its plain
+    /// text, which the session never keeps.
+    fn encrypted_values<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Vec<(&'static str, String)>>;
     /// The password fields of the form for a record, which a browser sends empty when nobody
     /// typed a new password.
     fn password_fields(&self) -> Vec<&'static str>;

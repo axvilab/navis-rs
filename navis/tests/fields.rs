@@ -3,7 +3,8 @@
 mod support;
 
 use laravel::config::database::ConnectionConfig;
-use laravel::model::create;
+use laravel::model::{create, model};
+use laravel::numeric::Decimal;
 use laravel::testing::prelude::*;
 use navis::{Action, Currency, Filled, Form, Resource, Values};
 use serde_json::json;
@@ -515,6 +516,57 @@ async fn a_field_action_keeps_no_empty_word(connection: ConnectionConfig) -> lar
     Ok(())
 }
 
+#[model]
+pub struct Measure {
+    pub id: i64,
+    pub amount: Decimal,
+}
+
+#[laravel::input(fills = Measure)]
+#[validate(anyone)]
+pub struct StoreMeasure {
+    pub amount: Decimal,
+}
+
+pub struct Measures;
+
+#[navis::resource(input = StoreMeasure)]
+impl Resource for Measures {
+    type Model = Measure;
+}
+
+/// More digits than a float keeps, where the database keeps them (SQLite doesn't).
+async fn a_long_decimal_is_saved_as_it_was(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    let before = app
+        .scope(async || {
+            laravel::db::transaction(async |tx| {
+                tx.schema()
+                    .create("measures", |table| {
+                        table.id();
+                        table.decimal("amount", 30, 10);
+                    })
+                    .await
+            })
+            .await?;
+            let amount: Decimal = "12345678901234567.0123456789".parse().unwrap();
+            create!(Measure { amount }).await?;
+            Measure::find_or_fail(1_i64).await
+        })
+        .await?
+        .amount;
+    let page = app.get("/admin/measures/1/edit").acting_as(&admin).await;
+    page.assert_ok().assert_see(&format!("value=\"{before}\""));
+    app.post("/admin/measures/1")
+        .acting_as(&admin)
+        .form([("amount", before.to_string())])
+        .await
+        .assert_redirect_to("/admin/measures");
+    let after = app.scope(async || Measure::find_or_fail(1_i64).await).await?.amount;
+    assert_eq!(after, before);
+    Ok(())
+}
+
 on_each_database! {
     markdown_is_written_with_marks_and_previewed_safely => "navis_fields_6",
     markdown_is_previewed_on_a_page_without_the_script => "navis_fields_8",
@@ -525,4 +577,5 @@ on_each_database! {
     money_is_typed_in_whole_units_and_kept_in_cents => "navis_fields_1",
     an_amount_that_cant_be_kept_is_refused => "navis_fields_2",
     a_field_action_keeps_no_empty_word => "navis_fields_7",
+    a_long_decimal_is_saved_as_it_was => "navis_fields_10",
 }

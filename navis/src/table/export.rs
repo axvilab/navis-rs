@@ -82,7 +82,7 @@ pub(crate) fn columns<M: Model>(
 
 /// The download of `rows`, read a chunk at a time, under these headings; `lookups` read the
 /// related records of the relations' columns, one for each related resource.
-pub(crate) fn download<M: serde::Serialize + Send + Sync + 'static>(
+pub(crate) fn download<M: serde::Serialize + std::fmt::Debug + Send + Sync + 'static>(
     name: String,
     headings: &[String],
     columns: Vec<CsvColumn<M>>,
@@ -103,7 +103,7 @@ pub(crate) fn download<M: serde::Serialize + Send + Sync + 'static>(
 
 /// The lines of one chunk of rows; the relations' columns to one related resource read the
 /// chunk's related records with one query.
-async fn chunk_text<M: serde::Serialize + Sync>(
+async fn chunk_text<M: serde::Serialize + std::fmt::Debug + Sync>(
     columns: &[CsvColumn<M>],
     lookups: &[TitleLookup],
     rows: &[M],

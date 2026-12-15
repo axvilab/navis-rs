@@ -33,7 +33,8 @@ the table has no column of shows as its kind asks:
 - Markdown formatted, long text wrapping, lists as chips, rows as a small table, named values as
   pairs, pictures as thumbnails and other files as links.
 
-A password field never shows, and a field the form shows only while another holds some value
+A password field never shows, an encrypted column shows only that it has a value (see
+[Encrypted columns](forms.md#encrypted-columns)), and a field the form shows only while another holds some value
 shows only then. A value the record doesn't hold shows a dash, or is left out on request (see
 [Empty values](#empty-values)). A resource without a form shows its table's columns.
 

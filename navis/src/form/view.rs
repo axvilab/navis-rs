@@ -1,6 +1,12 @@
 //! A form as the template draws it: its sections and fields, with their values.
 
+use std::fmt::Debug;
+
+use laravel::db::Value;
+use laravel::numeric::Decimal;
+
 use super::*;
+use crate::encrypted;
 
 /// One field, as the form template draws it.
 #[derive(Debug, Serialize)]
@@ -103,20 +109,22 @@ impl PartView {
     }
 }
 
-/// The form for `record`, or for a new record when there is none. Fields the form can't draw
-/// yet (lists, nested structs) are left out.
-pub(crate) fn view<M: Model>(
+/// The form for `record` as someone who only looks at it sees it: an encrypted value is there,
+/// but hidden. Fields the form can't draw yet (lists, nested structs) are left out.
+pub(crate) fn view<M: Model + Debug>(
     form: &FormSpec<M>,
     record: Option<&M>,
     names: &Names<'_>,
     zone: &TimeZone,
 ) -> Vec<SectionView> {
-    starting(form, record, None, names, zone)
+    let hidden = record.map(|record| encrypted::each(record, &encrypted::HIDDEN.into()));
+    starting(form, record, hidden.as_ref(), names, zone)
 }
 
-/// [`view`], each field starting from its value in `start`, what the resource's `create` or
-/// `edit` gave, when it is there; from the record otherwise, or empty.
-pub(crate) fn starting<M: Model>(
+/// The form to fill in, for `record`, which the user may change, or for a new record when there
+/// is none: each field starts from its value in `start`, what the resource's `create` or `edit`
+/// gave, when it is there; from the record otherwise, an encrypted value in plain text, or empty.
+pub(crate) fn starting<M: Model + Debug>(
     form: &FormSpec<M>,
     record: Option<&M>,
     start: Option<&serde_json::Map<String, serde_json::Value>>,
@@ -136,7 +144,7 @@ pub(crate) fn starting<M: Model>(
 /// column of the model starts from the source's value, but those `except` names and file
 /// fields, which a copy never shares; any other field from its value in `start`, what the
 /// resource's `create` gave, or empty.
-pub(crate) fn replica<M: Model>(
+pub(crate) fn replica<M: Model + Debug>(
     form: &FormSpec<M>,
     source: &M,
     except: &[&'static str],
@@ -158,10 +166,20 @@ pub(crate) fn replica<M: Model>(
     drawn(form, false, &read, names, zone)
 }
 
-/// The value of `record`'s column `name`, when the model has such a column.
-fn column_value<M: Model>(record: &M, name: &str) -> Option<CellValue> {
+/// The value of `record`'s column `name` as a form edits it, when the model has such a column.
+fn column_value<M: Model + Debug>(record: &M, name: &str) -> Option<CellValue> {
     let column = M::META.columns.iter().find(|column| column.name == name)?;
-    cell::read((column.value)(record)).1
+    match encrypted::plain(record, column) {
+        // More digits than a float keeps: edited as written, or saving it would round it.
+        Value::Decimal(Some(decimal)) if !fits_a_float(&decimal) => Some(CellValue::Text(decimal.to_string())),
+        value => cell::read(value).1,
+    }
+}
+
+/// Whether `decimal` is the same number after it was read as a float.
+fn fits_a_float(decimal: &Decimal) -> bool {
+    let float = decimal.to_string().parse::<f64>();
+    float.is_ok_and(|float| float.to_string().parse::<Decimal>().is_ok_and(|read| read == *decimal))
 }
 
 /// The form for a record, when `editing`, or for a new record, each field's value as `read`
@@ -522,4 +540,19 @@ pub(crate) struct ColumnView {
     pub options: Vec<Choice>,
     /// Its share of the row: text the most, numbers and dates less, a box to tick its own size.
     pub width: &'static str,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fits_a_float;
+
+    #[test]
+    fn a_decimal_with_more_digits_than_a_float_is_told() {
+        for same in ["0", "19.9900", "-0.05", "123456789012.25", "9007199254740992"] {
+            assert!(fits_a_float(&same.parse().unwrap()), "{same}");
+        }
+        for rounded in ["12345678901234567.01", "9007199254740993", "0.12345678901234567891"] {
+            assert!(!fits_a_float(&rounded.parse().unwrap()), "{rounded}");
+        }
+    }
 }

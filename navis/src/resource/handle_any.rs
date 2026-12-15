@@ -832,7 +832,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let (Some(form), Some(record)) = (&self.form, self.find(request, key).await?) else {
                 return Ok(None);
             };
-            Ok(form::view(form, Some(&record), &reader.names(), reader.zone)
+            Ok(form::starting(form, Some(&record), None, &reader.names(), reader.zone)
                 .into_iter()
                 .flat_map(|section| section.fields)
                 .find(|view| view.name == field)
@@ -882,11 +882,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Err(laravel::abort(404));
             };
             // The model's columns the address names: only a rule of what starts empty.
+            // Who may not change the record doesn't read its encrypted values in a copy either.
+            let secrets = self.kept_back(request, source).await?;
             let except: Vec<&'static str> = R::Model::META
                 .columns
                 .iter()
                 .map(|column| column.name)
-                .filter(|name| except.contains(name))
+                .filter(|name| except.contains(name) || secrets.contains_key(*name))
                 .collect();
             let except = &except;
             let names = reader.names();
@@ -976,6 +978,15 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn unkept_fields(&self) -> Vec<&'static str> {
         self.form.as_ref().map(FormSpec::unkept_fields).unwrap_or_default()
+    }
+
+    fn encrypted_values<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Vec<(&'static str, String)>> {
+        Box::pin(async move {
+            let record = self.find(request, key).await?;
+            Ok(record
+                .map(|record| crate::encrypted::values(&record))
+                .unwrap_or_default())
+        })
     }
 
     fn password_fields(&self) -> Vec<&'static str> {
@@ -1200,7 +1211,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if let Some(form) = &spec.form {
                 // A row action's fields start with its record's values.
                 let record = first.as_ref().filter(|_| kind == Kind::Row);
-                page.sections = form::view(form, record, &reader.names(), reader.zone);
+                let start = match record {
+                    Some(record) => Some(self.kept_back(request, record).await?),
+                    None => None,
+                };
+                page.sections = form::starting(form, record, start.as_ref(), &reader.names(), reader.zone);
             }
             Ok(Some(page))
         })

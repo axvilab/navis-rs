@@ -327,7 +327,7 @@ pub(crate) struct PageRelated<'a> {
 /// The view of `page`; `rights` says for each of its rows what the user may do with it,
 /// `bulk_actions` what they may do with the selected rows, and `related` what the columns of
 /// relations show, by the column's name.
-pub(crate) fn view<M: Model>(
+pub(crate) fn view<M: Model + std::fmt::Debug>(
     shape: &Shape<'_, M>,
     page: &Page<M>,
     rights: &[RowRights],
@@ -581,7 +581,7 @@ pub(crate) fn record_url(table: &str, record: &Titled) -> Option<String> {
 
 /// The cell of a relation's column: the related record's title or shown value, leading to its
 /// form when the user may change it, or "Hidden" when the user doesn't see it.
-fn titled<M>(
+fn titled<M: std::fmt::Debug>(
     column: &ColumnSpec<M>,
     model: &M,
     titles: &ColumnTitles<'_>,

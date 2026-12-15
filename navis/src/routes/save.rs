@@ -151,6 +151,9 @@ pub(crate) async fn store<U: PanelUser>(
     };
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
+        if !from_script(&request) {
+            without_stored_secrets(&mut request, resource.as_ref(), sent.replicate.as_deref()).await?;
+        }
     }
     answer(&state, &visit, resource.as_ref(), &request, sending, saved, None).await
 }
@@ -221,6 +224,9 @@ pub(crate) async fn update<U: PanelUser>(
     };
     if matches!(saved, Saved::Invalid(_)) {
         typed.put_back(&mut request);
+        if !from_script(&request) {
+            without_stored_secrets(&mut request, resource.as_ref(), Some(&key)).await?;
+        }
     }
     let sending = Sending {
         picks: &picks,
@@ -429,6 +435,39 @@ fn without_empty_passwords(request: &mut Request, fields: Vec<&'static str>) {
     });
 }
 
+/// Whether the script sent the form, from a dialog or from its page, and puts the answer in place.
+fn from_script(request: &Request) -> bool {
+    from_dialog(request) || from_page_script(request)
+}
+
+/// Before a form goes back to its page through the session, without the script: the encrypted
+/// values of its record, with the key `key` (the one a copy is made from), that it sent unchanged
+/// are left out. The page shows them from the record, and the session never keeps them in plain
+/// text.
+pub(super) async fn without_stored_secrets(
+    request: &mut Request,
+    resource: &dyn AnyResource,
+    key: Option<&str>,
+) -> laravel::Result<()> {
+    let Some(key) = key else {
+        return Ok(());
+    };
+    let secrets = resource.encrypted_values(request, key).await?;
+    if secrets.is_empty() {
+        return Ok(());
+    }
+    request.transform_input(move |input| {
+        for (field, secret) in &secrets {
+            // A box of several lines sends its breaks as CR LF.
+            let sent = input.get(*field).and_then(Value::as_str);
+            if sent.is_some_and(|sent| sent.replace('\r', "") == secret.replace('\r', "")) {
+                input.remove(*field);
+            }
+        }
+    });
+    Ok(())
+}
+
 /// Lists and maps as their input struct reads them; see [`form::tidy_list`]. A form sent back
 /// with what is wrong shows them tidied, so an error about the second row is about the row
 /// shown second.
@@ -526,7 +565,7 @@ async fn answer<U: PanelUser>(
     let sent: Sent = request.validate().await?;
     let back = back_on(state, resource, request, sent.back.as_deref());
     let dialog = from_dialog(request);
-    let script = dialog || from_page_script(request);
+    let script = from_script(request);
     match (saved, picking) {
         (Saved::Missing, _) => Err(laravel::abort(404)),
         // Turned into what is wrong at its field by the route that created it.

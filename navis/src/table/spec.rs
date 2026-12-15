@@ -87,8 +87,8 @@ pub(crate) fn text_of<M>(text: &Option<RowText<M>>, model: &M) -> Option<String>
 
 /// Where a column's value comes from.
 pub(crate) enum Read<M> {
-    /// A column of the model.
-    Field(for<'a> fn(&'a M) -> Value<'a>),
+    /// A column of the model, and the name of the struct's field that holds it.
+    Field(for<'a> fn(&'a M) -> Value<'a>, &'static str),
     /// Worked out from the row; never searched or sorted by, as the database doesn't hold it.
     Computed(Arc<dyn Fn(&M) -> Value<'static> + Send + Sync>),
 }
@@ -96,16 +96,17 @@ pub(crate) enum Read<M> {
 impl<M> Clone for Read<M> {
     fn clone(&self) -> Self {
         match self {
-            Self::Field(read) => Self::Field(*read),
+            Self::Field(read, field) => Self::Field(*read, field),
             Self::Computed(read) => Self::Computed(Arc::clone(read)),
         }
     }
 }
 
-impl<M> Read<M> {
+impl<M: std::fmt::Debug> Read<M> {
+    /// The value as a screen shows it: never an encrypted column's own.
     pub(crate) fn value<'a>(&self, model: &'a M) -> Value<'a> {
         match self {
-            Self::Field(read) => read(model),
+            Self::Field(read, field) => crate::encrypted::shown(model, field, read(model)),
             Self::Computed(read) => read(model),
         }
     }

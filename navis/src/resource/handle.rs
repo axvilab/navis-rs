@@ -468,6 +468,16 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         Ok(Some(record))
     }
 
+    /// What a form that isn't `record`'s own, a copy's or an action's, starts with in place of the
+    /// record's encrypted values: nothing for each, when the user may not change the record and so
+    /// doesn't read them in its form.
+    pub(super) async fn kept_back(&self, request: &Request, record: &R::Model) -> laravel::Result<StartValues> {
+        if policy_allows::<R>(request, Operation::Update(record)).await? {
+            return Ok(StartValues::new());
+        }
+        Ok(crate::encrypted::each(record, &serde_json::Value::Null))
+    }
+
     /// The record with this key among those the user of `request` sees; `None` when there is
     /// none, or it isn't theirs to see.
     pub(super) async fn find(&self, request: &Request, key: &str) -> laravel::Result<Option<R::Model>> {

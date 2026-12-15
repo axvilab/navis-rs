@@ -24,11 +24,11 @@ impl<M: Model> TableSpec<M> {
                         .iter()
                         .find_map(|relation| match relation.kind {
                             RelationKind::BelongsTo { foreign_key, .. } if foreign_key == field.name => {
-                                ColumnSpec::of_relation(relation, Read::Field(field.value))
+                                ColumnSpec::of_relation(relation, Read::Field(field.value, field.field))
                             }
                             _ => None,
                         })
-                        .unwrap_or_else(|| ColumnSpec::new(field.name, Read::Field(field.value)))
+                        .unwrap_or_else(|| ColumnSpec::new(field.name, Read::Field(field.value, field.field)))
                 })
                 .collect(),
             named: Vec::new(),
@@ -159,7 +159,7 @@ impl<M: Model> TableSpec<M> {
         let make = relation.titles.as_ref()?.downcast_ref::<ManyMaker<M>>()?;
         let key = M::META.key.name();
         let field = M::META.columns.iter().find(|field| field.name == key)?;
-        let mut column = ColumnSpec::new(name, Read::Field(field.value));
+        let mut column = ColumnSpec::new(name, Read::Field(field.value, field.field));
         column.many = Some(make());
         Some(column)
     }
@@ -222,7 +222,7 @@ impl<M: Model> TableSpec<M> {
                 let Some(field) = M::META.columns.iter().find(|field| field.name == key) else {
                     panic!("Navis: `{}` has no column `{key}`", M::META.name);
                 };
-                let mut column = ColumnSpec::new(name, Read::Field(field.value));
+                let mut column = ColumnSpec::new(name, Read::Field(field.value, field.field));
                 column.many = Some(*many);
                 self.named.push(column);
                 return self;
@@ -238,7 +238,8 @@ impl<M: Model> TableSpec<M> {
                 unreachable!("`named` takes only a belongs-to");
             };
             let field = M::META.columns.iter().find(|field| field.name == foreign_key);
-            let Some(column) = field.and_then(|field| ColumnSpec::of_relation(relation, Read::Field(field.value)))
+            let Some(column) =
+                field.and_then(|field| ColumnSpec::of_relation(relation, Read::Field(field.value, field.field)))
             else {
                 panic!("Navis: `{}` has no column `{foreign_key}`", M::META.name);
             };
@@ -250,7 +251,8 @@ impl<M: Model> TableSpec<M> {
             panic!("Navis: `{}` has no column `{name}`", M::META.name);
         };
         let field = &M::META.columns[at];
-        self.named.push(ColumnSpec::new(field.name, Read::Field(field.value)));
+        self.named
+            .push(ColumnSpec::new(field.name, Read::Field(field.value, field.field)));
         self
     }
 
