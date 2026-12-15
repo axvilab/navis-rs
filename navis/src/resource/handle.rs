@@ -95,6 +95,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 plural: R::PLURAL_LABEL.map_or_else(|| words(name), str::to_owned),
                 icon: R::ICON,
                 group: R::GROUP,
+                sort: R::SORT,
+                under: R::UNDER,
                 in_menu: R::IN_MENU,
                 resource: TypeId::of::<R>(),
                 model: TypeId::of::<R::Model>(),

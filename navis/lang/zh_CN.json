@@ -383,5 +383,7 @@
     "The email address of your :brand account is now :new.": "你在 :brand 的账户邮箱现在是 :new。",
     "If you didn't change it, tell the people who run :brand at once.": "如果不是你本人更改的，请立即告知 :brand 的管理员。",
     "The password is incorrect.": "密码不正确。",
-    "This password reset token is invalid.": "此密码重置链接无效。"
+    "This password reset token is invalid.": "此密码重置链接无效。",
+    "opens in a new tab": "在新标签页中打开",
+    "has a badge inside": "内含徽标"
 }

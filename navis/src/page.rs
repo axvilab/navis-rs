@@ -18,9 +18,10 @@
 //! }
 //! ```
 //!
-//! The page is at `/admin/reports`, in the menu under its group, after the group's resources,
-//! for the users `allowed` lets in; anyone else gets a 403. Its address and its name in the
-//! menu come from the function's name unless `slug` and `label` say otherwise.
+//! The page is at `/admin/reports`, in the menu under its group, after the group's resources
+//! unless its `sort` says otherwise, for the users `allowed` lets in; anyone else gets a 403. Its
+//! address and its name in the menu come from the function's name unless `slug` and `label` say
+//! otherwise.
 //!
 //! Captions are translated by the panel's languages as the page is drawn: its title and
 //! description, and the headings, labels and descriptions of its blocks. Values and free text,
@@ -589,6 +590,7 @@ pub struct PageRegistration {
     pub icon: Option<Icon>,
     pub group: Option<crate::MenuGroup>,
     pub sort: i32,
+    pub under: Option<crate::MenuParent>,
     pub user: fn() -> TypeId,
     /// Who may open it: the user, and the record on a record's page.
     pub allowed: Option<Allowed>,
@@ -691,6 +693,7 @@ pub(crate) fn profile<U: PanelUser>() -> &'static PageRegistration {
         icon: None,
         group: None,
         sort: 0,
+        under: None,
         user: TypeId::of::<U>,
         allowed: None,
         render: render_profile::<U>,

@@ -1,0 +1,35 @@
+error[E0080]: evaluation panicked: an entry of the menu can't stand under a resource that isn't in the menu (`const IN_MENU: bool = false`)
+  --> tests/compile-fail/menu_parent_out_of_menu.rs:34:44
+   |
+34 |     const UNDER: Option<MenuParent> = Some(MenuParent::resource::<Lines>());
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Refunds as navis::Resource>::UNDER` failed inside this call
+   |
+note: inside `MenuParent::resource::<Lines>`
+  --> src/menu.rs
+   |
+   |         Self::of::<R>()
+   |         ^^^^^^^^^^^^^^^
+note: inside `MenuParent::of::<Lines>`
+  --> $RUST/core/src/panic.rs
+   |
+   = note: the failure occurred here
+   |
+  ::: src/menu.rs
+   |
+   | /         assert!(
+   | |             E::IN_MENU,
+   | |             "an entry of the menu can't stand under a resource that isn't in the menu (`const IN_MENU: bool = false`)"
+   | |         );
+   | |_________- in this macro invocation
+
+note: erroneous constant encountered
+ --> src/resource/handle.rs
+  |
+  |                 under: R::UNDER,
+  |                        ^^^^^^^^
+
+note: the above error was encountered while instantiating `fn navis::resource::handle::Handle::<Refunds>::new`
+ --> src/resource/mod.rs
+  |
+  |             build: || Arc::new(Handle::<R>::new()),
+  |                                ^^^^^^^^^^^^^^^^^^

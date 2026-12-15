@@ -19,6 +19,7 @@ use crate::csp::{self, Csp, Policy};
 use crate::form::Columns;
 use crate::i18n::I18n;
 use crate::icon::{self, IconSet};
+use crate::menu::{InUserMenu, MenuItem};
 use crate::resource::{self, AnyResource};
 use crate::routes;
 use crate::user::PanelUser;
@@ -185,6 +186,9 @@ pub(crate) struct Settings {
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
     /// The application's own pages, by their address.
     pub pages: BTreeMap<String, &'static crate::page::PageRegistration>,
+    /// The application's own entries of the menu and of the user menu.
+    pub menu: Vec<Arc<crate::menu::Item>>,
+    pub user_menu: Vec<Arc<crate::menu::Item>>,
     /// The resources' own pages, by the resource's address and the page's.
     pub resource_pages: crate::page::ResourcePages,
     /// Which tables' unique columns, which title records, have been read from the database.
@@ -215,6 +219,8 @@ pub struct Panel<U> {
     mark: String,
     density: Density,
     navigation: Navigation,
+    menu: Vec<crate::menu::Item>,
+    user_menu: Vec<crate::menu::Item>,
     notice_position: NoticePosition,
     notices_close_after: std::time::Duration,
     density_switch: bool,
@@ -272,6 +278,8 @@ impl<U: PanelUser> Panel<U> {
             mark: DEFAULT_MARK.into(),
             density: Density::default(),
             navigation: Navigation::default(),
+            menu: Vec::new(),
+            user_menu: Vec::new(),
             notice_position: NoticePosition::default(),
             notices_close_after: std::time::Duration::from_secs(6),
             density_switch: true,
@@ -359,6 +367,29 @@ impl<U: PanelUser> Panel<U> {
     #[must_use]
     pub fn navigation(mut self, navigation: Navigation) -> Self {
         self.navigation = navigation;
+        self
+    }
+
+    /// Entries of the application's own in the menu, beside the resources and the pages; a second
+    /// call adds more.
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().menu([
+    ///     MenuItem::link("Shop", "https://shop.example.com").icon(Icon::Store).new_tab(),
+    ///     MenuItem::link("Queue", "/horizon").group(SYSTEM).sort(9),
+    /// ])
+    /// ```
+    #[must_use]
+    pub fn menu(mut self, items: impl IntoIterator<Item = MenuItem<U>>) -> Self {
+        self.menu.extend(items.into_iter().map(MenuItem::erased));
+        self
+    }
+
+    /// Entries of the application's own in the user menu, above "Sign out", in the order written;
+    /// a second call adds more. They take no `group`, `sort` or `badge_using`.
+    #[must_use]
+    pub fn user_menu(mut self, items: impl IntoIterator<Item = MenuItem<U, InUserMenu>>) -> Self {
+        self.user_menu.extend(items.into_iter().map(MenuItem::erased));
         self
     }
 
@@ -891,7 +922,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     pages
                         .values()
                         .filter_map(|page| page.group.map(|group| (group, format!("the page `{}`", page.name)))),
-                ),
+                )
+                .chain(self.menu.iter().filter_map(crate::menu::Item::named_group)),
         );
         let owners: Vec<_> = resources
             .values()
@@ -900,6 +932,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                 (info.resource, info.slug.clone())
             })
             .collect();
+        let started =
+            |items: &[crate::menu::Item]| items.iter().map(|item| Arc::new(item.started(&self.path))).collect();
         let resource_pages = crate::page::of_resources::<U>(&owners);
         let settings = Arc::new(Settings {
             path: self.path.clone(),
@@ -945,6 +979,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             favicon: self.favicon.clone(),
             resources,
             pages,
+            menu: started(&self.menu),
+            user_menu: started(&self.user_menu),
             resource_pages,
             titles: crate::title::Learning::default(),
         });

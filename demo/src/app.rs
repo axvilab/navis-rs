@@ -2,9 +2,10 @@ use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 use laravel::model;
 use laravel::time::tz::TimeZone;
-use navis::{InputForm, Language, Navigation, Panel};
+use navis::{Icon, InputForm, Language, MenuItem, Navigation, Panel};
 
 use crate::account::{self, UpdateProfile};
+use crate::admin;
 use crate::models::User;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -37,6 +38,15 @@ pub fn configure() -> laravel::Result<ApplicationBuilder> {
                     .translations(Language::Pl, include_str!("../lang/pl.json"))
                     .timezone(kyiv)
                     .navigation(navigation())
+                    .menu([MenuItem::link("Storefront", "/")
+                        .icon(Icon::ShoppingCart)
+                        .group(admin::SHOP)
+                        .new_tab()])
+                    .user_menu([
+                        MenuItem::link("Guides", "https://github.com/axvilab/navis-rs/tree/main/docs")
+                            .icon(Icon::BookOpen)
+                            .new_tab(),
+                    ])
                     .password_reset()
                     .email_verification()
                     .profile(|user: &User| {

@@ -383,5 +383,7 @@
     "The email address of your :brand account is now :new.": "Het e-mailadres van je :brand-account is nu :new.",
     "If you didn't change it, tell the people who run :brand at once.": "Heb je het niet zelf gewijzigd, laat het dan meteen weten aan de beheerders van :brand.",
     "The password is incorrect.": "Het wachtwoord is onjuist.",
-    "This password reset token is invalid.": "Deze link om je wachtwoord opnieuw in te stellen is ongeldig."
+    "This password reset token is invalid.": "Deze link om je wachtwoord opnieuw in te stellen is ongeldig.",
+    "opens in a new tab": "opent in een nieuw tabblad",
+    "has a badge inside": "bevat een badge"
 }

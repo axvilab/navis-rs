@@ -83,6 +83,8 @@ struct Visit<U> {
     notices: Vec<Notice>,
     /// The menu's badges, by address; none for a request that draws no menu.
     badges: BTreeMap<String, Value>,
+    /// The application's own entries of the menus; none for a request that draws no menu.
+    items: crate::menu::Items,
 }
 
 impl<U> Visit<U> {
@@ -105,6 +107,7 @@ impl<U: PanelUser> Visit<U> {
             pages: &self.pages,
             notices: &self.notices,
             badges: &self.badges,
+            items: &self.items,
         }
     }
 }
@@ -153,11 +156,15 @@ async fn enter<U: PanelUser>(
         .filter(|(_, page)| page.lets_in(&context, None))
         .map(|(slug, _)| slug.clone())
         .collect();
-    // A piece of a page that HTMX asked for doesn't draw the menu, so it needs no badges.
-    let badges = if request.header("hx-request") == Some("true") {
-        BTreeMap::new()
+    // A piece of a page that HTMX asked for doesn't draw the menu, so it needs no badges and
+    // none of the application's own entries.
+    let (badges, items) = if request.header("hx-request") == Some("true") {
+        Default::default()
     } else {
-        badges(state, &context, (&resources, &pages)).await?
+        (
+            badges(state, &context, (&resources, &pages)).await?,
+            crate::menu::Items::of(&state.0, &context).await?,
+        )
     };
     context.remember(request);
     Ok(Ok(Visit {
@@ -168,6 +175,7 @@ async fn enter<U: PanelUser>(
         resources,
         notices: request.session()?.pull(NOTICES_KEY).unwrap_or_default(),
         badges,
+        items,
     }))
 }
 
@@ -183,6 +191,9 @@ async fn badges(
         let Some(resource) = state.0.resources.get(slug) else {
             continue;
         };
+        if !resource.info().in_menu {
+            continue;
+        }
         if let Some(badge) = resource.badge(cx).await? {
             badges.insert(format!("/{slug}"), badge.menu());
         }

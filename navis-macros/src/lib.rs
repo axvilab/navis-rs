@@ -1507,7 +1507,8 @@ fn written_slug(expr: &syn::Expr) -> syn::Result<Option<syn::LitStr>> {
 /// An application's own page of the panel: `#[navis::page(icon = Icon::ChartBar, group =
 /// SALES, allowed = can_see_reports)]` on `async fn reports(cx: PageContext<User>) ->
 /// navis::Result<Page>`, `SALES` a `navis::MenuGroup` constant. `slug` and `label` default to the
-/// function's name; `sort` orders the pages of a group. The address is checked as it compiles:
+/// function's name; `sort` is the page's place in its group, and `under = Orders` puts it under a
+/// resource's entry of the menu, or another page's, by its name. The address is checked as it compiles:
 /// lower-case letters, digits, `-` and `_`, beginning and ending with a letter or a digit, and none
 /// of the panel's own pages, or under a resource none of its own addresses (`create`, `edit` and
 /// the like).
@@ -1519,6 +1520,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let mut icon: Option<syn::Expr> = None;
     let mut group: Option<syn::Expr> = None;
     let mut sort: Option<syn::LitInt> = None;
+    let mut under: Option<Path> = None;
     let mut allowed: Option<Path> = None;
     let mut badge: Option<Path> = None;
     let mut resource: Option<Path> = None;
@@ -1533,6 +1535,8 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             group = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("sort") {
             sort = Some(meta.value()?.parse()?);
+        } else if meta.path.is_ident("under") {
+            under = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("allowed") {
             allowed = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("badge") {
@@ -1540,7 +1544,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         } else if meta.path.is_ident("resource") {
             resource = Some(meta.value()?.parse()?);
         } else {
-            return Err(meta.error("a page takes slug, label, icon, group, sort, allowed, badge and resource"));
+            return Err(meta.error("a page takes slug, label, icon, group, sort, under, allowed, badge and resource"));
         }
         Ok(())
     });
@@ -1564,10 +1568,10 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         .to_compile_error()
         .into();
     }
-    if resource.is_some() && (badge.is_some() || group.is_some() || sort.is_some()) {
+    if resource.is_some() && (badge.is_some() || group.is_some() || sort.is_some() || under.is_some()) {
         return syn::Error::new(
             function.sig.ident.span(),
-            "a resource's page isn't in the menu, so it takes no `badge`, `group` or `sort`",
+            "a resource's page isn't in the menu, so it takes no `badge`, `group`, `sort` or `under`",
         )
         .to_compile_error()
         .into();
@@ -1609,6 +1613,17 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         },
     );
     let sort = sort.map_or_else(|| quote!(0), |sort| quote!(#sort));
+    let nested = under.is_some();
+    // Through a constant, so a parent that can't hold an entry is an error of the compiler.
+    let under = under.map_or_else(
+        || quote!(None),
+        |under| {
+            quote_spanned!(under.span()=> Some({
+                const UNDER: ::navis::MenuParent = ::navis::MenuParent::of::<#under>();
+                UNDER
+            }))
+        },
+    );
     let allowed = allowed.map_or_else(
         || quote!(None),
         |allowed| {
@@ -1708,6 +1723,12 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
                 const SLUG: &'static str = #slug;
                 const RESOURCE: ::std::option::Option<&'static str> = ::std::option::Option::None;
             }
+
+            impl ::navis::__private::MenuEntry for #name {
+                const IN_MENU: bool = true;
+                const NESTED: bool = #nested;
+                const SELF: ::navis::MenuParent = ::navis::__private::page_entry(#slug);
+            }
         },
     };
     quote! {
@@ -1741,6 +1762,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
                     icon: #icon,
                     group: #group,
                     sort: #sort,
+                    under: #under,
                     user: ::std::any::TypeId::of::<#user>,
                     allowed: #allowed,
                     render: __navis_render,

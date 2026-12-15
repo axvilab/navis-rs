@@ -95,6 +95,7 @@ fn card<U: PanelUser>(
         pages: &[],
         notices: &[],
         badges: &BTreeMap::new(),
+        items: &crate::menu::Items::default(),
     };
     let mut data = shell::context(
         &state.0,

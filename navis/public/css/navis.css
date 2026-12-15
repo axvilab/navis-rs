@@ -273,23 +273,26 @@ img.nv-brand-mark { background: none; }
   border-inline-start: 1px solid var(--nv-line);
 }
 .nv-nav-child { min-height: calc(var(--h) * 0.85); }
-/* In the icon rail a badge becomes a dot on the icon, and sub-items keep their icons. */
-[data-sidebar="collapsed"] .nv-nav-item { position: relative; }
-[data-sidebar="collapsed"] .nv-nav-item .nv-nav-badge {
-  position: absolute;
-  top: 0.3rem;
-  inset-inline-end: 0.3rem;
-  min-width: 0;
-  min-height: 0;
-  width: 0.5rem;
-  height: 0.5rem;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 50%;
-  font-size: 0;
-  background: currentColor;
+/* Only a wide window has the rail: a narrow one shows the whole menu in its drawer. */
+@media (min-width: 52.01rem) {
+  /* In the icon rail a badge becomes a dot on the icon, and sub-items keep their icons. */
+  [data-sidebar="collapsed"] .nv-nav-item { position: relative; }
+  [data-sidebar="collapsed"] .nv-nav-item .nv-nav-badge {
+    position: absolute;
+    top: 0.3rem;
+    inset-inline-end: 0.3rem;
+    min-width: 0;
+    min-height: 0;
+    width: 0.5rem;
+    height: 0.5rem;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 50%;
+    font-size: 0;
+    background: currentColor;
+  }
+  [data-sidebar="collapsed"] .nv-nav-children { margin: 0; padding: 0; border: 0; }
 }
-[data-sidebar="collapsed"] .nv-nav-children { margin: 0; padding: 0; border: 0; }
 .nv-nav-item[aria-current="page"] {
   background: var(--nv-brand-soft);
   color: var(--nv-ink);
@@ -299,37 +302,41 @@ img.nv-brand-mark { background: none; }
 
 .nv-nav-icon { flex: none; width: calc(var(--fs) * 1.35); }
 
-/* Collapsed: a rail of icons; names come back as tooltips (title). */
-[data-sidebar="collapsed"] .nv-sidebar { padding-inline: calc(var(--gap) * 0.5); }
-/* In the rail the labels leave the screen but stay for screen readers; a tooltip
-   shows them on hover and focus. */
-[data-sidebar="collapsed"] .nv-nav-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-[data-sidebar="collapsed"] .nv-brand-full,
-[data-sidebar="collapsed"] .nv-nav-group { display: none; }
-[data-sidebar="collapsed"] .nv-brand-mark { display: inline-grid; }
-[data-sidebar="collapsed"] .nv-nav-item,
-[data-sidebar="collapsed"] .nv-brand { justify-content: center; padding-inline: 0; }
-/* In the rail every item shows, even in folded groups. */
-[data-sidebar="collapsed"] .nv-nav-items { display: grid !important; }
-[data-sidebar="collapsed"] details.nv-nav-section::details-content { content-visibility: visible; }
-/* Without group headers, a thin line keeps the groups apart in the rail. */
-[data-sidebar="collapsed"] .nv-nav-section:has(> .nv-nav-group):not(:first-child) {
-  margin-top: calc(var(--gap) * 0.5);
-  padding-top: calc(var(--gap) * 0.5);
-  border-top: 1px solid var(--nv-line);
+@media (min-width: 52.01rem) {
+  /* Collapsed: a rail of icons; names come back as tooltips (title). */
+  [data-sidebar="collapsed"] .nv-sidebar { padding-inline: calc(var(--gap) * 0.5); }
+  /* In the rail the labels leave the screen but stay for screen readers; a tooltip
+     shows them on hover and focus. */
+  [data-sidebar="collapsed"] .nv-nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  [data-sidebar="collapsed"] .nv-brand-full,
+  [data-sidebar="collapsed"] .nv-nav-group { display: none; }
+  [data-sidebar="collapsed"] .nv-brand-mark { display: inline-grid; }
+  [data-sidebar="collapsed"] .nv-nav-item,
+  [data-sidebar="collapsed"] .nv-brand { justify-content: center; padding-inline: 0; }
+  /* In the rail every item shows, even in folded groups. */
+  [data-sidebar="collapsed"] .nv-nav-items { display: grid !important; }
+  [data-sidebar="collapsed"] details.nv-nav-section::details-content { content-visibility: visible; }
+  /* Without group headers, a thin line keeps the groups apart in the rail. */
+  [data-sidebar="collapsed"] .nv-nav-section:has(> .nv-nav-group):not(:first-child) {
+    margin-top: calc(var(--gap) * 0.5);
+    padding-top: calc(var(--gap) * 0.5);
+    border-top: 1px solid var(--nv-line);
+  }
 }
 
 .nv-nav-section,
 .nv-nav-items { display: grid; gap: 2px; }
 .nv-nav-group + .nv-nav-items { padding-inline-start: var(--nv-nav-indent); }
-[data-sidebar="collapsed"] .nv-nav-group + .nv-nav-items { padding-inline-start: 0; }
+@media (min-width: 52.01rem) {
+  [data-sidebar="collapsed"] .nv-nav-group + .nv-nav-items { padding-inline-start: 0; }
+}
 
 /* A group's header lines up with the items: same padding, gap and icon size. */
 .nv-nav-group {
@@ -354,6 +361,26 @@ summary.nv-nav-group:hover { color: var(--nv-ink); }
 .nv-nav-group-chevron { width: calc(var(--fs) * 1.1); transition: transform 0.15s; }
 details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-90deg); }
 
+
+/* An entry that opens a new tab: a small arrow after its label. */
+.nv-new-tab-mark,
+.nv-dd-item .nv-new-tab-mark { width: 0.85em; height: 0.85em; margin-inline-start: 0.3em; vertical-align: -0.05em; opacity: 0.7; }
+[dir="rtl"] .nv-new-tab-mark { transform: scaleX(-1); }
+/* A dot beside a heading that hides its entries, when one of them has a badge; gone once the
+   group is open and the badge itself shows. */
+.nv-badge-inside {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--nv-c-fg);
+}
+.nv-nav-item > .nv-badge-inside { margin-inline-start: auto; }
+details[open] > .nv-nav-group > .nv-badge-inside,
+details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
+@media (min-width: 52.01rem) {
+  [data-sidebar="collapsed"] .nv-nav-item > .nv-badge-inside { position: absolute; top: 0.3rem; inset-inline-end: 0.3rem; }
+}
 
 /* The main column fills the window, so on a short page the footer sits at its foot
    instead of halfway up the screen. */
@@ -1297,8 +1324,10 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer)) .nv-notificati
 [dir="rtl"] .nv-sidebar-head-toggle svg { transform: scaleX(-1); }
 [data-sidebar="collapsed"] .nv-sidebar-head-toggle svg { transform: scaleX(-1); }
 [dir="rtl"][data-sidebar="collapsed"] .nv-sidebar-head-toggle svg { transform: none; }
-[data-sidebar="collapsed"] .nv-sidebar-head { flex-direction: column; gap: calc(var(--gap) * 0.5); }
-[data-sidebar="collapsed"] .nv-sidebar-head .nv-brand { flex: none; }
+@media (min-width: 52.01rem) {
+  [data-sidebar="collapsed"] .nv-sidebar-head { flex-direction: column; gap: calc(var(--gap) * 0.5); }
+  [data-sidebar="collapsed"] .nv-sidebar-head .nv-brand { flex: none; }
+}
 .nv-btn.nv-sidebar-reopen { display: none; }
 .nv-top-nav { display: none; }
 
@@ -1869,7 +1898,9 @@ details.nv-dd[data-placement^="top"]:not(.is-open) > .nv-dd-panel { top: auto; b
   border-top: 1px solid var(--nv-line);
 }
 .nv-dd-list + .nv-dd-list,
-.nv-dd-header + .nv-dd-list { margin-top: var(--nv-space-2); padding-top: var(--nv-space-2); border-top: 1px solid var(--nv-line); }
+.nv-dd-header + .nv-dd-list,
+/* The application's own entries of the user menu, between the language and "Sign out". */
+.nv-menu-languages + .nv-dd-list:has(+ .nv-dd-list) { margin-top: var(--nv-space-2); padding-top: var(--nv-space-2); border-top: 1px solid var(--nv-line); }
 .nv-dd-header {
   display: flex;
   align-items: center;

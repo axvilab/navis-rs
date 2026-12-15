@@ -525,13 +525,18 @@ pub(crate) async fn dashboard<U: PanelUser>(
 /// they may create one, the address of its form.
 async fn shortcuts<U>(state: &State, visit: &Visit<U>, request: &Request) -> laravel::Result<Vec<Value>> {
     let i18n = &state.0.i18n;
-    // Ungrouped first, then by the group's `sort`, as in the menu.
-    let mut groups: Vec<(Option<crate::MenuGroup>, Vec<Value>)> = vec![(None, Vec::new())];
-    for resource in state.0.resources.values() {
-        let info = resource.info();
-        if !info.in_menu || !visit.resources.contains(&info.slug) {
-            continue;
+    let mut infos = Vec::new();
+    for (_, nodes) in crate::menu::arranged(&state.0, &visit.resources, &visit.pages, &visit.items) {
+        for node in nodes {
+            infos.extend(node.link.resource());
+            infos.extend(node.children.iter().filter_map(crate::menu::Link::resource));
         }
+    }
+    let mut shortcuts = Vec::new();
+    for info in infos {
+        let Some(resource) = state.0.resources.get(&info.slug) else {
+            continue;
+        };
         let url = state.0.url(&format!("/{}", info.slug));
         let count = resource.count(request).await?;
         let create = match resource.may_create(request).await? {
@@ -540,20 +545,15 @@ async fn shortcuts<U>(state: &State, visit: &Visit<U>, request: &Request) -> lar
             }
             false => Value::Null,
         };
-        let shortcut = serde_json::json!({
+        shortcuts.push(serde_json::json!({
             "label": info.plural(i18n, &visit.lang),
             "icon": info.icon.svg("nv-icon"),
             "url": url,
             "count": crate::format::Formats::new(&visit.lang).number(count as f64, 0),
             "create": create,
-        });
-        match groups.iter_mut().find(|(group, _)| *group == info.group) {
-            Some((_, shortcuts)) => shortcuts.push(shortcut),
-            None => groups.push((info.group, vec![shortcut])),
-        }
+        }));
     }
-    groups.sort_by_key(|(group, _)| group.map(|group| group.sort));
-    Ok(groups.into_iter().flat_map(|(_, shortcuts)| shortcuts).collect())
+    Ok(shortcuts)
 }
 
 /// `GET {panel}/components`: every component, for checking the look. Debug builds only.

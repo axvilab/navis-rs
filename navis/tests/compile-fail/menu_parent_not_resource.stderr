@@ -1,0 +1,24 @@
+error[E0277]: `Product` isn't a resource
+  --> tests/compile-fail/menu_parent_not_resource.rs:26:67
+   |
+26 |     const UNDER: Option<MenuParent> = Some(MenuParent::resource::<Product>());
+   |                                                                   ^^^^^^^ not a resource
+   |
+help: the trait `navis::Resource` is not implemented for `Product`
+  --> tests/compile-fail/menu_parent_not_resource.rs:16:1
+   |
+16 | pub struct Product {
+   | ^^^^^^^^^^^^^^^^^^
+   = note: a resource is a type with `#[navis::resource] impl navis::Resource for ..`
+help: the trait `navis::Resource` is implemented for `Refunds`
+  --> tests/compile-fail/menu_parent_not_resource.rs:24:1
+   |
+24 | impl Resource for Refunds {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `MenuParent::resource`
+  --> src/menu.rs
+   |
+   | impl MenuParent {
+...
+   |     pub const fn resource<R: Resource>() -> Self {
+   |                              ^^^^^^^^ required by this bound in `MenuParent::resource`

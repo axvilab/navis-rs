@@ -65,12 +65,13 @@
       {{ slots.sidebar_nav_start | default("") | safe }}
       {% for group in navigation %}
       {%- set state_key = "nv-nav:" ~ group.key -%}
-      {#- A group that folds is a <details>; the script keeps it as the user left it. -#}
-      {% if group.collapsible %}<details class="nv-nav-section" data-persist="{{ state_key }}"{% if not group.collapsed or group.active %} open{% endif %}>{% else %}<div class="nv-nav-section">{% endif %}
+      {#- A group that folds is a <details>; the script keeps it as the user left it. The one
+          the open page is in stands open whatever was kept, and leaves that as it is. -#}
+      {% if group.collapsible %}<details class="nv-nav-section"{% if not group.active %} data-persist="{{ state_key }}"{% endif %}{% if not group.collapsed or group.active %} open{% endif %}>{% else %}<div class="nv-nav-section">{% endif %}
         {% if group.label %}
           {% if group.collapsible %}
           <summary class="nv-nav-group">
-            {% if group.icon %}{{ group.icon | safe }}{% endif %}<span class="nv-nav-group-label">{{ group.label }}</span>{{ svg_icon(name="chevron-down", class="nv-nav-group-chevron") }}
+            {% if group.icon %}{{ group.icon | safe }}{% endif %}<span class="nv-nav-group-label">{{ group.label }}</span>{% if group.badge_inside %}{{ nv.badge_inside(color=group.badge_inside, lang=lang) }}{% endif %}{{ svg_icon(name="chevron-down", class="nv-nav-group-chevron") }}
           </summary>
           {% else %}
           <div class="nv-nav-group">{% if group.icon %}{{ group.icon | safe }}{% endif %}<span class="nv-nav-group-label">{{ group.label }}</span></div>
@@ -84,15 +85,15 @@
           <span class="nv-nav-item is-heading" data-label="{{ item.label }}">
           {% endif %}
             {{ item.icon | safe }}
-            <span class="nv-nav-label">{{ item.label }}</span>
-            {% if item.badge %}<span class="nv-badge nv-nav-badge{% if item.badge.dot %} has-dot{% endif %}" data-color="{{ item.badge.color }}"{% if item.badge.tooltip %} data-tooltip="{{ item.badge.tooltip }}"{% endif %}>{% if item.badge.icon %}{{ svg_icon(name=item.badge.icon) }}{% endif %}{{ item.badge.text }}{% if item.badge.tooltip %}<span class="nv-visually-hidden"> ({{ item.badge.tooltip }})</span>{% endif %}</span>{% endif %}
+            <span class="nv-nav-label">{{ item.label }}{% if item.new_tab %}{{ nv.new_tab_mark(lang=lang) }}{% endif %}</span>
+            {% if item.badge %}<span class="nv-badge nv-nav-badge{% if item.badge.dot %} has-dot{% endif %}" data-color="{{ item.badge.color }}"{% if item.badge.tooltip %} data-tooltip="{{ item.badge.tooltip }}"{% endif %}>{% if item.badge.icon %}{{ svg_icon(name=item.badge.icon) }}{% endif %}{{ item.badge.text }}{% if item.badge.tooltip %}<span class="nv-visually-hidden"> ({{ item.badge.tooltip }})</span>{% endif %}</span>{% elif item.badge_inside and not item.open %}{{ nv.badge_inside(color=item.badge_inside, lang=lang) }}{% endif %}
           {% if item.url %}</a>{% else %}</span>{% endif %}
-          {% if item.open %}
-          <div class="nv-nav-children">
+          {% if item.open and item.children %}
+          <div class="nv-nav-children" role="group" aria-label="{{ item.label }}">
             {% for child in item.children %}
             <a class="nv-nav-item nv-nav-child" href="{{ child.url }}" data-label="{{ child.label }}"{% if child.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}{% if child.active %} aria-current="page"{% endif %}>
               {{ child.icon | safe }}
-              <span class="nv-nav-label">{{ child.label }}</span>
+              <span class="nv-nav-label">{{ child.label }}{% if child.new_tab %}{{ nv.new_tab_mark(lang=lang) }}{% endif %}</span>
               {% if child.badge %}<span class="nv-badge nv-nav-badge{% if child.badge.dot %} has-dot{% endif %}" data-color="{{ child.badge.color }}"{% if child.badge.tooltip %} data-tooltip="{{ child.badge.tooltip }}"{% endif %}>{% if child.badge.icon %}{{ svg_icon(name=child.badge.icon) }}{% endif %}{{ child.badge.text }}{% if child.badge.tooltip %}<span class="nv-visually-hidden"> ({{ child.badge.tooltip }})</span>{% endif %}</span>{% endif %}
             </a>
             {% endfor %}

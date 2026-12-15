@@ -1,0 +1,17 @@
+error[E0271]: type mismatch resolving `<[MenuItem<User>; 1] as IntoIterator>::Item == MenuItem<User, InUserMenu>`
+  --> tests/compile-fail/user_menu_group.rs:18:44
+   |
+18 |     let _ = Panel::<User>::new().user_menu([MenuItem::link("Queue", "/horizon").group(SYSTEM)]);
+   |                                  --------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `MenuItem<User, InUserMenu>`, found `MenuItem<User>`
+   |                                  |
+   |                                  required by a bound introduced by this call
+   |
+   = note: expected struct `MenuItem<User, navis::menu::InUserMenu>`
+              found struct `MenuItem<User, navis::menu::InMenu>`
+note: required by a bound in `Panel::<U>::user_menu`
+  --> src/panel.rs
+   |
+   | impl<U: PanelUser> Panel<U> {
+...
+   |     pub fn user_menu(mut self, items: impl IntoIterator<Item = MenuItem<U, InUserMenu>>) -> Self {
+   |                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Panel::<U>::user_menu`

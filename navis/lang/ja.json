@@ -383,5 +383,7 @@
     "The email address of your :brand account is now :new.": ":brand のアカウントのメールアドレスは :new になりました。",
     "If you didn't change it, tell the people who run :brand at once.": "心当たりがない場合は、すぐに :brand の管理者に連絡してください。",
     "The password is incorrect.": "パスワードが正しくありません。",
-    "This password reset token is invalid.": "このパスワード再設定リンクは無効です。"
+    "This password reset token is invalid.": "このパスワード再設定リンクは無効です。",
+    "opens in a new tab": "新しいタブで開きます",
+    "has a badge inside": "中にバッジがあります"
 }

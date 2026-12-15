@@ -31,23 +31,58 @@ static WITHOUT_VIEW: OnceLock<Vec<TypeId>> = OnceLock::new();
 /// takes a `String`; `to_string()` or `String::from(..)` gives the text.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[must_use]
-pub struct PanelAddress(String);
+pub struct PanelAddress {
+    text: String,
+    /// Built before the panel started, such as in `Panel::menu(..)`: `text` is the part after the
+    /// panel's path, which only the panel can put in front.
+    early: bool,
+}
 
 impl PanelAddress {
     /// The address in the panel of `rest`, a path that starts with `/`.
     fn of(rest: &str) -> Self {
-        let Some(path) = PATH.get() else {
-            panic!(
-                "Navis: `navis::url` before the panel started; build addresses in a request or in a resource's screens"
-            );
-        };
-        Self(format!("{path}{rest}"))
+        match PATH.get() {
+            Some(path) => Self {
+                text: format!("{path}{rest}"),
+                early: false,
+            },
+            None => Self {
+                text: rest.to_owned(),
+                early: true,
+            },
+        }
+    }
+
+    /// The address changed by `change`.
+    fn map(self, change: impl FnOnce(&str) -> String) -> Self {
+        Self {
+            text: change(&self.text),
+            ..self
+        }
+    }
+
+    /// The address as text, in the panel at `path` when it was built before any panel started.
+    pub(crate) fn started(&self, path: &str) -> String {
+        if self.early {
+            format!("{path}{}", self.text)
+        } else {
+            self.text.clone()
+        }
     }
 
     /// The address as text.
+    ///
+    /// # Panics
+    ///
+    /// When it was built before the panel started: only `Panel::menu` and `Panel::user_menu` take
+    /// such an address.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        &self.0
+        assert!(
+            !self.early,
+            "Navis: `navis::url` before the panel started; build addresses in a request or in a resource's screens"
+        );
+        &self.text
     }
 }
 
@@ -78,19 +113,19 @@ pub(crate) fn link_address(url: String) -> Option<String> {
 
 impl fmt::Display for PanelAddress {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(self.as_str())
     }
 }
 
 impl From<PanelAddress> for String {
     fn from(address: PanelAddress) -> Self {
-        address.0
+        address.as_str().to_owned()
     }
 }
 
 impl AsRef<str> for PanelAddress {
     fn as_ref(&self) -> &str {
-        &self.0
+        self.as_str()
     }
 }
 
@@ -108,12 +143,13 @@ pub fn create<R: Resource>() -> PanelAddress {
 /// (`without_view()`).
 pub fn record<R: Resource>(record: &R::Model) -> PanelAddress {
     let viewless = WITHOUT_VIEW.get().is_some_and(|ids| ids.contains(&TypeId::of::<R>()));
-    let (list, key) = (list::<R>().0, key_of(record));
+    let key = key_of(record);
     // `view_url` leaves out a key spelt as one of the resource's own pages.
-    match view_url(&list, &key).filter(|_| !viewless) {
-        Some(page) => PanelAddress(page),
-        None => PanelAddress(format!("{list}/{}/edit", encode_segment(&key))),
-    }
+    list::<R>().map(|list| {
+        view_url(list, &key)
+            .filter(|_| !viewless)
+            .unwrap_or_else(|| format!("{list}/{}/edit", encode_segment(&key)))
+    })
 }
 
 /// The record's form: `/admin/orders/7/edit`.
@@ -162,13 +198,13 @@ impl<R: Resource> From<CopyAddress<R>> for PanelAddress {
         if !copy.except.is_empty() {
             query.append_pair("except", &copy.except.join(","));
         }
-        Self(format!("{}?{}", create::<R>().0, query.finish()))
+        create::<R>().map(|create| format!("{create}?{}", query.finish()))
     }
 }
 
 impl<R: Resource> From<CopyAddress<R>> for String {
     fn from(copy: CopyAddress<R>) -> Self {
-        PanelAddress::from(copy).0
+        PanelAddress::from(copy).into()
     }
 }
 

@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::i18n;
 use crate::icon::alias;
+use crate::menu::{Items, Link, arranged};
 use crate::panel::{Navigation, Settings};
 use crate::user::PanelUser;
 use crate::{Color, Density, Icon, Language, MenuGroup};
@@ -184,6 +185,8 @@ pub(crate) struct Visitor<'a, U> {
     pub notices: &'a [Notice],
     /// The menu's badges, by the address of the resource or page they stand beside.
     pub badges: &'a BTreeMap<String, Value>,
+    /// The application's own entries of the menu and of the user menu that the user gets.
+    pub items: &'a Items,
 }
 
 /// The language of this request: the one the user picked, else the browser's, else the panel's.
@@ -259,6 +262,25 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
             "confirm": null,
         })
     });
+
+    // The application's own entries, set apart above "Sign out".
+    let own: Vec<Value> = visitor
+        .items
+        .user_menu
+        .iter()
+        .map(|item| {
+            json!({
+                "label": text(&item.label),
+                "url": item.url(),
+                "icon": item.icon.map(|icon| icon.svg("nv-icon")),
+                "new_tab": item.new_tab,
+                "color": "gray",
+                "post": false,
+                "confirm": null,
+            })
+        })
+        .collect();
+    let own = if own.is_empty() { Vec::new() } else { vec![own] };
 
     // The mark and the name side by side; the mark alone as an image for the folded sidebar and
     // the tab's icon.
@@ -339,7 +361,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         "user": user_view,
         "has_user_menu": true,
         "user_menu_in_sidebar": false,
-        "user_menu": { "above": profile.into_iter().collect::<Vec<_>>(), "groups": [], "sign_out": sign_out },
+        "user_menu": { "above": profile.into_iter().collect::<Vec<_>>(), "groups": own, "sign_out": sign_out },
         "user_avatar_src": user.and_then(PanelUser::avatar_url),
         "user_avatar_hue": hue_of(&email),
         "user_initials": initials,
@@ -368,73 +390,111 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
     context
 }
 
-/// The menu: the dashboard and the resources the user may see, those without a group first, then each group under its
-/// heading, by the group's `sort`, those of one `sort` in the order they first appear.
+/// The menu: the dashboard, then the entries the user gets, each group under its heading and each
+/// entry with those under it, in the order [`arranged`] puts them.
 fn navigation<U>(settings: &Settings, lang: &str, visitor: &Visitor<'_, U>, dashboard: &str, current: &str) -> Value {
-    let visible = visitor.resources;
-    let item = |path: &str, label: &str, icon: Icon| {
-        json!({
-            "url": settings.url(path),
-            "label": label,
-            "new_tab": false,
-            "active": current == path,
-            "icon": icon.svg("nv-nav-icon"),
-            "badge": visitor.badges.get(path).cloned().unwrap_or(Value::Null),
-            "open": false,
-            "children": [],
-        })
+    let drawn = |link: Link<'_>| match link {
+        Link::Resource(info) => {
+            let path = format!("/{}", info.slug);
+            entry(
+                settings,
+                visitor,
+                current,
+                &path,
+                &info.plural(&settings.i18n, lang),
+                info.icon,
+            )
+        }
+        Link::Page(slug, page) => {
+            let label = settings.i18n.get(lang, page.label, &[]);
+            let icon = page.icon.unwrap_or(Icon::File);
+            entry(settings, visitor, current, &format!("/{slug}"), &label, icon)
+        }
+        Link::Item(item, badge) => json!({
+            "url": item.url(),
+            "label": settings.i18n.get(lang, &item.label, &[]),
+            "new_tab": item.new_tab,
+            "active": false,
+            "icon": item.icon.unwrap_or(Icon::Link).svg("nv-nav-icon"),
+            "badge": badge,
+        }),
     };
+    let active = |item: &Value| item["active"] == true;
     let mut groups: Vec<(Option<MenuGroup>, Vec<Value>)> =
-        vec![(None, vec![item("/", dashboard, Icon::LayoutDashboard)])];
-    for resource in settings.resources.values() {
-        let info = resource.info();
-        if !info.in_menu || !visible.contains(&info.slug) {
-            continue;
-        }
-        let entry = item(
-            &format!("/{}", info.slug),
-            &info.plural(&settings.i18n, lang),
-            info.icon,
-        );
-        match groups.iter_mut().find(|(group, _)| *group == info.group) {
-            Some((_, items)) => items.push(entry),
-            None => groups.push((info.group, vec![entry])),
-        }
+        arranged(settings, visitor.resources, visitor.pages, visitor.items)
+            .into_iter()
+            .map(|(group, nodes)| {
+                let items = nodes.into_iter().map(|node| {
+                    let mut item = drawn(node.link);
+                    let children: Vec<Value> = node.children.into_iter().map(drawn).collect();
+                    item["open"] = Value::from(active(&item) || children.iter().any(active));
+                    // The colour of a badge inside, for a place that hides the entries under it.
+                    item["badge_inside"] = first_badge(&children);
+                    item["children"] = Value::from(children);
+                    item
+                });
+                (group, items.collect())
+            })
+            .collect();
+    // The entries without a group are always first, and before them the dashboard.
+    if let Some((_, top)) = groups.first_mut() {
+        let mut home = entry(settings, visitor, current, "/", dashboard, Icon::LayoutDashboard);
+        home["open"] = Value::from(false);
+        home["badge_inside"] = Value::Null;
+        home["children"] = Value::Array(Vec::new());
+        top.insert(0, home);
     }
-    // The application's pages, after the resources of their group, by their `sort`.
-    let mut pages: Vec<_> = settings
-        .pages
-        .iter()
-        .filter(|(slug, _)| visitor.pages.contains(slug))
-        .collect();
-    pages.sort_by_key(|(slug, page)| (page.sort, slug.as_str()));
-    for (slug, page) in pages {
-        let entry = item(
-            &format!("/{slug}"),
-            &settings.i18n.get(lang, page.label, &[]),
-            page.icon.unwrap_or(Icon::File),
-        );
-        match groups.iter_mut().find(|(group, _)| *group == page.group) {
-            Some((_, items)) => items.push(entry),
-            None => groups.push((page.group, vec![entry])),
-        }
-    }
-    // Stable: the top (no group) stays first, groups of one `sort` keep their order.
-    groups.sort_by_key(|(group, _)| group.map(|group| group.sort));
     groups
         .into_iter()
         .map(|(group, items)| {
+            let badge_inside = match first_badge(&items) {
+                Value::Null => items
+                    .iter()
+                    .map(|item| item["badge_inside"].clone())
+                    .find(|color| !color.is_null())
+                    .unwrap_or(Value::Null),
+                color => color,
+            };
             json!({
                 "key": group.map_or("", |group| group.label),
                 "label": group.map(|group| crate::resource::group_label(group.label, &settings.i18n, lang)),
-                "collapsible": false,
-                "collapsed": false,
-                "active": items.iter().any(|item| item["active"] == true),
+                "collapsible": group.is_some_and(|group| group.collapsible),
+                "collapsed": group.is_some_and(|group| group.collapsed),
+                "active": items.iter().any(|item| active(item) || item["open"] == true),
                 "icon": group.and_then(|group| group.icon).map(|icon| icon.svg("nv-nav-icon")),
+                "badge_inside": badge_inside,
                 "items": items,
             })
         })
         .collect()
+}
+
+/// An entry of the menu that leads to `path` in the panel, with its badge.
+fn entry<U>(
+    settings: &Settings,
+    visitor: &Visitor<'_, U>,
+    current: &str,
+    path: &str,
+    label: &str,
+    icon: Icon,
+) -> Value {
+    json!({
+        "url": settings.url(path),
+        "label": label,
+        "new_tab": false,
+        "active": current == path,
+        "icon": icon.svg("nv-nav-icon"),
+        "badge": visitor.badges.get(path),
+    })
+}
+
+/// The colour of the first badge among `items`, or null when none has one.
+fn first_badge(items: &[Value]) -> Value {
+    items
+        .iter()
+        .map(|item| &item["badge"])
+        .find(|badge| !badge.is_null())
+        .map_or(Value::Null, |badge| badge["color"].clone())
 }
 
 /// SVG markup as the data part of a `data:` address.

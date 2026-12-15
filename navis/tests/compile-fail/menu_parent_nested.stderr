@@ -1,0 +1,35 @@
+error[E0080]: evaluation panicked: an entry of the menu can't stand under one that is itself under another: the menu is one level deep
+  --> tests/compile-fail/menu_parent_nested.rs:41:44
+   |
+41 |     const UNDER: Option<MenuParent> = Some(MenuParent::resource::<Refunds>());
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Claims as navis::Resource>::UNDER` failed inside this call
+   |
+note: inside `MenuParent::resource::<Refunds>`
+  --> src/menu.rs
+   |
+   |         Self::of::<R>()
+   |         ^^^^^^^^^^^^^^^
+note: inside `MenuParent::of::<Refunds>`
+  --> $RUST/core/src/panic.rs
+   |
+   = note: the failure occurred here
+   |
+  ::: src/menu.rs
+   |
+   | /         assert!(
+   | |             !E::NESTED,
+   | |             "an entry of the menu can't stand under one that is itself under another: the menu is one level deep"
+   | |         );
+   | |_________- in this macro invocation
+
+note: erroneous constant encountered
+ --> src/resource/handle.rs
+  |
+  |                 under: R::UNDER,
+  |                        ^^^^^^^^
+
+note: the above error was encountered while instantiating `fn navis::resource::handle::Handle::<Claims>::new`
+ --> src/resource/mod.rs
+  |
+  |             build: || Arc::new(Handle::<R>::new()),
+  |                                ^^^^^^^^^^^^^^^^^^
