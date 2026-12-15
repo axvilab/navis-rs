@@ -10,13 +10,18 @@ An admin panel for Laravel Rust. Crate `navis` (+ `navis-macros`), demo app in `
   "while I'm here" changes.
 - A new dependency or vendor file needs an issue first: say what it's for and why the code base
   can't do it already (`navis.js` has its own drag and drop, tooltips and dialogs).
-- Front end: htmx + idiomorph + `navis/public/js/navis.js`. No Alpine or any other JS framework,
-  no inline handlers or scripts (CSP with a nonce). The core (sign-in, navigation, the list
-  with search, sort, filters and pages, forms, delete, actions) works without `navis.js`;
-  conveniences (dragging, column groups, instant theme and density, animations, charts) may
-  need it, and without it disappear or simplify, never break the page. The native element stays in the markup;
-  the calendar and the select with search come from the vendored libraries in
-  `navis/public/vendor`, styled by navis.css. Don't write such widgets from scratch.
+- Front end: htmx + idiomorph + our own `navis.js`. Its source is in files by topic,
+  `navis/resources/script/*.js`, which `navis/build.rs` joins; a new file goes in its list. What
+  only some pages need is a file of its own in `navis/public/js`, loaded where an element names
+  it (`data-part` and `data-script`, see `loadParts` in `shared.js`). With `APP_DEBUG` on,
+  `cargo check` is enough for a running demo to serve an edited script.
+- No Alpine or any other JS framework, no inline handlers or scripts (CSP with a nonce). The core
+  (sign-in, navigation, the list with search, sort, filters and pages, forms, delete, actions)
+  works without `navis.js`; conveniences (dragging, column groups, instant theme and density,
+  animations, charts) may need it, and without it disappear or simplify, never break the page. The
+  native element stays in the markup; the calendar and the select with search come from the
+  vendored libraries in `navis/public/vendor`, styled by navis.css. Don't write such widgets from
+  scratch.
 - Public API: one `column(..)` and one `field(..)` with the kind as a method. No `TextColumn`-style
   types. Our vocabulary, not another product's.
 - Writing goes only through the application's `#[laravel::input]` struct.

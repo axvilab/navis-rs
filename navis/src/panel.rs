@@ -987,6 +987,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
 
         app.views().namespace("navis", laravel::embed!("resources/views"));
         app.routing().assets("navis", laravel::embed!("public"));
+        // The script, joined from `resources/script` by the build script.
+        app.routing()
+            .assets("navis-script", include!(concat!(env!("OUT_DIR"), "/script.rs")));
         let (icons, texts, choices) = (settings.icons.clone(), settings.i18n.clone(), settings.i18n.clone());
         let notices = settings.clone();
         app.views().minijinja(move |environment| {

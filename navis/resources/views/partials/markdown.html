@@ -1,6 +1,9 @@
 {#- A markdown field: its text, buttons for the marks above it, and a preview the panel draws,
     instead of the text or beside it. Without the script it is the text and a button that opens
-    the preview on a page of its own. -#}
+    the preview on a page of its own.
+    Its part of the script is loaded where such a field is (`data-part`). On a page of the panel
+    the tag under the field loads it with the page, so the buttons are there as the page first
+    shows; a form that HTMX brings has it loaded as it arrives. -#}
 {% import "navis::components" as nv %}
 {%- set tools = [
   ("bold", __("Bold"), "Ctrl+B"),
@@ -14,7 +17,8 @@
   ("list-ordered", __("Numbered list"), none),
   ("list-todo", __("Checklist"), none),
 ] %}
-<div class="nv-markdown{% if problem %} is-invalid{% endif %}" data-markdown>
+{%- set script = vendor_asset("navis", "js/markdown.js") %}
+<div class="nv-markdown{% if problem %} is-invalid{% endif %}" data-markdown data-part="markdown" data-script="{{ script }}">
   <div class="nv-markdown-bar" data-markdown-bar hidden>
     <div class="nv-markdown-modes" role="tablist" aria-label="{{ field.label }}">
       {%- for mode, label in [("write", __("Write")), ("preview", __("Preview")), ("side", __("Side by side"))] %}
@@ -45,5 +49,6 @@
   <div class="nv-markdown-page" data-markdown-page>
     {{ nv.button(label=__("Preview"), color="gray", variant="outlined", size="sm", icon="eye", type="submit", loading=false, attrs={"formaction": panel ~ "/markdown/page", "formmethod": "post", "formtarget": "_blank", "formenctype": "application/x-www-form-urlencoded", "formnovalidate": "", "name": "_preview", "value": field.name}) }}
   </div>
+  <script defer src="{{ script }}"></script>
   {%- endif %}
 </div>

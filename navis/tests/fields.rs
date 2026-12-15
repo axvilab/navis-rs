@@ -375,7 +375,16 @@ async fn markdown_is_written_with_marks_and_previewed_safely(connection: Connect
         .await
         .assert_see("data-markdown-tool=\"bold\"")
         .assert_see("data-markdown-input=\"\"")
-        .assert_see("name=\"notes\" id=\"nv-field-notes\" rows=\"10\"");
+        .assert_see("name=\"notes\" id=\"nv-field-notes\" rows=\"10\"")
+        // Its part of the script comes with the field, and only there.
+        .assert_see("data-part=\"markdown\" data-script=\"http://localhost/vendor/navis/js/markdown.js?id=")
+        .assert_see("<script defer src=\"http://localhost/vendor/navis/js/markdown.js?id=");
+    app.get("/admin/products")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see("markdown.js");
+    app.get("/vendor/navis/js/markdown.js").await.assert_ok();
 
     // The preview is the panel's: cleaned, and only for people inside it.
     app.post("/admin/markdown")
