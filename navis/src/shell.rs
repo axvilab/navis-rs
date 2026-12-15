@@ -458,6 +458,14 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
     });
     // How many of a field's picked records show before "+N".
     context["chip_values"] = Value::from(settings.chip_values);
+    // The search in the top bar: where it asks, and after how long a pause in typing.
+    context["panel_search"] = match user {
+        Some(_) if settings.search.is_some() => json!({
+            "url": url("/_search"),
+            "pause": u64::try_from(settings.debounce.as_millis()).unwrap_or(u64::MAX),
+        }),
+        _ => Value::Null,
+    };
     context
 }
 

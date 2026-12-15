@@ -58,6 +58,8 @@ NavisParts.push(function unsaved(nv) {
   document.addEventListener("submit", function (event) {
     var form = event.target;
     if (form.matches && form.matches("form[data-unsaved-alert]")) form.unsavedSending = true;
+    // One that only opens a page, such as the panel's search, leaves as a link does: it asks.
+    if (form.method === "get") return;
     if (form.matches && !form.matches("[hx-post], [hx-get], [data-hx-post], [data-hx-get]")) sendingAway = true;
   });
   window.addEventListener("pageshow", function () { sendingAway = false; });

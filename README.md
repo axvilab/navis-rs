@@ -146,12 +146,16 @@ in chunks so large tables don't fill memory.
 every relation named in `relations(..)` that leads to it follow it. A foreign key whose relation
 isn't named is a plain field: the input struct's rules decide what it may hold.
 
+**Search.** One box for the whole panel, also on Ctrl+K: the records of every resource by its own
+searched columns, scope and policy, the resources and pages by name, and results of your own.
+
 **Shell.** Light and dark themes, three densities, sidebar or top navigation, notifications,
 error pages in the panel's look.
 
 The guides in [`docs/`](docs) describe [tables and filters](docs/tables.md), [forms](docs/forms.md),
 [relations](docs/relations.md), [record pages](docs/record-pages.md),
-[pages of your own](docs/pages.md), [the user's account](docs/account.md) and
+[pages of your own](docs/pages.md), [the user's account](docs/account.md),
+[the panel's search](docs/search.md) and
 [writing a plugin's kinds](docs/plugins.md).
 
 <p>

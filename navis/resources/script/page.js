@@ -43,6 +43,7 @@ NavisParts.push(function page(nv) {
     nv.applyAllColumns();
     nv.setUpSelects();
     nv.setUpCalendars();
+    nv.setUpSearch();
     nv.loadParts();
     (nv.readJson("nv-flashed-notifications") || []).forEach(nv.notify);
     (nv.readJson("nv-sent-notifications") || []).forEach(nv.notify);

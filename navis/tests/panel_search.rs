@@ -8,8 +8,8 @@ use laravel::db::Builder;
 use laravel::model::{BelongsTo, HasMany, create, model};
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
-use navis::block::Badge;
-use navis::{Direction, Icon, Page, PageContext, Panel, Resource, SearchResult, SearchTerm, Table};
+use navis::block::{Badge, Text};
+use navis::{Direction, Icon, Notice, Page, PageContext, Panel, Resource, SearchResult, SearchTerm, Table};
 use support::{User, app_with, on_each_database};
 
 #[model]
@@ -152,6 +152,12 @@ impl Resource for Accounts {
 #[navis::page(label = "Ticket figures", allowed = admins)]
 async fn figures(_cx: PageContext<User>) -> navis::Result<Page> {
     Ok(Page::new("Ticket figures"))
+}
+
+#[navis::page]
+async fn saying(_cx: PageContext<User>) -> navis::Result<Page> {
+    Notice::new("Kept for the next page").send();
+    Ok(Page::new("Saying").add(Text::new("It said so")))
 }
 
 fn admins(cx: &PageContext<User>) -> bool {
@@ -430,6 +436,12 @@ async fn the_list_takes_nothing_from_the_next_page(connection: ConnectionConfig)
         page.contains("waiting-badge") && page.contains("value=\"lamp\""),
         "{page}"
     );
+    // The page has its own box; every other has the one in the top bar.
+    assert!(!page.contains("data-find-input"), "{page}");
+    let page = app.get("/admin/saying").acting_as(&admin).await;
+    page.assert_ok()
+        .assert_see("<form class=\"nv-find-form\" method=\"get\" action=\"/admin/_search\" role=\"search\"")
+        .assert_see("data-pause=\"500\"");
     // A guest signs in and comes back.
     app.get("/admin/_search?q=lamp")
         .await
