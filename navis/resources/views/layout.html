@@ -131,6 +131,7 @@
         {% if top_navigation %}{% include "navis::partials.top-navigation" %}{% endif %}
         {% block topbar_start %}{% endblock topbar_start %}
       </div>
+      {% if panel_search %}{% include "navis::partials.search-box" %}{% endif %}
       {{ slots.topbar_end | default("") | safe }}
       {% if user and has_user_menu and not user_menu_in_sidebar %}{% include "navis::partials.user-menu" %}{% endif %}
     </header>

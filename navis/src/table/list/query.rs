@@ -105,6 +105,14 @@ impl<'a, M: Model> Shape<'a, M> {
         conditions
     }
 
+    /// The first of the model's own columns that is searched.
+    fn first_searched(&self) -> Option<&'a str> {
+        self.columns()
+            .into_iter()
+            .find(|column| self.is_searched(column) && column.relation.is_none() && column.many.is_none())
+            .map(|column| column.name.as_ref())
+    }
+
     /// The conditions that find `term` in the model's column `name`, by what a row showed it to
     /// hold: text holding the term, or a whole number equal to it; an enum's values by the words
     /// they show in, as [`search`](Self::search) finds them.
@@ -500,4 +508,45 @@ pub(crate) async fn first<M: Model>(
         number: 1,
         per_page: 1,
     })
+}
+
+/// The first rows of `base`, at most `limit`, that the search of `state` finds, without a count or
+/// the to-many columns' values: those that hold it in the first searched column, which is what
+/// names a record, then the others, each in the table's order. Two queries at most, and none when
+/// no searched column can hold what is looked for.
+pub(crate) async fn search_first<M: Model>(
+    base: Builder<M>,
+    shape: &Shape<'_, M>,
+    state: &ListState,
+    related: &RelationQuery<M>,
+    cx: &ViewContext<'_>,
+    limit: u64,
+) -> laravel::Result<Vec<M>> {
+    let anywhere = shape.search(&state.search, &cx.names());
+    if related.search.is_empty() && anywhere.is_empty() {
+        return Ok(Vec::new());
+    }
+    let first = |base: Builder<M>| {
+        in_order(
+            query(base, shape, state, related, cx),
+            shape.order(state),
+            related.sort.clone(),
+        )
+        .limit(limit)
+    };
+    let named = shape
+        .first_searched()
+        .map(|name| shape.search_column(name, &state.search, &cx.names()))
+        .unwrap_or_default();
+    // The first searched column is all there is to search: one query says it all.
+    if named.is_empty() || (anywhere.len() == 1 && related.search.is_empty()) {
+        return first(base).get().await;
+    }
+    let mut rows = first(base.clone().filter(db::any(named))).get().await?;
+    if (rows.len() as u64) < limit {
+        let keys: HashSet<String> = rows.iter().map(key_of).collect();
+        let others = first(base).get().await?;
+        rows.extend(others.into_iter().filter(|row| !keys.contains(&key_of(row))));
+    }
+    Ok(rows)
 }

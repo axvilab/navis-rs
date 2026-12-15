@@ -1,0 +1,15 @@
+{% import "navis::components" as nv %}
+{#- The search over the whole panel, in the top bar: a form that opens the page of results. The
+    script lists the first of them under it as typing pauses, fetched from the same address. Where
+    the top bar has no room for the box, a link to that page stands in its place. -#}
+{%- set search_label = __("Search the panel", lang=lang) %}
+<div class="nv-find" data-find data-url="{{ panel_search.url }}" data-pause="{{ panel_search.pause }}">
+  <form class="nv-find-form" method="get" action="{{ panel_search.url }}" role="search" aria-label="{{ search_label }}">
+    {{ nv.search_field(label=search_label, id="nv-find", name="q", maxlength=200, attrs={"data-find-input": "", "data-search-keys": ""}) }}
+    <kbd class="nv-kbd nv-find-key" data-kbd="mod+k" aria-hidden="true"></kbd>
+  </form>
+  <div class="nv-find-list" id="nv-find-list" role="listbox" aria-label="{{ __("Search results", lang=lang) }}" data-find-list hidden></div>
+  <p class="nv-visually-hidden" role="status" data-find-said></p>
+  <template data-find-failed><p class="nv-find-note">{{ __("This could not be loaded.", lang=lang) }}</p></template>
+</div>
+{{ nv.icon_button(label=search_label, icon="search", variant="outlined", loading=false, href=panel_search.url, class="nv-find-link", attrs={"data-search-keys": ""}) }}

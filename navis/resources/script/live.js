@@ -4,6 +4,7 @@ NavisParts.push(function live(nv) {
 
   // For the other files.
   nv.isLive = isLive;
+  nv.isHeld = isHeld;
 
   function isLive(element) {
     return !!element && !!element.hasAttribute && element.hasAttribute("data-live");
@@ -37,6 +38,8 @@ NavisParts.push(function live(nv) {
   }
 
   function dropFetches() {
+    // The search's list is fetched beside what the user sends too: search.js.
+    document.dispatchEvent(new CustomEvent("navis:sending"));
     blocks().filter(isFetching).forEach(function (block) {
       block.liveOwed = true;
       window.htmx.trigger(block, "htmx:abort");

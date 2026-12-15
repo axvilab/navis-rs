@@ -389,5 +389,16 @@
     "opens in a new tab": "opent in een nieuw tabblad",
     "has a badge inside": "bevat een badge",
     "This could not be loaded.": "Dit kon niet worden geladen.",
-    "Try again": "Opnieuw proberen"
+    "Try again": "Opnieuw proberen",
+    "Search the panel": "Zoeken in het paneel",
+    "Search results": "Zoekresultaten",
+    "See all results": "Alle resultaten bekijken",
+    "All in :name": "Alles in :name",
+    "1 result|:count results": "1 resultaat|:count resultaten",
+    "Menu": "Menu",
+    "Other results": "Andere resultaten",
+    "Some results could not be loaded.": "Sommige resultaten konden niet worden geladen.",
+    "Type at least two letters.": "Typ ten minste twee letters.",
+    "Try other words.": "Probeer andere woorden.",
+    "There are more places to look. Search in:": "Er zijn meer plekken om te zoeken. Zoeken in:"
 }

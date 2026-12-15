@@ -51,6 +51,14 @@ All notable changes to Navis are written down here. The format follows
   applies at once and in place; without it there is an "Apply" button. "Reset" goes back to the
   struct's defaults, and a wrong value in the address is read as them.
 - `block::Shortcuts::new()`: the panel's cards of the resources, with their counts, as a block.
+- A search over the whole panel: a box in the top bar, also on Ctrl+K, Cmd+K and `/`, that lists
+  what it finds as typing pauses, and the page of all results, `{panel}/_search`. Every resource
+  in the menu whose table searches something takes part, by its own searched columns, scope and
+  policy; resources and pages are found by name.
+- `fn description(&Model) -> Option<String>` on a resource: the line under a record's title there.
+  `const IN_SEARCH: bool = false` keeps a resource out.
+- `Panel::search_using(async |term: SearchTerm, ..| Ok(vec![SearchResult::new(title, url)]))` adds
+  results of your own, each with `.description(..)`, `.icon(..)` and `.group(..)`.
 
 ### Changed
 
@@ -65,6 +73,11 @@ All notable changes to Navis are written down here. The format follows
   a field.
 - A row action comes back to whichever page of the panel it was run from, not only to the pages
   of its own resource. An address out of the panel still leads to the resource's table.
+- Every panel has a search box in its top bar; `Panel::without_search()` takes it away. In a narrow
+  window it fills the room between the menu's button and the user menu.
+- `Panel::debounce` is the pause of that box too.
+- A form that only opens a page, sent while another has changes not saved, asks first in the
+  browser's words, as reloading the page does.
 - A notice that closes by itself waits while the keyboard is in it, as it does under the pointer.
 
 ### Fixed

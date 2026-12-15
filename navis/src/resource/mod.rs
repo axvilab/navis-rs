@@ -137,12 +137,23 @@ pub trait Resource: Send + Sync + 'static {
     /// open for whoever may see them.
     const IN_MENU: bool = true;
 
+    /// Whether the panel's search looks among the resource's records, by the columns its own
+    /// table searches. `false` keeps out of it a resource nobody looks for by name, or a table
+    /// too large to search on every pause in typing. One out of the menu is never searched.
+    const IN_SEARCH: bool = true;
+
     /// What a record is called in the panel: in the question before deleting it, in its form's
     /// title. By default the first of its `name`, `title`, `label`, `subject`, `reference`, `sku`
     /// or `email` columns that has text, else the first column with a unique index of its own
     /// that has text (an order's `number`), else its key.
     fn title(record: &Self::Model) -> String {
         default_title(record)
+    }
+
+    /// A second line under a record's title where records of several resources are listed
+    /// together, as in the panel's search: an order's customer, a user's email. None by default.
+    fn description(_record: &Self::Model) -> Option<String> {
+        None
     }
 
     /// The table. It arrives generated from the model; return it changed. Under
@@ -262,6 +273,7 @@ pub(crate) struct Info {
     pub sort: i32,
     pub under: Option<MenuParent>,
     pub in_menu: bool,
+    pub in_search: bool,
     /// The model it shows, by its type, its name and the name a polymorphic relation's type
     /// column stores for it.
     pub model: TypeId,
@@ -395,6 +407,7 @@ mod tests {
             sort: 0,
             under: None,
             in_menu: true,
+            in_search: true,
             model: TypeId::of::<M>(),
             resource: TypeId::of::<M>(),
             model_name,

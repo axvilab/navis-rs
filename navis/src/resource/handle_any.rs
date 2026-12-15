@@ -281,6 +281,55 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
+    fn searches(&self) -> bool {
+        // Which columns a generated table searches only a row tells.
+        !self.table.is_named()
+            || self
+                .table
+                .columns()
+                .iter()
+                .any(|column| column.searchable == Some(true))
+    }
+
+    fn search<'a>(
+        &'a self,
+        request: &'a Request,
+        state: &'a ListState,
+        limit: usize,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Vec<crate::SearchResult>> {
+        Box::pin(async move {
+            let shape = Shape::new(&self.table, self.facts().await?);
+            let parent = (&self.info, self.relations.as_slice());
+            let related = relation_query::<R::Model>(request, &shape, state, parent, false, cx).await?;
+            // A few more than are shown, for those the policy hides.
+            let rows =
+                list::search_first(R::scoped(request).await?, &shape, state, &related, cx, limit as u64 * 3).await?;
+            let mut results = Vec::new();
+            for row in &rows {
+                if results.len() == limit {
+                    break;
+                }
+                if !policy_allows::<R>(request, Operation::View(row)).await? {
+                    continue;
+                }
+                let key = list::key_of(row);
+                let url = match list::view_url(cx.url, &key).filter(|_| self.actions.view) {
+                    Some(url) => url,
+                    None if self.edits && policy_allows::<R>(request, Operation::Update(row)).await? => {
+                        format!("{}/{}/edit", cx.url, list::encode_segment(&key))
+                    }
+                    // No page of its own: the table, as its search shows the record.
+                    None => state.url(cx.url),
+                };
+                let mut result = crate::SearchResult::new(R::title(row), url).icon(self.info.icon);
+                result.description = R::description(row);
+                results.push(result);
+            }
+            Ok(results)
+        })
+    }
+
     fn has_form(&self) -> bool {
         self.form.is_some()
     }

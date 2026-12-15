@@ -1,6 +1,7 @@
 //! The shop's resources in the panel.
 
 use laravel::auth::policy;
+use laravel::db::Builder;
 use laravel::hash::{self, Password};
 use laravel::http::UploadedFile;
 use laravel::model::{CreateBuilder, joined};
@@ -443,6 +444,11 @@ impl Resource for Customers {
     const ICON: Icon = Icon::Contact;
     const GROUP: Option<MenuGroup> = Some(SALES);
 
+    /// Under the customer's name in the panel's search.
+    fn description(customer: &Customer) -> Option<String> {
+        Some(format!("{}, {}", customer.email, customer.city))
+    }
+
     fn table(table: Table<Customer>) -> Table<Customer> {
         table
             .column(Customer::name)
@@ -555,6 +561,15 @@ impl Resource for Orders {
     const ICON: Icon = Icon::Receipt;
     const GROUP: Option<MenuGroup> = Some(SALES);
     const SORT: i32 = -1;
+
+    /// Every order with its customer, whose name the panel's search shows under the number.
+    fn query(query: Builder<Order>, _user: &User) -> Builder<Order> {
+        query.with(Order::customer)
+    }
+
+    fn description(order: &Order) -> Option<String> {
+        Some(order.customer.name.clone())
+    }
 
     /// How many paid orders wait to be shipped.
     async fn badge(cx: PageContext<User>) -> navis::Result<Option<Badge>> {

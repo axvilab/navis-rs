@@ -389,5 +389,16 @@
     "opens in a new tab": "yeni sekmede açılır",
     "has a badge inside": "içinde bir rozet var",
     "This could not be loaded.": "Yüklenemedi.",
-    "Try again": "Tekrar dene"
+    "Try again": "Tekrar dene",
+    "Search the panel": "Panelde ara",
+    "Search results": "Arama sonuçları",
+    "See all results": "Tüm sonuçları gör",
+    "All in :name": "Tümü: :name",
+    "1 result|:count results": ":count sonuç",
+    "Menu": "Menü",
+    "Other results": "Diğer sonuçlar",
+    "Some results could not be loaded.": "Bazı sonuçlar yüklenemedi.",
+    "Type at least two letters.": "En az iki harf yazın.",
+    "Try other words.": "Başka sözcükler deneyin.",
+    "There are more places to look. Search in:": "Aranacak başka yerler de var. Şurada ara:"
 }

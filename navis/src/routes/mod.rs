@@ -44,6 +44,7 @@ mod picks;
 mod record;
 mod related;
 mod save;
+mod search;
 mod session;
 
 pub(crate) use self::account::*;
@@ -58,6 +59,7 @@ pub(crate) use self::picks::*;
 pub(crate) use self::record::*;
 pub(crate) use self::related::*;
 pub(crate) use self::save::*;
+pub(crate) use self::search::*;
 pub(crate) use self::session::*;
 
 /// The request's parts, kept for a page's arguments to be extracted from as the framework

@@ -1,0 +1,42 @@
+{% extends "navis::layout" %}
+{#- What the search over the whole panel found: the box, then the results under the names of where
+    they are from. -#}
+{% import "navis::components" as nv %}
+{% block content %}
+{% include "navis::partials.page-header" %}
+<div class="nv-find-page">
+  <form class="nv-pick-search" method="get" action="{{ search_url }}" role="search" aria-label="{{ __("Search the panel") }}">
+    {{ nv.search_field(label=__("Search the panel"), placeholder=__("Search"), id="nv-find-page", name="q", value=search.term, maxlength=200, attrs={"data-search-keys": ""} if search.asked else {"data-search-keys": "", "autofocus": ""}) }}
+    {{ nv.button(label=__("Search"), type="submit", variant="soft", color="gray") }}
+  </form>
+  {%- if not search.asked %}
+  <p class="nv-pick-hint">{{ __("Type at least two letters.") }}</p>
+  {%- else %}
+  {%- if search.failed %}
+  {{ nv.callout(heading=__("Some results could not be loaded."), color="warning") }}
+  {%- endif %}
+  {%- if search.count %}
+  <p class="nv-pick-hint" role="status">{{ trans_choice("1 result|:count results", search.count) }}</p>
+  {%- elif not search.failed %}
+  {{ nv.empty_state(heading=__("Nothing matches “:search”", search=search.term), description=__("Try other words."), icon="search") }}
+  {%- endif %}
+  {%- for group in search.groups %}
+  <section class="nv-find-results" aria-labelledby="nv-find-results-{{ loop.index }}">
+    <header class="nv-find-results-head">
+      <h2 class="nv-find-results-name" id="nv-find-results-{{ loop.index }}">{{ group.label }}</h2>
+      {%- if group.all %}{{ nv.link(label=group.all.label, href=group.all.url, size="sm") }}{% endif %}
+    </header>
+    <ul class="nv-pick-list">
+      {%- for result in group.results %}
+      <li><a class="nv-pick-record nv-find-result" href="{{ result.url }}">{{ result.icon | safe }}<span class="nv-find-text"><span class="nv-find-title">{{ result.title }}</span>{% if result.description %}<span class="nv-find-description">{{ result.description }}</span>{% endif %}</span></a></li>
+      {%- endfor %}
+    </ul>
+  </section>
+  {%- endfor %}
+  {%- if search.unasked %}
+  <p class="nv-pick-hint">{{ __("There are more places to look. Search in:") }}
+    {%- for table in search.unasked %} {{ nv.link(label=table.name, href=table.url) }}{% if not loop.last %},{% endif %}{% endfor %}</p>
+  {%- endif %}
+  {%- endif %}
+</div>
+{% endblock content %}

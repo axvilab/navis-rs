@@ -1938,3 +1938,81 @@ mod form_start_guide {
         }
     }
 }
+
+/// The panel's search, from `docs/search.md`.
+mod search_guide {
+    use laravel::container::Inject;
+    use laravel::model::model;
+    use laravel::time::civil::Date;
+    use navis::{Icon, Panel, Resource, SearchResult, SearchTerm};
+
+    use crate::support::User;
+
+    #[model]
+    pub struct Shipment {
+        pub id: i64,
+        pub number: String,
+        pub city: String,
+        pub sent_on: Date,
+    }
+
+    pub struct Shipments;
+
+    #[navis::resource]
+    impl Resource for Shipments {
+        type Model = Shipment;
+
+        /// The panel's search shows it under the shipment's number.
+        fn description(shipment: &Shipment) -> Option<String> {
+            Some(format!("Sent to {} on {}", shipment.city, shipment.sent_on))
+        }
+    }
+
+    #[model]
+    pub struct AuditLine {
+        pub id: i64,
+        pub what: String,
+    }
+
+    pub struct AuditLines;
+
+    #[navis::resource]
+    impl Resource for AuditLines {
+        type Model = AuditLine;
+        const IN_SEARCH: bool = false;
+    }
+
+    pub struct DocsPage {
+        pub title: String,
+        pub url: String,
+    }
+
+    /// The application's documentation.
+    #[derive(Default)]
+    pub struct Docs;
+
+    impl Docs {
+        async fn find(&self, _term: &str) -> laravel::Result<Vec<DocsPage>> {
+            Ok(Vec::new())
+        }
+    }
+
+    fn panel() -> Panel<User> {
+        Panel::<User>::new().search_using(async |term: SearchTerm, docs: Inject<Docs>| {
+            Ok(docs
+                .find(&term)
+                .await?
+                .into_iter()
+                .map(|page| {
+                    SearchResult::new(page.title, page.url)
+                        .icon(Icon::BookOpen)
+                        .group("Help")
+                })
+                .collect())
+        })
+    }
+
+    fn quiet() -> Panel<User> {
+        Panel::<User>::new().without_search()
+    }
+}

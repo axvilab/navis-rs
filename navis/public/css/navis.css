@@ -110,13 +110,13 @@
 }
 /* In the dark a floating layer is a step lighter than the cards under it, with a border that
    shows, so it never melts into the dimmed page. Everything inside follows. */
-:root[data-theme="dark"] :is(.nv-modal, .nv-dd-panel, .nv-select-list, .nv-calendar) {
+:root[data-theme="dark"] :is(.nv-modal, .nv-dd-panel, .nv-find-list, .nv-select-list, .nv-calendar) {
   --nv-surface: #1e313d;
   --nv-surface-2: #253b49;
   --nv-line: #34495a;
   --nv-line-strong: #43596b;
 }
-:root[data-theme="dark"] :is(.nv-dd-panel, .nv-select-list, .nv-calendar) { border-color: var(--nv-modal-border); }
+:root[data-theme="dark"] :is(.nv-dd-panel, .nv-find-list, .nv-select-list, .nv-calendar) { border-color: var(--nv-modal-border); }
 /* A menu or a list opened inside a dialog is one step lighter again. */
 :root[data-theme="dark"] .nv-modal :is(.nv-dd-panel, .nv-select-list, .nv-calendar) { --nv-surface: #253b49; --nv-surface-2: #2d4453; }
 
@@ -402,6 +402,81 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 }
 
 .nv-topbar-start { flex: 1; min-width: 0; }
+
+/* The search over the whole panel, in the top bar, and the list that hangs under it. */
+.nv-find { position: relative; flex: 0 1 18rem; min-width: 8rem; }
+.nv-find-form { position: relative; }
+.nv-find .nv-control { background: var(--nv-surface); }
+.nv-find-key {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: calc(var(--px) * 0.6);
+  transform: translateY(-50%);
+  background: var(--nv-surface);
+  pointer-events: none;
+}
+/* Without the script there are no keys, and on a touch screen no keyboard; once there is text,
+   the browser's own button that clears it takes the place. */
+.nv-find-key:empty,
+.nv-find-form:has(input:not(:placeholder-shown)) .nv-find-key,
+.nv-find-form:focus-within .nv-find-key { display: none; }
+@media (hover: none) { .nv-find-key { display: none; } }
+.nv-find-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-end: 0;
+  width: min(28rem, calc(100vw - 1rem));
+  max-height: min(32rem, calc(100dvh - 6rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--nv-space-2);
+  border: 1px solid var(--nv-line);
+  border-radius: calc(var(--r) * 1.2);
+  background: var(--nv-surface);
+  box-shadow: var(--nv-float-shadow);
+}
+.nv-find-group + .nv-find-group { margin-top: var(--nv-space-2); padding-top: var(--nv-space-2); border-top: 1px solid var(--nv-line); }
+.nv-find-heading { margin: 0; padding: var(--nv-space-3) var(--nv-space-5); color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); font-weight: 600; }
+.nv-find-option {
+  display: flex;
+  align-items: center;
+  gap: var(--nv-space-5);
+  min-height: calc(var(--h) * 0.92);
+  padding: var(--nv-space-2) var(--nv-space-5);
+  border-radius: var(--r);
+  color: var(--nv-ink);
+  text-decoration: none;
+  scroll-margin-block: var(--nv-space-4);
+}
+.nv-find-option svg,
+.nv-find-result svg { flex: none; width: 1.15em; height: 1.15em; color: var(--nv-muted); }
+.nv-find-option:hover { background: var(--nv-surface-2); }
+.nv-find-option[aria-selected="true"] { background: var(--nv-surface-2); box-shadow: inset 0 0 0 2px var(--nv-focus); }
+.nv-find-option.is-more { color: var(--nv-muted); }
+.nv-find-text { display: grid; min-width: 0; }
+.nv-find-description { color: var(--nv-muted); font-size: calc(var(--fs) * 0.9); }
+.nv-find-option :is(.nv-find-title, .nv-find-description) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-find-note { margin: 0; padding: var(--nv-space-5); color: var(--nv-muted); overflow-wrap: anywhere; }
+/* A menu in the top bar leaves the box little room: below a wide screen a link to the page of
+   results stands in its place. */
+.nv-btn.nv-find-link { display: none; }
+[data-top-navigation] .nv-find { flex-basis: 14rem; }
+@media (max-width: 79.99rem) {
+  [data-top-navigation] .nv-find { display: none; }
+  [data-top-navigation] .nv-find-link { display: inline-grid; }
+}
+/* On a narrow window the box takes the bar's free room, and the list the window's width. */
+@media (max-width: 52rem) {
+  :root:not([data-top-navigation]) .nv-topbar:has(.nv-find) .nv-topbar-start { display: none; }
+  .nv-find { position: static; flex: 1 1 auto; min-width: 0; }
+  .nv-find-list { top: 100%; inset-inline: 0.5rem; width: auto; }
+}
+/* The page of results. */
+.nv-find-page { display: grid; gap: calc(var(--gap) * 1.5); max-width: 60rem; }
+.nv-find-results-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--nv-space-4); margin-bottom: var(--nv-space-4); }
+.nv-find-results-name { margin: 0; font-size: calc(var(--fs) * 1.1); }
+.nv-find-results .nv-pick-list { background: var(--nv-surface); }
+.nv-pick-record.nv-find-result { display: flex; align-items: center; gap: var(--nv-space-5); }
 
 /* The content column, centred when the window is wider than it . */
 .nv-content {

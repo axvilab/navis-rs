@@ -98,6 +98,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 sort: R::SORT,
                 under: R::UNDER,
                 in_menu: R::IN_MENU,
+                in_search: R::IN_SEARCH,
                 resource: TypeId::of::<R>(),
                 model: TypeId::of::<R::Model>(),
                 model_name: <R::Model as Model>::META.name,

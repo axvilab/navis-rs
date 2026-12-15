@@ -191,6 +191,8 @@ pub(crate) struct Settings {
     /// The application's own entries of the menu and of the user menu.
     pub menu: Vec<Arc<crate::menu::Item>>,
     pub user_menu: Vec<Arc<crate::menu::Item>>,
+    /// What the panel's search asks besides the resources, or `None` for a panel without it.
+    pub search: Option<Vec<crate::search::Source>>,
     /// The resources' own pages, by the resource's address and the page's.
     pub resource_pages: crate::page::ResourcePages,
     /// Which tables' unique columns, which title records, have been read from the database.
@@ -223,6 +225,8 @@ pub struct Panel<U> {
     navigation: Navigation,
     menu: Vec<crate::menu::Item>,
     user_menu: Vec<crate::menu::Item>,
+    search: bool,
+    search_sources: Vec<crate::search::Source>,
     notice_position: NoticePosition,
     notices_close_after: std::time::Duration,
     density_switch: bool,
@@ -282,6 +286,8 @@ impl<U: PanelUser> Panel<U> {
             navigation: Navigation::default(),
             menu: Vec::new(),
             user_menu: Vec::new(),
+            search: true,
+            search_sources: Vec::new(),
             notice_position: NoticePosition::default(),
             notices_close_after: std::time::Duration::from_secs(6),
             density_switch: true,
@@ -395,6 +401,39 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// Results of the panel's search that aren't records of a resource, such as the pages of the
+    /// application's documentation, from a handler; a second call adds another.
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().search_using(async |term: SearchTerm, docs: Inject<Docs>| {
+    ///     Ok(docs.find(&term).await?.into_iter()
+    ///         .map(|page| SearchResult::new(page.title, page.url).icon(Icon::BookOpen).group("Help"))
+    ///         .collect())
+    /// })
+    /// ```
+    ///
+    /// Its arguments are extractors: [`SearchTerm`](crate::SearchTerm) is what was typed,
+    /// `PageContext<User>` says who searches. Give only what that user may see. The handlers run
+    /// one after another each time typing pauses; the first ten results of each are shown.
+    ///
+    /// # Panics
+    ///
+    /// At start, when a context names another type of user than the panel's.
+    #[must_use]
+    pub fn search_using<F: crate::search::SearchHandler<Args>, Args>(mut self, handler: F) -> Self {
+        self.search_sources.push(crate::search::Source::of(handler));
+        self
+    }
+
+    /// No search over the whole panel: no box in the top bar and no page of results. Tables keep
+    /// their own search. To leave out one resource, set its
+    /// [`IN_SEARCH`](crate::Resource::IN_SEARCH).
+    #[must_use]
+    pub fn without_search(mut self) -> Self {
+        self.search = false;
+        self
+    }
+
     /// Where notices pop up: the top end corner by default, as most panels show them.
     ///
     /// ```ignore
@@ -462,7 +501,7 @@ impl<U: PanelUser> Panel<U> {
     }
 
     /// How long typing pauses before an input that works as the user types sends what they
-    /// typed: a table's search box and the boxes of its filters. 500 ms by default;
+    /// typed: the panel's search, a table's search box and the boxes of its filters. 500 ms by default;
     /// `Duration::ZERO` sends on every key. A table's search and a single filter may set their
     /// own, which wins:
     ///
@@ -890,6 +929,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             resource.check_users(crate::user::UserType::of::<U>());
             resource.check_needs(&resources);
         }
+        for user in self.search_sources.iter().flat_map(|source| &source.users) {
+            user.check(crate::user::UserType::of::<U>(), "the panel's `search_using`");
+        }
         if self.require_policies {
             let open: Vec<&str> = resources
                 .values()
@@ -985,6 +1027,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             dashboard,
             menu: started(&self.menu),
             user_menu: started(&self.user_menu),
+            search: self.search.then(|| self.search_sources.clone()),
             resource_pages,
             titles: crate::title::Learning::default(),
         });
@@ -1055,7 +1098,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         let path = settings.path.clone();
         let attempts = settings.login_attempts;
         let (password_reset, verification) = (settings.password_reset, settings.verification.is_some());
-        let profile = settings.profile.is_some();
+        let (profile, search) = (settings.profile.is_some(), settings.search.is_some());
         let policy = Arc::new(Policy::new(&self.csp).unwrap_or_else(|error| panic!("Navis: {error}")));
         let (pages, page_policy) = (settings.clone(), policy.clone());
         app.errors().respond(move |response, error, request| {
@@ -1102,6 +1145,12 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route
                         .post("/markdown/page", routes::markdown_page::<U>)
                         .middleware(previews);
+                    if search {
+                        // A pause in typing asks once, so typing stays far below it.
+                        route
+                            .get("/_search", routes::search::<U>)
+                            .middleware(Throttle::per_minute(120).bucket("navis-search"));
+                    }
                     // Under the panel, not the resource: `/{resource}/columns` would take the
                     // place of saving a record whose key is `columns`.
                     route.post("/columns/{resource}", routes::columns::<U>);
