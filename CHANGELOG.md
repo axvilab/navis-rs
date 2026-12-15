@@ -105,6 +105,8 @@ What 0.5 deprecated is gone; each line names what replaces it.
   `.link(..)`, `.row_link(..)` and `Button::link`) leads only to an address without a scheme, or
   one of `http`, `https`, `mailto` or `tel`; with any other, such as `javascript:`, the value
   shows without a link.
+- A money field reads `1,234` as a thousand and more where the language's decimals follow a
+  point, and `1.234` where they follow a comma; it was refused as having too many decimals.
 
 ## [0.5.2] - 2026-12-14
 

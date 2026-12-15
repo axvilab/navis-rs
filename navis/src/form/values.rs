@@ -72,6 +72,31 @@ pub(crate) fn in_smallest_units(typed: &str, digits: u32) -> Option<i64> {
     Some(if negative { -amount } else { amount })
 }
 
+/// What the user typed as an amount without the separators that group its thousands, when
+/// nothing else in it says which its last one is: `1,234` in English, where the decimals follow
+/// a point, is `1234`. A separator the currency's `digits` can follow is the decimal one, as is
+/// the language's own, `decimal`, unless it stands more than once.
+pub(crate) fn without_groups(typed: &str, digits: u32, decimal: char) -> String {
+    let mut separators = typed.chars().filter(|c| matches!(c, '.' | ','));
+    let Some(separator) = separators.next() else {
+        return typed.to_owned();
+    };
+    let others = separators.clone().count();
+    let mut parts = typed.trim().trim_start_matches('-').split(separator);
+    let first = parts.next().unwrap_or_default();
+    let grouped = digits != 3
+        && separators.all(|c| c == separator)
+        && (separator != decimal || others > 0)
+        && matches!(first.len(), 1..=3)
+        && !first.starts_with('0')
+        && parts.all(|part| part.len() == 3 && part.bytes().all(|byte| byte.is_ascii_digit()));
+    if grouped {
+        typed.replace(separator, "")
+    } else {
+        typed.to_owned()
+    }
+}
+
 /// How a date with a time is written in a form: what `<input type="datetime-local">` sends.
 pub(crate) const LOCAL: &str = "%Y-%m-%dT%H:%M";
 
@@ -187,7 +212,7 @@ pub(crate) fn tidy_list(sent: Option<serde_json::Value>, shape: &ListShape) -> s
 
 #[cfg(test)]
 mod tests {
-    use super::{in_smallest_units, in_whole_units};
+    use super::{in_smallest_units, in_whole_units, without_groups};
 
     #[test]
     fn what_a_form_sends_for_a_list_is_tidied() {
@@ -248,6 +273,27 @@ mod tests {
         assert_eq!(in_whole_units(-5, 2), "-0.05");
         assert_eq!(in_whole_units(500, 0), "500");
         assert_eq!(in_whole_units(1234, 3), "1.234");
+    }
+
+    #[test]
+    fn a_separator_before_three_digits_groups_thousands() {
+        let read = |typed: &str, digits, decimal| in_smallest_units(&without_groups(typed, digits, decimal), digits);
+        assert_eq!(read("1,234", 2, '.'), Some(123_400));
+        assert_eq!(read("-1,234", 2, '.'), Some(-123_400));
+        assert_eq!(read("1.234", 2, ','), Some(123_400));
+        assert_eq!(read("1,234,567", 2, '.'), Some(123_456_700));
+        assert_eq!(read("1.234.567", 2, '.'), Some(123_456_700));
+        assert_eq!(read("1,000", 0, '.'), Some(1000));
+        assert_eq!(read("1,234.50", 2, '.'), Some(123_450));
+        assert_eq!(read("19,99", 2, '.'), Some(1999));
+        // The language's own decimal separator, or no group of thousands: too many decimals.
+        assert_eq!(read("19.999", 2, '.'), None);
+        assert_eq!(read("19,999", 2, ','), None);
+        assert_eq!(read("0,125", 2, '.'), None);
+        assert_eq!(read("1234,567", 2, '.'), None);
+        assert_eq!(read("1,234.567", 2, '.'), None);
+        // A currency with three decimals takes them after either separator.
+        assert_eq!(read("1,234", 3, '.'), Some(1234));
     }
 
     #[test]

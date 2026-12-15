@@ -467,7 +467,8 @@ impl<T: Monetary> FieldKind<T> for MoneyKind {
 
     fn read(&self, sent: &str, cx: &FieldContext<'_>) -> Sent {
         let digits = cx.formats.currency_digits(self.currency.code());
-        Sent::value(form::in_smallest_units(sent, digits).map_or_else(
+        let typed = form::without_groups(sent, digits, cx.decimal_separator());
+        Sent::value(form::in_smallest_units(&typed, digits).map_or_else(
             || sent.to_owned(),
             |amount| form::in_whole_units(i128::from(amount), digits),
         ))
@@ -489,7 +490,10 @@ impl<T: WholeNumber> FieldKind<T> for MinorMoneyKind {
 
     fn read(&self, sent: &str, cx: &FieldContext<'_>) -> Sent {
         let digits = cx.formats.currency_digits(self.currency.code());
-        Sent::value(form::in_smallest_units(sent, digits).map_or_else(|| sent.to_owned(), |amount| amount.to_string()))
+        let typed = form::without_groups(sent, digits, cx.decimal_separator());
+        Sent::value(
+            form::in_smallest_units(&typed, digits).map_or_else(|| sent.to_owned(), |amount| amount.to_string()),
+        )
     }
 }
 

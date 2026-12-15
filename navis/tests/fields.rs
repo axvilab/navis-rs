@@ -119,6 +119,16 @@ async fn money_is_typed_in_whole_units_and_kept_in_cents(connection: ConnectionC
         .assert_redirect_to("/admin/products");
     app.assert_database_has("products", json!({ "sku": "SKU-1", "price_cents": 123_450 }))
         .await;
+    // In English a comma before three digits groups thousands.
+    let mut grouped = fields("1,234");
+    grouped[1] = ("sku", "SKU-2");
+    app.post("/admin/products")
+        .acting_as(&admin)
+        .form(grouped)
+        .await
+        .assert_redirect_to("/admin/products");
+    app.assert_database_has("products", json!({ "sku": "SKU-2", "price_cents": 123_400 }))
+        .await;
 
     // Edited in dollars again.
     app.get("/admin/products/1/edit")

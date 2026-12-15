@@ -272,8 +272,9 @@ text as the panel draws it on a page of its own in a new tab; the form keeps wha
 
 `.money_minor(Currency::USD)` edits an amount held in cents (`.money(..)` for whole units). The
 box shows the currency's code (`USD`) on the side the language writes it, and the amount with the
-language's decimal separator; people may type it their own way (`1 234,50`), and the form
-reads it back in the currency's own decimals.
+language's decimal separator; people may type it their own way (`1 234,50`, or `1,234` for a
+thousand and more where the decimals follow a point), and the form reads it back in the
+currency's own decimals.
 
 ## Fields' actions
 
