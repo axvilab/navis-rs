@@ -450,7 +450,9 @@ impl Resource for Posts {
   setter for each column; `update`'s is `UpdateBuilder<'_, Post>`.
 - A password field left empty on the edit form isn't sent to the input, so a
   `Sometimes<String>` keeps the password. The edit form's record is the route parameter `key`:
-  `unique(Post::slug, ignore = route("key"))`.
+  `unique(Post::slug, ignore = route("key"))`. That rule needs the parameter, which the address of
+  a new record doesn't have, so one struct for both forms takes the rule in its `rules` function
+  ([an example](commands.md#a-resource)).
 - `destroy` is the delete button and bulk delete, called for each record, in a transaction. The
   files of a record that is gone after it are deleted; a record it keeps, such as one it only
   archives, keeps its files.

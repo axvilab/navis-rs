@@ -1,8 +1,8 @@
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
-use laravel::model;
+use laravel::model::{self, create};
 use laravel::time::tz::TimeZone;
-use navis::{Icon, InputForm, Language, MenuItem, Navigation, Panel};
+use navis::{Icon, InputForm, Language, MenuItem, Navigation, NewUser, Panel};
 
 use crate::account::{self, UpdateProfile};
 use crate::admin;
@@ -48,6 +48,16 @@ pub fn configure() -> laravel::Result<ApplicationBuilder> {
                             .icon(Icon::BookOpen)
                             .new_tab(),
                     ])
+                    .make_user(async |new: NewUser| {
+                        create!(User {
+                            name: new.name,
+                            email: new.email,
+                            password: new.password,
+                            is_admin: true,
+                            email_verified_at: Some(laravel::time::Timestamp::now()),
+                        })
+                        .await
+                    })
                     .password_reset()
                     .email_verification()
                     .profile(|user: &User| {

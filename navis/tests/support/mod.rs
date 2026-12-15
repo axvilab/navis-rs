@@ -347,7 +347,8 @@ pub async fn app_serving(
     app_built(connection, |panel| panel, routes, |_| {}, services).await
 }
 
-async fn app_built(
+/// [`app_configured`], with services of the application's own bound by `services`.
+pub async fn app_built(
     connection: ConnectionConfig,
     change: impl FnOnce(Panel<User>) -> Panel<User> + Send + 'static,
     routes: impl FnOnce(&mut Router) + 'static,
