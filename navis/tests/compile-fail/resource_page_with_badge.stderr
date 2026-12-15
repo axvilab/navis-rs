@@ -1,4 +1,4 @@
-error: a resource's page isn't in the menu, so it takes no `badge`, `group` or `sort`
+error: a resource's page isn't in the menu, so it takes no `badge`, `group`, `sort` or `under`
   --> tests/compile-fail/resource_page_with_badge.rs:29:10
    |
 29 | async fn import(_cx: PageContext<User>) -> navis::Result<Page> {
