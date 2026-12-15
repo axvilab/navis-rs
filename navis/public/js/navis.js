@@ -268,6 +268,8 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     form.setAttribute("data-submitting", "");
     var button = event.submitter || form.querySelector('[type="submit"]');
+    // Enter presses the form's unseen button: the one people see turns.
+    if (button && button.classList.contains("nv-visually-hidden")) button = form.querySelector('.nv-form-actions [type="submit"]') || button;
     if (button) {
       button.classList.add("is-submitting");
       button.setAttribute("aria-busy", "true");
@@ -1172,6 +1174,8 @@ document.addEventListener("DOMContentLoaded", function () {
   document.addEventListener("click", function (event) {
     var link = event.target.closest && event.target.closest("a[href]");
     if (!link || link.target === "_blank" || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    // A part of this page, such as a form's tab or a field named in the list of what is wrong.
+    if (link.getAttribute("href").charAt(0) === "#") return;
     // A related list's tab opens in place and leaves the form as it is.
     if (link.hasAttribute("data-related-tab") && window.htmx) return;
     var form = unsavedForm();
