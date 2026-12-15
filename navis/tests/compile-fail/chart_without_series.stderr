@@ -1,0 +1,19 @@
+error[E0277]: a chart needs its numbers, `.series(..)`, but this one is `NoSeries`
+  --> tests/compile-fail/chart_without_series.rs:13:9
+   |
+12 |     Page::new("Sales").add(
+   |                        --- required by a bound introduced by this call
+13 |         Chart::bar("Sales", months, |month| month.name.clone()),
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a chart without `.series(..)`
+   |
+   = help: the trait `HasSeries` is not implemented for `NoSeries`
+   = note: say what it draws of each row: `Chart::bar("Sales", months, |month| month.name.clone()).series("Paid", |month| month.paid)`
+   = note: required for `Block` to implement `From<Chart<Month, Bars, NoSeries>>`
+   = note: required for `Chart<Month, Bars, NoSeries>` to implement `Into<Block>`
+note: required by a bound in `navis::Page::add`
+  --> src/page.rs
+   |
+   | impl Page {
+...
+   |     pub fn add(mut self, block: impl Into<Block>) -> Self {
+   |                                      ^^^^^^^^^^^ required by this bound in `Page::add`

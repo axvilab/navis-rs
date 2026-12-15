@@ -150,4 +150,31 @@
   <svg class="nv-stat-chart"{% if p.color | default(none) %} data-color="{{ p.color }}"{% endif %} viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="nv-stat-chart-area" d="{{ p.area }}"/><path class="nv-stat-chart-line" d="{{ p.line }}" vector-effect="non-scaling-stroke"/></svg>
   {%- endif %}
 </{{ tag }}>
+{%- elif node.kind == "chart" %}
+{#- The script draws the chart into `.nv-chart-area` from the JSON in `data-chart`; without it
+    the same numbers are the table. -#}
+{%- set chart = navis_chart(p) %}
+<section class="nv-block nv-chart{% if node.class %} {{ node.class | trim }}{% endif %}" aria-labelledby="{{ chart.id }}-heading"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+  <h2 class="nv-chart-heading" id="{{ chart.id }}-heading">{{ p.heading }}</h2>
+  {%- if chart.empty %}
+  <p class="nv-chart-empty">{{ __("No data yet") }}</p>
+  {%- else %}
+  <div class="nv-chart-area" id="{{ chart.id }}" role="img" aria-labelledby="{{ chart.id }}-heading" aria-details="{{ chart.id }}-table" data-part="charts" data-script="{{ vendor_asset("navis", "js/charts.js") }}" data-library="{{ vendor_asset("navis", "vendor/chart-4.6.3.umd.min.js") }}" data-chart="{{ chart.drawing }}"></div>
+  {%- endif %}
+  {%- if chart.rows %}
+  <details class="nv-chart-table">
+    <summary>{{ __("Show as a table") }}</summary>
+    <div class="nv-chart-scroll">
+      <table id="{{ chart.id }}-table" aria-labelledby="{{ chart.id }}-heading">
+        <thead><tr><td></td>{% for column in chart.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {%- for row in chart.rows %}
+          <tr><th scope="row">{{ row.label }}</th>{% for value in row["values"] %}<td><bdi>{{ value }}</bdi></td>{% endfor %}</tr>
+          {%- endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {%- endif %}
+</section>
 {%- endif %}

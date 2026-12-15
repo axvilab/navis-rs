@@ -3084,6 +3084,53 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-stat-chart-area { fill: currentColor; opacity: 0.12; }
 .nv-stat-chart-line { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
 
+/* A chart. Its palette is told apart by colour-blind readers in this order, on each theme's
+   card; a series with a meaning of its own takes the panel's colour for it. */
+:root {
+  --nv-chart-1: #257de0; --nv-chart-2: #f47230; --nv-chart-3: #00b894; --nv-chart-4: #f2a600;
+  --nv-chart-5: #ee7fac; --nv-chart-6: #008a17; --nv-chart-7: #6a4ce2; --nv-chart-8: #ec4647;
+  --nv-chart-gray: var(--nv-muted); --nv-chart-primary: var(--nv-brand-ink); --nv-chart-success: var(--nv-success-solid);
+  --nv-chart-warning: var(--nv-warning-solid); --nv-chart-danger: var(--nv-danger-solid); --nv-chart-info: var(--nv-info-solid);
+}
+:root[data-theme="dark"] {
+  --nv-chart-1: #338ced; --nv-chart-2: #e76624; --nv-chart-3: #00a888; --nv-chart-4: #d28e05;
+  --nv-chart-5: #e24d8b; --nv-chart-6: #0aac23; --nv-chart-7: #9887ef; --nv-chart-8: #eb6263;
+  --nv-chart-primary: var(--nv-primary-fg); --nv-chart-success: var(--nv-success-fg);
+  --nv-chart-warning: var(--nv-warning-fg); --nv-chart-danger: var(--nv-danger-fg); --nv-chart-info: var(--nv-info-fg);
+}
+.nv-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+  padding: calc(var(--px) * 1.1) var(--px) var(--px);
+  border: 1px solid var(--nv-line);
+  border-radius: calc(var(--r) * 1.25);
+  background: var(--nv-surface);
+  box-shadow: var(--nv-shadow);
+}
+/* In a section or a card, which is a box already, it has none of its own. */
+:is(.nv-section-body, .nv-card) > .nv-chart { padding: 0; border: 0; background: none; box-shadow: none; }
+/* With a height of its own the table opens inside it. */
+.nv-chart[style*="height:"] { overflow: auto; }
+.nv-chart-heading { margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.nv-chart-area { position: relative; flex: 1 0 auto; height: calc(var(--fs) * 18); min-width: 0; font-size: calc(var(--fs) * 0.88); }
+.nv-chart[style*="height:"] .nv-chart-area { flex: 1 1 0; height: auto; min-height: 8rem; }
+.nv-chart-area[hidden], :root:not([data-script]) .nv-chart-area { display: none; }
+/* The canvas is out of the flow, so it never holds its card wider than the window. */
+.nv-chart-box { position: absolute; inset: 0; }
+.nv-chart-empty { display: grid; flex: 1; place-items: center; min-height: calc(var(--fs) * 9); margin: 0; color: var(--nv-muted); }
+.nv-chart-table > summary { width: fit-content; color: var(--nv-muted); font-size: calc(var(--fs) * 0.92); cursor: pointer; }
+.nv-chart-table > summary:hover { color: var(--nv-ink); }
+.nv-chart-table > summary:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 2px; }
+.nv-chart-scroll { max-height: 20rem; margin-top: var(--gap); overflow: auto; }
+.nv-chart-table table { width: 100%; border-collapse: collapse; font-size: calc(var(--fs) * 0.92); }
+.nv-chart-table :is(th, td) { padding: var(--nv-space-3) var(--nv-space-4); border-bottom: 1px solid var(--nv-line); text-align: end; white-space: nowrap; }
+.nv-chart-table :is(th, td):first-child { padding-inline-start: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.nv-chart-table thead :is(th, td) { position: sticky; top: 0; background: var(--nv-surface); color: var(--nv-muted); font-weight: 600; }
+.nv-chart-table tbody th { font-weight: 500; }
+.nv-chart-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
+
 /* The user's card. */
 .nv-account-widget {
   padding: var(--px);

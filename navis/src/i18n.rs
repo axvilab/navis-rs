@@ -300,7 +300,7 @@ impl Names<'_> {
 pub(crate) const REQUEST_LANGUAGE: &str = "navis.language";
 
 /// The language of the request being answered, which templates use when they name none.
-fn request_language() -> String {
+pub(crate) fn request_language() -> String {
     laravel::context::get_hidden(REQUEST_LANGUAGE).unwrap_or_else(|| FALLBACK.to_owned())
 }
 

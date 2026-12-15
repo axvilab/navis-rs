@@ -1,0 +1,15 @@
+error[E0277]: `String` isn't a number
+  --> tests/compile-fail/chart_series_of_text.rs:13:65
+   |
+13 |         Chart::bar("Sales", months, |month| month.name.clone()).series("Paid", |month| month.name.clone()),
+   |                                                                 ^^^^^^ needs a column or field of numbers
+   |
+   = help: the trait `Numerical` is not implemented for `String`
+   = note: numbers are `i8` to `u64`, `f32`, `f64` and `Decimal`, or an `Option` of one; a newtype over one says so with `impl navis::Numerical for Price {}`
+note: required by a bound in `Chart::<T, K, S>::series`
+  --> src/block/chart.rs
+   |
+   | impl<T, K, S> Chart<T, K, S> {
+...
+   |     pub fn series<V: Numerical + Serialize>(
+   |                      ^^^^^^^^^ required by this bound in `Chart::<T, K, S>::series`

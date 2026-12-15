@@ -1,0 +1,17 @@
+error[E0277]: a donut shows one series, but this one has its `.series(..)` already
+  --> tests/compile-fail/chart_donut_two_series.rs:15:14
+   |
+15 |             .series("Refunded", |month| month.refunded),
+   |              ^^^^^^ a second `.series(..)`
+   |
+   = help: the trait `TakesSeries<OnSeries>` is not implemented for `Slices`
+   = note: a slice is one number of a row; to compare several, draw them as `Chart::bar(..)`
+note: required by a bound in `Chart::<T, K, S>::series`
+  --> src/block/chart.rs
+   |
+   | impl<T, K, S> Chart<T, K, S> {
+...
+   |     pub fn series<V: Numerical + Serialize>(
+...
+   |         K: TakesSeries<S>,
+   |            ^^^^^^^^^^^^^^ required by this bound in `Chart::<T, K, S>::series`

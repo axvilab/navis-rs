@@ -1,7 +1,7 @@
 //! The shop's own page: how it is doing, built of Navis's blocks.
 
 use laravel::time::tz::TimeZone;
-use navis::block::{Badge, Button, Callout, Grid, Row, Section, Stat, Text, Trend};
+use navis::block::{Badge, Button, Callout, Chart, Grid, Row, Section, Stat, Text, Trend};
 use navis::{Color, Columns, Currency, Icon, Justify, Look, Page, PageContext, Space, url};
 
 use crate::admin;
@@ -37,6 +37,17 @@ pub async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
     #[allow(clippy::cast_precision_loss, reason = "a demo's order totals")]
     let money = |order: &Order| order.total_cents as f64 / 100.0;
     let paid: f64 = orders.iter().filter(|order| is_paid(order)).map(money).sum();
+    // What each of those months brought in and what it lost.
+    let sales = months.iter().map(|at| {
+        let total = |wanted: &dyn Fn(&Order) -> bool| -> f64 {
+            orders
+                .iter()
+                .filter(|order| month(order) == *at && wanted(order))
+                .map(money)
+                .sum()
+        };
+        (format!("{}-{:02}", at.0, at.1), total(&is_paid), total(&is_cancelled))
+    });
     let cancelled = orders.iter().filter(|order| is_cancelled(order)).count();
 
     let mut low: Vec<Product> = Product::query()
@@ -92,6 +103,14 @@ pub async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
                     &monthly(&|order| if is_cancelled(order) { 1.0 } else { 0.0 }),
                     false,
                 )),
+        )
+        .add(
+            Chart::bar("Sales by month", sales, |(month, ..)| month.clone())
+                .series("Paid", |(_, paid, _)| *paid)
+                .series("Cancelled", |(.., cancelled)| *cancelled)
+                .color(Color::Neutral)
+                .stacked()
+                .money(Currency::USD),
         )
         .add(
             Grid::new(Columns::Two).add(low_stock).add(

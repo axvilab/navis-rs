@@ -1004,6 +1004,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     crate::form::draws(state, &when, old.as_ref())
                 },
             );
+            environment.add_function("navis_chart", |state: &JinjaState<'_, '_>, props: Value| {
+                crate::block::chart::chart_function(state, &props)
+            });
             let icons = icons.clone();
             environment.add_function("svg_icon", move |kwargs: Kwargs| icon::icon_function(&icons, &kwargs));
             // `__` and `trans_choice`, as the framework's coming translations name them.

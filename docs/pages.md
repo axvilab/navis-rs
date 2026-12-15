@@ -173,7 +173,7 @@ header, `.add(block)` one under another, `.width(Width::Medium)` for its content
 ## Blocks
 
 Layout: `Section`, `Grid`, `Row`, `Card`. Content: `Heading`, `Text`, `Button`, `Badge`,
-`Callout`, `EmptyState`, `Stat`, and `Detail`, a name and its value as a record's page shows
+`Callout`, `EmptyState`, `Stat`, `Chart` ([below](#charts)), and `Detail`, a name and its value as a record's page shows
 them: `Detail::new("Status", Badge::new("Paid").color(Color::Success)).hint("..")`, with
 `.label_position(..)`, `.helper(..)`, `.copyable()`, `.link(..)` and `.placeholder(..)`.
 Text is a block where a block is taken: `Detail::new("Email", "olena@example.com")`. `Steps`
@@ -211,18 +211,61 @@ fn ship(order: &Order, tracking: Option<String>) -> Button {
 }
 ```
 
+## Charts
+
+A chart draws your rows: a line or bars for how a number goes or compares, a donut for the parts
+of a whole. Each row gives its name, and each series a number of it:
+
+```rust
+fn sales(months: Vec<Month>) -> Chart<Month, Bars> {
+    Chart::bar("Sales", months, |month| month.name.clone())
+        .series("Paid", |month| month.paid)
+        .color(Color::Success)
+        .series("Refunded", |month| month.refunded)
+        .color(Color::Danger)
+        .stacked()
+        .money(Currency::USD)
+}
+```
+
+| | What it does |
+|---|---|
+| `Chart::line(heading, rows, \|row\| label)` | a line for each series |
+| `Chart::bar(..)` | bars, side by side; `.stacked()` puts those of a row on each other |
+| `Chart::donut(..)` | a slice for each row, of its one series |
+| `.series(label, \|row\| number)` | what it draws of each row: any number, or an `Option` of one; a line breaks where it is `None` |
+| `.color(Color::Success)` | the colour of the series named last, when it means something; the others take the panel's palette in order |
+| `.money(Currency::USD)` | the numbers are money, in whole units: `\|month\| month.paid_cents as f64 / 100.0` |
+| `.numeric(2)` | exactly this many decimals; without it up to two |
+
+A chart without a series doesn't compile on a page, and neither does `.stacked()` on a line or a
+second series on a donut. A function that gives one back names its rows and its kind, `Lines`,
+`Bars` or `Slices` of `navis::block::chart`, as above, or returns a `Block`.
+
+It takes the settings of every block, `.height(Height::Large)` among them, stands in its own card,
+and has none in a `Section` or a `Card`. The numbers on it are written in the reader's language; a
+row's label is yours: `cx.date(day)` writes a date. Under every chart the same numbers are a
+table, "Show as a table", for screen readers, for copying, and for a browser without JavaScript. A
+chart of no rows says "No data yet".
+
+The palette has eight colours, told apart by colour-blind readers in the light theme and the dark
+one; with more series than that a table reads better. Your stylesheet may change them:
+`--nv-chart-1` to `--nv-chart-8`, and `--nv-chart-success` and the like for `.color(..)`. A chart
+in a block that HTMX brings again moves to its new numbers. The library, Chart.js, comes from the
+panel itself, and only a page with a chart loads it.
+
 ## Translations
 
 Every caption you write is translated by the panel as it draws the page, the way a column's or
 an action's label is: the page's title and description, a button's label, tooltip and
 question, the heading and description of a section, a callout and an empty state, a heading, a
-stat's label and description, a detail's name, hint, helper and placeholder, a step's name and
+stat's label and description, a chart's heading and series, a detail's name, hint, helper and placeholder, a step's name and
 note, and a notice's title and link. Write them in English and put their translations in your
 `lang/*.json`; a text with no translation is shown as it is written.
 
 Values and free text are not translated, because they may be data: a customer's name, a
 product called "Feature". That is a `Text`'s content, a detail's value, a badge, a stat's
-figure and a notice's body. Translate those yourself with `cx.text(..)` when they are words of
+figure, the name of a chart's row and a notice's body. Translate those yourself with `cx.text(..)` when they are words of
 yours, and do the same for a caption put together with a value:
 `Page::new(format!("{} {}", cx.text("Packing"), order.number))`. A caption already translated
 with `cx.text(..)` comes through unchanged.
