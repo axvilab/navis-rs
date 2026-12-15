@@ -7,6 +7,7 @@ error[E0277]: a page's form needs its handler, `.run(..)`, but this one is `NotR
    |                                  required by a bound introduced by this call
    |
    = help: the trait `HasRun` is not implemented for `NotRun`
+   = note: a form that filters the page has `.filters(&values)` in its place
    = note: give it the handler that takes what it sends: `InputForm::new().run(save)`, with `async fn save(cx: PageContext<User>, input: Settings) -> navis::Result<Done>`; without one the form accepts nothing
    = note: required for `navis::block::Block` to implement `From<InputForm<Message, OnField<std::string::String>, NotRun>>`
    = note: required for `InputForm<Message, OnField<std::string::String>, NotRun>` to implement `Into<navis::block::Block>`

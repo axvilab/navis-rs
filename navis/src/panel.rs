@@ -186,6 +186,8 @@ pub(crate) struct Settings {
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
     /// The application's own pages, by their address.
     pub pages: BTreeMap<String, &'static crate::page::PageRegistration>,
+    /// The application's own page at the panel's address; the panel's greeting without one.
+    pub dashboard: Option<&'static crate::page::PageRegistration>,
     /// The application's own entries of the menu and of the user menu.
     pub menu: Vec<Arc<crate::menu::Item>>,
     pub user_menu: Vec<Arc<crate::menu::Item>>,
@@ -911,6 +913,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         }
         let slugs: Vec<String> = resources.keys().cloned().collect();
         let pages = crate::page::all::<U>(&slugs);
+        let dashboard = crate::page::dashboard::<U>();
         crate::menu::check(
             resources
                 .values()
@@ -979,6 +982,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             favicon: self.favicon.clone(),
             resources,
             pages,
+            dashboard,
             menu: started(&self.menu),
             user_menu: started(&self.user_menu),
             resource_pages,
@@ -1109,6 +1113,10 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.post("/related/{resource}/{key}/{relation}/detach", routes::detach::<U>);
                     route.post("/related/{resource}/{key}/{relation}/link/{child}", routes::link::<U>);
                     route.get("/", routes::dashboard::<U>);
+                    // What a form of the application's own dashboard sends.
+                    if dashboard.is_some() {
+                        route.post("/", routes::dashboard_submit::<U>);
+                    }
                     if cfg!(debug_assertions) {
                         route.get("/components", routes::gallery::<U>);
                     }

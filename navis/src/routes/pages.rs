@@ -21,20 +21,32 @@ pub(super) async fn enter_page<U: PanelUser>(
     }
 }
 
+/// The query of the page `request` asks for, its filters among it, without what asks for its live
+/// blocks.
+fn page_query(request: &Request) -> Vec<(String, String)> {
+    form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
+        .into_owned()
+        .filter(|(name, _)| name != PART && name != PARTS)
+        .collect()
+}
+
+/// The page `request` asks for, at its own address with its [`page_query`].
+fn page_address(request: &Request) -> String {
+    let query = form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(page_query(request))
+        .finish();
+    match query.as_str() {
+        "" => request.path().to_owned(),
+        query => format!("{}?{query}", request.path()),
+    }
+}
+
 /// Where the live blocks of the page `request` asks for are fetched from: the page's own
 /// address, with its filters.
 fn fetching(request: &Request) -> crate::block::Fetching {
-    let mut query = form_urlencoded::Serializer::new(String::new());
-    for (name, value) in form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes()) {
-        if name != PART && name != PARTS {
-            query.append_pair(&name, &value);
-        }
-    }
-    let query = query.finish();
-    let page = match query.as_str() {
-        "" => format!("{}?", request.path()),
-        query => format!("{}?{query}&", request.path()),
-    };
+    let page = page_address(request);
+    let more = if page.contains('?') { '&' } else { '?' };
+    let page = format!("{page}{more}");
     crate::block::Fetching {
         part: format!("{page}{PART}="),
         everything: format!("{page}{PARTS}=all"),
@@ -85,9 +97,17 @@ pub(super) async fn place_blocks<U: PanelUser>(
     request: &Request,
     data: &mut Value,
 ) -> laravel::Result<()> {
-    let Some(placed) = resource.screen(which, record, request).await? else {
+    let Some(mut placed) = resource.screen(which, record, request).await? else {
         return Ok(());
     };
+    for blocks in [
+        &mut placed.header,
+        &mut placed.above,
+        &mut placed.below,
+        &mut placed.aside,
+    ] {
+        draw_shortcuts(state, visit, request, blocks).await?;
+    }
     let names = crate::i18n::Names {
         i18n: &state.0.i18n,
         lang: &visit.lang,
@@ -275,8 +295,8 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         .collect();
     let lang = visit.lang.clone();
     let mut context = crate::page::ErasedPage::new(
-        visit.user,
-        visit.lang,
+        visit.user.clone(),
+        visit.lang.clone(),
         query,
         (state.0.i18n.clone(), state.0.timezone.clone()),
     );
@@ -296,9 +316,10 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         lang: &lang,
     };
     if let Some(name) = query_param(request, PART) {
-        let Some(part) = crate::block::Block::draw_part(&mut built.blocks, &name, &live).await else {
+        let Some(mut part) = crate::block::Block::draw_part(&mut built.blocks, &name, &live).await else {
             return Err(laravel::abort(404));
         };
+        draw_shortcuts(state, &visit, request, std::slice::from_mut(&mut part)).await?;
         let mut nodes = serde_json::to_value([part])?;
         crate::block::translate_captions(&mut nodes, &names);
         return Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes })).into_response());
@@ -307,7 +328,15 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         Value::from(crate::block::Block::draw_live(&mut built.blocks, &live, Some(&fetching(request))).await);
     // The header's are drawn with the page.
     crate::block::Block::draw_live(&mut built.actions, &live, None).await;
-    let action = here_in_list(request);
+    draw_shortcuts(state, &visit, request, &mut built.blocks).await?;
+    // On a page with filters its other forms keep them: the page is built with them again for what
+    // a form sends, and shown with them after it.
+    let filtered = crate::block::Block::place_filters(&mut built.blocks, request.path(), &page_query(request));
+    let action = if filtered {
+        page_address(request)
+    } else {
+        here_in_list(request)
+    };
     // What was wrong with what a form of the page sent, and which form sent it: each form shows
     // its own.
     let session = request.session()?;
@@ -355,8 +384,6 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
     crate::block::translate_captions(&mut blocks, &names);
     data["blocks"] = blocks;
     data["warn_unsaved"] = Value::from(state.0.warn_unsaved);
-    data["header_widgets"] = Value::Array(Vec::new());
-    data["footer_widgets"] = Value::Array(Vec::new());
     if !built.actions.is_empty() {
         let mut actions = serde_json::to_value(&built.actions)?;
         crate::block::translate_captions(&mut actions, &names);
@@ -542,7 +569,8 @@ async fn page_form_submit<U: PanelUser>(
         .iter()
         .map(|notice| shown_notice(state, &visit.lang, notice))
         .collect();
-    let next = done.redirect.unwrap_or_else(|| here_in_list(request));
+    // The address the form was sent to, with the page's filters.
+    let next = done.redirect.unwrap_or_else(|| page_address(request));
     back_with(&state.0, request, notices, next)
 }
 
@@ -599,27 +627,75 @@ pub(crate) async fn record_page_submit<U: PanelUser>(
     page_form_submit(&state, visit, page, (record, again), (parts, &mut request)).await
 }
 
-/// `GET {panel}/`: the dashboard.
+/// `GET {panel}/`: the application's own page of it, or the panel's greeting and shortcuts.
 pub(crate) async fn dashboard<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (parts, request) = split(raw).await?;
+    let Some(page) = state.0.dashboard else {
+        return greeting(&auth, &state, &request).await;
+    };
+    let visit = match enter_page(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let head = serde_json::json!({});
+    page_of_blocks(&state, visit, "/", page, About::default(), head, (parts, &request)).await
+}
+
+/// `POST {panel}/`: what a form of the application's own dashboard sent.
+pub(crate) async fn dashboard_submit<U: PanelUser>(
+    auth: Auth<U>,
+    state: Inject<State>,
+    raw: laravel::axum::extract::Request,
+) -> laravel::Result<Response> {
+    let (parts, mut request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
+        Ok(visit) => visit,
+        Err(response) => return Ok(response),
+    };
+    let Some(page) = state.0.dashboard else {
+        return Err(laravel::abort(404));
+    };
+    page_submit(&state, visit, page, None, (parts, &mut request)).await
+}
+
+/// The dashboard of a panel without one of the application's own.
+async fn greeting<U: PanelUser>(auth: &Auth<U>, state: &State, request: &Request) -> laravel::Result<Response> {
+    let visit = match enter(auth, state, request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
     let title = state.0.i18n.get(&visit.lang, "Dashboard", &[]);
     let mut data = shell::context(&state.0, &visit.visitor(), &Page { title, current: "/" });
-    data["widgets"] = Value::Array(Vec::new());
-    data["shortcuts"] = Value::Array(shortcuts(&state, &visit, &request).await?);
-    data["dashboard_columns"] = Value::from(2);
+    data["shortcuts"] = Value::Array(shortcuts(state, &visit, request).await?);
     Ok(view("navis::dashboard", data).into_response())
 }
 
-/// The dashboard's shortcuts, while it has no widgets: each resource of the menu the user may
-/// see, in the menu's order, with how many records they see (one count query each) and, when
-/// they may create one, the address of its form.
+/// Puts the user's shortcuts into the blocks of them among `blocks`, worked out once.
+async fn draw_shortcuts<U>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    blocks: &mut [crate::block::Block],
+) -> laravel::Result<()> {
+    let mut found = Vec::new();
+    crate::block::Block::shortcuts_in(blocks, &mut found);
+    if found.is_empty() {
+        return Ok(());
+    }
+    let shortcuts = Value::Array(shortcuts(state, visit, request).await?);
+    for block in found {
+        block.set("shortcuts", shortcuts.clone());
+    }
+    Ok(())
+}
+
+/// The dashboard's shortcuts: each resource of the menu the user may see, in the menu's order,
+/// with how many records they see (one count query each) and, when they may create one, the
+/// address of its form.
 async fn shortcuts<U>(state: &State, visit: &Visit<U>, request: &Request) -> laravel::Result<Vec<Value>> {
     let i18n = &state.0.i18n;
     let mut infos = Vec::new();

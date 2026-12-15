@@ -1,0 +1,16 @@
+{#- The resources the user may open, each with how many records they see and a way to create one
+    when they may. -#}
+{% import "navis::components" as nv %}
+<ul class="nv-shortcuts" role="list">
+  {%- for shortcut in shortcuts %}
+  <li class="nv-shortcut">
+    <a class="nv-shortcut-link" href="{{ shortcut.url }}">
+      <span class="nv-shortcut-label"><span class="nv-shortcut-icon" aria-hidden="true">{{ shortcut.icon | safe }}</span><span class="nv-shortcut-name">{{ shortcut.label }}</span></span>
+      <span class="nv-shortcut-count">{{ shortcut.count }}</span>
+    </a>
+    {%- if shortcut.create %}
+    {{ nv.button(label=__("Create"), href=shortcut.create.url, icon="plus", variant="outlined", color="gray", size="sm", tooltip=shortcut.create.label, class="nv-shortcut-create", attrs={"aria-label": shortcut.create.label}) }}
+    {%- endif %}
+  </li>
+  {%- endfor %}
+</ul>

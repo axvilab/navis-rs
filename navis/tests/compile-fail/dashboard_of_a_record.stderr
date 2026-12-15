@@ -1,0 +1,5 @@
+error: the dashboard is about no record: take a context, `cx: PageContext<YourUser>`
+  --> tests/compile-fail/dashboard_of_a_record.rs:22:15
+   |
+22 | async fn home(_cx: RecordContext<User, Product>) -> navis::Result<Page> {
+   |               ^^^

@@ -30,15 +30,7 @@ pub async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
             .map(|at| orders.iter().filter(|order| month(order) == *at).map(figure).sum())
             .collect()
     };
-    let is_paid = |order: &Order| {
-        matches!(
-            order.status,
-            OrderStatus::Paid | OrderStatus::Shipped | OrderStatus::Delivered
-        )
-    };
     let is_cancelled = |order: &Order| order.status == OrderStatus::Cancelled;
-    #[allow(clippy::cast_precision_loss, reason = "a demo's order totals")]
-    let money = |order: &Order| order.total_cents as f64 / 100.0;
     let paid: f64 = orders.iter().filter(|order| is_paid(order)).map(money).sum();
     // What each of those months brought in and what it lost.
     let sales = months.iter().map(|at| {
@@ -99,6 +91,20 @@ pub async fn reports(cx: PageContext<User>) -> navis::Result<Page> {
         ))
 }
 
+/// Whether the order brought money in.
+pub(crate) fn is_paid(order: &Order) -> bool {
+    matches!(
+        order.status,
+        OrderStatus::Paid | OrderStatus::Shipped | OrderStatus::Delivered
+    )
+}
+
+/// What the order comes to, in dollars.
+#[allow(clippy::cast_precision_loss, reason = "a demo's order totals")]
+pub(crate) fn money(order: &Order) -> f64 {
+    order.total_cents as f64 / 100.0
+}
+
 /// The orders paid for and not shipped yet.
 async fn to_pack() -> navis::Result<Stat> {
     let waiting = Order::query()
@@ -144,7 +150,7 @@ async fn low_stock() -> navis::Result<Section> {
 
 /// A figure with the line of its months and how the last one went against the one before, in
 /// per cent, green when it went the good way: up, or down when `more_is_good` is false.
-fn by_month(cx: &PageContext<User>, stat: Stat, months: &[f64], more_is_good: bool) -> Stat {
+pub(crate) fn by_month(cx: &PageContext<User>, stat: Stat, months: &[f64], more_is_good: bool) -> Stat {
     let stat = stat
         .sparkline(months.iter().copied())
         .link(url::list::<admin::Orders>());

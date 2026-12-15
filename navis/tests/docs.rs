@@ -1472,6 +1472,67 @@ mod live_guide {
     }
 }
 
+/// The dashboard and its filters, from `docs/pages.md`.
+mod dashboard_guide {
+    use std::time::Duration;
+
+    use laravel::Enum;
+    use laravel::prelude::Query;
+    use navis::block::{Block, Chart, Live, Shortcuts, Stat};
+    use navis::{Currency, InputForm, Page, PageContext};
+    use serde::{Deserialize, Serialize};
+
+    use crate::support::{Order, User};
+
+    #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Period {
+        Week,
+        Month,
+        Year,
+    }
+
+    #[laravel::query]
+    #[derive(Serialize, navis::Fields)]
+    pub struct SalesPeriod {
+        #[default = Period::Month]
+        pub period: Period,
+    }
+
+    #[navis::page(dashboard)]
+    pub async fn home(cx: PageContext<User>, Query(chosen): Query<SalesPeriod>) -> navis::Result<Page> {
+        Ok(Page::new("Today in the shop")
+            .add(InputForm::new().filters(&chosen).field(SalesPeriod::period).buttons())
+            .add(Live::new(waiting).refresh(Duration::from_secs(30)))
+            .when(cx.user().is_admin, |page| page.add(Live::new(sales).lazy()))
+            .add(Shortcuts::new()))
+    }
+
+    async fn waiting() -> navis::Result<Stat> {
+        Ok(Stat::new("Waiting", Order::query().count().await?))
+    }
+
+    async fn sales(Query(chosen): Query<SalesPeriod>) -> navis::Result<Block> {
+        let days = sales_by_day(chosen.period).await?;
+        Ok(Chart::line("Sales", days, |day| day.name.clone())
+            .series("Paid", |day| day.paid)
+            .money(Currency::USD)
+            .into())
+    }
+
+    struct Day {
+        name: String,
+        paid: f64,
+    }
+
+    async fn sales_by_day(period: Period) -> navis::Result<Vec<Day>> {
+        Ok(vec![Day {
+            name: format!("{period:?}"),
+            paid: 2061.5,
+        }])
+    }
+}
+
 /// Entries under others and links of the application's own, from `docs/pages.md`.
 mod menu_guide {
     use laravel::model::model;

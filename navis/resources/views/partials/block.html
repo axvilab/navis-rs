@@ -4,7 +4,7 @@
 {%- set common %}{% if node.from | default(none) %} data-from="{{ node.from }}"{% endif %}{% if node.hide_on | default(none) %} data-hide-on="{{ node.hide_on }}"{% endif %}{% if node.span | default(none) %} data-span="{{ node.span }}"{% endif %}{% endset %}
 {#- A page's form draws its fields with its own errors, and with what was typed only when it was
     the form sent back: two forms may have fields of the same name. -#}
-{%- set body %}{% if node.kind == "input-form" %}{% with errors = node.props.errors, fresh = node.props.fresh %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endwith %}{% else %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endif %}{% endset %}
+{%- set body %}{% if node.kind in ["input-form", "filters-form"] %}{% with errors = node.props.errors, fresh = node.props.fresh %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endwith %}{% else %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endif %}{% endset %}
 {%- set p = node.props %}
 {%- if node.kind == "section" %}
 {%- set actions %}{% for child in p.actions | default([]) %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
@@ -139,6 +139,22 @@
   {{ body }}
   <div class="nv-form-actions">{{ nv.button(label=p.submit, type="submit", variant=p.submit_look | default("solid"), color="gray" if p.submit_look | default("solid") == "outlined" else "primary", keys=none if p.submit_look | default(none) else "mod+s") }}</div>
 </form>
+{%- elif node.kind == "filters-form" %}
+{#- What is chosen goes into the page's address. With the script a change brings the page again in
+    place (filters.js); without it the button does. -#}
+{%- set id = "nv-" ~ p.name %}
+{%- set in_place = {"hx-get": p.defaults, "hx-target": "#content", "hx-select": "#content", "hx-swap": "morph:outerHTML", "hx-push-url": "true"} %}
+<form method="get" action="{{ p.action }}" id="{{ id }}" class="nv-block nv-form nv-page-filters{% if node.class %} {{ node.class | trim }}{% endif %}" novalidate data-page-filters hx-get="{{ p.action }}" hx-trigger="submit, change delay:200ms" hx-sync="this:replace" hx-target="#content" hx-select="#content" hx-swap="morph:outerHTML" hx-push-url="true"{% if p.chosen %} data-chosen{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+  {%- for pair in p.kept %}
+  <input type="hidden" name="{{ pair[0] }}" value="{{ pair[1] }}">
+  {%- endfor %}
+  {{ body }}
+  <div class="nv-form-actions">{{ nv.button(label=p.submit, type="submit", variant="outlined", color="gray") }}{% if p.chosen %}{{ nv.button(label=__("Reset"), href=p.defaults, variant="ghost", color="gray", icon="undo-2", attrs=in_place) }}{% endif %}</div>
+</form>
+{%- elif node.kind == "shortcuts" %}
+{%- if p.shortcuts | default(none) %}
+<div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{% with shortcuts = p.shortcuts %}{% include "navis::partials.shortcuts" %}{% endwith %}</div>
+{%- endif %}
 {%- elif node.kind == "steps" %}
 <div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.steps(steps=p.steps, reached=p.reached, moving=p.moving | default(none), color=p.color, vertical=p.vertical | default(false)) }}</div>
 {%- elif node.kind == "stat" %}

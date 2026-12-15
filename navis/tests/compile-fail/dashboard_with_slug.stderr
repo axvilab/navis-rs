@@ -1,0 +1,11 @@
+error: the dashboard is at the panel's own address, so it takes no `slug`
+  --> tests/compile-fail/dashboard_with_slug.rs:16:26
+   |
+16 | #[navis::page(dashboard, slug = "today")]
+   |                          ^^^^
+
+error: the dashboard is the menu's first entry, so it takes no `sort`, only a `label` and an `icon`
+  --> tests/compile-fail/dashboard_with_slug.rs:21:43
+   |
+21 | #[navis::page(dashboard, label = "Today", sort = 2)]
+   |                                           ^^^^

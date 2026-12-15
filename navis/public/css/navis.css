@@ -2934,6 +2934,8 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-live { display: grid; align-content: stretch; min-width: 0; }
 .nv-live > * { min-width: 0; }
 .nv-live:focus { outline: none; }
+/* Figures of the filters before, until those of the ones chosen now come. */
+.nv-live[data-stale] > * { opacity: 0.45; transition: opacity 0.15s; }
 .nv-live-wait { display: grid; align-content: center; }
 [data-script] .nv-live-show,
 :root:not([data-script]) .nv-live-wait > .nv-skeleton { display: none; }
@@ -3050,32 +3052,8 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
   .nv-footer { padding-inline: var(--nv-edge); }
 }
 
-/* ---- Widgets: the dashboard's grid, figures and the user's card ---------------- */
-.nv-widgets {
-  display: grid;
-  grid-template-columns: repeat(var(--nv-dashboard-columns, 2), minmax(0, 1fr));
-  gap: calc(var(--gap) * 1.5);
-  align-items: start;
-}
-.nv-widget { grid-column: span var(--nv-widget-span, 1); min-width: 0; }
-/* Widgets above or below a page's content keep their distance from it. */
-.nv-widget-row { margin-block: calc(var(--gap) * 1.5); }
-@media (max-width: 47.99rem) {
-  .nv-widgets { grid-template-columns: minmax(0, 1fr); }
-  .nv-widget { grid-column: 1 / -1; }
-}
-.nv-widget-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gap); margin-bottom: var(--gap); }
-.nv-widget-titles { min-width: 0; }
-.nv-widget-title { margin: 0; font-size: calc(var(--fs) * 1.05); font-weight: 650; color: var(--nv-ink); }
-.nv-widget-description { margin: var(--nv-space-2) 0 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.92); }
-
+/* ---- The dashboard: figures, charts and the user's card ---------------- */
 /* Figures: each in its own card. */
-.nv-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(var(--nv-stats-columns, 3), minmax(0, 1fr));
-  gap: calc(var(--gap) * 1.5);
-}
-@media (max-width: 47.99rem) { .nv-stats-grid { grid-template-columns: minmax(0, 1fr); } }
 .nv-stat {
   position: relative;
   display: grid;
@@ -3171,7 +3149,7 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 .nv-account-widget-greeting { margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; color: var(--nv-ink); overflow-wrap: anywhere; }
 .nv-account-widget-email { margin: var(--nv-space-1) 0 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.92); overflow-wrap: anywhere; }
 
-/* A dashboard without widgets: the user's card, then a card per resource with its count. */
+/* The dashboard: the user's card, then a card per resource with its count. */
 .nv-dashboard { display: grid; gap: calc(var(--gap) * 1.5); }
 .nv-shortcuts {
   display: grid;
@@ -3351,6 +3329,20 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
    columns become two where they would be too narrow for a date and time, and a narrow form is
    one column. */
 .nv-form { container-type: inline-size; }
+/* The filters of a page: a row, each as wide as it needs, with its button at the end. Nothing here
+   is to be filled in, so no stars. With the script a change applies at once, so only "Reset"
+   stays, and what the filters are for fades when the answer takes a moment. */
+.nv-page-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--gap); }
+.nv-page-filters > .nv-form-grid[data-columns="0"] { display: flex; flex-wrap: wrap; align-items: flex-end; }
+.nv-page-filters > .nv-form-grid:not([data-columns="0"]) { flex: 1 1 100%; }
+.nv-form-grid[data-columns="0"] > .nv-form-item { max-width: 100%; }
+.nv-form-grid[data-columns="0"] > .nv-form-item:not(:has([role="radiogroup"], .nv-toggle)) { width: 14rem; }
+/* A switch, which has no label above it, stands in the middle of the boxes beside it. */
+.nv-form-grid[data-columns="0"] > .nv-form-item:has(.nv-toggle) { display: grid; align-content: center; min-height: var(--h); }
+.nv-page-filters .nv-required { display: none; }
+[data-script] .nv-page-filters > .nv-form-actions > [type="submit"],
+[data-script] .nv-page-filters:not([data-chosen]) > .nv-form-actions { display: none; }
+.nv-page-filters.htmx-request ~ * { opacity: 0.45; transition: opacity 0.15s 0.15s; }
 /* A record's form shown disabled on its own page: a fieldset without a frame of its own. */
 .nv-form-disabled { min-width: 0; margin: 0; padding: 0; border: 0; }
 .nv-form-disabled + .nv-form-actions { margin-top: calc(var(--gap) * 1.25); }

@@ -585,7 +585,10 @@ pub fn record_allowed<U: PanelUser, M: Clone + 'static>(
 #[doc(hidden)]
 pub struct PageRegistration {
     pub name: &'static str,
+    /// Its address under the panel's, or its resource's; empty for the dashboard.
     pub slug: &'static str,
+    /// Whether it is the page at the panel's own address.
+    pub dashboard: bool,
     pub label: &'static str,
     pub icon: Option<Icon>,
     pub group: Option<crate::MenuGroup>,
@@ -661,7 +664,7 @@ pub(crate) fn all<U: 'static>(resources: &[String]) -> BTreeMap<String, &'static
     let mut pages = BTreeMap::new();
     for page in inventory::iter::<PageRegistration> {
         let slug = page.slug;
-        if page.resource.is_some() {
+        if page.resource.is_some() || page.dashboard {
             continue;
         }
         assert!(
@@ -683,12 +686,38 @@ pub(crate) fn all<U: 'static>(resources: &[String]) -> BTreeMap<String, &'static
     pages
 }
 
+/// The page the application wrote for the panel's own address, if it wrote one.
+///
+/// # Panics
+///
+/// At start, when two pages are the dashboard, which the attribute sees one at a time, or it was
+/// written for another type of user.
+pub(crate) fn dashboard<U: 'static>() -> Option<&'static PageRegistration> {
+    let mut pages = inventory::iter::<PageRegistration>
+        .into_iter()
+        .filter(|page| page.dashboard);
+    let page = pages.next()?;
+    if let Some(second) = pages.next() {
+        panic!(
+            "Navis: the pages `{}` and `{}` are both the dashboard; keep `#[navis::page(dashboard)]` on one of them",
+            page.name, second.name
+        );
+    }
+    assert!(
+        (page.user)() == TypeId::of::<U>(),
+        "Navis: the page `{}` takes a `PageContext` of another type of user than the panel's",
+        page.name
+    );
+    Some(page)
+}
+
 /// The panel's profile page, as a page of blocks the panel draws as it draws the application's,
 /// for users of type `U`: one per panel, made once at start.
 pub(crate) fn profile<U: PanelUser>() -> &'static PageRegistration {
     Box::leak(Box::new(PageRegistration {
         name: "profile",
         slug: "profile",
+        dashboard: false,
         label: "Profile",
         icon: None,
         group: None,

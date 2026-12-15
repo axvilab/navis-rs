@@ -1,0 +1,25 @@
+error[E0277]: `home` has no entry in the menu
+  --> tests/compile-fail/page_under_dashboard.rs:20:23
+   |
+20 | #[navis::page(under = home)]
+   |                       ^^^^ not a resource or a page of the menu
+   |
+help: the trait `navis::__private::MenuEntry` is not implemented for `home`
+  --> tests/compile-fail/page_under_dashboard.rs:15:1
+   |
+15 | #[navis::page(dashboard)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: an entry stands under a resource, `under = Orders`, or under a page of the panel's own, `under = reports`, the name of an `async fn` marked `#[navis::page]`; a resource's own page (`resource = ..`) isn't in the menu, and nothing stands under the dashboard
+help: the trait `navis::__private::MenuEntry` is implemented for `log`
+  --> tests/compile-fail/page_under_dashboard.rs:20:1
+   |
+20 | #[navis::page(under = home)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `MenuParent::of`
+  --> src/menu.rs
+   |
+   | impl MenuParent {
+...
+   |     pub const fn of<E: MenuEntry>() -> Self {
+   |                        ^^^^^^^^^ required by this bound in `MenuParent::of`
+   = note: this error originates in the attribute macro `navis::page` (in Nightly builds, run with -Z macro-backtrace for more info)

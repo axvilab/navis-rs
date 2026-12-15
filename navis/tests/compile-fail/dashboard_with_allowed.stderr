@@ -1,0 +1,5 @@
+error: everyone who signs in lands on the dashboard, so an `allowed` would lock them out; leave out what a user may not see in the page itself, `.when(cx.user().is_admin, ..)`
+  --> tests/compile-fail/dashboard_with_allowed.rs:16:26
+   |
+16 | #[navis::page(dashboard, allowed = admins)]
+   |                          ^^^^^^^

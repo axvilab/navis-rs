@@ -120,6 +120,9 @@ impl Block {
                 form.check_controls();
                 let name = form.key.as_deref().map(|key| form_name(key, drawn));
                 let mut sections = form.view(drawing.names, drawing.zone);
+                // Filters have nothing wrong and nothing typed to bring back: the page reads the
+                // address, and the form shows what it read.
+                let filters = form.filters.is_some();
                 // A page with what is wrong in one of its forms leads to that, not to a field of
                 // another form.
                 if drawing.flashed.errors.is_some() {
@@ -131,27 +134,79 @@ impl Block {
                         field.id = format!("{}-{name}", field.id);
                     }
                 }
-                block.children = form_blocks(&sections, drawing.columns, true);
+                // Without columns of its own a form of filters is a row, each as wide as it needs.
+                let columns = if filters { 0 } else { drawing.columns };
+                block.children = form_blocks(&sections, columns, true);
                 // A form of the panel's own may post to another address than its page's.
                 if !block.props.contains_key("action") {
                     block.set("action", drawing.action);
                 }
-                block.set("submit", drawing.names.text(form.submit.as_deref().unwrap_or("Save")));
+                block.set(
+                    "submit",
+                    drawing
+                        .names
+                        .text(form.submit.as_deref().unwrap_or(if filters { "Apply" } else { "Save" })),
+                );
                 let fields = sections.iter().flat_map(|section| &section.fields);
                 let multipart = fields.clone().any(|field| matches!(field.control, "file" | "files"));
                 block.set("multipart", multipart);
                 let own: Vec<_> = fields.map(|field| (field.name, field.label.clone())).collect();
-                block.set(
-                    "errors",
-                    drawing.flashed.errors_of(name.as_deref(), &own, drawing.names),
-                );
-                block.set("fresh", drawing.flashed.sent.as_deref() != name.as_deref());
+                let errors = if filters {
+                    Value::Object(Map::new())
+                } else {
+                    drawing.flashed.errors_of(name.as_deref(), &own, drawing.names)
+                };
+                block.set("errors", errors);
+                block.set("fresh", filters || drawing.flashed.sent.as_deref() != name.as_deref());
                 if let Some(name) = name {
                     block.set("name", name);
                 }
-                labels.extend(own);
+                if !filters {
+                    labels.extend(own);
+                }
             }
             Self::draw_forms_in(&mut block.children, drawing, drawn, labels);
+        }
+    }
+
+    /// Points the forms of filters among `blocks` at `path`, their page's address, keeping the rest
+    /// of its `query`, what isn't theirs. Says whether there are any.
+    pub(crate) fn place_filters(blocks: &mut [Self], path: &str, query: &[(String, String)]) -> bool {
+        let mut any = false;
+        for block in blocks {
+            if let Some((form, filters)) = block.form.as_ref().and_then(|form| Some((form, form.filters?))) {
+                any = true;
+                // A list is sent as `status[]`.
+                let own = |name: &str| form.has_field(name.split('[').next().unwrap_or(name));
+                let kept: Vec<_> = query.iter().filter(|(name, _)| !own(name)).cloned().collect();
+                let rest = form_urlencoded::Serializer::new(String::new())
+                    .extend_pairs(&kept)
+                    .finish();
+                block.set("action", path);
+                block.set("chosen", filters.chosen);
+                block.set(
+                    "defaults",
+                    if rest.is_empty() {
+                        path.to_owned()
+                    } else {
+                        format!("{path}?{rest}")
+                    },
+                );
+                block.set("kept", serde_json::json!(kept));
+            }
+            any |= Self::place_filters(&mut block.children, path, query);
+        }
+        any
+    }
+
+    /// The blocks of shortcuts among `blocks` and the blocks inside them.
+    pub(crate) fn shortcuts_in<'a>(blocks: &'a mut [Self], found: &mut Vec<&'a mut Self>) {
+        for block in blocks {
+            if block.kind == "shortcuts" {
+                found.push(block);
+            } else {
+                Self::shortcuts_in(&mut block.children, found);
+            }
         }
     }
 
@@ -181,7 +236,7 @@ impl Block {
         None
     }
 
-    fn set(&mut self, name: &str, value: impl Into<Value>) {
+    pub(crate) fn set(&mut self, name: &str, value: impl Into<Value>) {
         self.props.insert(name.to_owned(), value.into());
     }
 
@@ -817,10 +872,10 @@ fn among_fields(block: &Block) -> Block {
 }
 
 settings!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Live, Chart<T, K, S>
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live, Chart<T, K, S>
 );
 into_block!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Live
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live
 );
 
 #[cfg(test)]

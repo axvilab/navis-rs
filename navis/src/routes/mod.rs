@@ -120,8 +120,10 @@ async fn enter<U: PanelUser>(
     request: &Request,
 ) -> laravel::Result<Result<Visit<U>, Response>> {
     // A piece of a page that HTMX asked for doesn't draw the menu. The whole page, as after an
-    // action, goes into the body, which the request names.
-    let draws_menu = request.header("hx-request") != Some("true") || request.header("hx-target") == Some("nv-body");
+    // action, goes into the body, which the request names; so does the one the back button brings.
+    let draws_menu = request.header("hx-request") != Some("true")
+        || request.header("hx-target") == Some("nv-body")
+        || request.header("hx-history-restore-request") == Some("true");
     let visit = let_in(auth, state, request, draws_menu).await?;
     Ok(match visit {
         Ok(visit) => Ok(Visit {
