@@ -709,16 +709,6 @@ impl<M: Model, C, I> Form<M, C, I> {
         self
     }
 
-    /// A line under the heading of the section just started.
-    #[deprecated(since = "0.5.0", note = "use `.description(..)` right after `.section(..)`")]
-    #[must_use]
-    pub fn section_description(self, text: impl Into<String>) -> Self
-    where
-        C: SectionCursor + TakesDescription,
-    {
-        self.description(text)
-    }
-
     /// How many columns the fields are laid out in: the form's, before its first field, the
     /// section's, right after [`section`](Self::section), or the fieldset's, right after
     /// [`fieldset`](Self::fieldset). The panel's

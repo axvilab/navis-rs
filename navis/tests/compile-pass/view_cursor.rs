@@ -105,16 +105,6 @@ impl Resource for Customers {
     type Model = Customer;
 }
 
-/// The old names still compile, deprecated.
-#[allow(deprecated)]
-fn old_names(view: RecordView<Order>) -> RecordView<Order, impl Complete> {
-    view.labels(LabelPosition::Inline)
-        .detail(Order::number)
-        .section("Money")
-        .section_description("Tax included.")
-        .detail(Order::total_cents)
-}
-
 /// A function of its own takes the page in any state and ends on a finished item.
 fn money<C: Cursor>(view: RecordView<Order, C>) -> RecordView<Order, impl Complete> {
     view.detail(Order::total_cents).label("Total")

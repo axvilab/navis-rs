@@ -61,15 +61,34 @@ All notable changes to Navis are written down here. The format follows
 - The markdown preview is drawn at most 120 times a minute for each user.
 - Markdown keeps an `<input>` only as a task list's disabled checkbox: any other one people
   type becomes such a box, with no name or value.
-
-### Changed
-
 - A form draws its fields in the order it names them with `.field(..)`, not in the input
   struct's order, so a tab, a step, a section or a fieldset holds exactly the fields named after
   it. A field the form doesn't name still follows the field before it in the struct (or stays
   first). The same holds for a page's `InputForm`. Migration: a form that named fields out of the
   struct's order now shows them in the named order; reorder the `.field(..)` calls if the old
   order was wanted.
+
+### Removed
+
+What 0.5 deprecated is gone; each line names what replaces it.
+
+| Removed | Use instead |
+|---|---|
+| `#[navis::page(group = "Sales")]`, a group in quotes | `#[navis::page(group = SALES)]`, with `pub const SALES: MenuGroup = MenuGroup::new("Sales");` |
+| `Panel::density_switch(bool)` | `.without_density_switch()` for `false`; leave `true` out |
+| `Panel::theme_switch(bool)` | `.without_theme_switch()` for `false`; leave `true` out |
+| a table's `.paginated(bool)` | `.without_pages()` for `false`; leave `true` out |
+| a table's `.row_url(..)` | `.row_link(..)` |
+| a column's `.color(value, Color)` | `.color_for(value, Color)`, with a value of the column's own type |
+| a column's `.description(..)` | `.helper(..)` |
+| a to-many column's `.expandable(bool)` | `.without_expanding()` for `false`; leave `true` out |
+| `.section_description(..)` on a `Form`, an `InputForm` and a `RecordView` | `.description(..)`, right after `.section(..)` |
+| `Form::field_named("note")` and its value type `navis::form::cursor::Unchecked` | `.field(Restock::note)`, with `#[derive(navis::Fields)]` on the input struct |
+| `Values::text_named("note")` | `.get(StoreProduct::note)`, with `#[derive(navis::Fields)]` on the input struct |
+| `RecordView::labels(..)` | `.label_position(..)`, before the first detail |
+| `Done::set(..)`, `.and_set(..)` | `Filled::set(..)`, `.and_set(..)` |
+| `Done::invalid(..)`, `.and_invalid(..)` | `Filled::invalid(..)`, `.and_invalid(..)` |
+| `Row::wrap(bool)` | `.without_wrap()` for `false`; leave `true` out |
 
 ## [0.5.2] - 2026-12-14
 

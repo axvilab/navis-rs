@@ -105,8 +105,6 @@ pub mod __private {
     pub use crate::form::json::AsJson;
     pub use crate::form::probe::{Field, fields};
     pub use crate::form::upload::{StoredPaths, Taken, UploadField, Uploads};
-    #[allow(deprecated)]
-    pub use crate::menu::group_named;
     pub use crate::page::{ErasedPage, PageRegistration, SubmitHandler, handler_parts, page_context, with_record};
     pub use crate::page::{page_allowed, record_allowed};
     pub use crate::parent::{Need, NeedOfAnything, NeedOfExtractor, NeedProbe};

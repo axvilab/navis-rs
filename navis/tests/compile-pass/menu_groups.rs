@@ -43,13 +43,6 @@ async fn reports(_cx: PageContext<User>) -> navis::Result<Page> {
     Ok(Page::new("Reports"))
 }
 
-/// The old heading in quotes still compiles, with a warning the function may quiet.
-#[allow(deprecated)]
-#[navis::page(group = "Sales")]
-async fn archive(_cx: PageContext<User>) -> navis::Result<Page> {
-    Ok(Page::new("Archive"))
-}
-
 fn main() {}
 
 impl navis::PanelUser for User {

@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use laravel::prelude::{Authenticated, Inject};
 use laravel::testing::prelude::*;
-use navis::{Action, Actions, Done, FieldAction, Filled, Form, PageContext, RecordContext, Resource, Values};
+use navis::{Action, Actions, Done, Filled, Form, PageContext, RecordContext, Resource, Values};
 use support::{Product, User, app_serving, products, sqlite};
 
 /// A service the application binds, for actions to take.
@@ -102,7 +102,6 @@ impl Resource for Gadgets {
     fn form(form: Form<Product>) -> Form<Product> {
         form.field(Product::name)
             .field(Product::sku)
-            .prefix_action(old_fill())
             .suffix_action(Action::new("Initials").run_form(
                 async |cx: PageContext<User>, product: Option<Product>, form: Values<Product>| {
                     let initials: String = cx
@@ -135,12 +134,6 @@ impl Resource for Narrowed {
                 .run(async |cx: RecordContext<User, Product>| Ok(Done::notice(cx.record().name.clone()))),
         )
     }
-}
-
-/// A field's action written as before 0.5, answering with `Done::set(..)`.
-#[allow(deprecated, reason = "the deprecated answer keeps working")]
-fn old_fill() -> impl FieldAction<Product> {
-    Action::new("Old").run_form(async |_: Option<Product>, _: Values<Product>| Ok(Done::set(Product::sku, "OLD-1")))
 }
 
 async fn app() -> laravel::Result<(Application, User, User)> {
@@ -260,22 +253,6 @@ async fn a_fields_action_takes_a_context() -> laravel::Result<()> {
         .await
         .assert_ok()
         .assert_see("value=\"DA-ROPE-1\"");
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_fields_action_may_answer_with_done_as_before() -> laravel::Result<()> {
-    let (app, admin, _) = app().await?;
-    products(&app, 1).await?;
-
-    app.post("/admin/gadgets/1/fields/sku/old")
-        .acting_as(&admin)
-        .header("HX-Request", "true")
-        .header("HX-Target", "nv-page-form")
-        .form([("name", "Rope"), ("sku", "SKU-001")])
-        .await
-        .assert_ok()
-        .assert_see("value=\"OLD-1\"");
     Ok(())
 }
 

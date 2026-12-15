@@ -129,13 +129,6 @@ impl<M: Model, C: Cursor> Table<M, C> {
         self.setting(|table| table.row_url = Some(row_text(address)))
     }
 
-    /// Where a click on a row leads, worked out from the row.
-    #[deprecated(since = "0.5.0", note = "use `.row_link(..)`")]
-    #[must_use]
-    pub fn row_url(self, address: impl Fn(&M) -> String + Send + Sync + 'static) -> Table<M, C::Settled> {
-        self.row_link(address)
-    }
-
     /// Lets users put the columns in their own order in the column manager.
     #[must_use]
     pub fn reorderable_columns(self) -> Table<M, C::Settled> {
@@ -171,17 +164,6 @@ impl<M: Model, C: Cursor> Table<M, C> {
     #[must_use]
     pub fn without_pages(self) -> Table<M, C::Settled> {
         self.setting(|table| table.paginated = false)
-    }
-
-    /// Whether the table shows its rows a page at a time: on by default. Off, it shows every
-    /// row, up to a thousand, with no page size to pick: for a table that stays small.
-    #[must_use]
-    #[deprecated(
-        since = "0.5.0",
-        note = "it is on by default; use `.without_pages()` to show every row"
-    )]
-    pub fn paginated(self, paginated: bool) -> Table<M, C::Settled> {
-        self.setting(|table| table.paginated = paginated)
     }
 
     /// Whether the pages have links to the first and the last page beside previous and next;

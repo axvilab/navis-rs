@@ -355,8 +355,8 @@ impl<M: Model> TableSpec<M> {
     }
 
     #[track_caller]
-    fn expandable(mut self, expandable: bool) -> Self {
-        self.many("expands its titles").expandable = expandable;
+    fn without_expanding(mut self) -> Self {
+        self.many("expands its titles").expandable = false;
         self
     }
 
@@ -630,24 +630,7 @@ impl<M: Model, C> Table<M, C> {
     where
         C: RelationCursor,
     {
-        Table::at(self.spec.expandable(false))
-    }
-
-    /// Whether a click on "+2" after a to-many column's titles shows all of them in the cell,
-    /// and "Show less" hides them again: on by default. Off, the rest are named where the
-    /// pointer rests.
-    ///
-    /// # Panics
-    ///
-    /// At start, after a belongs-to, whose type doesn't tell it from a has-many's.
-    #[must_use]
-    #[track_caller]
-    #[deprecated(since = "0.5.0", note = "it is on by default; use `.without_expanding()` to stop it")]
-    pub fn expandable(self, expandable: bool) -> Self
-    where
-        C: RelationCursor,
-    {
-        Table::at(self.spec.expandable(expandable))
+        Table::at(self.spec.without_expanding())
     }
 
     /// Shows a value worked out from the row rather than read from a column, such as a total
