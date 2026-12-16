@@ -570,8 +570,6 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 
 /* ---- Fields ------------------------------------------------------------------ */
 
-.nv-field { display: grid; gap: calc(var(--gap) * 0.4); }
-
 [aria-invalid="true"] { border-color: var(--nv-danger); }
 
 /* ---- Feedback ---------------------------------------------------------------- */
@@ -625,21 +623,6 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 /* ---- User menu -------------------------------------------------------------- */
 
 .nv-user-menu { position: relative; }
-
-.nv-avatar {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: calc(var(--h) * 0.85);
-  height: calc(var(--h) * 0.85);
-  border-radius: 50%;
-  /* Same lightness for every hue, so white initials read on all of them. */
-  background: oklch(0.52 0.13 var(--nv-avatar-hue, 250));
-  color: #fff;
-  font-size: calc(var(--fs) * 0.85);
-  font-weight: 600;
-  object-fit: cover;
-}
 
 .nv-avatar-button {
   display: inline-grid;
@@ -965,8 +948,7 @@ summary.nv-filter-item::marker { content: ""; }
    goes to its text instead of a gap. */
 .nv-table th[data-shrink] { --nv-col-width: 1%; }
 /* A column's own width, least and most width, from its heading's style. */
-.nv-table th[data-col] { width: var(--nv-col-width); min-width: var(--nv-col-min); max-width: var(--nv-col-max); }
-.nv-table th[data-col] { overflow: hidden; }
+.nv-table th[data-col] { width: var(--nv-col-width); min-width: var(--nv-col-min); max-width: var(--nv-col-max); overflow: hidden; }
 .nv-table tbody tr:last-child td { border-bottom: 0; }
 .nv-table tbody tr:hover td { background: color-mix(in oklab, var(--nv-surface-2) 70%, transparent); }
 /* A row that opens something when clicked anywhere outside its own controls. */
@@ -1131,12 +1113,6 @@ summary.nv-filter-item::marker { content: ""; }
 
 /* Cleaned HTML and Markdown in a cell. */
 .nv-prose { display: inline-block; white-space: normal; }
-.nv-prose > :first-child { margin-top: 0; }
-.nv-prose > :last-child { margin-bottom: 0; }
-.nv-prose p, .nv-prose ul, .nv-prose ol { margin: 0.25em 0; }
-.nv-prose ul, .nv-prose ol { padding-inline-start: 1.25em; }
-.nv-prose code { padding: 0.05em 0.3em; border-radius: 0.25rem; background: var(--nv-surface-2); font-size: 0.9em; }
-.nv-prose a { color: var(--nv-primary-fg); }
 
 .nv-cell-link { color: inherit; text-decoration: none; }
 /* A link to another record reads as text, not as an alert in the brand's red: a faint underline
@@ -3074,8 +3050,7 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 
 /* An inline logo: its SVG fills the given height and draws in the text colour. */
 .nv-logo-inline { display: inline-flex; align-items: center; gap: var(--nv-space-5); color: var(--nv-ink); }
-.nv-logo-inline svg { flex: none; }
-.nv-logo-inline svg { height: 100%; width: auto; }
+.nv-logo-inline svg { flex: none; height: 100%; width: auto; }
 
 .nv-dd-form { display: contents; }
 
