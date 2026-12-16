@@ -2,6 +2,7 @@
 //! and relations, and the types they trade in.
 
 use super::*;
+use crate::relation::{AnyRow, RowList};
 
 /// The model's own queries, which `#[navis::resource]` writes for each resource.
 #[doc(hidden)]
@@ -252,22 +253,40 @@ impl<T: Allowance> Allowance for laravel::Result<T> {
 }
 
 /// The keys of the related records a form's input links each relation in `sync(..)` to, as
-/// text, which the panel writes once the record is saved.
+/// text, and the rows of each has-many in `rows(..)`, which the panel writes once the record is
+/// saved.
 #[doc(hidden)]
 #[derive(Default)]
-pub struct Links(std::sync::Mutex<Vec<(&'static str, Vec<String>)>>);
+pub struct Links {
+    keys: std::sync::Mutex<Vec<(&'static str, Vec<String>)>>,
+    rows: std::sync::Mutex<Vec<(&'static str, Vec<AnyRow>)>>,
+}
 
 impl Links {
     /// The relation `name` links to the records of `keys`.
     pub fn put(&self, name: &'static str, keys: Vec<String>) {
-        self.0
+        self.keys
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push((name, keys));
     }
 
+    /// The rows of the has-many `name`, as the input struct holds them, taken out of it.
+    pub fn put_rows<L: RowList<Row: Send + 'static>>(&self, name: &'static str, list: &mut L) {
+        let rows = list.take_rows().into_iter();
+        let rows = rows.map(|row| Box::new(row) as AnyRow).collect();
+        self.rows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((name, rows));
+    }
+
+    pub(super) fn take_rows(&self) -> Vec<(&'static str, Vec<AnyRow>)> {
+        std::mem::take(&mut *self.rows.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+    }
+
     pub(super) fn take(&self) -> Vec<(&'static str, Vec<String>)> {
-        std::mem::take(&mut *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+        std::mem::take(&mut *self.keys.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
     }
 }
 

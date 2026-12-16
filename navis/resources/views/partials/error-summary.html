@@ -8,7 +8,16 @@
 <ul class="nv-error-summary">
   {%- for section in sections %}{% for field in section.fields %}{% if error(field.name) %}
   <li><a href="#{{ field.id }}">{{ field.label }}</a></li>
-  {%- endif %}{% endfor %}{% endfor %}
+  {%- endif %}
+  {#- A row's own, and those of its fields. -#}
+  {%- if field.owned %}{% for row in field.items %}{% set at = loop.index0 %}{% set place = field.label ~ ", " ~ __("row :number", number=loop.index) %}
+  {%- if error(field.name ~ "." ~ at) %}
+  <li><a href="#{{ field.id }}">{{ place }}</a></li>
+  {%- endif %}
+  {%- for column in field.columns if error(field.name ~ "." ~ at ~ "." ~ column.name) %}
+  <li><a href="#{{ field.id }}-{{ at }}-{{ column.name }}">{{ place }}: {{ column.label }}</a></li>
+  {%- endfor %}{% endfor %}{% endif %}
+  {%- endfor %}{% endfor %}
   {%- if withheld %}
   <li>{{ withheld }}</li>
   {%- endif %}

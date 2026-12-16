@@ -101,6 +101,9 @@ pub(crate) async fn store<U: PanelUser>(
         .hide(&mut request, &typed, resource.as_ref(), form, reader(&state, &visit))
         .await?;
     let mut picks = sent_picks(resource.as_ref(), &mut request).await?;
+    let mut left_out = resource.unsent_fields(&request, false)?;
+    left_out.extend(&hidden);
+    let mut rows = read_rows(&mut request, resource.as_ref(), form, &left_out, reader(&state, &visit)).await?;
     let picking = pick_target(
         &state,
         &visit,
@@ -120,11 +123,13 @@ pub(crate) async fn store<U: PanelUser>(
     });
     if let Some(only) = precognitive(&request) {
         // Nothing wrong so far: the next step opens; else the form comes back with what is.
-        let Some(errors) = resource.precognition(&request, typed.refused(), &only).await? else {
+        let refused = rows.and_refused(typed.refused());
+        let Some(errors) = resource.precognition(&request, refused, &only).await? else {
             return Ok(precognition_success());
         };
         typed.over(&mut picks);
         typed.put_back(&mut request);
+        rows.put_back(&mut request, &mut picks, true);
         let sending = Sending {
             picks: &picks,
             picking: picking.as_ref(),
@@ -141,7 +146,7 @@ pub(crate) async fn store<U: PanelUser>(
         )
         .await;
     }
-    let refused = match typed.refused() {
+    let refused = match rows.and_refused(typed.refused()) {
         Some(errors) => Some(errors),
         None => refused_picks(&state, &visit, resource.as_ref(), &request, &picks, (form, &hidden)).await?,
     };
@@ -151,7 +156,7 @@ pub(crate) async fn store<U: PanelUser>(
             resource
                 .store(
                     &request,
-                    hidden,
+                    (hidden, std::mem::take(&mut rows.sent)),
                     picking.as_ref().map(|picking| &picking.picker),
                     visit.seen(&state),
                     via,
@@ -172,7 +177,9 @@ pub(crate) async fn store<U: PanelUser>(
     if matches!(saved, Saved::Invalid(_)) {
         typed.over(&mut picks);
         typed.put_back(&mut request);
-        if !from_script(&request) {
+        let script = from_script(&request);
+        rows.put_back(&mut request, &mut picks, script);
+        if !script {
             without_stored_secrets(&mut request, resource.as_ref(), sent.replicate.as_deref()).await?;
         }
     }
@@ -236,15 +243,20 @@ pub(crate) async fn update<U: PanelUser>(
         .await?;
     with_exact_times(&mut request, &typed, times);
     let form = FormSent::Record(&key);
-    let removed = crate::resource::Removed {
+    let mut removed = crate::resource::Removed {
         fields: sent.remove,
         files: sent.drop,
         hidden: conditions
             .hide(&mut request, &typed, resource.as_ref(), form, reader(&state, &visit))
             .await?,
+        ..Default::default()
     };
     let mut picks = sent_picks(resource.as_ref(), &mut request).await?;
-    let refused = match typed.refused() {
+    let mut left_out = resource.unsent_fields(&request, true)?;
+    left_out.extend(&removed.hidden);
+    let mut rows = read_rows(&mut request, resource.as_ref(), form, &left_out, reader(&state, &visit)).await?;
+    removed.rows = std::mem::take(&mut rows.sent);
+    let refused = match rows.and_refused(typed.refused()) {
         Some(errors) => Some(errors),
         None => {
             let sent_as = (form, removed.hidden.as_slice());
@@ -268,7 +280,9 @@ pub(crate) async fn update<U: PanelUser>(
         without_unsent(&mut request, withheld);
         typed.over(&mut picks);
         typed.put_back(&mut request);
-        if !from_script(&request) {
+        let script = from_script(&request);
+        rows.put_back(&mut request, &mut picks, script);
+        if !script {
             without_stored_secrets(&mut request, resource.as_ref(), Some(&key)).await?;
         }
     }
@@ -618,6 +632,12 @@ pub(super) fn as_lists(request: &mut Request, shapes: Vec<(&'static str, form::L
     }
     request.transform_input(move |input| {
         for (field, shape) in &shapes {
+            // A form that didn't send the rows of a has-many, nor that it showed any, has nothing
+            // to say about them.
+            let shown = input.get(form::SHOWN).and_then(|shown| shown.get(*field));
+            if matches!(shape, form::ListShape::Records { .. }) && !input.contains_key(*field) && shown.is_none() {
+                continue;
+            }
             let tidy = form::tidy_list(input.remove(*field), shape);
             input.insert((*field).to_owned(), tidy);
         }

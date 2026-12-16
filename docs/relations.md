@@ -246,6 +246,109 @@ changes back. New links get the join row's defaults. Links to records the user d
 that the field's `.options(..)` leaves out, are kept as they are and aren't shown as picked, and
 a key the field didn't offer is refused, as with a picker.
 
+## Records written in the parent's form
+
+A has-many named in `rows(..)` is a field of the form whose rows are its records: a quote and its
+lines, saved with one button. The input struct holds them in a field of the relation's name, a
+`Vec` of a struct of your own that fills the related model and has the record's key:
+
+```rust
+#[laravel::input(fills = QuoteLine)]
+pub struct StoreLine {
+    #[fill(skip)]
+    pub id: Option<i64>,
+    pub product_id: i64,
+    #[validate(min_value(1))]
+    pub quantity: i32,
+    pub barcode: Option<String>,
+}
+
+#[laravel::input(fills = Quote)]
+pub struct StoreQuote {
+    #[validate(required, max_length(20))]
+    pub number: String,
+    #[fill(skip)]
+    #[validate(required, max_items(50))]
+    pub lines: Vec<StoreLine>,
+}
+
+pub struct Quotes;
+
+#[navis::resource(input = StoreQuote, rows(lines(position = QuoteLine::position)))]
+impl Resource for Quotes {
+    type Model = Quote;
+
+    fn form(form: Form<Quote>) -> Form<Quote> {
+        form.field(Quote::number)
+            .field(Quote::lines)
+            .row(|line: RowForm<QuoteLine, StoreLine>| {
+                line.field(QuoteLine::product)
+                    .options(|products| products.filter(Product::status.eq(Status::Active)))
+                    .field(QuoteLine::quantity)
+                    .label("Qty")
+                    .field(QuoteLine::barcode)
+            })
+    }
+}
+```
+
+The related model needs a resource, whose scope and policy the rows keep to (`const IN_MENU: bool =
+false` keeps it out of the menu). The relation isn't in `relations(..)` too, and has no related list:
+its records are written in one place. With `position = ..` the rows move up and down, and that
+column, a whole number, keeps their order; without it they stand by key. `key = uuid` names the
+row's field of the key when it isn't `id`, and `by = QuoteLine::quote` the relation back when the
+related model has two.
+
+`.row(..)` says what a row shows, with `.label(..)` and `.placeholder(..)` after a field; without it a
+row shows every field of its struct. A row has boxes for text, numbers, dates and times, a box to
+tick, and a select for an enum's value and for a belongs-to the related resource lists, which takes
+`.options(..)` and `.record_title(..)`. A belongs-to that offers more than 50 records is a box for
+its key. A field the row doesn't show keeps what its record has, so a new row must do without it:
+make it an `Option` or a `Sometimes`, or the application stops at start. So does a row with an
+option it doesn't draw, such as `.money(..)`.
+
+On save, in one transaction with the parent:
+
+- A row with a key changes that record, one without creates one, and a record the form showed whose
+  row didn't come back is deleted. A row nobody changed isn't written.
+- A record the form didn't show stays: one added meanwhile, or outside the user's scope. A request
+  that doesn't send the rows changes none of them: a script's, a table's
+  [cell](tables.md#changing-a-value-in-the-table), a form that hides the field by
+  `.visible_when(..)` or keeps it from the user by `.allowed(..)`. The input struct then gets the
+  records as they are.
+- The records are locked and read again first. A row whose record is gone, or was never this
+  parent's, is an error at that row, and nothing is saved.
+- The related resource's policy, or its `allowed`, is asked `create`, `update` or `delete` for each
+  record that changes. A record the user may not change shows as text boxes they can't type in, one
+  they may not delete has no button to remove it.
+
+**The related resource's own `store` and `update` aren't called: they take another struct.** What
+every write of a line must do goes into the model's hooks, which run; what this form does, such as a
+total, into the parent's `store` and `update`, whose input holds every row the form sent. Its
+`destroy` is called for each record removed, as by its delete button.
+
+A row's rules are those of its struct, and what is wrong shows under its field. A `unique` rule has to
+leave out the row's own record, whose key only the row knows, so it goes into the `rules` function of
+the parent's struct:
+
+```rust
+impl ValidatesRequest for StoreQuote {
+    async fn authorize(_request: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        Ok(self.lines.iter().enumerate().fold(rules, |rules, (at, line)| {
+            let barcode = Rule::unique(QuoteLine::barcode).ignore(line.id);
+            rules.field(format!("lines.{at}.barcode"), [barcode])
+        }))
+    }
+}
+```
+
+[A copy](actions.md) of the record starts with copies of its rows. A record's page shows the rows as
+a table, where the page names them, `.detail(Quote::lines)`, or is laid out as the form.
+
 ## Columns
 
 A named belongs-to is a column. It shows the related record's title, or the related column
@@ -349,7 +452,7 @@ fn relations(relations: Relations<Order>) -> Relations<Order> {
 ```
 
 Without `fn relations`, the panel lists every has-many, has-one, through and many-to-many relation
-named in the attribute, except a many-to-many in `sync(..)`, whose links the form edits.
+named in the attribute, not those the form writes, in `sync(..)` and `rows(..)`.
 
 A list is the related resource's own table, of this record's related records: its columns, tabs,
 search, sorting, filters (also those that start set), pages, row and bulk actions and policy, without the column and filter
@@ -556,6 +659,8 @@ Every relation works without the script:
   or chosen again.
 - A picker's create and edit buttons open the related form as a page; saving or cancelling it
   leads back to the form, which keeps what it held.
+- Rows written in a form have up to three empty ones, dropped when left blank, and a box to remove
+  each; they keep the order they have.
 - A related list's tabs, search, sorting, filters and pages lead to the list's own page.
 - Detaching without the script unlinks at once, without asking.
 

@@ -56,6 +56,8 @@ pub(crate) struct FieldSpec {
     pub(super) per_form: Option<PerForm>,
     /// Who gets the field; for anyone else the form doesn't have it.
     pub(super) rules: Rules,
+    /// For a has-many in `rows(..)`: what each of its rows shows.
+    pub(super) row: Option<Arc<dyn RowFields>>,
 }
 
 /// The fields of a form that `.allowed(..)` keeps from one user, by name: neither drawn nor read
@@ -387,7 +389,16 @@ impl FieldSpec {
             editable: None,
             per_form: None,
             rules: Rules::default(),
+            row: None,
         }
+    }
+
+    /// The control it is edited with, as [`control`] says; rows of a has-many have their own.
+    pub(super) fn control(&self) -> Option<&'static str> {
+        if self.row.is_some() {
+            return Some("rows");
+        }
+        control(&self.field)
     }
 }
 

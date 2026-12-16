@@ -79,7 +79,7 @@ pub use crate::action::kind::{BulkAction, FieldAction, RowAction};
 pub use crate::action::{Action, ActionName, Actions, Done, Filled, Notice, Permission, Shown, Values};
 pub use crate::block::{InputField, InputForm};
 pub use crate::commands::NewUser;
-pub use crate::form::{AfterSave, Columns, FileKind, Form, Place};
+pub use crate::form::{AfterSave, Columns, FileKind, Form, Place, RowForm};
 pub use crate::icon::Icon;
 pub use crate::language::Language;
 pub use crate::look::{
@@ -120,7 +120,7 @@ pub mod __private {
     pub use crate::page::{page_allowed, record_allowed};
     pub use crate::parent::{Need, NeedOfAnything, NeedOfExtractor, NeedProbe};
     pub use crate::refusal::{Answer, decided};
-    pub use crate::relation::{Probe, RelationSpec, ToMany, ToModel, ToMorph};
+    pub use crate::relation::{Probe, RelationSpec, RowList, ToMany, ToModel, ToMorph};
     pub use crate::resource::{
         Access, Allowance, Checked, CreateArgument, Links, Operation, Queries, Registration, Relating, StartValues,
         SyncKeys, UpdateArgument, Writes, check, start_values,

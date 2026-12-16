@@ -62,6 +62,13 @@ pub struct Uploads {
 #[derive(Clone)]
 pub struct Written(Vec<&'static str>);
 
+impl Written {
+    /// The columns `names`.
+    pub(crate) const fn of(names: Vec<&'static str>) -> Self {
+        Self(names)
+    }
+}
+
 impl<M> Columns<M> for Written {
     fn names(self) -> Vec<&'static str> {
         self.0
