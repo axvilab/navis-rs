@@ -262,7 +262,7 @@ pub(super) async fn resource_page<U: PanelUser>(
             state,
             &visit,
             resource,
-            key,
+            (key, record),
             request,
             (page.slug, listed.then_some(back.as_str()), limits.as_ref()),
         )
@@ -428,7 +428,7 @@ pub(super) async fn record_tabs<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
     resource: &dyn AnyResource,
-    key: &str,
+    (key, record): (&str, &crate::resource::Record),
     request: &Request,
     (current, back, limits): (&str, Option<&str>, Option<&RelationLimits>),
 ) -> laravel::Result<Value> {
@@ -443,9 +443,6 @@ pub(super) async fn record_tabs<U: PanelUser>(
     if pages.is_empty() {
         return Ok(Value::Null);
     }
-    let Some((record, _)) = resource.record_for_page(request, key).await? else {
-        return Ok(Value::Null);
-    };
     let base = format!("/{}/{}", info.slug, crate::table::list::encode_segment(key));
     let text = |text: &str| state.0.i18n.get(&visit.lang, text, &[]);
     let address = |path: String| {
@@ -463,7 +460,7 @@ pub(super) async fn record_tabs<U: PanelUser>(
     }
     let context = crate::page::ErasedPage::current(request)?;
     for page in pages {
-        if page.lets_into(&context, resource, Some(&record)) {
+        if page.lets_into(&context, resource, Some(record)) {
             tabs.push(tab(text(page.label), format!("{base}/{}", page.slug), page.slug));
         }
     }

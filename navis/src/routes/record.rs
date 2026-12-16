@@ -187,7 +187,7 @@ pub(crate) async fn show<U: PanelUser>(
             &state,
             &visit,
             resource.as_ref(),
-            &key,
+            (&key, &page.record),
             &request,
             ("view", back, limits.as_ref()),
         )
