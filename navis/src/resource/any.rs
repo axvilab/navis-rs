@@ -26,6 +26,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Whether its list opens on a part of its records: on its first tab, without one of them all.
     fn opens_narrowed(&self) -> bool;
 
+    /// Whether its table says how many rows it has.
+    fn counted(&self) -> bool;
+
     /// Whether its own list opens as its user left it, where the panel says `panel`: `None` where no
     /// list can.
     fn remembers(&self, panel: Option<bool>) -> bool;

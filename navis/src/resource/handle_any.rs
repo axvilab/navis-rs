@@ -216,6 +216,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.table.opens_narrowed()
     }
 
+    fn counted(&self) -> bool {
+        self.table.counted
+    }
+
     fn remembers(&self, panel: Option<bool>) -> bool {
         self.table.remembers(panel)
     }

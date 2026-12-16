@@ -24,6 +24,8 @@ pub struct Client {
     pub tickets: HasMany<Ticket>,
     #[has_many]
     pub parcels: HasMany<Parcel>,
+    #[has_many]
+    pub crated: HasMany<Crated>,
 }
 
 /// Its tickets come joined with its own table, which has an `id` and a `state` too.
@@ -66,6 +68,7 @@ pub struct Crated {
     pub id: i64,
     pub code: String,
     pub state: String,
+    pub client_id: i64,
 }
 
 #[model(table = "topics")]
@@ -189,7 +192,7 @@ impl Resource for Mistaken {
 
 pub struct Clients;
 
-#[navis::resource(relations(tickets, parcels))]
+#[navis::resource(relations(tickets, parcels, crated))]
 impl Resource for Clients {
     type Model = Client;
 
@@ -197,6 +200,7 @@ impl Resource for Clients {
         relations
             .list(Client::tickets)
             .list(Client::parcels)
+            .list(Client::crated)
             .layout(RelatedLayout::Tabs)
     }
 }
@@ -560,6 +564,17 @@ async fn a_related_list_has_the_tabs_over_its_own_records(connection: Connection
     page.assert_see("id=\"nv-related-tickets-count\" data-related-count>4<")
         .assert_see("id=\"nv-related-parcels-count\" data-related-count>3<");
     assert!(tabs(&page).starts_with("[All 4]"), "{}", tabs(&page));
+
+    // A table that doesn't count its rows has no number there, open or not.
+    for open in ["tickets", "crated"] {
+        let page = app
+            .get(format!("/admin/clients/1?related={open}"))
+            .acting_as(&admin)
+            .await;
+        page.assert_see("id=\"nv-related-parcels-count\"")
+            .assert_see("<span>Crated</span>")
+            .assert_dont_see("nv-related-crated-count");
+    }
     Ok(())
 }
 
