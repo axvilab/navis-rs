@@ -19,6 +19,7 @@ use icu_decimal::options::DecimalFormatterOptions;
 use icu_experimental::dimension::currency::CurrencyType;
 use icu_experimental::dimension::currency::formatter::CurrencyFormatter;
 use icu_experimental::dimension::currency::options::CurrencyFormatterOptions;
+use icu_experimental::relativetime::options::Numeric;
 use icu_experimental::relativetime::{RelativeTimeFormatter, RelativeTimeFormatterOptions};
 use icu_locale::Locale;
 use laravel::time::civil;
@@ -243,11 +244,15 @@ impl Formats {
     }
 
     /// How long ago (or how far ahead) `moment` is from `now`: "3 hours ago",
-    /// "in 2 days", in the largest unit that fits.
+    /// "in 2 days", in the largest unit that fits; "now" within the same second.
     pub fn since(&self, moment: Timestamp, now: Timestamp) -> String {
         let seconds = moment.as_second() - now.as_second();
         let (unit, amount) = pick_unit(seconds);
-        let options = RelativeTimeFormatterOptions::default();
+        let mut options = RelativeTimeFormatterOptions::default();
+        if amount == 0 {
+            // The language's word for it, not "in 0 seconds".
+            options = options.with_numeric(Numeric::Auto);
+        }
         let prefs = (&self.locale).into();
         let formatter = match unit {
             Unit::Second => RelativeTimeFormatter::try_new_long_second(prefs, options),
@@ -494,9 +499,12 @@ mod tests {
         let en = Formats::new("en");
         assert_eq!(en.since(now - 3.hours(), now), "3 hours ago");
         assert_eq!(en.since(now - 10.seconds(), now), "10 seconds ago");
+        assert_eq!(en.since(now, now), "now");
+        assert_eq!(en.since(now - 24.hours(), now), "1 day ago");
         assert_eq!(en.since(now + 48.hours(), now), "in 2 days");
         assert_eq!(en.since(now - (400 * 24).hours(), now), "1 year ago");
         let uk = Formats::new("uk").since(now - 3.hours(), now);
         assert!(uk.contains('3') && uk.contains("тому"), "{uk}");
+        assert_eq!(Formats::new("uk").since(now, now), "зараз");
     }
 }
