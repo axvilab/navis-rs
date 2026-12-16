@@ -41,6 +41,8 @@ All notable changes to Navis are written down here. The format follows
 
 - A long badge in the sidebar is cut with three dots instead of covering the entry's name, and a
   long name gives way to the badge.
+- A record's page answers the status its policy names: `Access::deny_as_not_found()` gives a 404,
+  as for a record that isn't there, where it gave a 403.
 
 ## [0.8.0] - 2026-12-16
 

@@ -76,9 +76,14 @@ impl std::fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// The 403 for what `answer` refuses, with its reason when it gives one.
+/// The error for what `answer` refuses: a 403 with its reason when it gives one, else the status
+/// it names, a 404 for `deny_as_not_found`, or a plain 403.
 pub(crate) fn error(answer: &Answer) -> laravel::Error {
-    because(reason(answer))
+    if let Some(reason) = reason(answer) {
+        return because(Some(reason));
+    }
+    let refused = answer.clone().authorize().err();
+    laravel::abort(refused.map_or(StatusCode::FORBIDDEN, |error| error.status()))
 }
 
 fn because(reason: Option<String>) -> laravel::Error {
@@ -255,5 +260,13 @@ mod tests {
         let plain = error(&Answer::from(false));
         assert_eq!(plain.status(), 403);
         assert_eq!(reason_of(&plain), None);
+    }
+
+    #[test]
+    fn a_refusal_that_names_a_status_answers_with_it() {
+        let hidden = error(&Answer::deny_as_not_found());
+        assert_eq!(hidden.status(), 404);
+        assert_eq!(reason_of(&hidden), None);
+        assert_eq!(error(&Answer::deny_with_status(409)).status(), 409);
     }
 }
