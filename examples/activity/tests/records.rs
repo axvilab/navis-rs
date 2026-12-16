@@ -3,6 +3,7 @@
 
 mod support;
 
+use laravel::container::Registrar;
 use laravel::db::Builder;
 use laravel::foundation::ServiceProvider;
 use laravel::model::{self, create, model};
@@ -147,7 +148,12 @@ async fn it_shows_no_record_the_user_may_not_see() -> laravel::Result<()> {
 /// A plugin whose page has a form and a live block, and which adds an action to the orders.
 pub struct Notes;
 
-impl ServiceProvider for Notes {}
+impl ServiceProvider for Notes {
+    /// It writes to the log's table.
+    fn register(&self, app: &mut Registrar) {
+        app.migrations().add(navis_activity::migrations());
+    }
+}
 
 impl Plugin<User> for Notes {
     const NAME: &'static str = "notes";

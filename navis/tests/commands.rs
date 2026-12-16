@@ -194,6 +194,50 @@ async fn a_page_is_asked_for_and_written() -> laravel::Result<()> {
     Ok(())
 }
 
+#[tokio::test]
+async fn a_plugin_is_a_crate_of_its_own() -> laravel::Result<()> {
+    let base = Folder::with(&["src/lib.rs"]);
+    let app = app_in(sqlite(), &base).await?;
+
+    app.command("navis:plugin")
+        .expects_question("What is the plugin called?", "Activity log")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("navis-activity-log = { path = \"packages/navis-activity-log\" }")
+        .assert_error_output_contains(".plugin(navis_activity_log::ActivityLog)");
+    let written = base.join("packages/navis-activity-log");
+    assert_eq!(
+        fs::read_to_string(written.join("src/lib.rs"))?,
+        include_str!("written/activity_log.rs")
+    );
+    assert!(fs::read_to_string(written.join("Cargo.toml"))?.starts_with("[package]\nname = \"navis-activity-log\"\n"));
+
+    for (command, why) in [
+        (
+            "navis:plugin navis-activity-log",
+            "`packages/navis-activity-log` already exists",
+        ),
+        (
+            "navis:plugin Notes --path ../other",
+            "`--path ../other` isn't in the application's folder",
+        ),
+        ("navis:plugin Page", "`Page` already means something"),
+        ("navis:plugin Profile", "`/admin/profile` is a page of the panel's own"),
+    ] {
+        app.command(command)
+            .await
+            .assert_exit_code(1)
+            .assert_error_output_contains(why);
+    }
+    assert_eq!(fs::read_dir(base.join("packages"))?.count(), 1);
+
+    app.command("navis:plugin Notes --path crates")
+        .await
+        .assert_successful();
+    assert!(base.join("crates/navis-notes/src/lib.rs").exists());
+    Ok(())
+}
+
 /// The panel of these tests, whose users are admins unless their name says otherwise.
 fn making_users(panel: Panel<User>) -> Panel<User> {
     panel.make_user(async |new: NewUser| {

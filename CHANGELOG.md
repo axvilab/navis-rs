@@ -31,6 +31,9 @@ All notable changes to Navis are written down here. The format follows
   is a tab of each record, for who may see the record. `AnyRecord` gives the record's resource,
   key, title and morph name, and `downcast::<Order>()` the record itself. The page's form and live
   blocks take it too.
+- `navis:plugin "Activity log"` writes a plugin, a crate of its own with a page to begin with, and
+  prints the lines that add it to the application. `docs/plugins.md` begins with how a plugin is
+  made.
 - `adjust` changes a resource's actions: `.adjust::<Orders>(|orders| orders.actions(|actions|
   actions.row(..).without_delete()))`.
 

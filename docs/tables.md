@@ -40,7 +40,7 @@ apply doesn't compile:
   time of day, `.date_time()` of both, `.limit(..)`, `.wrap()` and `.swatch()` of text, and `.image()` of
   stored files' paths;
 - `.kind(..)` takes a kind that shows the column's type: these options are short for the
-  built-in kinds of `navis::kind`, and a plugin adds its own ([Writing a plugin: kinds](plugins.md));
+  built-in kinds of `navis::kind`, and a plugin adds its own ([Plugins: kinds](plugins.md#kinds));
 - `.editable()` follows a column of the model, not a computed one or a relation's;
 - `.sortable()` and `.searchable()` don't follow a computed column, which the database doesn't
   hold, and `.searchable()` doesn't follow a count or a sum either;

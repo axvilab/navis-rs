@@ -1,4 +1,5 @@
-//! Where a command writes its one file, and the lines that bring the file into the application.
+//! Where a command writes its one file or crate, and the lines that bring a file into the
+//! application.
 //! Nothing here changes a file that exists.
 
 use std::fs::{self, OpenOptions};
@@ -9,6 +10,9 @@ use super::names;
 
 /// The folder of the panel's files unless `--path` says another.
 const FOLDER: &str = "src/admin";
+
+/// The folder of the application's own crates unless `--path` says another.
+const PACKAGES: &str = "packages";
 
 /// A file to write, under the application's `src`.
 #[derive(Debug)]
@@ -23,12 +27,7 @@ impl Source {
     /// The file of `module` in `--path`'s folder, or the file `--path` names itself, in the
     /// application at `base`.
     pub fn new(base: &Path, path: Option<&Path>, module: &str) -> Result<Self, String> {
-        if !base.join("src").is_dir() {
-            return Err(
-                "there is no `src` folder here: run the command from the application's own folder, where its code is"
-                    .to_owned(),
-            );
-        }
+        check_base(base)?;
         let path = path.unwrap_or(Path::new(FOLDER));
         let outside = || {
             format!(
@@ -36,17 +35,9 @@ impl Source {
                 path.display()
             )
         };
-        let mut file = PathBuf::new();
-        for part in path.strip_prefix(base).unwrap_or(path).components() {
-            match part {
-                Component::Normal(part) => file.push(part),
-                Component::CurDir => {}
-                _ => return Err(outside()),
-            }
-        }
-        if !file.starts_with("src") {
-            return Err(outside());
-        }
+        let mut file = inside(base, path)
+            .filter(|file| file.starts_with("src"))
+            .ok_or_else(outside)?;
         if file.extension().is_none_or(|extension| extension != "rs") {
             file.push(format!("{module}.rs"));
         }
@@ -138,6 +129,76 @@ impl Source {
             }
         }
     }
+}
+
+/// A crate to write, in the application's folder.
+pub(super) struct Package {
+    /// The application's own folder.
+    base: PathBuf,
+    /// The crate's, from there: `packages/navis-activity-log`.
+    folder: PathBuf,
+}
+
+impl Package {
+    /// The crate called `name` in `--path`'s folder, in the application at `base`.
+    pub fn new(base: &Path, path: Option<&Path>, name: &str) -> Result<Self, String> {
+        check_base(base)?;
+        let path = path.unwrap_or(Path::new(PACKAGES));
+        let folder = inside(base, path).ok_or_else(|| {
+            format!(
+                "`--path {}` isn't in the application's folder: give one that is, such as `--path {PACKAGES}`",
+                path.display()
+            )
+        })?;
+        Ok(Self {
+            base: base.to_owned(),
+            folder: folder.join(name),
+        })
+    }
+
+    /// The folder as the command names it, from the application's.
+    pub fn shown(&self) -> String {
+        self.folder.display().to_string()
+    }
+
+    /// Writes the crate. A folder that exists stays as it is.
+    pub fn write(&self, manifest: &str, code: &str) -> Result<(), String> {
+        let folder = self.base.join(&self.folder);
+        if folder.exists() {
+            return Err(format!(
+                "`{}` already exists, and nothing was written: give another `--path`, or delete it first",
+                self.shown()
+            ));
+        }
+        fs::create_dir_all(folder.join("src"))
+            .and_then(|()| fs::write(folder.join("Cargo.toml"), manifest))
+            .and_then(|()| fs::write(folder.join("src/lib.rs"), code))
+            .map_err(|error| format!("`{}` couldn't be written: {error}", self.shown()))
+    }
+}
+
+/// Whether `base` is the folder of an application's code.
+fn check_base(base: &Path) -> Result<(), String> {
+    if base.join("src").is_dir() {
+        return Ok(());
+    }
+    Err(
+        "there is no `src` folder here: run the command from the application's own folder, where its code is"
+            .to_owned(),
+    )
+}
+
+/// A typed path from the application's folder, when it is in it.
+fn inside(base: &Path, path: &Path) -> Option<PathBuf> {
+    let mut found = PathBuf::new();
+    for part in path.strip_prefix(base).unwrap_or(path).components() {
+        match part {
+            Component::Normal(part) => found.push(part),
+            Component::CurDir => {}
+            _ => return None,
+        }
+    }
+    Some(found)
 }
 
 /// Whether the code under `src` declares a struct called `name`.

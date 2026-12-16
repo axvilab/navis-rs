@@ -857,6 +857,119 @@ async fn the_guides_resources_start_the_panel() -> laravel::Result<()> {
     Ok(())
 }
 
+/// A plugin from its first page to its settings, and the application's changes to it, from
+/// `docs/plugins.md`.
+mod plugin_start_guide {
+    mod written {
+        use laravel::foundation::ServiceProvider;
+        use navis::block::Text;
+        use navis::{Extension, Page, PageContext, PanelUser, Plugin};
+
+        pub struct Reviews;
+
+        impl ServiceProvider for Reviews {}
+
+        impl<U: PanelUser> Plugin<U> for Reviews {
+            const NAME: &'static str = "navis-reviews";
+
+            fn extend(&self, panel: Extension<U>) -> Extension<U> {
+                panel.page::<reviews>()
+            }
+        }
+
+        #[navis::page(plugin)]
+        pub async fn reviews<U: PanelUser>(_cx: PageContext<U>) -> navis::Result<Page> {
+            Ok(Page::new("Reviews").add(Text::new("Nothing here yet.")))
+        }
+    }
+
+    use std::marker::PhantomData;
+
+    use laravel::foundation::ServiceProvider;
+    use laravel::model::model;
+    use navis::{Extension, Operation, PageContext, PageSize, Panel, PanelUser, Plugin, Resource};
+
+    use crate::support::User;
+
+    #[model]
+    pub struct Review {
+        pub id: i64,
+        pub author: String,
+        pub stars: i32,
+    }
+
+    pub struct Reviews {
+        per_page: u16,
+    }
+
+    impl Reviews {
+        pub fn new() -> Self {
+            Self { per_page: 25 }
+        }
+
+        pub fn per_page(mut self, rows: u16) -> Self {
+            self.per_page = rows;
+            self
+        }
+    }
+
+    impl ServiceProvider for Reviews {}
+
+    impl<U: PanelUser> Plugin<U> for Reviews {
+        const NAME: &'static str = "navis-reviews";
+
+        fn extend(&self, panel: Extension<U>) -> Extension<U> {
+            let rows = PageSize::Rows(self.per_page);
+            panel
+                .resource::<ReviewList<U>>()
+                .adjust::<ReviewList<U>>(|reviews| reviews.table(move |table| table.per_page(rows)))
+        }
+    }
+
+    pub struct ReviewList<U>(PhantomData<fn() -> U>);
+
+    #[navis::resource(plugin)]
+    impl<U: PanelUser> Resource for ReviewList<U> {
+        type Model = Review;
+        const PLURAL_LABEL: Option<&'static str> = Some("Reviews");
+
+        async fn allowed(cx: &PageContext<U>, operation: Operation<'_, Review>) -> bool {
+            match operation {
+                Operation::Delete(review) => review.author == cx.user().name(),
+                _ => true,
+            }
+        }
+    }
+
+    fn with_its_settings() -> Panel<User> {
+        Panel::<User>::new().plugin(Reviews::new().per_page(50))
+    }
+
+    async fn only_admins(cx: &PageContext<User>, operation: Operation<'_, Review>) -> bool {
+        cx.user().is_admin && !matches!(operation, Operation::Create)
+    }
+
+    fn panel() -> Panel<User> {
+        Panel::<User>::new()
+            .plugin(Reviews::new())
+            .adjust::<ReviewList<User>>(|reviews| {
+                reviews
+                    .plural_label("What customers say")
+                    .table(|table| table.column(Review::stars).sortable())
+                    .allowed(only_admins)
+            })
+    }
+
+    /// The panel of the guide starts, so its plugin and its changes agree.
+    #[tokio::test]
+    async fn the_panel_of_the_guide_starts() -> laravel::Result<()> {
+        for panel in [with_its_settings(), panel()] {
+            crate::support::app_with(super::sqlite(), move |_| panel).await?;
+        }
+        Ok(())
+    }
+}
+
 /// The kind and its option of `docs/plugins.md`, as a plugin crate writes them.
 mod plugin_guide {
     use laravel::model::model;

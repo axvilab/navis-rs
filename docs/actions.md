@@ -419,7 +419,7 @@ fn actions(actions: Actions<Post>) -> Actions<Post> {
   record's form.
 - The address of a copy is `url::replicate::<Posts>(&post)`, with the same `.except(..)`: a
   link or `Done::redirect(..)` opens it for any resource that creates records, where the policy
-  allows creating one and viewing this one. [Writing a plugin](plugins.md) builds Duplicate from
+  allows creating one and viewing this one. [The guide to plugins](plugins.md#a-copy-of-a-record) builds Duplicate from
   these parts.
 - A file field starts empty: a copy never shares its source's files, which go when either
   record is deleted.

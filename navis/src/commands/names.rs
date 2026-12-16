@@ -54,6 +54,17 @@ const IMPORTED: [&str; 17] = [
     "Vec",
 ];
 
+/// The names a plugin's file takes from elsewhere, which its type can't have.
+const PLUGIN_IMPORTS: [&str; 7] = [
+    "Extension",
+    "Page",
+    "PageContext",
+    "PanelUser",
+    "Plugin",
+    "ServiceProvider",
+    "Text",
+];
+
 pub(super) fn is_keyword(word: &str) -> bool {
     KEYWORDS.contains(&word)
 }
@@ -153,9 +164,23 @@ pub(super) fn page(typed: &str) -> Result<String, String> {
     Ok(name)
 }
 
+/// A plugin's first page, from which its type and its crate are named: `Activity log` and
+/// `navis-activity-log` are `activity_log`.
+pub(super) fn plugin(typed: &str) -> Result<String, String> {
+    let name = page(typed)?;
+    let name = name.strip_prefix("navis_").unwrap_or(&name);
+    if is_keyword(name) || PLUGIN_IMPORTS.contains(&name.studly().as_str()) {
+        return Err(format!(
+            "`{}` already means something in a plugin's code; give it a longer name, such as `{name} log`",
+            name.studly()
+        ));
+    }
+    Ok(name.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ResourceNames, is_keyword, page};
+    use super::{ResourceNames, is_keyword, page, plugin};
 
     #[track_caller]
     fn assert_names(typed: &str, [model, resource, module, slug, table]: [&str; 5]) {
@@ -250,5 +275,16 @@ mod tests {
         }
         assert!(page(&"a".repeat(41)).unwrap_err().contains("shorter name"));
         assert!(is_keyword("type") && !is_keyword("types"));
+    }
+
+    #[test]
+    fn a_plugin_is_called_with_or_without_navis() {
+        for typed in ["Activity log", "activity-log", "navis-activity-log", "NavisActivityLog"] {
+            assert_eq!(plugin(typed).unwrap(), "activity_log", "{typed}");
+        }
+        assert_eq!(plugin("Navis").unwrap(), "navis");
+        for typed in ["Page", "navis-plugin", "navis-move", "a/b"] {
+            assert!(plugin(typed).is_err(), "{typed}");
+        }
     }
 }

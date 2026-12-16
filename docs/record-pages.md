@@ -88,7 +88,7 @@ After `.detail(..)`, these change that value:
 | `.badge()` | the value as a badge, in the colours the table's column gives it |
 | `.image()`, then `.round()`, `.disk("s3")` | a stored picture, as a [table's column](tables.md#pictures-and-colours) shows it, larger |
 | `.swatch()` | a colour as a dot beside its value |
-| `.kind(..)` | a kind of `navis::kind` or a plugin's ([Writing a plugin: kinds](plugins.md)) |
+| `.kind(..)` | a kind of `navis::kind` or a plugin's ([Plugins: kinds](plugins.md#kinds)) |
 
 The value shows as the table's column of it does unless the detail names a kind, which also wins
 over how the form's field shows it (a file field's large pictures, Markdown). Like a column's,
