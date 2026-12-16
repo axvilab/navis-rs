@@ -26,11 +26,13 @@ use laravel::time::Timestamp;
 use laravel::time::tz::TimeZone;
 
 mod filters;
+mod matching;
 mod query;
 mod tabs;
 mod view;
 
 pub(crate) use self::filters::*;
+pub(crate) use self::matching::*;
 pub(crate) use self::query::*;
 pub(crate) use self::tabs::*;
 pub(crate) use self::view::*;

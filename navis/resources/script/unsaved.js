@@ -63,6 +63,11 @@ NavisParts.push(function unsaved(nv) {
     if (form.matches && !form.matches("[hx-post], [hx-get], [data-hx-post], [data-hx-get]")) sendingAway = true;
   });
   window.addEventListener("pageshow", function () { sendingAway = false; });
+  // The browser asks before it sends a form for a file too, as it can't tell yet that the page stays.
+  nv.staysHere = function () {
+    sendingAway = true;
+    setTimeout(function () { sendingAway = false; }, 1000);
+  };
   document.addEventListener("htmx:responseError", function (event) {
     var form = event.detail.elt && event.detail.elt.closest && event.detail.elt.closest("form[data-unsaved-alert]");
     if (form) form.unsavedSending = false;

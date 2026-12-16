@@ -9,9 +9,15 @@ use super::*;
 #[validate(anyone)]
 pub(crate) struct ActionSent {
     #[serde(default)]
-    records: Vec<String>,
+    pub(super) records: Vec<String>,
     #[serde(default)]
-    back: Option<String>,
+    pub(super) back: Option<String>,
+    /// In place of the records: every one its list matches, as many as the user was shown.
+    #[serde(default, rename = "_all")]
+    pub(super) all: Option<String>,
+    /// The address of the list it is sent from, with its state.
+    #[serde(default, rename = "_list")]
+    pub(super) list: Option<String>,
     #[serde(default, rename = "_confirmed")]
     confirmed: Option<String>,
     #[serde(default, rename = "_run")]
@@ -40,6 +46,8 @@ impl ActionSent {
         Self {
             records,
             back: query_param(request, "back"),
+            all: query_param(request, "_all"),
+            list: query_param(request, "_list"),
             button: query_param(request, "_button"),
             confirmed: None,
             run: None,
@@ -104,15 +112,23 @@ pub(crate) async fn bulk_action_page<U: PanelUser>(
 /// The longest address an action's page gets: what browsers, proxies and servers all carry.
 const LONGEST_ADDRESS: usize = 4000;
 
-/// The address of the page of an action's form for these records, which goes back to `back`;
-/// none when there are too many of them for one.
-fn action_address(path: &str, keys: &[String], back: &str, button: bool) -> Option<String> {
+/// The address of the page of the form of `shown` for these records; none when there are too many
+/// of them for one.
+fn action_address(path: &str, keys: &[String], shown: &ShownAction<'_>) -> Option<String> {
     let mut query = form_urlencoded::Serializer::new(String::new());
-    for key in keys {
-        query.append_pair("records[]", key);
+    match shown.all {
+        Some(all) => {
+            query.append_pair("_all", &all.count.to_string());
+            query.append_pair("_list", &all.list);
+        }
+        None => {
+            for key in keys {
+                query.append_pair("records[]", key);
+            }
+        }
     }
-    query.append_pair("back", back);
-    if button {
+    query.append_pair("back", shown.back);
+    if shown.button {
         query.append_pair("_button", "1");
     }
     let address = format!("{path}?{}", query.finish());
@@ -176,8 +192,10 @@ fn row_action_back(state: &State, slug: &str, request: &Request, sent: &ActionSe
 ///   A form that opens on a page goes on to the page's own address, whose GET only shows it.
 /// - Its form broke the input struct's rules: the form again with what is wrong, a 422.
 /// - Else it runs on the records the user may run it on, and goes back to the table, or where
-///   it says, with its notice; the records left out are counted in a warning. A row action on a
-///   record the user may not run it on is a 403.
+///   it says, with its notice, which counts the records left out. A row action on a record the
+///   user may not run it on is a 403.
+///
+/// Sent for every record its list matches, it asks again when there are more than the user saw.
 ///
 /// The action's closure takes its arguments from `parts`, the visit's context in their extensions.
 async fn run_action<U: PanelUser>(
@@ -229,33 +247,28 @@ async fn run_action<U: PanelUser>(
     } else {
         sent.back.as_deref()
     };
-    let via = sent_via(state, sent.via.as_deref(), from);
+    let selected = match kind {
+        Kind::Row => Selected::rows(sent.records.into_iter().take(1).collect(), 1),
+        Kind::Bulk => {
+            let named = (sent.records, sent.all.as_deref(), sent.list.as_deref());
+            selected(state, &visit, request, resource.as_ref(), named).await?
+        }
+    };
+    let of_list = selected.all.as_ref().and_then(|all| all.via.clone());
+    let via = of_list.or_else(|| sent_via(state, sent.via.as_deref(), from));
     if info.deletes && relation_limits(state, resource.as_ref(), via.as_deref()).is_some_and(|limits| !limits.delete) {
         return Err(laravel::abort(403));
     }
-    let mut keys = sent.records;
-    // Each record once, however often it was sent.
-    let mut seen = std::collections::HashSet::new();
-    keys.retain(|key| seen.insert(key.clone()));
-    if kind == Kind::Row {
-        keys.truncate(1);
-    }
-    if keys.is_empty() {
-        return back_with(&state.0, request, Vec::new(), back).await;
-    }
-    let limit = resource.bulk_limit();
-    if keys.len() > limit {
-        let count = i64::try_from(limit).unwrap_or(i64::MAX);
-        let notice = Notice::new(
-            Color::Warning,
-            state.0.i18n.choice(
-                &visit.lang,
-                "Nothing was done: select at most one record at a time.|Nothing was done: select at most :count records at a time.",
-                count,
-                &[],
-            ),
-        );
+    if selected.too_many {
+        let notice = too_many(state, &visit.lang, resource.as_ref());
         return back_with(&state.0, request, vec![notice], back).await;
+    }
+    let grown = selected.grown() && precognitive(request).is_none();
+    let (keys, all) = (selected.keys, selected.all);
+    if keys.is_empty() {
+        // Chosen as all the list matches, they were there when it was shown.
+        let nothing = || Notice::new(Color::Warning, state.0.i18n.get(&visit.lang, "Nothing was done", &[]));
+        return back_with(&state.0, request, all.map(|_| nothing()).into_iter().collect(), back).await;
     }
     let shown = ShownAction {
         kind,
@@ -263,12 +276,13 @@ async fn run_action<U: PanelUser>(
         info: &info,
         back: &back,
         button: sent.button.is_some(),
+        all: all.as_ref(),
         dialog: request.header("hx-request") == Some("true") && !shows_only && sent.page.is_none(),
     };
     let asks_first = if info.asks {
         sent.run.is_none()
     } else {
-        info.confirm.is_some() && sent.confirmed.is_none()
+        grown || (info.confirm.is_some() && sent.confirmed.is_none())
     };
     if asks_first {
         let Some(page) = resource
@@ -287,23 +301,13 @@ async fn run_action<U: PanelUser>(
                     page.refused.error()
                 });
             }
-            return back_with(
-                &state.0,
-                request,
-                left_out(state, &visit.lang, &page.refused, page.gone),
-                back,
-            )
-            .await;
+            let notice = outcome(state, &visit.lang, None, 0, (&page.refused, page.gone));
+            return back_with(&state.0, request, notice.into_iter().collect(), back).await;
         }
         if info.asks
             && info.place == Place::Page
             && !shows_only
-            && let Some(address) = action_address(
-                &format!("{table}/{}/{action}", kind.path()),
-                &page.keys,
-                &back,
-                shown.button,
-            )
+            && let Some(address) = action_address(&format!("{table}/{}/{action}", kind.path()), &page.keys, &shown)
         {
             return Ok(open_form(request, Place::Page, address));
         }
@@ -351,6 +355,8 @@ async fn run_action<U: PanelUser>(
             }
         }
         (Some(errors), None) => Ran::Invalid(errors),
+        // The form again, as it was filled in, with how many there are now.
+        (None, None) if grown => Ran::Invalid(InvalidInput::new()),
         (None, None) => match refused_choices(&waits, request, reader(state, &visit)).await? {
             Some(errors) => Ran::Invalid(errors),
             None => resource.run_action((request, parts), kind, action, &keys).await?,
@@ -391,18 +397,19 @@ async fn run_action<U: PanelUser>(
         Ran::Done { ran: 0, gone, .. } if gone > 0 && kind == Kind::Row => Err(laravel::abort(404)),
         Ran::Done { ran: 0, refused, .. } if refused.count > 0 && kind == Kind::Row => Err(refused.error()),
         Ran::Done {
-            done, refused, gone, ..
+            done,
+            ran,
+            refused,
+            gone,
         } => {
-            let mut notices = Vec::new();
-            if let Some(notice) = &done.notice {
-                notices.push(shown_notice(state, &visit.lang, notice));
-            }
-            notices.extend(left_out(state, &visit.lang, &refused, gone));
+            let own = done.notice.as_ref();
+            let own = own.map(|notice| shown_notice(state, &visit.lang, notice));
+            let notice = outcome(state, &visit.lang, own, ran, (&refused, gone));
             let next = match done.redirect {
                 Some(next) => next,
                 None => off_gone_record(state, resource.as_ref(), request, &keys, back).await?,
             };
-            back_with(&state.0, request, notices, next).await
+            back_with(&state.0, request, notice.into_iter().collect(), next).await
         }
     }
 }
@@ -458,7 +465,12 @@ async fn action_options<U: PanelUser>(
         with_empty(&mut request, &waits);
     }
     let sent: ActionSent = request.validate().await?;
-    if sent.records.len() > resource.bulk_limit() {
+    let named = match kind {
+        Kind::Row => (sent.records.clone(), None, None),
+        Kind::Bulk => (sent.records.clone(), sent.all.as_deref(), sent.list.as_deref()),
+    };
+    let selected = selected(state, &visit, &request, resource.as_ref(), named).await?;
+    if selected.too_many {
         return Err(laravel::abort(422));
     }
     let values = sent_values(&mut request).await?;
@@ -467,7 +479,7 @@ async fn action_options<U: PanelUser>(
         ..reader(state, &visit)
     };
     let page = resource
-        .action_page(&request, kind, action, &sent.records, reader)
+        .action_page(&request, kind, action, &selected.keys, reader)
         .await?
         .filter(|page| !page.keys.is_empty())
         .ok_or_else(|| laravel::abort(404))?;
@@ -485,6 +497,7 @@ async fn action_options<U: PanelUser>(
         info: &info,
         back: &back,
         button: sent.button.is_some(),
+        all: selected.all.as_ref(),
         dialog: false,
     };
     let view = action_view(state, &visit, resource.as_ref(), &shown, page)?;
@@ -541,36 +554,71 @@ pub(super) fn shown_notice(state: &State, lang: &str, notice: &crate::Notice) ->
     crate::shell::translated(&state.0, lang, notice.stored())
 }
 
-/// What a bulk action says about the selected records it didn't run on: those the user may not
-/// run it on, with the reasons given, and those gone, such as deleted by someone else meanwhile.
-fn left_out(state: &State, lang: &str, refused: &Refusals, gone: u64) -> Vec<Notice> {
-    let warning = |text: &str, count: u64| {
-        let count = i64::try_from(count).unwrap_or(i64::MAX);
-        Notice::new(Color::Warning, state.0.i18n.choice(lang, text, count, &[]))
-    };
-    let mut notices = Vec::new();
-    if refused.count > 0 {
-        let mut notice = warning(
-            "One selected record was left out: you may not do this with it.|:count selected records were left out: you may not do this with them.",
-            refused.count,
-        );
-        // A reason may name its record: the first few say enough.
-        let reasons: Vec<String> = refused
-            .reasons
-            .iter()
-            .take(3)
-            .map(|reason| state.0.i18n.get(lang, reason, &[]))
-            .collect();
-        notice.body = Some(reasons.join(" · ")).filter(|body| !body.is_empty());
-        notices.push(notice);
+/// What an action that ran on `ran` records says: its own words, `own`, and, where it left records
+/// out, how many it ran on, how many are gone, such as deleted by someone else meanwhile, and how
+/// many the user may not run it on, with the reasons given; all in one notice.
+fn outcome(
+    state: &State,
+    lang: &str,
+    own: Option<Notice>,
+    ran: u64,
+    (refused, gone): (&Refusals, u64),
+) -> Option<Notice> {
+    if refused.count == 0 && gone == 0 {
+        return own;
     }
+    let i18n = &state.0.i18n;
+    let counted = |text: &str, count: u64, args: &[(&str, String)]| {
+        i18n.choice(lang, text, i64::try_from(count).unwrap_or(i64::MAX), args)
+    };
+    let done = match ran {
+        0 => i18n.get(lang, "Nothing was done", &[]),
+        ran => counted(":count done.", ran, &[]),
+    };
+    let mut left_out = Vec::new();
     if gone > 0 {
-        notices.push(warning(
-            "One selected record is gone: someone may have deleted it.|:count selected records are gone: someone may have deleted them.",
+        left_out.push(counted(
+            ":count gone: someone may have deleted it.|:count gone: someone may have deleted them.",
             gone,
+            &[],
         ));
     }
-    notices
+    // Last, as the application's reasons end as it wrote them. They may name their records: the
+    // first few say enough.
+    let reasons: Vec<String> = refused
+        .reasons
+        .iter()
+        .take(3)
+        .map(|reason| i18n.get(lang, reason, &[]))
+        .collect();
+    if refused.count > 0 {
+        left_out.push(match reasons.is_empty() {
+            true => counted(
+                ":count left out: you may not do this with it.|:count left out: you may not do this with them.",
+                refused.count,
+                &[],
+            ),
+            false => counted(
+                ":count left out: :reasons",
+                refused.count,
+                &[("reasons", reasons.join(" · "))],
+            ),
+        });
+    }
+    let left_out = left_out.join(" ");
+    let Some(mut notice) = own else {
+        let mut notice = Notice::new(Color::Warning, done);
+        notice.body = Some(left_out);
+        return Some(notice);
+    };
+    let words = [notice.body.take(), Some(done), Some(left_out)];
+    notice.body = Some(words.into_iter().flatten().collect::<Vec<_>>().join(" "));
+    // It asks for attention, and stays until it was read.
+    if notice.color != Color::Danger {
+        notice.color = Color::Warning;
+    }
+    notice.closes_after = None;
+    Some(notice)
 }
 
 /// Goes on to `next`, usually the table the action was run from, showing `notices` there: with
@@ -650,6 +698,8 @@ struct ShownAction<'a> {
     back: &'a str,
     /// Run from a button of a notice or of a page of blocks, as its form says again.
     button: bool,
+    /// Every record a list matches, when it is for those: its form names the list, not the records.
+    all: Option<&'a AllMatching>,
     /// Shown over the page the script sent it from, not on a page of its own.
     dialog: bool,
 }
@@ -748,7 +798,14 @@ fn action_view<U: PanelUser>(
     data["question"] = serde_json::to_value(question)?;
     data["explain"] = explain.unwrap_or_default();
     data["subject"] = serde_json::to_value(subject)?;
-    data["records"] = serde_json::to_value(&page.keys)?;
+    if let Some(all) = shown.all {
+        data["all"] = serde_json::json!({ "count": all.count, "list": all.list });
+        if all.grown {
+            data["grown"] = Value::from(more_match(state, lang, all.count));
+        }
+    } else {
+        data["records"] = serde_json::to_value(&page.keys)?;
+    }
     let mut form_blocks = serde_json::to_value(crate::block::form_blocks(
         &page.sections,
         state.0.form_columns.count(),

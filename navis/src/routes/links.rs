@@ -28,11 +28,11 @@ pub(super) fn via_named(slug: &str, key: &str, relation: &str) -> String {
 /// The related list `via` names, of `child`'s records, with its record read through the
 /// parent's resource: its `fn query`, and its policy's `view` or `update`, as the record's own
 /// page and form read it.
-struct ViaList<'a> {
+pub(super) struct ViaList<'a> {
     parent: &'a Arc<dyn AnyResource>,
     key: String,
-    via: String,
-    base: ListBase,
+    pub(super) via: String,
+    pub(super) base: ListBase,
     record: Arc<dyn std::any::Any + Send + Sync>,
     editable: bool,
 }
@@ -41,7 +41,7 @@ struct ViaList<'a> {
 /// no such record among those the user sees, or no such list of `child`'s records; a 403 when the
 /// user doesn't see the parent's resource, or the policy lets them neither read the record nor
 /// change it.
-async fn via_list<'a, U>(
+pub(super) async fn via_list<'a, U>(
     state: &'a State,
     visit: &Visit<U>,
     request: &Request,
@@ -362,6 +362,11 @@ pub(crate) struct LinkSent {
     records: Vec<String>,
     #[serde(default)]
     back: Option<String>,
+    /// As [`ActionSent`]'s: every record the list matches, and the list.
+    #[serde(default, rename = "_all")]
+    all: Option<String>,
+    #[serde(default, rename = "_list")]
+    list: Option<String>,
 }
 
 /// The related records named once each, at most as many as a bulk action takes.
@@ -417,8 +422,8 @@ pub(crate) async fn attach<U: PanelUser>(
     back_with(&state.0, &request, vec![notice], back).await
 }
 
-/// `POST {panel}/related/{resource}/{key}/{relation}/detach`: unlinks the selected records from
-/// the record, in one transaction: only records the user sees.
+/// `POST {panel}/related/{resource}/{key}/{relation}/detach`: unlinks the selected records, or
+/// every record the list matches, from the record, in one transaction: only records the user sees.
 pub(crate) async fn detach<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -436,12 +441,31 @@ pub(crate) async fn detach<U: PanelUser>(
     }
     let sent: LinkSent = request.validate().await?;
     let back = back_to_list(&state, names, sent.back.as_deref());
-    let keys = named_once(sent.records);
+    let text = |key: &str| state.0.i18n.get(&visit.lang, key, &[]);
+    let keys = if sent.all.is_some() {
+        let named = (Vec::new(), sent.all.as_deref(), sent.list.as_deref());
+        let selected = selected(&state, &visit, &request, child.as_ref(), named).await?;
+        let all = selected.all.as_ref();
+        if all.and_then(|all| all.via.as_deref()) != Some(via_named(&slug, &key, &relation).as_str()) {
+            return Err(laravel::Error::new(StatusCode::UNPROCESSABLE_ENTITY, WrongList));
+        }
+        if selected.too_many {
+            let notice = too_many(&state, &visit.lang, child.as_ref());
+            return back_with(&state.0, &request, vec![notice], back).await;
+        }
+        if let Some(all) = all.filter(|all| all.grown) {
+            let mut notice = Notice::new(Color::Warning, text("Nothing was done"));
+            notice.body = Some(more_match(&state, &visit.lang, all.count));
+            return back_with(&state.0, &request, vec![notice], back).await;
+        }
+        selected.keys
+    } else {
+        named_once(sent.records)
+    };
     if keys.is_empty() {
         return Ok(Redirect::to(back).into_response());
     }
     let picker = link_picker(&base, &links, true);
-    let text = |key: &str| state.0.i18n.get(&visit.lang, key, &[]);
     let detached = laravel::db::transaction(async |_| {
         if !child.offers_all(&request, &picker, &keys).await? {
             return Ok(false);

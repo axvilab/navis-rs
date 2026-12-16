@@ -330,7 +330,10 @@ impl<M: Model, C: Cursor> Table<M, C> {
     /// English, and other programs skip. A text that a spreadsheet would run as a formula
     /// (`=`, `+`, `-`, `@` first) starts with `'`. Whoever may see the table may export it.
     /// The resource's own table only: the same table as a related list under another record
-    /// has no "Export" button.
+    /// has no "Export" button in its toolbar.
+    ///
+    /// The bar of the selected rows has "Export" too, in a related list as well, for those rows or
+    /// for every record the list matches; so every row has a box.
     #[must_use]
     pub fn export_csv(self) -> Table<M, C::Settled> {
         self.setting(|table| table.export = true)

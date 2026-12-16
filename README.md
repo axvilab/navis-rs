@@ -139,12 +139,12 @@ decides who may read it.
   <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/record-light.png" alt="A customer's page: values, the card of the last purchase and the tabs of orders and lines">
 </picture>
 
-**Actions.** On one record, on the selected rows, and as a button inside a form field (for example
+**Actions.** On one record, on the selected rows or all that match the filters, and as a button inside a form field (for example
 "Generate a SKU"). An action can ask for confirmation, ask questions through its own form, dispatch
 a queued job, and is allowed only where the model's policy allows it. Delete is one of them.
 
 **Export.** CSV of the current table, with its search, filters, sort and visible columns, streamed
-in chunks so large tables don't fill memory.
+in chunks so large tables don't fill memory, or of the rows selected.
 
 **Scoping.** A resource can say which records a user sees; lists, exports, actions, edits and
 every relation named in `relations(..)` that leads to it follow it. A foreign key whose relation

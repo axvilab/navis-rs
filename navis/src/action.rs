@@ -165,8 +165,10 @@ impl<M: Model> Actions<M> {
         self
     }
 
-    /// The most selected records a bulk action runs on at once; a request with more is refused
-    /// with a notice and runs on none. 1000 by default, more than a page of the table holds.
+    /// The most records a bulk action runs on at once, 1000 by default: the selected rows, or
+    /// every record the list matches, which the bar offers up to this many. A request with more is
+    /// refused with a notice and runs on none. They are all read into memory, and a policy that
+    /// asks the database asks it for each.
     ///
     /// # Panics
     ///

@@ -594,7 +594,7 @@ async fn a_record_gone_is_said_so(connection: ConnectionConfig) -> laravel::Resu
         .with_cookies_from(&done)
         .await
         .assert_see("In stock")
-        .assert_see("2 selected records are gone: someone may have deleted them.");
+        .assert_see("2 gone: someone may have deleted them.");
     // None of them there: nothing to ask, only the word why.
     let none = app
         .post("/admin/products/bulk/archive")
@@ -606,7 +606,7 @@ async fn a_record_gone_is_said_so(connection: ConnectionConfig) -> laravel::Resu
         .acting_as(&admin)
         .with_cookies_from(&none)
         .await
-        .assert_see("One selected record is gone: someone may have deleted it.");
+        .assert_see("1 gone: someone may have deleted it.");
     Ok(())
 }
 

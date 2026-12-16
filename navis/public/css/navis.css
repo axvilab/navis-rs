@@ -3742,6 +3742,8 @@ summary.nv-row-action::marker { content: ""; }
 /* Nothing selected, nothing to do: without the script too. */
 .nv-list:not(:has([data-select-row]:checked)) .nv-bulk { display: none; }
 .nv-bulk-count { font-weight: 600; }
+.nv-bulk .nv-choice { align-items: center; }
+.nv-bulk-limit { color: var(--nv-muted); }
 .nv-bulk-actions { display: flex; flex-wrap: wrap; gap: var(--nv-space-4); }
 tr:has([data-select-row]:checked) > td { background: color-mix(in oklch, var(--nv-brand) 7%, transparent); }
 /* A cell that only carries the row's link reads as text; the row shows it can be opened. */

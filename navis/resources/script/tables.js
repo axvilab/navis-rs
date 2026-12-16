@@ -435,7 +435,14 @@ NavisParts.push(function tables(nv) {
   });
 
   // Selecting rows for bulk actions: the bar shows while any row is checked and says
-  // how many; the header's box checks or clears the page.
+  // how many; the header's box checks or clears the page. "All 340 matching" stands for every
+  // record of the list, this page's among them: checking it checks the page, and a row taken
+  // off takes it off.
+  function selectedCount(list) {
+    var all = list.querySelector("[data-all-matching]:checked");
+    return all ? Number(all.value) : list.querySelectorAll("[data-select-row]:checked").length;
+  }
+  nv.selectedCount = selectedCount;
   function syncBulk(list) {
     var bar = list && list.querySelector("[data-bulk]");
     if (!bar) return;
@@ -445,8 +452,10 @@ NavisParts.push(function tables(nv) {
     var max = Number(bar.dataset.maxSelectable) || Infinity;
     rows.forEach(function (box) { box.disabled = !box.checked && checked >= max; });
     bar.hidden = checked === 0;
+    var matching = bar.querySelector("[data-all-matching]");
+    if (matching && checked < rows.length) matching.checked = false;
     var count = bar.querySelector("[data-bulk-count]");
-    if (count) count.textContent = nv.countForm(count.dataset.forms, checked);
+    if (count) count.textContent = nv.countForm(count.dataset.forms, selectedCount(list));
     var all = list.querySelector("[data-select-all]");
     if (all) {
       all.checked = checked > 0 && checked === rows.length;
@@ -455,9 +464,11 @@ NavisParts.push(function tables(nv) {
   }
   document.addEventListener("change", function (event) {
     var target = event.target;
-    if (!target.matches || !target.matches("[data-select-row], [data-select-all]")) return;
+    if (!target.matches || !target.matches("[data-select-row], [data-select-all], [data-all-matching]")) return;
     var list = target.closest(".nv-list");
-    if (target.matches("[data-select-all]")) {
+    if (target.matches("[data-all-matching]")) {
+      if (target.checked) list.querySelectorAll("[data-select-row]").forEach(function (box) { box.checked = true; });
+    } else if (target.matches("[data-select-all]")) {
       var bar = list.querySelector("[data-bulk]");
       var room = Number(bar && bar.dataset.maxSelectable) || Infinity;
       list.querySelectorAll("[data-select-row]").forEach(function (box) {
@@ -471,6 +482,12 @@ NavisParts.push(function tables(nv) {
   function syncAllBulk(scope) {
     (scope || document).querySelectorAll(".nv-list").forEach(syncBulk);
   }
+  // Another state of the list matches other records: nobody chose all of those yet.
+  document.addEventListener("htmx:beforeSwap", function (event) {
+    var target = event.detail.target;
+    if (!target || !target.matches || !target.matches(".nv-list, body")) return;
+    target.querySelectorAll("[data-all-matching]").forEach(function (box) { box.checked = false; });
+  });
   document.addEventListener("htmx:afterSettle", function () { syncAllBulk(document); });
   syncAllBulk(document);
 

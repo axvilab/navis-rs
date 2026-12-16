@@ -339,6 +339,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         // A card's record has no actions: only whether it may be changed is asked.
         let allowed = |spec: &&Spec<R::Model>| !limits.one && (limits.delete || !deletes(spec));
         let mut rights = Vec::with_capacity(page.rows.len());
+        // Whoever sees a row may download it, where the table offers that.
+        let downloads = table.export && limits.bulk;
         // For each bulk action, whether it may run on some row, or the first reason why not.
         let mut bulk: Vec<Option<Answer>> = vec![None; self.actions.bulk.len()];
         for row in &page.rows {
@@ -350,7 +352,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     actions.push(self.button(Kind::Row, spec, Some(&title), &answer, cx));
                 }
             }
-            let mut selectable = false;
+            let mut selectable = downloads;
             let mut select_refused = None;
             for (at, spec) in self.actions.bulk.iter().enumerate() {
                 if !limits.bulk || !allowed(&spec) {
@@ -397,6 +399,10 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let related = list::PageRelated { titles, many, filters };
         let mut view = list::view(&shape, &page, &rights, &bulk, &related, state, cx);
         view.tabs = tabs;
+        if limits.bulk {
+            view.matching = list::Matching::of(&page, self.actions.bulk_limit, cx);
+            view.export_selected_url = table.export.then(|| format!("{}/export", cx.url));
+        }
         // A card only shows its record.
         if !limits.one {
             self.edit_cells(request, &shape, &page.rows, &mut view, cx)?;

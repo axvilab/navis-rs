@@ -124,6 +124,20 @@ pub(crate) async fn export<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
+    let list = ListState::parse(&params, request.uri().query());
+    csv_of(&state, &visit, &request, resource.as_ref(), &list, None).await
+}
+
+/// The table of `resource` at the state `list`, or of it only the records of `keys`, as CSV; a 404
+/// when it isn't offered for download.
+pub(super) async fn csv_of<U>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &Request,
+    resource: &dyn AnyResource,
+    list: &ListState,
+    keys: Option<&[String]>,
+) -> laravel::Result<Response> {
     let info = resource.info();
     let plural = info.plural(&state.0.i18n, &visit.lang);
     let url = state.0.url(&format!("/{}", info.slug));
@@ -142,8 +156,7 @@ pub(crate) async fn export<U: PanelUser>(
         panel: &state.0,
         visible: &visit.resources,
     };
-    let list = ListState::parse(&params, request.uri().query());
-    match resource.export(&request, &list, &cx).await? {
+    match resource.export(request, list, keys, &cx).await? {
         Some(download) => Ok(download.into_response()),
         None => Err(laravel::abort(404)),
     }

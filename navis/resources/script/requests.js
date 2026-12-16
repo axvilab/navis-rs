@@ -11,6 +11,12 @@ NavisParts.push(function requests(nv) {
   // nothing until the answer comes (HTMX) or the page leaves.
   document.addEventListener("submit", function (event) {
     var form = event.target;
+    // A download: the browser sends the form itself, not HTMX, and the page stays as it is.
+    if (event.submitter && event.submitter.hasAttribute("data-download")) {
+      event.stopPropagation();
+      nv.staysHere();
+      return;
+    }
     if (form.hasAttribute("data-submitting")) {
       event.preventDefault();
       event.stopImmediatePropagation();

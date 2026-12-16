@@ -177,6 +177,16 @@ and next only. `Panel::page_sizes(..)`, `Panel::per_page(..)` and
 `Panel::extreme_page_links(..)` set them for every table. A size that holds no rows, or a first
 size the table doesn't offer, stops the application at start.
 
+## Export
+
+`.export_csv()` puts a button in the toolbar that downloads the list as it is shown, every page of
+it, as a CSV file: its tab, search, filters and sort, and the columns the user shows.
+
+It also puts "Export" in the bar of the ticked rows, for those alone, or for
+[all that match](actions.md#the-selected-rows-and-all-that-match). So the rows have boxes even for a
+user who may run no bulk action: whoever sees a row may download it. A related list of these records
+has no button in its toolbar, but exports its ticked rows the same way.
+
 ## Dates and times
 
 Dates and moments show in the language's own format, and moments on the panel's clock. A moment
