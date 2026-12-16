@@ -56,22 +56,6 @@
     {%- endif %}
   </div>
 </form>
-{%- if delete is defined and not delete.refused %}
-{#- The record's own delete form follows this one, as forms can't hold forms; its button sits in
-    the page's or the dialog's header, with the record's other actions. -#}
-<form method="post" action="{{ delete.url }}{% if dialog_page is defined and dialog_page %}?from={{ dialog_page | urlencode }}{% endif %}" id="{{ record_ids | default("nv-") }}delete-record" hidden>
-  <input type="hidden" name="_token" value="{{ csrf_token() }}">
-  <input type="hidden" name="records[]" value="{{ delete.key }}">
-  <input type="hidden" name="back" value="{{ back_url }}">
-  {%- if via is defined and via %}<input type="hidden" name="_via" value="{{ via }}">{% endif %}
-</form>
-{%- endif %}
-{%- if record_actions is defined and record_actions %}
-{#- The record's other actions: each button sends this form to its own address, as a row's do;
-    with the script an action that asks something opens its dialog. -#}
-<form method="post" action="{{ record_actions.url }}" id="{{ record_ids | default("nv-") }}record-actions" hx-post="{{ record_actions.url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" hidden>
-  <input type="hidden" name="_token" value="{{ csrf_token() }}">
-  <input type="hidden" name="back" value="{{ record_actions.back }}">
-  {%- if via is defined and via %}<input type="hidden" name="_via" value="{{ via }}">{% endif %}
-</form>
-{%- endif %}
+{#- The record's delete and its other actions are forms of their own after this one, as forms can't
+    hold forms. -#}
+{% include "navis::resources._record-forms" %}
