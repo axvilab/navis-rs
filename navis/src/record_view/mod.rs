@@ -800,6 +800,7 @@ pub(crate) fn field_entry(name: &'static str, label: String, span: &'static str,
         field: Some(field),
         html,
         empty,
+        label_position: LabelPosition::Above.as_str(),
         ..EntryView::default()
     }
 }
@@ -813,6 +814,7 @@ pub(crate) fn cell_entry(label: String, span: &'static str, cell: Cell) -> Entry
         kind: "cell",
         empty: cell.empty,
         cell: Some(cell),
+        label_position: LabelPosition::Above.as_str(),
         ..EntryView::default()
     }
 }
