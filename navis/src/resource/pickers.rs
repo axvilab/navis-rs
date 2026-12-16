@@ -45,6 +45,11 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     ) -> laravel::Result<()> {
         let key = record.map(list::key_of);
         let key = key.as_deref();
+        let slug = &self.info.slug;
+        let form_url = reader.panel.url(&match key {
+            Some(key) => format!("/{slug}/{}/edit", list::encode_segment(key)),
+            None => format!("/{slug}/create"),
+        });
         let withheld = form.withheld(request)?;
         let waiting = Waiting::of((form, &withheld), record, sections, Some((self, key)), request, reader).await?;
         waiting.offer_values(sections, request, reader);
@@ -78,37 +83,29 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 .as_deref()
                 .or(Some(field.value.as_str()))
                 .filter(|value| !value.is_empty());
-            let slug = &self.info.slug;
             let mut view = self.picker_view(field.name, key, &waiting, reader);
             let sees = reader.visible.contains(&related.info().slug);
+            // What the related resource's own form is told: the form and the field it is opened for.
+            let picks_for = || {
+                form_urlencoded::Serializer::new(String::new())
+                    .append_pair("pick_for", &form_url)
+                    .append_pair("pick_field", field.name)
+                    .finish()
+            };
             if sees && picker.creatable && related.has_form() && related.may_create(request).await?.allowed() {
                 let info = related.info();
-                let form = match key {
-                    Some(key) => format!("/{slug}/{}/edit", list::encode_segment(key)),
-                    None => format!("/{slug}/create"),
-                };
-                let mut query = form_urlencoded::Serializer::new(String::new());
-                query.append_pair("pick_for", &reader.panel.url(&form));
-                query.append_pair("pick_field", field.name);
                 view.create = Some(form::PickCreate {
-                    url: reader.panel.url(&format!("/{}/create?{}", info.slug, query.finish())),
+                    url: reader.panel.url(&format!("/{}/create?{}", info.slug, picks_for())),
                     choose: format!("{}?new=1", view.choose),
                     label: info.create_label(reader.i18n, reader.lang),
                 });
             }
             if sees && picker.editable && related.has_form() {
                 let info = related.info();
-                let form = match key {
-                    Some(key) => format!("/{slug}/{}/edit", list::encode_segment(key)),
-                    None => format!("/{slug}/create"),
-                };
-                let mut query = form_urlencoded::Serializer::new(String::new());
-                query.append_pair("pick_for", &reader.panel.url(&form));
-                query.append_pair("pick_field", field.name);
                 view.edit = Some(form::PickEdit {
                     url: reader
                         .panel
-                        .url(&format!("/{}/{{key}}/edit?{}", info.slug, query.finish())),
+                        .url(&format!("/{}/{{key}}/edit?{}", info.slug, picks_for())),
                     choose: format!("{}?edit=1", view.choose),
                     label: info.edit_label(reader.i18n, reader.lang),
                     key: None,
