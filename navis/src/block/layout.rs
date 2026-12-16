@@ -60,18 +60,13 @@ impl Section {
     /// Blocks beside the heading, such as buttons.
     pub fn actions(mut self, blocks: impl IntoIterator<Item = impl Into<Block>>) -> Self {
         let actions: Vec<Block> = blocks.into_iter().map(Into::into).collect();
-        self.0
-            .props
-            .insert("actions".to_owned(), serde_json::to_value(actions).unwrap_or_default());
+        self.0.hold("actions", &actions);
         self
     }
 
     /// A block under its content, set apart.
     pub fn footer(mut self, block: impl Into<Block>) -> Self {
-        self.0.props.insert(
-            "footer".to_owned(),
-            serde_json::to_value(block.into()).unwrap_or_default(),
-        );
+        self.0.hold("footer", &block.into());
         self
     }
 

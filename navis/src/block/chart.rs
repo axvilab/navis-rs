@@ -176,9 +176,7 @@ impl<T, K, S> Chart<T, K, S> {
     {
         let values: Vec<Option<f64>> = self.1.iter().map(|row| number_of(number(row))).collect();
         let series = serde_json::json!({ "label": label.into(), "values": values });
-        if let Some(Value::Array(all)) = self.0.props.get_mut("series") {
-            all.push(series);
-        }
+        self.0.push("series", series);
         Chart(self.0, self.1, PhantomData)
     }
 
