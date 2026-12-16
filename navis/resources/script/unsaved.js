@@ -21,8 +21,7 @@ NavisParts.push(function unsaved(nv) {
     return parts.join("&");
   }
   function watchUnsaved(root) {
-    var forms = root.matches && root.matches("form[data-unsaved-alert]") ? [root] : [];
-    if (root.querySelectorAll) forms = forms.concat(Array.prototype.slice.call(root.querySelectorAll("form[data-unsaved-alert]")));
+    var forms = nv.within(root, "form[data-unsaved-alert]");
     // After the selects and calendars of the same settling have set up.
     setTimeout(function () {
       forms.forEach(function (form) {
@@ -41,14 +40,18 @@ NavisParts.push(function unsaved(nv) {
     if (!form || !document.contains(form) || form.unsavedSending || form.unsavedFrom === undefined) return false;
     return form.unsavedRejected || formState(form) !== form.unsavedFrom;
   }
+  // What is in the form now counts as nothing to lose.
+  function forgetChanges(form) {
+    form.unsavedFrom = formState(form);
+    form.unsavedRejected = false;
+  }
   // The form with changes the user would leave: the one in an open dialog first, else the page's.
   function unsavedForm(within) {
     var forms = (within || document).querySelectorAll("form[data-unsaved-alert]");
     for (var i = forms.length - 1; i >= 0; i--) if (hasChanges(forms[i])) return forms[i];
     return null;
   }
-  document.addEventListener("DOMContentLoaded", function () { watchUnsaved(document); });
-  if (document.readyState !== "loading") watchUnsaved(document);
+  watchUnsaved(document);
   document.addEventListener("htmx:afterSettle", function (event) {
     if (event.detail.elt) watchUnsaved(event.detail.elt);
   });
@@ -68,13 +71,11 @@ NavisParts.push(function unsaved(nv) {
     sendingAway = true;
     setTimeout(function () { sendingAway = false; }, 1000);
   };
-  document.addEventListener("htmx:responseError", function (event) {
-    var form = event.detail.elt && event.detail.elt.closest && event.detail.elt.closest("form[data-unsaved-alert]");
-    if (form) form.unsavedSending = false;
-  });
-  document.addEventListener("htmx:sendError", function (event) {
-    var form = event.detail.elt && event.detail.elt.closest && event.detail.elt.closest("form[data-unsaved-alert]");
-    if (form) form.unsavedSending = false;
+  ["htmx:responseError", "htmx:sendError"].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      var form = event.detail.elt && event.detail.elt.closest && event.detail.elt.closest("form[data-unsaved-alert]");
+      if (form) form.unsavedSending = false;
+    });
   });
   // What the panel's question says for a form with changes.
   function unsavedAsking(form, then) {
@@ -85,8 +86,7 @@ NavisParts.push(function unsaved(nv) {
       // A warning, with the warning sign, whatever asked.
       tone: "warning",
       then: function () {
-        form.unsavedFrom = formState(form);
-        form.unsavedRejected = false;
+        forgetChanges(form);
         if (then) then();
       },
     };
@@ -133,8 +133,7 @@ NavisParts.push(function unsaved(nv) {
     if (!form) return;
     // The form's Cancel (`data-unsaved-skip`) leaves the changes on purpose: nothing to ask.
     if (link.hasAttribute("data-unsaved-skip")) {
-      form.unsavedFrom = formState(form);
-      form.unsavedRejected = false;
+      forgetChanges(form);
       return;
     }
     if (nv.askToConfirm(link, unsavedAsking(form))) {
