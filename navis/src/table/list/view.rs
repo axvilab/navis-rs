@@ -372,6 +372,19 @@ impl ViewContext<'_> {
         }
     }
 
+    /// What a cell's kind knows, writing values with `formats`.
+    pub(super) const fn cell_context<'a>(&'a self, formats: &'a Formats) -> CellContext<'a> {
+        CellContext {
+            lang: self.lang,
+            i18n: self.i18n,
+            formats,
+            icons: self.icons,
+            now: self.now,
+            zone: self.zone,
+            seconds: false,
+        }
+    }
+
     /// What the application calls columns and values in the reader's language.
     pub(crate) const fn names(&self) -> Names<'_> {
         Names {
@@ -414,19 +427,8 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
 ) -> TableView {
     let text = |key: &str| cx.i18n.get(cx.lang, key, &[]);
     let formats = Formats::new(cx.lang);
-    let cells = CellContext {
-        lang: cx.lang,
-        i18n: cx.i18n,
-        formats: &formats,
-        icons: cx.icons,
-        now: cx.now,
-        zone: cx.zone,
-        seconds: false,
-    };
-    let names = crate::i18n::Names {
-        i18n: cx.i18n,
-        lang: cx.lang,
-    };
+    let cells = cx.cell_context(&formats);
+    let names = cx.names();
     let arranged = Arranged::new(shape.table, shape.columns(), cx.columns);
     let columns = arranged.columns();
     // The state as shown: the page may have been pulled back to the last one.

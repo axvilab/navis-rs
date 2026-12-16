@@ -114,6 +114,33 @@ struct Visit<U> {
 }
 
 impl<U> Visit<U> {
+    /// What the table at `url` needs to be read and drawn for this user, its links leading to its
+    /// own address.
+    fn table_context<'a>(
+        &'a self,
+        state: &'a State,
+        url: &'a str,
+        plural: &'a str,
+        columns: &'a Choices,
+    ) -> ViewContext<'a> {
+        ViewContext {
+            lang: &self.lang,
+            i18n: &state.0.i18n,
+            icons: &state.0.icons,
+            now: laravel::now().timestamp(),
+            zone: &state.0.timezone,
+            url,
+            here: url,
+            plural,
+            columns,
+            debounce: state.0.debounce,
+            panel: &state.0,
+            visible: &self.resources,
+        }
+    }
+}
+
+impl<U> Visit<U> {
     /// The panel's resources and those this user sees.
     fn seen<'a>(&'a self, state: &'a State) -> crate::resource::Seen<'a> {
         crate::resource::Seen {

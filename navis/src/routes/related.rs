@@ -56,18 +56,8 @@ async fn related_view<U: PanelUser>(
     let plural = info.plural(i18n, &visit.lang);
     let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
     let cx = ViewContext {
-        lang: &visit.lang,
-        i18n,
-        icons: &state.0.icons,
-        now: laravel::now().timestamp(),
-        zone: &state.0.timezone,
-        url: &url,
         here: &here,
-        plural: &plural,
-        columns: &choices,
-        debounce: state.0.debounce,
-        panel: &state.0,
-        visible: &visit.resources,
+        ..visit.table_context(state, &url, &plural, &choices)
     };
     let limits = Limits {
         edit: base.list.edit,
@@ -173,20 +163,7 @@ pub(super) async fn card_view<U: PanelUser>(
     let url = state.0.url(&format!("/{}", info.slug));
     let plural = info.plural(i18n, &visit.lang);
     let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
-    let cx = ViewContext {
-        lang: &visit.lang,
-        i18n,
-        icons: &state.0.icons,
-        now: laravel::now().timestamp(),
-        zone: &state.0.timezone,
-        url: &url,
-        here: &url,
-        plural: &plural,
-        columns: &choices,
-        debounce: state.0.debounce,
-        panel: &state.0,
-        visible: &visit.resources,
-    };
+    let cx = visit.table_context(state, &url, &plural, &choices);
     let limits = Limits {
         edit: base.list.edit,
         delete: false,

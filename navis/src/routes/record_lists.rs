@@ -61,18 +61,8 @@ async fn record_list<U>(
         None => Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref()),
     };
     let cx = ViewContext {
-        lang: &visit.lang,
-        i18n: &state.0.i18n,
-        icons: &state.0.icons,
-        now: laravel::now().timestamp(),
-        zone: &state.0.timezone,
-        url: &url,
         here: page,
-        plural: &plural,
-        columns: &choices,
-        debounce: state.0.debounce,
-        panel: &state.0,
-        visible: &visit.resources,
+        ..visit.table_context(state, &url, &plural, &choices)
     };
     let mut table = serde_json::to_value(resource.record_list(request, asked, &cx).await?)?;
     crate::table::list::place_row_actions(&mut table);
