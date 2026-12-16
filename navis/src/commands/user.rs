@@ -74,11 +74,7 @@ async fn is_taken<U: Model>(email: String) -> laravel::Result<bool> {
     let Some(column) = U::META.columns.iter().find(|column| column.field == "email") else {
         return Ok(false);
     };
-    let connection = match U::META.connection {
-        Some(name) => laravel::db::connection(name)?,
-        None => laravel::db::default_connection()?,
-    };
-    connection
+    crate::title::connection_of::<U>()?
         .table(U::META.table)
         .filter(col(column.name).eq(email))
         .exists()
