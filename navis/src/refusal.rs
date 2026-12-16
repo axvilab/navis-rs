@@ -52,11 +52,7 @@ pub(crate) fn reason(answer: &Answer) -> Option<String> {
 /// What two answers allow together. A plain refusal wins over one with a reason: the reason is
 /// for those who could do it but for that.
 pub(crate) fn both(one: Answer, other: Answer) -> Answer {
-    if one.allowed() || (!other.allowed() && reason(&other).is_none()) {
-        other
-    } else {
-        one
-    }
+    if one.allowed() || is_plain(&other) { other } else { one }
 }
 
 /// Whether an answer settles it, whatever another one says: a plain refusal.

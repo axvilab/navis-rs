@@ -22,6 +22,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use laravel::str::Str;
 use laravel::view::minijinja::Error;
 use laravel::view::minijinja::value::{Kwargs, Value};
 
@@ -195,12 +196,6 @@ fn fill(text: &str, args: &[(&str, String)]) -> String {
     args.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
     let mut out = text.to_owned();
     for (name, value) in args {
-        let mut capital = String::new();
-        let mut chars = value.chars();
-        if let Some(first) = chars.next() {
-            capital.extend(first.to_uppercase());
-            capital.push_str(chars.as_str());
-        }
         let upper_name = name.to_uppercase();
         let mut title_name = (*name).to_owned();
         if let Some(first) = title_name.get_mut(0..1) {
@@ -208,7 +203,7 @@ fn fill(text: &str, args: &[(&str, String)]) -> String {
         }
         out = out
             .replace(&format!(":{upper_name}"), &value.to_uppercase())
-            .replace(&format!(":{title_name}"), &capital)
+            .replace(&format!(":{title_name}"), &value.upper_first())
             .replace(&format!(":{name}"), value);
     }
     out
@@ -332,7 +327,7 @@ pub(crate) fn request_language() -> String {
 
 /// A template's named arguments as placeholder values, leaving out `lang`, and `count` when it
 /// picks a form.
-fn placeholders(kwargs: &Kwargs, counting: bool) -> Result<Vec<(String, String)>, Error> {
+fn placeholders(kwargs: &Kwargs, counting: bool) -> Result<Vec<(&str, String)>, Error> {
     let mut args = Vec::new();
     for name in kwargs.args() {
         if name == "lang" || (counting && name == "count") {
@@ -340,7 +335,7 @@ fn placeholders(kwargs: &Kwargs, counting: bool) -> Result<Vec<(String, String)>
         }
         let value: Value = kwargs.get(name)?;
         let text = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
-        args.push((name.to_owned(), text));
+        args.push((name, text));
     }
     Ok(args)
 }
@@ -351,11 +346,7 @@ pub(crate) fn get_function(i18n: &Arc<I18n>, text: &str, kwargs: &Kwargs) -> Res
     let lang: Option<String> = kwargs.get("lang")?;
     let args = placeholders(kwargs, false)?;
     kwargs.assert_all_used()?;
-    let borrowed: Vec<(&str, String)> = args
-        .iter()
-        .map(|(name, value)| (name.as_str(), value.clone()))
-        .collect();
-    Ok(i18n.get(&lang.unwrap_or_else(request_language), text, &borrowed))
+    Ok(i18n.get(&lang.unwrap_or_else(request_language), text, &args))
 }
 
 /// `trans_choice("1 record selected|:count records selected", count)` in templates.
@@ -369,20 +360,16 @@ pub(crate) fn choice_function(
     let named: Option<i64> = kwargs.get("count")?;
     let args = placeholders(kwargs, true)?;
     kwargs.assert_all_used()?;
-    let borrowed: Vec<(&str, String)> = args
-        .iter()
-        .map(|(name, value)| (name.as_str(), value.clone()))
-        .collect();
     let count = count.or(named).unwrap_or_default();
-    Ok(i18n.choice(&lang.unwrap_or_else(request_language), text, count, &borrowed))
+    Ok(i18n.choice(&lang.unwrap_or_else(request_language), text, count, &args))
 }
 
 /// Whether `lang` is written right to left: Arabic, Hebrew, Persian, Urdu and the
 /// Kurdish and other languages written in their scripts.
 pub fn is_rtl(lang: &str) -> bool {
-    let base = lang.split(['-', '_']).next().unwrap_or(lang).to_ascii_lowercase();
+    let lang = base(lang).to_ascii_lowercase();
     matches!(
-        base.as_str(),
+        lang.as_str(),
         "ar" | "he" | "fa" | "ur" | "ckb" | "ku" | "ps" | "sd" | "yi" | "dv" | "ug"
     )
 }

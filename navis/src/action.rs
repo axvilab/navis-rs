@@ -65,6 +65,7 @@ use laravel::auth::{Ability, Authenticatable};
 use laravel::axum::http::request::Parts;
 use laravel::http::Request;
 use laravel::model::{Column, Model};
+use laravel::str::Str;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -1355,12 +1356,7 @@ fn caption_of(name: &str) -> String {
     {
         return name.to_owned();
     }
-    let words = name.replace(['-', '_'], " ");
-    let mut chars = words.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => words,
-    }
+    name.replace(['-', '_'], " ").upper_first()
 }
 
 #[cfg(test)]
