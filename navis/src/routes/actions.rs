@@ -74,7 +74,8 @@ pub(crate) async fn row_action<U: PanelUser>(
     }
 }
 
-/// `POST {panel}/{resource}/bulk/{action}`: a bulk action on the selected records.
+/// `POST {panel}/{resource}/bulk/{action}`: a bulk action on the selected records; by `GET` the page
+/// of its form, for the records its query names.
 pub(crate) async fn bulk_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -95,18 +96,6 @@ pub(crate) async fn row_action_page<U: PanelUser>(
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
     run_action(&auth, &state, (&slug, &action), Kind::Row, (parts, &mut request)).await
-}
-
-/// `GET {panel}/{resource}/bulk/{action}`: the same of a bulk action, for the records its query
-/// names.
-pub(crate) async fn bulk_action_page<U: PanelUser>(
-    auth: Auth<U>,
-    state: Inject<State>,
-    Params((slug, action)): Params<(String, String)>,
-    raw: laravel::axum::extract::Request,
-) -> laravel::Result<Response> {
-    let (parts, mut request) = split(raw).await?;
-    run_action(&auth, &state, (&slug, &action), Kind::Bulk, (parts, &mut request)).await
 }
 
 /// The longest address an action's page gets: what browsers, proxies and servers all carry.
