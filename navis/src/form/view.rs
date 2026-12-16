@@ -5,6 +5,7 @@ use std::fmt::Debug;
 use laravel::db::Value;
 use laravel::numeric::Decimal;
 
+use super::rows::context;
 use super::*;
 use crate::encrypted;
 
@@ -208,14 +209,7 @@ pub(crate) fn exact_times<M: Model + Debug>(
             (ValueShape::Time, CellValue::Time(time)) => time.to_string(),
             _ => return None,
         };
-        let cx = FieldContext {
-            name: field,
-            lang: names.lang,
-            i18n: names.i18n,
-            formats: &formats,
-            zone,
-            now: laravel::time::Timestamp::now(),
-        };
+        let cx = context(field, names, &formats, zone);
         let shown = spec.fills()?.fill(&value, &cx);
         Some(ExactTime { field, shown, exact })
     };
@@ -286,8 +280,7 @@ pub(super) fn sections_of(
     let mut section_columns = form_columns;
     for spec in in_named_order(fields) {
         let parts = &spec.parts;
-        let starts = parts.step.is_some() || parts.tab.is_some() || parts.fieldset.is_some();
-        if spec.section.is_some() || starts {
+        if spec.section.is_some() || parts.any() {
             if parts.step.is_some() || parts.tab.is_some() {
                 section_columns = form_columns;
             }
@@ -388,14 +381,7 @@ fn without_empty_parts(sections: &mut [SectionView]) {
 pub(super) fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Names<'_>, zone: &TimeZone) -> FieldView {
     let field = &spec.field;
     let formats = Formats::new(names.lang);
-    let cx = FieldContext {
-        name: field.name,
-        lang: names.lang,
-        i18n: names.i18n,
-        formats: &formats,
-        zone,
-        now: laravel::time::Timestamp::now(),
-    };
+    let cx = context(field.name, names, &formats, zone);
     // Files, lists and maps are drawn in their own way; every other field by its kind.
     let kind = spec.fills();
     let drawn = kind.as_ref().map(|kind| kind.control(&cx));

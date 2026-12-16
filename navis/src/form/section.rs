@@ -146,7 +146,6 @@ impl Sections {
     /// when none is.
     pub(crate) fn take_parts(&mut self) -> Option<Parts> {
         let parts = std::mem::take(&mut self.parts);
-        let waiting = parts.step.is_some() || parts.tab.is_some() || parts.fieldset.is_some();
-        waiting.then_some(parts)
+        parts.any().then_some(parts)
     }
 }
