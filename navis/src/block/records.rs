@@ -58,6 +58,7 @@ impl<R: Queries + Relating> RecordList<R> {
             columns: None,
             sort: None,
             per_page: None,
+            footers: true,
         });
         Self(block, PhantomData)
     }
@@ -104,6 +105,13 @@ impl<R: Queries + Relating> RecordList<R> {
     /// How many records are shown at most; as many as the table's first page holds without it.
     pub fn per_page(self, size: PageSize) -> Self {
         self.asking(|records| records.per_page = Some(size))
+    }
+
+    /// Without what the table's columns come to under them, such as
+    /// [`footer_sum`](crate::Table::footer_sum): a list of the last five orders would show the sum
+    /// of them all.
+    pub fn without_footers(self) -> Self {
+        self.asking(|records| records.footers = false)
     }
 
     fn asking(mut self, set: impl FnOnce(&mut Records)) -> Self {
@@ -180,6 +188,8 @@ pub(crate) struct Records {
     pub columns: Option<Vec<Picked>>,
     pub sort: Option<(&'static str, Direction)>,
     pub per_page: Option<PageSize>,
+    /// Whether the columns keep their footers.
+    pub footers: bool,
 }
 
 impl std::fmt::Debug for Records {

@@ -158,12 +158,14 @@ impl Resource for Labels {
 
 #[navis::page(dashboard)]
 async fn home(_cx: PageContext<User>) -> navis::Result<Page> {
-    Ok(Page::new("Home").add(
-        RecordList::<Bills>::new()
-            .query(|bills| bills.filter(Bill::is_paid.eq(true)))
-            .columns((Bill::name, Bill::total_cents))
-            .per_page(PageSize::Rows(1)),
-    ))
+    let paid = RecordList::<Bills>::new()
+        .query(|bills| bills.filter(Bill::is_paid.eq(true)))
+        .columns((Bill::name, Bill::total_cents))
+        .per_page(PageSize::Rows(1));
+    Ok(Page::new("Home")
+        .add(paid.clone())
+        .add(paid.without_footers())
+        .add(RecordList::<Bills>::new().without_footers()))
 }
 
 async fn books(
@@ -339,7 +341,8 @@ async fn they_are_over_every_record_the_list_finds(connection: ConnectionConfig)
 async fn a_list_on_a_page_has_them(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = books(connection, |panel| panel).await?;
     let page = app.get("/admin").acting_as(&admin).await;
-    page.assert_ok().assert_see("B-1").assert_dont_see("B-3");
+    page.assert_ok().assert_see("B-1");
+    assert_eq!(page.text().matches("<tfoot>").count(), 1, "the other two go without");
     assert_eq!(
         under(&page, "total_cents")[..2],
         ["Sum $10.51", "Average $5.26"],

@@ -211,6 +211,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             }
         }
         let mut table = self.table.clone().for_list(columns, asked.sort, asked.per_page);
+        if !asked.footers {
+            table = table.without_footers();
+        }
         // The list may leave out the column it is sorted by, and its rule with it.
         table.default_sort = table.default_sort.filter(|(name, _)| !shape.withholds(name));
         Ok(table)
