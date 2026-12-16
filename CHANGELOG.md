@@ -37,6 +37,11 @@ All notable changes to Navis are written down here. The format follows
 - `adjust` changes a resource's actions: `.adjust::<Orders>(|orders| orders.actions(|actions|
   actions.row(..).without_delete()))`.
 
+### Fixed
+
+- A long badge in the sidebar is cut with three dots instead of covering the entry's name, and a
+  long name gives way to the badge.
+
 ## [0.8.0] - 2026-12-16
 
 ### Added

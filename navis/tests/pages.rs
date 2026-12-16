@@ -187,9 +187,9 @@ async fn the_menu_shows_badges() -> laravel::Result<()> {
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("data-color=\"warning\" data-tooltip=\"In stock\">3")
+        .assert_see("data-color=\"warning\" data-tooltip=\"In stock\"><span class=\"nv-nav-badge-text\">3")
         .assert_see("<span class=\"nv-visually-hidden\"> (In stock)</span>")
-        .assert_see("nv-badge nv-nav-badge has-dot\" data-color=\"info\">New");
+        .assert_see("nv-badge nv-nav-badge has-dot\" data-color=\"info\"><span class=\"nv-nav-badge-text\">New");
     app.get("/admin/help")
         .acting_as(&admin)
         .header("hx-request", "true")
@@ -204,7 +204,7 @@ async fn the_menu_shows_badges() -> laravel::Result<()> {
         .await
         .assert_ok()
         .assert_see("<body class=\"nv-body\" id=\"nv-body\"")
-        .assert_see("data-tooltip=\"In stock\">3");
+        .assert_see("data-tooltip=\"In stock\"><span class=\"nv-nav-badge-text\">3");
     // So has the one HTMX brings for the back button, which goes into the body too.
     app.get("/admin/help")
         .acting_as(&admin)
@@ -212,7 +212,7 @@ async fn the_menu_shows_badges() -> laravel::Result<()> {
         .header("hx-history-restore-request", "true")
         .await
         .assert_ok()
-        .assert_see("data-tooltip=\"In stock\">3");
+        .assert_see("data-tooltip=\"In stock\"><span class=\"nv-nav-badge-text\">3");
     // An action sent for no record goes back to the table as any other does, not as a page put
     // where the script puts a dialog.
     app.post("/admin/products/bulk/delete")

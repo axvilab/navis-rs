@@ -258,12 +258,18 @@ img.nv-brand-mark { background: none; }
 .nv-nav-item:hover { background: var(--nv-surface-2); color: var(--nv-ink); }
 .nv-nav-item.is-heading { cursor: default; }
 .nv-nav-item.is-heading:hover { background: none; color: var(--nv-muted); }
+/* A long label gives way to the badge; a badge is cut past half the width, so a number is
+   always whole. */
+.nv-nav-label { overflow: hidden; text-overflow: ellipsis; }
 .nv-nav-badge {
+  flex: none;
   margin-inline-start: auto;
   min-width: 1.5em;
+  max-width: 50%;
   justify-content: center;
   font-variant-numeric: tabular-nums;
 }
+.nv-nav-badge-text { overflow: hidden; text-overflow: ellipsis; }
 /* Sub-items hang off a line from their parent. */
 .nv-nav-children {
   display: grid;
