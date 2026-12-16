@@ -14,8 +14,12 @@ const NEVER: &[(&str, &str)] = &[
     ("copy", "copyable"),
     ("row_action_look", "row_action_content"),
     ("visible", "allowed"),
+    ("visible_to", "allowed"),
     ("notification", "notice"),
     ("notify", "Notice::send"),
+    ("summarize", "footer_sum"),
+    ("associate", "attach"),
+    ("dissociate", "detach"),
 ];
 
 /// The settings layered panel → form or table → field: the nearest one wins, so a `false` on a
