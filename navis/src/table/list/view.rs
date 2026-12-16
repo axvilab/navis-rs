@@ -263,6 +263,10 @@ pub(crate) struct TableView {
     pub clear_filters_url: Option<String>,
     /// The table as it is shown now, to come back to after an action.
     pub here_url: String,
+    /// The state the list opens with next time, as an address writes it: none where it opens so by
+    /// itself or doesn't remember.
+    #[serde(skip)]
+    pub left_at: Option<String>,
     /// Where the table as it is shown downloads as CSV, when it may.
     pub export_url: Option<String>,
     /// Whether any row shown may be selected for a bulk action.
@@ -578,6 +582,7 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
         filters,
         clear_filters_url: filtered.then_some(clear_filters_url),
         here_url: state.url(cx.here),
+        left_at: shape.left_at(state, cx),
         export_url: shape.table.export.then(|| {
             ListState {
                 page: 1,

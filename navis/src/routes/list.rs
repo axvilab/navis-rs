@@ -11,6 +11,10 @@ pub(crate) async fn list<U: PanelUser>(
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
     let (parts, request) = split(raw).await?;
+    let asked = ListState::parse(&params, request.uri().query());
+    if let Some(left) = reopened(&auth, &state, &request, &slug, &asked).await? {
+        return Ok(left);
+    }
     let visit = match enter_page(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
@@ -40,9 +44,8 @@ pub(crate) async fn list<U: PanelUser>(
         panel: &state.0,
         visible: &visit.resources,
     };
-    let table = resource
-        .list(&request, &ListState::parse(&params, request.uri().query()), &cx)
-        .await?;
+    let table = resource.list(&request, &asked, &cx).await?;
+    remember(&state, &visit, &request, resource.as_ref(), (&url, &table))?;
 
     let current = format!("/{}", info.slug);
     let page = Page {

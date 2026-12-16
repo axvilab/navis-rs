@@ -175,6 +175,28 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.table.opens_narrowed()
     }
 
+    fn remembers(&self, panel: Option<bool>) -> bool {
+        self.table.remembers(panel)
+    }
+
+    fn reopened<'a>(
+        &'a self,
+        request: &'a Request,
+        asked: &'a ListState,
+        left: &'a str,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<String>> {
+        Box::pin(async move {
+            let shape = self.shape(request, &self.table).await?;
+            let left = ListState::from_query(left);
+            let state = seen_filters(&shape, shape.fitting(&left, cx), cx);
+            // The plain table, when that is how the user left it; not what is left once nothing
+            // they had set is there any more.
+            let gone = state.is_plain() && !left.is_plain();
+            Ok((!gone && !shape.says(asked)).then(|| state.url(cx.url)))
+        })
+    }
+
     fn borrow_rules(&self, resources: &BTreeMap<String, Arc<dyn AnyResource>>) {
         let lent = |(model, column): (TypeId, &'static str)| {
             let related = of_model(resources, model).ok().flatten()?;

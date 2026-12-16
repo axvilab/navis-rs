@@ -38,6 +38,7 @@ impl<M: Model> TableSpec<M> {
             extreme_links: None,
             default_sort: None,
             counted: true,
+            remember: None,
             groups: Vec::new(),
             reorderable: false,
             manager_columns: crate::form::Columns::One,
@@ -127,6 +128,7 @@ impl<M: Model> TableSpec<M> {
         self.all_tab = true;
         self.export = false;
         self.counted = false;
+        self.remember = Some(false);
         self.default_sort = sort.or(self.default_sort);
         if per_page.is_some() {
             self.per_page = per_page;

@@ -667,6 +667,10 @@ mod tabs_guide {
             .filter(Order::placed_at)
             .default_range(|today| today.saturating_sub(30.days())..=today)
     }
+
+    fn remembered(table: Table<Order>) -> Table<Order, impl Complete> {
+        table.remember(true)
+    }
 }
 
 /// Columns, fields and details some users don't get, from `docs/tables.md`, `docs/forms.md` and

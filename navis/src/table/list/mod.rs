@@ -150,6 +150,14 @@ impl ListState {
     /// left out, so the plain address is the plain table, unless that is
     /// [written out](Self::written_out).
     pub(crate) fn url(&self, base: &str) -> String {
+        match self.query().as_str() {
+            "" => base.to_owned(),
+            query => format!("{base}?{query}"),
+        }
+    }
+
+    /// The query string of that address.
+    pub(crate) fn query(&self) -> String {
         let mut pairs: Vec<(&str, String)> = Vec::new();
         if let Some(tab) = &self.tab {
             pairs.push(("tab", tab.clone()));
@@ -170,14 +178,11 @@ impl ListState {
         if self.page > 1 || (self.written_out && pairs.is_empty()) {
             pairs.push(("page", self.page.max(1).to_string()));
         }
-        if pairs.is_empty() {
-            return base.to_owned();
-        }
         let query: Vec<String> = pairs
             .iter()
             .map(|(name, value)| format!("{name}={}", encode(value)))
             .collect();
-        format!("{base}?{}", query.join("&"))
+        query.join("&")
     }
 
     pub(crate) fn with_page(&self, page: u64) -> Self {

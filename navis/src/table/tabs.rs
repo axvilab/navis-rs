@@ -149,6 +149,12 @@ impl<M: Model> TableSpec<M> {
         }
     }
 
+    /// Whether the list opens as its user left it, where the panel says `panel`: `None` where no
+    /// list can.
+    pub(crate) fn remembers(&self, panel: Option<bool>) -> bool {
+        panel.is_some_and(|panel| self.remember.unwrap_or(panel))
+    }
+
     /// Whether the list may open with less than every record.
     pub(crate) fn opens_narrowed(&self) -> bool {
         !self.all_tab || self.filters.iter().any(|filter| filter.starts.is_some())

@@ -111,7 +111,8 @@ drag columns. A sticky actions column keeps row actions in reach on wide tables 
 **Tabs.** Conditions with a name over the list, each with its count, the open one in the address.
 
 **Filters.** By column type and by relation, kept in the address, one menu and a chip for each
-active filter. A filter can start set, such as the last 30 days.
+active filter. A filter can start set, such as the last 30 days, and a list can open as its user
+left it.
 
 **Forms.** Generated from the model and your input struct: text, numbers, money, selects, toggles,
 dates and times, Markdown with preview, files and images, tags, repeating rows, key-value pairs,

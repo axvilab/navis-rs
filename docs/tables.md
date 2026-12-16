@@ -419,6 +419,33 @@ A related list has the same tabs, over its record's own records. A card and a pa
 have none. A condition holds no model in its type, so one about another model's column compiles; the
 list then fails on its first visit, and the error names the tab.
 
+## Lists that open as they were left
+
+Leaving a list for another page and coming back by the menu starts it again. A list can instead open
+as its user left it:
+
+```rust
+table.remember(true)
+```
+
+`Panel::remember_lists(true)` does it for every list, and a table's own word wins. It is off by
+default: a list that opens narrowed surprises whoever didn't expect it.
+
+- The tab, the search, the filters, the sort and the page size are kept, for each resource apart. The
+  page isn't: the list opens on its first.
+- The list's plain address, such as the menu's link, leads to the address of that state, so the
+  address bar says what the list shows. An address that sets anything of the table wins, and is what
+  the list was last at from then on.
+- It comes before the filters a list [starts with](#filters-that-start-set): one taken off stays off.
+  A list left as it opens by itself keeps nothing, so "the last 30 days" moves on with the days.
+- What the table no longer has, or the user
+  [no longer gets](#columns-some-users-dont-get), is left out of it.
+- It is the user's alone and lives in their session until they sign out or it expires. Nothing is
+  kept where it is off. A search may hold somebody's name, so it never goes to a cookie: with the
+  `cookie` session driver no list is remembered, and the start says so in the log. Set
+  `SESSION_DRIVER` to one that keeps sessions on the server, such as `database`.
+- A related list isn't remembered: it belongs to its record.
+
 ## Columns some users don't get
 
 `.allowed(..)` after a column or a filter says who gets it, from the page's context, as a page's

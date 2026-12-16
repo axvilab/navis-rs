@@ -30,13 +30,16 @@ pub(crate) const RESERVED: [&str; 6] = ["search", "sort", "page", "per_page", "v
 /// The longest value of a filter the address may give; the rest is dropped.
 const LONGEST: usize = 200;
 
+/// The ends of a range on a day, each as its text.
+type EndsOn = dyn Fn(Date) -> (Option<String>, Option<String>) + Send + Sync;
+
 /// What a filter is set to until the user says otherwise.
 #[derive(Clone)]
 pub(crate) enum Starts {
     /// These values, as their text.
     Values(Vec<String>),
-    /// The range worked out from the day it is, each end as its text.
-    Range(Arc<dyn Fn(Date) -> (Option<String>, Option<String>) + Send + Sync>),
+    /// The range worked out from the day it is.
+    Range(Arc<EndsOn>),
 }
 
 impl std::fmt::Debug for Starts {

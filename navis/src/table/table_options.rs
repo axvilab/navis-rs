@@ -295,6 +295,23 @@ impl<M: Model, C: Cursor> Table<M, C> {
         self.setting(|table| table.search_on = on)
     }
 
+    /// Whether the list opens as its user left it: with the tab, the search, the filters, the sort
+    /// and the page size they last had, on the first page; the panel's
+    /// [`remember_lists`](crate::Panel::remember_lists), off, by default.
+    ///
+    /// ```ignore
+    /// table.remember(true)
+    /// ```
+    ///
+    /// It is kept in the user's session, apart for each resource, until they sign out. The list's
+    /// plain address, as in the menu, then leads to the address of that state; an address that sets
+    /// anything of the table wins. What the table no longer has, or the user no longer gets, is left
+    /// out. A related list isn't remembered, and nothing is with the `cookie` session driver.
+    #[must_use]
+    pub fn remember(self, on: bool) -> Table<M, C::Settled> {
+        self.setting(|table| table.remember = Some(on))
+    }
+
     /// Doesn't count the rows: the table shows "previous" and "next" without page numbers or a
     /// total, which saves a query that is slow on very large tables.
     #[must_use]
