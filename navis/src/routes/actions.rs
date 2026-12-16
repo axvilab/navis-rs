@@ -505,7 +505,7 @@ fn open_form(request: &Request, place: Place, url: String) -> Response {
         return Redirect::to(url).into_response();
     }
     let location = match place {
-        Place::Page => serde_json::json!({ "path": url, "target": "body", "swap": "morph:innerHTML" }),
+        Place::Page => return page_in_place(&url),
         Place::Modal | Place::Drawer => {
             serde_json::json!({ "path": url, "target": "#nv-overlay", "swap": "innerHTML", "push": "false" })
         }
@@ -638,8 +638,13 @@ pub(super) async fn back_with(
         return with_notices(settings, request, response, notices).await;
     }
     request.session()?.flash(NOTICES_KEY, notices);
+    Ok(page_in_place(&next))
+}
+
+/// Has the script open the page at `next` in place of the one shown.
+pub(super) fn page_in_place(next: &str) -> Response {
     let location = serde_json::json!({ "path": next, "target": "body", "swap": "morph:innerHTML" });
-    Ok(().into_response().with_header("hx-location", header_json(&location)))
+    ().into_response().with_header("hx-location", header_json(&location))
 }
 
 /// `notices` and those sent with `Notice::send` during the request, which go along.

@@ -201,10 +201,7 @@ pub(super) async fn given_to(
             sent.insert(wait.other.to_owned(), read.map_or(Value::Null, Value::String));
         }
     }
-    let form = match key {
-        Some(key) => FormSent::Record(key),
-        None => FormSent::New { copy: None },
-    };
+    let form = FormSent::of(key, None);
     let mut given = given_as_sent(resource, &waits, request, &sent, (form, &[]), reader).await?;
     Ok(given.remove(other))
 }

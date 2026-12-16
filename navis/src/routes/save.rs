@@ -551,6 +551,24 @@ pub(super) enum FormSent<'a> {
     Action,
 }
 
+impl<'a> FormSent<'a> {
+    /// The form of the record `key`, else the one for a new record, a copy of `copy` when given.
+    pub(super) const fn of(key: Option<&'a str>, copy: Option<&'a str>) -> Self {
+        match key {
+            Some(key) => Self::Record(key),
+            None => Self::New { copy },
+        }
+    }
+
+    /// The key of the record whose form it is.
+    pub(super) const fn record(self) -> Option<&'a str> {
+        match self {
+            Self::Record(key) => Some(key),
+            Self::New { .. } | Self::Action => None,
+        }
+    }
+}
+
 /// The fields a form shows only while another field holds some value, with what was sent for
 /// those others, as typed: their conditions compare that, not what a kind made of it.
 pub(super) struct Conditions {
@@ -823,53 +841,16 @@ async fn answer<U: PanelUser>(
         // Turned into what is wrong at its field by the route that created it.
         (Saved::Outside(_), _) => Err(laravel::abort(422)),
         (Saved::Invalid(errors), picking) if script => {
-            // The records picked, which the form shows as sent.
-            let reader = Reader {
-                sent: Some(picks),
-                ..reader(state, visit)
+            let again = FormAgain {
+                key,
+                picks,
+                picking,
+                via,
+                copied: (sent.replicate, sent.except),
+                back: &back,
+                autofocus: true,
             };
-            let (editing, sections, record) = match key {
-                Some(key) => match resource.edit_form(request, key, reader).await? {
-                    Some(form) => (
-                        Some((key, form.title, form.deletable)),
-                        form.sections,
-                        Some(form.record),
-                    ),
-                    None => return Err(laravel::abort(404)),
-                },
-                None => {
-                    let mut sections = resource.new_form(request, reader).await?;
-                    if let Some(via) = via {
-                        via.lock(&mut sections);
-                    }
-                    (None, sections, None)
-                }
-            };
-            let editing = editing
-                .as_ref()
-                .map(|(key, title, deletable)| Editing { key, title, deletable });
-            let (template, mut data) = form_data(state, visit, resource, sections, editing, &back, dialog)?;
-            if key.is_some() {
-                limit_form(state, request, resource, &mut data).await?;
-            }
-            if !dialog {
-                let which = if key.is_some() {
-                    crate::screen::Which::Edit
-                } else {
-                    crate::screen::Which::Create
-                };
-                place_blocks(state, visit, resource, (which, record.as_ref()), request, &mut data).await?;
-            }
-            if let Some(picking) = picking {
-                data["picking"] = picking.view();
-            }
-            if let Some(via) = via {
-                in_list(&mut data, &via.via);
-            }
-            if key.is_none() {
-                data["replicate"] = Value::from(sent.replicate.clone());
-                data["except"] = Value::from(sent.except.clone());
-            }
+            let (template, data) = form_again(state, visit, resource, request, again).await?;
             Ok(view(template, data)
                 .with_errors(errors)
                 .with_input(request)
