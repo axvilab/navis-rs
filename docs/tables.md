@@ -351,7 +351,8 @@ record. One query reads them all, and the list's count with them.
 - A column [some users don't get](#columns-some-users-dont-get) takes its footers with it: for them
   they aren't worked out at all.
 - A [`RecordList`](pages.md#records-of-a-resource) on a page has the footers of the columns it shows,
-  over all of its records and not the few it draws. A card has none, nor does the CSV.
+  over all of its records and not the few it draws; `.without_footers()` takes them away, as under
+  the last five orders. A card has none, nor does the CSV.
 
 Under a very large table the sums cost what its count does, a read of every record found.
 

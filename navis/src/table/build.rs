@@ -105,6 +105,14 @@ impl<M: Model> TableSpec<M> {
         self
     }
 
+    /// The table without what its columns come to.
+    pub(crate) fn without_footers(mut self) -> Self {
+        for column in self.named.iter_mut().chain(&mut self.generated) {
+            column.footers.clear();
+        }
+        self
+    }
+
     /// The table as a list of records on a page shows it: without its search, sorting, filters,
     /// tabs, groups, download and count, with only the columns `picked`, when there are any, which then show
     /// whatever the user hid.

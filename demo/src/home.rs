@@ -220,7 +220,8 @@ async fn latest() -> navis::Result<Section> {
             RecordList::<admin::Orders>::new()
                 .columns((Order::number, Order::customer, Order::status, Order::total_cents))
                 .default_sort(Order::placed_at, Direction::Descending)
-                .per_page(PageSize::Rows(5)),
+                .per_page(PageSize::Rows(5))
+                .without_footers(),
         ))
 }
 
