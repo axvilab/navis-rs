@@ -305,7 +305,11 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         cx: &ViewContext<'_>,
     ) -> laravel::Result<TableView> {
         let shape = self.shape(request, table).await?.without(left_out);
-        let state = &seen_filters(&shape, shape.clean(state), cx);
+        // A card shows its one record, whatever the list of such records opens with.
+        let state = &match limits.one {
+            true => state.clone(),
+            false => seen_filters(&shape, shape.clean(state, cx), cx),
+        };
         let parent = (&self.info, self.relations.as_slice());
         let related = relation_query::<R::Model>(request, &shape, state, parent, true, cx).await?;
         let scoped = R::scoped_from(request, base).await?;

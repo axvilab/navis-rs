@@ -352,7 +352,7 @@ Without `fn relations`, the panel lists every has-many, has-one, through and man
 named in the attribute, except a many-to-many in `sync(..)`, whose links the form edits.
 
 A list is the related resource's own table, of this record's related records: its columns, tabs,
-search, sorting, filters, pages, row and bulk actions and policy, without the column and filter
+search, sorting, filters (also those that start set), pages, row and bulk actions and policy, without the column and filter
 that lead back to this record. Its "Create …" button opens the related resource's form with this
 record already filled in and locked. After `.list(..)`:
 

@@ -1,0 +1,21 @@
+error[E0277]: `Status` isn't filtered by a range
+  --> tests/compile-fail/table_default_range_on_enum.rs:57:33
+   |
+57 |     table.filter(Order::status).default_range(|_| Status::Placed..=Status::Paid)
+   |                                 ^^^^^^^^^^^^^ needs a filter of numbers or dates
+   |
+help: the trait `Ranged` is not implemented for `Status`
+  --> tests/compile-fail/table_default_range_on_enum.rs:14:1
+   |
+14 | pub enum Status {
+   | ^^^^^^^^^^^^^^^
+   = note: a range filters numbers (`i8` to `u64`, `f32`, `f64`, `Decimal`) and dates (`Timestamp`, `ZonedDateTime`, `civil::Date`, `civil::DateTime`), or an `Option` of one; a filter of choices, of yes and no or of text takes `.default_value(..)`; a newtype over a number says so with `impl navis::Ranged for Cents { type End = i64; }`
+note: required by a bound in `table::table_options::<impl navis::Table<M, C>>::default_range`
+  --> src/table/table_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn default_range<R>(mut self, range: impl Fn(Date) -> R + Send + Sync + 'static) -> Self
+...
+   |         C::Value: Ranged,
+   |                   ^^^^^^ required by this bound in `table::table_options::<impl Table<M, C>>::default_range`

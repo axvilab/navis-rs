@@ -176,11 +176,12 @@ pub(super) fn keeps(state: &ListState, own: &str) -> Vec<Keep> {
     if let Some(size) = state.per_page {
         pairs.push(("per_page".into(), size_text(size)));
     }
-    pairs
-        .into_iter()
-        .filter(|(name, _)| name != own)
-        .map(|(name, value)| Keep { name, value })
-        .collect()
+    pairs.retain(|(name, _)| name != own);
+    // A form that clears the last of it, such as a filter with nothing ticked, sends nothing else.
+    if pairs.is_empty() && state.written_out {
+        pairs.push(("page".into(), "1".into()));
+    }
+    pairs.into_iter().map(|(name, value)| Keep { name, value }).collect()
 }
 
 #[derive(Debug, Serialize)]

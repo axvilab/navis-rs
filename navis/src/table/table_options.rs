@@ -1,6 +1,10 @@
 //! The table as a whole: filters, row links, pages, sort, search and export.
 
+use laravel::time::civil::Date;
+
+use super::filter::Starts;
 use super::*;
+use crate::value::{FilterRange, Holds, Ranged, StartsWithValue};
 
 impl<M: Model, C> Table<M, C> {
     /// Lets users narrow the rows by this column of the model, with what its type asks for: any
@@ -49,6 +53,73 @@ impl<M: Model, C> Table<M, C> {
         C: TypedFilterCursor,
     {
         self.spec.last_filter().debounce = Some(pause);
+        self
+    }
+
+    /// Sets the filter just named to this value when the list opens, until the user changes it or
+    /// clears it: one of an enum's values, yes or no, or a text's words. A filter of choices takes
+    /// it again for more than one. The filter shows as any other that is set, so the user sees what
+    /// narrows the list and removes it.
+    ///
+    /// ```ignore
+    /// table.filter(Order::status).default_value(OrderStatus::Placed).default_value(OrderStatus::Paid)
+    /// ```
+    ///
+    /// An address that sets anything of the table, its search, sort, page, tab or a filter, says all
+    /// of it: the filter starts set only where the address says nothing. A related list starts with
+    /// it too; a card and a page's [`RecordList`](crate::block::RecordList), which have no filters,
+    /// don't.
+    ///
+    /// A filter of numbers or dates takes [`default_range`](Self::default_range), so this doesn't
+    /// compile there, nor after a relation's filter.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the filter can't be set to the value, or one of yes and no or of text is
+    /// given two.
+    #[must_use]
+    pub fn default_value<V, K>(mut self, value: V) -> Self
+    where
+        C: FilterCursor,
+        C::Value: Holds<V> + StartsWithValue<K>,
+        V: serde::Serialize,
+    {
+        let value = value_text(value);
+        match &mut self.spec.last_filter().starts {
+            Some(Starts::Values(values)) => values.push(value),
+            starts => *starts = Some(Starts::Values(vec![value])),
+        }
+        self
+    }
+
+    /// Sets the filter just named, of numbers or dates, to this range when the list opens, until
+    /// the user changes it or clears it, as [`default_value`](Self::default_value) does. The range
+    /// is worked out on each visit from the day it is on the panel's clock, so "the last 30 days"
+    /// moves on.
+    ///
+    /// ```ignore
+    /// table.filter(Order::placed_at).default_range(|today| today.saturating_sub(30.days())..=today)
+    /// table.filter(Order::total_cents).default_range(|_| 10_000..)
+    /// ```
+    ///
+    /// Both ends are in the range, as in the filter's boxes: `from..=to`, `from..` or `..=to`.
+    /// Moments are asked for by their days; money kept in cents takes cents, as its column does.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the filter's own [`kind`](Self::kind) isn't set by a range.
+    #[must_use]
+    pub fn default_range<R>(mut self, range: impl Fn(Date) -> R + Send + Sync + 'static) -> Self
+    where
+        C: FilterCursor,
+        C::Value: Ranged,
+        R: FilterRange<<C::Value as Ranged>::End>,
+    {
+        let range = move |today| {
+            let (from, to) = range(today).ends();
+            (from.map(|from| from.to_string()), to.map(|to| to.to_string()))
+        };
+        self.spec.last_filter().starts = Some(Starts::Range(Arc::new(range)));
         self
     }
 

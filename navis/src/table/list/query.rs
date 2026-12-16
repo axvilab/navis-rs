@@ -150,9 +150,31 @@ impl<'a, M: Model> Shape<'a, M> {
             .find(|column| column.name == name && (column.relation.is_some() || column.many.is_some()))
     }
 
-    /// `state` with only the filters this table has, each written as the table understood it, and
-    /// the tab it names, else the one the list opens with.
-    pub(crate) fn clean(&self, state: &ListState) -> ListState {
+    /// What the list opens with for its user, where its address says nothing: none of the filters
+    /// they don't get.
+    fn opening(&self, cx: &ViewContext<'_>) -> ListState {
+        let mut opening = self.table.opens_with(cx.zone.to_datetime(cx.now).date());
+        opening
+            .filters
+            .retain(|(name, _)| self.filters().any(|filter| filter.name == name.as_str()));
+        opening
+    }
+
+    /// The table in `state`, which its address gave: what the list opens with when that says
+    /// nothing of the table; else that state alone, with only the filters this table has, each
+    /// written as the table understood it, and the tab it names, else the first. It is written out
+    /// even when it is the plain table, where the plain address opens something else.
+    pub(crate) fn clean(&self, state: &ListState, cx: &ViewContext<'_>) -> ListState {
+        let opening = self.opening(cx);
+        let named = |(name, _): &(String, String)| self.filters().any(|filter| filter.name == name.as_str());
+        let written_out = !opening.is_plain();
+        if !state.written_out && !state.filters.iter().any(named) {
+            return ListState {
+                page: 1,
+                written_out,
+                ..opening
+            };
+        }
         let filters = self
             .chosen(state)
             .into_iter()
@@ -160,8 +182,9 @@ impl<'a, M: Model> Shape<'a, M> {
             .collect();
         let named = state.tab.clone().filter(|slug| self.table.tab(slug).is_some());
         ListState {
-            tab: named.or_else(|| self.table.opens_with().tab),
+            tab: named.or(opening.tab),
             filters,
+            written_out,
             ..state.clone()
         }
     }

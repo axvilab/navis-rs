@@ -425,6 +425,9 @@ impl<M: Model> TableSpec<M> {
             (None, None) => {}
         }
         self.check_tabs();
+        for filter in &self.filters {
+            filter.check_starts(M::META.name);
+        }
         for (at, column) in self.named.iter().enumerate() {
             assert!(
                 self.named[..at].iter().all(|named| named.name != column.name),

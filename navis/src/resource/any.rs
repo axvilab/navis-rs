@@ -445,13 +445,14 @@ pub(crate) trait AnyResource: Send + Sync {
     ) -> Boxed<'a, Option<RecordPage>>;
 
     /// The records before and after the one with `key` in the resource's table at `state`.
+    /// With that state as the table reads it.
     fn neighbours<'a>(
         &'a self,
         request: &'a Request,
         key: &'a str,
         state: &'a ListState,
         cx: &'a ViewContext<'a>,
-    ) -> Boxed<'a, list::Neighbours>;
+    ) -> Boxed<'a, (list::Neighbours, ListState)>;
 
     /// Each field of the form and the kind that reads what it sent.
     fn field_kinds(&self) -> Vec<(&'static str, crate::kind::Fills)>;

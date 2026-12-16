@@ -279,6 +279,11 @@ impl Filters {
         }
     }
 
+    /// The kind itself, when it is `K`.
+    pub(crate) fn kind<K: 'static>(&self) -> Option<&K> {
+        self.kind.downcast_ref()
+    }
+
     pub(crate) fn read(&self, text: &str) -> Option<Arc<dyn Any + Send + Sync>> {
         (self.read)(self.kind.as_ref(), text)
     }

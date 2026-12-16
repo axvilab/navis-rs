@@ -341,6 +341,41 @@ on a table, or on the panel for every table, names more or fewer; `0` only count
 Relations filter too: by their records, by whether a row has any, or by how many it has. See
 [Relations](relations.md#filters).
 
+### Filters that start set
+
+A filter can be set when the list opens, for a list that is mostly read one way:
+
+```rust
+.filter(Order::status)
+.default_value(OrderStatus::Placed)
+.default_value(OrderStatus::Paid)
+.filter(Order::placed_at)
+.default_range(|today| today.saturating_sub(30.days())..=today)
+```
+
+It shows as any other set filter does, so the user sees what narrows the list, and its cross takes
+it off.
+
+- `.default_value(..)` follows a filter of choices, of yes and no or of text, and takes a value of
+  the column. A filter of choices takes it again for each value.
+- `.default_range(..)` follows a filter of numbers or dates. It is worked out on each visit from the
+  day it is on the panel's clock, and its range has both ends in it, as the filter's boxes do:
+  `from..=to`, `from..` or `..=to`. Moments are asked for by their days, so their range is of
+  `civil::Date`s. Money kept in cents takes cents, as its column does.
+- One after a filter of the other sort, or after a relation's filter, doesn't compile. A value the
+  filter can't be set to stops the application at start.
+- A newtype over a number has a range once it says so: `impl navis::Ranged for Cents { type End = i64; }`.
+
+The list opens with these filters, and with the first tab of a table `.without_all_tab()`, only where
+its address says nothing of the table. An address with a search, a sort, a page, a tab or a filter
+is complete by itself, so a link shows everyone the same list. With every filter taken off the
+address is `/admin/orders?page=1`, and that list stays as it is after a reload, the back button, an
+action or a saved record.
+
+A related list opens with its resource's filters too. A card, a page's `RecordList` and the panel's
+search don't: nothing there would say what is left out. A filter
+[some users don't get](#columns-some-users-dont-get) doesn't start for them either.
+
 ## Tabs
 
 A tab is a condition with a name, over the list: the records people look for most, one click away.

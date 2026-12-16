@@ -1,0 +1,47 @@
+error[E0283]: type annotations needed
+  --> tests/compile-fail/table_default_value_on_range.rs:57:38
+   |
+57 |     table.filter(Order::total_cents).default_value(10_000)
+   |                                      ^^^^^^^^^^^^^ cannot infer type of the type parameter `K` declared on the method `default_value`
+   |
+   = note: multiple `impl`s satisfying `i64: navis::value::StartsWithValue<_>` found in the `navis` crate:
+           - impl<T> navis::value::StartsWithValue<navis::value::ARangeTakesDefaultRange> for T
+             where T: Ranged;
+           - impl<T> navis::value::StartsWithValue<navis::value::OneValue> for T;
+note: required by a bound in `table::table_options::<impl navis::Table<M, C>>::default_value`
+  --> src/table/table_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn default_value<V, K>(mut self, value: V) -> Self
+...
+   |         C::Value: Holds<V> + StartsWithValue<K>,
+   |                              ^^^^^^^^^^^^^^^^^^ required by this bound in `table::table_options::<impl Table<M, C>>::default_value`
+help: consider specifying the generic arguments
+   |
+57 |     table.filter(Order::total_cents).default_value::<i64, K>(10_000)
+   |                                                   ++++++++++
+
+error[E0283]: type annotations needed
+  --> tests/compile-fail/table_default_value_on_range.rs:61:37
+   |
+61 |     table.filter(Order::shipped_on).default_value(Date::default())
+   |                                     ^^^^^^^^^^^^^ cannot infer type of the type parameter `K` declared on the method `default_value`
+   |
+   = note: multiple `impl`s satisfying `std::option::Option<laravel::time::civil::Date>: navis::value::StartsWithValue<_>` found in the `navis` crate:
+           - impl<T> navis::value::StartsWithValue<navis::value::ARangeTakesDefaultRange> for T
+             where T: Ranged;
+           - impl<T> navis::value::StartsWithValue<navis::value::OneValue> for T;
+note: required by a bound in `table::table_options::<impl navis::Table<M, C>>::default_value`
+  --> src/table/table_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn default_value<V, K>(mut self, value: V) -> Self
+...
+   |         C::Value: Holds<V> + StartsWithValue<K>,
+   |                              ^^^^^^^^^^^^^^^^^^ required by this bound in `table::table_options::<impl Table<M, C>>::default_value`
+help: consider specifying the generic arguments
+   |
+61 |     table.filter(Order::shipped_on).default_value::<laravel::time::civil::Date, K>(Date::default())
+   |                                                  +++++++++++++++++++++++++++++++++

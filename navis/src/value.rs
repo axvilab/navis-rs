@@ -80,6 +80,67 @@ pub trait FilePath {}
 )]
 pub trait Monetary {}
 
+/// A value a filter asks a range of, for `.default_range(..)`: a number, or a date or a moment,
+/// whose range is of days; or an `Option` of one.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't filtered by a range",
+    label = "needs a filter of numbers or dates",
+    note = "a range filters numbers (`i8` to `u64`, `f32`, `f64`, `Decimal`) and dates (`Timestamp`, `ZonedDateTime`, `civil::Date`, `civil::DateTime`), or an `Option` of one; a filter of choices, of yes and no or of text takes `.default_value(..)`; a newtype over a number says so with `impl navis::Ranged for Cents {{ type End = i64; }}`"
+)]
+pub trait Ranged {
+    /// What the range's ends are: the number itself, or a `civil::Date`.
+    type End: std::fmt::Display + 'static;
+}
+
+/// What `.default_range(..)` starts a filter with: a range whose ends are both in it, as the
+/// filter's two boxes say them, or one open at an end.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't a range of `{E}` a filter can start with",
+    label = "not a range of the filter's values with its ends in it",
+    note = "a filter's range holds both its ends, so write `from..=to`, `from..` or `..=to`; a filter of dates or moments takes `civil::Date`s, as `today` is: `|today| today.saturating_sub(30.days())..=today`"
+)]
+pub trait FilterRange<E> {
+    /// The first value in the range and the last.
+    fn ends(self) -> (Option<E>, Option<E>);
+}
+
+impl<E> FilterRange<E> for std::ops::RangeInclusive<E> {
+    fn ends(self) -> (Option<E>, Option<E>) {
+        let (from, to) = self.into_inner();
+        (Some(from), Some(to))
+    }
+}
+
+impl<E> FilterRange<E> for std::ops::RangeFrom<E> {
+    fn ends(self) -> (Option<E>, Option<E>) {
+        (Some(self.start), None)
+    }
+}
+
+impl<E> FilterRange<E> for std::ops::RangeToInclusive<E> {
+    fn ends(self) -> (Option<E>, Option<E>) {
+        (None, Some(self.end))
+    }
+}
+
+/// A column whose filter `.default_value(..)` starts. Every type has it, and one filtered by a
+/// range has it twice, so there the compiler can't choose: such a filter takes
+/// `.default_range(..)`.
+#[doc(hidden)]
+pub trait StartsWithValue<K> {}
+
+/// Tells [`StartsWithValue`] a filter of choices, of yes and no or of text.
+#[doc(hidden)]
+pub struct OneValue;
+
+/// Tells [`StartsWithValue`] a filter of a range.
+#[doc(hidden)]
+pub struct ARangeTakesDefaultRange;
+
+impl<T> StartsWithValue<OneValue> for T {}
+impl<T: Ranged> StartsWithValue<ARangeTakesDefaultRange> for T {}
+
 /// A file the user sends: `UploadedFile`, `Vec<UploadedFile>`, or an `Option` of one. Only the
 /// framework's own type is stored, so no other type can be one.
 #[diagnostic::on_unimplemented(
@@ -134,6 +195,28 @@ macro_rules! marks {
 marks!(Numerical: i8, i16, i32, i64, u8, u16, u32, u64, usize, f32, f64, Decimal);
 marks!(WholeNumber: i8, i16, i32, i64, u8, u16, u32, u64);
 marks!(Dated: Timestamp, ZonedDateTime, Date, DateTime);
+/// Implements [`Ranged`] for each type, whose ranges have ends of the type after it.
+macro_rules! ranged {
+    ($($type:ty => $end:ty),* $(,)?) => {
+        $(
+            #[diagnostic::do_not_recommend]
+            impl Ranged for $type {
+                type End = $end;
+            }
+        )*
+        #[diagnostic::do_not_recommend]
+        impl<T: Ranged> Ranged for Option<T> {
+            type End = T::End;
+        }
+    };
+}
+
+ranged!(
+    i8 => i8, i16 => i16, i32 => i32, i64 => i64, u8 => u8, u16 => u16, u32 => u32, u64 => u64, usize => usize,
+    f32 => f32, f64 => f64, Decimal => Decimal,
+    Timestamp => Date, ZonedDateTime => Date, Date => Date, DateTime => Date,
+);
+
 marks!(Timed: Timestamp, ZonedDateTime, DateTime, Time);
 marks!(Textual: String);
 marks!(FilePath: String, Json<Vec<String>>);
