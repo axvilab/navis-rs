@@ -6,11 +6,15 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-17
+
 ### Changed
 
 - In English the button and the form for a new record say "New product" where they said
   "Product: new record", and a picker's button to change its record says "Edit customer". Other
   languages keep their words, and so does a panel that words them itself.
+- The documentation begins with "Start", and the table, the form and every field have pages with
+  pictures. The longer guides stay beside them.
 
 ## [0.10.0] - 2026-12-16
 

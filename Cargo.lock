@@ -2885,7 +2885,7 @@ dependencies = [
 
 [[package]]
 name = "navis"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "ammonia",
  "fixed_decimal",
@@ -2923,7 +2923,7 @@ dependencies = [
 
 [[package]]
 name = "navis-macros"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "proc-macro2",
  "quote",
