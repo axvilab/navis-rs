@@ -8,7 +8,7 @@ use serde::Serialize;
 use super::{Align, Color, ColumnSpec, Look, of_value, text_of};
 use crate::block::Block;
 use crate::form::probe::ValueShape;
-use crate::icon::alias;
+use crate::icon::Icon;
 pub(crate) use crate::kind::CellContext;
 use crate::kind::{CellContent, Shape, Shows};
 
@@ -476,12 +476,12 @@ fn automatic(value: &CellValue, seconds: bool, cx: &CellContext<'_>) -> String {
 /// not a problem: its cross is grey.
 fn boolean(cell: &mut Cell, flag: bool, cx: &CellContext<'_>) {
     let (icon, color, label) = if flag {
-        (alias::TABLE_BOOLEAN_TRUE, Color::Success, "Yes")
+        (Icon::CircleCheck, Color::Success, "Yes")
     } else {
-        (alias::TABLE_BOOLEAN_FALSE, Color::Neutral, "No")
+        (Icon::CircleX, Color::Neutral, "No")
     };
     cell.kind = "icon";
-    cell.icon = cx.icons.get(icon).map(|icon| icon.svg("nv-icon"));
+    cell.icon = Some(icon.svg("nv-icon"));
     cell.color = Some(color.as_str());
     cell.text = cx.i18n.get(cx.lang, label, &[]);
 }

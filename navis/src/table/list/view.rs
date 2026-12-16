@@ -328,7 +328,6 @@ pub(crate) struct TableView {
 pub(crate) struct ViewContext<'a> {
     pub lang: &'a str,
     pub i18n: &'a I18n,
-    pub icons: &'a IconSet,
     pub now: Timestamp,
     pub zone: &'a TimeZone,
     /// The table's own address, such as `/admin/products`: its records' forms and actions are
@@ -367,7 +366,6 @@ impl ViewContext<'_> {
             lang: self.lang,
             i18n: self.i18n,
             formats,
-            icons: self.icons,
             now: self.now,
             zone: self.zone,
             seconds: false,

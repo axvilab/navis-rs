@@ -21,7 +21,6 @@ use super::{COLUMN_WIDTHS, COMMITTED, text_of, typing};
 use crate::form::probe::Search;
 use crate::format::Formats;
 use crate::i18n::{I18n, Names};
-use crate::icon::IconSet;
 use laravel::stream::{BoxStream, try_stream};
 use laravel::time::Timestamp;
 use laravel::time::tz::TimeZone;

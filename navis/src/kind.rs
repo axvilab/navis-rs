@@ -41,7 +41,7 @@ use laravel::time::{Timestamp, tz::TimeZone};
 use crate::block::Block;
 use crate::format::Formats;
 use crate::i18n::I18n;
-use crate::icon::{Icon, IconSet};
+use crate::icon::Icon;
 use crate::look::{Align, Color};
 use crate::value::{Dated, FilePath, Numerical, Textual, Timed, WholeNumber};
 use crate::{Currency, resource};
@@ -160,7 +160,6 @@ pub struct CellContext<'a> {
     pub(crate) lang: &'a str,
     pub(crate) i18n: &'a I18n,
     pub(crate) formats: &'a Formats,
-    pub(crate) icons: &'a IconSet,
     pub(crate) now: Timestamp,
     pub(crate) zone: &'a TimeZone,
     /// The column shows times to the second.

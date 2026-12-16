@@ -19,7 +19,7 @@ use crate::Language;
 use crate::csp::{self, Csp, Policy};
 use crate::form::Columns;
 use crate::i18n::I18n;
-use crate::icon::{self, IconSet};
+use crate::icon;
 use crate::menu::{InUserMenu, MenuItem};
 use crate::resource::{self, AnyResource};
 use crate::routes;
@@ -127,7 +127,6 @@ pub(crate) struct Settings {
     pub density_switch: bool,
     pub theme_switch: bool,
     pub i18n: Arc<I18n>,
-    pub icons: Arc<IconSet>,
     /// Sign-in attempts one address may make a minute; `None` for no limit.
     pub login_attempts: Option<u32>,
     /// Whether the sign-in page offers "Forgot your password?".
@@ -1050,7 +1049,6 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         // The application's own words come last, so they win over a plugin's.
         let translations = [self.added.translations.as_slice(), &self.translations].concat();
         let i18n = I18n::new(&self.languages, &translations).unwrap_or_else(|error| panic!("Navis: {error}"));
-        let icons = IconSet::new(&[]).unwrap_or_else(|error| panic!("Navis: {error}"));
         crate::table::pages_checked(&self.path, "panel", &self.page_sizes, Some(self.per_page));
         // A builder's number: the type would make every call `NonZeroU32::new(5).unwrap()`.
         assert!(
@@ -1141,7 +1139,6 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             density_switch: self.density_switch,
             theme_switch: self.theme_switch,
             i18n: Arc::new(i18n),
-            icons: Arc::new(icons),
             login_attempts: self.login_attempts,
             password_reset: self.password_reset,
             verification: self.verification,
@@ -1195,7 +1192,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         for &(plugin, files) in &self.added.assets {
             app.routing().assets(plugin, files);
         }
-        let (icons, texts, choices) = (settings.icons.clone(), settings.i18n.clone(), settings.i18n.clone());
+        let (texts, choices) = (settings.i18n.clone(), settings.i18n.clone());
         let notices = settings.clone();
         app.views().minijinja(move |environment| {
             // The notices sent with `Notice::send` while the page was drawn.
@@ -1233,8 +1230,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             environment.add_function("navis_chart", |state: &JinjaState<'_, '_>, props: Value| {
                 crate::block::chart::chart_function(state, &props)
             });
-            let icons = icons.clone();
-            environment.add_function("svg_icon", move |kwargs: Kwargs| icon::icon_function(&icons, &kwargs));
+            environment.add_function("svg_icon", |kwargs: Kwargs| icon::icon_function(&kwargs));
             // `__` and `trans_choice`, as the framework's coming translations name them.
             let texts = texts.clone();
             environment.add_function("__", move |text: &str, kwargs: Kwargs| {

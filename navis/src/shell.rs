@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 use crate::i18n;
-use crate::icon::alias;
 use crate::menu::{Items, Link, arranged};
 use crate::panel::{Navigation, Settings};
 use crate::resource::Kind;
@@ -344,7 +343,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
     let sign_out = json!({
         "label": text("Sign out"),
         "url": url("/logout"),
-        "icon": settings.icons.get(alias::USER_MENU_SIGN_OUT).map(|icon| icon.svg("nv-icon")),
+        "icon": Icon::LogOut.svg("nv-icon"),
         "new_tab": false,
         "color": "gray",
         "post": true,
@@ -360,7 +359,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         json!({
             "label": text("Profile"),
             "url": url("/profile"),
-            "icon": settings.icons.get(alias::USER_MENU_PROFILE).map(|icon| icon.svg("nv-icon")),
+            "icon": Icon::CircleUser.svg("nv-icon"),
             "new_tab": false,
             "color": "gray",
             "post": false,
