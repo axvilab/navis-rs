@@ -203,6 +203,21 @@
           </tr>
           {% endfor %}
         </tbody>
+        {%- if table.footers %}
+        {#- What each column comes to over every record the list finds, whatever the page. -#}
+        <tfoot>
+          <tr aria-label="{{ __("All matching records") }}">
+            {% if table.boxes %}<td class="nv-select-cell"></td>{% endif %}
+            {%- for footers in table.footers %}
+            {%- set column = table.columns[loop.index0] %}
+            <td data-col="{{ column.name }}" data-align="{{ column.align }}" data-label="{{ column.label }}"{% if column.visible_from %} data-visible-from="{{ column.visible_from }}"{% endif %}{% if column.hidden %} data-user-hidden{% endif %}>
+              {%- for footer in footers %}<span class="nv-footer"><span class="nv-footer-label">{{ footer.label }}</span> <span class="nv-footer-value">{{ footer.text }}</span></span>{% endfor -%}
+            </td>
+            {%- endfor %}
+            {% if table.has_actions %}<td class="nv-actions-cell" data-trailing></td>{% endif %}
+          </tr>
+        </tfoot>
+        {%- endif %}
       </table>
     </div>
     {#- Nothing to show: the headings and the search stay above, so a search that found nothing

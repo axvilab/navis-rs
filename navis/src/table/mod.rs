@@ -61,17 +61,19 @@ use crate::relation::{Related, RelationKind, RelationSpec};
 mod build;
 mod column_options;
 pub mod cursor;
+pub(crate) mod footers;
 mod many;
 mod spec;
 mod table_options;
 pub(crate) mod tabs;
 
 pub use self::cursor::{
-    AfterSetting, ColumnCursor, ColumnItem, Complete, Cursor, FilterCursor, FilterItem, ImageCursor, NoItem,
-    OnAggregate, OnColumn, OnComputed, OnCountFilter, OnFilter, OnImage, OnManyToMany, OnManyToManyFilter, OnRelated,
-    OnRelatedFilter, OwnColumnCursor, RelatedRecord, RelationCursor, RelationFilterCursor, RelationTo,
+    AfterSetting, ColumnCursor, ColumnItem, Complete, Cursor, FilterCursor, FilterItem, FooterCursor, ImageCursor,
+    NoItem, OnAggregate, OnColumn, OnComputed, OnCountFilter, OnFilter, OnImage, OnManyToMany, OnManyToManyFilter,
+    OnRelated, OnRelatedFilter, OwnColumnCursor, RelatedRecord, RelationCursor, RelationFilterCursor, RelationTo,
     SearchableCursor, ShowsRecord, SortableCursor, TypedFilterCursor, ValueCursor,
 };
+pub(crate) use self::footers::Footer;
 pub(crate) use self::many::*;
 pub(crate) use self::spec::*;
 pub(crate) use self::tabs::TabSpec;

@@ -13,8 +13,8 @@ use super::cell::{self, Cell, CellContext, Kind};
 use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::filter::{self, Chosen, FilterShape, FilterSpec};
 use super::{
-    ButtonContent, ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, RowActions, Screen, TableSpec, Titled,
-    Width, Withheld,
+    ButtonContent, ColumnSpec, ColumnTitles, Direction, Footer, Load, Many, ManyCell, RowActions, Screen, TableSpec,
+    Titled, Width, Withheld,
 };
 use super::{COLUMN_WIDTHS, COMMITTED, text_of, typing};
 use crate::form::probe::Search;
@@ -28,11 +28,13 @@ use laravel::time::tz::TimeZone;
 mod filters;
 mod query;
 mod tabs;
+mod totals;
 mod view;
 
 pub(crate) use self::filters::*;
 pub(crate) use self::query::*;
 pub(crate) use self::tabs::*;
+pub(crate) use self::totals::*;
 pub(crate) use self::view::*;
 
 /// The most rows a page shows, for "All" or a table that isn't paginated: past it the pages

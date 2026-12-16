@@ -311,6 +311,40 @@ that says why:
 - the form asks for something no record gives, such as a required `reason` that is no column.
   Make it an `Option`, or start it from the resource's `edit`.
 
+## What the columns come to
+
+`.footer_sum()`, `.footer_avg()`, `.footer_range()` and `.footer_count()` after a column put a sum, an
+average, the smallest and the largest value, or a count under it:
+
+```rust
+table
+    .column(Order::total_cents)
+    .money_minor(Currency::USD)
+    .footer_sum()
+    .footer_avg()
+    .column(Order::placed_at)
+    .footer_range()
+```
+
+They are over every record the list finds, not over the page: those of the open tab, the search and
+the filters, of what the resource's `fn query` gives the user, and in a related list those of its
+record. One query reads them all, and the list's count with them.
+
+- A footer shows as its column does: money as money, a date on the panel's clock.
+- A sum and an average follow a column of numbers, a range one of numbers or dates, and a count any
+  column. Empty values are left out: an average is of the records that have one, and
+  `.footer_count()` says how many do. In a column of yes and no it says how many say yes.
+- They follow columns of the model itself. A computed column, a relation's and an encrypted one take
+  none, and a footer there doesn't compile; under a related record's column, `.show(..)`, it stops the
+  application at start.
+- A newtype over a number has them with one line, `impl navis::Numerical for Cents {}`.
+- A column [some users don't get](#columns-some-users-dont-get) takes its footers with it: for them
+  they aren't worked out at all.
+- A [`RecordList`](pages.md#records-of-a-resource) on a page has the footers of the columns it shows,
+  over all of its records and not the few it draws. A card has none, nor does the CSV.
+
+Under a very large table the sums cost what its count does, a read of every record found.
+
 ## Filters
 
 `.filter(..)` adds a filter of a column or a relation, drawn by its type: values to tick for an

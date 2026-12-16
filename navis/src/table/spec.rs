@@ -170,6 +170,8 @@ pub(crate) struct ColumnSpec<M> {
     pub relation: Option<RelationColumn>,
     /// The to-many relation the column shows; `read` reads the row's key.
     pub many: Option<ManyColumn<M>>,
+    /// What stands under the column, worked out over every record the list finds.
+    pub footers: Vec<Footer>,
     /// Who gets the column; for anyone else the table doesn't have it.
     pub rules: Rules,
 }
@@ -375,6 +377,7 @@ impl<M> ColumnSpec<M> {
             disk: None,
             relation: None,
             many: None,
+            footers: Vec::new(),
             rules: Rules::default(),
         }
     }

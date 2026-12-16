@@ -375,6 +375,18 @@ fn shown<M>(
     cell
 }
 
+/// `value` in words, as a column that looks so writes it: what stands under the column.
+pub(crate) fn text(look: Look<'_>, value: &CellValue, cx: &CellContext<'_>) -> String {
+    let cx = CellContext {
+        seconds: look.seconds,
+        ..*cx
+    };
+    match look.kind.map(|shows| shows.show(value, &cx)) {
+        Some(content) if !content.text.is_empty() => content.text,
+        _ => automatic(value, look.seconds, &cx),
+    }
+}
+
 /// A value without a kind, shown by its type: a boolean as an icon, an enum's value in words,
 /// a number, a date or a time as the reader's language writes it, the rest as it is.
 fn automatic_cell(cell: &mut Cell, look: Look<'_>, value: &CellValue, limit: Option<usize>, cx: &CellContext<'_>) {

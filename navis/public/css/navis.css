@@ -1046,6 +1046,12 @@ summary.nv-filter-item::marker { content: ""; }
 @media (max-width: 48rem) {
   .nv-group-row { display: none; }
 }
+/* What the columns come to, under them: each footer its name above its value. */
+.nv-table tfoot td { padding-block: calc(var(--px) * 0.6); border-top: 1px solid var(--nv-line-strong); border-bottom: 0; background: var(--nv-surface-2); vertical-align: top; }
+.nv-footer { display: block; }
+.nv-footer + .nv-footer { margin-top: calc(var(--px) * 0.35); }
+.nv-footer-label { display: block; color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); }
+.nv-footer-value { font-weight: 600; font-variant-numeric: tabular-nums; }
 .nv-table td[data-valign="start"] { vertical-align: top; }
 .nv-table td[data-valign="end"] { vertical-align: bottom; }
 /* Columns shown only from, or hidden from, a screen width (md 48rem … 2xl 96rem). */
@@ -3894,6 +3900,13 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-text:not([data-line-clamp]) { display: inline; max-width: none; }
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-main:has(.nv-cell-more) .nv-cell-text:not([data-line-clamp]) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-description { grid-column: 2 / -1; }
+  /* The footers as a card of their own: each column's name, then what it comes to. */
+  .nv-table tfoot { display: block; border-top: 1px solid var(--nv-line-strong); background: var(--nv-surface-2); }
+  .nv-table tfoot tr { display: block; padding: calc(var(--px) * 0.6) var(--px); }
+  .nv-table tfoot td { display: none; padding: var(--nv-space-1) 0; border: 0; background: none; white-space: normal; text-align: start; }
+  .nv-table tfoot td:has(.nv-footer):not([data-user-hidden], [data-visible-from], [data-hidden-default]:not([data-shown])) { display: block; }
+  .nv-table tfoot td::before { content: attr(data-label); color: var(--nv-muted); font-size: calc(var(--fs) * 0.9); }
+  .nv-footer, .nv-footer + .nv-footer { display: flex; justify-content: space-between; gap: var(--nv-space-6); margin: 0; }
   /* Copying is for a pointer that hovers; on a phone the record's page has the value. */
   .nv-table tbody td[data-col] .nv-copy { display: none; }
   .nv-table tbody td[data-col][data-user-hidden],

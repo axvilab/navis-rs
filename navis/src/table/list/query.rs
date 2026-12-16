@@ -315,6 +315,8 @@ pub(crate) struct Page<M> {
     /// The page shown: the one asked for, or the last one when that is past the end.
     pub number: u64,
     pub per_page: u64,
+    /// What stands under the columns, when any has a footer.
+    pub totals: Option<Totals>,
 }
 
 /// The rows of `query`, the records the user sees, that `state` asks for, every page of them,
@@ -524,8 +526,12 @@ pub(crate) async fn load<M: Model>(
     let last_possible = u64::try_from(i64::MAX).unwrap_or(u64::MAX) / per_page;
     let mut number = state.page.clamp(1, last_possible.max(1));
     let mut total = None;
+    let totals = shape.totals(&query).await?;
     if shape.table.counted {
-        let count = query.clone().count().await?;
+        let count = match &totals {
+            Some(totals) => totals.records,
+            None => query.clone().count().await?,
+        };
         // A page past the end shows the last one instead of an empty table.
         number = number.min(count.div_ceil(per_page).max(1));
         total = Some(count);
@@ -543,6 +549,7 @@ pub(crate) async fn load<M: Model>(
         has_more,
         number,
         per_page,
+        totals,
     })
 }
 
@@ -601,6 +608,7 @@ pub(crate) async fn first<M: Model>(
         has_more: false,
         number: 1,
         per_page: 1,
+        totals: None,
     })
 }
 

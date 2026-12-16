@@ -248,6 +248,8 @@ pub(crate) struct TableView {
     pub groups: Option<Vec<GroupCell>>,
     pub manager: Option<Manager>,
     pub rows: Vec<Row>,
+    /// What stands under each column, in their order, when the table has footers and rows.
+    pub footers: Vec<Vec<FooterView>>,
     pub searchable: bool,
     pub search: String,
     /// When the search box searches by itself, as `hx-trigger`; without it only Enter, which
@@ -570,6 +572,10 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
         columns: headers,
         tabs: Vec::new(),
         groups: arranged.group_row(&names),
+        footers: match &page.totals {
+            Some(totals) if !rows.is_empty() => columns.iter().map(|column| totals.of(column, &cells)).collect(),
+            _ => Vec::new(),
+        },
         manager: arranged.manager(&names),
         searchable: columns.iter().any(|column| shape.is_searched(column)),
         search: state.search.clone(),
