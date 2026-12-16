@@ -47,6 +47,8 @@ All notable changes to Navis are written down here. The format follows
 - The tab of a related list whose table is `without_count()` has no number, where it said 0.
 - On a phone a card's title starts at the left when the first column is a number, and a selected
   card is tinted as one piece, not cell by cell.
+- On a phone a dangerous button of a row or of a record's header folds to the end of the "⋯" menu,
+  where Delete stood above the menu's own actions.
 
 ## [0.8.0] - 2026-12-16
 

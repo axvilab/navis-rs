@@ -238,11 +238,15 @@
                 <div class="nv-row-menu"{% if not row.menu %} data-folded-only{% endif %}>
                 {%- call nv.dropdown(label=__("More actions"), trigger=more, placement="bottom-end", width="13rem") %}
                 <div class="nv-dd-list" role="group">
-                  {%- for action in row.inline + row.menu %}
+                  {#- A folded button that destroys goes after the menu's own actions, not above them. -#}
+                  {%- set folded = row.inline | rejectattr("color", "equalto", "danger") | list %}
+                  {%- set folded_last = row.inline | selectattr("color", "equalto", "danger") | list %}
+                  {%- for action in folded + row.menu + folded_last %}
+                  {%- set is_folded = loop.index0 < folded | length or loop.revindex0 < folded_last | length %}
                   {%- if action.refused %}
-                  {{ nv.refused_item(action.label, action.refused, icon=action.icon, color=action.color, folded=loop.index0 < row.inline | length) }}
+                  {{ nv.refused_item(action.label, action.refused, icon=action.icon, color=action.color, folded=is_folded) }}
                   {%- else %}
-                  <button type="submit" form="{{ own_id }}row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if loop.index0 < row.inline | length %} data-folded{% endif %}{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}{% if action.leaves %} data-leaves{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
+                  <button type="submit" form="{{ own_id }}row-actions" formaction="{{ action.url }}" name="records[]" value="{{ row.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if is_folded %} data-folded{% endif %}{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}{% if action.leaves %} data-leaves{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
                   {%- endif %}
                   {%- endfor %}
                 </div>
