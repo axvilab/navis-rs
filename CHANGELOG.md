@@ -6,6 +6,12 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- In English the button and the form for a new record say "New product" where they said
+  "Product: new record", and a picker's button to change its record says "Edit customer". Other
+  languages keep their words, and so does a panel that words them itself.
+
 ## [0.10.0] - 2026-12-16
 
 ### Added

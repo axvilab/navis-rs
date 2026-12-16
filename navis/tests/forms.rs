@@ -155,13 +155,13 @@ async fn the_form_has_a_field_for_each_field_of_the_input(connection: Connection
         .await
         .assert_ok()
         .assert_see("href=\"/admin/orders/create\"")
-        .assert_see("Order: new record");
+        .assert_see("New order");
 
     app.get("/admin/orders/create")
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("<title>Order: new record · Harbor Supplies</title>")
+        .assert_see("<title>New order · Harbor Supplies</title>")
         .assert_see("action=\"/admin/orders\"")
         .assert_see_in_order(&[
             "name=\"reference\"",
@@ -463,7 +463,7 @@ async fn forms_open_where_the_resource_says(connection: ConnectionConfig) -> lar
         .assert_ok()
         .assert_see("<dialog class=\"nv-modal\" id=\"nv-form-dialog\"")
         .assert_see("data-open-on-load")
-        .assert_see("Order: new record")
+        .assert_see("New order")
         .assert_see("id=\"nv-dialog-form\" hx-post=\"/admin/orders\"")
         .assert_see("name=\"back\" value=\"/admin/orders?sort=reference\"")
         .assert_see("data-modal-close")
@@ -850,7 +850,7 @@ async fn create_buttons_name_the_record(connection: ConnectionConfig) -> laravel
     page("de", "/admin/orders").await.assert_see("Bestellung anlegen");
     // German's phrase isn't borrowed by another language.
     page("uk", "/admin/orders").await.assert_see("Order: новий запис");
-    page("en", "/admin/products").await.assert_see("Product: new record");
+    page("en", "/admin/products").await.assert_see("New product");
     for (lang, label) in [
         ("uk", "Товар: новий запис"),
         ("de", "Product: neuer Datensatz"),

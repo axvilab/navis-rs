@@ -282,22 +282,32 @@ impl Info {
 
     /// What creates a record, on buttons and as the new record's form's title: the phrase the
     /// panel's texts in `lang` give for "Create " and the label in lower case, such as
-    /// "Create customer": "Створити клієнта"; else the label and "new record", which reads
-    /// right in every language: "Customer: new record", "Клієнт: новий запис".
+    /// "Create customer": "Створити клієнта"; else "New customer" in English, and in another
+    /// language the label and "new record", which reads right whatever the label's gender:
+    /// "Клієнт: новий запис".
     pub(crate) fn create_label(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
         let phrase = format!("Create {}", self.label.to_lowercase());
         i18n.own(lang, &phrase)
-            .unwrap_or_else(|| i18n.get(lang, ":Label: new record", &[("label", self.label(i18n, lang))]))
+            .unwrap_or_else(|| self.with_label(i18n, lang, ":Label: new record", "New"))
     }
 
     /// What changes a picked record, on a picker's edit button: the phrase the panel's texts in
     /// `lang` give for "Edit " and the label in lower case, such as "Edit customer": "Kunden
-    /// bearbeiten"; else the label and "edit", which reads right in every language:
-    /// "Customer: edit", "Клієнт: редагування".
+    /// bearbeiten"; else "Edit customer" in English, and in another language the label and
+    /// "edit": "Клієнт: редагування".
     pub(crate) fn edit_label(&self, i18n: &crate::i18n::I18n, lang: &str) -> String {
         let phrase = format!("Edit {}", self.label.to_lowercase());
         i18n.own(lang, &phrase)
-            .unwrap_or_else(|| i18n.get(lang, ":Label: edit", &[("label", self.label(i18n, lang))]))
+            .unwrap_or_else(|| self.with_label(i18n, lang, ":Label: edit", "Edit"))
+    }
+
+    /// `text` with the label in `lang`; in English, where nobody reworded it, `verb` and the label.
+    fn with_label(&self, i18n: &crate::i18n::I18n, lang: &str, text: &str, verb: &str) -> String {
+        let label = self.label(i18n, lang);
+        if crate::i18n::is_english(lang) && i18n.own(lang, text).is_none() {
+            return format!("{verb} {}", in_sentence(&label));
+        }
+        i18n.get(lang, text, &[("label", label)])
     }
 
     /// What a question's `:title` names in the form for a new record, which has no title yet:
@@ -459,6 +469,18 @@ pub(crate) fn words(name: &str) -> String {
     out
 }
 
+/// An English label inside a sentence: in lower case, but for words such as `API`.
+fn in_sentence(label: &str) -> String {
+    let word = |word: &str| {
+        if word.chars().skip(1).any(char::is_uppercase) {
+            word.to_owned()
+        } else {
+            word.to_lowercase()
+        }
+    };
+    label.split(' ').map(word).collect::<Vec<_>>().join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use std::any::TypeId;
@@ -522,5 +544,11 @@ mod tests {
         assert_eq!(words("price_cents"), "Price cents");
         assert_eq!(words("id"), "Id");
         assert_eq!(short_name("app::admin::OrderItems"), "OrderItems");
+    }
+
+    #[test]
+    fn a_label_in_a_sentence_keeps_its_abbreviations() {
+        assert_eq!(super::in_sentence("Order line"), "order line");
+        assert_eq!(super::in_sentence("API key"), "API key");
     }
 }
