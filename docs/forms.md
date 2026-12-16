@@ -1,5 +1,5 @@
 ---
-title: Forms
+title: Forms in detail
 order: 2
 ---
 
@@ -327,70 +327,6 @@ has, where more than seven would be a select with search.
 `.radio()` and `.buttons()` also lay out the fixed choices of a field kind that draws
 `Control::select(..)`, named after `.kind(..)`. On a field with no fixed choices they stop the
 application at start. Of `.searchable()` and these, the one named last holds.
-
-## Suggestions and the first field
-
-`.suggestions(..)` offers texts as the user types, in the browser's own list; any other text may
-still be typed. `.autofocus()` starts the cursor in the field when the form opens, on its page or
-in a dialog:
-
-```rust
-form.field(Customer::name)
-    .autofocus()
-    .field(Customer::city)
-    .suggestions(["Odesa", "Gdansk", "Rotterdam"])
-```
-
-Suggestions go with a box of one line, not with `.textarea()` or `.markdown()`. One field of a
-form takes the cursor; a second `.autofocus()` stops the application at start, naming both. A form
-sent back with what is wrong leads to its first mistake instead, and a field not shown when the
-form opens doesn't take the cursor.
-
-All of these work the same on an action's form and a page's `InputForm`; what stops the
-application at start there stops a page's form when the page is drawn.
-
-## Dates and times
-
-A date, a time of day or a moment is the browser's own box, with a button beside it that opens a
-calendar: month and day names in the panel's language, the language's twelve- or 24-hour clock,
-"Today" or "Now" on the panel's clock, and "Clear". The keyboard works in it: the arrows between
-days, Page Up and Page Down for the month before and after, Enter to pick, Escape to close.
-
-The week starts on the day the language's region starts it (Monday in Ukrainian, Sunday in US
-English). The panel may set it for every language:
-
-```rust
-.first_day(Weekday::Monday)
-```
-
-A moment (`Timestamp`) is shown and typed on the panel's clock (its `.timezone(..)`) and saved
-in UTC. Without the script the box is the browser's own and takes typing.
-
-## Markdown
-
-`.markdown()` edits text as Markdown: buttons above the box put marks around what is chosen
-(bold, italic, a link, code; Ctrl+B, Ctrl+I, Ctrl+K, Ctrl+E) or before its lines (a heading, a
-quote, lists), and Enter in a list starts the next item.
-
-Three modes sit above the box: "Write", "Preview" and "Side by side". The panel draws the
-preview, with tables, task lists and strikethrough, the same way the record's page shows the
-text, and cleans it, so what people type never adds a script, a style, a handler or a field to
-the page. Side by side puts the preview beside the text and draws it again once typing pauses
-(after two seconds when the text is longer than 50,000 characters). It is offered on windows at
-least as wide as a laptop's and not in a dialog; on a narrower window the field shows the text.
-A form opens on the text, or side by side when that was the reader's last choice in this
-browser. The preview is drawn at most 120 times a minute for each user.
-
-Without the script the field is a plain box with a "Preview" button under it, which opens the
-text as the panel draws it on a page of its own in a new tab; the form keeps what was typed.
-
-## Money
-
-`.money_minor(Currency::USD)` edits an amount held in cents (`.money(..)` for whole units). The
-box shows the currency's code (`USD`) on the side the language writes it, and the amount with the
-language's decimal separator; people may type it their own way (`1 234,50`, or `1,234` for a
-thousand and more where the decimals follow a point), and the form reads it back in the
-currency's own decimals.
 
 ## Encrypted columns
 
