@@ -1267,8 +1267,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 .await?;
             self.fill_rows(request, RowsFrom::Edited(&record), &mut sections, reader)
                 .await?;
-            self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
-                .await;
+            self.stored_files(form, &mut sections).await;
             Ok(Some(EditForm {
                 title: R::title(&record),
                 sections,

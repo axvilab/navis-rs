@@ -762,7 +762,7 @@ impl EntryView {
 }
 
 /// A run of values under one heading; the values before the first section have none.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub(crate) struct EntrySection {
     /// The tab this run of values starts.
     pub tab: Option<crate::form::PartView>,
