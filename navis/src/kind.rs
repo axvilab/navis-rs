@@ -350,7 +350,7 @@ impl<T: Numerical> ColumnKind<T> for MoneyKind {
 /// `.money_minor(Currency::USD)`.
 #[derive(Clone, Copy, Debug)]
 pub struct MinorMoneyKind {
-    currency: Currency,
+    pub(crate) currency: Currency,
 }
 
 impl MinorMoneyKind {

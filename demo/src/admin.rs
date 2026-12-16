@@ -185,6 +185,8 @@ impl Resource for Products {
             .reorderable_columns()
             .row_actions(RowActions::FirstInline(1))
             .filter(Product::status)
+            .default_value(Status::Active)
+            .default_value(Status::Draft)
             .filter(Product::category)
             .filter(Product::collections)
             .filter(Product::origin)

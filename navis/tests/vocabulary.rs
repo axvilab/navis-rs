@@ -22,6 +22,8 @@ const NEVER: &[(&str, &str)] = &[
 /// field or a form can switch off what the panel switched on.
 const LAYERED: &[&str] = &[
     "extreme_page_links",
+    "remember",
+    "remember_lists",
     "close_on_click_away",
     "warn_unsaved",
     "creatable_pickers",

@@ -96,7 +96,7 @@ pub use crate::screen::{Places, Screens};
 pub use crate::search::{SearchResult, SearchTerm};
 pub use crate::table::{Complete, Cursor, Direction, PageSize, RowActions, Table, Trigger};
 pub use crate::url::PanelAddress;
-pub use crate::value::{Dated, FilePath, Holds, Monetary, Numerical, Textual, Timed, Uploaded, WholeNumber};
+pub use crate::value::{Dated, FilePath, Holds, Monetary, Numerical, Ranged, Textual, Timed, Uploaded, WholeNumber};
 pub use crate::window::Window;
 /// What a page and other code of the panel return: the framework's own result.
 pub use laravel::Result;

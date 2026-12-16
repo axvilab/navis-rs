@@ -378,6 +378,8 @@ pub(crate) struct TableSpec<M> {
     pub(crate) default_sort: Option<(&'static str, Direction)>,
     /// Whether the table counts its rows to show page numbers and a total.
     pub(crate) counted: bool,
+    /// Whether the list opens as its user left it; the panel's choice when not set.
+    pub(crate) remember: Option<bool>,
     /// The headings over groups of columns, as given.
     pub(crate) groups: Vec<String>,
     /// Whether users may put the columns in their own order.

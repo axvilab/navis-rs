@@ -69,6 +69,9 @@ pub(crate) fn page_sizes<M: Model>(table: &TableSpec<M>, panel: &crate::panel::S
 /// The longest search a table runs; the rest of a longer one is dropped.
 const SEARCH_LIMIT: usize = 200;
 
+/// The address's parameters that are the table's whatever it filters by.
+const OWN: [&str; 5] = ["search", "sort", "page", "per_page", "tab"];
+
 /// A table's query string, as it arrives. Everything is text so a broken value is ignored instead
 /// of failing the page.
 #[laravel::query]
@@ -93,6 +96,9 @@ pub(crate) struct ListState {
     /// The filters set, by name, as the address writes them: what it gave until the table has
     /// read them, then only what the table understood.
     pub filters: Vec<(String, String)>,
+    /// Its address is written with a parameter of the table, `?page=1` for the plain one: the
+    /// address alone says something else, such as the filters the list opens with.
+    pub written_out: bool,
 }
 
 impl ListState {
@@ -125,12 +131,33 @@ impl ListState {
             },
             tab: params.tab.clone().filter(|tab| !tab.is_empty()),
             filters: filter::raw(query),
+            // Also one with nothing in it, as a search box that was cleared sends.
+            written_out: form_urlencoded::parse(query.unwrap_or("").as_bytes())
+                .any(|(name, _)| OWN.contains(&name.as_ref())),
         }
     }
 
+    /// Whether it is every record in the table's own order, on whichever page.
+    pub(crate) fn is_plain(&self) -> bool {
+        self.search.is_empty()
+            && self.sort.is_none()
+            && self.per_page.is_none()
+            && self.tab.is_none()
+            && self.filters.is_empty()
+    }
+
     /// The address of the table at `base` in this state. The first page and an empty search are
-    /// left out, so the plain address is the plain table.
+    /// left out, so the plain address is the plain table, unless that is
+    /// [written out](Self::written_out).
     pub(crate) fn url(&self, base: &str) -> String {
+        match self.query().as_str() {
+            "" => base.to_owned(),
+            query => format!("{base}?{query}"),
+        }
+    }
+
+    /// The query string of that address.
+    pub(crate) fn query(&self) -> String {
         let mut pairs: Vec<(&str, String)> = Vec::new();
         if let Some(tab) = &self.tab {
             pairs.push(("tab", tab.clone()));
@@ -148,17 +175,14 @@ impl ListState {
         if let Some(size) = self.per_page {
             pairs.push(("per_page", size_text(size)));
         }
-        if self.page > 1 {
-            pairs.push(("page", self.page.to_string()));
-        }
-        if pairs.is_empty() {
-            return base.to_owned();
+        if self.page > 1 || (self.written_out && pairs.is_empty()) {
+            pairs.push(("page", self.page.max(1).to_string()));
         }
         let query: Vec<String> = pairs
             .iter()
             .map(|(name, value)| format!("{name}={}", encode(value)))
             .collect();
-        format!("{base}?{}", query.join("&"))
+        query.join("&")
     }
 
     pub(crate) fn with_page(&self, page: u64) -> Self {
@@ -282,6 +306,23 @@ mod tests {
             per_page: some(per_page),
             tab: None,
         }
+    }
+
+    #[test]
+    fn the_plain_table_is_written_out_where_its_address_means_another() {
+        let base = "/admin/products";
+        let cleared = ListState::from_query("page=1");
+        assert_eq!(cleared.url(base), "/admin/products?page=1");
+        assert_eq!(ListState::from_query("search=").url(base), "/admin/products?page=1");
+        let found = ListState {
+            search: "rope".to_owned(),
+            ..cleared
+        };
+        assert_eq!(found.url(base), "/admin/products?search=rope", "said already");
+        assert!(
+            !ListState::from_query("status=paid").written_out,
+            "maybe no filter of the table"
+        );
     }
 
     #[test]

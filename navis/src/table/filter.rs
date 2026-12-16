@@ -11,18 +11,45 @@ use std::sync::Arc;
 
 use laravel::db::{Condition, col};
 use laravel::model::RelationCount;
+use laravel::time::Timestamp;
 use laravel::time::civil::Date;
+use laravel::time::tz::TimeZone;
 use serde::de::DeserializeOwned;
 
 use crate::allowed::Rules;
 use crate::form::probe::{self, ValueShape};
-use crate::kind::{ChoiceFilter, DateRangeFilter, FilterContext, Filters, NumberRangeFilter, TextFilter, YesNoFilter};
+use crate::format::Formats;
+use crate::kind::{
+    ChoiceFilter, DateRangeFilter, FilterContext, Filters, MinorMoneyKind, MoneyKind, NumberRangeFilter, TextFilter,
+    YesNoFilter,
+};
 
 /// The names the address keeps for the table itself, which no filter may take.
 pub(crate) const RESERVED: [&str; 6] = ["search", "sort", "page", "per_page", "view", "tab"];
 
 /// The longest value of a filter the address may give; the rest is dropped.
 const LONGEST: usize = 200;
+
+/// The ends of a range on a day, each as its text.
+type EndsOn = dyn Fn(Date) -> (Option<String>, Option<String>) + Send + Sync;
+
+/// What a filter is set to until the user says otherwise.
+#[derive(Clone)]
+pub(crate) enum Starts {
+    /// These values, as their text.
+    Values(Vec<String>),
+    /// The range worked out from the day it is.
+    Range(Arc<EndsOn>),
+}
+
+impl std::fmt::Debug for Starts {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Values(values) => write!(formatter, "Values({values:?})"),
+            Self::Range(_) => formatter.write_str("Range"),
+        }
+    }
+}
 
 /// What a filter asks for: what its kind says, or, through a relation, of the related records.
 #[derive(Clone, Debug)]
@@ -57,6 +84,8 @@ pub(crate) struct FilterSpec {
     pub plain_number: bool,
     /// How long typing in its boxes pauses before it applies; the panel's when not set.
     pub debounce: Option<std::time::Duration>,
+    /// What it is set to when the list opens.
+    pub starts: Option<Starts>,
     /// The relation a filter of [`FilterShape::Records`], [`FilterShape::Has`] or
     /// [`FilterShape::AtLeast`] goes through.
     pub relation: Option<FilterRelation>,
@@ -134,6 +163,7 @@ impl FilterSpec {
             shape: FilterShape::Kind(kind),
             values,
             debounce: None,
+            starts: None,
             relation: None,
             rules: Rules::default(),
         }
@@ -151,6 +181,7 @@ impl FilterSpec {
             values: None,
             plain_number: false,
             debounce: None,
+            starts: None,
             relation: Some(relation),
             rules: Rules::default(),
         }
@@ -190,6 +221,41 @@ impl FilterSpec {
         }
     }
 
+    /// What it is set to when the list opens on the day `today`, as the address writes it.
+    pub(crate) fn opens_with(&self, today: Date) -> Option<String> {
+        let text = self.starts.as_ref()?.text(self, today);
+        read(self, &text).map(|chosen| self.write(&chosen))
+    }
+
+    /// Stops at start when the filter can't be set to what it starts with.
+    pub(super) fn check_starts(&self, model: &str) {
+        let (Some(starts), FilterShape::Kind(kind)) = (&self.starts, &self.shape) else {
+            return;
+        };
+        let name = self.name;
+        if let Starts::Values(values) = starts {
+            let ranged = kind.kind::<NumberRangeFilter>().is_some()
+                || kind.kind::<DateRangeFilter>().is_some()
+                || kind.kind::<MoneyKind>().is_some()
+                || kind.kind::<MinorMoneyKind>().is_some();
+            assert!(
+                !ranged,
+                "Navis: the table of `{model}` starts its filter `{name}` with a value, but it asks for a range; use `.default_range(..)`"
+            );
+            let one = kind.kind::<TextFilter>().is_some() || kind.kind::<YesNoFilter>().is_some();
+            assert!(
+                !one || values.len() == 1,
+                "Navis: the table of `{model}` starts its filter `{name}` with {} values, but it is set to one; only a filter of choices takes `.default_value(..)` again",
+                values.len()
+            );
+        }
+        let text = starts.text(self, TimeZone::UTC.to_datetime(Timestamp::now()).date());
+        assert!(
+            text.len() <= LONGEST && read(self, &text).is_some(),
+            "Navis: the table of `{model}` starts its filter `{name}` with `{text}`, which the filter can't be set to"
+        );
+    }
+
     /// `chosen` as the address writes it.
     pub(crate) fn write(&self, chosen: &Chosen) -> String {
         match (chosen, &self.shape) {
@@ -199,6 +265,30 @@ impl FilterSpec {
             (Chosen::AtLeast(count), _) => count.to_string(),
             (Chosen::Kind(_), _) => String::new(),
         }
+    }
+}
+
+impl Starts {
+    /// What `filter` starts with on the day `today`, as a form would send it.
+    fn text(&self, filter: &FilterSpec, today: Date) -> String {
+        let range = match self {
+            Self::Values(values) => return values.join(","),
+            Self::Range(range) => range(today),
+        };
+        // Money kept in cents is asked for in whole units.
+        let cents = match &filter.shape {
+            FilterShape::Kind(kind) => kind.kind::<MinorMoneyKind>(),
+            _ => None,
+        };
+        let digits = cents.map(|kind| Formats::new("en").currency_digits(kind.currency.code()));
+        let end = |end: Option<String>| {
+            let end = end.unwrap_or_default();
+            match (digits, end.parse::<i128>()) {
+                (Some(digits), Ok(amount)) => crate::form::in_whole_units(amount, digits),
+                _ => end,
+            }
+        };
+        format!("{}..{}", end(range.0), end(range.1))
     }
 }
 
@@ -277,10 +367,15 @@ pub(crate) fn condition(filter: &FilterSpec, chosen: &Chosen, cx: &FilterContext
 
 #[cfg(test)]
 mod tests {
-    use super::{Chosen, FilterShape, FilterSpec, MOST_VALUES, raw, read};
+    use std::sync::Arc;
+
+    use laravel::time::civil::Date;
+
+    use super::{Chosen, FilterShape, FilterSpec, MOST_VALUES, Starts, raw, read};
     use crate::allowed::Rules;
     use crate::kind::{
-        ChoiceFilter, DateRangeFilter, Filters, NumberRangeFilter, TextFilter, YesNoFilter, in_minor_units,
+        ChoiceFilter, DateRangeFilter, Filters, MinorMoneyKind, NumberRangeFilter, TextFilter, YesNoFilter,
+        in_minor_units,
     };
 
     fn spec(shape: FilterShape) -> FilterSpec {
@@ -290,6 +385,7 @@ mod tests {
             values: None,
             plain_number: false,
             debounce: None,
+            starts: None,
             relation: None,
             rules: Rules::default(),
         }
@@ -398,5 +494,51 @@ mod tests {
         assert_eq!(in_minor_units("1.5", 0, false), Some(1));
         assert_eq!(in_minor_units("2.125", 3, false), Some(2125));
         assert_eq!(in_minor_units("cheap", 2, true), None);
+    }
+
+    /// Checks at start a filter of this shape that starts with these values.
+    fn starting(shape: FilterShape, values: &[&str]) {
+        let mut filter = spec(shape);
+        filter.starts = Some(Starts::Values(values.iter().map(|value| (*value).to_owned()).collect()));
+        filter.check_starts("Order");
+    }
+
+    #[test]
+    fn a_filter_opens_with_what_it_starts_with_as_the_address_writes_it() {
+        let mut filter = spec(choice());
+        let day = Date::constant(2026, 3, 11);
+        assert_eq!(filter.opens_with(day), None);
+        filter.starts = Some(Starts::Values(vec!["archived".to_owned(), "active".to_owned()]));
+        filter.check_starts("Order");
+        assert_eq!(filter.opens_with(day).as_deref(), Some("active,archived"));
+        let mut filter = spec(FilterShape::Kind(Filters::new::<_, i64>(MinorMoneyKind::new(
+            crate::Currency::JPY,
+        ))));
+        filter.starts = Some(Starts::Range(Arc::new(|_| (None, Some("500".to_owned())))));
+        filter.check_starts("Order");
+        assert_eq!(filter.opens_with(day).as_deref(), Some("..500"), "yen have no cents");
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "the table of `Order` starts its filter `x` with `paid`, which the filter can't be set to"
+    )]
+    fn a_value_the_filter_does_not_know_stops_the_start() {
+        starting(choice(), &["paid"]);
+    }
+
+    #[test]
+    #[should_panic(expected = "starts its filter `x` with 2 values, but it is set to one")]
+    fn two_values_of_a_text_stop_the_start() {
+        starting(
+            FilterShape::Kind(Filters::new::<_, String>(TextFilter)),
+            &["sea", "air"],
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "starts its filter `x` with a value, but it asks for a range; use `.default_range(..)`")]
+    fn a_value_of_a_range_stops_the_start() {
+        starting(dates(), &["2026-03-11"]);
     }
 }

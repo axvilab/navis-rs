@@ -1,0 +1,53 @@
+error[E0277]: a filter's option follows its filter, but here it follows `OnRelatedFilter<Customer>`
+  --> tests/compile-fail/table_default_value_on_relation.rs:57:35
+   |
+57 |     table.filter(Order::customer).default_value(7)
+   |                                   ^^^^^^^^^^^^^ needs a filter of a column right before it
+   |
+   = help: the trait `FilterCursor` is not implemented for `OnRelatedFilter<Customer>`
+   = note: name the filter first: `.filter(Product::stock).kind(..)`; a relation's filter asks what its own options say
+note: required by a bound in `table::table_options::<impl navis::Table<M, C>>::default_value`
+  --> src/table/table_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn default_value<V, K>(mut self, value: V) -> Self
+   |     where
+   |         C: FilterCursor,
+   |            ^^^^^^^^^^^^ required by this bound in `table::table_options::<impl Table<M, C>>::default_value`
+
+error[E0277]: a column's or a filter's option follows it, but here it follows `OnRelatedFilter<Customer>`
+  --> tests/compile-fail/table_default_value_on_relation.rs:57:5
+   |
+57 |     table.filter(Order::customer).default_value(7)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needs a column or a filter right before it
+   |
+   = help: the trait `ValueCursor` is not implemented for `OnRelatedFilter<Customer>`
+   = note: name the column or the filter first: `.column(Product::stock).kind(..)`, `.filter(Product::stock).kind(..)`; put the table's settings after them
+
+error[E0277]: a filter's option follows its filter, but here it follows `OnRelatedFilter<Customer>`
+  --> tests/compile-fail/table_default_value_on_relation.rs:61:35
+   |
+61 |     table.filter(Order::customer).default_range(|_| 1..)
+   |                                   ^^^^^^^^^^^^^ needs a filter of a column right before it
+   |
+   = help: the trait `FilterCursor` is not implemented for `OnRelatedFilter<Customer>`
+   = note: name the filter first: `.filter(Product::stock).kind(..)`; a relation's filter asks what its own options say
+note: required by a bound in `table::table_options::<impl navis::Table<M, C>>::default_range`
+  --> src/table/table_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn default_range<R>(mut self, range: impl Fn(Date) -> R + Send + Sync + 'static) -> Self
+   |     where
+   |         C: FilterCursor,
+   |            ^^^^^^^^^^^^ required by this bound in `table::table_options::<impl Table<M, C>>::default_range`
+
+error[E0277]: a column's or a filter's option follows it, but here it follows `OnRelatedFilter<Customer>`
+  --> tests/compile-fail/table_default_value_on_relation.rs:61:5
+   |
+61 |     table.filter(Order::customer).default_range(|_| 1..)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ needs a column or a filter right before it
+   |
+   = help: the trait `ValueCursor` is not implemented for `OnRelatedFilter<Customer>`
+   = note: name the column or the filter first: `.column(Product::stock).kind(..)`, `.filter(Product::stock).kind(..)`; put the table's settings after them

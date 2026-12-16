@@ -622,10 +622,12 @@ mod empty_values {
     }
 }
 
-/// Tabs over a list, from `docs/tables.md`.
+/// Tabs over a list and filters that start set, from `docs/tables.md`.
 mod tabs_guide {
     use laravel::model::model;
-    use navis::{PageContext, Resource, Table};
+    use laravel::prelude::ToSpan;
+    use laravel::time::Timestamp;
+    use navis::{Complete, PageContext, Resource, Table};
 
     use super::shop::OrderStatus;
     use crate::support::User;
@@ -635,6 +637,7 @@ mod tabs_guide {
         pub id: i64,
         pub status: OrderStatus,
         pub seller_id: i64,
+        pub placed_at: Timestamp,
     }
 
     pub struct SellersOrders;
@@ -654,6 +657,19 @@ mod tabs_guide {
                     Ok(Order::seller_id.eq(cx.user().id))
                 })
         }
+    }
+
+    fn starting(table: Table<Order>) -> Table<Order, impl Complete> {
+        table
+            .filter(Order::status)
+            .default_value(OrderStatus::Placed)
+            .default_value(OrderStatus::Paid)
+            .filter(Order::placed_at)
+            .default_range(|today| today.saturating_sub(30.days())..=today)
+    }
+
+    fn remembered(table: Table<Order>) -> Table<Order, impl Complete> {
+        table.remember(true)
     }
 }
 

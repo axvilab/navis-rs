@@ -351,7 +351,7 @@ pub(super) async fn neighbours<U>(
         visible: &visit.resources,
     };
     let list = ListState::from_query(walk.back.split_once('?').map_or("", |(_, query)| query));
-    let found = resource.neighbours(request, walk.key, &list, &cx).await?;
+    let (found, list) = resource.neighbours(request, walk.key, &list, &cx).await?;
     let link = |(key, page): (String, u64)| {
         (walk.page_of)(&key).map(|url| {
             format!(

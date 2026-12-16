@@ -26,6 +26,21 @@ pub(crate) trait AnyResource: Send + Sync {
     /// Whether its list opens on a part of its records: on its first tab, without one of them all.
     fn opens_narrowed(&self) -> bool;
 
+    /// Whether its own list opens as its user left it, where the panel says `panel`: `None` where no
+    /// list can.
+    fn remembers(&self, panel: Option<bool>) -> bool;
+
+    /// The address of its list in the state `left`, which its user left it at, as far as the table
+    /// still has it for them; `None` when nothing of it is left, or `asked`, the state the address
+    /// asks for, says anything of the table.
+    fn reopened<'a>(
+        &'a self,
+        request: &'a Request,
+        asked: &'a ListState,
+        left: &'a str,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<String>>;
+
     /// Keeps the rules of the related resources' own columns its tables show, with every resource
     /// of the panel known.
     fn borrow_rules(&self, resources: &BTreeMap<String, Arc<dyn AnyResource>>);
@@ -447,13 +462,14 @@ pub(crate) trait AnyResource: Send + Sync {
     ) -> Boxed<'a, Option<RecordPage>>;
 
     /// The records before and after the one with `key` in the resource's table at `state`.
+    /// With that state as the table reads it.
     fn neighbours<'a>(
         &'a self,
         request: &'a Request,
         key: &'a str,
         state: &'a ListState,
         cx: &'a ViewContext<'a>,
-    ) -> Boxed<'a, list::Neighbours>;
+    ) -> Boxed<'a, (list::Neighbours, ListState)>;
 
     /// Each field of the form and the kind that reads what it sent.
     fn field_kinds(&self) -> Vec<(&'static str, crate::kind::Fills)>;
