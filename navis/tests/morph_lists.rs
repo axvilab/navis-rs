@@ -9,7 +9,7 @@ use laravel::db::Builder;
 use laravel::foundation::Application;
 use laravel::model::{MorphMany, MorphTo, MorphType, create, model, morph};
 use laravel::testing::prelude::*;
-use navis::{Form, MorphKind, RecordView, Relations, Resource, Table};
+use navis::{Form, MorphKind, Place, RecordView, Relations, Resource, Table};
 use support::{QueryLog, User, app, assert_queries, on_each_database};
 
 #[model]
@@ -146,7 +146,7 @@ impl Resource for Notes {
     }
 
     fn form(form: Form<Note>) -> Form<Note> {
-        form.field(Note::body).field(Note::stars)
+        form.create_in(Place::Modal).field(Note::body).field(Note::stars)
     }
 
     fn view(view: RecordView<Note>) -> RecordView<Note> {
@@ -414,7 +414,15 @@ async fn a_list_creates_of_its_own_kind(connection: ConnectionConfig) -> laravel
         !form.contains("Clip · Reef") && !form.contains("name=\"about\""),
         "{form}"
     );
-    assert!(form.contains("?via=clips%2F1%2Fnotes"), "{form}");
+    let (_, link) = form
+        .split_once("?via=clips%2F1%2Fnotes")
+        .expect("a link to the form of a new one");
+    let (link, _) = link.split_once('>').expect("the link's attributes");
+    // Its dialog is taken whole, not the part of it the list would take of a page.
+    assert!(
+        link.contains("hx-target=\"#nv-overlay\"") && link.contains("hx-select=\"unset\""),
+        "{link}"
+    );
     let create = page(&app, &admin, "/admin/notes/create?via=clips/1/notes").await;
     assert!(
         create.contains("name=\"about_type\"") && create.contains("value=\"clip\""),
