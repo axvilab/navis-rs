@@ -214,7 +214,7 @@ async fn the_button_follows_the_record_picked(connection: ConnectionConfig) -> l
         .assert_see(EDIT_URL)
         .assert_see("formaction=\"/admin/tickets/1/fields/team_id/pick?edit=1\"")
         .assert_see("data-pick-key=\"1\"")
-        .assert_see("aria-label=\"Team: edit\"")
+        .assert_see("aria-label=\"Edit team\"")
         // Each record says whether it may be changed.
         .assert_see("<option value=\"1\" selected data-edit=\"1\">Team 01</option>")
         .assert_see("<option value=\"4\">Locked team</option>")
