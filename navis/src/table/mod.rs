@@ -147,6 +147,13 @@ pub trait ColumnOf<M: Model, K> {
 pub struct Named<M>(NamedKind<M>);
 
 impl<M> Named<M> {
+    /// The column's name in the table.
+    pub(crate) const fn name(&self) -> &'static str {
+        match self.0 {
+            NamedKind::Plain(name) | NamedKind::Many(name, _) => name,
+        }
+    }
+
     /// The column as a list of records picks it from the table.
     pub(crate) fn picked(self) -> crate::block::Picked {
         match self.0 {
@@ -250,6 +257,13 @@ pub trait FilterOf<M: Model, K> {
 /// A filter [`FilterOf`] names.
 #[doc(hidden)]
 pub struct Filtered(filter::FilterSpec);
+
+impl Filtered {
+    /// The filter's name in the list's address.
+    pub(crate) const fn name(&self) -> &'static str {
+        self.0.name
+    }
+}
 
 impl<M: Model, T: serde::de::DeserializeOwned> FilterOf<M, ByColumn<T>> for Column<M, T> {
     type Cursor = OnFilter<T>;
@@ -493,7 +507,7 @@ impl<M: Model, C: Cursor> Table<M, C> {
 
 /// A value given for a badge's colour or an icon, as the text its column's values are
 /// compared by.
-fn value_text(value: impl serde::Serialize) -> String {
+pub(crate) fn value_text(value: impl serde::Serialize) -> String {
     match serde_json::to_value(value) {
         Ok(serde_json::Value::String(text)) => text,
         Ok(serde_json::Value::Number(number)) => number.to_string(),

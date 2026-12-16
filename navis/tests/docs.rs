@@ -2743,3 +2743,209 @@ mod commands_page_guide {
         })
     }
 }
+
+/// An application's tests of its panel, from `docs/testing.md`, run here.
+mod testing_guide {
+    use laravel::Application;
+    use laravel::auth::Access;
+    use laravel::db::Transaction;
+    use laravel::model::{create, model};
+    use navis::testing::PanelTesting;
+    use navis::{
+        Action, ActionName, Actions, Currency, Done, Form, PageContext, Panel, RecordContext, Resource, Table,
+    };
+
+    use super::pages_guide::reports;
+    use crate::support::{self, User};
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, laravel::Enum)]
+    #[serde(rename_all = "snake_case")]
+    pub enum OrderStatus {
+        Placed,
+        Paid,
+    }
+
+    #[model(table = "tested_orders")]
+    pub struct Order {
+        pub id: i64,
+        pub number: String,
+        pub status: OrderStatus,
+        pub total_cents: i64,
+        #[default]
+        pub margin_cents: i64,
+        pub note: Option<String>,
+    }
+
+    #[laravel::input(fills = Order)]
+    #[validate(anyone)]
+    #[derive(navis::Fields)]
+    pub struct StoreOrder {
+        #[validate(required)]
+        pub number: String,
+        pub status: OrderStatus,
+        pub total_cents: i64,
+        pub note: Option<String>,
+    }
+
+    pub const REFUND: ActionName<Orders> = ActionName::new("refund");
+    pub const ARCHIVE: ActionName<Orders> = ActionName::new("archive");
+
+    pub struct Orders;
+
+    #[navis::resource(input = StoreOrder)]
+    impl Resource for Orders {
+        type Model = Order;
+        const SLUG: Option<&'static str> = Some("tested-orders");
+
+        fn table(table: Table<Order>) -> Table<Order> {
+            table
+                .column(Order::number)
+                .column(Order::margin_cents)
+                .allowed(|cx: &PageContext<User>| cx.user().is_admin)
+                .tab("Unpaid", Order::status.eq(OrderStatus::Placed))
+                .filter(Order::status)
+                .filter(Order::total_cents)
+        }
+
+        fn form(form: Form<Order>) -> Form<Order> {
+            form.field(Order::total_cents).label("Total").money_minor(Currency::USD)
+        }
+
+        fn actions(actions: Actions<Order>) -> Actions<Order> {
+            actions
+                .row(
+                    Action::new(REFUND)
+                        .confirm("Refund :title?")
+                        .allowed(|cx: &RecordContext<User, Order>| match cx.user().is_admin {
+                            true => Access::allow(),
+                            false => Access::deny("Ask an admin"),
+                        })
+                        .run(async |_: RecordContext<User, Order>| Ok(Done::notice("Refunded"))),
+                )
+                .bulk(Action::new(ARCHIVE).run_many(async |_: Vec<Order>| Ok(Done::notice("Archived"))))
+        }
+    }
+
+    struct Shop {
+        clerk: User,
+        placed: Order,
+        paid: Order,
+    }
+
+    fn create() -> Application {
+        Application::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_views(support::views)
+            .with_config(|config, _| {
+                config.database.default = "app".into();
+                config.database.add_connection("app", support::sqlite());
+            })
+            .with_auth(|auth, _| {
+                auth.session::<laravel::model::Users<User>>();
+            })
+            .with_providers(|providers| {
+                providers.add(Panel::<User>::new());
+            })
+            .create()
+    }
+
+    async fn tables(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+        support::tables(tx).await?;
+        tx.schema()
+            .create("tested_orders", |table| {
+                table.id();
+                table.string("number");
+                table.string("status");
+                table.big_integer("total_cents");
+                table.big_integer("margin_cents").default(0);
+                table.text("note").nullable();
+            })
+            .await
+    }
+
+    async fn shop() -> laravel::Result<Shop> {
+        laravel::db::transaction(async |tx| tables(tx).await).await?;
+        let order = async |number: &str, status| {
+            create!(Order {
+                number: number.to_owned(),
+                status,
+                total_cents: 12_000,
+                note: None
+            })
+            .await
+        };
+        Ok(Shop {
+            clerk: create!(User {
+                name: "Clerk",
+                email: "clerk@example.com",
+                is_clerk: true,
+                password: "secret"
+            })
+            .await?,
+            placed: order("A-1", OrderStatus::Placed).await?,
+            paid: order("A-2", OrderStatus::Paid).await?,
+        })
+    }
+
+    #[laravel::test(app = create)]
+    async fn a_clerk_takes_orders_and_refunds_nothing(app: Application) -> laravel::Result<()> {
+        let Shop { clerk, placed, paid } = shop().await?;
+        let panel = app.panel_as(&clerk);
+
+        panel
+            .list::<Orders>()
+            .tab("Unpaid")
+            .await
+            .assert_shows([&placed])
+            .assert_missing([&paid])
+            .assert_column_missing(Order::margin_cents);
+
+        panel
+            .create::<Orders>()
+            .fill(StoreOrder::number, "A-3")
+            .await
+            .assert_invalid(&["total_cents"]);
+        panel
+            .edit::<Orders>(&placed)
+            .fill(StoreOrder::note, "Call first")
+            .await
+            .assert_saved();
+
+        panel.run(REFUND, &paid).await.assert_forbidden();
+        panel.visit::<reports>().await.assert_forbidden();
+        Ok(())
+    }
+
+    #[laravel::test(app = create)]
+    async fn an_admin_changes_and_refunds_orders(app: Application) -> laravel::Result<()> {
+        let Shop { placed, paid, .. } = shop().await?;
+        let admin = create!(User {
+            name: "Admin",
+            email: "admin@example.com",
+            is_admin: true,
+            password: "secret"
+        })
+        .await?;
+        let panel = app.panel_as(&admin);
+
+        panel
+            .list::<Orders>()
+            .tab("Unpaid")
+            .filter(Order::status, [OrderStatus::Placed])
+            .filter(Order::total_cents, 10_000..)
+            .await
+            .assert_shows([&placed]);
+        panel
+            .edit::<Orders>(&placed)
+            .fill(StoreOrder::total_cents, 12_550)
+            .fill(StoreOrder::note, "Call first")
+            .await
+            .assert_saved()
+            .assert_notice("Saved");
+        assert_eq!(Order::find_or_fail(placed.id).await?.total_cents, 12_550);
+
+        panel.run(REFUND, &paid).await.assert_notice("Refunded");
+        panel.run_on(ARCHIVE, [&placed, &paid]).await.assert_notice("Archived");
+        Ok(())
+    }
+}

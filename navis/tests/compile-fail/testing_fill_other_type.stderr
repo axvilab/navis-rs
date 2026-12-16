@@ -1,0 +1,34 @@
+error[E0277]: a field of `std::string::String` can't be filled with `i64`
+  --> tests/compile-fail/testing_fill_other_type.rs:42:57
+   |
+42 |     let _ = app.panel_as(&user).create::<Orders>().fill(StoreOrder::number, 7_i64);
+   |                                                    ---- ^^^^^^^^^^^^^^^^^^ a value of another type
+   |                                                    |
+   |                                                    required by a bound introduced by this call
+   |
+   = help: the trait `Holds<i64>` is not implemented for `std::string::String`
+   = note: give a value of the field's own type, which derives `serde::Serialize`, or of the type inside its `Option`; a `&str` for a `String`, and an `Attachment` for an `UploadedFile`
+help: the following other types implement trait `navis::testing::FilledWith<V, K>`
+  --> src/testing/form.rs
+   |
+   | impl<T: FilledWith<V, K>, V, K> FilledWith<V, InSometimes<K>> for Sometimes<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Sometimes<T>` implements `navis::testing::FilledWith<V, navis::testing::form::InSometimes<K>>`
+...
+   | impl FilledWith<Attachment, AFile> for UploadedFile {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `UploadedFile` implements `navis::testing::FilledWith<laravel::http::client::Attachment, navis::testing::form::AFile>`
+...
+   | impl FilledWith<Vec<Attachment>, AFile> for Vec<UploadedFile> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Vec<UploadedFile>` implements `navis::testing::FilledWith<Vec<laravel::http::client::Attachment>, navis::testing::form::AFile>`
+...
+   | impl<T: FilledWith<V, AFile>, V> FilledWith<V, AFile> for Option<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::option::Option<T>` implements `navis::testing::FilledWith<V, navis::testing::form::AFile>`
+   = note: required for `std::string::String` to implement `navis::testing::FilledWith<i64, navis::testing::form::OwnValue>`
+note: required by a bound in `FormRequest::<R, F>::fill`
+  --> src/testing/form.rs
+   |
+   | impl<R: Resource, F: 'static> FormRequest<R, F> {
+...
+   |     pub fn fill<I, T, V, K>(mut self, field: InputField<I, T>, value: V) -> Self
+...
+   |         T: FilledWith<V, K>,
+   |            ^^^^^^^^^^^^^^^^ required by this bound in `FormRequest::<R, F>::fill`

@@ -520,10 +520,22 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// Each field of the form and the kind that reads what it sent.
     fn field_kinds(&self) -> Vec<(&'static str, crate::kind::Fills)>;
+    /// What the form's boxes of `field` send for `value`, one the input struct holds.
+    fn typed(
+        &self,
+        field: &str,
+        value: &serde_json::Value,
+        names: &crate::i18n::Names<'_>,
+        zone: &TimeZone,
+    ) -> Vec<(String, String)>;
+    /// Its list as it opens on the day `today`, then with the tab `tab` open and `filters` set, each
+    /// by its name; or what its table doesn't have.
+    fn narrowed(&self, tab: Option<&str>, filters: &[(&'static str, Starts)], today: Date)
+    -> Result<ListState, String>;
     /// The fields that hold money.
     fn money_fields(&self) -> Vec<Money>;
     /// Each field of the form and its label, as `names` words it.
-    fn field_labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(Cow<'static, str>, String)>;
+    fn field_labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(Cow<'static, str>, crate::i18n::Label)>;
     /// The lists and maps the form edits, and how.
     fn list_shapes(&self) -> Vec<(&'static str, ListShape)>;
     /// The fields of several files.

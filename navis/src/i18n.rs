@@ -26,6 +26,8 @@ use laravel::view::minijinja::Error;
 use laravel::view::minijinja::value::{Kwargs, Value};
 
 use crate::Language;
+use crate::form::Money;
+use crate::format::Formats;
 
 /// The translations built into the crate. English needs no file: it is the keys.
 const BUILT_IN: [(Language, &str); 11] = [
@@ -446,12 +448,41 @@ const MESSAGES: [&str; 59] = [
     "This password reset token is invalid.",
 ];
 
+/// What the framework says of a value that is no number, and what a money field says instead: its
+/// amount is typed with a fraction even where the input struct keeps whole cents.
+const NOT_A_NUMBER: [&str; 2] = [
+    "The :attribute field must be an integer.",
+    "The :attribute field must be a number.",
+];
+const NOT_AN_AMOUNT: &str = "The :attribute field must be a valid amount.";
+
+/// The messages whose bounds are values of the field, which a money field says as amounts: 100
+/// cents as `1.00`.
+const BOUNDS: [&str; 8] = [
+    "The :attribute field must be at least :min.",
+    "The :attribute field must not be greater than :max.",
+    "The :attribute field must be between :min and :max.",
+    "The :attribute field must be greater than :value.",
+    "The :attribute field must be greater than or equal to :value.",
+    "The :attribute field must be less than :value.",
+    "The :attribute field must be less than or equal to :value.",
+    "The :attribute field must be a multiple of :value.",
+];
+
+/// What the messages about a field call it.
+#[derive(Clone, Debug)]
+pub(crate) struct Label {
+    pub text: String,
+    /// How the field keeps its amount, when it is money.
+    pub money: Option<Money>,
+}
+
 /// `errors` with each field named by its label in `labels` (the field's name and its label in
 /// `lang`), and the framework's messages translated. A message the panel doesn't know, such as
 /// one the application wrote, keeps its words, with the field's name in words put as its label.
 pub(crate) fn relabel<F: AsRef<str>>(
     errors: laravel::validation::InvalidInput,
-    labels: &[(F, String)],
+    labels: &[(F, Label)],
     i18n: &I18n,
     lang: &str,
 ) -> laravel::validation::InvalidInput {
@@ -479,7 +510,7 @@ pub(crate) fn relabel<F: AsRef<str>>(
 /// translations of its own; the page, which knows its fields' labels, says them again here.
 pub(crate) fn relabel_flashed<F: AsRef<str>>(
     forms: serde_json::Value,
-    labels: &[(F, String)],
+    labels: &[(F, Label)],
     i18n: &I18n,
     lang: &str,
 ) -> serde_json::Value {
@@ -508,10 +539,10 @@ pub(crate) fn relabel_flashed<F: AsRef<str>>(
 }
 
 /// The label of the field an error is about, `lines.2.quantity` by that of `lines.*.quantity`.
-fn label_of<'a, F: AsRef<str>>(field: &str, labels: &'a [(F, String)]) -> Option<&'a str> {
+fn label_of<'a, F: AsRef<str>>(field: &str, labels: &'a [(F, Label)]) -> Option<&'a Label> {
     let of = |wanted: &str| {
         let found = labels.iter().find(|(name, _)| name.as_ref() == wanted);
-        found.map(|(_, label)| label.as_str())
+        found.map(|(_, label)| label)
     };
     of(field).or_else(|| {
         let mut parts = field.split('.');
@@ -532,18 +563,30 @@ fn in_words<'a>(field: &'a str, message: &str) -> Cow<'a, str> {
 }
 
 /// One message about the field named `words` in a message, as `label` in `lang`.
-fn relabelled(message: &str, words: &str, label: &str, i18n: &I18n, lang: &str) -> String {
+fn relabelled(message: &str, words: &str, label: &Label, i18n: &I18n, lang: &str) -> String {
     let mut known: Vec<&str> = MESSAGES.to_vec();
     // The longest first: "at least :min characters" before "at least :min"; of two as long,
     // the one with fewer placeholders: "after today" before "after :date".
     known.sort_by_key(|template| (std::cmp::Reverse(template.len()), template.matches(':').count()));
     for template in known {
         if let Some(mut values) = values_in(template, message, words) {
-            values.push(("attribute", label.to_owned()));
+            let mut template = template;
+            if let Some(money) = &label.money {
+                if NOT_A_NUMBER.contains(&template) {
+                    template = NOT_AN_AMOUNT;
+                }
+                if BOUNDS.contains(&template) {
+                    let formats = Formats::new(lang);
+                    for (_, bound) in &mut values {
+                        *bound = money.as_shown(bound, &formats);
+                    }
+                }
+            }
+            values.push(("attribute", label.text.clone()));
             return i18n.get(lang, template, &values);
         }
     }
-    replace_word(message, words, label)
+    replace_word(message, words, &label.text)
 }
 
 /// The values of a template's placeholders in `message`, when the message is the template with
@@ -629,8 +672,9 @@ fn replace_word(message: &str, words: &str, label: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{BUILT_IN, I18n, fill, plural_index, relabel, unfilled, values_in};
-    use crate::Language;
+    use super::{BUILT_IN, I18n, Label, fill, plural_index, relabel, unfilled, values_in};
+    use crate::form::Money;
+    use crate::{Currency, Language};
 
     #[test]
     fn a_question_names_only_what_its_kind_fills() {
@@ -641,12 +685,19 @@ mod tests {
         assert_eq!(unfilled("Archive :count :plural?", &fills), Some("plural"));
     }
 
+    fn label(text: &str) -> Label {
+        Label {
+            text: text.to_owned(),
+            money: None,
+        }
+    }
+
     /// A framework message is found by its template and said again with the field's label, in
     /// the language asked; a message the panel doesn't know only gets the label.
     #[test]
     fn messages_name_a_field_by_its_label() {
         let i18n = I18n::new(&[Language::En, Language::Uk], &[]).unwrap();
-        let labels = [("customer_id", "Customer".to_owned()), ("name", "Name".to_owned())];
+        let labels = [("customer_id", label("Customer")), ("name", label("Name"))];
         let errors = laravel::validation::InvalidInput::new()
             .with("customer_id", "The customer id field is required.")
             .with("name", "The name field must be at least 3 characters.")
@@ -669,12 +720,43 @@ mod tests {
         assert_eq!(uk.errors()["name"][0], "Поле «Name» має містити щонайменше 3 символів.");
     }
 
+    /// A money field speaks of amounts as its box shows them, not of the cents it keeps.
+    #[test]
+    fn messages_about_money_speak_of_amounts() {
+        let i18n = I18n::new(&[Language::En, Language::Uk], &[]).unwrap();
+        let money = |minor| Label {
+            text: "Price".to_owned(),
+            money: Some(Money {
+                field: "price",
+                currency: Currency::USD,
+                minor,
+            }),
+        };
+        let errors = laravel::validation::InvalidInput::new()
+            .with("price", "The price field must be an integer.")
+            .with("price", "The price field must be at least 150.")
+            .with("price", "The price field must be between 5 and 10000.");
+        let said =
+            |minor, lang| relabel(errors.clone(), &[("price", money(minor))], &i18n, lang).errors()["price"].clone();
+        assert_eq!(
+            said(true, "en"),
+            [
+                "The Price field must be a valid amount.",
+                "The Price field must be at least 1.50.",
+                "The Price field must be between 0.05 and 100.00.",
+            ]
+        );
+        assert_eq!(said(false, "en")[1], "The Price field must be at least 150.00.");
+        assert_eq!(said(true, "uk")[0], "Поле «Price» має бути правильною сумою.");
+        assert!(said(true, "uk")[1].contains("1,50"), "{:?}", said(true, "uk"));
+    }
+
     /// Of two templates as long, the one without a placeholder where the message has a word:
     /// "after today" is not "after :date" with `today` as the date.
     #[test]
     fn a_message_is_read_by_the_closest_template() {
         let i18n = I18n::new(&[Language::En, Language::Uk], &[]).unwrap();
-        let labels = [("ships_on", "Ships on".to_owned()), ("code", "Code".to_owned())];
+        let labels = [("ships_on", label("Ships on")), ("code", label("Code"))];
         let errors = laravel::validation::InvalidInput::new()
             .with("ships_on", "The ships on field must be a date after today.")
             .with("ships_on", "The ships on field must be a date after 2026-12-01.")

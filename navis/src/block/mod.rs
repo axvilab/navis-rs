@@ -106,7 +106,7 @@ impl Block {
         zone: &laravel::time::tz::TimeZone,
         columns: u8,
         flashed: &Flashed,
-    ) -> Vec<(&'static str, String)> {
+    ) -> Vec<(&'static str, crate::i18n::Label)> {
         let mut labels = Vec::new();
         let mut drawn = std::collections::HashMap::new();
         let drawing = Drawing {
@@ -124,7 +124,7 @@ impl Block {
         blocks: &mut [Self],
         drawing: &Drawing<'_>,
         drawn: &mut std::collections::HashMap<String, usize>,
-        labels: &mut Vec<(&'static str, String)>,
+        labels: &mut Vec<(&'static str, crate::i18n::Label)>,
     ) {
         for block in blocks {
             if let Some(form) = block.form.clone() {
@@ -162,7 +162,7 @@ impl Block {
                 let fields = sections.iter().flat_map(|section| &section.fields);
                 let multipart = fields.clone().any(|field| matches!(field.control, "file" | "files"));
                 block.set("multipart", multipart);
-                let own: Vec<_> = fields.map(|field| (field.name, field.label.clone())).collect();
+                let own: Vec<_> = fields.map(|field| (field.name, field.message_label())).collect();
                 let errors = if filters {
                     Value::Object(Map::new())
                 } else {
@@ -311,7 +311,12 @@ pub(crate) struct Flashed {
 impl Flashed {
     /// The errors of the form named `name`, or of a form without a handler, each field named by
     /// its label in `labels`, in the reader's language.
-    fn errors_of(&self, name: Option<&str>, labels: &[(&str, String)], names: &crate::i18n::Names<'_>) -> Value {
+    fn errors_of(
+        &self,
+        name: Option<&str>,
+        labels: &[(&str, crate::i18n::Label)],
+        names: &crate::i18n::Names<'_>,
+    ) -> Value {
         let bag = name.unwrap_or("default");
         let Some(errors) = self.errors.as_ref().and_then(|forms| forms.get(bag)) else {
             return Value::Object(Map::new());
