@@ -218,15 +218,7 @@ impl<'a, M: Model> Shape<'a, M> {
             return;
         };
         let formats = Formats::new(cx.lang);
-        let cells = CellContext {
-            lang: cx.lang,
-            i18n: cx.i18n,
-            formats: &formats,
-            icons: cx.icons,
-            now: cx.now,
-            zone: cx.zone,
-            seconds: false,
-        };
+        let cells = cx.cell_context(&formats);
         let footed = self.columns();
         for start in &page.groups {
             let (Some(record), Some(row)) = (page.rows.get(start.at), view.rows.get_mut(start.at)) else {

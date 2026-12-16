@@ -96,19 +96,10 @@ pub(super) async fn selected<U>(
         (here, Some(found.via), Some((found.base.query, found.base.left_out)))
     };
     let plural = resource.info().plural(&state.0.i18n, &visit.lang);
+    let choices = Choices::default();
     let cx = ViewContext {
-        lang: &visit.lang,
-        i18n: &state.0.i18n,
-        icons: &state.0.icons,
-        now: laravel::now().timestamp(),
-        zone: &state.0.timezone,
-        url: &url,
         here: &here,
-        plural: &plural,
-        columns: &Choices::default(),
-        debounce: state.0.debounce,
-        panel: &state.0,
-        visible: &visit.resources,
+        ..visit.table_context(state, &url, &plural, &choices)
     };
     let found = resource
         .matching(request, related, list, &cx)

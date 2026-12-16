@@ -241,20 +241,8 @@ async fn records<U>(
 ) -> laravel::Result<Vec<SearchResult>> {
     let info = resource.info();
     let url = state.0.url(&format!("/{}", info.slug));
-    let cx = ViewContext {
-        lang: &visit.lang,
-        i18n: &state.0.i18n,
-        icons: &state.0.icons,
-        now: laravel::now().timestamp(),
-        zone: &state.0.timezone,
-        url: &url,
-        here: &url,
-        plural: &info.plural,
-        columns: &Choices::default(),
-        debounce: state.0.debounce,
-        panel: &state.0,
-        visible: &visit.resources,
-    };
+    let choices = Choices::default();
+    let cx = visit.table_context(state, &url, &info.plural, &choices);
     resource.search(request, &searching(term), limit, &cx).await
 }
 

@@ -52,20 +52,8 @@ pub(super) async fn reopened<U: PanelUser>(
     if !visit.resources.iter().any(|visible| visible == slug) || key_of(visit.user.as_ref())? != owner {
         return Ok(None);
     }
-    let cx = ViewContext {
-        lang: &visit.lang,
-        i18n: &state.0.i18n,
-        icons: &state.0.icons,
-        now: laravel::now().timestamp(),
-        zone: &state.0.timezone,
-        url: &url,
-        here: &url,
-        plural: &resource.info().plural,
-        columns: &Choices::default(),
-        debounce: state.0.debounce,
-        panel: &state.0,
-        visible: &visit.resources,
-    };
+    let choices = Choices::default();
+    let cx = visit.table_context(state, &url, &resource.info().plural, &choices);
     let Some(address) = resource.reopened(request, asked, &left, &cx).await? else {
         return Ok(None);
     };

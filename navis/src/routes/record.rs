@@ -56,20 +56,7 @@ pub(crate) async fn show<U: PanelUser>(
     let table = state.0.url(&format!("/{slug}"));
     let plural = info.plural(i18n, &visit.lang);
     let choices = Choices::default();
-    let cx = ViewContext {
-        lang: &visit.lang,
-        i18n,
-        icons: &state.0.icons,
-        now: laravel::now().timestamp(),
-        zone: &state.0.timezone,
-        url: &table,
-        here: &table,
-        plural: &plural,
-        columns: &choices,
-        debounce: state.0.debounce,
-        panel: &state.0,
-        visible: &visit.resources,
-    };
+    let cx = visit.table_context(&state, &table, &plural, &choices);
     let Some(page) = resource.record_page(&request, &key, &cx).await? else {
         return Err(laravel::abort(404));
     };
@@ -336,20 +323,7 @@ pub(super) async fn neighbours<U>(
     let plural = info.plural(&state.0.i18n, &visit.lang);
     let table = state.0.url(&format!("/{}", info.slug));
     let choices = Choices::default();
-    let cx = ViewContext {
-        lang: &visit.lang,
-        i18n: &state.0.i18n,
-        icons: &state.0.icons,
-        now: laravel::now().timestamp(),
-        zone: &state.0.timezone,
-        url: &table,
-        here: &table,
-        plural: &plural,
-        columns: &choices,
-        debounce: state.0.debounce,
-        panel: &state.0,
-        visible: &visit.resources,
-    };
+    let cx = visit.table_context(state, &table, &plural, &choices);
     let list = ListState::from_query(walk.back.split_once('?').map_or("", |(_, query)| query));
     let (found, list) = resource.neighbours(request, walk.key, &list, &cx).await?;
     let link = |(key, page): (String, u64)| {
@@ -385,20 +359,7 @@ pub(super) async fn record_actions<U>(
     let plural = info.plural(&state.0.i18n, &visit.lang);
     let url = state.0.url(&format!("/{}", info.slug));
     let choices = Choices::default();
-    let cx = ViewContext {
-        lang: &visit.lang,
-        i18n: &state.0.i18n,
-        icons: &state.0.icons,
-        now: laravel::now().timestamp(),
-        zone: &state.0.timezone,
-        url: &url,
-        here: &url,
-        plural: &plural,
-        columns: &choices,
-        debounce: state.0.debounce,
-        panel: &state.0,
-        visible: &visit.resources,
-    };
+    let cx = visit.table_context(state, &url, &plural, &choices);
     let buttons = resource.record_actions(request, record, deletes, &cx).await?;
     if buttons.is_empty() {
         return Ok(Value::Null);

@@ -30,20 +30,7 @@ pub(crate) async fn list<U: PanelUser>(
     );
     let url = state.0.url(&format!("/{}", info.slug));
     let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
-    let cx = ViewContext {
-        lang: &visit.lang,
-        i18n: &state.0.i18n,
-        icons: &state.0.icons,
-        now: laravel::now().timestamp(),
-        zone: &state.0.timezone,
-        url: &url,
-        here: &url,
-        plural: &plural,
-        columns: &choices,
-        debounce: state.0.debounce,
-        panel: &state.0,
-        visible: &visit.resources,
-    };
+    let cx = visit.table_context(&state, &url, &plural, &choices);
     let table = resource.list(&request, &asked, &cx).await?;
     remember(&state, &visit, &request, resource.as_ref(), (&url, &table))?;
 
@@ -142,20 +129,7 @@ pub(super) async fn csv_of<U>(
     let plural = info.plural(&state.0.i18n, &visit.lang);
     let url = state.0.url(&format!("/{}", info.slug));
     let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
-    let cx = ViewContext {
-        lang: &visit.lang,
-        i18n: &state.0.i18n,
-        icons: &state.0.icons,
-        now: laravel::now().timestamp(),
-        zone: &state.0.timezone,
-        url: &url,
-        here: &url,
-        plural: &plural,
-        columns: &choices,
-        debounce: state.0.debounce,
-        panel: &state.0,
-        visible: &visit.resources,
-    };
+    let cx = visit.table_context(state, &url, &plural, &choices);
     match resource.export(request, list, keys, &cx).await? {
         Some(download) => Ok(download.into_response()),
         None => Err(laravel::abort(404)),
