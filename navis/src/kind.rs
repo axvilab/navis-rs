@@ -274,13 +274,19 @@ fn align_as<K: ColumnKind<T>, T>(kind: &dyn Any) -> Align {
     kind.downcast_ref::<K>().map_or(Align::Start, ColumnKind::<T>::align)
 }
 
+/// The currency a kind shows or edits money in, and whether it is kept in the smallest unit.
+fn money_of(kind: &dyn Any) -> Option<(Currency, bool)> {
+    kind.downcast_ref::<MoneyKind>()
+        .map(|money| (money.currency, false))
+        .or_else(|| {
+            kind.downcast_ref::<MinorMoneyKind>()
+                .map(|money| (money.currency, true))
+        })
+}
+
 impl Shows {
     pub(crate) fn new<K: ColumnKind<T>, T>(kind: K) -> Self {
-        let any: &dyn Any = &kind;
-        let money = any
-            .downcast_ref::<MoneyKind>()
-            .map(|money| (money.currency, false))
-            .or_else(|| any.downcast_ref::<MinorMoneyKind>().map(|money| (money.currency, true)));
+        let money = money_of(&kind);
         Self {
             kind: Arc::new(kind),
             show: show_as::<K, T>,
