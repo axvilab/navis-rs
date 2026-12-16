@@ -1,4 +1,5 @@
 # The folders in the order of the menu.
 sections = [
+    { folder = "start", title = "Start" },
     { folder = "fields", title = "Form fields" },
 ]

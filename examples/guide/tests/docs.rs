@@ -4,7 +4,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const SOURCES: &str = concat!(include_str!("../src/app.rs"), include_str!("../src/choices.rs"));
+const SOURCES: &str = concat!(
+    include_str!("../src/app.rs"),
+    include_str!("../src/choices.rs"),
+    include_str!("../src/start/generated.rs"),
+    include_str!("../src/start/supplier.rs"),
+    include_str!("../src/user.rs"),
+);
 
 #[test]
 fn the_code_of_the_pages_is_code_of_this_crate() {

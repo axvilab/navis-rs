@@ -13,7 +13,11 @@ const product = '/admin/products/1/edit'
 
 // `fields` are the form's fields in the picture, one under another; the rest of the page is hidden.
 // `open` runs before it is taken, and `below` is the room for what then hangs under the fields.
+// Without `fields` the picture is the whole page, as wide as a laptop's.
 const pictures = [
+  { file: 'start/sign-in', page: '/admin/login', guest: true },
+  { file: 'start/suppliers', page: '/admin/suppliers' },
+  { file: 'start/supplier-form', page: '/admin/suppliers/1/edit' },
   { file: 'fields/switch', page: product, fields: ['is_featured'] },
   { file: 'fields/select', page: product, fields: ['category'] },
   { file: 'fields/select-search', page: product, fields: ['origin'], open: search('origin', 'po'), below: 80 },
@@ -78,14 +82,14 @@ async function take(page, picture, theme) {
   const answer = await page.goto(address + picture.page, { waitUntil: 'networkidle0' })
   if (!answer.ok()) throw new Error(`${picture.page} answers ${answer.status()}`)
 
-  const bottom = await page.evaluate(isolate, picture.fields)
+  const bottom = picture.fields ? await page.evaluate(isolate, picture.fields) : 0
   if (picture.open) await picture.open(page)
 
   const [folder, name] = picture.file.split('/')
   const file = path.join(docs, folder, 'images', `${name}-${theme}.png`)
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const height = Math.ceil(bottom + room + (picture.below || 0))
-  await page.screenshot({ path: file, clip: { x: 0, y: 0, width, height } })
+  await page.screenshot(picture.fields ? { path: file, clip: { x: 0, y: 0, width, height } } : { path: file })
   console.log(path.relative(docs, file))
 }
 
@@ -97,10 +101,17 @@ async function main() {
     args: ['--hide-scrollbars'],
   })
   const page = await browser.newPage()
-  await page.setViewport({ width, height: 900, deviceScaleFactor: 2 })
-  await signIn(page)
-  for (const picture of pictures) {
-    if (wanted.length && !wanted.includes(picture.file)) continue
+  const chosen = pictures.filter((picture) => !wanted.length || wanted.includes(picture.file))
+  // Guests' pages first: nobody is signed in yet.
+  chosen.sort((one, other) => Boolean(other.guest) - Boolean(one.guest))
+  let signedIn = false
+  for (const picture of chosen) {
+    if (!picture.guest && !signedIn) {
+      await signIn(page)
+      signedIn = true
+    }
+    const size = picture.fields ? { width, height: 900 } : { width: 1200, height: 640 }
+    await page.setViewport({ ...size, deviceScaleFactor: 2 })
     for (const theme of ['light', 'dark']) await take(page, picture, theme)
   }
   await browser.close()

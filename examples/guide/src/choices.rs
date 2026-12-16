@@ -111,15 +111,13 @@ pub struct StoreProduct {
     pub status: Status,
     pub delivery: Delivery,
     pub size: Option<Size>,
-    #[fill(skip)]
     pub finishes: Vec<Finish>,
-    #[fill(skip)]
     pub ships_to: Vec<Origin>,
 }
 
 pub struct Products;
 
-#[navis::resource(input = StoreProduct, json(finishes, ships_to))]
+#[navis::resource(input = StoreProduct)]
 impl Resource for Products {
     type Model = Product;
     const ICON: Icon = Icon::Package;

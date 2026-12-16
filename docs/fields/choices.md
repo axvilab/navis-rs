@@ -139,12 +139,8 @@ Above seven values it becomes a select of several with search, where the picked 
 below that number. The field shows two chips and a "+3" button for the rest; the panel's
 `.chip_values(..)` sets how many.
 
-The column of such a list is JSON, so the resource names the field in `json(..)` and the input
-struct skips it when it fills the model:
-
-```rust
-#[navis::resource(input = StoreProduct, json(finishes, ships_to))]
-```
+The column of such a list is JSON, a `Json<Vec<Finish>>` in the model; the input struct holds the plain
+`Vec<Finish>`.
 
 ## Choices that depend on another field
 

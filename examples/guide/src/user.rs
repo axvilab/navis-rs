@@ -28,6 +28,6 @@ impl PanelUser for User {
     }
 
     fn can_access_panel(&self) -> bool {
-        true
+        self.email.ends_with("@example.com")
     }
 }
