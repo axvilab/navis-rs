@@ -700,9 +700,6 @@
 {%- elif delete %}{{ button(label=__("Delete", lang=lang), type="submit", color="danger", variant="outlined", size=size, icon="trash", confirm=delete.question, confirm_description=__("This record will be deleted permanently.", lang=lang), confirm_label=__("Delete", lang=lang), attrs={"form": ids ~ "delete-record"}, refused=delete.refused) }}{% endif %}
 {%- endmacro %}
 
-{#- A row of tabs. Tabs with `href` lead to pages (server-side tabs); tabs with
-    `panel` show the `nv.tab_panel` with that id in place. `contained` puts them in a
-    pill; `vertical` stacks them. -#}
 {#- A route of steps: `steps` of `{label, note}`, the first `reached` marked done, and `moving`,
     an icon, on its way from the last one reached to the next. The line after a step is
     travelled when the next one is reached, half travelled where the icon is, empty otherwise.
@@ -724,6 +721,9 @@
 </ol>
 {%- endmacro %}
 
+{#- A row of tabs. Tabs with `href` lead to pages (server-side tabs); tabs with
+    `panel` show the `nv.tab_panel` with that id in place. `contained` puts them in a
+    pill; `vertical` stacks them. -#}
 {% macro tabs(label=none, contained=false, vertical=false) -%}
 <div class="nv-tabs{% if contained %} is-contained{% endif %}{% if vertical %} is-vertical{% endif %}" role="tablist" aria-label="{{ label }}"{% if vertical %} aria-orientation="vertical"{% endif %} data-tabs>{{ caller() }}</div>
 {%- endmacro %}
