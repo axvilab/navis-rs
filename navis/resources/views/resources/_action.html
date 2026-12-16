@@ -5,6 +5,7 @@
     wrong, or the table, refreshed. -#}
 <form method="post" action="{{ action }}" class="nv-form nv-action-form{% if window.sticky_footer %} is-footer-sticky{% endif %}" id="nv-action-form" novalidate
   {%- if warn_unsaved | default(true) %} data-unsaved-alert="{{ __("You have unsaved changes. Close without saving?") if in_dialog else __("You have unsaved changes. Leave this page?") }}" data-unsaved-description="{{ __("Your changes will be lost.") }}" data-unsaved-label="{{ __("Close without saving") if in_dialog else __("Leave without saving") }}"{% endif %}
+  {%- if precognitive | default(false) %} data-precognitive{% endif %}
   {#- The script sends it, in a dialog and on its own page, and what is wrong comes back in place. #}
   {%- if in_dialog or on_page | default(false) %} hx-post="{{ action }}" hx-target="this" hx-select="#nv-action-form" hx-swap="outerHTML"{% endif %}
   {#- Asked by a related list, which alone comes back. #}

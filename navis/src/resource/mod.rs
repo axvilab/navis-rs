@@ -32,7 +32,7 @@ use crate::allowed::Rules;
 use crate::form::probe::Field;
 use crate::form::upload::{FileView, Shelf, Uploads};
 use crate::form::{
-    self, Condition, FieldsCheck, Form, FormSpec, ListShape, Money, Place, SectionView, Shapes, StepCheck,
+    self, Condition, FieldsCheck, Form, FormCheck, FormSpec, ListShape, Money, Place, SectionView, Shapes,
     WithheldFields,
 };
 use crate::i18n::Reader;

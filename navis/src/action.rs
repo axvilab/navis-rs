@@ -275,7 +275,7 @@ pub(crate) struct Spec<M: Model> {
     /// The form of what the action asks, generated from its input struct.
     pub form: Option<FormSpec<M>>,
     pub read: Read,
-    /// The same input struct's check for a step's "Next".
+    /// The same input struct's check for a Precognition request.
     pub check: Option<FieldsCheck>,
     pub allowed: Option<Allows<M>>,
     pub gate: Gate<M>,

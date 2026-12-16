@@ -580,7 +580,7 @@ pub(crate) async fn profile_submit<U: PanelUser>(
     send_profile(&auth, &state, raw, None).await
 }
 
-/// [`profile_submit`], or with `next` a step's "Next" of the form, which saves nothing.
+/// [`profile_submit`], or with `next` a Precognition request, which saves nothing.
 pub(super) async fn send_profile<U: PanelUser>(
     auth: &Auth<U>,
     state: &State,

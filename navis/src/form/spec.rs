@@ -483,8 +483,10 @@ pub(crate) struct PageForm {
     pub submit: Option<String>,
     /// The handler that takes what it sends.
     pub run: Option<crate::page::Run>,
-    /// Its input struct's check alone, for a step's "Next".
+    /// Its input struct's check alone, for a Precognition request.
     pub check: Option<FieldsCheck>,
+    /// Whether its fields are checked as they are filled in, when the form says.
+    pub precognitive: Option<bool>,
     /// What the form is known by among the page's forms: its handler's name.
     pub key: Option<String>,
     /// Whether it filters its page instead of running a handler.
@@ -508,6 +510,7 @@ impl PageForm {
             submit: None,
             run: None,
             check: None,
+            precognitive: None,
             key: None,
             filters: None,
             current: None,
@@ -655,14 +658,18 @@ pub(crate) fn labels_of(fields: &[FieldSpec], names: &Names<'_>) -> Vec<(Cow<'st
     own.chain(of_rows).collect()
 }
 
-/// Those of `errors` about `fields` or what is inside them.
+/// Those of `errors` about what is `asked` about: a field, or what is inside one.
 pub(crate) fn only_of(
     errors: &laravel::validation::InvalidInput,
-    fields: &[&str],
+    asked: &[String],
 ) -> laravel::validation::InvalidInput {
+    let about = |key: &str, name: &str| {
+        key.strip_prefix(name)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    };
     let mut kept = laravel::validation::InvalidInput::new();
     for (key, messages) in errors.errors() {
-        if !fields.contains(&key.split('.').next().unwrap_or(key)) {
+        if !asked.iter().any(|name| about(key, name)) {
             continue;
         }
         for message in messages {

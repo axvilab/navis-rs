@@ -1,4 +1,5 @@
-//! A step's "Next": the framework's Precognition, with what only the panel knows of a form.
+//! A form's fields checked before it is sent, on a step's "Next" and as they are filled in: the
+//! framework's Precognition, with what only the panel knows of a form.
 //!
 //! The framework marks the request, has the form's input struct check the fields asked about and
 //! answers with a 204 or with what is wrong as JSON. The panel finds the form the request is for
@@ -11,14 +12,14 @@ use laravel::axum::response::{IntoResponse as _, Response as RawResponse};
 use laravel::http::{HeaderValue, Middleware, Next};
 
 use super::*;
-use crate::form::{FieldsCheck, StepCheck};
+use crate::form::{FieldsCheck, FormCheck};
 
 const ONLY: &str = "precognition-validate-only";
 
 /// How deep the errors of one field are named: `lines.0.tags.1` is three under `lines`.
 const DEEPEST: usize = 4;
 
-/// The routes that take a form which may have steps.
+/// The routes that take a form.
 #[derive(Clone, Copy)]
 pub(crate) enum FormRoute {
     Dashboard,
@@ -33,12 +34,12 @@ pub(crate) enum FormRoute {
 /// Prepares a Precognition request as the route's handler prepares a form to save, and lets it on
 /// to [`SentForm`]'s place in the handler, where its fields are checked. Any other request
 /// goes by. On a route that is `precognitive()`.
-pub(crate) struct NextStep<U> {
+pub(crate) struct Precognitive<U> {
     route: FormRoute,
     user: PhantomData<fn() -> U>,
 }
 
-impl<U> NextStep<U> {
+impl<U> Precognitive<U> {
     pub(crate) const fn of(route: FormRoute) -> Self {
         Self {
             route,
@@ -47,7 +48,7 @@ impl<U> NextStep<U> {
     }
 }
 
-impl<U: PanelUser> Middleware for NextStep<U> {
+impl<U: PanelUser> Middleware for Precognitive<U> {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
         if !request.is_precognitive() {
             return Ok(next.run(request).await);
@@ -114,7 +115,7 @@ async fn argument<T: FromRequestParts<()>>(parts: &mut Parts) -> Result<T, Respo
 }
 
 /// What a form sent, the last argument of the handlers that take one. The fields of a
-/// Precognition request that [`NextStep`] prepared are checked here, as the framework checks
+/// Precognition request that [`Precognitive`] prepared are checked here, as the framework checks
 /// those of a handler that takes a `ValidRequest<T>`; the handler doesn't run then.
 pub(crate) struct FormRequest(pub(super) RawRequest);
 
@@ -134,21 +135,21 @@ impl<S: Send + Sync> FromRequest<S> for FormRequest {
 }
 
 /// Has the fields a prepared Precognition request asks about checked, and answers with what is
-/// wrong with them: what their kinds couldn't read, `refused`, then what `step`'s input struct
+/// wrong with them: what their kinds couldn't read, `refused`, then what `check`'s input struct
 /// says. Takes the request out of `request`.
-pub(super) async fn check_step(
+pub(super) async fn check_ahead(
     next: Next,
     request: &mut Request,
-    step: StepCheck,
+    check: FormCheck,
     refused: Option<InvalidInput>,
     (state, lang): (&State, &str),
 ) -> laravel::Result<Response> {
     let mut request = std::mem::replace(request, Request::from_http(RawRequest::default()));
-    let asked = step.asked(request.header(ONLY));
+    let asked = check.asked(request.header(ONLY));
     request
         .headers_mut()
         .insert(ONLY, HeaderValue::from_str(&patterns(&asked))?);
-    request.extensions_mut().insert(Prepared(step.check));
+    request.extensions_mut().insert(Prepared(check.check));
     let refused = refused.map(|errors| form::only_of(&errors, &asked));
     let response = next.run(request).await;
     let read = match response.error() {
@@ -163,14 +164,14 @@ pub(super) async fn check_step(
         return Ok(response);
     }
     let errors = form::with_kinds(refused, read);
-    let errors = crate::i18n::relabel(errors, &step.labels, &state.0.i18n, lang);
-    Err(ValidationError::Invalid(of_whole_morphs(errors, &step.morphs)).into())
+    let errors = crate::i18n::relabel(errors, &check.labels, &state.0.i18n, lang);
+    Err(ValidationError::Invalid(of_whole_morphs(errors, &check.morphs)).into())
 }
 
 /// The names of `fields` as the framework matches them, with what is inside each: its patterns
 /// take one part of a name each, `lines.*.quantity`.
-fn patterns(fields: &[&str]) -> String {
-    let within = |field: &&str| {
+fn patterns(fields: &[String]) -> String {
+    let within = |field: &String| {
         (0..=DEEPEST)
             .map(|deep| format!("{field}{}", ".*".repeat(deep)))
             .collect::<Vec<_>>()
@@ -186,7 +187,7 @@ mod tests {
     fn a_field_is_asked_about_with_what_is_inside_it() {
         assert_eq!(patterns(&[]), "");
         assert_eq!(
-            patterns(&["lines"]),
+            patterns(&["lines".to_owned()]),
             "lines,lines.*,lines.*.*,lines.*.*.*,lines.*.*.*.*"
         );
     }

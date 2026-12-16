@@ -225,6 +225,37 @@ A form of a page (`InputForm`) asks too, as the panel says. Both are on by defau
 Panel::<User>::new().close_on_click_away(false).warn_unsaved(false)
 ```
 
+## Fields checked as they are filled in
+
+A form says what is wrong when it is sent. With `.precognitive(true)` it also says so field by
+field, by the framework's Precognition:
+
+```rust
+fn form(form: Form<Order>) -> Form<Order, impl Complete> {
+    form.precognitive(true).field(Order::number).field(Order::customer)
+}
+```
+
+- A field is checked once the user leaves it changed, not while they first type in it. One that is
+  already wrong is checked as they put it right, and the message goes. A field nobody changed isn't
+  said to be missing before the form is sent.
+- The input struct's rules are the same ones a save runs, for the fields asked about only:
+  `unique(Product::sku, ignore = route("key"))` leaves the record's own value alone here too. In the
+  [rows](relations.md#records-written-in-the-parents-form) of a list one cell is checked at a time.
+- A rule may look at another field, such as an end date at its start, so the fields said to be wrong
+  are checked again with each change.
+- Files and passwords are checked when the form is sent, and so is everything without the script.
+
+It is off by default: each check is a request, and a rule that asks the database asks it each time.
+The nearest setting wins: the form's, an action's form's, a page's `InputForm`'s after its
+`.run(..)`, or the panel's, for every form:
+
+```rust
+Panel::<User>::new().precognitive(true)
+```
+
+"Next" of a form in [steps](#tabs-steps-and-fieldsets) checks its steps either way.
+
 ## How its window looks
 
 `.window(..)` dresses the dialog or drawer both forms open in: its width, a heading in place of

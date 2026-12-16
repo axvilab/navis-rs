@@ -1238,10 +1238,12 @@ fn writes(
     };
     let store_name = name_of(store_input);
     let update_name = name_of(update_input);
-    let store_check = match store_input {
+    let check_of = |input: Option<&Type>| match input {
         Some(input) => quote!(::std::option::Option::Some(::navis::__private::check_fields::<#input>)),
         None => quote!(::std::option::Option::None),
     };
+    let store_check = check_of(store_input);
+    let update_check = check_of(update_input);
     let forms = forms(target, store_input, update_input);
     Ok(quote! {
         #forms
@@ -1265,6 +1267,10 @@ fn writes(
 
             fn check() -> ::std::option::Option<::navis::__private::FieldsCheck> {
                 #store_check
+            }
+
+            fn update_check() -> ::std::option::Option<::navis::__private::FieldsCheck> {
+                #update_check
             }
 
             #create

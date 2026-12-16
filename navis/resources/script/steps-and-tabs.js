@@ -106,11 +106,9 @@ NavisParts.push(function stepsAndTabs(nv) {
     }
   });
 
-  // A form's steps: one shows at a time, the one the server marked. "Next" sends the form
-  // without its files as a Precognition request (`Precognition: true`, the fields of the steps
-  // so far in `Precognition-Validate-Only`): the server checks them without saving. Nothing
-  // wrong is a 204 and the next step opens; else a 422 says what is wrong by field, which is
-  // put under the fields here. What was typed, passwords and chosen files stay as they are.
+  // A form's steps: one shows at a time, the one the server marked. "Next" has the fields of the
+  // steps so far checked without saving. Nothing wrong, and the next step opens; else what is
+  // wrong is put under the fields. What was typed, passwords and chosen files stay as they are.
   function stepsOf(steps) {
     return Array.prototype.filter.call(steps.children, function (child) { return child.classList.contains("nv-form-step"); });
   }
@@ -141,57 +139,9 @@ NavisParts.push(function stepsAndTabs(nv) {
   }
 
   function clearErrors(form, index) {
-    form.querySelectorAll(".nv-field-error").forEach(function (line) {
-      if (checkedBy(line, index)) line.remove();
+    form.querySelectorAll(".nv-field").forEach(function (field) {
+      if (checkedBy(field, index)) nv.clearFieldError(field);
     });
-    form.querySelectorAll(".nv-field.is-invalid, .nv-row.is-invalid, .nv-row-cell.is-invalid, .nv-tag.is-invalid, .nv-control.is-invalid, [aria-invalid]").forEach(function (element) {
-      if (!checkedBy(element, index)) return;
-      element.classList.remove("is-invalid");
-      element.removeAttribute("aria-invalid");
-    });
-  }
-
-  // The control of `form` an error is about: of `lines.0.qty` the one named `lines[0][qty]`; else
-  // one of the field's, as of a list as a whole.
-  function controlOf(form, key) {
-    var parts = key.split(".");
-    var name = parts[0] + parts.slice(1).map(function (part) { return "[" + part + "]"; }).join("");
-    var controls = Array.prototype.filter.call(form.elements, function (control) { return control.type !== "hidden"; });
-    return controls.find(function (control) { return control.name === name; }) ||
-      controls.find(function (control) { return control.name && control.name.split("[")[0] === parts[0]; }) ||
-      // A morph-to's record is chosen once its kind is.
-      form.querySelector('[data-morph="' + CSS.escape(parts[0]) + '"] select');
-  }
-
-  // Puts `message` under what the error `key` is about. Whether there was a place for it.
-  function showError(steps, key, message) {
-    var form = steps.closest("form");
-    var parts = key.split(".");
-    var rows = form.querySelector('[data-repeat-name="' + CSS.escape(parts[0]) + '"]');
-    var control = controlOf(form, key);
-    var field = (rows || control) && (rows || control).closest(".nv-field");
-    if (!field || !checkedBy(field, currentStep(steps))) return false;
-    // In a row, under its own field there, or under the row.
-    var row = rows && parts.length > 1 && rows.querySelectorAll("[data-repeat-list] > [data-repeat-row]")[parts[1]];
-    var cell = row && parts.length > 2 && control && control.closest(".nv-row-cell");
-    if (rows && !cell) control = null;
-    var tag = field.querySelector("[data-tags]") && parts.length > 1 && field.querySelectorAll("[data-tags-list] > [data-tag]")[parts[1]];
-    if (tag) {
-      tag.classList.add("is-invalid");
-      message = "«" + tag.querySelector(".nv-tag-text").textContent + "»: " + message;
-    }
-    field.classList.add("is-invalid");
-    if (cell || row) (cell || row).classList.add("is-invalid");
-    var line = document.importNode(steps.querySelector(":scope > template[data-step-error]").content.firstElementChild, true);
-    line.querySelector("span").textContent = message;
-    if (control) {
-      var box = control.closest(".nv-control");
-      if (box) box.classList.add("is-invalid");
-      control.setAttribute("aria-invalid", "true");
-      if (control.id) line.id = control.id + "-error";
-    }
-    (cell || row || field.querySelector(":scope > .nv-field-control") || field).appendChild(line);
-    return true;
   }
 
   function checkStep(steps) {
@@ -199,39 +149,31 @@ NavisParts.push(function stepsAndTabs(nv) {
     var index = currentStep(steps);
     if (!form || index >= stepsOf(steps).length - 1 || steps.hasAttribute("data-checking")) return;
     nv.dropBlankRows(form);
-    // A file goes only with the whole form.
-    var sent = new URLSearchParams();
-    new FormData(form).forEach(function (value, key) {
-      if (typeof value === "string") sent.append(key, value);
-    });
     var only = [];
     Array.prototype.forEach.call(form.elements, function (control) {
       var name = control.name && control.name.split("[")[0];
       if (name && name.charAt(0) !== "_" && checkedBy(control, index) && only.indexOf(name) === -1) only.push(name);
     });
-    var headers = { "Precognition": "true", "Precognition-Validate-Only": only.join(",") };
     steps.setAttribute("data-checking", "");
-    nv.panelFetch(form, form.getAttribute("action"), { method: "POST", body: sent, headers: headers })
-      .then(function (response) {
-        if (response.status === 204) {
-          clearErrors(form, index);
+    nv.dropChecks(form);
+    nv.checkFields(form, only)
+      .then(function (errors) {
+        clearErrors(form, index);
+        var wrong = Object.keys(errors || {});
+        if (errors && !wrong.length) {
           showStep(steps, index + 1);
           return;
         }
-        return (response.status === 422 ? response.json() : Promise.resolve({})).then(function (said) {
-          clearErrors(form, index);
-          var errors = said.errors || {};
-          var shown = Object.keys(errors).filter(function (key) { return showError(steps, key, errors[key][0]); });
-          if (!shown.length) {
-            // Nothing to show under a field: the whole form goes, and the server says why.
-            form.requestSubmit();
-            return;
-          }
-          var failed = stepsOf(steps).findIndex(function (step) { return step.querySelector(".nv-field-error"); });
-          showStep(steps, failed >= 0 && failed <= index ? failed : index);
-          var first = form.querySelector(".nv-form-step.is-active .nv-row-cell [aria-invalid]") || form.querySelector(".nv-form-step.is-active .nv-field.is-invalid input:not([type=hidden]), .nv-form-step.is-active .nv-field.is-invalid select, .nv-form-step.is-active .nv-field.is-invalid textarea");
-          if (first) first.focus();
-        });
+        var shown = wrong.filter(function (key) { return nv.showFieldError(form, key, errors[key][0]); });
+        if (!shown.length) {
+          // Nothing to show under a field: the whole form goes, and the server says why.
+          form.requestSubmit();
+          return;
+        }
+        var failed = stepsOf(steps).findIndex(function (step) { return step.querySelector(".nv-field-error"); });
+        showStep(steps, failed >= 0 && failed <= index ? failed : index);
+        var first = form.querySelector(".nv-form-step.is-active .nv-row-cell [aria-invalid]") || form.querySelector(".nv-form-step.is-active .nv-field.is-invalid input:not([type=hidden]), .nv-form-step.is-active .nv-field.is-invalid select, .nv-form-step.is-active .nv-field.is-invalid textarea");
+        if (first) first.focus();
       })
       .finally(function () { steps.removeAttribute("data-checking"); });
   }

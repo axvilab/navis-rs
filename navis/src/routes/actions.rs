@@ -192,7 +192,7 @@ fn row_action_back(state: &State, slug: &str, request: &Request, sent: &ActionSe
 /// Sent for every record its list matches, it asks again when there are more than the user saw.
 ///
 /// The action's closure takes its arguments from `parts`, the visit's context in their extensions.
-/// With `next` it is a step's "Next" of the form, whose fields are checked there.
+/// With `next` it is a Precognition request, whose fields are checked there.
 pub(super) async fn run_action<U: PanelUser>(
     auth: &Auth<U>,
     state: &State,
@@ -341,10 +341,10 @@ pub(super) async fn run_action<U: PanelUser>(
     }
     let waits = resource.action_waits(kind, action);
     if let Some(next) = next {
-        let step = resource
-            .action_step_check(request, (kind, action), &keys, reader(state, &visit).names())
+        let check = resource
+            .action_form_check(request, (kind, action), &keys, reader(state, &visit).names())
             .await?;
-        return check_step(next, request, step, typed.refused(), (state, &visit.lang)).await;
+        return check_ahead(next, request, check, typed.refused(), (state, &visit.lang)).await;
     }
     let ran = match typed.refused() {
         Some(errors) => Ran::Invalid(errors),
@@ -829,6 +829,7 @@ fn action_view<U: PanelUser>(
     let (click_away, unsaved) = shown.info.guards;
     data["click_away"] = Value::from(click_away.unwrap_or(state.0.close_on_click_away));
     data["warn_unsaved"] = Value::from(unsaved.unwrap_or(state.0.warn_unsaved));
+    data["precognitive"] = Value::from(shown.info.precognitive.unwrap_or(state.0.precognitive));
     let template = if dialog {
         "navis::resources.action-dialog"
     } else {

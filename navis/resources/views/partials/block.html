@@ -111,8 +111,6 @@
 {%- set steps = open.steps %}
 {%- set active = open.failed if open.failed is not none else 0 %}
 <div class="nv-block nv-form-steps"{{ common }} data-form-steps>
-  {#- What "Next" puts under a field that is wrong. -#}
-  <template data-step-error><p class="nv-field-error">{{ svg_icon(name="circle-exclamation-point") }}<span></span></p></template>
   {{ nv.steps(steps=steps, reached=active, checks=true, class="nv-form-stepbar", attrs=(' aria-label="' ~ (__("Steps of the form") | e) ~ '"') | safe) }}
   {%- for item in steps %}
   {%- set heading_id = "nv-step-" ~ (item.step.props.fields[0] if item.step.props.fields else loop.index) %}
@@ -133,7 +131,7 @@
 {%- elif node.kind == "input-form" %}
 {#- With changes not saved, leaving the page asks first, as a resource's form does; a form of the
     pages before signing in, which say nothing of it, doesn't ask. -#}
-<form method="post" action="{{ p.action }}" class="nv-block nv-form{{ own_class }}" novalidate{% if p.multipart %} enctype="multipart/form-data"{% endif %}{% if warn_unsaved | default(false) %} data-unsaved-alert="{{ __("You have unsaved changes. Leave this page?") }}" data-unsaved-description="{{ __("Your changes will be lost.") }}" data-unsaved-label="{{ __("Leave without saving") }}"{% endif %}{{ placed }}>
+<form method="post" action="{{ p.action }}" class="nv-block nv-form{{ own_class }}" novalidate{% if p.precognitive | default(precognitive | default(false)) %} data-precognitive{% endif %}{% if p.multipart %} enctype="multipart/form-data"{% endif %}{% if warn_unsaved | default(false) %} data-unsaved-alert="{{ __("You have unsaved changes. Leave this page?") }}" data-unsaved-description="{{ __("Your changes will be lost.") }}" data-unsaved-label="{{ __("Leave without saving") }}"{% endif %}{{ placed }}>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
   {#- What Enter in a field presses: the first button that sends the form, which would else be a
       field's own ("+", an action's, a Markdown field's "Preview"). -#}

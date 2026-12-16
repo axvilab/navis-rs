@@ -7,6 +7,7 @@ NavisParts.push(function fields(nv) {
   nv.sentValue = sentValue;
   nv.followConditions = followConditions;
   nv.dropBlankRows = dropBlankRows;
+  nv.isBlankRow = isBlankRow;
 
   // Words added one by one: Enter or a comma turns what was typed into a chip, Backspace in the
   // empty box takes the last one back, and pasted words separated by commas or lines each become
@@ -108,15 +109,16 @@ NavisParts.push(function fields(nv) {
       });
     });
   }
+  function isBlankRow(row) {
+    return Array.prototype.every.call(row.querySelectorAll("[name]"), function (control) {
+      return control.type === "checkbox" || control.type === "submit" || (control.type === "hidden" && control.value === "0") || !control.value.trim();
+    });
+  }
   // Rows nobody filled in go, as the server leaves them out: what is wrong with the second row
   // it got is then about the second row here.
   function dropBlankRows(form) {
     form.querySelectorAll("[data-repeat]").forEach(function (box) {
-      var blank = Array.prototype.filter.call(box.querySelectorAll("[data-repeat-list] > [data-repeat-row]"), function (row) {
-        return Array.prototype.every.call(row.querySelectorAll("[name]"), function (control) {
-          return control.type === "checkbox" || control.type === "submit" || (control.type === "hidden" && control.value === "0") || !control.value.trim();
-        });
-      });
+      var blank = Array.prototype.filter.call(box.querySelectorAll("[data-repeat-list] > [data-repeat-row]"), isBlankRow);
       if (!blank.length) return;
       blank.forEach(function (row) { row.remove(); });
       renumberRows(box);

@@ -766,6 +766,7 @@ impl Resource for Orders {
 
     fn form(form: Form<Order>) -> Form<Order> {
         form.create_in(Place::Modal)
+            .precognitive(true)
             .step("Customer")
             .description("Who the order is for.")
             .field(Order::number)

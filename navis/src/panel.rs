@@ -164,6 +164,8 @@ pub(crate) struct Settings {
     /// first, unless a form says.
     pub close_on_click_away: bool,
     pub warn_unsaved: bool,
+    /// Whether forms check their fields as they are filled in, unless one says.
+    pub precognitive: bool,
     /// Where a form goes once saved, unless it says.
     pub after_create: crate::form::AfterSave,
     pub after_update: crate::form::AfterSave,
@@ -258,6 +260,7 @@ pub struct Panel<U> {
     remember_lists: bool,
     close_on_click_away: bool,
     warn_unsaved: bool,
+    precognitive: bool,
     after_create: crate::form::AfterSave,
     after_update: crate::form::AfterSave,
     create_another: bool,
@@ -377,6 +380,7 @@ impl<U: PanelUser> Panel<U> {
             remember_lists: false,
             close_on_click_away: true,
             warn_unsaved: true,
+            precognitive: false,
             after_create: crate::form::AfterSave::Back,
             after_update: crate::form::AfterSave::Back,
             create_another: true,
@@ -730,6 +734,20 @@ impl<U: PanelUser> Panel<U> {
     #[must_use]
     pub fn warn_unsaved(mut self, on: bool) -> Self {
         self.warn_unsaved = on;
+        self
+    }
+
+    /// Whether every form checks its fields as they are filled in, a page's and an action's form
+    /// too: off by default. A form may say otherwise
+    /// ([`Form::precognitive`](crate::Form::precognitive),
+    /// [`InputForm::precognitive`](crate::InputForm::precognitive)).
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().precognitive(true)
+    /// ```
+    #[must_use]
+    pub const fn precognitive(mut self, on: bool) -> Self {
+        self.precognitive = on;
         self
     }
 
@@ -1158,6 +1176,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             remember_lists: (!in_cookie(app.config())).then_some(self.remember_lists),
             close_on_click_away: self.close_on_click_away,
             warn_unsaved: self.warn_unsaved,
+            precognitive: self.precognitive,
             after_create: self.after_create,
             after_update: self.after_update,
             create_another: self.create_another,
@@ -1267,8 +1286,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         app.errors().respond(move |response, error, request| {
             crate::error_page::respond::<U>(&pages, &page_policy, response, error, request)
         });
-        // A step's "Next" is a Precognition request to the address its form is sent to.
-        use crate::routes::{FormRoute, NextStep};
+        // A step's "Next", and a field checked as it is filled in, is a Precognition request to the
+        // address its form is sent to.
+        use crate::routes::{FormRoute, Precognitive};
         app.routing().web(move |route| {
             route
                 .prefix(&path)
@@ -1298,7 +1318,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     if profile {
                         route.get("/profile", routes::profile::<U>);
                         let form = route.post("/profile", routes::profile_submit::<U>);
-                        form.precognitive().middleware(NextStep::<U>::of(FormRoute::Profile));
+                        form.precognitive()
+                            .middleware(Precognitive::<U>::of(FormRoute::Profile));
                     }
                     route.post("/language", routes::language);
                     route.post("/theme", routes::theme);
@@ -1334,16 +1355,19 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     // What a form of the application's own dashboard sends.
                     if dashboard.is_some() {
                         let form = route.post("/", routes::dashboard_submit::<U>);
-                        form.precognitive().middleware(NextStep::<U>::of(FormRoute::Dashboard));
+                        form.precognitive()
+                            .middleware(Precognitive::<U>::of(FormRoute::Dashboard));
                     }
                     if cfg!(debug_assertions) {
                         route.get("/components", routes::gallery::<U>);
                     }
                     route.get("/{resource}", routes::list::<U>);
                     let form = route.post("/{resource}/actions/{action}", routes::row_action::<U>);
-                    form.precognitive().middleware(NextStep::<U>::of(FormRoute::RowAction));
+                    form.precognitive()
+                        .middleware(Precognitive::<U>::of(FormRoute::RowAction));
                     let form = route.post("/{resource}/bulk/{action}", routes::bulk_action::<U>);
-                    form.precognitive().middleware(NextStep::<U>::of(FormRoute::BulkAction));
+                    form.precognitive()
+                        .middleware(Precognitive::<U>::of(FormRoute::BulkAction));
                     route.get("/{resource}/actions/{action}", routes::row_action_page::<U>);
                     route.get("/{resource}/bulk/{action}", routes::bulk_action::<U>);
                     // Before the fields' actions: `pick` is a picker's, not an action's.
@@ -1372,16 +1396,17 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
                     route.get("/{resource}/export", routes::export::<U>);
                     route.post("/{resource}/export", routes::export_selected::<U>);
                     let form = route.post("/{resource}", routes::store::<U>);
-                    form.precognitive().middleware(NextStep::<U>::of(FormRoute::Store));
+                    form.precognitive().middleware(Precognitive::<U>::of(FormRoute::Store));
                     route.get("/{resource}/{key}/edit", routes::edit::<U>);
                     route.get("/{resource}/{key}/{page}", routes::record_page::<U>);
                     let form = route.post("/{resource}/{key}/{page}", routes::record_page_submit::<U>);
-                    form.precognitive().middleware(NextStep::<U>::of(FormRoute::RecordPage));
+                    form.precognitive()
+                        .middleware(Precognitive::<U>::of(FormRoute::RecordPage));
                     route.post("/{resource}/{key}/_cells/{column}", routes::cell::<U>);
                     route.post("/{resource}/{key}/_move", routes::move_row::<U>);
                     route.get("/{resource}/{key}", routes::show::<U>);
                     let form = route.post("/{resource}/{key}", routes::update::<U>);
-                    form.precognitive().middleware(NextStep::<U>::of(FormRoute::Update));
+                    form.precognitive().middleware(Precognitive::<U>::of(FormRoute::Update));
                     // An address under the panel's path that no route takes is a 404 of the
                     // panel, drawn as its own with the panel's policy.
                     route.fallback(|| async { laravel::abort(404) });

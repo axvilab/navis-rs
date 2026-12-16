@@ -528,6 +528,31 @@ async fn rows_are_changed_created_and_deleted_together(connection: ConnectionCon
     Ok(())
 }
 
+/// A cell checked as the row is filled in: what isn't filled in yet isn't said to be missing.
+async fn one_cell_of_a_row_is_checked(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = shop(connection).await?;
+    let rows: &[&[(&str, &str)]] = &[
+        &[("id", "1"), ("item_id", "1"), ("quantity", "2")],
+        &[("quantity", "0")],
+    ];
+    let check = |only: &'static str| {
+        app.post("/admin/invoices/1")
+            .acting_as(&admin)
+            .header("precognition", "true")
+            .header("precognition-validate-only", only)
+            .form(sent(&[1, 2, 3], rows))
+    };
+    check("lines.0.quantity").await.assert_no_content();
+    let wrong = check("lines.1.quantity").await;
+    wrong.assert_unprocessable();
+    let said: serde_json::Value = serde_json::from_str(&wrong.text()).unwrap();
+    let said: Vec<&String> = said["errors"].as_object().unwrap().keys().collect();
+    assert_eq!(said, ["lines.1.quantity"]);
+    let wrong = check("lines").await;
+    assert!(wrong.text().contains("lines.1.item_id"), "{}", wrong.text());
+    Ok(())
+}
+
 async fn a_record_the_form_did_not_show_stays(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, clerk) = shop(connection).await?;
     let (two, three) = (boxes("2"), boxes("3"));
@@ -887,4 +912,5 @@ on_each_database! {
     without_the_script_rows_come_back_from_the_session => "navis_rows_session",
     a_draft_keeps_the_rows_and_no_secret => "navis_rows_draft",
     a_copy_takes_the_rows_as_new_ones => "navis_rows_copied",
+    one_cell_of_a_row_is_checked => "navis_rows_cell",
 }

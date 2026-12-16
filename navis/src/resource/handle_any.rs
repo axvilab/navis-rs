@@ -809,6 +809,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(FormSpec::guards).unwrap_or_default()
     }
 
+    fn form_precognitive(&self) -> Option<bool> {
+        self.form.as_ref().and_then(FormSpec::precognitive)
+    }
+
     fn after_save(&self, editing: bool) -> Option<form::AfterSave> {
         self.form.as_ref().and_then(|form| form.after_save(editing))
     }
@@ -1451,16 +1455,27 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         Ok(form.conditions(editing, &form.withheld(request)?))
     }
 
-    fn step_check<'a>(&'a self, request: &'a Request, names: crate::i18n::Names<'a>) -> Boxed<'a, StepCheck> {
+    fn form_check<'a>(
+        &'a self,
+        request: &'a Request,
+        key: Option<&'a str>,
+        names: crate::i18n::Names<'a>,
+    ) -> Boxed<'a, FormCheck> {
         Box::pin(async move {
-            let Some((form, check)) = self.form.as_ref().zip(R::check()) else {
+            let check = match key {
+                Some(key) => self.editable(request, key).await?.and_then(|_| R::update_check()),
+                None => {
+                    let answer = self.may_create(request).await?;
+                    if !answer.allowed() {
+                        return Err(refusal::error(&answer));
+                    }
+                    R::check()
+                }
+            };
+            let Some((form, check)) = self.form.as_ref().zip(check) else {
                 return Err(laravel::abort(404));
             };
-            let answer = self.may_create(request).await?;
-            if !answer.allowed() {
-                return Err(refusal::error(&answer));
-            }
-            Ok(form.step_check(form.withheld(request)?.names(), check, &names))
+            Ok(form.form_check(form.withheld(request)?.names(), check, &names))
         })
     }
 
@@ -1618,6 +1633,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             place: spec.place,
             asks: spec.form.is_some(),
             guards: spec.form.as_ref().map(FormSpec::guards).unwrap_or_default(),
+            precognitive: spec.form.as_ref().and_then(FormSpec::precognitive),
             replicate: match &spec.run {
                 Run::Replicate(except) => Some(except.clone()),
                 _ => None,
@@ -1742,13 +1758,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.actions.bulk_limit
     }
 
-    fn action_step_check<'a>(
+    fn action_form_check<'a>(
         &'a self,
         request: &'a Request,
         (kind, slug): (Kind, &'a str),
         keys: &'a [String],
         names: crate::i18n::Names<'a>,
-    ) -> Boxed<'a, StepCheck> {
+    ) -> Boxed<'a, FormCheck> {
         Box::pin(async move {
             let Some((spec, form, check)) = self
                 .spec(kind, slug)
@@ -1761,7 +1777,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             for (_, record) in records {
                 let answer = self.may_run(request, spec, &record).await?;
                 if answer.allowed() {
-                    return Ok(form.step_check(&[], check, &names));
+                    return Ok(form.form_check(&[], check, &names));
                 }
                 refused.add(&answer);
             }

@@ -37,6 +37,7 @@ impl<M: Model> FormSpec<M> {
             editable: None,
             click_away: None,
             unsaved: None,
+            precognitive: None,
             create_in: Place::Page,
             edit_in: Place::Page,
             window: None,
@@ -134,6 +135,11 @@ impl<M: Model> FormSpec<M> {
     /// [`warn_unsaved`](Form::warn_unsaved), if anything.
     pub(crate) fn guards(&self) -> (Option<bool>, Option<bool>) {
         (self.click_away, self.unsaved)
+    }
+
+    /// What the form says of [`precognitive`](Form::precognitive), if anything.
+    pub(crate) const fn precognitive(&self) -> Option<bool> {
+        self.precognitive
     }
 
     /// Names the field `column` names; it takes a section announced before it.
@@ -548,6 +554,20 @@ impl<M: Model, C: Cursor, I> Form<M, C, I> {
     #[must_use]
     pub fn warn_unsaved(self, on: bool) -> Form<M, C::Settled, I> {
         self.setting(|form| form.unsaved = Some(on))
+    }
+
+    /// Whether the form's fields are checked as they are filled in, by the framework's
+    /// Precognition: what is wrong with a field shows once the user leaves it changed, and goes
+    /// once it is put right. Nothing is saved by it. Off by default, or as the panel's
+    /// [`precognitive`](crate::Panel::precognitive) says: each check is a request that runs the
+    /// rules of the fields it asks about, those that ask the database among them.
+    ///
+    /// ```ignore
+    /// form.precognitive(true).field(Order::number).field(Order::customer)
+    /// ```
+    #[must_use]
+    pub fn precognitive(self, on: bool) -> Form<M, C::Settled, I> {
+        self.setting(|form| form.precognitive = Some(on))
     }
 }
 

@@ -341,16 +341,16 @@ impl<M: Model> FormSpec<M> {
         (self.sections.columns, entries)
     }
 
-    /// What a step's "Next" is checked by; see [`StepCheck::of`].
-    pub(crate) fn step_check(
+    /// What its fields are checked by before it is sent; see [`FormCheck::of`].
+    pub(crate) fn form_check(
         &self,
         withheld: &[&str],
         check: FieldsCheck,
         names: &crate::i18n::Names<'_>,
-    ) -> StepCheck {
-        let mut step = StepCheck::of(&self.fields, withheld, check, names);
-        step.morphs = self.morph_fields();
-        step
+    ) -> FormCheck {
+        let mut form = FormCheck::of(&self.fields, withheld, check, names);
+        form.morphs = self.morph_fields();
+        form
     }
 
     /// The names of the input struct's fields.

@@ -30,6 +30,7 @@ const LAYERED: &[&str] = &[
     "remember_lists",
     "close_on_click_away",
     "warn_unsaved",
+    "precognitive",
     "creatable_pickers",
     "editable_pickers",
     "creatable",
