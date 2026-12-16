@@ -108,7 +108,7 @@ NavisParts.push(function theme(nv) {
     var isFolded = root.dataset.sidebar === "collapsed";
     if (isFolded) delete root.dataset.sidebar;
     else root.dataset.sidebar = "collapsed";
-    localStorage.setItem("nv-sidebar", isFolded ? "expanded" : "collapsed");
+    nv.remember("localStorage", "nv-sidebar", isFolded ? "expanded" : "collapsed");
     nv.hideTooltip();
     syncSidebar();
   }
@@ -133,7 +133,7 @@ NavisParts.push(function theme(nv) {
     var sidebar = document.getElementById("nv-sidebar");
     if (!sidebar) return;
     sidebar.addEventListener("scroll", nv.hideTooltip, { passive: true });
-    var saved = sessionStorage.getItem("nv-sidebar-scroll");
+    var saved = nv.recall("sessionStorage", "nv-sidebar-scroll");
     if (saved !== null) {
       sidebar.scrollTop = Number(saved);
       return;
@@ -144,7 +144,7 @@ NavisParts.push(function theme(nv) {
 
   window.addEventListener("pagehide", function () {
     var sidebar = document.getElementById("nv-sidebar");
-    if (sidebar) sessionStorage.setItem("nv-sidebar-scroll", String(sidebar.scrollTop));
+    if (sidebar) nv.remember("sessionStorage", "nv-sidebar-scroll", String(sidebar.scrollTop));
   });
 
   document.addEventListener("click", function (event) {

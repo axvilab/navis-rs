@@ -19,8 +19,10 @@
   document.addEventListener("error", function (event) {
     if (event.target.matches && event.target.matches(".nv-picture > img")) event.target.hidden = true;
   }, true);
-  // The sidebar as the user left it.
-  if (localStorage.getItem("nv-sidebar") === "collapsed") root.dataset.sidebar = "collapsed";
+  // The sidebar as the user left it. A browser that forbids storage throws at the very mention.
+  try {
+    if (localStorage.getItem("nv-sidebar") === "collapsed") root.dataset.sidebar = "collapsed";
+  } catch (error) {}
 })();
 
 // The rest waits for the page, and for htmx and idiomorph, which load deferred. Every other file

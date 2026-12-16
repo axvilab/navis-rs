@@ -362,7 +362,8 @@
 {% endcall %}
 {%- endmacro %}
 
-{#- Several lines of text; `autosize` grows it with its content. -#}
+{#- Several lines of text; `autosize` grows it with its content. The browser drops the newline
+    written after the tag, and without it one the text begins with. -#}
 {% macro textarea(name=none, id=none, value=none, placeholder=none, rows=3, autosize=false, invalid=false, disabled=false, readonly=false, required=false, autofocus=false, maxlength=none, described_by=none, attrs={}) -%}
 {% call input_wrapper(invalid=invalid, disabled=disabled) %}
 <textarea class="nv-control-input" name="{{ name }}" id="{{ id if id else name }}" rows="{{ rows }}"
@@ -372,7 +373,8 @@
   {%- if described_by %} aria-describedby="{{ described_by }}"{% endif %}
   {%- if disabled %} disabled{% endif %}{% if readonly %} readonly{% endif %}{% if required %} required{% endif %}{% if autofocus %} autofocus{% endif %}
   {%- if maxlength %} maxlength="{{ maxlength }}"{% endif %}
-  {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>{% if value %}{{ value }}{% endif %}</textarea>
+  {%- for attr, attr_value in attrs|items %} {{ attr }}="{{ attr_value }}"{% endfor %}>
+{% if value %}{{ value }}{% endif %}</textarea>
 {% endcall %}
 {%- endmacro %}
 

@@ -93,7 +93,9 @@ impl Records {
 
     /// The records of `R` too.
     pub fn and<R: Resource>(mut self) -> Self {
-        if let Which::Of(resources) = &mut self.0 {
+        if let Which::Of(resources) = &mut self.0
+            && !resources.iter().any(|(named, _)| *named == TypeId::of::<R>())
+        {
             resources.push((TypeId::of::<R>(), std::any::type_name::<R>()));
         }
         self

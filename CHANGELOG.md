@@ -55,6 +55,14 @@ All notable changes to Navis are written down here. The format follows
 - With `.languages([Language::Uk, Language::En])` an English reader gets the panel in English, where
   the built-in texts came in the first language. A text of the first language takes its own
   plural, not the reader's.
+- Two forms on one page with a Markdown field of the same name: a form sent back with errors no
+  longer puts its text into the other's field.
+- A link in a table's cell shows a focus ring when a keyboard reaches it.
+- A screen reader reads the error of a select, a longer text and a Markdown field with the field.
+- In a browser that forbids storage the panel's script works, and only remembers nothing.
+- Titles of records no longer stay as keys until a restart when the first visitor leaves while the
+  panel learns them.
+- Steps and the buttons on an uploaded picture are mirrored in right-to-left languages.
 
 ## [0.8.0] - 2026-12-16
 

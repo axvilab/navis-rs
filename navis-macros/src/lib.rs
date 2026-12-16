@@ -62,6 +62,8 @@ use syn::{ImplItem, ItemImpl, Path, Type};
 ///   may enter the panel may do everything with the resource, unless the `impl` has its own
 ///   `allowed` (below; not both). The policy needs `view_any(user)`, `view(user, record)`,
 ///   `create(user)`, `update(user, record)` and `delete(user, record)`.
+/// - `plugin` marks a resource that a plugin brings: it is in the panel only when the plugin adds
+///   it, `.resource::<Activities<U>>()`, and may be generic over the application's type of user.
 ///
 /// In the `impl` a resource may write its own controller, each part optional, taken out of the
 /// trait's `impl` as `fn query` is. Each takes any of the framework's extractors and exactly one
@@ -882,7 +884,7 @@ impl Settings {
                 })?;
             } else {
                 return Err(meta.error(
-                    "the settings here are `input = YourInput`, `files(field, ..)`, `json(field, ..)`, `relations(name, ..)`, `sync(name, ..)`, `rows(name, ..)` and `policy = YourPolicy`",
+                    "the settings here are `input = YourInput`, `files(field, ..)`, `json(field, ..)`, `relations(name, ..)`, `sync(name, ..)`, `rows(name, ..)`, `policy = YourPolicy` and, for a plugin's resource, `plugin`",
                 ));
             }
             Ok(())
@@ -1672,6 +1674,9 @@ fn written_slug(expr: &syn::Expr) -> syn::Result<Option<syn::LitStr>> {
 /// the shortcuts the panel shows there. It takes a `label` and an `icon` for its entry in the menu,
 /// and nothing else: it is the first entry, and everyone who enters the panel lands on it.
 ///
+/// `#[navis::page(plugin)]` marks a page that a plugin brings: it is in the panel only when the
+/// plugin adds it, `.page::<overview>()`, and may be generic over the application's type of user.
+///
 /// A page that takes an `AnyRecord` beside its `PageContext` is a tab for records of any resource:
 /// a plugin adds it, `.record_page::<history>(Records::every())`. It takes a `slug`, a `label` and
 /// an `allowed`, `fn(cx: &PageContext<User>, record: &AnyRecord) -> bool`.
@@ -1728,7 +1733,7 @@ fn expand_page(arguments: TokenStream, item: TokenStream) -> syn::Result<proc_ma
             resource = Some(meta.value()?.parse()?);
         } else {
             return Err(meta.error(
-                "a page takes slug, label, icon, group, sort, under, allowed, badge and resource, or dashboard",
+                "a page takes slug, label, icon, group, sort, under, allowed, badge, resource and plugin, or dashboard",
             ));
         }
         Ok(())

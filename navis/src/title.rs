@@ -122,10 +122,20 @@ pub(crate) async fn learn_titles(request: Request, next: Next, settings: Arc<Set
             .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
             .is_ok()
     {
+        let _asking = Asking(&titles.asking);
         learn_due(&settings).await;
-        titles.asking.store(false, Ordering::Release);
     }
     next.run(request).await
+}
+
+/// Held by the request that describes the tables. Dropped with it when the visitor leaves
+/// meanwhile, so the next request asks.
+struct Asking<'a>(&'a AtomicBool);
+
+impl Drop for Asking<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 /// Describes the tables not described yet, when it is time to ask.
