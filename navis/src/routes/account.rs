@@ -605,7 +605,7 @@ pub(crate) async fn profile_submit<U: PanelUser>(
             .into());
     }
     let user = visit.user.clone();
-    let answer = page_submit(&state, visit, page, None, (parts, &mut request)).await;
+    let answer = page_submit(&state, visit, page, (None, None), (parts, &mut request)).await;
     match &answer {
         Err(error) if wrong_current_password(error) => laravel::rate_limit::hit(&key, CURRENT_PASSWORD).await?,
         Ok(_) if sent.form.as_deref() == Some("details") => {

@@ -49,7 +49,7 @@ pub(crate) async fn store<U: PanelUser>(
         if !visit.pages.iter().any(|seen| seen == &slug) {
             return Err(laravel::abort(403));
         }
-        return page_submit(&state, visit, page, None, (parts, &mut request)).await;
+        return page_submit(&state, visit, page, (None, None), (parts, &mut request)).await;
     }
     let resource = resource_of(&state, &visit, &slug)?;
     // First of all, so nothing reads what came for a field the user isn't allowed.
@@ -210,7 +210,7 @@ pub(crate) async fn update<U: PanelUser>(
         && page.record.is_none()
     {
         page_record(resource.as_ref(), page, None, &request).await?;
-        return page_submit(&state, visit, page, None, (parts, &mut request)).await;
+        return page_submit(&state, visit, page, (None, None), (parts, &mut request)).await;
     }
     // First of all, so nothing reads what came for a field the user isn't allowed.
     let withheld = resource.withheld_fields(&request)?;

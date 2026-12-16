@@ -488,18 +488,6 @@ pub(crate) async fn record_page<U: PanelUser>(
     resource_page(&state, visit, resource.as_ref(), page, Some(&key), (parts, &request)).await
 }
 
-/// What a page's form sent, given to the form's handler, then back to the page with its notice,
-/// or where the answer leads.
-pub(super) async fn page_submit<U: PanelUser>(
-    state: &State,
-    visit: Visit<U>,
-    page: &crate::page::PageRegistration,
-    record: Option<crate::resource::Record>,
-    sent: (Parts, &mut Request),
-) -> laravel::Result<Response> {
-    page_form_submit(state, visit, page, (record, None), sent).await
-}
-
 /// Which of a page's forms sent the request: the `_form` of a form with a handler.
 #[laravel::input]
 #[validate(anyone)]
@@ -512,7 +500,7 @@ pub(crate) struct SentForm {
 /// forms, and the form the request names takes it. Then back to the page with its notice, or
 /// where the answer leads. `records` is the record of a record's page, read twice: for the page's
 /// function and for the form's handler.
-async fn page_form_submit<U: PanelUser>(
+pub(super) async fn page_submit<U: PanelUser>(
     state: &State,
     visit: Visit<U>,
     page: &crate::page::PageRegistration,
@@ -628,7 +616,7 @@ pub(crate) async fn record_page_submit<U: PanelUser>(
     } else {
         None
     };
-    page_form_submit(&state, visit, page, (record, again), (parts, &mut request)).await
+    page_submit(&state, visit, page, (record, again), (parts, &mut request)).await
 }
 
 /// `GET {panel}/`: the application's own page of it, or the panel's greeting and shortcuts.
@@ -663,7 +651,7 @@ pub(crate) async fn dashboard_submit<U: PanelUser>(
     let Some(page) = state.0.dashboard else {
         return Err(laravel::abort(404));
     };
-    page_submit(&state, visit, page, None, (parts, &mut request)).await
+    page_submit(&state, visit, page, (None, None), (parts, &mut request)).await
 }
 
 /// The dashboard of a panel without one of the application's own.
