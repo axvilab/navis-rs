@@ -56,7 +56,7 @@ error[E0277]: `reports` isn't a page of a panel whose users are `Officer`
    |              |
    |              required by a bound introduced by this call
    |
-   = note: a page is an `async fn` marked `#[navis::page]` that takes a `PageContext` of the panel's own type of user
+   = note: a page is an `async fn` marked `#[navis::page]` that takes a `PageContext` of the panel's own type of user; one that takes an `AnyRecord` too is added to a plugin's `Extension` with `.record_page::<reports>(..)`
 help: the trait `PanelPage<Officer>` is not implemented for `reports`
       but trait `PanelPage<User>` is implemented for it
   --> tests/compile-fail/another_user.rs:57:1

@@ -26,6 +26,13 @@ All notable changes to Navis are written down here. The format follows
   `.assets(laravel::embed!("public"))`, under its `NAME`, and an application overrides a template in
   `resources/views/vendor`. The page tells scripts of each part it swaps in with the event
   `navis:ready`. See "Views" in `docs/plugins.md`.
+- A plugin's page on the application's records: a page that takes an `AnyRecord` is added with
+  `.record_page::<history>(Records::of::<Orders>().and::<Products>())`, or `Records::every()`, and
+  is a tab of each record, for who may see the record. `AnyRecord` gives the record's resource,
+  key, title and morph name, and `downcast::<Order>()` the record itself. The page's form and live
+  blocks take it too.
+- `adjust` changes a resource's actions: `.adjust::<Orders>(|orders| orders.actions(|actions|
+  actions.row(..).without_delete()))`.
 
 ## [0.8.0] - 2026-12-16
 

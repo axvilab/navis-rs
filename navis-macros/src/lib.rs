@@ -1736,6 +1736,10 @@ fn written_slug(expr: &syn::Expr) -> syn::Result<Option<syn::LitStr>> {
 /// `#[navis::page(dashboard)]` is the page at the panel's own address, in place of the greeting and
 /// the shortcuts the panel shows there. It takes a `label` and an `icon` for its entry in the menu,
 /// and nothing else: it is the first entry, and everyone who enters the panel lands on it.
+///
+/// A page that takes an `AnyRecord` beside its `PageContext` is a tab for records of any resource:
+/// a plugin adds it, `.record_page::<history>(Records::every())`. It takes a `slug`, a `label` and
+/// an `allowed`, `fn(cx: &PageContext<User>, record: &AnyRecord) -> bool`.
 #[proc_macro_attribute]
 pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let function = parse_macro_input!(item as syn::ItemFn);
@@ -1810,7 +1814,28 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         .to_compile_error()
         .into();
     }
-    if resource.is_some() && (badge.is_some() || group.is_some() || sort.is_some() || under.is_some()) {
+    // A page for records of any resource, which a plugin adds to those it names.
+    let tab = any_record(&function);
+    if let Some(kind) = &tab {
+        let why = if dashboard {
+            Some("the dashboard is about no record, so it takes no `AnyRecord`")
+        } else if record.is_some() {
+            Some(
+                "the record is in the `RecordContext` already: take one of the two, `AnyRecord` beside a `PageContext`",
+            )
+        } else if resource.is_some() {
+            Some(
+                "`AnyRecord` is for records of any resource, so the page names none: leave out `resource`, or take `cx: RecordContext<YourUser, YourModel>`",
+            )
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            return syn::Error::new(kind.span(), why).to_compile_error().into();
+        }
+    }
+    let in_resource = resource.is_some() || tab.is_some();
+    if in_resource && (badge.is_some() || group.is_some() || sort.is_some() || under.is_some()) {
         return syn::Error::new(
             function.sig.ident.span(),
             "a resource's page isn't in the menu, so it takes no `badge`, `group`, `sort` or `under`",
@@ -1827,7 +1852,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             "it is made from the page's name, so give the page a `slug`",
         ),
     };
-    let own: &[&str] = if resource.is_some() { &TAKEN } else { &RESERVED };
+    let own: &[&str] = if in_resource { &TAKEN } else { &RESERVED };
     // The dashboard has no address of its own below the panel's.
     let slug = if dashboard {
         String::new()
@@ -1878,6 +1903,11 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
                         ::navis::__private::record_allowed::<#user, #record>(#allowed, cx, record)
                     })
                 },
+                None if tab.is_some() => quote! {
+                    record.is_some_and(|record| {
+                        ::navis::__private::any_record_allowed::<#user>(#allowed, cx, record)
+                    })
+                },
                 None => quote!(::navis::__private::page_allowed::<#user>(#allowed, cx)),
             };
             quote!(Some(|cx, record| {
@@ -1897,6 +1927,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         (Some(_), Some(resource)) => {
             quote!(::navis::state::InRecordPage<<#resource as ::navis::Resource>::Model>)
         }
+        _ if tab.is_some() => quote!(::navis::state::InRecordPage<::navis::AnyRecord>),
         _ => quote!(::navis::state::InPage),
     };
     let arguments: Vec<_> = (0..function.sig.inputs.len())
@@ -1915,7 +1946,8 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         || quote!(None),
         |resource| quote!(Some(::std::any::TypeId::of::<#resource>)),
     );
-    let record_id = record.as_ref().map_or_else(
+    let any: Type = syn::parse_quote!(::navis::AnyRecord);
+    let record_id = record.as_ref().or(tab.as_ref().map(|_| &any)).map_or_else(
         || quote!(None),
         |record| quote!(Some(::std::any::TypeId::of::<#record>)),
     );
@@ -1929,7 +1961,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     // A type of the page's name, beside the function, for `navis::url`: a struct with braces
     // lives among the types, the function among the values, so the two don't clash.
     let vis = &function.vis;
-    // SPIKE, both shapes: a page of the panel is `history` for every user; one of a resource is
+    // A page of the panel is `settings` whatever its user's type is; one of a resource is
     // `detail<U>`, as its address names the resource, which names the user.
     let (route_generics, type_generics, route_bounds) = function.sig.generics.split_for_impl();
     let generic_type = resource.is_some() && !function.sig.generics.params.is_empty();
@@ -1961,6 +1993,8 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
                 const RESOURCE: ::std::option::Option<&'static str> = <#resource as ::navis::Resource>::SLUG;
             }
         },
+        // Its address names the resource of the record, which its type doesn't know.
+        _ if tab.is_some() => quote!(),
         _ if dashboard => quote! {
             impl #route_generics ::navis::url::PageRoute for #page_type #route_bounds {
                 const SLUG: &'static str = #slug;
@@ -1981,14 +2015,20 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         },
     };
     let (generics, _, bounds) = function.sig.generics.split_for_impl();
-    // A generic page has no one type of user to register for: only a plugin adds it.
-    let registered = (!plugin && function.sig.generics.params.is_empty()).then(|| {
+    // A generic page has no one type of user to register for, and one for records of any resource
+    // names no resources: only a plugin adds them.
+    let registered = (!plugin && tab.is_none() && function.sig.generics.params.is_empty()).then(|| {
         quote! {
             ::navis::__private::inventory::submit! {
                 ::navis::__private::OwnPage(<#name as ::navis::PanelPage<#user>>::REGISTRATION)
             }
         }
     });
+    let added = if tab.is_some() {
+        quote!(RecordTab)
+    } else {
+        quote!(PanelPage)
+    };
     quote! {
         #function
 
@@ -2000,7 +2040,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
 
         #(#allows)*
         const _: () = {
-            impl #generics ::navis::PanelPage<#user> for #page_type #bounds {
+            impl #generics ::navis::#added<#user> for #page_type #bounds {
                 const REGISTRATION: &'static ::navis::__private::PageRegistration =
                     &::navis::__private::PageRegistration {
                         name: #page_name,
@@ -2087,6 +2127,17 @@ fn page_user(function: &syn::ItemFn) -> syn::Result<(Type, Option<Type>, proc_ma
             function.sig.paren_token.span.join(),
             "a page takes a context, `cx: PageContext<YourUser>`, or `cx: RecordContext<YourUser, Model>` on a resource, beside any other extractor",
         )
+    })
+}
+
+/// The type of the argument that is a page's `AnyRecord`.
+fn any_record(function: &syn::ItemFn) -> Option<Type> {
+    function.sig.inputs.iter().find_map(|input| match input {
+        syn::FnArg::Typed(argument) => match &*argument.ty {
+            Type::Path(path) if path.path.segments.last()?.ident == "AnyRecord" => Some((*argument.ty).clone()),
+            _ => None,
+        },
+        syn::FnArg::Receiver(_) => None,
     })
 }
 

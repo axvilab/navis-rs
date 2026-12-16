@@ -1,5 +1,5 @@
-//! An example plugin: a resource, a page of the panel and a page of a record, each for a panel of
-//! any type of user, with a block and a field's control of its own.
+//! An example plugin: a resource, a page of the panel, a page of a record and a page for the
+//! records of the application's resources, each for a panel of any type of user, with a block and a field's control of its own.
 
 mod counted;
 mod timeline;
@@ -15,8 +15,8 @@ use laravel::foundation::ServiceProvider;
 use laravel::model::{CreateBuilder, model};
 use navis::block::{Badge, Detail, Text};
 use navis::{
-    Action, Actions, Done, Extension, Form, Language, MenuItem, MenuParent, Operation, Page, PageContext, PageSize,
-    PanelUser, Plugin, RecordContext, Resource, Table, url,
+    Action, Actions, AnyRecord, Done, Extension, Form, Language, MenuItem, MenuParent, Operation, Page, PageContext,
+    PageSize, PanelUser, Plugin, RecordContext, Records, Resource, Table, url,
 };
 
 #[model]
@@ -128,12 +128,36 @@ pub async fn signature<U: PanelUser>(cx: RecordContext<U, Activity>) -> navis::R
         .add(Text::new(url::record_page::<signature<U>>(record).to_string())))
 }
 
+/// A page of any record, for the resources `ActivityLog::on` names.
+#[navis::page(label = "History", allowed = may_read_history)]
+pub async fn history<U: PanelUser>(_cx: PageContext<U>, record: AnyRecord) -> navis::Result<Page> {
+    let changes = Activity::query()
+        .filter(Activity::subject_type.eq(record.morph_name()))
+        .filter(Activity::subject_id.eq(record.key().parse::<i64>().ok()))
+        .latest(Activity::id)
+        .get()
+        .await?;
+    Ok(
+        Page::new(format!("History of {}", record.title())).add(Timeline::new(changes.into_iter().map(|activity| {
+            Change {
+                what: activity.what,
+                by: activity.by,
+            }
+        }))),
+    )
+}
+
+fn may_read_history<U: PanelUser>(cx: &PageContext<U>, _record: &AnyRecord) -> bool {
+    cx.user().name() != "Barred"
+}
+
 /// What the plugin binds for the application.
 pub struct Keeps(pub u32);
 
 pub struct ActivityLog<U> {
     keep: u32,
     rows: u16,
+    on: Option<Records>,
     user: PhantomData<fn() -> U>,
 }
 
@@ -143,6 +167,7 @@ impl<U: PanelUser> ActivityLog<U> {
         Self {
             keep: 30,
             rows: 25,
+            on: None,
             user: PhantomData,
         }
     }
@@ -157,6 +182,12 @@ impl<U: PanelUser> ActivityLog<U> {
         self.rows = rows;
         self
     }
+
+    /// Whose records get the page with their history: none unless told.
+    pub fn on(mut self, records: Records) -> Self {
+        self.on = Some(records);
+        self
+    }
 }
 
 impl<U: PanelUser> Plugin<U> for ActivityLog<U> {
@@ -164,6 +195,10 @@ impl<U: PanelUser> Plugin<U> for ActivityLog<U> {
 
     fn extend(&self, panel: Extension<U>) -> Extension<U> {
         let rows = PageSize::Rows(self.rows);
+        let panel = match &self.on {
+            Some(records) => panel.record_page::<history>(records.clone()),
+            None => panel,
+        };
         panel
             .resource::<Activities<U>>()
             .adjust::<Activities<U>>(|log| log.table(move |table| table.per_page(rows)))

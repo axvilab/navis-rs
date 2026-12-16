@@ -966,6 +966,17 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
+    fn any_record(&self, record: &(dyn Any + Send + Sync)) -> Option<crate::AnyRecord> {
+        let record = record.downcast_ref::<R::Model>()?;
+        Some(crate::AnyRecord {
+            resource: self.info.slug.clone(),
+            key: list::key_of(record),
+            title: R::title(record),
+            morph: self.info.morph,
+            record: Arc::new(record.clone()),
+        })
+    }
+
     fn record_for_page<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<(Record, String)>> {
         Box::pin(async move {
             let Some(record) = self.find(request, key).await? else {

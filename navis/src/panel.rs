@@ -305,6 +305,7 @@ impl<U: PanelUser> Panel<U> {
         self.menu.extend(added.menu);
         self.added.resources.extend(added.resources);
         self.added.pages.extend(added.pages);
+        self.added.record_pages.extend(added.record_pages);
         self.added.translations.extend(added.translations);
         self.added.adjusted.extend(added.adjusted);
         self.added.views.extend(added.views);
@@ -1127,7 +1128,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             .collect();
         let started =
             |items: &[crate::menu::Item]| items.iter().map(|item| Arc::new(item.started(&self.path))).collect();
-        let resource_pages = crate::page::of_resources::<U>(&every, &owners);
+        let mut resource_pages = crate::page::of_resources::<U>(&every, &owners);
+        crate::any_record::add_to(&mut resource_pages, &self.added.record_pages, &owners);
         let settings = Arc::new(Settings {
             path: self.path.clone(),
             brand: self.brand.clone(),

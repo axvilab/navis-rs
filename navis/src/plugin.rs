@@ -9,9 +9,10 @@ use laravel::container::{Container, Registrar};
 use laravel::embed::Embedded;
 use laravel::foundation::ServiceProvider;
 
+use crate::any_record::RecordPage;
 use crate::page::PageRegistration;
 use crate::resource::{Adjusted, Registration};
-use crate::{Adjust, Language, MenuItem, PanelPage, PanelResource, PanelUser};
+use crate::{Adjust, Language, MenuItem, PanelPage, PanelResource, PanelUser, RecordTab, Records};
 
 /// What [`Panel::plugin`](crate::Panel::plugin) takes: a service provider that also adds to the
 /// panel of users of type `U`.
@@ -41,6 +42,7 @@ pub struct Extension<U> {
 pub(crate) struct Added {
     pub resources: Vec<(&'static str, Registration)>,
     pub pages: Vec<&'static PageRegistration>,
+    pub record_pages: Vec<RecordPage>,
     pub menu: Vec<crate::menu::Item>,
     pub translations: Vec<(Language, String)>,
     pub adjusted: Vec<Adjusted>,
@@ -79,6 +81,24 @@ impl<U: PanelUser> Extension<U> {
     /// Adds a page, named by its function.
     pub fn page<P: PanelPage<U>>(mut self) -> Self {
         self.added.pages.push(P::REGISTRATION);
+        self
+    }
+
+    /// Adds a page to the records of `on`, whatever their models: a tab beside the record's own
+    /// page. It takes an [`AnyRecord`](crate::AnyRecord).
+    ///
+    /// ```ignore
+    /// panel.record_page::<history>(Records::every())
+    /// ```
+    ///
+    /// The panel stops at start when it doesn't have a resource of `on`, or one of them has a page
+    /// at this address already.
+    pub fn record_page<P: RecordTab<U>>(mut self, on: Records) -> Self {
+        self.added.record_pages.push(RecordPage {
+            plugin: self.name,
+            page: P::REGISTRATION,
+            on,
+        });
         self
     }
 
