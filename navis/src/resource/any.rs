@@ -548,6 +548,7 @@ pub(crate) trait AnyResource: Send + Sync {
         of: (Option<&'a str>, Option<&'a str>),
         reader: Reader<'a>,
     ) -> Boxed<'a, form::Picker>;
+
     /// The resource's records in `base`, another's relation as a boxed query: those rows are drawn
     /// from.
     fn lines<'a>(
