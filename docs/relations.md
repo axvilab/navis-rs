@@ -462,8 +462,10 @@ record already filled in and locked. After `.list(..)`:
 - `.without_create()` takes away the create button;
 - `.without_edit()` stops the rows leading to their forms;
 - `.without_delete()` takes away deleting;
-- `.read_only()` does all of these, and for a many-to-many also attaching and detaching; the
-  rows still run the related resource's own actions.
+- `.read_only()` does all of these, and also attaching and detaching; the rows still run the
+  related resource's own actions;
+- `.attachable()` and `.detachable()`, after a has-many's list, move existing records here and away:
+  see [Attaching to a has-many](#attaching-to-a-has-many).
 
 Each option follows the list it changes, right after its `.list(..)`: before any list, after a
 card or after `.layout(..)` it doesn't compile, and the error says what fits. A list through
@@ -568,7 +570,8 @@ fn relations(relations: Relations<Collection>) -> Relations<Collection> {
   state.
 - `.without_attach()` and `.without_detach()` take the first two away.
 
-These options follow a many-to-many's list only; after a has-many's list they don't compile.
+These options follow a many-to-many's list only; after a has-many's list they don't compile
+(it attaches when asked to, as below).
 `.join_toggle(..)` takes a column of the join row the relation declares
 (`BelongsToMany<Product, Placement>`), so another join row's doesn't compile either; the
 attribute names that row too, `relations(products(join = Placement))`, or the application stops
@@ -578,6 +581,44 @@ Attaching, detaching and switching run in one transaction each, for users who ma
 record, and only with records the related resource lets them see. A relation's links are
 managed in one place: a relation in `sync(..)` is a field of the form, and naming it in
 `.list(..)` stops the application at start.
+
+## Attaching to a has-many
+
+A has-many's list attaches existing records, and detaches its own, when the resource asks for it:
+
+```rust
+fn relations(relations: Relations<Customer>) -> Relations<Customer> {
+    relations.list(Customer::orders).attachable().detachable()
+}
+```
+
+It looks and works as a many-to-many's: "Attach" with its select, "Detach" on a row and on the
+selected rows. Both are off without being asked for, since a record has one parent here: attaching
+an order to this customer takes it from the one it has. The panel says so and asks first, "It leaves
+Casey's Boats."; a parent the user doesn't see isn't named. If the order has moved again by the time
+the user answers, the question comes back with where it is then.
+
+The record is saved as its own form would be, sent with that one change:
+
+- The user needs the `update` of both policies, this record's and the related one's. A row they may
+  not change has no "Detach", or a disabled one with the policy's reason.
+- It goes through the related resource's input struct with all its rules, its `update` handler and
+  the model's hooks. The handler gets this record when it takes `Option<Parent<Customer>>`.
+- This record must be one the related form offers in its field (`.options(..)`), and what the
+  record holds in a field that waits for that one (`.options_for(..)`) must still fit: an order going
+  to one of Casey's addresses doesn't move to Ann until its address is changed in its form. Detached,
+  it must hold nothing there.
+- Only the column that ties it to this record is written, and `updated_at`.
+
+Several records are attached or detached all or none, in one transaction that locks them first:
+one that isn't offered, or has been moved or deleted meanwhile, or breaks a rule stops them all, and
+a notice names it and says why.
+
+`.detachable()` leaves a record with no parent, so the column must be an `Option` in the model and in
+the related resource's input. The application stops at start when it isn't, when the related
+resource has no form for a record or that form doesn't send the column, and for a list no single
+column ties to this record: one through others, or a morph-many's. Who isn't allowed the field
+(`.allowed(..)`) gets neither button.
 
 ## Cards
 
@@ -662,6 +703,7 @@ Every relation works without the script:
   each; they keep the order they have.
 - A related list's tabs, search, sorting, filters and pages lead to the list's own page.
 - Detaching without the script unlinks at once, without asking.
+- Attaching a record that leaves another parent asks on a page of its own.
 
 ## Query counts
 

@@ -139,21 +139,56 @@ pub(super) fn check_cells<R: Queries + Access + Writes>(
             refuse(&column.name, &why);
         }
     }
+    if let Some(why) = asks_for_more::<R>("no cell could be saved") {
+        refuse(&first, &why);
+    }
+}
+
+/// What the form for a record asks for that no record gives, so that one sent with a single
+/// field changed is never complete, `so`; `None` when it asks for nothing more.
+fn asks_for_more<R: Queries + Access + Writes>(so: &str) -> Option<String> {
     // What the resource's `edit` gives only a record tells.
     if R::users().iter().any(|(function, _)| *function == "edit") {
-        return;
+        return None;
     }
     let input = R::inputs().1.map_or("the input struct", short_name);
     let fields = R::update_fields().unwrap_or_default();
-    if let Some(field) = fields.iter().find(|field| !FormSpec::<R::Model>::fills_itself(field)) {
-        let name = field.name;
-        refuse(
-            &first,
-            &format!(
-                "the form also asks for `{name}`, which no record gives, so no cell could be saved; make `{input}::{name}` an `Option`/`Sometimes`, or start it from the resource's `edit`"
-            ),
-        );
+    let field = fields.iter().find(|field| !FormSpec::<R::Model>::fills_itself(field))?;
+    let name = field.name;
+    Some(format!(
+        "the form also asks for `{name}`, which no record gives, so {so}; make `{input}::{name}` an `Option`/`Sometimes`, or start it from the resource's `edit`"
+    ))
+}
+
+/// Why a record of `R` can't be saved with only `field`, the column that ties it to its parent,
+/// changed, or, when `detached`, emptied; `None` when it can.
+pub(super) fn refuses_tie<R: Queries + Access + Writes>(
+    form: Option<&FormSpec<R::Model>>,
+    edits: bool,
+    (field, detached): (&str, bool),
+) -> Option<String> {
+    let resource = short_name(std::any::type_name::<R>());
+    let Some(form) = form.filter(|_| edits) else {
+        return Some(format!(
+            "`{resource}` has no form for a record, which its records are saved through; name its `input = ..` or write its `update`, and leave out `without_edit()`"
+        ));
+    };
+    let input = R::inputs().1.map_or("the input struct", short_name);
+    if let Some(why) = form.refuses_change(field) {
+        return Some(format!(
+            "`{field}` of `{resource}` ties its records to this one, and {why}"
+        ));
     }
+    if let Some(why) = asks_for_more::<R>("none of its records could be saved") {
+        return Some(format!("`{resource}` saves them, and {why}"));
+    }
+    let fields = R::update_fields().unwrap_or_default();
+    let optional = fields.iter().any(|known| known.name == field && known.optional);
+    (detached && !optional).then(|| {
+        format!(
+            "a detached record has no parent, and `{input}::{field}` can't be empty; make it an `Option`, as the model's column is, or leave out `.detachable()`"
+        )
+    })
 }
 
 /// Keeps out of the records' default titles the columns that a rule of the table, the form or the

@@ -595,10 +595,11 @@ pub struct StoreAddress {
     pub city: String,
 }
 
-/// Where the customers' parcels go; an order picks one of its own customer's.
+/// Where the customers' parcels go; an order picks one of its own customer's. An address lists its
+/// orders, and takes more of that customer's from their other addresses.
 pub struct Addresses;
 
-#[navis::resource(input = StoreAddress, relations(customer))]
+#[navis::resource(input = StoreAddress, relations(customer, orders))]
 impl Resource for Addresses {
     type Model = Address;
     const ICON: Icon = Icon::MapPin;
@@ -620,6 +621,14 @@ impl Resource for Addresses {
             .show(Customer::name)
             .searchable()
             .default_sort(Address::street, Direction::Ascending)
+    }
+
+    fn relations(relations: Relations<Address>) -> Relations<Address> {
+        relations
+            .list(Address::orders)
+            .without_create()
+            .attachable()
+            .detachable()
     }
 }
 

@@ -9,17 +9,26 @@ use super::*;
 const IN_A_CELL: [&str; 4] = ["checkbox", "select", "text", "number"];
 
 impl<M: Model + Debug> FormSpec<M> {
-    /// Why no cell can edit the field `name`, as a message at start says it; `None` when one can.
-    pub(crate) fn refuses_cell(&self, name: &str) -> Option<String> {
+    /// Why the form for a record sends no field `name`, as a message at start says it; `None` when
+    /// it sends one.
+    pub(crate) fn refuses_change(&self, name: &str) -> Option<String> {
         let Some(spec) = self.fields.iter().find(|spec| spec.field.name == name) else {
             return Some("the form's input struct has no such field".to_owned());
         };
         if let Some(per_form) = spec.per_form.filter(|per_form| !per_form.sends(true)) {
             return Some(format!("the edit form doesn't send it (`.{}()`)", per_form.method()));
         }
-        if self.create_only.contains(&name) {
-            return Some("only the form for a new record has the field".to_owned());
+        self.create_only
+            .contains(&name)
+            .then(|| "only the form for a new record has the field".to_owned())
+    }
+
+    /// Why no cell can edit the field `name`, as a message at start says it; `None` when one can.
+    pub(crate) fn refuses_cell(&self, name: &str) -> Option<String> {
+        if let Some(why) = self.refuses_change(name) {
+            return Some(why);
         }
+        let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
         // A cell changes one field, and these only fit each other.
         if let Some(depends) = &spec.depends {
             let other = depends.other;

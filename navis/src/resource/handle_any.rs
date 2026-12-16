@@ -267,6 +267,39 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
+    fn refuses_tie(&self, field: &str, detached: bool) -> Option<String> {
+        refuses_tie::<R>(self.form.as_ref(), self.edits, (field, detached))
+    }
+
+    fn picked_lines<'a>(
+        &'a self,
+        request: &'a Request,
+        picker: &'a form::Picker,
+        keys: &'a [String],
+        lock: bool,
+    ) -> Boxed<'a, Vec<Record>> {
+        Box::pin(async move {
+            let key = <R::Model as Model>::META.key.name();
+            if lock {
+                // By their keys alone, in one order: the query below may join what no database
+                // locks, and what it reads is then what the last to change them left.
+                self.among(R::query(), None, keys)
+                    .order_by(laravel::db::col(key))
+                    .lock_for_update()
+                    .get()
+                    .await?;
+            }
+            let offered = self.offered(request, picker).await?;
+            let lines = self.among(offered, None, keys).get().await?;
+            Ok(lines.into_iter().map(|line| Box::new(line) as Record).collect())
+        })
+    }
+
+    fn line_value(&self, line: &Record, column: &str) -> String {
+        let line = line.downcast_ref::<R::Model>();
+        line.map(|line| value_of(line, Some(column))).unwrap_or_default()
+    }
+
     fn has_field(&self, name: &str) -> bool {
         self.form
             .as_ref()

@@ -4,7 +4,7 @@
 use super::*;
 
 use crate::parent::FoundParent;
-use crate::resource::ListsOf;
+use crate::resource::{AttachBy, ListsOf};
 
 /// The parts of a `via` (`customers/5/orders`): the parent's resource, the parent's key, read
 /// back from how an address writes it, and the relation.
@@ -80,21 +80,24 @@ async fn via_list<'a, U>(
 impl ViaList<'_> {
     /// The list's record, as a handler takes it for its parent.
     fn found(&self) -> laravel::Result<FoundParent> {
-        let info = self.parent.info();
-        let Some(relation) = self
-            .parent
-            .relations()
-            .iter()
-            .find(|relation| relation.name == self.base.list.relation)
-        else {
-            return Err(laravel::abort(404));
-        };
-        Ok(FoundParent {
-            record: Arc::clone(&self.record),
-            model_name: info.model_name,
-            relation: relation.method,
-        })
+        found_parent(self.parent, self.base.list.relation, Arc::clone(&self.record))
     }
+}
+
+/// `record`, of the resource `parent`, as a handler takes it for the parent of its list `relation`.
+fn found_parent(
+    parent: &Arc<dyn AnyResource>,
+    relation: &str,
+    record: Arc<dyn std::any::Any + Send + Sync>,
+) -> laravel::Result<FoundParent> {
+    let Some(relation) = parent.relations().iter().find(|known| known.name == relation) else {
+        return Err(laravel::abort(404));
+    };
+    Ok(FoundParent {
+        record,
+        model_name: parent.info().model_name,
+        relation: relation.method,
+    })
 }
 
 /// The related list of another record a form creates a record from, as `via` names it
@@ -132,7 +135,7 @@ pub(super) async fn via_of<U>(
     // links it.
     let (foreign_key, value, attach) = match (fill, links) {
         (Some(fill), _) => (fill.foreign_key, fill.value, None),
-        (None, Some(links)) if list.linked && list.create && child.has_form() => {
+        (None, Some(AttachBy::Links(links))) if list.linked && list.create && child.has_form() => {
             ("", String::new(), Some(links.attach))
         }
         _ => return Err(laravel::abort(404)),
@@ -305,8 +308,36 @@ impl ViaShown {
     }
 }
 
-/// A many-to-many's related list of the record with this key of the resource at `slug`, and its
-/// related resource, for whoever may change the record and sees the related resource: a 404
+/// A related list that attaches or detaches records, and their resource.
+pub(super) struct LinkedList<'a> {
+    /// The resource of the record whose list it is.
+    pub(super) parent: &'a Arc<dyn AnyResource>,
+    pub(super) child: &'a Arc<dyn AnyResource>,
+    list: crate::relation::ListSpec,
+    /// What the list's record is called.
+    pub(super) title: String,
+    links: AttachBy,
+    /// The list's record, for a handler that takes its parent.
+    pub(super) found: FoundParent,
+}
+
+impl LinkedList<'_> {
+    /// The records the list may detach (`linked`) or attach.
+    pub(super) fn picker(&self, linked: bool) -> form::Picker {
+        form::Picker {
+            related: self.list.related,
+            narrowing: Some(self.links.narrowing(linked).clone()),
+            owner: None,
+            title: None,
+            creatable: false,
+            editable: false,
+            many: true,
+        }
+    }
+}
+
+/// The list `relation`, which attaches or detaches, of the record with this key of the resource
+/// at `slug`, and its related resource, for whoever may change the record and sees the related resource: a 404
 /// without the record or such a list, a 403 when the policy refuses or the user doesn't see the
 /// related resource.
 async fn linked_list<'a, U>(
@@ -314,22 +345,28 @@ async fn linked_list<'a, U>(
     visit: &Visit<U>,
     request: &Request,
     (slug, key, relation): (&str, &str, &str),
-) -> laravel::Result<(ListBase, crate::resource::LinkOps, &'a Arc<dyn AnyResource>)> {
+) -> laravel::Result<LinkedList<'a>> {
     let parent = resource_of(state, visit, slug)?;
-    let Some(ListsOf { lists, editable, .. }) = parent.lists_of(request, key, &state.0.resources).await? else {
+    let Some(ListsOf {
+        lists,
+        editable,
+        record,
+        ..
+    }) = parent.lists_of(request, key, &state.0.resources).await?
+    else {
         return Err(laravel::abort(404));
     };
     // Links change only where the user may change the record.
     if !editable {
         return Err(laravel::abort(403));
     }
-    let Some(mut base) = lists
+    let Some(base) = lists
         .into_iter()
-        .find(|base| base.list.relation == relation && base.list.linked)
+        .find(|base| base.list.relation == relation && base.links.is_some())
     else {
         return Err(laravel::abort(404));
     };
-    let Some(links) = base.links.take() else {
+    let Some(links) = base.links else {
         return Err(laravel::abort(404));
     };
     let Ok(Some(child)) = crate::resource::of_model(&state.0.resources, base.list.related) else {
@@ -338,18 +375,26 @@ async fn linked_list<'a, U>(
     if !visit.resources.contains(&child.info().slug) {
         return Err(laravel::abort(403));
     }
-    Ok((base, links, child))
+    Ok(LinkedList {
+        parent,
+        child,
+        found: found_parent(parent, relation, record)?,
+        list: base.list,
+        title: base.title,
+        links,
+    })
 }
 
 /// Where a change to a related list's links goes back to: the record's form or the list's own
-/// page, as the form sent, else the record's form.
+/// page, as the form sent, or the record's own page, else the record's form.
 fn back_to_list(state: &State, (slug, key, relation): (&str, &str, &str), back: Option<&str>) -> String {
     let form = edit_url(state, slug, key);
     let list = related_url(state, slug, key, relation);
+    let page = view_url(state, slug, key);
     back.and_then(sent_back)
         .filter(|back| {
             let path = back.split(['?', '#']).next().unwrap_or(back);
-            (path == form || path == list) && !back.contains("//")
+            (path == form || path == list || page.as_deref() == Some(path)) && !back.contains("//")
         })
         .map_or(form, str::to_owned)
 }
@@ -362,6 +407,9 @@ pub(crate) struct LinkSent {
     records: Vec<String>,
     #[serde(default)]
     back: Option<String>,
+    /// The question about them that was answered: see [`moves`](super::moves).
+    #[serde(default, rename = "_confirmed")]
+    confirmed: Option<String>,
 }
 
 /// The related records named once each, at most as many as a bulk action takes.
@@ -374,20 +422,22 @@ fn named_once(mut keys: Vec<String>) -> Vec<String> {
 
 /// `POST {panel}/related/{resource}/{key}/{relation}/attach`: links the records picked to the
 /// record, all or none in one transaction. Every one must be a record the user sees and not
-/// linked yet; otherwise nothing is linked and the list says so.
+/// linked yet; otherwise nothing is linked and the list says so. A has-many's list saves each with
+/// this record as its parent: see [`move_records`].
 pub(crate) async fn attach<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, key, relation)): Params<(String, String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (_, mut request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
     let names = (slug.as_str(), key.as_str(), relation.as_str());
-    let (base, links, child) = linked_list(&state, &visit, &request, names).await?;
-    if !base.list.attach {
+    let linked = linked_list(&state, &visit, &request, names).await?;
+    if !linked.list.attach {
         return Err(laravel::abort(404));
     }
     let sent: LinkSent = request.validate().await?;
@@ -396,7 +446,19 @@ pub(crate) async fn attach<U: PanelUser>(
     if keys.is_empty() {
         return Ok(Redirect::to(back).into_response());
     }
-    let picker = link_picker(&base, &links, false);
+    let links = match &linked.links {
+        AttachBy::Links(links) => links,
+        AttachBy::Moves(moves) => {
+            let asked = Asked {
+                to: Move::Attach,
+                keys,
+                confirmed: sent.confirmed,
+                back,
+            };
+            return move_records(&state, &visit, &mut request, (&linked, moves), asked).await;
+        }
+    };
+    let (picker, child) = (linked.picker(false), linked.child);
     let text = |key: &str| state.0.i18n.get(&visit.lang, key, &[]);
     let attached = laravel::db::transaction(async |_| {
         if !child.offers_all(&request, &picker, &keys).await? {
@@ -418,20 +480,22 @@ pub(crate) async fn attach<U: PanelUser>(
 }
 
 /// `POST {panel}/related/{resource}/{key}/{relation}/detach`: unlinks the selected records from
-/// the record, in one transaction: only records the user sees.
+/// the record, in one transaction: only records the user sees. A has-many's list saves each
+/// without its parent.
 pub(crate) async fn detach<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, key, relation)): Params<(String, String, String)>,
-    request: Request,
+    raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
+    let (_, mut request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
     let names = (slug.as_str(), key.as_str(), relation.as_str());
-    let (base, links, child) = linked_list(&state, &visit, &request, names).await?;
-    if !base.list.detach {
+    let linked = linked_list(&state, &visit, &request, names).await?;
+    if !linked.list.detach {
         return Err(laravel::abort(404));
     }
     let sent: LinkSent = request.validate().await?;
@@ -440,7 +504,19 @@ pub(crate) async fn detach<U: PanelUser>(
     if keys.is_empty() {
         return Ok(Redirect::to(back).into_response());
     }
-    let picker = link_picker(&base, &links, true);
+    let links = match &linked.links {
+        AttachBy::Links(links) => links,
+        AttachBy::Moves(moves) => {
+            let asked = Asked {
+                to: Move::Detach,
+                keys,
+                confirmed: None,
+                back,
+            };
+            return move_records(&state, &visit, &mut request, (&linked, moves), asked).await;
+        }
+    };
+    let (picker, child) = (linked.picker(true), linked.child);
     let text = |key: &str| state.0.i18n.get(&visit.lang, key, &[]);
     let detached = laravel::db::transaction(async |_| {
         if !child.offers_all(&request, &picker, &keys).await? {
@@ -475,16 +551,20 @@ pub(crate) async fn link<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let names = (slug.as_str(), key.as_str(), relation.as_str());
-    let (base, links, child) = linked_list(&state, &visit, &request, names).await?;
+    let linked = linked_list(&state, &visit, &request, names).await?;
+    let AttachBy::Links(links) = &linked.links else {
+        return Err(laravel::abort(404));
+    };
     let input = sent_values(&mut request).await?;
-    let Some((toggle, on)) = base.list.toggles.iter().find_map(|toggle| {
+    let Some((toggle, on)) = linked.list.toggles.iter().find_map(|toggle| {
         let sent = input.get(toggle.column)?;
         Some((toggle, matches!(sent.as_str(), Some("1" | "true" | "on"))))
     }) else {
         return Err(laravel::abort(422));
     };
     let back = back_to_list(&state, names, input.get("back").and_then(Value::as_str));
-    let picker = link_picker(&base, &links, true);
+    let picker = linked.picker(true);
+    let child = linked.child;
     let keys = vec![related.clone()];
     let changed = laravel::db::transaction(async |_| {
         if !child.offers_all(&request, &picker, &keys).await? {
@@ -507,8 +587,8 @@ pub(crate) struct AttachQuery {
     page: Option<u64>,
 }
 
-/// `GET {panel}/related/{resource}/{key}/{relation}/attach`: a page of the records a
-/// many-to-many's list may link, those the user sees and not linked yet, searched by the
+/// `GET {panel}/related/{resource}/{key}/{relation}/attach`: a page of the records a list may
+/// attach, those the user sees and not attached yet, searched by the
 /// related resource's search. A script gets the `<option>`s; without it a page whose records
 /// lead back to the list's own page with the record picked, ready to link.
 pub(crate) async fn attach_pick<U: PanelUser>(
@@ -523,11 +603,11 @@ pub(crate) async fn attach_pick<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let names = (slug.as_str(), key.as_str(), relation.as_str());
-    let (base, links, child) = linked_list(&state, &visit, &request, names).await?;
-    if !base.list.attach {
+    let linked = linked_list(&state, &visit, &request, names).await?;
+    if !linked.list.attach {
         return Err(laravel::abort(404));
     }
-    let picker = link_picker(&base, &links, false);
+    let picker = linked.picker(false);
     let list = related_url(&state, &slug, &key, &relation);
     let i18n = &state.0.i18n;
     let parent = resource_of(&state, &visit, &slug)?;
@@ -554,23 +634,5 @@ pub(crate) async fn attach_pick<U: PanelUser>(
             ),
         ],
     };
-    pick_answer(&state, &visit, &request, child.as_ref(), &picker, page).await
-}
-
-/// The records a many-to-many's list may change the links of: those linked to its record, or
-/// those not linked yet.
-fn link_picker(base: &ListBase, links: &crate::resource::LinkOps, linked: bool) -> form::Picker {
-    form::Picker {
-        related: base.list.related,
-        narrowing: Some(if linked {
-            links.linked.clone()
-        } else {
-            links.unlinked.clone()
-        }),
-        owner: None,
-        title: None,
-        creatable: false,
-        editable: false,
-        many: true,
-    }
+    pick_answer(&state, &visit, &request, linked.child.as_ref(), &picker, page).await
 }

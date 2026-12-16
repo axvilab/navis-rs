@@ -2440,6 +2440,52 @@ mod models {
     }
 }
 
+/// "Attaching to a has-many", from `docs/relations.md`.
+mod attached_guide {
+    use laravel::model::{BelongsTo, HasMany, model};
+    use navis::{Relations, Resource};
+
+    #[model]
+    pub struct Customer {
+        pub id: i64,
+        pub name: String,
+        #[has_many]
+        pub orders: HasMany<Order>,
+    }
+
+    #[model]
+    pub struct Order {
+        pub id: i64,
+        pub customer_id: Option<i64>,
+        #[belongs_to]
+        pub customer: BelongsTo<Option<Customer>>,
+    }
+
+    pub struct Clients;
+
+    #[navis::resource(relations(orders))]
+    impl Resource for Clients {
+        type Model = Customer;
+
+        fn relations(relations: Relations<Customer>) -> Relations<Customer> {
+            relations.list(Customer::orders).attachable().detachable()
+        }
+    }
+
+    #[laravel::input(fills = Order)]
+    #[validate(anyone)]
+    pub struct StoreOrder {
+        pub customer_id: Option<i64>,
+    }
+
+    pub struct Purchases;
+
+    #[navis::resource(input = StoreOrder, relations(customer))]
+    impl Resource for Purchases {
+        type Model = Order;
+    }
+}
+
 /// Records written in the parent's form, from `docs/relations.md`.
 mod rows_guide {
     use laravel::http::Request;
