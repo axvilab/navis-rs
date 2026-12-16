@@ -2,6 +2,7 @@
 //! pictures beside it are taken from its panel by `pictures.cjs`.
 
 pub mod app;
+pub mod bookings;
 pub mod choices;
 pub mod kits;
 pub mod seeders;

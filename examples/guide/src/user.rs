@@ -18,6 +18,12 @@ pub struct User {
     pub updated_at: Option<Timestamp>,
 }
 
+impl User {
+    pub fn is_manager(&self) -> bool {
+        self.email == "demo@example.com"
+    }
+}
+
 impl PanelUser for User {
     fn name(&self) -> String {
         self.name.clone()

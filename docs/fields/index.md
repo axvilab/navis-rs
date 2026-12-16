@@ -27,6 +27,8 @@ Methods after a field change that field, up to the next `.field(..)`:
 
 ![A switch called Featured with a line of help under it](images/switch-light.png)
 
+Labels, width, conditions and the rest are in [Settings every field has](settings.md).
+
 A method that doesn't fit the field's type doesn't compile, so the editor offers only those that
 do.
 

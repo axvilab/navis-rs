@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 const SOURCES: &str = concat!(
     include_str!("../src/app.rs"),
+    include_str!("../src/bookings.rs"),
     include_str!("../src/choices.rs"),
     include_str!("../src/kits.rs"),
     include_str!("../src/start/generated.rs"),

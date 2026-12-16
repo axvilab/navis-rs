@@ -3,6 +3,7 @@ use laravel::model::create;
 use laravel::storage;
 use laravel::time::civil::{date, time};
 
+use crate::bookings::{Booking, BookingStatus};
 use crate::choices::{Category, Delivery, Finish, Origin, Product, Size, Status};
 use crate::kits::{Kit, KitItem};
 use crate::start::Supplier;
@@ -79,6 +80,16 @@ pub async fn guide() -> laravel::Result<()> {
         departs_on: date(2026, 5, 14),
         boards_at: time(6, 30, 0, 0),
         arrives_at: "2026-05-17T14:20:00Z".parse::<laravel::time::Timestamp>()?,
+    })
+    .await?;
+
+    create!(Booking {
+        reference: "HX42KQ7P",
+        guest: "Ann Archer",
+        status: BookingStatus::Cancelled,
+        reason: "The ferry is full".to_owned(),
+        deposit_cents: 12_000,
+        notes: "Asked for a cabin with a window.".to_owned(),
     })
     .await?;
 

@@ -12,6 +12,7 @@ const docs = path.join(__dirname, '../../docs')
 const product = '/admin/products/1/edit'
 const voyage = '/admin/voyages/1/edit'
 const kit = '/admin/kits/1/edit'
+const booking = '/admin/bookings/1/edit'
 
 // `fields` are the form's fields in the picture, one under another; the rest of the page is hidden.
 // `open` runs before it is taken, and `below` is the room for what then hangs under the fields.
@@ -35,6 +36,9 @@ const pictures = [
   { file: 'fields/rows', page: kit, fields: ['contents'], column: 640 },
   { file: 'fields/pairs', page: kit, fields: ['specs'], column: 640 },
   { file: 'fields/record', page: kit, fields: ['supplier_id'] },
+  { file: 'fields/settings-help', page: '/admin/bookings/create', fields: ['reference', 'guest'] },
+  { file: 'fields/settings-disabled', page: booking, fields: ['reference'] },
+  { file: 'fields/settings-condition', page: booking, fields: ['status', 'reason'] },
   { file: 'fields/switch', page: product, fields: ['is_featured'] },
   { file: 'fields/select', page: product, fields: ['category'] },
   { file: 'fields/select-search', page: product, fields: ['origin'], open: search('origin', 'po'), below: 80 },
