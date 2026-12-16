@@ -644,6 +644,18 @@ pub struct OrderFormLine {
     pub price_cents: i64,
 }
 
+/// One line of the order form: a product, how many and at what price.
+#[laravel::input(fills = OrderLine)]
+pub struct OrderFormLine {
+    #[fill(skip)]
+    pub id: Option<i64>,
+    pub product_id: i64,
+    #[validate(min_value(1))]
+    pub quantity: i32,
+    #[validate(min_value(0))]
+    pub price_cents: i64,
+}
+
 /// What the order form may write.
 #[laravel::input(fills = Order)]
 #[validate(anyone)]
@@ -748,9 +760,12 @@ impl Resource for Orders {
             .label("Total")
             .money_minor(Currency::USD)
             .sortable()
+            .footer_sum()
+            .footer_avg()
             .column(Order::placed_at)
             .label("Placed")
             .sortable()
+            .footer_range()
             .tab("Unpaid", Order::status.eq(OrderStatus::Placed))
             .tab("To ship", Order::status.eq(OrderStatus::Paid))
             .tab_using("Last 90 days", async || {
@@ -759,6 +774,9 @@ impl Resource for Orders {
             })
             .filter(Order::status)
             .filter(Order::customer)
+            .group_rows_by(Order::status)
+            .group_rows_by(Order::customer)
+            .group_rows_by(Order::placed_at)
             .default_sort(Order::placed_at, Direction::Descending)
     }
 
@@ -906,6 +924,7 @@ impl Resource for OrderLines {
             .column(OrderLine::quantity)
             .label("Qty")
             .sortable()
+            .footer_sum()
             .column(OrderLine::price_cents)
             .label("Price")
             .money_minor(Currency::USD)

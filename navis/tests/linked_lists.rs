@@ -374,6 +374,45 @@ async fn the_lists_records_are_unlinked(connection: ConnectionConfig) -> laravel
     Ok(())
 }
 
+/// Unlinked for all the list matches, they are the list's own, and no others.
+async fn all_a_list_matches_is_unlinked(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    library(&app).await?;
+    more_books(&app, 1, 2, true).await?;
+    let list = "/admin/related/shelves/1/books";
+    let detach = async |shown: &'static str, of: &'static str| {
+        app.post("/admin/related/shelves/1/books/detach")
+            .acting_as(&admin)
+            .form([("_all", shown), ("_list", of), ("back", list)])
+            .await
+    };
+    // Another shelf's list, the books themselves, an address the list doesn't write.
+    for of in [
+        "/admin/related/shelves/2/books",
+        "/admin/books",
+        "/admin/related/shelves/1/books?colour=red",
+    ] {
+        detach("9", of).await.assert_status(422);
+    }
+    // One more than was shown.
+    let answer = detach("1", "/admin/related/shelves/1/books?search=Book").await;
+    app.get(list)
+        .acting_as(&admin)
+        .with_cookies_from(&answer)
+        .await
+        .assert_see("Nothing was done")
+        .assert_see("The list has grown: 2 records match now.");
+    assert_eq!(shelved(&app).await?.len(), 5);
+    detach("2", "/admin/related/shelves/1/books?search=Book")
+        .await
+        .assert_redirect_to(list);
+    assert_eq!(shelved(&app).await?, ["Linked one", "Linked secret", "Linked two"]);
+    // The secret one is nobody's to see, and stays.
+    detach("2", "/admin/related/shelves/1/books").await;
+    assert_eq!(shelved(&app).await?, ["Linked secret"]);
+    Ok(())
+}
+
 async fn a_join_rows_column_is_switched(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, _) = app(connection).await?;
     let clerk = library(&app).await?;
@@ -554,6 +593,7 @@ async fn a_list_action_brings_back_the_list_alone(connection: ConnectionConfig) 
 on_each_database! {
     the_edit_page_lists_the_linked_records => "navis_linked_lists_1",
     picked_records_are_linked_all_or_none => "navis_linked_lists_2",
+    all_a_list_matches_is_unlinked => "navis_linked_unlink_all",
     the_lists_records_are_unlinked => "navis_linked_lists_3",
     a_join_rows_column_is_switched => "navis_linked_lists_4",
     a_record_created_from_the_list_is_linked => "navis_linked_lists_5",

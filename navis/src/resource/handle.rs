@@ -226,6 +226,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             }
         }
         let mut table = self.table.clone().for_list(columns, asked.sort, asked.per_page);
+        if !asked.footers {
+            table = table.without_footers();
+        }
         // The list may leave out the column it is sorted by, and its rule with it.
         table.default_sort = table.default_sort.filter(|(name, _)| !shape.withholds(name));
         Ok(table)
@@ -247,7 +250,17 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .borrowed
             .get()
             .ok_or_else(|| laravel::Error::msg("Navis: a table is read before the panel started"))?;
-        table.withheld(request, borrowed)
+        let mut withheld = table.withheld(request, borrowed)?;
+        if !table.row_groups.is_empty() {
+            let mut details = Vec::new();
+            for detail in self.details() {
+                if !detail.rules.let_in(request)? {
+                    details.push(detail.name);
+                }
+            }
+            table.withhold_groups(&mut withheld, &self.fields_withheld(request)?, &details);
+        }
+        Ok(withheld)
     }
 
     /// The form's fields the user of `request` isn't allowed.
@@ -354,6 +367,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         // A card's record has no actions: only whether it may be changed is asked.
         let allowed = |spec: &&Spec<R::Model>| !limits.one && (limits.delete || !deletes(spec));
         let mut rights = Vec::with_capacity(page.rows.len());
+        // Whoever sees a row may download it, where the table offers that.
+        let downloads = table.export && limits.bulk;
         // For each bulk action, whether it may run on some row, or the first reason why not.
         let mut bulk: Vec<Option<Answer>> = vec![None; self.actions.bulk.len()];
         for row in &page.rows {
@@ -365,7 +380,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     actions.push(self.button(Kind::Row, spec, Some(&title), &answer, cx));
                 }
             }
-            let mut selectable = false;
+            let mut selectable = downloads;
             let mut select_refused = None;
             for (at, spec) in self.actions.bulk.iter().enumerate() {
                 if !limits.bulk || !allowed(&spec) {
@@ -412,6 +427,15 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let related = list::PageRelated { titles, many, filters };
         let mut view = list::view(&shape, &page, &rights, &bulk, &related, state, cx);
         view.tabs = tabs;
+        if !limits.one {
+            view.grouping = shape.grouping(state, cx, |group| seen_group(group, cx));
+            let titles = group_titles(request, &shape, &page.rows, state, cx).await?;
+            shape.head_groups(&mut view, &page, &titles, state, cx);
+        }
+        if limits.bulk {
+            view.matching = list::Matching::of(&page, self.actions.bulk_limit, cx);
+            view.export_selected_url = table.export.then(|| format!("{}/export", cx.url));
+        }
         // A card only shows its record.
         if !limits.one {
             self.edit_cells(request, &shape, &page.rows, &mut view, cx)?;

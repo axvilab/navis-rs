@@ -489,6 +489,13 @@ mod shop {
     impl Resource for Reviews {
         type Model = Review;
     }
+
+    fn groups(table: Table<Order>) -> Table<Order, impl Complete> {
+        table
+            .group_rows_by(Order::status)
+            .group_rows_by(Order::customer)
+            .group_rows_by(Order::placed_at)
+    }
 }
 
 /// A relation whose related model has two relations back.
@@ -622,12 +629,12 @@ mod empty_values {
     }
 }
 
-/// Tabs over a list and filters that start set, from `docs/tables.md`.
+/// Tabs over a list, filters that start set and footers, from `docs/tables.md`.
 mod tabs_guide {
     use laravel::model::model;
     use laravel::prelude::ToSpan;
     use laravel::time::Timestamp;
-    use navis::{Complete, PageContext, Resource, Table};
+    use navis::{Complete, Currency, PageContext, Resource, Table};
 
     use super::shop::OrderStatus;
     use crate::support::User;
@@ -637,6 +644,7 @@ mod tabs_guide {
         pub id: i64,
         pub status: OrderStatus,
         pub seller_id: i64,
+        pub total_cents: i64,
         pub placed_at: Timestamp,
     }
 
@@ -666,6 +674,16 @@ mod tabs_guide {
             .default_value(OrderStatus::Paid)
             .filter(Order::placed_at)
             .default_range(|today| today.saturating_sub(30.days())..=today)
+    }
+
+    fn footers(table: Table<Order>) -> Table<Order, impl Complete> {
+        table
+            .column(Order::total_cents)
+            .money_minor(Currency::USD)
+            .footer_sum()
+            .footer_avg()
+            .column(Order::placed_at)
+            .footer_range()
     }
 
     fn remembered(table: Table<Order>) -> Table<Order, impl Complete> {

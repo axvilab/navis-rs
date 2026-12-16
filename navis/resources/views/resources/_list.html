@@ -25,7 +25,7 @@
     </nav>
     {%- endif %}
     {%- set related_tools = related is defined and related and (related.attach or related.create) %}
-    {% if table.searchable or table.manager or table.filters or table.export_url or related_tools %}
+    {% if table.searchable or table.manager or table.filters or table.grouping or table.export_url or related_tools %}
     <div class="nv-table-header">
       <div class="nv-table-header-start">
         {%- if table.filters %}
@@ -59,9 +59,21 @@
         </form>
         {%- endif %}
         {#- The buttons keep together: on a narrow window the search takes a row of its own. -#}
-        {%- if table.filters or table.manager or table.export_url %}
+        {%- if table.filters or table.manager or table.grouping or table.export_url %}
         <div class="nv-table-tools">
         {%- if table.filters %}{% include "navis::partials.filter-menu" %}{% endif %}
+        {%- if table.grouping %}
+        {#- What the rows may be gathered by: links, so it works without the script too. -#}
+        {% set grouping_trigger %}{{ nv.icon_button(label=__("Group rows"), icon="list-tree", variant="outlined", color="primary" if table.grouping.current else "gray", loading=false, summary=true) }}{% endset %}
+        {% call nv.dropdown(label=__("Group rows"), trigger=grouping_trigger, placement="bottom-end", width="13rem", max_height="70vh", id=own_id ~ "group-menu") %}
+        {{- nv.dropdown_header(label=__("Group rows")) }}
+        {%- call nv.dropdown_list() %}
+        {%- for choice in table.grouping.choices %}
+        {{ nv.dropdown_item(label=choice.label, href=choice.url, attrs={"hx-get": choice.url, "aria-current": "page"} if choice.current else {"hx-get": choice.url}) }}
+        {%- endfor %}
+        {%- endcall %}
+        {%- endcall %}
+        {%- endif %}
         {%- if table.export_url %}
         {#- The table as it is shown, every page, as a CSV file; a plain link, so the browser
             downloads it. -#}
@@ -81,15 +93,28 @@
         form, and each button sends it to its action. It shows while a row is selected, by the
         stylesheet without the script. An action that asks something first comes back as a dialog
         over the table, which the server sends to the overlay. -#}
-    <form class="nv-bulk" id="{{ own_id }}bulk" method="post" action="{{ table.bulk_actions[0].url }}" hx-post="{{ table.bulk_actions[0].url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" data-bulk>
+    {%- set bulk_url = table.bulk_actions[0].url if table.bulk_actions else table.export_selected_url %}
+    <form class="nv-bulk" id="{{ own_id }}bulk" method="post" action="{{ bulk_url }}" hx-post="{{ bulk_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" data-bulk>
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="{{ back_here }}">
       {%- if related is defined and related and related.via %}<input type="hidden" name="_via" value="{{ related.via }}">{% endif %}
+      <input type="hidden" name="_list" value="{{ table.here_url }}">
       <span class="nv-bulk-count" data-bulk-count aria-live="polite" data-forms="{{ __("1 record selected|:count records selected") }}">{{ __("With the selected records") }}</span>
+      {#- Every record the list matches, not only those on this page: the server finds them by the
+          list's address, so no keys are sent. -#}
+      {%- if table.matching and table.matching.total is not none %}
+      {{ nv.checkbox(label=table.matching.label, name="_all", id=own_id ~ "all-matching", value=table.matching.total, attrs={"data-all-matching": "", "autocomplete": "off"}) }}
+      {%- elif table.matching %}
+      <span class="nv-bulk-limit">{{ table.matching.label }}</span>
+      {%- endif %}
       <div class="nv-bulk-actions" role="group" aria-label="{{ __("Bulk actions") }}">
         {%- for action in table.bulk_actions %}
         {{ nv.button(label=action.label, icon=action.icon, color=action.color, variant="outlined", size="sm", type="submit", confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label, leaves=action.leaves, refused=action.refused, attrs={"formaction": action.url, "data-confirm-color": action.color}) }}
         {%- endfor %}
+        {#- The browser sends the form itself and saves the file. -#}
+        {%- if table.export_selected_url %}
+        {{ nv.button(label=__("Export"), icon="download", color="gray", variant="outlined", size="sm", type="submit", loading=false, attrs={"formaction": table.export_selected_url, "data-download": ""}) }}
+        {%- endif %}
       </div>
     </form>
     {%- endif %}
@@ -140,6 +165,22 @@
         <tbody>
           {%- set switches = table.controls | default([]) | selectattr("control", "equalto", "checkbox") | map(attribute="name") | list %}
           {% for row in table.rows %}
+          {%- if row.heading %}
+          {#- The group that starts here, or goes on from the page before: what its rows have in
+              common, how many there are, and what the columns come to among them. -#}
+          <tr class="nv-rows-heading">
+            <th scope="colgroup" colspan="{{ table.columns | length + (1 if table.boxes else 0) + (1 if table.has_actions else 0) }}">
+              <div class="nv-rows-heading-line">
+                <span class="nv-rows-heading-name"><span class="nv-rows-heading-label">{{ row.heading.label }}</span> {{ values.cell_value(row.heading.value) }}
+                {%- if row.heading.count is not none %} <span class="nv-badge" data-color="gray" data-size="xs">{{ row.heading.count }}</span>{% endif %}</span>
+                {%- for column in row.heading.footers %}
+                <span class="nv-rows-heading-column" data-col="{{ column.column }}"{% if column.visible_from %} data-visible-from="{{ column.visible_from }}"{% endif %}{% if column.hidden %} data-user-hidden{% endif %}><span class="nv-rows-heading-label">{{ column.label }}</span>
+                {%- for footer in column.footers %} <span class="nv-rows-heading-footer"><span class="nv-rows-heading-label">{{ footer.label }}</span> {{ footer.text }}{% if footer.to %} – {{ footer.to }}{% endif %}</span>{% endfor %}</span>
+                {%- endfor %}
+              </div>
+            </th>
+          </tr>
+          {%- endif %}
           {#- A table edited in its cells tells its rows apart, so an open cell never moves to the
               record that took its row's place. -#}
           <tr{% if row.id | default(none) %} id="{{ row.id }}"{% elif table.controls %} id="{{ own_id ~ slug ~ "-" ~ row.key }}"{% endif %} data-key="{{ row.key }}"{% if row.url or row.editable or row.view_url %} data-row-click{% endif %}>
@@ -203,6 +244,21 @@
           </tr>
           {% endfor %}
         </tbody>
+        {%- if table.footers %}
+        {#- What each column comes to over every record the list finds, whatever the page. -#}
+        <tfoot>
+          <tr aria-label="{{ __("All matching records") }}">
+            {% if table.boxes %}<td class="nv-select-cell"></td>{% endif %}
+            {%- for footers in table.footers %}
+            {%- set column = table.columns[loop.index0] %}
+            <td data-col="{{ column.name }}" data-align="{{ column.align }}" data-label="{{ column.label }}"{% if column.visible_from %} data-visible-from="{{ column.visible_from }}"{% endif %}{% if column.hidden %} data-user-hidden{% endif %}>
+              {%- for footer in footers %}<span class="nv-total"><span class="nv-total-label">{{ footer.label }}</span> <span class="nv-total-value">{% if footer.to %}<span>{{ footer.text }} –</span> <span>{{ footer.to }}</span>{% else %}{{ footer.text }}{% endif %}</span></span>{% endfor -%}
+            </td>
+            {%- endfor %}
+            {% if table.has_actions %}<td class="nv-actions-cell" data-trailing></td>{% endif %}
+          </tr>
+        </tfoot>
+        {%- endif %}
       </table>
     </div>
     {#- Nothing to show: the headings and the search stay above, so a search that found nothing

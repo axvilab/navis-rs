@@ -758,6 +758,33 @@ async fn it_works_without_the_script(connection: ConnectionConfig) -> laravel::R
     Ok(())
 }
 
+/// "Detach" for every record the list matches, over all its pages.
+async fn all_that_match_leave(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = harbors(connection).await?;
+    let detach = |all: &'static str, list: &'static str| {
+        app.post("/admin/related/harbors/1/boats/detach")
+            .acting_as(&admin)
+            .form([("_all", all), ("_list", list), ("back", "/admin/harbors/1/edit")])
+    };
+    // One of them may not leave, so none does.
+    detach("2", "/admin/related/harbors/1/boats")
+        .await
+        .assert_redirect_to("/admin/harbors/1/edit");
+    assert_eq!(homes(&app).await?, HOMES);
+    // Another harbor's list, and the boats' own.
+    for list in ["/admin/related/harbors/2/boats", "/admin/boats"] {
+        assert_eq!(detach("9", list).await.status(), 422, "{list}");
+    }
+    assert_eq!(homes(&app).await?, HOMES);
+    detach("1", "/admin/related/harbors/1/boats?search=Ada")
+        .await
+        .assert_redirect_to("/admin/harbors/1/edit");
+    let mut left = HOMES;
+    left[0] = None;
+    assert_eq!(homes(&app).await?, left);
+    Ok(())
+}
+
 on_each_database! {
     the_list_offers_both => "navis_moved_offers",
     only_the_key_is_written => "navis_moved_key",
@@ -765,6 +792,7 @@ on_each_database! {
     what_is_not_offered_stays => "navis_moved_refused",
     the_boats_own_rules_hold => "navis_moved_rules",
     a_withheld_value_stays => "navis_moved_withheld",
+    all_that_match_leave => "navis_moved_all",
     two_at_once => "navis_moved_at_once",
     it_works_without_the_script => "navis_moved_no_script",
 }

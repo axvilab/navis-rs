@@ -171,7 +171,12 @@ NavisParts.push(function dialogs(nv) {
     var list = bar && bar.closest(".nv-list");
     var about = element.dataset.confirmDescription;
     if (list) {
-      var count = list.querySelectorAll("[data-select-row]:checked").length;
+      var count = nv.selectedCount(list);
+      // Of all that match most aren't on the page: where the question doesn't say how many, the
+      // line under it does.
+      if (bar.querySelector("[data-all-matching]:checked") && !/:count/.test(question || "")) {
+        about = bar.querySelector("[data-bulk-count]").textContent + (about ? " · " + about : "");
+      }
       if (question) question = nv.countForm(question, count);
       if (about) about = nv.countForm(about, count);
     }

@@ -25,7 +25,7 @@ use crate::kind::{
 };
 
 /// The names the address keeps for the table itself, which no filter may take.
-pub(crate) const RESERVED: [&str; 6] = ["search", "sort", "page", "per_page", "view", "tab"];
+pub(crate) const RESERVED: [&str; 7] = ["search", "sort", "page", "per_page", "view", "tab", "group"];
 
 /// The longest value of a filter the address may give; the rest is dropped.
 const LONGEST: usize = 200;

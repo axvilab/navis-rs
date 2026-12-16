@@ -1,7 +1,8 @@
 //! A table's page of rows: what the address bar asks for, the query, and what the template draws.
 //!
 //! The table's state lives in the address: `?search=rope&sort=-price&page=2&per_page=50`, where a
-//! minus before the column sorts it largest first; `tab=unpaid` names the tab open.
+//! minus before the column sorts it largest first; `tab=unpaid` names the tab open and `group=status`
+//! what the rows are grouped by.
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,8 +14,8 @@ use super::cell::{self, Cell, CellContext, Kind};
 use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::filter::{self, Chosen, FilterShape, FilterSpec};
 use super::{
-    ButtonContent, ColumnSpec, ColumnTitles, Direction, Load, Many, ManyCell, RowActions, Screen, TableSpec, Titled,
-    Width, Withheld,
+    ButtonContent, ColumnSpec, ColumnTitles, Direction, Footer, Load, Many, ManyCell, RowActions, Screen, TableSpec,
+    Titled, Width, Withheld,
 };
 use super::{COLUMN_WIDTHS, COMMITTED, text_of, typing};
 use crate::form::probe::Search;
@@ -26,13 +27,19 @@ use laravel::time::Timestamp;
 use laravel::time::tz::TimeZone;
 
 mod filters;
+mod groups;
+mod matching;
 mod query;
 mod tabs;
+mod totals;
 mod view;
 
 pub(crate) use self::filters::*;
+pub(crate) use self::groups::*;
+pub(crate) use self::matching::*;
 pub(crate) use self::query::*;
 pub(crate) use self::tabs::*;
+pub(crate) use self::totals::*;
 pub(crate) use self::view::*;
 
 /// The most rows a page shows, for "All" or a table that isn't paginated: past it the pages
@@ -70,7 +77,7 @@ pub(crate) fn page_sizes<M: Model>(table: &TableSpec<M>, panel: &crate::panel::S
 const SEARCH_LIMIT: usize = 200;
 
 /// The address's parameters that are the table's whatever it filters by.
-const OWN: [&str; 5] = ["search", "sort", "page", "per_page", "tab"];
+const OWN: [&str; 6] = ["search", "sort", "page", "per_page", "tab", "group"];
 
 /// A table's query string, as it arrives. Everything is text so a broken value is ignored instead
 /// of failing the page.
@@ -81,6 +88,7 @@ pub(crate) struct ListParams {
     page: Option<String>,
     per_page: Option<String>,
     tab: Option<String>,
+    group: Option<String>,
 }
 
 /// What the address bar asks a table for.
@@ -93,6 +101,9 @@ pub(crate) struct ListState {
     /// The tab open, by its name in the address: what that gave until the table has read it, then
     /// one of the table's; none for "All".
     pub tab: Option<String>,
+    /// What the rows are grouped by, by its name in the address: what that gave until the table has
+    /// read it.
+    pub group: Option<String>,
     /// The filters set, by name, as the address writes them: what it gave until the table has
     /// read them, then only what the table understood.
     pub filters: Vec<(String, String)>,
@@ -130,6 +141,7 @@ impl ListState {
                 _ => number(&params.per_page).filter(|size| (1..=ALL_ROWS).contains(size)),
             },
             tab: params.tab.clone().filter(|tab| !tab.is_empty()),
+            group: params.group.clone().filter(|group| !group.is_empty()),
             filters: filter::raw(query),
             // Also one with nothing in it, as a search box that was cleared sends.
             written_out: form_urlencoded::parse(query.unwrap_or("").as_bytes())
@@ -143,6 +155,7 @@ impl ListState {
             && self.sort.is_none()
             && self.per_page.is_none()
             && self.tab.is_none()
+            && self.group.is_none()
             && self.filters.is_empty()
     }
 
@@ -167,6 +180,9 @@ impl ListState {
         }
         for (name, value) in &self.filters {
             pairs.push((name.as_str(), value.clone()));
+        }
+        if let Some(group) = &self.group {
+            pairs.push(("group", group.clone()));
         }
         if let Some((name, direction)) = &self.sort {
             let sign = if *direction == Direction::Descending { "-" } else { "" };
@@ -197,6 +213,7 @@ impl ListState {
             page: None,
             per_page: None,
             tab: None,
+            group: None,
         };
         for (name, value) in form_urlencoded::parse(query.as_bytes()) {
             let value = Some(value.into_owned());
@@ -206,6 +223,7 @@ impl ListState {
                 "page" => params.page = value,
                 "per_page" => params.per_page = value,
                 "tab" => params.tab = value,
+                "group" => params.group = value,
                 _ => {}
             }
         }
@@ -305,6 +323,7 @@ mod tests {
             page: some(page),
             per_page: some(per_page),
             tab: None,
+            group: None,
         }
     }
 

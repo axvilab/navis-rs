@@ -131,6 +131,18 @@ pub trait SearchableCursor: ColumnCursor {
 )]
 pub trait OwnColumnCursor: ColumnCursor {}
 
+/// A column of the model itself, which the database adds up, averages or counts under the table.
+#[diagnostic::on_unimplemented(
+    message = "a footer follows a column of the model, but here it follows `{Self}`",
+    label = "needs a column the database holds right before it",
+    note = "the database works a footer out over every record the list finds: a computed column, a relation's, a count or a sum isn't a column of the model's table, and an encrypted value or a picture has nothing to add up; write `.column(Order::total_cents).footer_sum()`, before `.filter(..)` and the table's settings"
+)]
+pub trait FooterCursor: ColumnCursor {
+    /// What the column's values are.
+    #[doc(hidden)]
+    fn kind() -> ValueShape;
+}
+
 /// A relation's column: the options about related records follow it.
 #[diagnostic::on_unimplemented(
     message = "a relation's option follows a relation's column, but here it follows `{Self}`",
@@ -260,6 +272,13 @@ impl<N> SortableCursor for OnManyToMany<N> {}
 // whose page never holds its value.
 #[diagnostic::do_not_recommend]
 impl<T: DeserializeOwned> OwnColumnCursor for OnColumn<T> {}
+
+#[diagnostic::do_not_recommend]
+impl<T: DeserializeOwned> FooterCursor for OnColumn<T> {
+    fn kind() -> ValueShape {
+        probe::kind_of::<T>().0
+    }
+}
 
 #[diagnostic::do_not_recommend]
 impl<T: DeserializeOwned> SearchableCursor for OnColumn<T> {

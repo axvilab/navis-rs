@@ -150,6 +150,45 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
+    fn matching<'a>(
+        &'a self,
+        request: &'a Request,
+        related: Option<(Box<dyn Any + Send>, Option<&'static str>)>,
+        address: &'a str,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<list::Matched>> {
+        Box::pin(async move {
+            let (base, left_out) = match related {
+                None => (R::query(), None),
+                Some((base, left_out)) => match base.downcast::<Builder<R::Model>>() {
+                    Ok(base) => (*base, left_out),
+                    Err(_) => {
+                        return Err(laravel::Error::msg(format!(
+                            "Navis: a related list of `{}` was given another model's records",
+                            self.info.plural
+                        )));
+                    }
+                },
+            };
+            if !self.table.counted {
+                return Ok(None);
+            }
+            let shape = self.shape(request, &self.table).await?.without(left_out);
+            let asked = ListState::from_query(address.split_once('?').map_or("", |(_, query)| query));
+            let state = seen_filters(&shape, shape.clean(&asked, cx), cx);
+            if state.url(cx.here) != address {
+                return Ok(None);
+            }
+            let parent = (&self.info, self.relations.as_slice());
+            let related = relation_query::<R::Model>(request, &shape, &state, parent, true, cx).await?;
+            let scoped = R::scoped_from(request, base).await?;
+            let scoped = shape.in_tab(scoped, &state, request).await?;
+            let query = list::query(scoped, &shape, &state, &related, cx);
+            let found = list::matched(query, &shape, &state, related.sort, self.actions.bulk_limit).await?;
+            Ok(Some(found))
+        })
+    }
+
     fn lists(&self) -> &[ListSpec] {
         &self.lists
     }
@@ -434,6 +473,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         &'a self,
         request: &'a Request,
         state: &'a ListState,
+        keys: Option<&'a [String]>,
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Option<Download>> {
         Box::pin(async move {
@@ -441,7 +481,18 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Ok(None);
             }
             let shape = self.shape(request, &self.table).await?;
-            let state = seen_filters(&shape, shape.clean(state, cx), cx);
+            let state = match keys {
+                None => seen_filters(&shape, shape.clean(state, cx), cx),
+                // The records are named: of the list only its order.
+                Some(_) => {
+                    let order = ListState {
+                        sort: state.sort.clone(),
+                        group: state.group.clone(),
+                        ..ListState::default()
+                    };
+                    seen_filters(&shape, order, cx)
+                }
+            };
             let hidden = cx.i18n.get(cx.lang, "Hidden", &[]);
             let mut related = HashMap::new();
             for column in shape.columns() {
@@ -477,10 +528,21 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let (headings, columns) = export::columns(&shape, related, cx);
             let parent = (&self.info, self.relations.as_slice());
             let related = relation_query::<R::Model>(request, &shape, &state, parent, false, cx).await?;
-            let scoped = shape.in_tab(R::scoped(request).await?, &state, request).await?;
+            let mut scoped = shape.in_tab(R::scoped(request).await?, &state, request).await?;
+            if let Some(keys) = keys {
+                let keys: Vec<_> = keys.iter().filter_map(|key| R::parse_key(key)).collect();
+                let meta = <R::Model as Model>::META;
+                scoped = scoped.filter(laravel::db::col(format!("{}.{}", meta.table, meta.key.name())).is_in(keys));
+            }
             let query = related.loaded(list::query(scoped, &shape, &state, &related, cx));
             let (name, direction) = shape.order(&state);
-            let rows = list::in_chunks(query, (name.to_owned(), direction), related.sort, export::CHUNK);
+            let query = shape.by_group(query, &state, related.sort.as_ref());
+            // In groups the rows aren't in the order of one column, after whose value a chunk starts.
+            let sort = related.sort.or_else(|| {
+                let own = || laravel::db::col(format!("{}.{name}", <R::Model as Model>::META.table));
+                shape.group(&state).map(|_| own())
+            });
+            let rows = list::in_chunks(query, (name.to_owned(), direction), sort, export::CHUNK);
             let date = cx.zone.to_datetime(cx.now).date();
             let name = format!("{}-{date}.csv", self.info.slug);
             Ok(Some(export::download(name, &headings, columns, lookups, rows)))

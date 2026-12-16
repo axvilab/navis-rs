@@ -127,6 +127,19 @@ pub(crate) trait AnyResource: Send + Sync {
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, TableView>;
 
+    /// Every record the list at `address` matches, over all its pages: the resource's own list, or
+    /// the related list of `related`'s records, without what it leaves out. The address is read as
+    /// the list's page reads it, and `None` unless it is the very one that page writes: a filter or
+    /// a tab the table or this user doesn't have any more would else let in the records it kept
+    /// out. `None` too when the table doesn't count its records.
+    fn matching<'a>(
+        &'a self,
+        request: &'a Request,
+        related: Option<(Box<dyn Any + Send>, Option<&'static str>)>,
+        address: &'a str,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<list::Matched>>;
+
     /// The records a list among a page's blocks asks for, as the table shows them: those its
     /// query keeps that the user sees, with what the user may do to each row.
     fn record_list<'a>(
@@ -169,11 +182,13 @@ pub(crate) trait AnyResource: Send + Sync {
     fn choose_columns<'a>(&'a self, request: &'a Request, kept: &'a Choices, sent: &'a Sent) -> Boxed<'a, Choices>;
 
     /// The table at the state the address asks for, every page of it, as a CSV download;
-    /// `None` when the table isn't offered for download.
+    /// `None` when the table isn't offered for download. With `keys`, only the records of these
+    /// keys the user sees, in the order `state` asks for.
     fn export<'a>(
         &'a self,
         request: &'a Request,
         state: &'a ListState,
+        keys: Option<&'a [String]>,
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Option<Download>>;
 

@@ -1,0 +1,17 @@
+error[E0277]: `std::string::String` has no smallest and largest value to show
+  --> tests/compile-fail/table_footer_range_on_text.rs:55:73
+   |
+55 |     table.column(Order::placed_at).footer_range().column(Order::number).footer_range()
+   |                                                                         ^^^^^^^^^^^^ needs a column of numbers or dates
+   |
+   = help: the trait `navis::value::Spans<_>` is not implemented for `std::string::String`
+   = note: `.footer_range()` follows a column of numbers (`i8` to `u64`, `f32`, `f64`, `Decimal`) or dates (`Timestamp`, `ZonedDateTime`, `civil::Date`, `civil::DateTime`), or of an `Option` of one; `.footer_count()` follows any column
+note: required by a bound in `table::footers::<impl navis::Table<M, C>>::footer_range`
+  --> src/table/footers.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn footer_range<K>(mut self) -> Self
+...
+   |         C::Value: Spans<K>,
+   |                   ^^^^^^^^ required by this bound in `table::footers::<impl Table<M, C>>::footer_range`

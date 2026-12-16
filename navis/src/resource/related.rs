@@ -115,9 +115,40 @@ pub(super) async fn relation_query<M: Model>(
     Ok(query)
 }
 
-/// `state` without the filters of relations whose related resource the user doesn't see: the
-/// table neither draws nor keeps them.
+/// Whether the user sees the related resource whose records `group` gathers the rows by, when it is a
+/// belongs-to.
+pub(super) fn seen_group(group: &GroupSpec, cx: &ViewContext<'_>) -> bool {
+    let relation = group.relation.as_ref();
+    relation.is_none_or(|relation| seen_related(cx, relation).is_some())
+}
+
+/// The titles of the related records the rows are grouped by in `state`, by the value the rows hold:
+/// none where they aren't grouped by a belongs-to.
+pub(super) async fn group_titles<M: Model>(
+    request: &Request,
+    shape: &Shape<'_, M>,
+    rows: &[M],
+    state: &ListState,
+    cx: &ViewContext<'_>,
+) -> laravel::Result<HashMap<String, String>> {
+    let relation = shape.group(state).and_then(|group| group.relation.as_ref());
+    let Some((relation, related)) = relation.and_then(|relation| Some((relation, seen_related(cx, relation)?))) else {
+        return Ok(HashMap::new());
+    };
+    let field = M::META.columns.iter().find(|field| field.name == relation.foreign_key);
+    let values = field.map(|field| rows.iter().map(|row| (field.value)(row).into_owned()).collect());
+    let records = related
+        .records(request, relation.owner, &[], values.unwrap_or_default())
+        .await?;
+    Ok(records.into_iter().map(|(key, record)| (key, record.title)).collect())
+}
+
+/// `state` without the filters and the group of relations whose related resource the user doesn't
+/// see: the table neither draws nor keeps them.
 pub(super) fn seen_filters<M: Model>(shape: &Shape<'_, M>, mut state: ListState, cx: &ViewContext<'_>) -> ListState {
+    if shape.group(&state).is_some_and(|group| !seen_group(group, cx)) {
+        state.group = None;
+    }
     state.filters.retain(|(name, _)| {
         let relation = shape
             .table()

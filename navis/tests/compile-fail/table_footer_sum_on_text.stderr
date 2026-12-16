@@ -1,0 +1,17 @@
+error[E0277]: `std::string::String` isn't a number
+  --> tests/compile-fail/table_footer_sum_on_text.rs:55:73
+   |
+55 |     table.column(Order::total_cents).footer_sum().column(Order::number).footer_sum()
+   |                                                                         ^^^^^^^^^^ needs a column or field of numbers
+   |
+   = help: the trait `Numerical` is not implemented for `std::string::String`
+   = note: numbers are `i8` to `u64`, `f32`, `f64` and `Decimal`, or an `Option` of one; a newtype over one says so with `impl navis::Numerical for Price {}`
+note: required by a bound in `table::footers::<impl navis::Table<M, C>>::footer_sum`
+  --> src/table/footers.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn footer_sum(mut self) -> Self
+...
+   |         C::Value: Numerical,
+   |                   ^^^^^^^^^ required by this bound in `table::footers::<impl Table<M, C>>::footer_sum`

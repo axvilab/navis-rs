@@ -563,7 +563,8 @@ fn relations(relations: Relations<Collection>) -> Relations<Collection> {
 
 - "Attach" opens a panel with a select of the records not linked yet; picking some and pressing
   its "Attach" links them.
-- "Detach", on a row or on the selected rows, unlinks them; the records stay.
+- "Detach", on a row, on the selected rows or on [all that match](actions.md#the-selected-rows-and-all-that-match),
+  unlinks them; the records stay.
 - "Create …" creates a record and links it.
 - `.join_toggle(..)` shows a boolean column of the join row as a switch in each row, under a
   column group headed by the record's label. `write` gives the join row's values for either

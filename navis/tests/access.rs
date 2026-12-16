@@ -195,9 +195,7 @@ async fn the_policy_decides_which_rows_may_be_deleted(connection: ConnectionConf
         .acting_as(&admin)
         .with_cookies_from(&deleted)
         .await;
-    after
-        .assert_see("Deleted")
-        .assert_see("One selected record was left out");
+    after.assert_see("Deleted").assert_see("1 left out");
     Ok(())
 }
 

@@ -177,6 +177,16 @@ and next only. `Panel::page_sizes(..)`, `Panel::per_page(..)` and
 `Panel::extreme_page_links(..)` set them for every table. A size that holds no rows, or a first
 size the table doesn't offer, stops the application at start.
 
+## Export
+
+`.export_csv()` puts a button in the toolbar that downloads the list as it is shown, every page of
+it, as a CSV file: its tab, search, filters and sort, and the columns the user shows.
+
+It also puts "Export" in the bar of the ticked rows, for those alone, or for
+[all that match](actions.md#the-selected-rows-and-all-that-match). So the rows have boxes even for a
+user who may run no bulk action: whoever sees a row may download it. A related list of these records
+has no button in its toolbar, but exports its ticked rows the same way.
+
 ## Dates and times
 
 Dates and moments show in the language's own format, and moments on the panel's clock. A moment
@@ -311,6 +321,79 @@ that says why:
 - the form asks for something no record gives, such as a required `reason` that is no column.
   Make it an `Option`, or start it from the resource's `edit`.
 
+## What the columns come to
+
+`.footer_sum()`, `.footer_avg()`, `.footer_range()` and `.footer_count()` after a column put a sum, an
+average, the smallest and the largest value, or a count under it:
+
+```rust
+table
+    .column(Order::total_cents)
+    .money_minor(Currency::USD)
+    .footer_sum()
+    .footer_avg()
+    .column(Order::placed_at)
+    .footer_range()
+```
+
+They are over every record the list finds, not over the page: those of the open tab, the search and
+the filters, of what the resource's `fn query` gives the user, and in a related list those of its
+record. One query reads them all, and the list's count with them.
+
+- A footer shows as its column does: money as money, a date on the panel's clock.
+- A sum and an average follow a column of numbers, a range one of numbers or dates, and a count any
+  column. Empty values are left out: an average is of the records that have one, and
+  `.footer_count()` says how many do. In a column of yes and no it says how many say yes.
+- They follow columns of the model itself. A computed column, a relation's and an encrypted one take
+  none, and a footer there doesn't compile; under a related record's column, `.show(..)`, it stops the
+  application at start.
+- A newtype over a number has them with one line, `impl navis::Numerical for Cents {}`.
+- A column [some users don't get](#columns-some-users-dont-get) takes its footers with it: for them
+  they aren't worked out at all.
+- A [`RecordList`](pages.md#records-of-a-resource) on a page has the footers of the columns it shows,
+  over all of its records and not the few it draws; `.without_footers()` takes them away, as under
+  the last five orders. A card has none, nor does the CSV.
+
+Under a very large table the sums cost what its count does, a read of every record found.
+
+## Groups of rows
+
+`.group_rows_by(..)` lets users gather the rows under headings. Called again it offers one more:
+
+```rust
+table
+    .group_rows_by(Order::status)
+    .group_rows_by(Order::customer)
+    .group_rows_by(Order::placed_at)
+```
+
+The toolbar then has a menu of them, with "Not grouped" first, which the list opens with. The choice is
+in the address, `?group=status`, beside the search, the filters and the sort; a
+[remembered list](#lists-that-open-as-they-were-left) keeps it, the CSV has its order.
+
+- The rows are sorted by the group first, then as the user sorts them. Sorting by the column the rows
+  are grouped by turns the groups around.
+- A heading says what its rows have in common, as the table's column shows it, how many records the
+  group holds under the search and the filters set, and what the
+  [footers](#what-the-columns-come-to) come to among them: of the whole group, not of its rows on the
+  page. One more query reads them, for the groups the page shows. A table `.without_count()` has no
+  number there.
+- A group that goes on past the page has its heading again on the next one.
+- It takes an enum, yes or no, text, a whole number, a date or a moment, or a belongs-to, whose groups
+  are its records, each named by its title, in the order of their keys. Another kind of column or
+  relation stops the application at start, and an encrypted column or a many-to-many doesn't compile.
+  The column needn't be one the table shows.
+- Dates are gathered by the day, the latest first, and moments by their day on the panel's clock.
+  Groups of days have no count and no footers. Moments keep the order of their time, so the headings
+  of the other columns don't sort meanwhile.
+- MySQL compares text without its case by default, so there "Rope" and "rope" are one group.
+- Who [doesn't get](#columns-some-users-dont-get) the column, a filter by it or its field isn't
+  offered the group, and an address that asks for it shows the rows ungrouped. The same goes for a
+  belongs-to whose resource they don't see. A related list doesn't group by the record it is under.
+
+A card and a page's `RecordList` have no groups. The address keeps the name `group` for itself: a
+filter of a column named so stops the application at start.
+
 ## Filters
 
 `.filter(..)` adds a filter of a column or a relation, drawn by its type: values to tick for an
@@ -431,7 +514,7 @@ table.remember(true)
 `Panel::remember_lists(true)` does it for every list, and a table's own word wins. It is off by
 default: a list that opens narrowed surprises whoever didn't expect it.
 
-- The tab, the search, the filters, the sort and the page size are kept, for each resource apart. The
+- The tab, the search, the filters, the group, the sort and the page size are kept, for each resource apart. The
   page isn't: the list opens on its first.
 - The list's plain address, such as the menu's link, leads to the address of that state, so the
   address bar says what the list shows. An address that sets anything of the table wins, and is what

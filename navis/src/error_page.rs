@@ -14,6 +14,7 @@ use serde_json::json;
 use crate::csp::Policy;
 use crate::menu::Items;
 use crate::panel::Settings;
+use crate::routes::WrongList;
 use crate::shell::{self, Page, Visitor};
 use crate::user::PanelUser;
 
@@ -37,6 +38,17 @@ pub(crate) fn respond<U: PanelUser>(
         Some(reason) => response.with_header(crate::refusal::HEADER, crate::routes::header_json(&json!(reason))),
         None => response,
     };
+    let wrong_list = error.is::<WrongList>();
+    // The script shows a 422 as the form sent back; this one has no form, so it is a notice.
+    if wrong_list && request.header("hx-request") == Some("true") {
+        let mut notice = shell::Notice::new(crate::Color::Warning, text(WrongList::TITLE));
+        notice.body = Some(text(WrongList::BODY));
+        let shown = json!({ "navis:notify": { "notifications": [notice.view(0)] } });
+        return StatusCode::UNPROCESSABLE_ENTITY
+            .into_response()
+            .with_header("HX-Reswap", "none")
+            .with_header("HX-Trigger", crate::routes::header_json(&shown));
+    }
     let status = response.status();
     let in_panel = request.path() == settings.path || request.path().starts_with(&format!("{}/", settings.path));
     let html = response
@@ -45,7 +57,8 @@ pub(crate) fn respond<U: PanelUser>(
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| value.starts_with("text/html"));
     let debug_failure = status.is_server_error() && laravel::config().app.debug;
-    if !in_panel || !html || status.as_u16() < 400 || status == StatusCode::UNPROCESSABLE_ENTITY || debug_failure {
+    let invalid = status == StatusCode::UNPROCESSABLE_ENTITY && !wrong_list;
+    if !in_panel || !html || status.as_u16() < 400 || invalid || debug_failure {
         return response;
     }
 
@@ -85,6 +98,7 @@ pub(crate) fn respond<U: PanelUser>(
                 text("Your account cannot open this page."),
             ),
         },
+        422 => ("list-restart", text(WrongList::TITLE), text(WrongList::BODY)),
         404 => (
             "compass",
             text("Page not found"),

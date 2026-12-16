@@ -313,6 +313,7 @@ async fn unpaid() -> navis::Result<Section> {
 | `.columns((Order::reference, Order::customer))` | which of the table's columns, in this order: one to eight, also those the user hid in the table. A relation to many records names every column the table has of it. A column worked out by `.computed(..)` can't be named | the table's, as the user arranged them |
 | `.default_sort(column, Direction::Descending)` | the order | the table's |
 | `.per_page(PageSize::Rows(5))` | how many at most | the table's first page |
+| `.without_footers()` | leaves out what the table's columns [come to](tables.md#what-the-columns-come-to) under them, which is of every record the query keeps, not of the few shown | the columns' footers |
 
 A column of another model doesn't compile. One the table doesn't show stops the page in a debug
 build; a release build leaves it out and logs it.
