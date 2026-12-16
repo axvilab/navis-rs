@@ -11,13 +11,14 @@ The panel brings console commands of its own, listed under `navis` by `laravel l
 |---|---|
 | `navis:resource Post` | writes a resource of a model, with the input struct its table asks for |
 | `navis:page Reports` | writes a page of blocks; with `--dashboard`, the one at the panel's own address |
+| `navis:plugin Reviews` | writes a [plugin](plugins.md), a crate of its own |
 | `navis:user` | makes a user of the panel. It is there once the panel says how, with [`make_user`](#a-user-of-the-panel) |
 
 Each asks for what it wasn't given. `laravel help navis:resource` shows a command's options. A command
 of your application with the same name takes the place of the panel's.
 
-The first two write one new file and print the lines that add it to the application. They never
-change or replace a file that exists.
+The first two write one new file, `navis:plugin` a new crate, and they print the lines that add it to
+the application. They never change or replace a file that exists.
 
 ## A resource
 
@@ -119,6 +120,22 @@ pub async fn sales_report(_cx: PageContext<User>) -> navis::Result<Page> {
 
 `laravel navis:page --dashboard` writes the [dashboard](pages.md#the-dashboard), which starts with the
 shortcuts the panel shows there anyway. It takes `--path` as `navis:resource` does.
+
+## A plugin
+
+`laravel navis:plugin "Activity log"` writes the crate `navis-activity-log` in `packages/`, with one
+page, and prints what to add:
+
+```text
+Plugin `ActivityLog` created at `packages/navis-activity-log`.
+Add to `[dependencies]` in `Cargo.toml`:
+navis-activity-log = { path = "packages/navis-activity-log" }
+Add to the panel:
+.plugin(navis_activity_log::ActivityLog)
+```
+
+`--path crates` puts it in another folder of the application's. What goes in it is in
+[Plugins](plugins.md#start-one).
 
 ## A user of the panel
 

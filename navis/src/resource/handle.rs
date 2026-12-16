@@ -49,12 +49,16 @@ pub(super) struct Handle<R: Queries + Access + Writes + Relating> {
 pub(super) type ViewLayout<M> = (Option<form::Columns>, Vec<EntrySpec>, TableSpec<M>);
 
 impl<R: Queries + Access + Writes + Relating> Handle<R> {
-    pub(super) fn new(adjusted: &[&Adjusted]) -> Self {
-        let changes = changes_of::<R>(adjusted);
+    pub(super) fn new(around: &Around<'_>) -> Self {
+        let changes = changes_of::<R>(around.adjusted);
         let name = short_name(std::any::type_name::<R>());
         // `#[navis::resource]` writes the `SLUG` it makes from the name when there is none.
         let slug = R::SLUG.unwrap_or_default().to_owned();
-        let relations = R::declared();
+        let mut relations = R::declared();
+        for rows in relations.iter_mut().filter_map(|relation| relation.rows.as_mut()) {
+            let related = around.declared_by(rows.model);
+            Arc::make_mut(rows).relations = related;
+        }
         let (created, edited) = (R::fields(), R::update_fields());
         let (creates, edits) = (created.is_some(), edited.is_some());
         let (fields, apart) = joined(created, edited);

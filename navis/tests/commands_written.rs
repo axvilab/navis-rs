@@ -8,7 +8,7 @@ use laravel::db::Driver;
 use laravel::hash;
 use laravel::testing::prelude::*;
 use serde_json::json;
-use support::{app, on_each_database, sqlite};
+use support::{app, app_with, on_each_database, sqlite};
 
 /// The application's models, where the written files look for them. Each database's has the types
 /// its columns are read as.
@@ -92,6 +92,8 @@ mod models {
     sample!(MysqlSample);
 }
 
+#[path = "written/activity_log.rs"]
+pub mod activity_log;
 #[path = "written/dashboard.rs"]
 pub mod dashboard;
 #[path = "written/mysql_samples.rs"]
@@ -239,5 +241,22 @@ async fn the_written_pages_open() -> laravel::Result<()> {
         .await
         .assert_ok()
         .assert_see("href=\"/admin/users\"");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_written_plugin_adds_its_page() -> laravel::Result<()> {
+    let (app, admin, _) = app_with(sqlite(), |panel| panel.plugin(activity_log::ActivityLog)).await?;
+    app.scope(async || laravel::db::transaction(async |tx| written::samples(tx).await).await)
+        .await?;
+    app.get("/admin/activity-log")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see_in_order(&["Activity log", "Nothing here yet."]);
+    app.command("navis:plugin Users")
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("The panel already has a resource at `/admin/users`");
     Ok(())
 }

@@ -19,6 +19,8 @@ use navis::{
     PageSize, PanelUser, Plugin, RecordContext, Records, Resource, Table, url,
 };
 
+laravel::db::migrations!(pub fn migrations = "database/migrations");
+
 #[model]
 pub struct Activity {
     pub id: i64,
@@ -213,6 +215,7 @@ impl<U: PanelUser> Plugin<U> for ActivityLog<U> {
 
 impl<U: PanelUser> ServiceProvider for ActivityLog<U> {
     fn register(&self, app: &mut Registrar) {
+        app.migrations().add(migrations());
         app.instance(Keeps(self.keep));
         app.routing().web(|route| {
             route.get("/logs", async || "the log files");

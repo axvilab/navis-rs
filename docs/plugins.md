@@ -1,13 +1,150 @@
 ---
-title: Writing a plugin: kinds
+title: Plugins
 order: 6
 ---
 
-# Writing a plugin: kinds
+# Plugins
 
-A plugin is a crate that adds to the panel through the same public API the panel's own parts
-use. This guide adds a **kind**: how a column of a table, a detail of a record's page and a value
+A plugin is a crate that adds to the panel: resources, pages, menu entries, columns and fields of its
+own kinds. An application adds it with one line, and what it isn't given stays out of the panel:
+
+```rust
+Panel::<User>::new().plugin(Reviews::new().per_page(50))
+```
+
+## Start one
+
+`laravel navis:plugin Reviews` writes a crate in `packages/navis-reviews` and prints the two lines
+that add it to your application. The crate has one page to begin with:
+
+```rust
+pub struct Reviews;
+
+impl ServiceProvider for Reviews {}
+
+impl<U: PanelUser> Plugin<U> for Reviews {
+    const NAME: &'static str = "navis-reviews";
+
+    fn extend(&self, panel: Extension<U>) -> Extension<U> {
+        panel.page::<reviews>()
+    }
+}
+
+#[navis::page(plugin)]
+pub async fn reviews<U: PanelUser>(_cx: PageContext<U>) -> navis::Result<Page> {
+    Ok(Page::new("Reviews").add(Text::new("Nothing here yet.")))
+}
+```
+
+`U` is the application's type of user, which the plugin doesn't know: `PanelUser` gives it a name and
+an email. A plugin that needs more asks for it, `impl<U: PanelUser + Reviewer> Plugin<U> for Reviews`,
+and a panel whose users don't have it doesn't compile.
+
+`#[navis::page(plugin)]` and `#[navis::resource(plugin)]` leave it to `extend` to add the page or the
+resource. Without `plugin` each would join every panel the crate is linked into.
+
+A plugin is also the framework's service provider. In `register` it adds its routes, jobs and
+commands, and its tables with `app.migrations().add(migrations())`; in `boot` it does what needs the
+running application.
+
+## What it adds
+
+| In `extend` | What it adds |
+|---|---|
+| `.resource::<R>()` | a resource |
+| `.page::<P>()` | a page of the panel, or of a record of its resource |
+| `.record_page::<P>(Records::every())` | a [tab on the application's records](#pages-and-actions-on-the-applications-records) |
+| `.menu([..])` | entries of the menu |
+| `.adjust::<R>(..)` | changes to a resource by [the plugin's settings](#settings) |
+| `.translations(Language::Uk, ..)` | its words in a language; the application's own win over them |
+| `.views(..)`, `.assets(..)` | its [templates and files](#views-blocks-and-controls-with-a-template-of-your-own) |
+
+Two resources or pages at one address stop the start, with a message that names the plugin.
+
+## Settings
+
+A plugin's settings are its own methods. A resource's functions have no `self`, so `extend` hands
+them what was set with `adjust`:
+
+```rust
+pub struct Reviews {
+    per_page: u16,
+}
+
+impl Reviews {
+    pub fn new() -> Self {
+        Self { per_page: 25 }
+    }
+
+    pub fn per_page(mut self, rows: u16) -> Self {
+        self.per_page = rows;
+        self
+    }
+}
+
+impl ServiceProvider for Reviews {}
+
+impl<U: PanelUser> Plugin<U> for Reviews {
+    const NAME: &'static str = "navis-reviews";
+
+    fn extend(&self, panel: Extension<U>) -> Extension<U> {
+        let rows = PageSize::Rows(self.per_page);
+        panel
+            .resource::<ReviewList<U>>()
+            .adjust::<ReviewList<U>>(|reviews| reviews.table(move |table| table.per_page(rows)))
+    }
+}
+```
+
+The resource is generic over the user too, when its functions take one:
+
+```rust
+pub struct ReviewList<U>(PhantomData<fn() -> U>);
+
+#[navis::resource(plugin)]
+impl<U: PanelUser> Resource for ReviewList<U> {
+    type Model = Review;
+    const PLURAL_LABEL: Option<&'static str> = Some("Reviews");
+
+    async fn allowed(cx: &PageContext<U>, operation: Operation<'_, Review>) -> bool {
+        match operation {
+            Operation::Delete(review) => review.author == cx.user().name(),
+            _ => true,
+        }
+    }
+}
+```
+
+## The application's last word
+
+The application changes a plugin's resource in the same way, whichever it writes first: its names,
+its table, its form, its actions, and who may do what.
+
+```rust
+async fn only_admins(cx: &PageContext<User>, operation: Operation<'_, Review>) -> bool {
+    cx.user().is_admin && !matches!(operation, Operation::Create)
+}
+
+fn panel() -> Panel<User> {
+    Panel::<User>::new()
+        .plugin(Reviews::new())
+        .adjust::<ReviewList<User>>(|reviews| {
+            reviews
+                .plural_label("What customers say")
+                .table(|table| table.column(Review::stars).sortable())
+                .allowed(only_admins)
+        })
+}
+```
+
+`.table(..)` and `.form(..)` add to the resource's own columns and fields. A column of another model
+doesn't compile, and changing a resource the panel doesn't have stops the start.
+
+## Kinds
+
+A **kind** is how a column of a table, a detail of a record's page and a value
 of a related card show a value, what a table's filter asks for, and how a form's field is edited.
+A crate of kinds needs no `Plugin`: the application names them where it uses them.
 
 The panel's own kinds work this way. `.money(Currency::USD)` is short for
 `.kind(MoneyKind::new(Currency::USD))`, `.date()` for `.kind(DateKind)`, and so on for

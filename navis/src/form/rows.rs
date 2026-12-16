@@ -181,8 +181,7 @@ impl<M: Model> FormSpec<M> {
 
 /// The form of a row of `N` with every field of its struct.
 fn generated_row<N: Model>(rows: &Rows) -> FormSpec<N> {
-    let relations = crate::resource::declared_by(TypeId::of::<N>());
-    FormSpec::generated(rows.fields.clone(), Some(relations), vec![rows.input])
+    FormSpec::generated(rows.fields.clone(), Some(rows.relations.clone()), vec![rows.input])
 }
 
 /// What a row of `list` shows when the resource's form doesn't say.

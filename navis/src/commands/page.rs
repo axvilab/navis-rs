@@ -54,14 +54,7 @@ impl MakePage {
             let base = laravel::config().app.base_path.clone();
             let source = Source::new(&base, self.path.as_deref(), &name)?;
             if !self.dashboard {
-                let address = name.replace('_', "-");
-                if names::is_reserved(&address) {
-                    return Err(format!(
-                        "`{}` is a page of the panel's own; give this one another name",
-                        state.0.url(&format!("/{address}"))
-                    ));
-                }
-                super::check_address(&state, &address)?;
+                super::check_page_address(&state, &name)?;
             }
             source.write(&contents(&name, self.dashboard, state.0.user_type))?;
             Ok((name, source))

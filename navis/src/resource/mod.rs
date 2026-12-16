@@ -222,26 +222,41 @@ pub trait Resource: Send + Sync + 'static {
 /// A resource added to the panel with `#[navis::resource]`.
 #[doc(hidden)]
 pub struct Registration {
-    build: fn(&[&Adjusted]) -> Arc<dyn AnyResource>,
+    build: fn(&Around<'_>) -> Arc<dyn AnyResource>,
     /// The resource's model, and the relations it names.
     model: TypeId,
     declared: fn() -> Vec<RelationSpec>,
 }
 
-/// The relations the resource of `model` names, known before any resource is built: none when no
-/// resource shows it.
-pub(crate) fn declared_by(model: TypeId) -> Vec<RelationSpec> {
-    inventory::iter::<Registration>()
-        .find(|registration| registration.model == model)
-        .map(|registration| (registration.declared)())
-        .unwrap_or_default()
+/// What a resource is built among: the resources the plugins add, each with its plugin's name,
+/// and the changes to all.
+struct Around<'a> {
+    added: &'a [(&'static str, Registration)],
+    adjusted: &'a [&'a Adjusted],
+}
+
+impl Around<'_> {
+    /// Every resource of the panel, the application's own first.
+    fn registrations(&self) -> impl Iterator<Item = (Option<&'static str>, &Registration)> {
+        let own = inventory::iter::<Registration>().map(|own| (None, own));
+        own.chain(self.added.iter().map(|(plugin, added)| (Some(*plugin), added)))
+    }
+
+    /// The relations the resource of `model` names, known before any resource is built: none when
+    /// no resource shows it.
+    fn declared_by(&self, model: TypeId) -> Vec<RelationSpec> {
+        self.registrations()
+            .find(|(_, registration)| registration.model == model)
+            .map(|(_, registration)| (registration.declared)())
+            .unwrap_or_default()
+    }
 }
 
 impl Registration {
     #[must_use]
     pub const fn of<R: Queries + Access + Writes + Relating>() -> Self {
         Self {
-            build: |adjusted| Arc::new(Handle::<R>::new(adjusted)),
+            build: |around| Arc::new(Handle::<R>::new(around)),
             model: TypeId::of::<R::Model>(),
             declared: R::declared,
         }
@@ -335,10 +350,9 @@ pub(crate) fn all(
     adjusted: &[&Adjusted],
 ) -> BTreeMap<String, Arc<dyn AnyResource>> {
     let mut resources = BTreeMap::new();
-    let own = inventory::iter::<Registration>.into_iter().map(|own| (None, own.build));
-    let plugins = added.iter().map(|(name, added)| (Some(name), added.build));
-    for (plugin, build) in own.chain(plugins) {
-        let resource = build(adjusted);
+    let around = Around { added, adjusted };
+    for (plugin, registration) in around.registrations() {
+        let resource = (registration.build)(&around);
         let slug = resource.info().slug.clone();
         let of = plugin.map_or_else(String::new, |name| format!(", one of them of the plugin `{name}`"));
         assert!(

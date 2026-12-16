@@ -52,6 +52,10 @@ pub(crate) struct Rows {
     /// The struct of one row, by type name, and its fields.
     pub input: &'static str,
     pub fields: Vec<Field>,
+    /// The related model, and the relations its own resource names, which a row's pickers need:
+    /// none until the parent's resource is built, as a plugin may bring that resource.
+    pub model: TypeId,
+    pub relations: Vec<RelationSpec>,
     /// The row's field that holds its record's key.
     pub key: &'static str,
     /// The column that keeps the order of the rows.
@@ -143,6 +147,8 @@ impl<M: Model, N: Model + std::fmt::Debug> ModelDeclaration<M, N> {
             rows: Rows {
                 input: std::any::type_name::<V::Row>(),
                 fields: probe::fields::<V::Row>(),
+                model: TypeId::of::<N>(),
+                relations: Vec::new(),
                 key: key_name,
                 position: None,
                 most: (most, most),

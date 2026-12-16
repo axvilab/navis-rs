@@ -83,19 +83,23 @@ pub async fn application<P: UserProvider>(
                     table.id();
                     table.string("reference");
                 })
-                .await?;
-            tx.schema()
-                .create("activities", |table| {
-                    table.id();
-                    table.string("what");
-                    table.string("by");
-                    table.string("subject_type").nullable();
-                    table.big_integer("subject_id").nullable();
-                })
                 .await
         })
         .await?;
+        Ok::<_, laravel::Error>(())
+    })
+    .await?;
+    // The plugin brings its table, so a panel without it has none.
+    app.command("migrate").await.assert_successful();
+    app.scope(async || {
         create!(Order { reference: "A-1" }).await?;
+        if !laravel::db::default_connection()?
+            .schema()
+            .has_table("activities")
+            .await?
+        {
+            return Ok(());
+        }
         for (what, by, subject) in [
             ("Shipped", "Olena", Some(1)),
             ("Paid", "Petro", Some(2)),
