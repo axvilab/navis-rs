@@ -56,9 +56,29 @@ pub(crate) struct FieldSpec {
     pub(super) per_form: Option<PerForm>,
     /// Who gets the field; for anyone else the form doesn't have it.
     pub(super) rules: Rules,
+    /// For a morph-to's key: the field of what its record is, drawn with this one.
+    pub(super) kind_field: Option<MorphField>,
+    /// For what a morph-to's record is: the field of its key, which draws this one.
+    pub(super) drawn_by: Option<&'static str>,
     /// For a has-many in `rows(..)`: what each of its rows shows.
     pub(super) row: Option<Arc<dyn RowFields>>,
 }
+
+/// The field of what a morph-to's record is, as the field of its key keeps it.
+#[derive(Clone, Copy)]
+pub(crate) struct MorphField {
+    pub name: &'static str,
+    /// Whether a morph name is one of those the relation leads to.
+    pub parses: fn(&str) -> bool,
+}
+
+/// What a field of a morph-to sends as its kind when it holds a record the user doesn't see: the
+/// record stays as it is, and the page never says which it is.
+pub(crate) const KEPT: &str = "_kept";
+
+/// What a form says of the kind each morph-to's picker was drawn for: `_kind[commentable_id]`. A
+/// record picked among one kind's is none of another's, though their keys are equal.
+pub(crate) const PICKED_KIND: &str = "_kind";
 
 /// The fields of a form that `.allowed(..)` keeps from one user, by name: neither drawn nor read
 /// from what is sent.
@@ -180,11 +200,20 @@ impl Titling {
     }
 }
 
-/// A field that picks one of a related model's records: the model, by type, which of its
+/// Whose records a field picks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PickedFrom {
+    /// One model's, by its type.
+    Model(std::any::TypeId),
+    /// Those of the model a morph-to names so; nobody's while no kind is chosen.
+    Kind(Option<String>),
+}
+
+/// A field that picks one of a related model's records: the model, which of its
 /// records the field offers, and the related column its value is, the key by default.
 #[derive(Clone)]
 pub(crate) struct Picker {
-    pub related: std::any::TypeId,
+    pub related: PickedFrom,
     pub narrowing: Option<Narrowing>,
     pub owner: Option<crate::relation::Owner>,
     /// What the field calls each record, when not the related resource's title.
@@ -195,6 +224,26 @@ pub(crate) struct Picker {
     pub editable: bool,
     /// It picks any number of records: the links of a many-to-many in `sync(..)`.
     pub many: bool,
+}
+
+impl Picker {
+    /// The resource whose records it picks.
+    pub(crate) fn resource<'a>(
+        &self,
+        resources: &'a std::collections::BTreeMap<String, Arc<dyn crate::resource::AnyResource>>,
+    ) -> Option<&'a Arc<dyn crate::resource::AnyResource>> {
+        match &self.related {
+            PickedFrom::Model(model) => crate::resource::of_model(resources, *model),
+            PickedFrom::Kind(kind) => crate::resource::of_morph(resources, kind.as_deref()?),
+        }
+        .ok()
+        .flatten()
+    }
+
+    /// Whether it picks what a morph-to leads to.
+    pub(crate) const fn is_morph(&self) -> bool {
+        matches!(self.related, PickedFrom::Kind(_))
+    }
 }
 
 /// Whether pickers create related records and change the picked one, unless a form or a field
@@ -400,6 +449,8 @@ impl FieldSpec {
             editable: None,
             per_form: None,
             rules: Rules::default(),
+            kind_field: None,
+            drawn_by: None,
             row: None,
         }
     }

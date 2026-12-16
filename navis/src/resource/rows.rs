@@ -738,7 +738,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             let Some(picker) = field.row.picker(column.name) else {
                 continue;
             };
-            let Ok(Some(related)) = of_model(&reader.panel.resources, picker.related) else {
+            let Some(related) = picker.resource(&reader.panel.resources) else {
                 continue;
             };
             // A record's title needs the room a text does.
@@ -888,7 +888,7 @@ async fn refused_in_rows<M>(
         let Some(picker) = field.row.picker(name).filter(|_| of_field().next().is_some()) else {
             continue;
         };
-        let Ok(Some(related)) = of_model(&reader.panel.resources, picker.related) else {
+        let Some(related) = picker.resource(&reader.panel.resources) else {
             continue;
         };
         let mut values: Vec<String> = of_field().map(|(_, _, value)| value.clone()).collect();

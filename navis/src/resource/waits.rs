@@ -33,10 +33,18 @@ pub(crate) async fn given(
         }
         // The other may wait itself, for a field before it, whose value is checked by now.
         let before = waits.iter().find(|wait| wait.field == other);
+        // What a morph-to's record is: a kind the user sees, or the record's own.
+        let kind = waits
+            .iter()
+            .find(|wait| wait.other == other)
+            .and_then(|wait| wait.is_kind(value));
         let for_other = before.and_then(|wait| given.get(wait.other)).map(String::as_str);
         let offered = if wait.from != From::Sent {
             // The record's own.
             true
+        } else if let Some(known) = kind {
+            let seen = reader.seen().of_morph(value).is_some();
+            known && (seen || own_value(form, other, request).await?.as_ref() == Some(value))
         } else if let Some(values) = before.and_then(|wait| wait.values(for_other)) {
             values.contains(value)
         } else if let Some((resource, key)) = form
@@ -67,7 +75,21 @@ pub(crate) async fn may_pick(
     request: &Request,
     reader: Reader<'_>,
 ) -> laravel::Result<bool> {
-    let Ok(Some(related)) = of_model(&reader.panel.resources, picker.related) else {
+    // The record's own stays, seen or not; any other is one its kind's picker offers.
+    if picker.is_morph() {
+        let form = Some((resource, key));
+        let Some((kind_field, Some(kind))) = other else {
+            return Ok(false);
+        };
+        let kept = own_value(form, field, request).await?.as_deref() == Some(value)
+            && own_value(form, kind_field, request).await?.as_deref() == Some(kind);
+        return match reader.seen().of_morph(kind) {
+            _ if kept => Ok(true),
+            Some(related) => related.offers(request, picker, value).await,
+            None => Ok(false),
+        };
+    }
+    let Some(related) = picker.resource(&reader.panel.resources) else {
         return Ok(true);
     };
     if reader.visible.contains(&related.info().slug) {
@@ -84,6 +106,14 @@ pub(crate) async fn may_pick(
             related.offers(request, picker, value).await
         }
         _ => Ok(true),
+    }
+}
+
+/// What the record the form edits holds in `field`; nothing for a new one.
+async fn own_value(form: Option<PickingForm<'_>>, field: &str, request: &Request) -> laravel::Result<Option<String>> {
+    match form {
+        Some((resource, Some(key))) => resource.stored(request, key, field).await,
+        _ => Ok(None),
     }
 }
 
@@ -119,7 +149,6 @@ impl Waiting {
             return Ok(waiting);
         }
         waiting.labels = form.labels(&reader.names());
-        let fields = || sections.iter().flat_map(|section| &section.fields);
         let holds = |name: &str, from: From| {
             match from {
                 From::Absent => record.map(|record| value_of(record, Some(name))),
@@ -131,7 +160,7 @@ impl Waiting {
                     .or_else(|| sent_for(name, request, reader)),
             }
             .or_else(|| {
-                fields()
+                form::every_field(sections)
                     .find(|field| field.name == name)
                     .map(|field| field.value.clone())
             })

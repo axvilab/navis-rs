@@ -37,7 +37,7 @@ use std::sync::Arc;
 
 use laravel::db::Builder;
 use laravel::http::Request;
-use laravel::model::{Column, JoinItem, ManyToMany, Model};
+use laravel::model::{Column, IntoHas, JoinItem, ManyToMany, Model, Morph};
 use laravel::time::tz::TimeZone;
 use serde::Serialize;
 
@@ -55,7 +55,7 @@ use crate::relation::{Related, RelationKind, RelationSpec};
 use crate::resource::{short_name, words};
 use crate::table::cell::{self, CellValue};
 use crate::table::list::Choice;
-use crate::table::{ByJoin, ByQuery, ColumnSpec, Marks, listed};
+use crate::table::{ByJoin, ByMorph, ByQuery, ColumnSpec, Marks, listed};
 
 mod build;
 mod carry;
@@ -75,10 +75,10 @@ use self::condition::empty_list;
 pub(crate) use self::condition::{Condition, From, WhenView, draws, hidden};
 pub use self::cursor::{
     AfterSetting, BelongsToCursor, Complete, Cursor, FieldCursor, NoItem, NotSection, OnBelongsToField, OnField,
-    OnFieldset, OnManyToManyField, OnSection, OnStep, OnTab, PickerCursor, SectionCursor, StartsFieldset,
+    OnFieldset, OnManyToManyField, OnMorphField, OnSection, OnStep, OnTab, PickerCursor, SectionCursor, StartsFieldset,
     StartsSection, StartsStep, StartsTab, TabCursor, TakesColumns, TakesDescription,
 };
-pub(crate) use self::depends::{Depends, Wait, WaitView};
+pub(crate) use self::depends::{Depends, Offers, Wait, WaitView};
 pub(crate) use self::rows::{FormRows, RowField, RowFields, RowView, RowsView, own_row};
 pub use self::rows::{Row, RowForm};
 pub(crate) use self::section::*;
@@ -302,7 +302,7 @@ impl<M: Model, C, I> Form<M, C, I> {
 
     /// The finished form, as the panel keeps it.
     pub(crate) fn finished(self) -> FormSpec<M> {
-        self.spec
+        self.spec.with_whole_morphs()
     }
 }
 
@@ -452,6 +452,28 @@ where
                 "names `{}`, a many-to-many not in `sync(..)`: name it there for the form to pick its links, or list it under the record",
                 relation.name
             )),
+        }
+    }
+}
+
+#[diagnostic::do_not_recommend]
+impl<M, E, F> FieldOf<M, ResourceInputs, ByMorph<E>> for F
+where
+    M: Model,
+    E: Morph,
+    F: IntoHas<M, Related = E> + 'static,
+{
+    type Cursor = OnMorphField<E>;
+
+    fn field(
+        self,
+        relations: &[RelationSpec],
+        _inputs: &[&'static str],
+    ) -> Result<(&'static str, Option<String>), String> {
+        let relation = listed(relations, TypeId::of::<F>())?;
+        match relation.kind {
+            RelationKind::MorphTo { id_column, .. } => Ok((id_column, Some(words(relation.name)))),
+            _ => Err(format!("names `{}`, which isn't a morph-to", relation.name)),
         }
     }
 }

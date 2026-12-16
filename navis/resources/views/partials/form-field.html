@@ -61,7 +61,7 @@
     </div>
   </div>
 {%- else %}
-  {% call nv.field(label=field.label, for=field.id, required=field.required, helper=field.helper, error=problem) %}
+  {% call nv.field(label=field.label, for=field.kind.id if field.kind else field.id, required=field.required, helper=field.helper, error=problem) %}
   {%- if field.control == "picker" and field.picker.read_only is not none %}
     {#- The user doesn't see the related records: the picked one's title, kept as it is. -#}
     <input type="hidden" name="{{ field.name }}" value="{{ field.value }}">
@@ -87,6 +87,8 @@
     {%- set choose = nv.affix_button(label=__("Choose…"), icon="text-search", type="submit", attrs={"formaction": field.picker.choose, "formnovalidate": "", "data-pick-choose": "", "title": __("Choose…")}) if field.picker.remote else "" %}
     {%- set buttons %}{{ choose }}{{ edit }}{{ create }}{% endset %}
     {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=select_hint, invalid=true if problem else false, required=field.required, autofocus=focus, suffix_action=buttons if (field.picker.create or field.picker.edit or field.picker.remote) else none, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
+  {%- elif field.control == "morph" %}
+    {% include "navis::partials.morph" %}
   {%- elif field.control == "select" %}
     {{ nv.select(name=field.name, id=field.id, options=field.options, value=(old(field.name, field.value) if keep_old else field.value), searchable=field.searchable, placeholder=select_hint, invalid=true if problem else false, required=field.required, autofocus=focus) }}
   {%- elif field.control == "tags" %}

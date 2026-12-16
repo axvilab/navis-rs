@@ -131,6 +131,9 @@ impl<R: Resource, F: 'static> FormRequest<R, F> {
                 Filled::Value(value) => {
                     // All of its boxes: `tags`, `tags[]`, `lines[0][quantity]`.
                     sent.retain(|(name, _)| name != field && !name.starts_with(&format!("{field}[")));
+                    // A morph-to's key is picked among the records of the kind the form sends.
+                    let picked_for = format!("{}[{field}]", crate::form::PICKED_KIND);
+                    sent.retain(|(name, _)| *name != picked_for);
                     sent.extend(resource.typed(field, &value, &names, &state.0.timezone));
                 }
                 Filled::File(file) => files.push((field.to_owned(), file)),
@@ -164,7 +167,9 @@ fn fields_of(page: &TestResponse) -> Vec<String> {
         .filter_map(|section| section["fields"].as_array())
         .flatten()
         .filter(|field| field["disabled"] != true)
-        .filter_map(|field| field["name"].as_str().map(str::to_owned))
+        // A morph-to's draws two: what its record is, and the record.
+        .flat_map(|field| [&field["name"], &field["kind"]["name"]])
+        .filter_map(|name| name.as_str().map(str::to_owned))
         .collect()
 }
 

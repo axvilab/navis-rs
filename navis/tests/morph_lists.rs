@@ -425,10 +425,10 @@ async fn a_list_creates_of_its_own_kind(connection: ConnectionConfig) -> laravel
     );
     let create = page(&app, &admin, "/admin/notes/create?via=clips/1/notes").await;
     assert!(
-        create.contains("name=\"about_type\"") && create.contains("value=\"clip\""),
+        create.contains("Clip · Reef") && !create.contains("name=\"about_type\""),
         "{create}"
     );
-    assert!(create.contains("Reef") && !create.contains("Knots"), "{create}");
+    assert!(!create.contains("Knots"), "{create}");
     // Whatever the form sends, the note is the list's.
     app.post("/admin/notes")
         .acting_as(&admin)

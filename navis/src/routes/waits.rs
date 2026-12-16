@@ -53,6 +53,7 @@ async fn options_of<U: PanelUser>(
     without_unsent(&mut request, withheld);
     let waits = resource.waits(&request, key.is_some())?;
     with_empty(&mut request, &waits);
+    with_whole_morphs(&mut request, resource.as_ref(), key).await?;
     let sent: FieldActionSent = request.validate().await?;
     let values = sent_values(&mut request).await?;
     let reader = Reader {

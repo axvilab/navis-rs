@@ -286,7 +286,7 @@ pub(super) struct ViaShown {
 
 impl ViaShown {
     /// The form's fields that tie the new record to the list's record, which the form shows
-    /// and sends as they are: the record's title, and what it is.
+    /// and sends as they are: the record's title, after what it is for a morph-to.
     pub(super) fn lock(&self, sections: &mut [SectionView]) {
         let Some(fill) = &self.fill else {
             return;
@@ -295,9 +295,13 @@ impl ViaShown {
             let Some((_, value)) = fill.values().find(|(name, _)| *name == field.name) else {
                 continue;
             };
-            let shown = match field.name == fill.foreign_key {
-                true => &self.title,
-                false => &self.kind,
+            // What a morph-to's record is and the record, said as one.
+            let shown = match field.kind.take() {
+                Some(_) => {
+                    field.waits = None;
+                    format!("{} · {}", self.kind, self.title)
+                }
+                None => self.title.clone(),
             };
             value.clone_into(&mut field.value);
             field.control = "picker";
@@ -306,7 +310,7 @@ impl ViaShown {
                 url: String::new(),
                 choose: String::new(),
                 remote: false,
-                read_only: Some(shown.clone()),
+                read_only: Some(shown),
                 create: None,
                 edit: None,
             });
@@ -331,7 +335,7 @@ impl LinkedList<'_> {
     /// The records the list may detach (`linked`) or attach.
     pub(super) fn picker(&self, linked: bool) -> form::Picker {
         form::Picker {
-            related: self.list.related,
+            related: form::PickedFrom::Model(self.list.related),
             narrowing: Some(self.links.narrowing(linked).clone()),
             owner: None,
             title: None,
@@ -650,6 +654,7 @@ pub(crate) async fn attach_pick<U: PanelUser>(
         key: None,
         row: None,
         back: Some(&list),
+        with: Vec::new(),
         sent_as: "_attach".into(),
         create: None,
         heading: None,

@@ -85,7 +85,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             let Some(picker) = form.picker(field.name, reader.panel.pickers, given) else {
                 continue;
             };
-            let Ok(Some(related)) = of_model(&reader.panel.resources, picker.related) else {
+            if picker.is_morph() {
+                self.fill_morph(request, (form, &picker, &waiting), key, field, reader)
+                    .await?;
+                continue;
+            }
+            let Some(related) = picker.resource(&reader.panel.resources) else {
                 continue;
             };
             if picker.many {
@@ -105,23 +110,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 .or(Some(field.value.as_str()))
                 .filter(|value| !value.is_empty());
             let slug = &self.info.slug;
-            let pick = reader.panel.url(&format!("/pick/{slug}/{}", field.name));
-            let address = match key {
-                Some(key) => format!("/{slug}/{}/fields/{}/pick", list::encode_segment(key), field.name),
-                None => format!("/{slug}/fields/{}/pick", field.name),
-            };
-            let url = match key {
-                Some(key) => format!("{pick}?key={}", list::encode_segment(key)),
-                None => pick,
-            };
-            let mut view = form::PickerView {
-                url: waiting.address(field.name, url),
-                choose: reader.panel.url(&address),
-                remote: false,
-                read_only: None,
-                create: None,
-                edit: None,
-            };
+            let mut view = self.picker_view(field.name, key, &waiting, reader);
             let sees = reader.visible.contains(&related.info().slug);
             if sees && picker.creatable && related.has_form() && related.may_create(request).await?.allowed() {
                 let info = related.info();
@@ -206,6 +195,129 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         Ok(())
     }
 
+    /// The picker of the field `name` of the form for the record with the key `key`, or for a new
+    /// one: where it asks for its records, and where the form goes to choose one without the script.
+    fn picker_view(&self, name: &str, key: Option<&str>, waiting: &Waiting, reader: Reader<'_>) -> form::PickerView {
+        let slug = &self.info.slug;
+        let pick = reader.panel.url(&format!("/pick/{slug}/{name}"));
+        let (url, address) = match key.map(list::encode_segment) {
+            Some(key) => (format!("{pick}?key={key}"), format!("/{slug}/{key}/fields/{name}/pick")),
+            None => (pick, format!("/{slug}/fields/{name}/pick")),
+        };
+        form::PickerView {
+            url: waiting.address(name, url),
+            choose: reader.panel.url(&address),
+            remote: false,
+            read_only: None,
+            create: None,
+            edit: None,
+        }
+    }
+
+    /// The field of a morph-to: the kinds the user sees, and the picker of the one chosen. The
+    /// record the form edits may hold one the user doesn't see: it is a choice of its own,
+    /// "Hidden", which keeps it and says neither what it is nor its key.
+    async fn fill_morph(
+        &self,
+        request: &Request,
+        (form, picker, waiting): (&FormSpec<R::Model>, &form::Picker, &Waiting),
+        key: Option<&str>,
+        field: &mut form::FieldView,
+        reader: Reader<'_>,
+    ) -> laravel::Result<()> {
+        let Some(mut kind) = field.kind.take() else {
+            return Ok(());
+        };
+        let sent = |name: &str, shown: &str| sent_for(name, request, reader).unwrap_or_else(|| shown.to_owned());
+        let mut held = (sent(kind.name, &kind.value), sent(field.name, &field.value));
+        let own = match key {
+            Some(key) => {
+                let kind = self.stored(request, key, kind.name).await?;
+                kind.zip(self.stored(request, key, field.name).await?)
+            }
+            None => None,
+        };
+        // A copy doesn't say what its original holds out of the user's sight.
+        if key.is_none() && sent_for(kind.name, request, reader).is_none() && !held.1.is_empty() {
+            let offered = match reader.seen().of_morph(&held.0) {
+                Some(related) => related.offers(request, picker, &held.1).await?,
+                None => false,
+            };
+            if !offered {
+                held = Default::default();
+            }
+        }
+        let mut hides = false;
+        if let Some((kind, value)) = own.as_ref().filter(|(kind, _)| !kind.is_empty()) {
+            let related = reader.seen().of_morph(kind);
+            hides = match related {
+                Some(related) => !related.offers(request, picker, value).await?,
+                None => true,
+            };
+        }
+        let mut view = self.picker_view(field.name, key, waiting, reader);
+        let hidden = || reader.i18n.get(reader.lang, "Hidden", &[]);
+        let related = if hides && own.as_ref() == Some(&held) {
+            held = (form::KEPT.to_owned(), String::new());
+            view.read_only = Some(hidden());
+            None
+        } else {
+            reader.seen().of_morph(&held.0)
+        };
+        kind.options = form
+            .kinds_of(field.name)
+            .into_iter()
+            .flat_map(|parses| reader.seen().kinds(parses))
+            .map(|related| list::Choice {
+                value: related.info().morph.to_owned(),
+                label: related.info().label(reader.i18n, reader.lang),
+                icon: None,
+                color: None,
+                edit: None,
+            })
+            .collect();
+        if hides {
+            kind.options.insert(
+                0,
+                list::Choice {
+                    value: form::KEPT.to_owned(),
+                    label: hidden(),
+                    icon: None,
+                    color: None,
+                    edit: None,
+                },
+            );
+        }
+        field.options = Vec::new();
+        match related {
+            Some(related) => {
+                let current = Some(held.1.as_str()).filter(|value| !value.is_empty());
+                let offering = related.offer(request, picker, current).await?;
+                held.1 = offering
+                    .current
+                    .as_ref()
+                    .map(|record| record.key.clone())
+                    .unwrap_or_default();
+                view.remote = offering.all.is_none();
+                let records = offering.all.unwrap_or_else(|| offering.current.into_iter().collect());
+                field.options = records.into_iter().map(choice).collect();
+            }
+            None if held.0 != form::KEPT => held = Default::default(),
+            None => {}
+        }
+        (kind.value, field.value) = held;
+        field.waits = waiting.view(field.name, false, reader).map(|wait| form::WaitView {
+            given: kind.value.clone(),
+            first: None,
+            ..wait
+        });
+        field.searchable = view.remote || field.options.len() > form::SEARCH_ABOVE;
+        field.control = "morph";
+        field.picker = Some(view);
+        field.kind = Some(kind);
+        Ok(())
+    }
+
     /// The field of a many-to-many in `sync(..)`: the records picked, which are those sent, else
     /// those `record` links to now, among all the records offered when they are few (a count
     /// and a query), else among those picked alone, the rest asked for as the user types. Who
@@ -241,25 +353,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             }
             _ => Vec::new(),
         };
-        let slug = &self.info.slug;
         let key = record.map(list::key_of);
-        let pick = reader.panel.url(&format!("/pick/{slug}/{}", field.name));
-        let address = match &key {
-            Some(key) => format!("/{slug}/{}/fields/{}/pick", list::encode_segment(key), field.name),
-            None => format!("/{slug}/fields/{}/pick", field.name),
-        };
-        let url = match &key {
-            Some(key) => format!("{pick}?key={}", list::encode_segment(key)),
-            None => pick,
-        };
-        let mut view = form::PickerView {
-            url: waiting.address(field.name, url),
-            choose: reader.panel.url(&address),
-            remote: false,
-            read_only: None,
-            create: None,
-            edit: None,
-        };
+        let mut view = self.picker_view(field.name, key.as_deref(), waiting, reader);
         field.control = "choices";
         if !sees {
             let titles: Vec<String> = related

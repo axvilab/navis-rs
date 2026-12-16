@@ -295,7 +295,8 @@ impl<M: Model> FormSpec<M> {
             let spec = self.fields.iter().find(|spec| spec.field.name == affix.field);
             // A box of the panel's own: the type's, or money's.
             let boxed = spec.is_some_and(|spec| {
-                spec.kind.as_ref().is_none_or(|kind| kind.money.is_some())
+                spec.kind_field.is_none()
+                    && spec.kind.as_ref().is_none_or(|kind| kind.money.is_some())
                     && matches!(
                         control(&spec.field),
                         Some("text" | "number" | "date" | "datetime-local" | "time")

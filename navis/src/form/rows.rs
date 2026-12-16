@@ -328,7 +328,8 @@ const IN_A_ROW: [&str; 10] = [
 
 /// Whether a row has a control for the field.
 fn drawable(spec: &FieldSpec) -> bool {
-    spec.fills().is_some_and(|kind| IN_A_ROW.contains(&kind.name()))
+    let of_morph = spec.kind_field.is_some() || spec.drawn_by.is_some();
+    !of_morph && spec.fills().is_some_and(|kind| IN_A_ROW.contains(&kind.name()))
 }
 
 /// What a field's kind is told as it draws, fills or reads the field `name`.

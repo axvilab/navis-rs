@@ -38,6 +38,10 @@ pub struct OnBelongsToField<N>(PhantomData<fn() -> N>);
 /// `.field(Product::collections)`.
 pub struct OnManyToManyField<N>(PhantomData<fn() -> N>);
 
+/// The field of a morph-to whose models the `#[morph]` enum `E` lists, which picks what the record
+/// is and the record: `.field(Comment::commentable)`.
+pub struct OnMorphField<E>(PhantomData<fn() -> E>);
+
 /// A state whose last item is a field: the field's options follow it.
 #[diagnostic::on_unimplemented(
     message = "a field's option follows its field, but here it follows `{Self}`",
@@ -75,6 +79,7 @@ cursor! {
     OnField<T>, T => AfterSetting;
     OnBelongsToField<N>, N => AfterSetting;
     OnManyToManyField<N>, N => AfterSetting;
+    OnMorphField<E>, E => AfterSetting;
 }
 
 #[diagnostic::do_not_recommend]
@@ -88,6 +93,10 @@ impl<N> FieldCursor for OnBelongsToField<N> {
 #[diagnostic::do_not_recommend]
 impl<N> FieldCursor for OnManyToManyField<N> {
     type Value = Vec<N>;
+}
+#[diagnostic::do_not_recommend]
+impl<E> FieldCursor for OnMorphField<E> {
+    type Value = E;
 }
 
 #[diagnostic::do_not_recommend]
@@ -109,3 +118,5 @@ impl<T> NotSection for OnField<T> {}
 impl<N> NotSection for OnBelongsToField<N> {}
 #[diagnostic::do_not_recommend]
 impl<N> NotSection for OnManyToManyField<N> {}
+#[diagnostic::do_not_recommend]
+impl<E> NotSection for OnMorphField<E> {}

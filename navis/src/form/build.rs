@@ -16,6 +16,7 @@ impl<M: Model> FormSpec<M> {
         let relation_label = |name: &str| {
             relations.iter().flatten().find_map(|relation| match relation.kind {
                 RelationKind::BelongsTo { foreign_key, .. } if foreign_key == name => Some(words(relation.name)),
+                RelationKind::MorphTo { id_column, .. } if id_column == name => Some(words(relation.name)),
                 _ => None,
             })
         };
@@ -26,6 +27,7 @@ impl<M: Model> FormSpec<M> {
                 FieldSpec::of(field, label)
             })
             .collect();
+        let fields = with_morphs(fields, relations.as_deref().unwrap_or_default());
         Self {
             fields,
             blocks: Vec::new(),
@@ -47,6 +49,43 @@ impl<M: Model> FormSpec<M> {
             create_only: Vec::new(),
             edit_only: Vec::new(),
         }
+    }
+
+    /// The form as the resource leaves it, with what it says of a morph-to's field said of both the
+    /// fields that hold it: who gets it, when it shows, and in which of the forms.
+    pub(super) fn with_whole_morphs(mut self) -> Self {
+        for (at, kind) in self.morphs() {
+            let Some(kind) = self.fields.iter().position(|spec| spec.field.name == kind) else {
+                continue;
+            };
+            let key = &self.fields[at];
+            let (label, when, per_form) = (key.label.clone(), key.when.clone(), key.per_form);
+            let spec = &mut self.fields[kind];
+            (spec.label, spec.when, spec.per_form) = (label, when, per_form);
+        }
+        self
+    }
+
+    /// Where the field of each morph-to's key is, and the field of what its record is.
+    fn morphs(&self) -> Vec<(usize, &'static str)> {
+        let kind = |spec: &FieldSpec| spec.kind_field.map(|kind| kind.name);
+        self.fields
+            .iter()
+            .enumerate()
+            .filter_map(|(at, spec)| Some((at, kind(spec)?)))
+            .collect()
+    }
+
+    /// The two fields of each morph-to: of what its record is, and of its key.
+    pub(crate) fn morph_fields(&self) -> Vec<(&'static str, &'static str)> {
+        let morphs = self.morphs().into_iter();
+        morphs.map(|(at, kind)| (kind, self.fields[at].field.name)).collect()
+    }
+
+    /// Which kinds the record of the morph-to whose key is in the field `name` may be.
+    pub(crate) fn kinds_of(&self, name: &str) -> Option<fn(&str) -> bool> {
+        let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
+        Some(spec.kind_field?.parses)
     }
 
     /// The same form, whose fields `create_only` show only for a new record and `edit_only`
@@ -128,6 +167,12 @@ impl<M: Model> FormSpec<M> {
                 M::META.name
             );
         };
+        if let Some(key) = self.fields[at].drawn_by {
+            panic!(
+                "Navis: the form of `{}` names the field `{name}`, which `{key}` is drawn with; name the morph-to they hold",
+                M::META.name
+            );
+        }
         name_in_turn(&mut self.fields, at);
         if let Some(section) = self.sections.take() {
             self.fields[at].section = Some(section);
@@ -164,6 +209,7 @@ impl<M: Model> FormSpec<M> {
         for spec in &self.fields {
             if !spec.rules.let_in(request)? {
                 names.push(spec.field.name);
+                names.extend(spec.kind_field.map(|kind| kind.name));
             }
         }
         let ruled = names.len();
@@ -188,7 +234,13 @@ impl<M: Model> FormSpec<M> {
         self.fields
             .iter()
             .filter(|spec| !spec.rules.is_empty())
-            .map(|spec| (spec.field.name, &spec.rules))
+            .flat_map(|spec| {
+                let kind = spec.kind_field.map(|kind| kind.name);
+                [Some(spec.field.name), kind]
+                    .into_iter()
+                    .flatten()
+                    .map(|name| (name, &spec.rules))
+            })
     }
 
     /// The fields that pick a related record.
@@ -206,6 +258,17 @@ impl<M: Model> FormSpec<M> {
     /// `given`, and none without it.
     pub(crate) fn picker(&self, name: &str, defaults: PickerDefaults, given: Option<&str>) -> Option<Picker> {
         let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
+        if spec.kind_field.is_some() {
+            return Some(Picker {
+                related: PickedFrom::Kind(given.map(str::to_owned)),
+                narrowing: None,
+                owner: None,
+                title: None,
+                creatable: false,
+                editable: false,
+                many: false,
+            });
+        }
         let narrowing = match &spec.depends {
             Some(depends) => depends.narrowing(spec.options.clone(), given),
             None => spec.options.clone(),
@@ -218,7 +281,7 @@ impl<M: Model> FormSpec<M> {
                     if *foreign_key == name =>
                 {
                     Some(Picker {
-                        related: model,
+                        related: PickedFrom::Model(model),
                         narrowing: narrowing.clone(),
                         owner: *owner,
                         title: spec.record_title.clone(),
@@ -231,7 +294,7 @@ impl<M: Model> FormSpec<M> {
                     if relation.name == name =>
                 {
                     Some(Picker {
-                        related: model,
+                        related: PickedFrom::Model(model),
                         narrowing: narrowing.clone(),
                         owner: None,
                         title: spec.record_title.clone(),
@@ -329,6 +392,33 @@ impl<M: Model> FormSpec<M> {
             self.create_only.contains(&name)
         }
     }
+}
+
+/// `fields` with the two of each morph-to of `relations` as one: the field of its key draws the one
+/// of what its record is, and offers the records of the kind that one holds. One without the other
+/// stops the application where the relations are checked.
+fn with_morphs(mut fields: Vec<FieldSpec>, relations: &[RelationSpec]) -> Vec<FieldSpec> {
+    for relation in relations {
+        let (RelationKind::MorphTo { type_column, id_column }, Related::Morph { parses }) =
+            (&relation.kind, relation.related)
+        else {
+            continue;
+        };
+        let place = |name: &str| fields.iter().position(|spec| spec.field.name == name);
+        let (Some(kind), Some(key)) = (place(type_column), place(id_column)) else {
+            continue;
+        };
+        fields[kind].drawn_by = Some(id_column);
+        fields[key].kind_field = Some(MorphField {
+            name: type_column,
+            parses,
+        });
+        fields[key].depends = Some(Depends {
+            other: type_column,
+            offers: Offers::Kinds(parses),
+        });
+    }
+    fields
 }
 
 impl<M: Model, C: Cursor, I> Form<M, C, I> {

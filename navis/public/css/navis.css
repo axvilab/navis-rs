@@ -4362,6 +4362,9 @@ dialog .nv-markdown-mode[data-markdown-mode="side"] { display: none; }
 .nv-pick-choose { justify-self: start; margin-top: var(--nv-space-3); }
 .nv-field:has(.ts-wrapper) .nv-pick-choose,
 .nv-field:has(.ts-wrapper) [data-pick-choose] { display: none; }
+/* A morph-to's field: what its record is, and the record, one under the other where it is narrow. */
+.nv-morph { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--nv-space-4); }
+.nv-morph > .nv-control { min-width: 0; }
 /* A field that offers what fits another's value: the script redraws it as the other changes, so its
    button shows only without the script, or when that request failed. */
 .nv-show-options { margin-top: var(--nv-space-3); }

@@ -116,6 +116,10 @@ the row's struct, which derives `serde::Serialize`, and replaces the rows the fo
 `UploadedFile` takes the framework's `Attachment`:
 `.fill(StoreProduct::photo, Attachment::fake_image("lamp.png", 40, 40))`.
 
+A morph-to's field is filled by its two columns, the kind and the key:
+`.fill(StoreComment::commentable_type, MorphKind(kind))`. What is wrong with either is said of the key,
+`assert_invalid(&["commentable_id"])`.
+
 A field the form doesn't let this user fill in stops the test, with the names of those it does.
 
 `assert_saved()` says the record was written and the panel went on to the next page.

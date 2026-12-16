@@ -7,7 +7,7 @@
 {% call nv.callout(color="danger", heading=trans_choice("One field needs your attention.|:count fields need your attention.", count=fields)) %}
 <ul class="nv-error-summary">
   {%- for section in sections %}{% for field in section.fields %}{% if error(field.name) %}
-  <li><a href="#{{ field.id }}">{{ field.label }}</a></li>
+  <li><a href="#{{ field.kind.id if field.kind else field.id }}">{{ field.label }}</a></li>
   {%- endif %}
   {#- A row's own, and those of its fields. -#}
   {%- if field.owned %}{% for row in field.items %}{% set at = loop.index0 %}{% set place = field.label ~ ", " ~ __("row :number", number=loop.index) %}

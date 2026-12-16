@@ -1,0 +1,133 @@
+error[E0277]: `.options(..)`, `.options_for(..)` and `.record_title(..)` follow a relation's field, but here they follow `OnMorphField<Commentable>`
+  --> tests/compile-fail/form_morph_to_options.rs:40:38
+   |
+40 |     form.field(Comment::commentable).options(|posts| posts)
+   |                                      ^^^^^^^ needs a belongs-to's or a many-to-many's field right before it
+   |
+   = help: the trait `PickerCursor` is not implemented for `OnMorphField<Commentable>`
+   = note: name the field by its relation, which the resource lists in `relations(..)`: `.field(Order::customer).options(..)`; a field named by the key column, `Order::customer_id`, picks too, but takes these options only through the relation
+note: required by a bound in `form::build::<impl navis::Form<M, C, I>>::options`
+  --> src/form/build.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn options(
+...
+   |         C: PickerCursor,
+   |            ^^^^^^^^^^^^ required by this bound in `form::build::<impl Form<M, C, I>>::options`
+
+error[E0277]: `.options(..)`, `.options_for(..)` and `.record_title(..)` follow a relation's field, but here they follow `OnMorphField<Commentable>`
+  --> tests/compile-fail/form_morph_to_options.rs:45:10
+   |
+45 |         .record_title(|post: &Post| post.title.clone())
+   |          ^^^^^^^^^^^^ needs a belongs-to's or a many-to-many's field right before it
+   |
+   = help: the trait `PickerCursor` is not implemented for `OnMorphField<Commentable>`
+   = note: name the field by its relation, which the resource lists in `relations(..)`: `.field(Order::customer).options(..)`; a field named by the key column, `Order::customer_id`, picks too, but takes these options only through the relation
+note: required by a bound in `form::build::<impl navis::Form<M, C, I>>::record_title`
+  --> src/form/build.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn record_title(mut self, title: impl Fn(&C::Related) -> String + Send + Sync + 'static) -> Self
+   |     where
+   |         C: PickerCursor,
+   |            ^^^^^^^^^^^^ required by this bound in `form::build::<impl Form<M, C, I>>::record_title`
+
+error[E0277]: `.creatable(..)` and `.editable(..)` follow a belongs-to's field, and `.row(..)` a has-many's, but here they follow `OnMorphField<Commentable>`
+  --> tests/compile-fail/form_morph_to_options.rs:49:38
+   |
+49 |     form.field(Comment::commentable).creatable(true)
+   |                                      ^^^^^^^^^ needs a belongs-to's field, or for `.row(..)` a has-many's, right before it
+   |
+   = help: the trait `BelongsToCursor` is not implemented for `OnMorphField<Commentable>`
+   = note: a belongs-to's field picks one record, which may be created or changed from it: `.field(Order::customer).creatable(true)`; a many-to-many's field picks several and has neither button
+   = note: `.row(..)` says what a row of a has-many in `rows(..)` shows: `.field(Order::lines).row(|line: RowForm<OrderLine, StoreLine>| ..)`
+note: required by a bound in `form::build::<impl navis::Form<M, C, I>>::creatable`
+  --> src/form/build.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn creatable(mut self, on: bool) -> Self
+   |     where
+   |         C: BelongsToCursor,
+   |            ^^^^^^^^^^^^^^^ required by this bound in `form::build::<impl Form<M, C, I>>::creatable`
+
+error[E0277]: `.creatable(..)` and `.editable(..)` follow a belongs-to's field, and `.row(..)` a has-many's, but here they follow `OnMorphField<Commentable>`
+  --> tests/compile-fail/form_morph_to_options.rs:53:38
+   |
+53 |     form.field(Comment::commentable).editable(true)
+   |                                      ^^^^^^^^ needs a belongs-to's field, or for `.row(..)` a has-many's, right before it
+   |
+   = help: the trait `BelongsToCursor` is not implemented for `OnMorphField<Commentable>`
+   = note: a belongs-to's field picks one record, which may be created or changed from it: `.field(Order::customer).creatable(true)`; a many-to-many's field picks several and has neither button
+   = note: `.row(..)` says what a row of a has-many in `rows(..)` shows: `.field(Order::lines).row(|line: RowForm<OrderLine, StoreLine>| ..)`
+note: required by a bound in `form::build::<impl navis::Form<M, C, I>>::editable`
+  --> src/form/build.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn editable(mut self, on: bool) -> Self
+   |     where
+   |         C: BelongsToCursor,
+   |            ^^^^^^^^^^^^^^^ required by this bound in `form::build::<impl Form<M, C, I>>::editable`
+
+error[E0277]: `Commentable` isn't one value of several choices
+  --> tests/compile-fail/form_morph_to_options.rs:57:38
+   |
+57 |     form.field(Comment::commentable).radio()
+   |                                      ^^^^^ needs a field that holds one choice
+   |
+help: the trait `Choosable` is not implemented for `Commentable`
+  --> tests/compile-fail/form_morph_to_options.rs:22:1
+   |
+22 | pub enum Commentable {
+   | ^^^^^^^^^^^^^^^^^^^^
+   = note: `.radio()` and `.buttons()` pick one value of an enum that derives `laravel::Enum`, or an `Option` of one; a list of them, `Vec<Finish>`, takes `.checkboxes()`
+note: required by a bound in `form::options::<impl navis::Form<M, C, I>>::radio`
+  --> src/form/options.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn radio(mut self) -> Self
+...
+   |         C::Value: Choosable,
+   |                   ^^^^^^^^^ required by this bound in `form::options::<impl Form<M, C, I>>::radio`
+
+error[E0277]: `.options(..)`, `.options_for(..)` and `.record_title(..)` follow a relation's field, but here they follow `OnMorphField<Commentable>`
+  --> tests/compile-fail/form_morph_to_options.rs:62:10
+   |
+62 |         .options_for(Comment::author, |posts, _author: i64| posts)
+   |          ^^^^^^^^^^^ needs a belongs-to's or a many-to-many's field right before it
+   |
+   = help: the trait `PickerCursor` is not implemented for `OnMorphField<Commentable>`
+   = note: name the field by its relation, which the resource lists in `relations(..)`: `.field(Order::customer).options(..)`; a field named by the key column, `Order::customer_id`, picks too, but takes these options only through the relation
+note: required by a bound in `form::depends::<impl navis::Form<M, C, I>>::options_for`
+  --> src/form/depends.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn options_for<X, K, V>(
+...
+   |         C: PickerCursor,
+   |            ^^^^^^^^^^^^ required by this bound in `form::depends::<impl Form<M, C, I>>::options_for`
+
+error[E0277]: `OnMorphField<Commentable>` doesn't hold a value of `_`
+  --> tests/compile-fail/form_morph_to_options.rs:68:22
+   |
+68 |         .options_for(Comment::commentable, |posts, _commentable: i64| posts)
+   |          ----------- ^^^^^^^^^^^^^^^^^^^^ the other field holds values of another type
+   |          |
+   |          required by a bound introduced by this call
+   |
+   = help: the trait `form::depends::sealed::Gives<_>` is not implemented for `OnMorphField<Commentable>`
+   = note: the closure takes the other field's own value: `|category: Category|` for a column of `Category` or `Option<Category>`, the related record's key, `|customer: i64|`, for a belongs-to; a many-to-many holds several records, which no field waits for
+note: required by a bound in `form::depends::<impl navis::Form<M, C, I>>::options_for`
+  --> src/form/depends.rs
+   |
+   | impl<M: Model, C, I> Form<M, C, I> {
+...
+   |     pub fn options_for<X, K, V>(
+...
+   |         X: FieldOf<M, I, K, Cursor: sealed::Gives<V>>,
+   |                                     ^^^^^^^^^^^^^^^^ required by this bound in `form::depends::<impl Form<M, C, I>>::options_for`

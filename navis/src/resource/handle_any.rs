@@ -260,6 +260,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         Ok(self.fields_withheld(request)?.names().to_vec())
     }
 
+    fn morph_fields(&self) -> Vec<(&'static str, &'static str)> {
+        self.form.as_ref().map(FormSpec::morph_fields).unwrap_or_default()
+    }
+
     fn stand_ins<'a>(&'a self, request: &'a Request, key: Option<&'a str>, seen: Seen<'a>) -> Boxed<'a, StartValues> {
         Box::pin(async move {
             let withheld = self.fields_withheld(request)?;
@@ -1174,13 +1178,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Ok(None);
             };
             let withheld = form.withheld(request)?;
-            Ok(
-                form::starting(form, &withheld, Some(&record), None, &reader.names(), reader.zone)
-                    .into_iter()
-                    .flat_map(|section| section.fields)
-                    .find(|view| view.name == field)
-                    .map(|view| view.value),
-            )
+            let sections = form::starting(form, &withheld, Some(&record), None, &reader.names(), reader.zone);
+            let mut fields = form::every_field(&sections);
+            Ok(fields.find(|view| view.name == field).map(|view| view.value.clone()))
         })
     }
 
@@ -1498,7 +1498,14 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             }
             // A field the user isn't allowed is in no step of theirs.
             let withheld = form.withheld(request)?;
-            let only: Vec<String> = only.iter().filter(|name| !withheld.has(name)).cloned().collect();
+            let mut only: Vec<String> = only.iter().filter(|name| !withheld.has(name)).cloned().collect();
+            // A step names a morph-to by the field that draws both of its own.
+            let kinds = form
+                .morph_fields()
+                .into_iter()
+                .filter(|(_, key)| only.iter().any(|name| name == key));
+            let kinds: Vec<String> = kinds.map(|(kind, _)| kind.to_owned()).collect();
+            only.extend(kinds);
             let errors = form.validate_only(&form::with_kinds(errors, R::check(request).await?), &only);
             Ok((!errors.is_empty()).then_some(errors))
         })
