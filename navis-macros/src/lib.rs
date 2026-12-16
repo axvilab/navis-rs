@@ -1001,43 +1001,6 @@ fn writes(
                 "a form writes the records of a relation in `rows(..)`: name its `input = ..` too",
             ));
         }
-        return Ok(quote! {
-            impl #generics ::navis::__private::Writes for #resource #bounds {
-                fn fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
-                    ::std::option::Option::None
-                }
-
-                fn update_fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
-                    ::std::option::Option::None
-                }
-
-                fn files() -> &'static [&'static str] {
-                    &[]
-                }
-
-                fn json() -> &'static [&'static str] {
-                    &[]
-                }
-
-                fn inputs() -> (::std::option::Option<&'static str>, ::std::option::Option<&'static str>) {
-                    (::std::option::Option::None, ::std::option::Option::None)
-                }
-
-                async fn check(
-                    _request: &::navis::__private::Request,
-                ) -> ::navis::__private::Result<::std::option::Option<::navis::__private::InvalidInput>> {
-                    ::std::result::Result::Ok(::std::option::Option::None)
-                }
-
-                #not_found_create
-
-                #not_found_update
-
-                #destroy
-
-                #starts
-            }
-        });
     }
 
     let validate = |input: &Type| {
@@ -1054,15 +1017,15 @@ fn writes(
         }
     };
     let names: Vec<String> = files.iter().map(ToString::to_string).collect();
-    let taken: Vec<syn::Ident> = files
-        .iter()
-        .map(|file| quote::format_ident!("__navis_{}", file))
-        .collect();
+    let locals = |prefix: &str, fields: &[syn::Ident]| -> Vec<syn::Ident> {
+        fields
+            .iter()
+            .map(|field| quote::format_ident!("__navis_{}{}", prefix, field))
+            .collect()
+    };
+    let taken = locals("", files);
     let json_names: Vec<String> = json.iter().map(ToString::to_string).collect();
-    let json_taken: Vec<syn::Ident> = json
-        .iter()
-        .map(|field| quote::format_ident!("__navis_{}", field))
-        .collect();
+    let json_taken = locals("", json);
     // The keys a relation in `sync(..)` links to, from the input's field of the relation's name;
     // a missing field is reported at the relation.
     let put_links = synced.iter().map(|relation| {
@@ -1092,14 +1055,8 @@ fn writes(
     let set_json = quote! {
         #( write = write.set(<#model>::#json, ::navis::__private::AsJson::into_json(#json_taken)); )*
     };
-    let olds: Vec<syn::Ident> = files
-        .iter()
-        .map(|file| quote::format_ident!("__navis_old_{}", file))
-        .collect();
-    let gones: Vec<syn::Ident> = files
-        .iter()
-        .map(|file| quote::format_ident!("__navis_gone_{}", file))
-        .collect();
+    let olds = locals("old_", files);
+    let gones = locals("gone_", files);
     let store_new = quote! {
         #(
             if let ::std::option::Option::Some(value) = #taken.write(uploads, #names, &[]).await? {
@@ -1332,6 +1289,7 @@ fn writes(
                 (#store_name, #update_name)
             }
 
+            #[allow(unused_variables)]
             async fn check(
                 request: &::navis::__private::Request,
             ) -> ::navis::__private::Result<::std::option::Option<::navis::__private::InvalidInput>> {
