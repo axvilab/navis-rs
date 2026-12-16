@@ -4,7 +4,7 @@
 use proc_macro::TokenStream;
 use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
-use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
+use syn::{ImplItem, ItemImpl, Path, Type};
 
 /// Adds a resource to the panel. Put it on the resource's `impl Resource`:
 ///
@@ -101,23 +101,19 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 /// application's user type.
 #[proc_macro_attribute]
 pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
-    let settings = match Settings::parse(arguments) {
-        Ok(settings) => settings,
-        Err(error) => return error.to_compile_error().into(),
-    };
-    let mut item = parse_macro_input!(item as ItemImpl);
-    let scope = match take_scope(&mut item) {
-        Ok(scope) => scope,
-        Err(error) => return error.to_compile_error().into(),
-    };
-    let handlers = match Handlers::take(&mut item) {
-        Ok(handlers) => handlers,
-        Err(error) => return error.to_compile_error().into(),
-    };
+    expand_resource(arguments, item)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// The resource as it is written and what the panel needs beside it.
+fn expand_resource(arguments: TokenStream, item: TokenStream) -> syn::Result<proc_macro2::TokenStream> {
+    let settings = Settings::parse(arguments)?;
+    let mut item: ItemImpl = syn::parse(item)?;
+    let scope = take_scope(&mut item)?;
+    let handlers = Handlers::take(&mut item)?;
     with_cursor(&mut item);
-    if let Err(error) = resource_slug(&mut item) {
-        return error.to_compile_error().into();
-    }
+    resource_slug(&mut item)?;
     let target = Target::of(&item);
     let (generics, resource, bounds) = target.split();
     let model = item.items.iter().find_map(|item| match item {
@@ -125,17 +121,16 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         _ => None,
     });
     let Some(model) = model else {
-        return syn::Error::new_spanned(&item, "a resource names its model: `type Model = Product;`")
-            .to_compile_error()
-            .into();
+        return Err(syn::Error::new_spanned(
+            &item,
+            "a resource names its model: `type Model = Product;`",
+        ));
     };
     if let (Some(_), Some(allowed)) = (&settings.policy, &handlers.allowed) {
-        return syn::Error::new(
+        return Err(syn::Error::new(
             allowed.function.sig.ident.span(),
             "a resource says who may in one place: `policy = ..` in the attribute or `fn allowed` here, not both; `allowed` may still ask the policy",
-        )
-        .to_compile_error()
-        .into();
+        ));
     }
 
     let users = handlers.users(scope.as_ref().map(|(_, user)| user));
@@ -196,10 +191,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
             quote! {},
         ),
     };
-    let writes = match writes(&target, model, &settings, &handlers) {
-        Ok(writes) => writes,
-        Err(error) => return error.to_compile_error().into(),
-    };
+    let writes = writes(&target, model, &settings, &handlers)?;
     let relations = relations(&target, model, &settings, &handlers);
     let handler_impl = handlers.functions(&target);
     let user = handlers.user().or(scope.as_ref().map(|(_, user)| user));
@@ -213,7 +205,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         }
     });
 
-    quote! {
+    Ok(quote! {
         #item
 
         #access
@@ -245,8 +237,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         #for_panels
 
         #registered
-    }
-    .into()
+    })
 }
 
 /// The type an `impl Resource` is for, and the generics each `impl` written beside it repeats.
@@ -472,13 +463,22 @@ impl Action {
 impl Handlers {
     /// The type of user the handlers name; the panel checks at start that they all name one.
     fn user(&self) -> Option<&Type> {
+        self.written().next().map(|(_, user)| user)
+    }
+
+    /// The handlers of forms and of deleting, those the resource has.
+    fn handlers(&self) -> impl Iterator<Item = &Handler> {
         [&self.create, &self.edit, &self.store, &self.update, &self.destroy]
             .into_iter()
-            .filter_map(|handler| handler.as_ref())
-            .map(|handler| &handler.user)
-            .chain(self.allowed.as_ref().map(|allowed| &allowed.user))
-            .chain(self.badge.as_ref().map(|badge| &badge.user))
-            .next()
+            .flatten()
+    }
+
+    /// Every function taken out of the `impl`, with the type of user it names.
+    fn written(&self) -> impl Iterator<Item = (&syn::ImplItemFn, &Type)> {
+        self.handlers()
+            .map(|handler| (&handler.function, &handler.user))
+            .chain(self.allowed.as_ref().map(|allowed| (&allowed.function, &allowed.user)))
+            .chain(self.badge.as_ref().map(|badge| (&badge.function, &badge.user)))
     }
 
     /// Takes the resource's handlers out of the trait's `impl`.
@@ -508,14 +508,8 @@ impl Handlers {
 
     /// The handlers as the resource's own functions.
     fn functions(&self, target: &Target<'_>) -> proc_macro2::TokenStream {
-        let handlers = [&self.create, &self.edit, &self.store, &self.update, &self.destroy];
-        let functions = handlers
-            .iter()
-            .filter_map(|handler| handler.as_ref())
-            .map(|handler| &handler.function)
-            .chain(self.allowed.as_ref().map(|allowed| &allowed.function))
-            .chain(self.badge.as_ref().map(|badge| &badge.function));
-        if handlers.iter().all(|handler| handler.is_none()) && self.allowed.is_none() && self.badge.is_none() {
+        let functions: Vec<_> = self.written().map(|(function, _)| function).collect();
+        if functions.is_empty() {
             return quote! {};
         }
         let (generics, resource, bounds) = target.split();
@@ -529,14 +523,10 @@ impl Handlers {
     /// The types of user the handlers, `allowed` and `fn query`'s `user` are written for, by
     /// the function's name, for the panel to check at start against its own.
     fn users(&self, scope: Option<&Type>) -> proc_macro2::TokenStream {
-        let handlers = [&self.create, &self.edit, &self.store, &self.update, &self.destroy];
-        let users = handlers
-            .iter()
-            .filter_map(|handler| handler.as_ref())
-            .map(|handler| (handler.action.name(), &handler.user))
-            .chain(self.allowed.as_ref().map(|allowed| ("allowed", &allowed.user)))
-            .chain(self.badge.as_ref().map(|badge| ("badge", &badge.user)))
-            .chain(scope.map(|user| ("query", user)))
+        let users = self
+            .written()
+            .map(|(function, user)| (function.sig.ident.to_string(), user))
+            .chain(scope.map(|user| ("query".to_owned(), user)))
             .map(|(name, user)| quote!((#name, ::navis::__private::UserType::of::<#user>())));
         quote! {
             fn users() -> ::std::vec::Vec<(&'static str, ::navis::__private::UserType)> {
@@ -544,32 +534,26 @@ impl Handlers {
             }
         }
     }
-}
 
-impl Handlers {
     /// What the handlers' extractors take besides the context, such as the parent of a related
     /// list, by the function's name: the panel reads it only for a handler that asks, and checks
     /// at start that it can be there.
     fn needs(&self, model: &Type) -> proc_macro2::TokenStream {
-        let handlers = [&self.create, &self.edit, &self.store, &self.update, &self.destroy];
-        let needs = handlers
-            .iter()
-            .filter_map(|handler| handler.as_ref())
-            .flat_map(|handler| {
-                let name = handler.action.name();
-                let state = quote::format_ident!("{}", handler.action.state());
-                // Through the probe: a type that isn't an extractor there is reported once, by its
-                // extraction.
-                handler.extracted.iter().map(move |kind| {
-                    quote! {
-                        if let ::std::option::Option::Some(need) =
-                            (&::navis::__private::NeedProbe::<#kind, ::navis::state::#state<#model>>::new()).need()
-                        {
-                            needs.push((#name, need));
-                        }
+        let needs = self.handlers().flat_map(|handler| {
+            let name = handler.action.name();
+            let state = quote::format_ident!("{}", handler.action.state());
+            // Through the probe: a type that isn't an extractor there is reported once, by its
+            // extraction.
+            handler.extracted.iter().map(move |kind| {
+                quote! {
+                    if let ::std::option::Option::Some(need) =
+                        (&::navis::__private::NeedProbe::<#kind, ::navis::state::#state<#model>>::new()).need()
+                    {
+                        needs.push((#name, need));
                     }
-                })
-            });
+                }
+            })
+        });
         quote! {
             fn needs() -> ::std::vec::Vec<(&'static str, ::navis::__private::Need)> {
                 #[allow(unused_imports)]
@@ -906,6 +890,27 @@ impl Settings {
         syn::parse::Parser::parse(parser, arguments)?;
         Ok(settings)
     }
+
+    /// The relations named in `list`.
+    fn named_in(&self, list: NamedIn) -> Vec<&syn::Ident> {
+        self.relations
+            .iter()
+            .filter(|relation| relation.list == list)
+            .map(|relation| &relation.name)
+            .collect()
+    }
+}
+
+/// The input structs of the form for a new record and of the form for a record: those the
+/// resource's `store` and `update` take, or the one `input = ..` names.
+fn inputs<'a>(settings: &'a Settings, handlers: &'a Handlers) -> (Option<&'a Type>, Option<&'a Type>) {
+    let of = |handler: &'a Option<Handler>| {
+        handler
+            .as_ref()
+            .and_then(|handler| handler.input.as_ref())
+            .or(settings.input.as_ref())
+    };
+    (of(&handlers.store), of(&handlers.update))
 }
 
 /// Tells the compiler which forms the resource has and which input struct each is sent as, so a
@@ -937,33 +942,14 @@ fn writes(
     let (generics, resource, bounds) = target.split();
     let files = &settings.files;
     let json = &settings.json;
-    let synced: Vec<&syn::Ident> = settings
-        .relations
-        .iter()
-        .filter(|relation| relation.list == NamedIn::Sync)
-        .map(|relation| &relation.name)
-        .collect();
-    let rows: Vec<&syn::Ident> = settings
-        .relations
-        .iter()
-        .filter(|relation| relation.list == NamedIn::Rows)
-        .map(|relation| &relation.name)
-        .collect();
-    let store_input = handlers
-        .store
-        .as_ref()
-        .and_then(|handler| handler.input.clone())
-        .or_else(|| settings.input.clone());
-    let update_input = handlers
-        .update
-        .as_ref()
-        .and_then(|handler| handler.input.clone())
-        .or_else(|| settings.input.clone());
+    let synced = settings.named_in(NamedIn::Sync);
+    let rows = settings.named_in(NamedIn::Rows);
+    let (store_input, update_input) = inputs(settings, handlers);
     let destroy = destroys(resource, model, handlers.destroy.as_ref());
     // `create` and `edit` start a form, so the resource has that form.
     for (handler, input, form) in [
-        (&handlers.create, &store_input, "a new record"),
-        (&handlers.edit, &update_input, "a record"),
+        (&handlers.create, store_input, "a new record"),
+        (&handlers.edit, update_input, "a record"),
     ] {
         if let (Some(handler), None) = (handler, input) {
             return Err(syn::Error::new(
@@ -1015,43 +1001,6 @@ fn writes(
                 "a form writes the records of a relation in `rows(..)`: name its `input = ..` too",
             ));
         }
-        return Ok(quote! {
-            impl #generics ::navis::__private::Writes for #resource #bounds {
-                fn fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
-                    ::std::option::Option::None
-                }
-
-                fn update_fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
-                    ::std::option::Option::None
-                }
-
-                fn files() -> &'static [&'static str] {
-                    &[]
-                }
-
-                fn json() -> &'static [&'static str] {
-                    &[]
-                }
-
-                fn inputs() -> (::std::option::Option<&'static str>, ::std::option::Option<&'static str>) {
-                    (::std::option::Option::None, ::std::option::Option::None)
-                }
-
-                async fn check(
-                    _request: &::navis::__private::Request,
-                ) -> ::navis::__private::Result<::std::option::Option<::navis::__private::InvalidInput>> {
-                    ::std::result::Result::Ok(::std::option::Option::None)
-                }
-
-                #not_found_create
-
-                #not_found_update
-
-                #destroy
-
-                #starts
-            }
-        });
     }
 
     let validate = |input: &Type| {
@@ -1068,15 +1017,15 @@ fn writes(
         }
     };
     let names: Vec<String> = files.iter().map(ToString::to_string).collect();
-    let taken: Vec<syn::Ident> = files
-        .iter()
-        .map(|file| quote::format_ident!("__navis_{}", file))
-        .collect();
+    let locals = |prefix: &str, fields: &[syn::Ident]| -> Vec<syn::Ident> {
+        fields
+            .iter()
+            .map(|field| quote::format_ident!("__navis_{}{}", prefix, field))
+            .collect()
+    };
+    let taken = locals("", files);
     let json_names: Vec<String> = json.iter().map(ToString::to_string).collect();
-    let json_taken: Vec<syn::Ident> = json
-        .iter()
-        .map(|field| quote::format_ident!("__navis_{}", field))
-        .collect();
+    let json_taken = locals("", json);
     // The keys a relation in `sync(..)` links to, from the input's field of the relation's name;
     // a missing field is reported at the relation.
     let put_links = synced.iter().map(|relation| {
@@ -1106,14 +1055,8 @@ fn writes(
     let set_json = quote! {
         #( write = write.set(<#model>::#json, ::navis::__private::AsJson::into_json(#json_taken)); )*
     };
-    let olds: Vec<syn::Ident> = files
-        .iter()
-        .map(|file| quote::format_ident!("__navis_old_{}", file))
-        .collect();
-    let gones: Vec<syn::Ident> = files
-        .iter()
-        .map(|file| quote::format_ident!("__navis_gone_{}", file))
-        .collect();
+    let olds = locals("old_", files);
+    let gones = locals("gone_", files);
     let store_new = quote! {
         #(
             if let ::std::option::Option::Some(value) = #taken.write(uploads, #names, &[]).await? {
@@ -1128,7 +1071,7 @@ fn writes(
             }
         )*
     };
-    let create = match (&store_input, &handlers.store) {
+    let create = match (store_input, &handlers.store) {
         (None, _) => not_found_create,
         (Some(input), None) => {
             let validate = validate(input);
@@ -1229,7 +1172,7 @@ fn writes(
             write = write.fill(own.replicate().except(::std::clone::Clone::clone(written)));
         }
     };
-    let update = match (&update_input, &handlers.update) {
+    let update = match (update_input, &handlers.update) {
         (None, _) => not_found_update,
         (Some(input), None) => {
             let validate = validate(input);
@@ -1309,19 +1252,19 @@ fn writes(
         Some(input) => quote!(::std::option::Option::Some(::navis::__private::fields::<#input>())),
         None => quote!(::std::option::Option::None),
     };
-    let store_fields = fields_of(store_input.as_ref());
-    let update_fields = fields_of(update_input.as_ref());
+    let store_fields = fields_of(store_input);
+    let update_fields = fields_of(update_input);
     let name_of = |input: Option<&Type>| match input {
         Some(input) => quote!(::std::option::Option::Some(::std::any::type_name::<#input>())),
         None => quote!(::std::option::Option::None),
     };
-    let store_name = name_of(store_input.as_ref());
-    let update_name = name_of(update_input.as_ref());
-    let store_check = match &store_input {
+    let store_name = name_of(store_input);
+    let update_name = name_of(update_input);
+    let store_check = match store_input {
         Some(input) => quote!(::navis::__private::check::<#input>(request).await),
         None => quote!(::std::result::Result::Ok(::std::option::Option::None)),
     };
-    let forms = forms(target, store_input.as_ref(), update_input.as_ref());
+    let forms = forms(target, store_input, update_input);
     Ok(quote! {
         #forms
 
@@ -1346,6 +1289,7 @@ fn writes(
                 (#store_name, #update_name)
             }
 
+            #[allow(unused_variables)]
             async fn check(
                 request: &::navis::__private::Request,
             ) -> ::navis::__private::Result<::std::option::Option<::navis::__private::InvalidInput>> {
@@ -1501,18 +1445,9 @@ fn rows_of(model: &Type, relation: &Relation, inputs: (Option<&Type>, Option<&Ty
 /// The relations the attribute names, each through the model's own method, so a name that isn't
 /// one of its relations doesn't compile. Which kind each is, the probe's traits find from what
 /// the method returns, the first of them that fits.
-fn relations<'a>(
-    target: &Target<'_>,
-    model: &Type,
-    settings: &'a Settings,
-    handlers: &'a Handlers,
-) -> proc_macro2::TokenStream {
+fn relations(target: &Target<'_>, model: &Type, settings: &Settings, handlers: &Handlers) -> proc_macro2::TokenStream {
     let (generics, resource, bounds) = target.split();
-    let own = |handler: Option<&'a Handler>| handler.and_then(|handler| handler.input.as_ref());
-    let inputs = (
-        own(handlers.store.as_ref()).or(settings.input.as_ref()),
-        own(handlers.update.as_ref()).or(settings.input.as_ref()),
-    );
+    let inputs = inputs(settings, handlers);
     let specs = settings.relations.iter().map(|relation| {
         let name = &relation.name;
         let text = name.to_string();
@@ -1742,7 +1677,14 @@ fn written_slug(expr: &syn::Expr) -> syn::Result<Option<syn::LitStr>> {
 /// an `allowed`, `fn(cx: &PageContext<User>, record: &AnyRecord) -> bool`.
 #[proc_macro_attribute]
 pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
-    let function = parse_macro_input!(item as syn::ItemFn);
+    expand_page(arguments, item)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// The page's function and what the panel needs beside it.
+fn expand_page(arguments: TokenStream, item: TokenStream) -> syn::Result<proc_macro2::TokenStream> {
+    let function: syn::ItemFn = syn::parse(item)?;
     let mut slug: Option<syn::LitStr> = None;
     let mut label: Option<syn::LitStr> = None;
     let mut icon: Option<syn::Expr> = None;
@@ -1791,28 +1733,21 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         }
         Ok(())
     });
-    parse_macro_input!(arguments with parser);
+    syn::parse::Parser::parse(parser, arguments)?;
 
     let name = &function.sig.ident;
     if function.sig.asyncness.is_none() {
-        return syn::Error::new(function.sig.span(), "a page is an `async fn`")
-            .to_compile_error()
-            .into();
+        return Err(syn::Error::new(function.sig.span(), "a page is an `async fn`"));
     }
-    let (user, record, context) = match page_user(&function) {
-        Ok(found) => found,
-        Err(error) => return error.to_compile_error().into(),
-    };
-    if dashboard && let Err(error) = check_dashboard(&not_for_dashboard, record.is_some().then_some(context)) {
-        return error.to_compile_error().into();
+    let (user, record, context) = page_user(&function)?;
+    if dashboard {
+        check_dashboard(&not_for_dashboard, record.is_some().then_some(context))?;
     }
     if record.is_some() && resource.is_none() {
-        return syn::Error::new(
+        return Err(syn::Error::new(
             context,
             "a page of one record belongs to a resource: add `resource = YourResource`",
-        )
-        .to_compile_error()
-        .into();
+        ));
     }
     // A page for records of any resource, which a plugin adds to those it names.
     let tab = any_record(&function);
@@ -1831,17 +1766,15 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             None
         };
         if let Some(why) = why {
-            return syn::Error::new(kind.span(), why).to_compile_error().into();
+            return Err(syn::Error::new(kind.span(), why));
         }
     }
     let in_resource = resource.is_some() || tab.is_some();
     if in_resource && (badge.is_some() || group.is_some() || sort.is_some() || under.is_some()) {
-        return syn::Error::new(
+        return Err(syn::Error::new(
             function.sig.ident.span(),
             "a resource's page isn't in the menu, so it takes no `badge`, `group`, `sort` or `under`",
-        )
-        .to_compile_error()
-        .into();
+        ));
     }
     let words = name.to_string();
     let (slug, span, fix) = match slug {
@@ -1856,9 +1789,8 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     // The dashboard has no address of its own below the panel's.
     let slug = if dashboard {
         String::new()
-    } else if let Err(error) = check_slug(&slug, own, span, fix) {
-        return error.to_compile_error().into();
     } else {
+        check_slug(&slug, own, span, fix)?;
         slug
     };
     let label = label.map_or_else(
@@ -2029,7 +1961,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     } else {
         quote!(PanelPage)
     };
-    quote! {
+    Ok(quote! {
         #function
 
         #[doc(hidden)]
@@ -2066,8 +1998,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             }
             #registered
         };
-    }
-    .into()
+    })
 }
 
 /// Checks what `#[navis::page(dashboard)]` is written with: `others` are the settings besides its
@@ -2184,32 +2115,31 @@ fn context_of(kind: &Type) -> Option<(Type, Option<Type>)> {
 /// ```
 #[proc_macro_derive(Fields)]
 pub fn fields(item: TokenStream) -> TokenStream {
-    let input = parse_macro_input!(item as syn::DeriveInput);
+    expand_fields(item)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// A constant for each field the struct is read by.
+fn expand_fields(item: TokenStream) -> syn::Result<proc_macro2::TokenStream> {
+    let input: syn::DeriveInput = syn::parse(item)?;
     let name = &input.ident;
     let syn::Data::Struct(syn::DataStruct {
         fields: syn::Fields::Named(fields),
         ..
     }) = &input.data
     else {
-        return syn::Error::new(
+        return Err(syn::Error::new(
             name.span(),
             "`navis::Fields` names the fields of a struct with named fields",
-        )
-        .to_compile_error()
-        .into();
+        ));
     };
     let (impl_generics, type_generics, where_clause) = input.generics.split_for_impl();
-    let all = match serde_names(&input.attrs) {
-        Ok(names) => names.rename_all,
-        Err(error) => return error.to_compile_error().into(),
-    };
+    let all = serde_names(&input.attrs)?.rename_all;
     let mut consts = Vec::new();
     for field in &fields.named {
         let Some(ident) = field.ident.as_ref() else { continue };
-        let names = match serde_names(&field.attrs) {
-            Ok(names) => names,
-            Err(error) => return error.to_compile_error().into(),
-        };
+        let names = serde_names(&field.attrs)?;
         if names.skip {
             continue;
         }
@@ -2217,10 +2147,7 @@ pub fn fields(item: TokenStream) -> TokenStream {
         let text = text.strip_prefix("r#").unwrap_or(&text);
         let text = match (names.rename, &all) {
             (Some(renamed), _) => renamed,
-            (None, Some(case)) => match renamed_all(text, case) {
-                Ok(renamed) => renamed,
-                Err(error) => return error.to_compile_error().into(),
-            },
+            (None, Some(case)) => renamed_all(text, case)?,
             (None, None) => text.to_owned(),
         };
         let kind = &field.ty;
@@ -2229,12 +2156,11 @@ pub fn fields(item: TokenStream) -> TokenStream {
             pub const #ident: ::navis::InputField<Self, #kind> = ::navis::InputField::new(#text);
         });
     }
-    quote! {
+    Ok(quote! {
         impl #impl_generics #name #type_generics #where_clause {
             #(#consts)*
         }
-    }
-    .into()
+    })
 }
 
 /// What serde's attributes say of a struct's or a field's name: `rename` (or its `deserialize`

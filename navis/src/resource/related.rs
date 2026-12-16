@@ -10,8 +10,7 @@ pub(super) const SUMMED: &str = "navis_summed";
 
 /// The resource a relation's column shows, when the user sees it.
 fn seen_related<'a>(cx: &ViewContext<'a>, relation: &RelationColumn) -> Option<&'a Arc<dyn AnyResource>> {
-    let related = of_model(&cx.panel.resources, relation.related).ok().flatten()?;
-    cx.visible.contains(&related.info().slug).then_some(related)
+    seen_model(cx, relation.related)
 }
 
 /// What the table's columns of relations add to its query for `state`: rows whose related
@@ -84,7 +83,7 @@ pub(super) async fn relation_query<M: Model>(
             let Some(related) = seen_model(cx, many.related) else {
                 // Not loaded, so the rows don't hold the value: sorted by the key instead.
                 if sorted == Some(column.name.as_ref()) {
-                    query.sort = Some(laravel::db::col(format!("{}.{}", M::META.table, M::META.key.name())));
+                    query.sort = Some(list::key_column::<M>());
                 }
                 continue;
             };
@@ -180,10 +179,6 @@ pub(super) fn seen_filters<M: Model>(shape: &Shape<'_, M>, mut state: ListState,
     state
 }
 
-/// What the table's relation filters offer on a page, by the filter's name, for those whose
-/// related resource the user sees: every record a filter by records offers when they are few
-/// (a count and a query), else where its select asks for them; and the records picked now,
-/// with their titles (one query when they weren't all read).
 /// The header a filter's form sends with the name of its filter, so the list that comes back
 /// has that filter's records to pick from.
 pub(crate) const FILTER_HEADER: &str = "navis-filter";
@@ -192,6 +187,10 @@ pub(crate) const FILTER_HEADER: &str = "navis-filter";
 /// offers as its form opens: the list stays at its address.
 pub(crate) const OPTIONS_HEADER: &str = "navis-filter-options";
 
+/// What the table's relation filters offer on a page, by the filter's name, for those whose
+/// related resource the user sees: every record a filter by records offers when they are few
+/// (a count and a query), else where its select asks for them; and the records picked now,
+/// with their titles (one query when they weren't all read).
 pub(super) async fn relation_filters<M: Model>(
     request: &Request,
     shape: &Shape<'_, M>,
@@ -571,7 +570,6 @@ pub(super) fn titled<R: Resource>(row: &R::Model, shows: &[&'static str], edit: 
     }
 }
 
-/// A record offered, as a select's option.
 /// A value a form sent for one field, as text.
 pub(super) fn text_of(value: &serde_json::Value) -> Option<String> {
     match value {

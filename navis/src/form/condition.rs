@@ -37,6 +37,19 @@ pub(crate) enum From {
     Absent,
 }
 
+impl From {
+    /// Where the value of `other` comes from in a form that hides and disables these fields.
+    pub(super) fn of(other: &str, hidden: &[&str], disabled: &[&str]) -> Self {
+        if hidden.contains(&other) {
+            Self::Absent
+        } else if disabled.contains(&other) {
+            Self::Shown
+        } else {
+            Self::Sent
+        }
+    }
+}
+
 impl<M: Model> FormSpec<M> {
     /// The conditions of the fields that the form for a record, when `editing`, or for a new
     /// record, shows to a user the fields `withheld` are kept from.
@@ -52,17 +65,10 @@ impl<M: Model> FormSpec<M> {
                     sent: !disabled.contains(&spec.field.name),
                     other,
                     values: values.clone(),
-                    from: if hidden.contains(other) {
-                        From::Absent
-                    } else if disabled.contains(other) {
-                        From::Shown
-                    } else {
-                        From::Sent
-                    },
+                    from: From::of(other, &hidden, &disabled),
                     flag: self
-                        .fields
-                        .iter()
-                        .any(|spec| spec.field.name == *other && spec.field.kind == ValueShape::Boolean),
+                        .spec_of(other)
+                        .is_some_and(|spec| spec.field.kind == ValueShape::Boolean),
                     empty: empty_list(&spec.field),
                 })
             })

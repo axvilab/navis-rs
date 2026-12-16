@@ -141,13 +141,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, TableView> {
         Box::pin(async move {
-            let Ok(base) = base.downcast::<Builder<R::Model>>() else {
-                return Err(laravel::Error::msg(format!(
-                    "Navis: a related list of `{}` was given another model's records",
-                    self.info.plural
-                )));
-            };
-            self.table_of(&self.table, (request, *base), left_out, limits, state, cx)
+            let base = self.base_of(base)?;
+            self.table_of(&self.table, (request, base), left_out, limits, state, cx)
                 .await
         })
     }
@@ -162,15 +157,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         Box::pin(async move {
             let (base, left_out) = match related {
                 None => (R::query(), None),
-                Some((base, left_out)) => match base.downcast::<Builder<R::Model>>() {
-                    Ok(base) => (*base, left_out),
-                    Err(_) => {
-                        return Err(laravel::Error::msg(format!(
-                            "Navis: a related list of `{}` was given another model's records",
-                            self.info.plural
-                        )));
-                    }
-                },
+                Some((base, left_out)) => (self.base_of(base)?, left_out),
             };
             if !self.table.counted {
                 return Ok(None);
@@ -202,12 +189,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn related_count<'a>(&'a self, request: &'a Request, base: &(dyn Any + Send)) -> Boxed<'a, u64> {
         let base = base.downcast_ref::<Builder<R::Model>>().cloned();
         Box::pin(async move {
-            let Some(base) = base else {
-                return Err(laravel::Error::msg(format!(
-                    "Navis: a related list of `{}` was given another model's records",
-                    self.info.plural
-                )));
-            };
+            let base = base.ok_or_else(|| self.foreign_base())?;
             R::scoped_from(request, base).await?.count().await
         })
     }
@@ -394,12 +376,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn holds<'a>(&'a self, request: &'a Request, base: Box<dyn Any + Send>, keys: &'a [String]) -> Boxed<'a, bool> {
         Box::pin(async move {
-            let Ok(base) = base.downcast::<Builder<R::Model>>() else {
-                return Err(laravel::Error::msg(format!(
-                    "Navis: a related list of `{}` was given another model's records",
-                    self.info.plural
-                )));
-            };
+            let base = self.base_of(base)?;
             let mut parsed = Vec::with_capacity(keys.len());
             for key in keys {
                 let Some(key) = R::parse_key(key) else {
@@ -407,12 +384,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 };
                 parsed.push(key);
             }
-            // By the table's name too: a many-to-many's query joins the join table.
-            let meta = <R::Model as Model>::META;
-            let column = laravel::db::col(format!("{}.{}", meta.table, meta.key.name()));
-            let found = R::scoped_from(request, *base)
+            let found = R::scoped_from(request, base)
                 .await?
-                .filter(column.is_in(parsed))
+                .filter(list::key_column::<R::Model>().is_in(parsed))
                 .get()
                 .await?;
             let found: HashSet<String> = found.iter().map(list::key_of).collect();
@@ -559,8 +533,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let mut scoped = shape.in_tab(R::scoped(request).await?, &state, request).await?;
             if let Some(keys) = keys {
                 let keys: Vec<_> = keys.iter().filter_map(|key| R::parse_key(key)).collect();
-                let meta = <R::Model as Model>::META;
-                scoped = scoped.filter(laravel::db::col(format!("{}.{}", meta.table, meta.key.name())).is_in(keys));
+                scoped = scoped.filter(list::key_column::<R::Model>().is_in(keys));
             }
             let query = related.loaded(list::query(scoped, &shape, &state, &related, cx));
             let (name, direction) = shape.order(&state);
@@ -685,27 +658,18 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         search: Option<(&'a str, &'a crate::i18n::Names<'a>)>,
     ) -> Boxed<'a, laravel::db::Condition> {
         Box::pin(async move {
-            let meta = <R::Model as Model>::META;
-            let key = meta.key.name();
             let mut kept = R::scoped(request).await?;
             if let Some((term, names)) = search {
                 let shape = self.shape(request, &self.table).await?;
                 // `db::any` of nothing matches no row: nothing is found.
                 kept = kept.filter(laravel::db::any(shape.search(term, names)));
             }
-            // Named with its table: a many-to-many's query joins another that may have the column.
-            Ok(laravel::db::col(format!("{}.{key}", meta.table)).is_in(kept.select_column(key)))
+            Ok(key_within(kept))
         })
     }
 
     fn keeps_picked<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, laravel::db::Condition> {
-        Box::pin(async move {
-            let meta = <R::Model as Model>::META;
-            let key = meta.key.name();
-            let kept = self.among(R::scoped(request).await?, None, keys).select_column(key);
-            // Named with its table, as `keeps` is.
-            Ok(laravel::db::col(format!("{}.{key}", meta.table)).is_in(kept))
-        })
+        Box::pin(async move { Ok(key_within(self.among(R::scoped(request).await?, None, keys))) })
     }
 
     fn keeps_offered<'a>(
@@ -713,13 +677,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         request: &'a Request,
         picker: &'a form::Picker,
     ) -> Boxed<'a, laravel::db::Condition> {
-        Box::pin(async move {
-            let meta = <R::Model as Model>::META;
-            let key = meta.key.name();
-            let offered = self.offered(request, picker).await?.select_column(key);
-            // Named with its table, as `keeps` is.
-            Ok(laravel::db::col(format!("{}.{key}", meta.table)).is_in(offered))
-        })
+        Box::pin(async move { Ok(key_within(self.offered(request, picker).await?)) })
     }
 
     fn key_field(&self) -> &'static str {
@@ -1118,16 +1076,12 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Ok(Offering {
                     current: current
                         .and_then(|value| all.iter().find(|record| record.key == value))
-                        .map(|record| Offered {
-                            key: record.key.clone(),
-                            title: record.title.clone(),
-                            edit: record.edit.clone(),
-                        }),
+                        .cloned(),
                     all: Some(all),
                 });
             }
             let current = match current {
-                Some(value) => match self.with_value(query, picker.owner, value).first().await? {
+                Some(value) => match self.among(query, picker.owner, &[value.to_owned()]).first().await? {
                     Some(record) => Some(self.offered_as(request, &record, picker).await?),
                     None => None,
                 },
@@ -1140,7 +1094,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn offers<'a>(&'a self, request: &'a Request, picker: &'a form::Picker, value: &'a str) -> Boxed<'a, bool> {
         Box::pin(async move {
             let offered = self.offered(request, picker).await?;
-            Ok(self.with_value(offered, picker.owner, value).count().await? > 0)
+            Ok(self.among(offered, picker.owner, &[value.to_owned()]).count().await? > 0)
         })
     }
 
@@ -1313,8 +1267,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 .await?;
             self.fill_rows(request, RowsFrom::Edited(&record), &mut sections, reader)
                 .await?;
-            self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
-                .await;
+            self.stored_files(form, &mut sections).await;
             Ok(Some(EditForm {
                 title: R::title(&record),
                 sections,
@@ -1899,4 +1852,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             })
         })
     }
+}
+
+/// The records whose key `query` finds.
+fn key_within<M: Model>(query: Builder<M>) -> laravel::db::Condition {
+    list::key_column::<M>().is_in(query.select_column(M::META.key.name()))
 }

@@ -187,30 +187,19 @@ pub(crate) struct Keep {
 /// The fields a form of the table keeps for the state it doesn't change itself: the tab, the search,
 /// the filters, the group, the sort and the page size, all but `own`. A form starts again on the first page.
 pub(super) fn keeps(state: &ListState, own: &str) -> Vec<Keep> {
-    let mut pairs: Vec<(String, String)> = Vec::new();
-    if let Some(tab) = &state.tab {
-        pairs.push(("tab".into(), tab.clone()));
-    }
-    if !state.search.is_empty() {
-        pairs.push(("search".into(), state.search.clone()));
-    }
-    pairs.extend(state.filters.iter().cloned());
-    if let Some(group) = &state.group {
-        pairs.push(("group".into(), group.clone()));
-    }
-    if let Some((name, direction)) = &state.sort {
-        let sign = if *direction == Direction::Descending { "-" } else { "" };
-        pairs.push(("sort".into(), format!("{sign}{name}")));
-    }
-    if let Some(size) = state.per_page {
-        pairs.push(("per_page".into(), size_text(size)));
-    }
-    pairs.retain(|(name, _)| name != own);
+    let mut pairs = state.parts();
+    pairs.retain(|(name, _)| *name != own);
     // A form that clears the last of it, such as a filter with nothing ticked, sends nothing else.
     if pairs.is_empty() && state.written_out {
-        pairs.push(("page".into(), "1".into()));
+        pairs.push(("page", "1".to_owned()));
     }
-    pairs.into_iter().map(|(name, value)| Keep { name, value }).collect()
+    pairs
+        .into_iter()
+        .map(|(name, value)| Keep {
+            name: name.to_owned(),
+            value,
+        })
+        .collect()
 }
 
 #[derive(Debug, Serialize)]
@@ -339,7 +328,6 @@ pub(crate) struct TableView {
 pub(crate) struct ViewContext<'a> {
     pub lang: &'a str,
     pub i18n: &'a I18n,
-    pub icons: &'a IconSet,
     pub now: Timestamp,
     pub zone: &'a TimeZone,
     /// The table's own address, such as `/admin/products`: its records' forms and actions are
@@ -378,7 +366,6 @@ impl ViewContext<'_> {
             lang: self.lang,
             i18n: self.i18n,
             formats,
-            icons: self.icons,
             now: self.now,
             zone: self.zone,
             seconds: false,

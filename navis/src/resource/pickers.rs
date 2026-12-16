@@ -18,47 +18,16 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     /// The records of `query` whose value in `owner` (the key by default) is one of `values`, as
     /// an address writes them; a value that can't be one of the column's matches none.
     pub(super) fn among(&self, query: Builder<R::Model>, owner: Option<Owner>, values: &[String]) -> Builder<R::Model> {
-        let conditions: Vec<laravel::db::Condition> = match owner {
+        query.filter(match owner {
             Some(owner) => {
                 let typed: Vec<_> = values.iter().filter_map(|value| (owner.value)(value)).collect();
-                if typed.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![laravel::db::col(owner.name).is_in(typed)]
-                }
+                laravel::db::col(owner.name).is_in(typed)
             }
             None => {
-                let name = <R::Model as Model>::META.key.name();
                 let keys: Vec<_> = values.iter().filter_map(|value| R::parse_key(value)).collect();
-                if keys.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![laravel::db::col(name).is_in(keys)]
-                }
+                laravel::db::col(<R::Model as Model>::META.key.name()).is_in(keys)
             }
-        };
-        // `db::any` of nothing matches no row.
-        query.filter(laravel::db::any(conditions))
-    }
-
-    /// `query` narrowed to the record whose value in `owner` (the key by default) is `value`;
-    /// to none when `value` can't be one of the column's.
-    pub(super) fn with_value(&self, query: Builder<R::Model>, owner: Option<Owner>, value: &str) -> Builder<R::Model> {
-        match owner {
-            Some(owner) => match (owner.value)(value) {
-                Some(typed) => query.filter(laravel::db::col(owner.name).eq(typed)),
-                // `db::any` of nothing matches no row.
-                None => query.filter(laravel::db::any(Vec::<laravel::db::Condition>::new())),
-            },
-            None => {
-                let name = <R::Model as Model>::META.key.name();
-                match R::parse_key(value) {
-                    Some(key) => query.filter(laravel::db::col(name).eq(key)),
-                    // `db::any` of nothing matches no row.
-                    None => query.filter(laravel::db::any(Vec::<laravel::db::Condition>::new())),
-                }
-            }
-        }
+        })
     }
 
     /// The pickers of the form's fields: every record offered when they are few, or the one
@@ -76,6 +45,11 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     ) -> laravel::Result<()> {
         let key = record.map(list::key_of);
         let key = key.as_deref();
+        let slug = &self.info.slug;
+        let form_url = reader.panel.url(&match key {
+            Some(key) => format!("/{slug}/{}/edit", list::encode_segment(key)),
+            None => format!("/{slug}/create"),
+        });
         let withheld = form.withheld(request)?;
         let waiting = Waiting::of((form, &withheld), record, sections, Some((self, key)), request, reader).await?;
         waiting.offer_values(sections, request, reader);
@@ -109,37 +83,29 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 .as_deref()
                 .or(Some(field.value.as_str()))
                 .filter(|value| !value.is_empty());
-            let slug = &self.info.slug;
             let mut view = self.picker_view(field.name, key, &waiting, reader);
             let sees = reader.visible.contains(&related.info().slug);
+            // What the related resource's own form is told: the form and the field it is opened for.
+            let picks_for = || {
+                form_urlencoded::Serializer::new(String::new())
+                    .append_pair("pick_for", &form_url)
+                    .append_pair("pick_field", field.name)
+                    .finish()
+            };
             if sees && picker.creatable && related.has_form() && related.may_create(request).await?.allowed() {
                 let info = related.info();
-                let form = match key {
-                    Some(key) => format!("/{slug}/{}/edit", list::encode_segment(key)),
-                    None => format!("/{slug}/create"),
-                };
-                let mut query = form_urlencoded::Serializer::new(String::new());
-                query.append_pair("pick_for", &reader.panel.url(&form));
-                query.append_pair("pick_field", field.name);
                 view.create = Some(form::PickCreate {
-                    url: reader.panel.url(&format!("/{}/create?{}", info.slug, query.finish())),
+                    url: reader.panel.url(&format!("/{}/create?{}", info.slug, picks_for())),
                     choose: format!("{}?new=1", view.choose),
                     label: info.create_label(reader.i18n, reader.lang),
                 });
             }
             if sees && picker.editable && related.has_form() {
                 let info = related.info();
-                let form = match key {
-                    Some(key) => format!("/{slug}/{}/edit", list::encode_segment(key)),
-                    None => format!("/{slug}/create"),
-                };
-                let mut query = form_urlencoded::Serializer::new(String::new());
-                query.append_pair("pick_for", &reader.panel.url(&form));
-                query.append_pair("pick_field", field.name);
                 view.edit = Some(form::PickEdit {
                     url: reader
                         .panel
-                        .url(&format!("/{}/{{key}}/edit?{}", info.slug, query.finish())),
+                        .url(&format!("/{}/{{key}}/edit?{}", info.slug, picks_for())),
                     choose: format!("{}?edit=1", view.choose),
                     label: info.edit_label(reader.i18n, reader.lang),
                     key: None,
@@ -336,8 +302,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .relations
             .iter()
             .find(|relation| relation.name == field.name)
-            .and_then(|relation| relation.linker.as_ref())
-            .and_then(|linker| linker.downcast_ref::<Linker<R::Model>>());
+            .and_then(RelationSpec::linker::<R::Model>);
         // The links the field shows: those to the records it offers, or, to a user who doesn't
         // see the related records, every one they may know of. The others stay on save.
         let sees = reader.visible.contains(&related.info().slug);
@@ -469,11 +434,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             let Some(relation) = self.relations.iter().find(|relation| relation.name == name) else {
                 continue;
             };
-            let Some(linker) = relation
-                .linker
-                .as_ref()
-                .and_then(|linker| linker.downcast_ref::<Linker<R::Model>>())
-            else {
+            let Some(linker) = relation.linker::<R::Model>() else {
                 continue;
             };
             let Related::Model { model, .. } = relation.related else {
@@ -501,13 +462,10 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
 
     /// Whether `query`, a relation's own query of the model, holds `record`. One query.
     pub(super) async fn holds(&self, query: Builder<R::Model>, record: &R::Model) -> laravel::Result<bool> {
-        let meta = <R::Model as Model>::META;
         let Some(key) = R::parse_key(&list::key_of(record)) else {
             return Ok(false);
         };
-        // Named with its table, as the relation's query may join another.
-        let key_column = format!("{}.{}", meta.table, meta.key.name());
-        query.filter(laravel::db::col(key_column).eq(key)).exists().await
+        query.filter(list::key_column::<R::Model>().eq(key)).exists().await
     }
 }
 
@@ -565,6 +523,7 @@ pub(super) fn value_of<M: Model>(record: &M, column: Option<&str>) -> String {
         .unwrap_or_default()
 }
 
+/// A record offered, as a select's option.
 pub(super) fn choice(record: Offered) -> list::Choice {
     list::Choice {
         value: record.key,

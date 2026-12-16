@@ -50,6 +50,11 @@ All notable changes to Navis are written down here. The format follows
 - On a phone a dangerous button of a row or of a record's header folds to the end of the "⋯" menu,
   where Delete stood above the menu's own actions.
 - "Save" of a page's own form, such as the profile, is translated into every built-in language.
+- Searching or filtering a many-to-many's list answered 500 when the join table has a column named
+  as one of the records' own, such as `title`.
+- With `.languages([Language::Uk, Language::En])` an English reader gets the panel in English, where
+  the built-in texts came in the first language. A text of the first language takes its own
+  plural, not the reader's.
 
 ## [0.8.0] - 2026-12-16
 

@@ -41,7 +41,7 @@ use laravel::time::{Timestamp, tz::TimeZone};
 use crate::block::Block;
 use crate::format::Formats;
 use crate::i18n::I18n;
-use crate::icon::{Icon, IconSet};
+use crate::icon::Icon;
 use crate::look::{Align, Color};
 use crate::value::{Dated, FilePath, Numerical, Textual, Timed, WholeNumber};
 use crate::{Currency, resource};
@@ -160,7 +160,6 @@ pub struct CellContext<'a> {
     pub(crate) lang: &'a str,
     pub(crate) i18n: &'a I18n,
     pub(crate) formats: &'a Formats,
-    pub(crate) icons: &'a IconSet,
     pub(crate) now: Timestamp,
     pub(crate) zone: &'a TimeZone,
     /// The column shows times to the second.
@@ -275,13 +274,19 @@ fn align_as<K: ColumnKind<T>, T>(kind: &dyn Any) -> Align {
     kind.downcast_ref::<K>().map_or(Align::Start, ColumnKind::<T>::align)
 }
 
+/// The currency a kind shows or edits money in, and whether it is kept in the smallest unit.
+fn money_of(kind: &dyn Any) -> Option<(Currency, bool)> {
+    kind.downcast_ref::<MoneyKind>()
+        .map(|money| (money.currency, false))
+        .or_else(|| {
+            kind.downcast_ref::<MinorMoneyKind>()
+                .map(|money| (money.currency, true))
+        })
+}
+
 impl Shows {
     pub(crate) fn new<K: ColumnKind<T>, T>(kind: K) -> Self {
-        let any: &dyn Any = &kind;
-        let money = any
-            .downcast_ref::<MoneyKind>()
-            .map(|money| (money.currency, false))
-            .or_else(|| any.downcast_ref::<MinorMoneyKind>().map(|money| (money.currency, true)));
+        let money = money_of(&kind);
         Self {
             kind: Arc::new(kind),
             show: show_as::<K, T>,

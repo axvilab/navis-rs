@@ -57,15 +57,19 @@ pub(crate) fn is_guarded<M: Model>(name: &str) -> bool {
         .is_some_and(|names| names.contains(name))
 }
 
+/// The connection a model's table is on.
+pub(crate) fn connection_of<M: Model>() -> laravel::Result<laravel::db::Connection> {
+    match M::META.connection {
+        Some(name) => laravel::db::connection(name),
+        None => laravel::db::default_connection(),
+    }
+}
+
 /// Asks the database for the model's table's indexes. Never the key, and never a column whose
 /// name says it holds a secret.
 pub(crate) async fn learn<M: Model>() -> laravel::Result<()> {
     let table = M::META.table;
-    let connection = match M::META.connection {
-        Some(name) => laravel::db::connection(name)?,
-        None => laravel::db::default_connection()?,
-    };
-    let indexes = connection.schema().indexes(table).await?;
+    let indexes = connection_of::<M>()?.schema().indexes(table).await?;
     let unique = M::META
         .columns
         .iter()

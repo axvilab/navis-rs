@@ -96,9 +96,9 @@ impl Block {
     }
 
     /// Draws the fields of every page form in `blocks` and points it at `action`, the page's
-    /// address. A form with a handler is named by its place among the page's forms, `form-2`,
-    /// which it sends as `_form`. Each form shows only
-    /// its own errors of those `flashed`, and what was typed only when it was the one sent back.
+    /// address. A form with a handler sends its name, [`form_name`]'s, as `_form`. Each form shows
+    /// only its own errors of those `flashed`, and what was typed only when it was the one sent
+    /// back.
     /// Gives back each field's name and its label, which the messages under the fields name it
     /// by.
     pub(crate) fn draw_forms(
@@ -110,7 +110,7 @@ impl Block {
         flashed: &Flashed,
     ) -> Vec<(&'static str, crate::i18n::Label)> {
         let mut labels = Vec::new();
-        let mut drawn = std::collections::HashMap::new();
+        let mut drawn = HashMap::new();
         let drawing = Drawing {
             action,
             names,
@@ -125,7 +125,7 @@ impl Block {
     fn draw_forms_in(
         blocks: &mut [Self],
         drawing: &Drawing<'_>,
-        drawn: &mut std::collections::HashMap<String, usize>,
+        drawn: &mut HashMap<String, usize>,
         labels: &mut Vec<(&'static str, crate::i18n::Label)>,
     ) {
         for block in blocks {
@@ -227,14 +227,14 @@ impl Block {
     /// The page's form named `name`, as [`draw_forms`](Self::draw_forms) names them, for its
     /// handler and its fields' kinds; none when no form of that name has a handler.
     pub(crate) fn form_run(blocks: &[Self], name: &str) -> Option<std::sync::Arc<crate::form::PageForm>> {
-        let mut seen = std::collections::HashMap::new();
+        let mut seen = HashMap::new();
         Self::form_run_in(blocks, name, &mut seen)
     }
 
     fn form_run_in(
         blocks: &[Self],
         name: &str,
-        seen: &mut std::collections::HashMap<String, usize>,
+        seen: &mut HashMap<String, usize>,
     ) -> Option<std::sync::Arc<crate::form::PageForm>> {
         for block in blocks {
             if let Some(form) = &block.form
@@ -254,6 +254,19 @@ impl Block {
         self.props.insert(name.to_owned(), value.into());
     }
 
+    /// Keeps `held`, such as other blocks, as the template has it, under `name`.
+    fn hold(&mut self, name: &str, held: &(impl Serialize + ?Sized)) {
+        self.set(name, serde_json::to_value(held).unwrap_or_default());
+    }
+
+    /// Adds `value` to the list under `name`.
+    fn push(&mut self, name: &str, value: Value) {
+        match self.props.get_mut(name) {
+            Some(Value::Array(all)) => all.push(value),
+            _ => self.set(name, vec![value]),
+        }
+    }
+
     /// Where a click leads, under `name`, when a link may lead there.
     fn set_link(&mut self, name: &str, url: String) {
         if let Some(url) = crate::url::link_address(url) {
@@ -270,7 +283,7 @@ impl Block {
 
 /// The name a page's form with a handler sends as `_form`: its handler's name, so a form shown
 /// only sometimes doesn't move the others; a second form with the same handler is `name-2`.
-fn form_name(key: &str, seen: &mut std::collections::HashMap<String, usize>) -> String {
+fn form_name(key: &str, seen: &mut HashMap<String, usize>) -> String {
     let count = seen.entry(key.to_owned()).or_insert(0);
     *count += 1;
     if *count == 1 {
@@ -561,9 +574,7 @@ pub(crate) fn record_blocks(sections: &[crate::record_view::EntrySection], colum
             }
             block.span = Some(entry.span.to_owned());
             let mut value = Block::new("value");
-            value
-                .props
-                .insert("entry".to_owned(), serde_json::to_value(entry).unwrap_or_default());
+            value.hold("entry", entry);
             block.children.push(value);
             grid.children.push(block);
         }
@@ -767,7 +778,7 @@ impl Content {
         let mut block = Block::new(kind);
         block.set("label", view.label.clone());
         if let Some(icon) = view.icon {
-            block.set("icon", serde_json::to_value(icon).unwrap_or_default());
+            block.hold("icon", &icon);
         }
         if let Some(description) = &view.description {
             block.set("description", description.clone());
@@ -788,9 +799,7 @@ fn form_grid(section: &crate::form::SectionView, columns: u8) -> Block {
             grid.children.push(among_fields(block));
         }
         let mut block = Block::new("field");
-        block
-            .props
-            .insert("field".to_owned(), serde_json::to_value(field).unwrap_or_default());
+        block.hold("field", field);
         grid.children.push(block);
     }
     for (_, block) in placed {

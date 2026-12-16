@@ -5,6 +5,7 @@ NavisParts.push(function tables(nv) {
   // For the other files.
   nv.applyAllColumns = applyAllColumns;
   nv.watchCuts = watchCuts;
+  nv.selectedCount = selectedCount;
 
   // Table columns: users hide, show and (when the table allows it) move them in the
   // column manager. The server keeps the choice for this browser and draws the table by
@@ -394,7 +395,6 @@ NavisParts.push(function tables(nv) {
     var all = list.querySelector("[data-all-matching]:checked");
     return all ? Number(all.value) : list.querySelectorAll("[data-select-row]:checked").length;
   }
-  nv.selectedCount = selectedCount;
   function syncBulk(list) {
     var bar = list && list.querySelector("[data-bulk]");
     if (!bar) return;
@@ -431,8 +431,8 @@ NavisParts.push(function tables(nv) {
     }
     syncBulk(list);
   });
-  function syncAllBulk(scope) {
-    (scope || document).querySelectorAll(".nv-list").forEach(syncBulk);
+  function syncAllBulk() {
+    document.querySelectorAll(".nv-list").forEach(syncBulk);
   }
   // Another state of the list matches other records: nobody chose all of those yet.
   document.addEventListener("htmx:beforeSwap", function (event) {
@@ -440,8 +440,8 @@ NavisParts.push(function tables(nv) {
     if (!target || !target.matches || !target.matches(".nv-list, body")) return;
     target.querySelectorAll("[data-all-matching]").forEach(function (box) { box.checked = false; });
   });
-  document.addEventListener("htmx:afterSettle", function () { syncAllBulk(document); });
-  syncAllBulk(document);
+  document.addEventListener("htmx:afterSettle", syncAllBulk);
+  syncAllBulk();
 
   // The trailing column's shade shows only while columns go on under it, that is while the
   // table is cut at its end: kept up to date as the table scrolls, as the window or the table
@@ -482,6 +482,17 @@ NavisParts.push(function tables(nv) {
       else cell.style.removeProperty("--nv-cell-cap");
     });
   }
+  // Sets the widest cap, from `least` up, that still lets the table fit.
+  function capWidest(scroll, least, set) {
+    var most = scroll.clientWidth;
+    for (var step = 0; step < 8; step++) {
+      var middle = (least + most) / 2;
+      set(middle + "px");
+      if (fits(scroll)) least = middle;
+      else most = middle;
+    }
+    set(Math.floor(least) + "px");
+  }
   function fitText(scroll) {
     var table = scroll.querySelector(".nv-table");
     if (!table) return;
@@ -503,25 +514,10 @@ NavisParts.push(function tables(nv) {
         capTitle(title, "22rem");
         return;
       }
-      var low = least;
-      var high = scroll.clientWidth;
-      for (var turn = 0; turn < 8; turn++) {
-        var cap = (low + high) / 2;
-        capTitle(title, cap + "px");
-        if (fits(scroll)) low = cap;
-        else high = cap;
-      }
-      capTitle(title, Math.floor(low) + "px");
+      capWidest(scroll, least, function (cap) { capTitle(title, cap); });
       return;
     }
-    var most = scroll.clientWidth;
-    for (var step = 0; step < 8; step++) {
-      var middle = (least + most) / 2;
-      table.style.setProperty("--nv-cell-cap", middle + "px");
-      if (fits(scroll)) least = middle;
-      else most = middle;
-    }
-    table.style.setProperty("--nv-cell-cap", Math.floor(least) + "px");
+    capWidest(scroll, least, function (cap) { table.style.setProperty("--nv-cell-cap", cap); });
   }
   // An opened list keeps to its column's width and wraps, so the other columns stay put.
   document.addEventListener("click", function (event) {

@@ -2,7 +2,6 @@
 //! written in the page; under the panel's path Navis draws it instead, with `error.html`, in the
 //! panel's look and language, with the request's nonce, so the strict policy holds for it too.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use laravel::Error;
@@ -12,7 +11,6 @@ use laravel::view::{Html, view};
 use serde_json::json;
 
 use crate::csp::Policy;
-use crate::menu::Items;
 use crate::panel::Settings;
 use crate::routes::WrongList;
 use crate::shell::{self, Page, Visitor};
@@ -110,17 +108,7 @@ pub(crate) fn respond<U: PanelUser>(
             text("The page could not be loaded. Try again in a moment."),
         ),
     };
-    let visitor = Visitor::<U> {
-        lang: &lang,
-        look: shell::look(settings, request),
-        user: None,
-        resources: &[],
-        pages: &[],
-        notices: &[],
-        followed: &[],
-        badges: &BTreeMap::new(),
-        items: &Items::default(),
-    };
+    let visitor = Visitor::<U>::guest(&lang, shell::look(settings, request));
     let page = Page {
         title: heading.clone(),
         current: "",
@@ -162,17 +150,7 @@ fn signing_in_later<U: PanelUser>(
         .and_then(|value| value.trim().parse::<i64>().ok())
         .unwrap_or(60)
         .max(1);
-    let visitor = Visitor::<U> {
-        lang,
-        look: shell::look(settings, request),
-        user: None,
-        resources: &[],
-        pages: &[],
-        notices: &[],
-        followed: &[],
-        badges: &BTreeMap::new(),
-        items: &Items::default(),
-    };
+    let visitor = Visitor::<U>::guest(lang, shell::look(settings, request));
     let page = Page {
         title: settings.i18n.get(lang, "Please sign in", &[]),
         current: "/login",

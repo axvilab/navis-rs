@@ -242,9 +242,7 @@ impl Callout {
     /// Blocks under its text, such as buttons.
     pub fn actions(mut self, blocks: impl IntoIterator<Item = impl Into<Block>>) -> Self {
         let actions: Vec<Block> = blocks.into_iter().map(Into::into).collect();
-        self.0
-            .props
-            .insert("actions".to_owned(), serde_json::to_value(actions).unwrap_or_default());
+        self.0.hold("actions", &actions);
         self
     }
 
@@ -310,9 +308,7 @@ impl EmptyState {
     /// Blocks under its text, such as a button that creates the first record.
     pub fn actions(mut self, blocks: impl IntoIterator<Item = impl Into<Block>>) -> Self {
         let actions: Vec<Block> = blocks.into_iter().map(Into::into).collect();
-        self.0
-            .props
-            .insert("actions".to_owned(), serde_json::to_value(actions).unwrap_or_default());
+        self.0.hold("actions", &actions);
         self
     }
 }

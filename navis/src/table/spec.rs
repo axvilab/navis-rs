@@ -97,6 +97,11 @@ impl<'a> Look<'a> {
     }
 }
 
+/// The icon or the colour `marks` give `value`, as text.
+pub(super) fn of_value<T: Copy>(marks: &[(String, T)], value: &str) -> Option<T> {
+    marks.iter().find(|(text, _)| text == value).map(|(_, mark)| *mark)
+}
+
 /// Text worked out from a row, such as a helper or an address; `None` when the row has none.
 pub(crate) type RowText<M> = Arc<dyn Fn(&M) -> Option<String> + Send + Sync>;
 
@@ -125,6 +130,14 @@ impl<M> Clone for Read<M> {
             Self::Field(read, field) => Self::Field(*read, field),
             Self::Computed(read) => Self::Computed(Arc::clone(read)),
         }
+    }
+}
+
+impl<M: Model> Read<M> {
+    /// Reads the model's column `name`, when it has one.
+    pub(super) fn column(name: &str) -> Option<Self> {
+        let column = M::META.columns.iter().find(|column| column.name == name)?;
+        Some(Self::Field(column.value, column.field))
     }
 }
 
@@ -325,18 +338,12 @@ pub(crate) struct Marks {
 impl Marks {
     /// The value's icon, as SVG.
     pub(crate) fn icon(&self, value: &str) -> Option<String> {
-        self.icons
-            .iter()
-            .find(|(text, _)| text == value)
-            .map(|(_, icon)| icon.svg("nv-icon"))
+        of_value(&self.icons, value).map(|icon| icon.svg("nv-icon"))
     }
 
     /// The value's colour, as the stylesheet names it.
     pub(crate) fn color(&self, value: &str) -> Option<&'static str> {
-        self.colors
-            .iter()
-            .find(|(text, _)| text == value)
-            .map(|(_, color)| color.as_str())
+        of_value(&self.colors, value).map(Color::as_str)
     }
 }
 
@@ -517,9 +524,8 @@ impl<M: Model> ColumnSpec<M> {
         else {
             return None;
         };
-        let field = |name: &str| M::META.columns.iter().find(|field| field.name == name);
-        let (kind, key) = (field(type_column)?, field(id_column)?);
-        let mut column = Self::new(relation.name, Read::Field(key.value, key.field));
+        let kind = M::META.columns.iter().find(|column| column.name == *type_column)?;
+        let mut column = Self::new(relation.name, Read::column(id_column)?);
         column.morph = Some(MorphColumn {
             type_column,
             id_column,

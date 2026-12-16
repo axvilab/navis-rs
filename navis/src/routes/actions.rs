@@ -74,7 +74,8 @@ pub(crate) async fn row_action<U: PanelUser>(
     }
 }
 
-/// `POST {panel}/{resource}/bulk/{action}`: a bulk action on the selected records.
+/// `POST {panel}/{resource}/bulk/{action}`: a bulk action on the selected records; by `GET` the page
+/// of its form, for the records its query names.
 pub(crate) async fn bulk_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -95,18 +96,6 @@ pub(crate) async fn row_action_page<U: PanelUser>(
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
     run_action(&auth, &state, (&slug, &action), Kind::Row, (parts, &mut request)).await
-}
-
-/// `GET {panel}/{resource}/bulk/{action}`: the same of a bulk action, for the records its query
-/// names.
-pub(crate) async fn bulk_action_page<U: PanelUser>(
-    auth: Auth<U>,
-    state: Inject<State>,
-    Params((slug, action)): Params<(String, String)>,
-    raw: laravel::axum::extract::Request,
-) -> laravel::Result<Response> {
-    let (parts, mut request) = split(raw).await?;
-    run_action(&auth, &state, (&slug, &action), Kind::Bulk, (parts, &mut request)).await
 }
 
 /// The longest address an action's page gets: what browsers, proxies and servers all carry.
@@ -516,7 +505,7 @@ fn open_form(request: &Request, place: Place, url: String) -> Response {
         return Redirect::to(url).into_response();
     }
     let location = match place {
-        Place::Page => serde_json::json!({ "path": url, "target": "body", "swap": "morph:innerHTML" }),
+        Place::Page => return page_in_place(&url),
         Place::Modal | Place::Drawer => {
             serde_json::json!({ "path": url, "target": "#nv-overlay", "swap": "innerHTML", "push": "false" })
         }
@@ -649,8 +638,13 @@ pub(super) async fn back_with(
         return with_notices(settings, request, response, notices).await;
     }
     request.session()?.flash(NOTICES_KEY, notices);
+    Ok(page_in_place(&next))
+}
+
+/// Has the script open the page at `next` in place of the one shown.
+pub(super) fn page_in_place(next: &str) -> Response {
     let location = serde_json::json!({ "path": next, "target": "body", "swap": "morph:innerHTML" });
-    Ok(().into_response().with_header("hx-location", header_json(&location)))
+    ().into_response().with_header("hx-location", header_json(&location))
 }
 
 /// `notices` and those sent with `Notice::send` during the request, which go along.

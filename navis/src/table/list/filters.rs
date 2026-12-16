@@ -46,7 +46,7 @@ pub(crate) struct FilterView {
 }
 
 /// Where a filter by records finds the records to pick.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub(crate) struct FilterPick {
     pub url: String,
     pub choose: String,
@@ -77,6 +77,27 @@ pub(crate) struct FilterOption {
     /// The value's icon as SVG and its colour, from the table's column of the same name.
     pub icon: Option<String>,
     pub color: Option<&'static str>,
+}
+
+impl FilterOption {
+    /// One with neither an icon nor a colour.
+    fn plain(value: &str, label: &str, checked: bool) -> Self {
+        Self {
+            value: value.to_owned(),
+            label: label.to_owned(),
+            checked,
+            icon: None,
+            color: None,
+        }
+    }
+}
+
+/// How a filter shows so many values: as boxes to tick, or in a select with a search box.
+fn kind_for(values: usize) -> &'static str {
+    match values > crate::form::SEARCH_ABOVE {
+        true => "select",
+        false => "choice",
+    }
 }
 
 /// A chip's words for the values a filter is set to: the first `at_most`; how many more, as
@@ -162,11 +183,7 @@ pub(super) fn filter_view<M: Model>(
             view.suffix = control.suffix;
             match control.shape {
                 ControlShape::Choices { choices, ticked } => {
-                    view.kind = if choices.len() > crate::form::SEARCH_ABOVE {
-                        "select"
-                    } else {
-                        "choice"
-                    };
+                    view.kind = kind_for(choices.len());
                     let marks = column.map(ColumnSpec::marks).unwrap_or_default();
                     view.options = choices
                         .into_iter()
@@ -196,13 +213,7 @@ pub(super) fn filter_view<M: Model>(
                     view.kind = "boolean";
                     view.options = [("", "Any", None), ("yes", "Yes", Some(true)), ("no", "No", Some(false))]
                         .into_iter()
-                        .map(|(value, label, means)| FilterOption {
-                            value: value.to_owned(),
-                            label: text(label),
-                            checked: flag == means,
-                            icon: None,
-                            color: None,
-                        })
+                        .map(|(value, label, means)| FilterOption::plain(value, &text(label), flag == means))
                         .collect();
                     view.summary = chip;
                 }
@@ -225,32 +236,19 @@ pub(super) fn filter_view<M: Model>(
                 _ => &[],
             };
             let found = relation.map(|relation| relation.picked.as_slice()).unwrap_or_default();
-            let option = |record: &crate::resource::Offered| FilterOption {
-                value: record.key.clone(),
-                label: record.title.clone(),
-                checked: picked.contains(&record.key),
-                icon: None,
-                color: None,
+            let option = |record: &crate::resource::Offered| {
+                FilterOption::plain(&record.key, &record.title, picked.contains(&record.key))
             };
             match relation.and_then(|relation| relation.all.as_ref()) {
                 Some(all) => {
-                    view.kind = if all.len() > crate::form::SEARCH_ABOVE {
-                        "select"
-                    } else {
-                        "choice"
-                    };
+                    view.kind = kind_for(all.len());
                     view.options = all.iter().map(option).collect();
                 }
                 // Too many to list: the select holds those picked and asks for the rest.
                 None => {
                     view.kind = "select";
                     view.options = found.iter().map(option).collect();
-                    view.pick = relation
-                        .and_then(|relation| relation.pick.as_ref())
-                        .map(|pick| FilterPick {
-                            url: pick.url.clone(),
-                            choose: pick.choose.clone(),
-                        });
+                    view.pick = relation.and_then(|relation| relation.pick.clone());
                 }
             }
             // The titles in the order picked; a key the user doesn't see stays out of them.
@@ -267,19 +265,10 @@ pub(super) fn filter_view<M: Model>(
                 _ => &[],
             };
             let kinds = relation.map(|relation| relation.kinds.as_slice()).unwrap_or_default();
-            view.kind = match kinds.len() > crate::form::SEARCH_ABOVE {
-                true => "select",
-                false => "choice",
-            };
+            view.kind = kind_for(kinds.len());
             view.options = kinds
                 .iter()
-                .map(|(kind, label)| FilterOption {
-                    value: (*kind).to_owned(),
-                    label: label.clone(),
-                    checked: picked.iter().any(|picked| picked == kind),
-                    icon: None,
-                    color: None,
-                })
+                .map(|(kind, label)| FilterOption::plain(kind, label, picked.iter().any(|picked| picked == kind)))
                 .collect();
             let ticked = view.options.iter().filter(|option| option.checked);
             let labels: Vec<&str> = ticked.map(|option| option.label.as_str()).collect();
@@ -297,13 +286,7 @@ pub(super) fn filter_view<M: Model>(
                 ("no", "None", Some(false)),
             ]
             .into_iter()
-            .map(|(value, label, means)| FilterOption {
-                value: value.to_owned(),
-                label: text(label),
-                checked: flag == means,
-                icon: None,
-                color: None,
-            })
+            .map(|(value, label, means)| FilterOption::plain(value, &text(label), flag == means))
             .collect();
             view.summary = flag
                 .map(|flag| text(if flag { "Some" } else { "None" }))
@@ -320,16 +303,13 @@ pub(super) fn filter_view<M: Model>(
     // Values to tick apply at once; a single box to type in once typing pauses. A range's two
     // boxes apply together, when the user is done: Enter, its Apply button or, with the
     // script, leaving its form; so do the values picked in a select with search.
-    view.trigger = if matches!(view.kind, "choice" | "boolean") {
-        "change, submit".to_owned()
-    } else if matches!(view.kind, "range" | "select") {
-        "submit".to_owned()
-    } else {
-        format!(
-            "{}, {}, submit",
-            super::typing(filter.debounce.unwrap_or(cx.debounce)),
-            super::COMMITTED
-        )
+    view.trigger = match view.kind {
+        "choice" | "boolean" => "change, submit".to_owned(),
+        "range" | "select" => "submit".to_owned(),
+        _ => format!(
+            "{}, {COMMITTED}, submit",
+            typing(filter.debounce.unwrap_or(cx.debounce))
+        ),
     };
     view
 }

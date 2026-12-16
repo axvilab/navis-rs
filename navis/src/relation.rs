@@ -468,12 +468,10 @@ impl<M: Model, N: Model, J: JoinItem<N>> ManyDeclaration<M, N, J> {
         self.join = Some(J::TABLE);
         let relation = Arc::clone(&self.relation);
         let joins = move |parent: &M, keys: Vec<String>| -> Pending<HashMap<String, serde_json::Value>> {
-            let meta = N::META;
-            let key_column = format!("{}.{}", meta.table, meta.key.name());
             let keys: Vec<N::Key> = keys.iter().filter_map(|key| from_text(key)).collect();
             let query = relation(parent)
                 .joined()
-                .query(move |query| query.filter(laravel::db::col(key_column).is_in(keys)));
+                .query(move |query| query.filter(crate::table::list::key_column::<N>().is_in(keys)));
             Box::pin(async move {
                 let mut rows = HashMap::new();
                 for item in query.get().await? {
@@ -1187,6 +1185,11 @@ impl RelationSpec {
     /// others, nor through a join table.
     pub(crate) const fn is_direct(&self) -> bool {
         matches!(self.kind, RelationKind::Owned { through: false, .. })
+    }
+
+    /// What reads and changes the links of `M`'s relation, when it is one of links.
+    pub(crate) fn linker<M: Model>(&self) -> Option<&Linker<M>> {
+        self.linker.as_ref()?.downcast_ref()
     }
 
     /// The relation of `relations` whose method has the type `method`.

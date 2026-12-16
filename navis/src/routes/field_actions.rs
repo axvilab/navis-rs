@@ -93,10 +93,7 @@ pub(super) async fn refused_picks<U>(
     sent: &serde_json::Map<String, Value>,
     (form, hidden): (FormSent<'_>, &[&'static str]),
 ) -> laravel::Result<Option<InvalidInput>> {
-    let key = match form {
-        FormSent::Record(key) => Some(key),
-        FormSent::New { .. } | FormSent::Action => None,
-    };
+    let key = form.record();
     let reader = reader(state, visit);
     let waits = resource.waits(request, key.is_some())?;
     let given = given_as_sent(resource, &waits, request, sent, (form, hidden), reader).await?;
@@ -244,7 +241,7 @@ pub(super) async fn given_as_sent(
     let mut held = std::collections::HashMap::new();
     for wait in waits {
         let other = wait.other;
-        let record = matches!(form, FormSent::Record(_));
+        let record = form.record().is_some();
         let value = match (wait.from, sent.get(other)) {
             _ if hidden.contains(&other) => None,
             (form::From::Sent, Some(sent)) => sent_text(sent),
@@ -259,10 +256,7 @@ pub(super) async fn given_as_sent(
             held.insert(other, value);
         }
     }
-    let key = match form {
-        FormSent::Record(key) => Some(key),
-        FormSent::New { .. } | FormSent::Action => None,
-    };
+    let key = form.record();
     given(waits, &held, Some((resource, key)), request, reader).await
 }
 
@@ -407,12 +401,7 @@ async fn choose_for<U: PanelUser>(
     if in_rows.is_none() && !resource.picker_fields(&request)?.contains(&field.as_str()) {
         return Err(laravel::abort(404));
     }
-    let form = match key.as_deref() {
-        Some(key) => state
-            .0
-            .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key))),
-        None => state.0.url(&format!("/{slug}/create")),
-    };
+    let form = form_url(&state, &slug, key.as_deref());
     as_lists(&mut request, resource.list_shapes());
     with_whole_morphs(&mut request, resource.as_ref(), key.as_deref()).await?;
     let mut input = sent_values(&mut request).await?;
@@ -461,17 +450,12 @@ async fn choose_for<U: PanelUser>(
     for unkept in resource.unkept_fields() {
         input.remove(unkept);
     }
-    for withheld in resource.withheld_fields(&request)? {
-        input.remove(withheld);
+    let withheld = resource.withheld_fields(&request)?;
+    for field in &withheld {
+        input.remove(*field);
     }
     let copied = input.get("_replicate").and_then(sent_text);
-    let sent_by = match key.as_deref() {
-        Some(key) => FormSent::Record(key),
-        None => FormSent::New {
-            copy: copied.as_deref(),
-        },
-    };
-    let withheld = resource.withheld_fields(&request)?;
+    let sent_by = FormSent::of(key.as_deref(), copied.as_deref());
     let rows = read_rows(
         &mut request,
         resource.as_ref(),
@@ -522,11 +506,7 @@ async fn choose_for<U: PanelUser>(
             .append_pair(&format!("_picked[{field}]"), value)
             .finish();
         let to = match offered.current.and_then(|record| record.edit) {
-            Some(key) => state.0.url(&format!(
-                "/{}/{}/edit?{pairs}",
-                related.info().slug,
-                crate::table::list::encode_segment(&key)
-            )),
+            Some(key) => format!("{}?{pairs}", edit_url(&state, &related.info().slug, &key)),
             None => format!("{form}?{picked}"),
         };
         return Ok(Redirect::to(to).into_response());
@@ -623,13 +603,8 @@ pub(super) async fn field_action<U: PanelUser>(
     save::without_unsent(&mut request, withheld.clone());
     with_whole_morphs(&mut request, resource.as_ref(), key).await?;
     // Everything the form holds, as the user typed it.
-    let kept = Arc::new(Mutex::new(serde_json::Map::new()));
-    let into = Arc::clone(&kept);
-    request.transform_input(move |input| {
-        *into.lock().unwrap_or_else(PoisonError::into_inner) = input.clone();
-    });
+    let values = sent_values(&mut request).await?;
     let sent: FieldActionSent = request.validate().await?;
-    let values = std::mem::take(&mut *kept.lock().unwrap_or_else(PoisonError::into_inner));
     let sent_to = crate::resource::FieldSent {
         values,
         confirmed: sent.confirmed.is_some(),
@@ -666,12 +641,7 @@ pub(super) async fn field_action<U: PanelUser>(
     let script = request.header("hx-request") == Some("true");
     if !script {
         save::without_stored_secrets(&mut request, resource.as_ref(), key.or(sent.replicate.as_deref())).await?;
-        let form = match key {
-            Some(key) => FormSent::Record(key),
-            None => FormSent::New {
-                copy: sent.replicate.as_deref(),
-            },
-        };
+        let form = FormSent::of(key, sent.replicate.as_deref());
         let rows = read_rows(&mut request, resource.as_ref(), form, &withheld, reader(state, &visit)).await?;
         put_rows(&mut request, rows.kept);
     }
@@ -722,8 +692,7 @@ pub(super) async fn field_action<U: PanelUser>(
             if let Some(next) = done.redirect {
                 request.session()?.flash(NOTICES_KEY, notices);
                 if script {
-                    let location = serde_json::json!({ "path": next, "target": "body", "swap": "morph:innerHTML" });
-                    return Ok(().into_response().with_header("hx-location", header_json(&location)));
+                    return Ok(page_in_place(&next));
                 }
                 return Ok(Redirect::to(next).into_response());
             }
@@ -744,12 +713,7 @@ pub(super) async fn field_action<U: PanelUser>(
         if !asking.is_null() {
             session.flash(ASKING_KEY, asking);
         }
-        let page = match key {
-            Some(key) => state
-                .0
-                .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key))),
-            None => state.0.url(&format!("/{slug}/create")),
-        };
+        let page = form_url(state, slug, key);
         // Still opened from the list or the picker it was, the copy of the same record, and
         // coming back where it would.
         let mut query = form_urlencoded::Serializer::new(String::new());
@@ -775,79 +739,19 @@ pub(super) async fn field_action<U: PanelUser>(
     }
     // The form again, with what it holds now, its pickers' records included.
     let picks = sent_picks(resource.as_ref(), &mut request).await?;
-    let reader = Reader {
-        sent: Some(&picks),
-        ..reader(state, &visit)
+    let picked_for = (sent.pick_for.as_deref(), sent.pick_field.as_deref());
+    let picking = pick_target(state, &visit, &request, resource.as_ref(), picked_for, key.is_some())?;
+    let again = FormAgain {
+        key,
+        picks: &picks,
+        picking: picking.as_ref(),
+        via: list.as_ref(),
+        copied: (sent.replicate, sent.except),
+        back: &back,
+        autofocus: false,
     };
-    let (mut sections, editing, record) = match key {
-        Some(key) => match resource.edit_form(&request, key, reader).await? {
-            Some(form) => (
-                form.sections,
-                Some((key, form.title, form.deletable)),
-                Some(form.record),
-            ),
-            None => return Err(laravel::abort(404)),
-        },
-        None => {
-            let mut sections = resource.new_form(&request, reader).await?;
-            // Still tied to the list's record.
-            if let Some(list) = &list {
-                list.lock(&mut sections);
-            }
-            (sections, None, None)
-        }
-    };
-    form::without_autofocus(&mut sections);
-    let editing = editing
-        .as_ref()
-        .map(|(key, title, deletable)| Editing { key, title, deletable });
-    let (template, mut data) = form_data(
-        state,
-        &visit,
-        resource.as_ref(),
-        sections,
-        editing,
-        &back,
-        from_dialog(&request),
-    )?;
-    if key.is_some() {
-        limit_form(state, &request, resource.as_ref(), &mut data).await?;
-    }
-    if let Some(list) = &list {
-        in_list(&mut data, &list.via);
-    }
-    let picking = pick_target(
-        state,
-        &visit,
-        &request,
-        resource.as_ref(),
-        (sent.pick_for.as_deref(), sent.pick_field.as_deref()),
-        key.is_some(),
-    )?;
-    if let Some(picking) = &picking {
-        data["picking"] = picking.view();
-    }
-    if key.is_none() {
-        data["replicate"] = Value::from(sent.replicate);
-        data["except"] = Value::from(sent.except);
-    }
+    let (template, mut data) = form_again(state, &visit, resource.as_ref(), &request, again).await?;
     data["asking"] = asking;
-    if !from_dialog(&request) {
-        let which = if key.is_some() {
-            crate::screen::Which::Edit
-        } else {
-            crate::screen::Which::Create
-        };
-        place_blocks(
-            state,
-            &visit,
-            resource.as_ref(),
-            (which, record.as_ref()),
-            &request,
-            &mut data,
-        )
-        .await?;
-    }
     let form = view(template, data).with_input(&request);
     if let Some(errors) = invalid {
         return Ok(form
@@ -855,15 +759,7 @@ pub(super) async fn field_action<U: PanelUser>(
             .with_status(StatusCode::UNPROCESSABLE_ENTITY)
             .into_response());
     }
-    let response = form.into_response();
-    if !notices.is_empty() {
-        crate::answers::forget(&request);
-        settle_notices(&state.0, &request, &mut notices).await?;
-        let views = shell::drawn_views(&state.0, &notices)?;
-        let trigger = serde_json::json!({ "navis:notify": { "notifications": views } });
-        return Ok(response.with_header("hx-trigger", header_json(&trigger)));
-    }
-    Ok(response)
+    with_notices(&state.0, &request, form.into_response(), notices).await
 }
 
 /// The values a field's action set, as the form's boxes show them: text, `1` or `0` for a box to

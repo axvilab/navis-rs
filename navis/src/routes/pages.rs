@@ -123,9 +123,7 @@ pub(super) async fn place_blocks<U: PanelUser>(
         if blocks.is_empty() {
             return Ok(String::new());
         }
-        let mut nodes = serde_json::to_value(blocks)?;
-        refusal::settle_buttons(&state.0, request, &mut nodes).await?;
-        crate::block::translate_captions(&mut nodes, &names);
+        let nodes = settled(state, &names, request, blocks).await?;
         Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes }))
             .render()?
             .into_string())
@@ -140,6 +138,20 @@ pub(super) async fn place_blocks<U: PanelUser>(
         data["slots"]["page_actions"] = Value::from(html(&placed.header).await?);
     }
     Ok(())
+}
+
+/// `blocks` as their template reads them: the buttons as the user may press them, the captions in
+/// the reader's language.
+async fn settled(
+    state: &State,
+    names: &crate::i18n::Names<'_>,
+    request: &Request,
+    blocks: &[crate::block::Block],
+) -> laravel::Result<Value> {
+    let mut nodes = serde_json::to_value(blocks)?;
+    refusal::settle_buttons(&state.0, request, &mut nodes).await?;
+    crate::block::translate_captions(&mut nodes, names);
+    Ok(nodes)
 }
 
 /// `GET {panel}/{page}`: one of the application's own pages, built of blocks.
@@ -262,7 +274,7 @@ pub(super) async fn resource_page<U: PanelUser>(
             state,
             &visit,
             resource,
-            key,
+            (key, record),
             request,
             (page.slug, listed.then_some(back.as_str()), limits.as_ref()),
         )
@@ -297,18 +309,8 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
     (mut parts, request): (Parts, &Request),
 ) -> laravel::Result<Response> {
     let About { record, of, crumbs } = about;
-    let label = state.0.i18n.get(&visit.lang, page.label, &[]);
-    let mut data = shell::context(&state.0, &visit.visitor(), &Page { title: label, current });
-    let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
-        .into_owned()
-        .collect();
     let lang = visit.lang.clone();
-    let mut context = crate::page::ErasedPage::new(
-        visit.user.clone(),
-        visit.lang.clone(),
-        query,
-        (state.0.i18n.clone(), state.0.timezone.clone()),
-    );
+    let mut context = crate::page::ErasedPage::current(request)?;
     let live = PageParts {
         parts: parts.clone(),
         context: context.clone(),
@@ -333,11 +335,11 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         draw_shortcuts(state, &visit, request, &mut part).await?;
         let mut ids = crate::block::ListIds::default();
         draw_record_lists(state, &visit, request, &mut part, (&mut ids, &name)).await?;
-        let mut nodes = serde_json::to_value(part)?;
-        refusal::settle_buttons(&state.0, request, &mut nodes).await?;
-        crate::block::translate_captions(&mut nodes, &names);
+        let nodes = settled(state, &names, request, &part).await?;
         return Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes })).into_response());
     }
+    let label = names.text(page.label);
+    let mut data = shell::context(&state.0, &visit.visitor(), &Page { title: label, current });
     data["has_live"] =
         Value::from(crate::block::Block::draw_live(&mut built.blocks, &live, Some(&fetching(request))).await);
     // The header's are drawn with the page.
@@ -396,15 +398,10 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         .description
         .as_deref()
         .map_or(Value::Null, |description| Value::from(names.text(description)));
-    let mut blocks = serde_json::to_value(&built.blocks)?;
-    refusal::settle_buttons(&state.0, request, &mut blocks).await?;
-    crate::block::translate_captions(&mut blocks, &names);
-    data["blocks"] = blocks;
+    data["blocks"] = settled(state, &names, request, &built.blocks).await?;
     data["warn_unsaved"] = Value::from(state.0.warn_unsaved);
     if !built.actions.is_empty() {
-        let mut actions = serde_json::to_value(&built.actions)?;
-        refusal::settle_buttons(&state.0, request, &mut actions).await?;
-        crate::block::translate_captions(&mut actions, &names);
+        let actions = settled(state, &names, request, &built.actions).await?;
         let actions = view("navis::partials.blocks", serde_json::json!({ "nodes": actions }))
             .render()?
             .into_string();
@@ -428,7 +425,7 @@ pub(super) async fn record_tabs<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
     resource: &dyn AnyResource,
-    key: &str,
+    (key, record): (&str, &crate::resource::Record),
     request: &Request,
     (current, back, limits): (&str, Option<&str>, Option<&RelationLimits>),
 ) -> laravel::Result<Value> {
@@ -443,9 +440,6 @@ pub(super) async fn record_tabs<U: PanelUser>(
     if pages.is_empty() {
         return Ok(Value::Null);
     }
-    let Some((record, _)) = resource.record_for_page(request, key).await? else {
-        return Ok(Value::Null);
-    };
     let base = format!("/{}/{}", info.slug, crate::table::list::encode_segment(key));
     let text = |text: &str| state.0.i18n.get(&visit.lang, text, &[]);
     let address = |path: String| {
@@ -463,7 +457,7 @@ pub(super) async fn record_tabs<U: PanelUser>(
     }
     let context = crate::page::ErasedPage::current(request)?;
     for page in pages {
-        if page.lets_into(&context, resource, Some(&record)) {
+        if page.lets_into(&context, resource, Some(record)) {
             tabs.push(tab(text(page.label), format!("{base}/{}", page.slug), page.slug));
         }
     }
@@ -494,18 +488,6 @@ pub(crate) async fn record_page<U: PanelUser>(
     resource_page(&state, visit, resource.as_ref(), page, Some(&key), (parts, &request)).await
 }
 
-/// What a page's form sent, given to the form's handler, then back to the page with its notice,
-/// or where the answer leads.
-pub(super) async fn page_submit<U: PanelUser>(
-    state: &State,
-    visit: Visit<U>,
-    page: &crate::page::PageRegistration,
-    record: Option<crate::resource::Record>,
-    sent: (Parts, &mut Request),
-) -> laravel::Result<Response> {
-    page_form_submit(state, visit, page, (record, None), sent).await
-}
-
 /// Which of a page's forms sent the request: the `_form` of a form with a handler.
 #[laravel::input]
 #[validate(anyone)]
@@ -518,22 +500,14 @@ pub(crate) struct SentForm {
 /// forms, and the form the request names takes it. Then back to the page with its notice, or
 /// where the answer leads. `records` is the record of a record's page, read twice: for the page's
 /// function and for the form's handler.
-async fn page_form_submit<U: PanelUser>(
+pub(super) async fn page_submit<U: PanelUser>(
     state: &State,
     visit: Visit<U>,
     page: &crate::page::PageRegistration,
     records: (Option<crate::resource::Record>, Option<crate::resource::Record>),
     (mut parts, request): (Parts, &mut Request),
 ) -> laravel::Result<Response> {
-    let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
-        .into_owned()
-        .collect();
-    let context = crate::page::ErasedPage::new(
-        visit.user.clone(),
-        visit.lang.clone(),
-        query,
-        (state.0.i18n.clone(), state.0.timezone.clone()),
-    );
+    let context = crate::page::ErasedPage::current(request)?;
     let about = |context: crate::page::ErasedPage, record: Option<crate::resource::Record>| match record {
         Some(record) => context.about(record),
         None => context,
@@ -642,7 +616,7 @@ pub(crate) async fn record_page_submit<U: PanelUser>(
     } else {
         None
     };
-    page_form_submit(&state, visit, page, (record, again), (parts, &mut request)).await
+    page_submit(&state, visit, page, (record, again), (parts, &mut request)).await
 }
 
 /// `GET {panel}/`: the application's own page of it, or the panel's greeting and shortcuts.
@@ -677,7 +651,7 @@ pub(crate) async fn dashboard_submit<U: PanelUser>(
     let Some(page) = state.0.dashboard else {
         return Err(laravel::abort(404));
     };
-    page_submit(&state, visit, page, None, (parts, &mut request)).await
+    page_submit(&state, visit, page, (None, None), (parts, &mut request)).await
 }
 
 /// The dashboard of a panel without one of the application's own.

@@ -982,15 +982,14 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
 
     /// See [`AnyResource::may_of_line`].
     pub(super) async fn line_answer(&self, request: &Request, of: OfLine<'_>) -> laravel::Result<Answer> {
-        let line = |line: &'_ Record| line.downcast_ref::<R::Model>().cloned();
         match of {
             OfLine::Create => self.answer(request, Operation::Create).await,
-            OfLine::Update(record) => match line(record) {
-                Some(line) => self.answer(request, Operation::Update(&line)).await,
+            OfLine::Update(record) => match record.downcast_ref() {
+                Some(line) => self.answer(request, Operation::Update(line)).await,
                 None => Ok(refusal::no()),
             },
-            OfLine::Delete(record) => match line(record) {
-                Some(line) => self.answer(request, Operation::Delete(&line)).await,
+            OfLine::Delete(record) => match record.downcast_ref() {
+                Some(line) => self.answer(request, Operation::Delete(line)).await,
                 None => Ok(refusal::no()),
             },
         }

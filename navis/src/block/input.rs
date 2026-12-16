@@ -91,9 +91,9 @@ impl<T: serde::de::DeserializeOwned> InputForm<T> {
 impl<T, C, R> InputForm<T, C, R> {
     conditional!();
 
-    /// The same form, its chain on the item `D`.
+    /// The same form, its chain on the item `D`, with or without its handler, as `S` says.
     #[inline]
-    fn at<D>(self) -> InputForm<T, D, R> {
+    fn at<D, S>(self) -> InputForm<T, D, S> {
         InputForm {
             form: self.form,
             settings: self.settings,
@@ -115,8 +115,8 @@ impl<T, C: Cursor, R> InputForm<T, C, R> {
     /// extractors, such as `RecordContext<User, Customer>` or `Inject<Mailer>`, and last the
     /// input struct `T`, returning `navis::Result<Done>`. The form's fields are `T`'s.
     ///
-    /// A page may have several forms, each with its handler: a form sends its place among the
-    /// page's forms, and only its own fields show what is wrong with what it sent.
+    /// A page may have several forms, each with its handler: a form sends its handler's name,
+    /// and only its own fields show what is wrong with what it sent.
     ///
     /// A form runs one handler: a second `.run(..)` doesn't compile.
     pub fn run<F, Args>(self, handler: F) -> InputForm<T, C::Settled, Runs>
@@ -125,19 +125,14 @@ impl<T, C: Cursor, R> InputForm<T, C, R> {
         F: crate::page::SubmitHandler<Args, Input = T> + Clone + Sync,
     {
         let key = handler_key(std::any::type_name::<F>());
-        let set = self.setting(|form| {
+        self.setting(|form| {
             form.run = Some(std::sync::Arc::new(move |parts, request| {
                 handler.clone().call(parts, request)
             }));
             form.check = Some(F::check);
             form.key = Some(key);
-        });
-        InputForm {
-            form: set.form,
-            settings: set.settings,
-            input: PhantomData,
-            handler: PhantomData,
-        }
+        })
+        .at()
     }
 
     /// A form that filters the page, in the place of one that runs a handler: what is chosen goes
@@ -193,12 +188,7 @@ impl<T, C: Cursor, R> InputForm<T, C, R> {
         set.form.filters = Some(crate::form::Filtering { chosen });
         set.form.key = Some("filters".to_owned());
         set.settings.kind = "filters-form";
-        InputForm {
-            form: set.form,
-            settings: set.settings,
-            input: PhantomData,
-            handler: PhantomData,
-        }
+        set.at()
     }
 
     /// The values it starts from, by field name: a model, an input struct or a map.

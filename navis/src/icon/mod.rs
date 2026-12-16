@@ -8,16 +8,13 @@
 //! assert_eq!(Icon::from_name("house"), Some(Icon::House));
 //! ```
 
-pub(crate) mod alias;
+mod alias;
 mod lucide;
 mod variants;
-
-use std::sync::Arc;
 
 use laravel::view::minijinja::value::{Kwargs, Value};
 use laravel::view::minijinja::{Error, ErrorKind};
 
-pub(crate) use alias::IconSet;
 pub use variants::Icon;
 
 impl Icon {
@@ -31,15 +28,15 @@ impl Icon {
 }
 
 /// The `icon` function for templates: `{{ icon(alias="table.search") }}` for the
-/// panel's own icons (which apps can replace), or `{{ icon(name="house") }}` for any
+/// panel's own icons, or `{{ icon(name="house") }}` for any
 /// Lucide icon; with an optional `class`.
-pub(crate) fn icon_function(icons: &Arc<IconSet>, kwargs: &Kwargs) -> Result<Value, Error> {
+pub(crate) fn icon_function(kwargs: &Kwargs) -> Result<Value, Error> {
     let class: Option<&str> = kwargs.get("class")?;
     let alias: Option<&str> = kwargs.get("alias")?;
     let name: Option<&str> = kwargs.get("name")?;
     kwargs.assert_all_used()?;
     let icon = if let Some(alias) = alias {
-        icons.get(alias).ok_or_else(|| {
+        alias::by_alias(alias).ok_or_else(|| {
             Error::new(
                 ErrorKind::InvalidOperation,
                 format!("Navis has no icon named `{alias}`"),

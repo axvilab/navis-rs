@@ -99,7 +99,7 @@ struct Group {
 /// What the user may open that matches `term`: the menu's entries, the records of each resource
 /// in the menu, and what the application's own handlers find.
 async fn find<U>(state: &State, visit: &Visit<U>, request: &Request, term: &SearchTerm) -> Found {
-    let nothing = Items::default();
+    let nothing = Items::NONE;
     let menu: Vec<Link<'_>> = arranged(&state.0, &visit.resources, &visit.pages, &nothing)
         .into_iter()
         .flat_map(|(_, nodes)| nodes)

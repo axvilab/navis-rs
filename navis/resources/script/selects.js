@@ -285,6 +285,13 @@ NavisParts.push(function selects(nv) {
     fold();
   }
 
+  // A plugin of Tom Select, loaded after it.
+  function loadPlugin(src, name) {
+    return nv.loadLibrary(src, name).then(function () {
+      if (!window.TomSelect.plugins || !window.TomSelect.plugins[name]) window.TomSelect.define(name, window[name]);
+    });
+  }
+
   // The selects with search in `root` (the whole page by default). One in a folded menu, such
   // as a filter's, waits until the menu opens: building its list measures the page, which a
   // swap elsewhere shouldn't pay for.
@@ -298,20 +305,10 @@ NavisParts.push(function selects(nv) {
     var checking = selects.filter(function (select) { return select.dataset.checksScript; })[0];
     nv.loadLibrary(selects[0].dataset.script, "TomSelect").then(function () {
       // A picker that pages its records needs Tom Select's plugin for that, loaded after it.
-      if (!paging) return;
-      return nv.loadLibrary(paging.dataset.pickScript, "virtual_scroll").then(function () {
-        if (!window.TomSelect.plugins || !window.TomSelect.plugins.virtual_scroll) {
-          window.TomSelect.define("virtual_scroll", window.virtual_scroll);
-        }
-      });
+      if (paging) return loadPlugin(paging.dataset.pickScript, "virtual_scroll");
     }).then(function () {
       // A select of several in a form ticks its options with Tom Select's plugin for that.
-      if (!checking) return;
-      return nv.loadLibrary(checking.dataset.checksScript, "checkbox_options").then(function () {
-        if (!window.TomSelect.plugins || !window.TomSelect.plugins.checkbox_options) {
-          window.TomSelect.define("checkbox_options", window.checkbox_options);
-        }
-      });
+      if (checking) return loadPlugin(checking.dataset.checksScript, "checkbox_options");
     }).then(function () {
       selects.forEach(function (select) {
         if (select.isConnected) searchSelect(select);
@@ -343,10 +340,7 @@ NavisParts.push(function selects(nv) {
     if (form) settleAttach(form);
   });
   document.addEventListener("htmx:load", function (event) {
-    var root = event.detail.elt;
-    if (!root || !root.querySelectorAll) return;
-    if (root.matches && root.matches("form[data-attach]")) settleAttach(root);
-    root.querySelectorAll("form[data-attach]").forEach(settleAttach);
+    if (event.detail.elt) nv.within(event.detail.elt, "form[data-attach]").forEach(settleAttach);
   });
 
   // A picker's "New …" button opens the related resource's form in a dialog over this form,

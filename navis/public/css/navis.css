@@ -367,7 +367,6 @@ summary.nv-nav-group:hover { color: var(--nv-ink); }
 .nv-nav-group-chevron { width: calc(var(--fs) * 1.1); transition: transform 0.15s; }
 details:not([open]) > .nv-nav-group .nv-nav-group-chevron { transform: rotate(-90deg); }
 
-
 /* An entry that opens a new tab: a small arrow after its label. */
 .nv-new-tab-mark,
 .nv-dd-item .nv-new-tab-mark { width: 0.85em; height: 0.85em; margin-inline-start: 0.3em; vertical-align: -0.05em; opacity: 0.7; }
@@ -569,21 +568,11 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
   overflow-wrap: break-word;
 }
 
-
-/* ---- Buttons ----------------------------------------------------------------- */
-
-
-
 /* ---- Fields ------------------------------------------------------------------ */
-
-.nv-field { display: grid; gap: calc(var(--gap) * 0.4); }
-.nv-error { color: var(--nv-danger); font-size: calc(var(--fs) * 0.9); }
 
 [aria-invalid="true"] { border-color: var(--nv-danger); }
 
 /* ---- Feedback ---------------------------------------------------------------- */
-
-
 
 /* ---- Sign-in ----------------------------------------------------------------- */
 
@@ -635,21 +624,6 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 
 .nv-user-menu { position: relative; }
 
-.nv-avatar {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: calc(var(--h) * 0.85);
-  height: calc(var(--h) * 0.85);
-  border-radius: 50%;
-  /* Same lightness for every hue, so white initials read on all of them. */
-  background: oklch(0.52 0.13 var(--nv-avatar-hue, 250));
-  color: #fff;
-  font-size: calc(var(--fs) * 0.85);
-  font-weight: 600;
-  object-fit: cover;
-}
-
 .nv-avatar-button {
   display: inline-grid;
   place-items: center;
@@ -663,7 +637,6 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
    so Sign out stays in sight with the list unfolded. */
 .nv-user-menu .nv-dd-panel { --nv-dd-width: 17rem; --nv-dd-max-height: calc(100vh - 5rem); }
 .nv-user-menu .nv-languages { max-height: max(calc(var(--h) * 2), min(calc(var(--h) * 0.92 * 5.5), 11rem, calc(100vh - 24rem))); }
-
 
 .nv-menu-header {
   display: flex;
@@ -684,8 +657,6 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
   border-top: 1px solid var(--nv-line);
 }
 .nv-menu-label { color: var(--nv-muted); }
-
-
 
 /* A row of icon buttons where one is chosen. */
 .nv-segmented {
@@ -715,8 +686,6 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 
 /* ---- Inputs with a button, checkboxes ---------------------------------------- */
 
-
-
 /* ---- Lists and tables -------------------------------------------------------- */
 
 .nv-visually-hidden {
@@ -732,10 +701,6 @@ details[open] > .nv-nav-group > .nv-badge-inside-text { display: none; }
 
 /* The table's header: actions on the start side, search and the column and filter
    buttons on the end side, as one bar inside the card. */
-/* A table's own heading on its card, above the search and columns. */
-.nv-table-heading { padding: calc(var(--px) * 0.8) var(--px) 0; }
-.nv-table-title { margin: 0; font-size: calc(var(--fs) * 1.1); font-weight: 650; color: var(--nv-ink); }
-.nv-table-description { margin: var(--nv-space-2) 0 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.92); }
 
 .nv-table-header {
   display: flex;
@@ -928,19 +893,6 @@ summary.nv-filter-item::marker { content: ""; }
   .nv-table-header-end { flex: 1 1 100%; }
 }
 
-
-
-.nv-menu-start { inset-inline-end: auto; inset-inline-start: 0; width: auto; min-width: 14rem; }
-.nv-menu-subheading {
-  margin: calc(var(--gap) * 0.4) 0 0;
-  padding: calc(var(--gap) * 0.3) calc(var(--gap) * 0.5) calc(var(--gap) * 0.15);
-  border-top: 1px solid var(--nv-line);
-  color: var(--nv-muted);
-  font-size: calc(var(--fs) * 0.85);
-  font-weight: 600;
-}
-
-
 .nv-table-card {
   border: 1px solid var(--nv-line);
   border-radius: calc(var(--r) * 1.25);
@@ -996,14 +948,12 @@ summary.nv-filter-item::marker { content: ""; }
    goes to its text instead of a gap. */
 .nv-table th[data-shrink] { --nv-col-width: 1%; }
 /* A column's own width, least and most width, from its heading's style. */
-.nv-table th[data-col] { width: var(--nv-col-width); min-width: var(--nv-col-min); max-width: var(--nv-col-max); }
-.nv-table th[data-col] { overflow: hidden; }
+.nv-table th[data-col] { width: var(--nv-col-width); min-width: var(--nv-col-min); max-width: var(--nv-col-max); overflow: hidden; }
 .nv-table tbody tr:last-child td { border-bottom: 0; }
 .nv-table tbody tr:hover td { background: color-mix(in oklab, var(--nv-surface-2) 70%, transparent); }
 /* A row that opens something when clicked anywhere outside its own controls. */
 .nv-table tbody tr[data-row-click] { cursor: pointer; }
 .nv-table tbody tr[data-row-click] :is(a, button, input, label) { cursor: revert; }
-.nv-table-striped tbody tr:nth-child(even) td { background: var(--nv-surface-2); }
 .nv-table [data-align="center"] { text-align: center; }
 .nv-table [data-align="end"] { text-align: end; }
 .nv-table [data-align="justify"] { text-align: justify; }
@@ -1027,7 +977,6 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-table [data-hidden-default]:not([data-shown]),
 .nv-table [data-user-hidden] { display: none; }
 .nv-table th[data-wrap] { white-space: normal; }
-.nv-column-search-row td { padding-block: calc(var(--px) * 0.4); background: var(--nv-surface); }
 .nv-group-row > * { border-bottom: 1px solid var(--nv-line); background: var(--nv-surface-2); }
 .nv-group-row th { position: relative; color: var(--nv-ink); border-inline: 1px solid var(--nv-line); }
 /* A plain line under the group's name, exactly as wide as the columns it covers, in the
@@ -1162,60 +1111,19 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-entry .nv-picture { width: calc(var(--h) * 2); height: calc(var(--h) * 2); border-radius: var(--r); }
 .nv-entry .nv-picture[data-round] { border-radius: 50%; }
 
-/* Lists in a cell: inline with commas, one per line, or bulleted. */
-.nv-cell-list[data-list="inline"] .nv-cell-list-item:has(+ .nv-cell-list-item, + .nv-cell-list-more, + .nv-cell-list-toggle)::after { content: ", "; }
-.nv-cell-list[data-list="inline"] :is(.nv-cell-list-more, .nv-cell-list-toggle) { display: inline; }
-.nv-cell-list[data-list="inline"]:has(.nv-badge) { display: inline-flex; flex-wrap: wrap; gap: var(--nv-space-2); }
-.nv-cell-list[data-list="inline"]:has(.nv-badge) .nv-cell-list-item::after { content: none; }
-.nv-cell-list[data-list="inline"]:has(.nv-badge) :is(.nv-cell-list-more, .nv-cell-list-toggle) { align-self: center; }
-.nv-cell-list[data-list="lines"] .nv-cell-list-item,
-.nv-cell-list[data-list="bullets"] .nv-cell-list-item { display: block; }
-.nv-cell-list[data-list="lines"] .nv-cell-list-item[hidden],
-.nv-cell-list[data-list="bullets"] .nv-cell-list-item[hidden] { display: none; }
-.nv-cell-list[data-list="bullets"] .nv-cell-list-item { padding-inline-start: 1em; position: relative; }
-.nv-cell-list[data-list="bullets"] .nv-cell-list-item::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 0.3em;
-  top: 0.6em;
-  width: 0.3em;
-  height: 0.3em;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.6;
-}
-.nv-cell-list-more { display: block; color: var(--nv-muted); font-size: calc(var(--fs) * 0.9); }
-.nv-cell-list-toggle {
-  display: block;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--nv-primary-fg);
-  font: inherit;
-  font-size: calc(var(--fs) * 0.9);
-  cursor: pointer;
-}
-.nv-cell-list-toggle:hover { text-decoration: underline; }
-
 /* Cleaned HTML and Markdown in a cell. */
 .nv-prose { display: inline-block; white-space: normal; }
-.nv-prose > :first-child { margin-top: 0; }
-.nv-prose > :last-child { margin-bottom: 0; }
-.nv-prose p, .nv-prose ul, .nv-prose ol { margin: 0.25em 0; }
-.nv-prose ul, .nv-prose ol { padding-inline-start: 1.25em; }
-.nv-prose code { padding: 0.05em 0.3em; border-radius: 0.25rem; background: var(--nv-surface-2); font-size: 0.9em; }
-.nv-prose a { color: var(--nv-primary-fg); }
 
 .nv-cell-link { color: inherit; text-decoration: none; }
 /* A link to another record reads as text, not as an alert in the brand's red: a faint underline
    that darkens on hover says it leads somewhere. */
-.nv-cell-link:not(.is-row-link) .nv-cell-text:not([data-color]) {
+.nv-cell-link .nv-cell-text:not([data-color]) {
   color: inherit;
   text-decoration: underline;
   text-decoration-color: color-mix(in oklab, var(--nv-ink) 28%, transparent);
   text-underline-offset: 0.2em;
 }
-.nv-cell-link:not(.is-row-link):hover .nv-cell-text { text-decoration-color: currentColor; }
+.nv-cell-link:hover .nv-cell-text { text-decoration-color: currentColor; }
 .nv-cell-link:focus-visible { outline: 2px solid var(--nv-primary); outline-offset: 2px; border-radius: 0.25rem; }
 .nv-cell-description {
   display: block;
@@ -1272,7 +1180,6 @@ summary.nv-filter-item::marker { content: ""; }
 @media (hover: none) { .nv-copy { opacity: 0.7; } }
 .nv-copy svg { width: calc(var(--fs) * 1.05); }
 .nv-copy.is-copied { color: var(--nv-success-fg); opacity: 1; }
-
 
 /* The footer keeps its three places whatever shows: the count at the start, the page size in
    the middle, the pages at the end (an empty place when there is one page). */
@@ -1438,10 +1345,6 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-fo
 .nv-kept-notices { display: grid; gap: calc(var(--gap) * 0.75); margin-bottom: var(--gap); }
 [data-script] .nv-kept-notices { display: none; }
 
-/* Signing in again in a dialog, without leaving the page. */
-.nv-reauth { display: grid; gap: var(--gap); }
-.nv-reauth-who { margin: 0; color: var(--nv-muted); font-size: calc(var(--fs) * 0.92); overflow-wrap: anywhere; }
-.nv-reauth-error { margin: 0; color: var(--nv-danger-fg); font-size: calc(var(--fs) * 0.92); }
 .nv-notification-close svg { width: calc(var(--fs) * 1.1); height: calc(var(--fs) * 1.1); }
 
 /* ---- Sidebar modes, top navigation, no top bar (wide screens) ---------------- */
@@ -3057,119 +2960,6 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 :root:not([data-script]) [data-password-toggle] { display: none; }
 .nv-login-submit { width: 100%; margin-top: calc(var(--gap) * 0.25); }
 
-.nv-column-search-row .nv-search-field { min-width: 7rem; }
-
-/* ---- The component reference --------------------------------------------- */
-
-.nv-reference { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: calc(var(--gap) * 2); align-items: start; }
-.nv-reference-toc { position: sticky; top: calc(var(--h) + var(--gap) * 2.5); max-height: calc(100vh - var(--h) - var(--gap) * 4); overflow-y: auto; font-size: calc(var(--fs) * 0.9); }
-.nv-reference-toc-group { margin: var(--gap) 0 var(--nv-space-2); color: var(--nv-muted); font-weight: 600; }
-.nv-reference-toc .nv-search-field { margin-bottom: var(--gap); }
-.nv-reference-toc-section:first-of-type .nv-reference-toc-group { margin-top: 0; }
-.nv-reference-none { color: var(--nv-muted); }
-.nv-reference-toc ul { margin: 0; padding: 0; list-style: none; }
-.nv-reference-toc a { display: block; padding: var(--nv-space-1) var(--nv-space-4); border-radius: var(--r); color: var(--nv-ink); font-family: var(--nv-mono); font-size: 0.85em; text-decoration: none; }
-.nv-reference-toc a:hover { background: var(--nv-surface-2); }
-.nv-reference-body { display: grid; gap: calc(var(--gap) * 1.2); min-width: 0; }
-.nv-reference-group { margin: var(--gap) 0 0; font-size: calc(var(--fs) * 1.25); }
-.nv-reference-group:first-child { margin-top: 0; }
-.nv-reference-item { border: 1px solid var(--nv-line); border-radius: calc(var(--r) * 1.4); background: var(--nv-surface); overflow: hidden; scroll-margin-top: calc(var(--h) + var(--gap) * 2.5); }
-.nv-reference-head { padding: var(--gap) calc(var(--gap) * 1.2) 0; }
-.nv-reference-name { margin: 0; font-size: calc(var(--fs) * 1.05); }
-.nv-reference-name code { color: var(--nv-brand-ink); }
-.nv-reference-doc { margin: var(--nv-space-2) 0 0; color: var(--nv-muted); max-width: 70ch; }
-.nv-reference-doc code,
-.nv-reference-args td code { padding: 0.05rem var(--nv-space-2); border-radius: 0.25rem; background: var(--nv-surface-2); font-family: var(--nv-mono); font-size: 0.88em; }
-.nv-reference-preview {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: calc(var(--gap) * 0.6);
-  margin: var(--gap) calc(var(--gap) * 1.2) 0;
-  padding: calc(var(--gap) * 1.2);
-  border-radius: var(--r);
-  background:
-    radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--nv-ink) 12%, transparent) 1px, transparent 0) 0 0 / 14px 14px,
-    var(--nv-surface-2);
-}
-.nv-reference-preview > :is(.nv-section, .nv-card, .nv-callout, .nv-empty-state, .nv-fieldset, .nv-field, .nv-loading-section, .nv-tabs, .nv-tab-panel, .nv-pagination, .nv-actions, .nv-control, .nv-otp, .nv-search-field, nav) { flex: 1 1 100%; }
-/* A block of code: a bar with its language and a copy button, numbered lines, and
-   colours that follow the theme. */
-.nv-code {
-  --nv-tk-delim: color-mix(in oklab, var(--nv-muted) 75%, transparent);
-  --nv-tk-comp: var(--nv-brand-ink);
-  --nv-tk-arg: #7c3aed;
-  --nv-tk-str: #047857;
-  --nv-tk-expr: #b45309;
-  --nv-tk-kw: #be185d;
-  --nv-tk-tag: #0369a1;
-  margin: var(--gap) calc(var(--gap) * 1.2) 0;
-  border: 1px solid var(--nv-line);
-  border-radius: var(--r);
-  background: color-mix(in oklab, var(--nv-surface-2) 70%, var(--nv-surface));
-  overflow: hidden;
-}
-[data-theme="dark"] .nv-code {
-  --nv-tk-arg: #c4b5fd;
-  --nv-tk-str: #6ee7b7;
-  --nv-tk-expr: #fcd34d;
-  --nv-tk-kw: #f9a8d4;
-  --nv-tk-tag: #7dd3fc;
-}
-.nv-code-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--nv-space-2) var(--nv-space-3) var(--nv-space-2) var(--nv-space-6);
-  border-bottom: 1px solid var(--nv-line);
-  background: var(--nv-surface);
-}
-.nv-code-lang { color: var(--nv-muted); font: 600 0.75rem var(--nv-mono); }
-.nv-code-body {
-  margin: 0;
-  padding: var(--nv-space-6) 0;
-  overflow-x: auto;
-  color: var(--nv-ink);
-  font: 0.82rem/1.7 var(--nv-mono);
-  counter-reset: nv-line;
-}
-/* Lines are inline: the newlines between them break them, and copy with them. */
-.nv-code-line { white-space: pre; }
-.nv-code-line::before {
-  counter-increment: nv-line;
-  content: counter(nv-line);
-  display: inline-block;
-  width: 2.2rem;
-  margin-inline-end: var(--nv-space-7);
-  padding-inline-end: var(--nv-space-5);
-  border-inline-end: 1px solid var(--nv-line);
-  color: color-mix(in oklab, var(--nv-muted) 70%, transparent);
-  text-align: end;
-  user-select: none;
-}
-.nv-tk-delim { color: var(--nv-tk-delim); }
-.nv-tk-punct { color: var(--nv-tk-delim); }
-.nv-tk-comp { color: var(--nv-tk-comp); font-weight: 600; }
-.nv-tk-arg { color: var(--nv-tk-arg); }
-.nv-tk-str { color: var(--nv-tk-str); }
-.nv-tk-expr { color: var(--nv-tk-expr); }
-.nv-tk-kw { color: var(--nv-tk-kw); font-weight: 600; }
-.nv-tk-tag { color: var(--nv-tk-tag); }
-.nv-reference-args { margin-top: var(--gap); overflow-x: auto; border-top: 1px solid var(--nv-line); }
-.nv-reference-args table { width: 100%; border-collapse: collapse; font-size: calc(var(--fs) * 0.9); }
-.nv-reference-args :is(th, td) { padding: var(--nv-space-4) calc(var(--gap) * 1.2); border-bottom: 1px solid var(--nv-line); text-align: start; vertical-align: top; }
-.nv-reference-args thead th { background: var(--nv-surface-2); color: var(--nv-muted); font-weight: 600; }
-.nv-reference-args tbody tr:last-child :is(th, td) { border-bottom: 0; }
-.nv-reference-args tbody th { white-space: nowrap; font-weight: 500; }
-.nv-reference-args tbody th code { font-family: var(--nv-mono); }
-.nv-reference-values { display: flex; flex-wrap: wrap; gap: var(--nv-space-2); max-width: 14rem; }
-.nv-reference-args .is-undocumented { background: color-mix(in oklab, var(--nv-danger) 8%, transparent); }
-.nv-reference-error { overflow-wrap: anywhere; margin: var(--gap) calc(var(--gap) * 1.2) 0; padding: var(--nv-space-5) var(--nv-space-6); border-radius: var(--r); background: color-mix(in oklab, var(--nv-danger) 10%, transparent); color: var(--nv-danger-fg); }
-@media (max-width: 64rem) {
-  .nv-reference { grid-template-columns: 1fr; }
-  .nv-reference-toc { position: static; max-height: none; }
-}
-
 /* ---- Components: copy and skeletons ------------------------------------------ */
 
 .nv-copy-done { display: none; }
@@ -3260,8 +3050,7 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 
 /* An inline logo: its SVG fills the given height and draws in the text colour. */
 .nv-logo-inline { display: inline-flex; align-items: center; gap: var(--nv-space-5); color: var(--nv-ink); }
-.nv-logo-inline svg { flex: none; }
-.nv-logo-inline svg { height: 100%; width: auto; }
+.nv-logo-inline svg { flex: none; height: 100%; width: auto; }
 
 .nv-dd-form { display: contents; }
 
@@ -3787,11 +3576,6 @@ summary.nv-row-action::marker { content: ""; }
 .nv-bulk-limit { color: var(--nv-muted); }
 .nv-bulk-actions { display: flex; flex-wrap: wrap; gap: var(--nv-space-4); }
 tr:has([data-select-row]:checked) > td { background: color-mix(in oklch, var(--nv-brand) 7%, transparent); }
-/* A cell that only carries the row's link reads as text; the row shows it can be opened. */
-.nv-cell-link.is-row-link .nv-cell-text:not([data-color]) { color: inherit; }
-.nv-cell-link.is-row-link:hover .nv-cell-text { text-decoration: none; }
-tr:has(.is-row-link) { cursor: pointer; }
-tr:has(.is-row-link):hover > td { background: var(--nv-surface-2); }
 /* A row's box no bulk action takes: it says why as a button does. */
 .nv-checkbox[data-refused] { border-style: dashed; cursor: not-allowed; }
 /* Hidden labels in the table (such as the actions' header) stay inside its scrolling
@@ -3803,9 +3587,7 @@ tr:has(.is-row-link):hover > td { background: var(--nv-surface-2); }
 /* A row's open menu stays above the rows under it. */
 .nv-table [data-trailing]:has([data-dropdown][open]) { z-index: 2; }
 .nv-table th[data-trailing],
-.nv-group-row > [data-trailing],
-.nv-table-striped tbody tr:nth-child(even) > [data-trailing],
-tr:has(.is-row-link):hover > [data-trailing] { background-color: var(--nv-surface-2); }
+.nv-group-row > [data-trailing] { background-color: var(--nv-surface-2); }
 .nv-table tbody tr:hover > td[data-trailing] {
   background: linear-gradient(color-mix(in oklab, var(--nv-surface-2) 70%, transparent), color-mix(in oklab, var(--nv-surface-2) 70%, transparent)) var(--nv-surface);
 }
@@ -3869,8 +3651,7 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
   }
   .nv-table thead tr:last-child th { flex: none; width: auto; padding: 0; border: 0; background: none; }
   .nv-table thead tr:last-child th:not(.nv-select-cell):not(:has(.nv-sort)),
-  .nv-table thead tr:last-child th[data-trailing],
-  .nv-column-search-row { display: none; }
+  .nv-table thead tr:last-child th[data-trailing] { display: none; }
   .nv-table tbody tr {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -3881,7 +3662,6 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
   .nv-table tbody tr:last-child { border-bottom: 0; }
   /* The card is tinted as one piece, its gaps too, so its cells have no background. */
   .nv-table tbody tr[data-key] > td { background: none !important; }
-  .nv-table-striped tbody tr[data-key]:nth-child(even) { background: var(--nv-surface-2); }
   .nv-table tbody tr[data-key]:hover { background: color-mix(in oklab, var(--nv-surface-2) 70%, transparent); }
   .nv-table tbody tr[data-key]:has([data-select-row]:checked) { background: color-mix(in oklch, var(--nv-brand) 7%, transparent); }
   .nv-table tbody tr[data-key]:has([data-select-row]:checked):hover { background: color-mix(in oklch, var(--nv-brand) 11%, transparent); }
@@ -3964,7 +3744,6 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
 @media (max-width: 48rem) {
   .nv-table [data-trailing] { padding-inline: calc(var(--px) * 0.5); }
 }
-
 
 /* A markdown field: modes and buttons above its text, and a preview in its place. */
 .nv-markdown { display: grid; gap: var(--nv-space-3); }

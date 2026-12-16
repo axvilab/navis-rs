@@ -305,9 +305,7 @@ impl<N: Model + Debug> RowSpec<N> {
     }
 
     fn fields(&self) -> impl Iterator<Item = &FieldSpec> {
-        self.shown
-            .iter()
-            .filter_map(|name| self.form.fields.iter().find(|spec| spec.field.name == *name))
+        self.shown.iter().filter_map(|name| self.form.spec_of(name))
     }
 }
 

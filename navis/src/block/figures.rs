@@ -219,20 +219,14 @@ impl Steps {
     }
 
     /// A step: its name, and a line under it, such as a date; `""` for none.
-    pub fn step(mut self, label: impl Into<String>, note: impl Into<String>) -> Self {
-        let step = serde_json::json!({ "label": label.into(), "note": note.into() });
-        if let Some(Value::Array(steps)) = self.0.props.get_mut("steps") {
-            steps.push(step);
-        }
-        self
+    pub fn step(self, label: impl Into<String>, note: impl Into<String>) -> Self {
+        self.add(Step::new(label).note(note))
     }
 
     /// A step with options of its own: `Step::new("Cancelled").color(Color::Danger)`.
     #[allow(clippy::should_implement_trait, reason = "adds a step, as the builder reads")]
     pub fn add(mut self, step: Step) -> Self {
-        if let Some(Value::Array(steps)) = self.0.props.get_mut("steps") {
-            steps.push(Value::Object(step.0));
-        }
+        self.0.push("steps", Value::Object(step.0));
         self
     }
 

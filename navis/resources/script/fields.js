@@ -139,8 +139,7 @@ NavisParts.push(function fields(nv) {
   }
   function limitAllRows() { document.querySelectorAll("[data-repeat-most]").forEach(limitRows); }
   document.addEventListener("htmx:afterSettle", limitAllRows);
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", limitAllRows);
-  else limitAllRows();
+  limitAllRows();
   document.addEventListener("click", function (event) {
     var button = event.target.closest && event.target.closest("[data-repeat-add], [data-repeat-remove], [data-repeat-up], [data-repeat-down]");
     if (!button) return;
@@ -244,8 +243,7 @@ NavisParts.push(function fields(nv) {
     });
   });
   document.addEventListener("htmx:afterSettle", followAllConditions);
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", followAllConditions);
-  else followAllConditions();
+  followAllConditions();
 
   // One-time codes: a digit per box, the focus moves on and back, a paste fills every
   // box, and the hidden field carries the whole code.

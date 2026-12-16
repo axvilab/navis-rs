@@ -17,17 +17,7 @@ pub(crate) async fn show_login<U: PanelUser>(
         title,
         current: "/login",
     };
-    let visitor = Visitor::<U> {
-        lang: &lang,
-        look: shell::look(&state.0, &request),
-        user: None,
-        resources: &[],
-        pages: &[],
-        notices: &[],
-        followed: &[],
-        badges: &BTreeMap::new(),
-        items: &crate::menu::Items::default(),
-    };
+    let visitor = Visitor::<U>::guest(&lang, shell::look(&state.0, &request));
     let mut data = shell::context(&state.0, &visitor, &page);
     // What a page before it says once it is done, such as "your password is changed".
     data["status"] = request.session()?.get::<Value>(STATUS_KEY).unwrap_or(Value::Null);

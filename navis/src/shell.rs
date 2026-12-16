@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 use crate::i18n;
-use crate::icon::alias;
 use crate::menu::{Items, Link, arranged};
 use crate::panel::{Navigation, Settings};
 use crate::resource::Kind;
@@ -293,6 +292,23 @@ pub(crate) struct Visitor<'a, U> {
     pub items: &'a Items,
 }
 
+impl<'a, U> Visitor<'a, U> {
+    /// Whoever isn't signed in: the panel's name, look and languages, and no menu.
+    pub(crate) const fn guest(lang: &'a str, look: Look) -> Self {
+        Self {
+            lang,
+            look,
+            user: None,
+            resources: &[],
+            pages: &[],
+            notices: &[],
+            followed: &[],
+            badges: const { &BTreeMap::new() },
+            items: const { &Items::NONE },
+        }
+    }
+}
+
 /// The language of this request: the one the user picked, else the browser's, else the panel's.
 pub(crate) fn language(settings: &Settings, request: &Request) -> String {
     let picked: Option<String> = request.session().ok().and_then(|session| session.get(LANGUAGE_KEY));
@@ -344,7 +360,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
     let sign_out = json!({
         "label": text("Sign out"),
         "url": url("/logout"),
-        "icon": settings.icons.get(alias::USER_MENU_SIGN_OUT).map(|icon| icon.svg("nv-icon")),
+        "icon": Icon::LogOut.svg("nv-icon"),
         "new_tab": false,
         "color": "gray",
         "post": true,
@@ -360,7 +376,7 @@ pub(crate) fn context<U: PanelUser>(settings: &Settings, visitor: &Visitor<'_, U
         json!({
             "label": text("Profile"),
             "url": url("/profile"),
-            "icon": settings.icons.get(alias::USER_MENU_PROFILE).map(|icon| icon.svg("nv-icon")),
+            "icon": Icon::CircleUser.svg("nv-icon"),
             "new_tab": false,
             "color": "gray",
             "post": false,

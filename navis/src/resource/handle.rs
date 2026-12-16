@@ -331,8 +331,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         });
         let asked = |name: &str| sent.contains(&name) || withheld.has(name);
         for relation in self.relations.iter().filter(|relation| asked(relation.name)) {
-            let linker = relation.linker.as_ref();
-            let Some(linker) = linker.and_then(|linker| linker.downcast_ref::<Linker<R::Model>>()) else {
+            let Some(linker) = relation.linker::<R::Model>() else {
                 continue;
             };
             let Related::Model { model, .. } = relation.related else {
@@ -853,6 +852,18 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
 }
 
 impl<R: Queries + Access + Writes + Relating> Handle<R> {
+    /// The query of this model that a related list was given with its type erased.
+    pub(super) fn base_of(&self, base: Box<dyn Any + Send>) -> laravel::Result<Builder<R::Model>> {
+        base.downcast().map(|base| *base).map_err(|_| self.foreign_base())
+    }
+
+    pub(super) fn foreign_base(&self) -> laravel::Error {
+        laravel::Error::msg(format!(
+            "Navis: a related list of `{}` was given another model's records",
+            self.info.plural
+        ))
+    }
+
     /// What saving `record` did: for another form's picker, the record as it offers it.
     pub(super) async fn saved_for(
         &self,
@@ -881,13 +892,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     }
 
     /// The files the fields hold now, with where they can be opened.
-    pub(super) async fn stored_files(
-        &self,
-        form: &FormSpec<R::Model>,
-        fields: impl Iterator<Item = &mut form::FieldView>,
-    ) {
+    pub(super) async fn stored_files(&self, form: &FormSpec<R::Model>, sections: &mut [SectionView]) {
         let shelves = form.shelves(&self.info.slug);
-        for field in fields {
+        for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
             let Some(shelf) = shelves.iter().find(|shelf| shelf.field == field.name) else {
                 continue;
             };
@@ -933,10 +940,15 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         if !answer.allowed() {
             return Err(refusal::error(&answer));
         }
-        let title = R::title(record);
-        let editable = self.may_edit(request, record).await?;
-        let deletable = self.may_delete(request, record).await?;
-        let lists = self.bases(request, record, &cx.panel.resources)?;
+        let mut drawn = RecordPage {
+            title: R::title(record),
+            sections: Vec::new(),
+            editable: self.may_edit(request, record).await?,
+            deletable: self.may_delete(request, record).await?,
+            lists: self.bases(request, record, &cx.panel.resources)?,
+            form: None,
+            record: Box::new(record.clone()),
+        };
 
         // The edit form, every control disabled, in place of the values, when asked for.
         let style = self.view_style.unwrap_or(cx.panel.view_style);
@@ -966,23 +978,15 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 .await?;
             self.fill_rows(request, RowsFrom::Read(record), &mut sections, reader)
                 .await?;
-            self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
-                .await;
-            return Ok(Some(RecordPage {
-                title,
-                sections: Vec::new(),
-                editable,
-                deletable,
-                lists,
-                form: Some(sections),
-                record: Box::new(record.clone()),
-            }));
+            self.stored_files(form, &mut sections).await;
+            drawn.form = Some(sections);
+            return Ok(Some(drawn));
         }
 
         let many = many_values(&shape, &page.rows, cx);
         let titles = page_titles(request, &shape, &page.rows, &many, cx).await?;
         let rights = [RowRights {
-            title: title.clone(),
+            title: drawn.title.clone(),
             edit: false,
             edit_refused: None,
             view: false,
@@ -1017,33 +1021,18 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                         .then(|| crate::record_view::cell_entry(header.label.clone(), "1", cell))
                 })
                 .collect();
-            return Ok(Some(RecordPage {
-                title,
-                sections: vec![EntrySection {
-                    tab: None,
-                    heading: None,
-                    description: None,
-                    columns: None,
-                    collapsible: false,
-                    collapsed: false,
-                    aside: false,
-                    legend: None,
-                    entries,
-                }],
-                editable,
-                deletable,
-                lists,
-                form: None,
-                record: Box::new(record.clone()),
-            }));
+            drawn.sections.push(EntrySection {
+                entries,
+                ..EntrySection::default()
+            });
+            return Ok(Some(drawn));
         };
 
         // What the form shows of the record, for the fields drawn as their kind asks.
         let mut fields: HashMap<&'static str, form::FieldView> = HashMap::new();
         if let Some(form) = &self.form {
             let mut sections = form::view(form, &WithheldFields::default(), Some(record), &names, cx.zone);
-            self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
-                .await;
+            self.stored_files(form, &mut sections).await;
             self.fill_rows(request, RowsFrom::Read(record), &mut sections, reader)
                 .await?;
             fields.extend(
@@ -1055,15 +1044,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         }
         let form_columns = columns.map(form::Columns::count);
         let mut sections = vec![EntrySection {
-            tab: None,
-            heading: None,
-            description: None,
             columns: form_columns,
-            collapsible: false,
-            collapsed: false,
-            aside: false,
-            legend: None,
-            entries: Vec::new(),
+            ..EntrySection::default()
         }];
         // The columns of the section the values are in, for a fieldset that sets none.
         let mut section_columns = form_columns;
@@ -1169,15 +1151,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             }
         }
         sections.retain(|section| !section.entries.is_empty() || section.tab.is_some());
-        Ok(Some(RecordPage {
-            title,
-            sections,
-            editable,
-            deletable,
-            lists,
-            form: None,
-            record: Box::new(record.clone()),
-        }))
+        drawn.sections = sections;
+        Ok(Some(drawn))
     }
 
     /// The listed morph-to one of whose columns is `name`: its name, and the columns that hold

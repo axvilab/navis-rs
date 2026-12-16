@@ -85,11 +85,7 @@ impl View {
     }
 
     fn needs(mut self, files: &str, namespace: &str, file: &str) -> Self {
-        let named = serde_json::json!([namespace, file]);
-        match self.0.props.get_mut(files) {
-            Some(Value::Array(files)) => files.push(named),
-            _ => self.0.set(files, vec![named]),
-        }
+        self.0.push(files, serde_json::json!([namespace, file]));
         self
     }
 

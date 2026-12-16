@@ -13,7 +13,6 @@ use super::columns::Arranged;
 use super::list::{Shape, ViewContext};
 use super::{ManyCell, ManyReader, MorphColumn, Read, TitleLookup};
 use crate::format::Formats;
-use crate::i18n::Names;
 
 /// How many rows are read from the database at a time.
 pub(crate) const CHUNK: u64 = 500;
@@ -54,10 +53,7 @@ pub(crate) fn columns<M: Model>(
     mut related: HashMap<String, Related>,
     cx: &ViewContext<'_>,
 ) -> (Vec<String>, Vec<CsvColumn<M>>) {
-    let names = Names {
-        i18n: cx.i18n,
-        lang: cx.lang,
-    };
+    let names = cx.names();
     // A currency's decimals don't depend on the language.
     let formats = Formats::new("en");
     let arranged = Arranged::new(shape.table(), shape.columns(), cx.columns);

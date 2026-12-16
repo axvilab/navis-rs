@@ -133,8 +133,7 @@ impl<M: Model> TableSpec<M> {
         if let Some(column) = own.find(|column| column.name == group.name && column.many.is_none()) {
             return Some(column.clone());
         }
-        let field = M::META.columns.iter().find(|field| field.name == group.field)?;
-        Some(ColumnSpec::new(group.name, Read::Field(field.value, field.field)))
+        Some(ColumnSpec::new(group.name, Read::column(group.field)?))
     }
 }
 

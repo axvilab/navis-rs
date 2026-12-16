@@ -87,17 +87,7 @@ fn card<U: PanelUser>(
         lang: &lang,
     };
     let title = names.text(title);
-    let visitor = Visitor::<U> {
-        lang: &lang,
-        look: shell::look(&state.0, request),
-        user: None,
-        resources: &[],
-        pages: &[],
-        notices: &[],
-        followed: &[],
-        badges: &BTreeMap::new(),
-        items: &crate::menu::Items::default(),
-    };
+    let visitor = Visitor::<U>::guest(&lang, shell::look(&state.0, request));
     let mut data = shell::context(
         &state.0,
         &visitor,
@@ -605,7 +595,7 @@ pub(crate) async fn profile_submit<U: PanelUser>(
             .into());
     }
     let user = visit.user.clone();
-    let answer = page_submit(&state, visit, page, None, (parts, &mut request)).await;
+    let answer = page_submit(&state, visit, page, (None, None), (parts, &mut request)).await;
     match &answer {
         Err(error) if wrong_current_password(error) => laravel::rate_limit::hit(&key, CURRENT_PASSWORD).await?,
         Ok(_) if sent.form.as_deref() == Some("details") => {

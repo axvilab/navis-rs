@@ -126,7 +126,6 @@ impl<U> Visit<U> {
         ViewContext {
             lang: &self.lang,
             i18n: &state.0.i18n,
-            icons: &state.0.icons,
             now: laravel::now().timestamp(),
             zone: &state.0.timezone,
             url,
@@ -307,7 +306,7 @@ async fn let_in<U: PanelUser>(
             crate::menu::Items::of(&state.0, &context).await?,
         )
     } else {
-        Default::default()
+        (BTreeMap::new(), crate::menu::Items::NONE)
     };
     context.remember(request);
     Ok(Ok(Visit {

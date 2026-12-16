@@ -159,7 +159,7 @@ impl<M: Model> FormSpec<M> {
     fn depends_on(&mut self, other: &'static str, offers: Offers) {
         let model = M::META.name;
         let field = self.last().field.name;
-        let Some(named) = self.fields.iter().find(|spec| spec.field.name == other) else {
+        let Some(named) = self.spec_of(other) else {
             panic!(
                 "Navis: the form of `{model}` offers the options of `{field}` for what `{other}` holds, but its input struct has no `{other}`"
             );
@@ -204,7 +204,7 @@ impl<M: Model> FormSpec<M> {
             .map(|spec| spec.field.name)
             .collect();
         for (at, name) in order.iter().enumerate() {
-            let Some(spec) = self.fields.iter().find(|spec| spec.field.name == *name) else {
+            let Some(spec) = self.spec_of(name) else {
                 continue;
             };
             let Some(depends) = &spec.depends else { continue };
@@ -245,24 +245,13 @@ impl<M: Model> FormSpec<M> {
             .filter(|spec| !hidden.contains(&spec.field.name))
             .filter_map(|spec| {
                 let Depends { other, offers } = spec.depends.clone()?;
-                let from = if hidden.contains(&other) {
-                    From::Absent
-                } else if disabled.contains(&other) {
-                    From::Shown
-                } else {
-                    From::Sent
-                };
                 Some(Wait {
                     field: spec.field.name,
                     sent: !disabled.contains(&spec.field.name),
                     kept: spec.field.sometimes,
                     other,
-                    from,
-                    kind: self
-                        .fields
-                        .iter()
-                        .find(|spec| spec.field.name == other)
-                        .and_then(FieldSpec::fills),
+                    from: From::of(other, &hidden, &disabled),
+                    kind: self.spec_of(other).and_then(FieldSpec::fills),
                     offers,
                 })
             })

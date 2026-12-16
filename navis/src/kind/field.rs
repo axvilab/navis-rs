@@ -7,7 +7,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::{self, Date};
 use laravel::time::tz::TimeZone;
 
-use super::{CellValue, MinorMoneyKind, MoneyKind};
+use super::{CellValue, MinorMoneyKind, MoneyKind, money_of};
 use crate::block::View;
 use crate::format::Formats;
 use crate::i18n::I18n;
@@ -378,12 +378,8 @@ fn read_as<K: FieldKind<T>, T>(kind: &dyn Any, sent: &str, cx: &FieldContext<'_>
 
 impl Fills {
     pub(crate) fn new<K: FieldKind<T>, T>(kind: K) -> Self {
-        let any: &dyn Any = &kind;
-        let money = any
-            .downcast_ref::<MoneyKind>()
-            .map(|money| (money.currency, false))
-            .or_else(|| any.downcast_ref::<MinorMoneyKind>().map(|money| (money.currency, true)));
-        let markdown = any.is::<MarkdownKind>();
+        let money = money_of(&kind);
+        let markdown = (&kind as &dyn Any).is::<MarkdownKind>();
         Self {
             kind: Arc::new(kind),
             control: control_as::<K, T>,

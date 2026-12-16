@@ -27,6 +27,90 @@ pub(super) fn form_view<U: PanelUser>(
     Ok(view(template, data))
 }
 
+/// A form to draw again as it was sent.
+pub(super) struct FormAgain<'a> {
+    /// The record it changes, none for a new one.
+    pub(super) key: Option<&'a str>,
+    /// The records its pickers picked, which it shows as sent.
+    pub(super) picks: &'a serde_json::Map<String, Value>,
+    /// The form whose picker the record is for.
+    pub(super) picking: Option<&'a PickTarget>,
+    /// The related list of another record a new record is created from.
+    pub(super) via: Option<&'a ViaShown>,
+    /// The record a new one is a copy of, and the columns the copy leaves out.
+    pub(super) copied: (Option<String>, Option<String>),
+    pub(super) back: &'a str,
+    /// Whether the field that takes the focus of an opened form takes it now.
+    pub(super) autofocus: bool,
+}
+
+/// The template and data of a form sent by the script, drawn again.
+pub(super) async fn form_again<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    resource: &dyn AnyResource,
+    request: &Request,
+    again: FormAgain<'_>,
+) -> laravel::Result<(&'static str, Value)> {
+    let FormAgain {
+        key,
+        picking,
+        via,
+        back,
+        ..
+    } = again;
+    let reader = Reader {
+        sent: Some(again.picks),
+        ..reader(state, visit)
+    };
+    let dialog = from_dialog(request);
+    let mut form = match key {
+        Some(key) => match resource.edit_form(request, key, reader).await? {
+            Some(form) => Some(form),
+            None => return Err(laravel::abort(404)),
+        },
+        None => None,
+    };
+    let mut sections = match &mut form {
+        Some(form) => std::mem::take(&mut form.sections),
+        None => resource.new_form(request, reader).await?,
+    };
+    // Still tied to the list's record.
+    if let Some(via) = via {
+        via.lock(&mut sections);
+    }
+    if !again.autofocus {
+        form::without_autofocus(&mut sections);
+    }
+    let editing = key.zip(form.as_ref()).map(|(key, form)| Editing {
+        key,
+        title: &form.title,
+        deletable: &form.deletable,
+    });
+    let (template, mut data) = form_data(state, visit, resource, sections, editing, back, dialog)?;
+    if key.is_some() {
+        limit_form(state, request, resource, &mut data).await?;
+    } else {
+        data["replicate"] = Value::from(again.copied.0);
+        data["except"] = Value::from(again.copied.1);
+    }
+    if let Some(via) = via {
+        in_list(&mut data, &via.via);
+    }
+    if let Some(picking) = picking {
+        data["picking"] = picking.view();
+    }
+    if !dialog {
+        let which = match key {
+            Some(_) => crate::screen::Which::Edit,
+            None => crate::screen::Which::Create,
+        };
+        let record = form.as_ref().map(|form| &form.record);
+        place_blocks(state, visit, resource, (which, record), request, &mut data).await?;
+    }
+    Ok((template, data))
+}
+
 /// The template and data of [`form_view`].
 pub(super) fn form_data<U: PanelUser>(
     state: &State,
@@ -203,7 +287,7 @@ pub(crate) async fn create<U: PanelUser>(
         return Err(refusal::error(&may_create));
     }
     let back = back_on(&state, resource.as_ref(), &request, query.back.as_deref());
-    let draft = restore_draft(&request, &state.0.url(&format!("/{slug}/create")))?;
+    let draft = restore_draft(&request, &form_url(&state, &slug, None))?;
     // Back from choosing a record, the copy's form is still the copy's.
     let of_draft = |name: &str| draft.get(name).and_then(Value::as_str).map(str::to_owned);
     let replicate = query.replicate.clone().or_else(|| of_draft("_replicate"));
@@ -282,12 +366,7 @@ pub(crate) async fn edit<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    restore_draft(
-        &request,
-        &state
-            .0
-            .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(&key))),
-    )?;
+    restore_draft(&request, &edit_url(&state, &slug, &key))?;
     // Opened from a related list that takes editing away there is no form; one that takes
     // deleting away offers no delete.
     let limits = relation_limits(&state, resource.as_ref(), query.via.as_deref());

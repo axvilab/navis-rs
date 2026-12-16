@@ -714,7 +714,7 @@ impl<M: Model, C> RecordView<M, C> {
 }
 
 /// One value on the page, as its template draws it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub(crate) struct EntryView {
     pub name: String,
     pub label: String,
@@ -762,7 +762,7 @@ impl EntryView {
 }
 
 /// A run of values under one heading; the values before the first section have none.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub(crate) struct EntrySection {
     /// The tab this run of values starts.
     pub tab: Option<crate::form::PartView>,
@@ -797,17 +797,11 @@ pub(crate) fn field_entry(name: &'static str, label: String, span: &'static str,
         label,
         span,
         kind: field.control,
-        cell: None,
         field: Some(field),
         html,
         empty,
         label_position: LabelPosition::Above.as_str(),
-        placeholder: None,
-        hint: None,
-        helper: None,
-        prefix: None,
-        suffix: None,
-        color: None,
+        ..EntryView::default()
     }
 }
 
@@ -820,15 +814,8 @@ pub(crate) fn cell_entry(label: String, span: &'static str, cell: Cell) -> Entry
         kind: "cell",
         empty: cell.empty,
         cell: Some(cell),
-        field: None,
-        html: None,
         label_position: LabelPosition::Above.as_str(),
-        placeholder: None,
-        hint: None,
-        helper: None,
-        prefix: None,
-        suffix: None,
-        color: None,
+        ..EntryView::default()
     }
 }
 

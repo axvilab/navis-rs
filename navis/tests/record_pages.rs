@@ -248,6 +248,8 @@ async fn a_record_has_its_own_page() -> laravel::Result<()> {
             "<strong>Strong</strong> rope",
         ])
         .assert_dont_see("Ships today")
+        // Each label is above its value, as no `label_position` says otherwise.
+        .assert_dont_see("data-label=\"\"")
         .assert_see("href=\"/admin/products/1/edit\"")
         .assert_see("id=\"nv-delete-record\"")
         .assert_see("href=\"/admin/products\"");
