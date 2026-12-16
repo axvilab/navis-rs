@@ -207,7 +207,7 @@ impl<U: PanelUser> Plugin<U> for ActivityLog<U> {
             .page::<activity_settings>()
             .page::<signature<U>>()
             .menu([MenuItem::link("Log files", "/logs").allowed(|cx: &PageContext<U>| cx.user().can_access_panel())])
-            .views(laravel::embed!("resources/views"))
+            .templates(laravel::embed!("resources/views"))
             .assets(laravel::embed!("public"))
             .translations(Language::Uk, include_str!("../lang/uk.json"))
     }

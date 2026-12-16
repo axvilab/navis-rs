@@ -9,7 +9,7 @@ NavisParts.push(function sections(nv) {
   // it in this browser, under that key.
   function restoreFolds(scope) {
     scope.querySelectorAll("details[data-persist]").forEach(function (details) {
-      var saved = localStorage.getItem(details.dataset.persist);
+      var saved = nv.recall("localStorage", details.dataset.persist);
       if (saved) details.open = saved === "open";
     });
   }
@@ -18,7 +18,7 @@ NavisParts.push(function sections(nv) {
   document.addEventListener("toggle", function (event) {
     var details = event.target;
     if (details.tagName !== "DETAILS" || !details.dataset.persist) return;
-    localStorage.setItem(details.dataset.persist, details.open ? "open" : "closed");
+    nv.remember("localStorage", details.dataset.persist, details.open ? "open" : "closed");
   }, true);
   document.addEventListener("htmx:afterSettle", function (event) {
     if (!nv.isPageSwap(event)) restoreFolds(event.detail.elt);

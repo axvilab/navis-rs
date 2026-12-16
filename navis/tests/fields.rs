@@ -397,6 +397,21 @@ async fn markdown_is_written_with_marks_and_previewed_safely(connection: Connect
         .assert_dont_see("markdown.js");
     app.get("/vendor/navis/js/markdown.js").await.assert_ok();
 
+    // The browser drops the first newline of a text box, so one the text begins with is kept.
+    app.scope(async || {
+        create!(Product {
+            name: "Rope",
+            sku: "NT-1",
+            price_cents: 2490,
+            status: "published",
+            notes: Some("\nDry rope".to_owned()),
+        })
+        .await
+    })
+    .await?;
+    let page = app.get("/admin/products/1/edit").acting_as(&admin).await;
+    assert!(page.assert_ok().text().contains(">\n\nDry rope</textarea>"));
+
     // The preview is the panel's: cleaned, and only for people inside it.
     app.post("/admin/markdown")
         .acting_as(&admin)

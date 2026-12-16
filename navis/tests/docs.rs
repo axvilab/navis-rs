@@ -1242,14 +1242,14 @@ mod plugin_views_guide {
 
         fn extend(&self, panel: Extension<U>) -> Extension<U> {
             panel
-                .views(laravel::embed!("resources/views"))
+                .templates(laravel::embed!("resources/views"))
                 .assets(laravel::embed!("public"))
                 .translations(Language::Uk, include_str!("../lang/uk.json"))
         }
     }
 
     use laravel::view::data;
-    use navis::block::{Block, View};
+    use navis::block::{Block, Template};
 
     #[derive(serde::Serialize)]
     pub struct Change {
@@ -1257,12 +1257,12 @@ mod plugin_views_guide {
         pub by: String,
     }
 
-    pub struct Timeline(View);
+    pub struct Timeline(Template);
 
     impl Timeline {
         pub fn new(changes: Vec<Change>) -> Self {
             Self(
-                View::new("navis-activity::timeline", data! { changes })
+                Template::new("navis-activity::timeline", data! { changes })
                     .stylesheet("navis-activity", "timeline.css")
                     .script("navis-activity", "timeline.js"),
             )
@@ -1282,7 +1282,9 @@ mod plugin_views_guide {
     impl<T: Textual> FieldKind<T> for Counted {
         fn control(&self, _: &FieldContext<'_>) -> Control {
             let most = self.most;
-            Control::view(View::new("navis-activity::counted", data! { most }).script("navis-activity", "counted.js"))
+            Control::template(
+                Template::new("navis-activity::counted", data! { most }).script("navis-activity", "counted.js"),
+            )
         }
     }
 }

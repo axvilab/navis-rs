@@ -19,13 +19,13 @@ All notable changes to Navis are written down here. The format follows
   sets its names, adds to its table and its form, and says who may do what. The application has the
   last word, whichever is written first. A column of another model doesn't compile, and changing a
   resource the panel doesn't have stops the start.
-- Blocks and controls drawn by a plugin: `block::View::new("navis-activity::timeline", data! {
+- Blocks and controls drawn by a plugin: `block::Template::new("navis-activity::timeline", data! {
   changes })` draws a template, and `.stylesheet(..)` and `.script(..)` name the files it needs,
-  which load only where it shows. `Control::view(..)` edits a form's field with one. A plugin gives
-  its templates and files in `extend`, `.views(laravel::embed!("resources/views"))` and
+  which load only where it shows. `Control::template(..)` edits a form's field with one. A plugin gives
+  its templates and files in `extend`, `.templates(laravel::embed!("resources/views"))` and
   `.assets(laravel::embed!("public"))`, under its `NAME`, and an application overrides a template in
   `resources/views/vendor`. The page tells scripts of each part it swaps in with the event
-  `navis:ready`. See "Views" in `docs/plugins.md`.
+  `navis:ready`. See "Templates" in `docs/plugins.md`.
 - A plugin's page on the application's records: a page that takes an `AnyRecord` is added with
   `.record_page::<history>(Records::of::<Orders>().and::<Products>())`, or `Records::every()`, and
   is a tab of each record, for who may see the record. `AnyRecord` gives the record's resource,
@@ -55,6 +55,14 @@ All notable changes to Navis are written down here. The format follows
 - With `.languages([Language::Uk, Language::En])` an English reader gets the panel in English, where
   the built-in texts came in the first language. A text of the first language takes its own
   plural, not the reader's.
+- Two forms on one page with a Markdown field of the same name: a form sent back with errors no
+  longer puts its text into the other's field.
+- A link in a table's cell shows a focus ring when a keyboard reaches it.
+- A screen reader reads the error of a select, a longer text and a Markdown field with the field.
+- In a browser that forbids storage the panel's script works, and only remembers nothing.
+- Titles of records no longer stay as keys until a restart when the first visitor leaves while the
+  panel learns them.
+- Steps and the buttons on an uploaded picture are mirrored in right-to-left languages.
 
 ## [0.8.0] - 2026-12-16
 

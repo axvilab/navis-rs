@@ -917,7 +917,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         request: &Request,
         key: &str,
         cx: &ViewContext<'_>,
-    ) -> laravel::Result<Option<RecordPage>> {
+    ) -> laravel::Result<Option<DrawnRecord>> {
         if !self.actions.view {
             return Ok(None);
         }
@@ -940,7 +940,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         if !answer.allowed() {
             return Err(refusal::error(&answer));
         }
-        let mut drawn = RecordPage {
+        let mut drawn = DrawnRecord {
             title: R::title(record),
             sections: Vec::new(),
             editable: self.may_edit(request, record).await?,

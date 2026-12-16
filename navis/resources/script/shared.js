@@ -95,13 +95,25 @@ NavisParts.push(function shared(nv) {
     });
   }
 
+  // What this browser (`localStorage`) or this tab (`sessionStorage`) keeps for the panel. One
+  // that forbids storage throws at the very mention: the panel works on and remembers nothing.
+  nv.recall = function (storage, key) {
+    try { return window[storage].getItem(key); } catch (error) { return null; }
+  };
+  nv.remember = function (storage, key, value) {
+    try { window[storage].setItem(key, value); } catch (error) {}
+  };
+
   // The scripts a plugin's blocks need, `data-scripts` with their addresses: each is loaded
-  // once, after the one named before it.
+  // once, after the one named before it. One that doesn't come is said in the console, and the
+  // rest still load.
   function loadScripts(root) {
     within(root || document, "[data-scripts]").forEach(function (element) {
       JSON.parse(element.dataset.scripts).reduce(function (before, src) {
-        return before.then(function () { return loadLibrary(src, src); });
-      }, Promise.resolve()).catch(function () {});
+        return before.then(function () { return loadLibrary(src, src); }).catch(function () {
+          console.error("Navis: the script " + src + " didn't load.");
+        });
+      }, Promise.resolve());
     });
   }
 

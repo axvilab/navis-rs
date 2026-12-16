@@ -11,10 +11,10 @@
   {{ nv.empty_state(heading=heading, description=description, icon=error_icon, icon_color="gray" if status == 404 or status == 401 or expired else "danger", heading_tag="h1", contained=false, actions=back) }}
 </div>
 {% endblock content %}
-{% block body %}{% if user %}{{ super() }}{% else %}<main class="nv-login nv-error-alone" id="content">{{ slots.simple_layout_start | default("") | safe }}
+{% block body %}{% if user %}{{ super() }}{% else %}<main class="nv-login nv-error-alone" id="content">
 <div class="nv-error-page">
   {% if not expired %}<p class="nv-error-code" aria-hidden="true">{{ status }}</p>{% endif %}
   {% set back %}{% if action %}{{ nv.button(label=action.label, href=action.url, icon=action.icon) }}{% else %}{{ nv.button(label=__("Sign in", lang=lang), href=panel ~ "/login", icon="log-in") }}{% endif %}{% endset %}
   {{ nv.empty_state(heading=heading, description=description, icon=error_icon, icon_color="gray" if status == 404 or status == 401 or expired else "danger", heading_tag="h1", actions=back) }}
 </div>
-{{ slots.simple_layout_end | default("") | safe }}</main>{% endif %}{% endblock body %}
+</main>{% endif %}{% endblock body %}

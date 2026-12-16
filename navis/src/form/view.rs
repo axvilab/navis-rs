@@ -20,7 +20,7 @@ pub(crate) struct FieldView {
     /// own box such as `color`, or a control drawn in its own way, such as `files`.
     pub control: &'static str,
     /// What a control of a kind's own is drawn from.
-    pub view: Option<serde_json::Map<String, serde_json::Value>>,
+    pub drawing: Option<serde_json::Map<String, serde_json::Value>>,
     /// The record's value; empty for a new record and always for a password.
     pub value: String,
     pub required: bool,
@@ -445,8 +445,8 @@ pub(super) fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Name
         );
     }
     FieldView {
-        view: match &drawn.shape {
-            Drawn::View(view) => Some(view.clone()),
+        drawing: match &drawn.shape {
+            Drawn::Template(drawing) => Some(drawing.clone()),
             _ => None,
         },
         name: field.name,
@@ -676,7 +676,11 @@ impl ColumnView {
             },
             name: view.name,
             label: view.label,
-            control: if view.control == "view" { "text" } else { view.control },
+            control: if view.control == "template" {
+                "text"
+            } else {
+                view.control
+            },
             required: view.required,
             step: view.step,
             min: view.min,

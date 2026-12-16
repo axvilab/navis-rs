@@ -81,7 +81,7 @@ mod window;
 
 pub use crate::action::kind::{BulkAction, FieldAction, RowAction};
 pub use crate::action::{Action, ActionName, Actions, Done, Filled, Notice, Permission, Shown, Values};
-pub use crate::any_record::{AnyRecord, RecordTab, Records};
+pub use crate::any_record::{AnyRecord, RecordPage, Records};
 pub use crate::block::{InputField, InputForm};
 pub use crate::commands::NewUser;
 pub use crate::form::{AfterSave, Columns, FileKind, Form, Place, RowForm};

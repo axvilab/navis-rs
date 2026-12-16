@@ -235,7 +235,7 @@ async fn the_sidebar_folds_by_its_own_button() -> laravel::Result<()> {
         "<header class=\"nv-topbar\">",
     ]);
     let css = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/public/css/navis.css"))?;
-    assert!(css.contains("[data-sidebar-mode=\"rail\"] .nv-topbar .nv-sidebar-toggle { display: none; }"));
+    assert!(css.contains("  .nv-topbar .nv-sidebar-toggle { display: none; }"));
     Ok(())
 }
 

@@ -5,8 +5,6 @@ NavisParts.push(function requests(nv) {
   // For the other files.
   nv.formSent = formSent;
 
-  var root = document.documentElement;
-
   // A form being sent: its submit button shows a spinner, and pressing it again does
   // nothing until the answer comes (HTMX) or the page leaves.
   document.addEventListener("submit", function (event) {
@@ -165,28 +163,5 @@ NavisParts.push(function requests(nv) {
         field.classList.remove("is-searching");
       });
     });
-  });
-
-  // SPA links: a thin bar while the next page loads; pages listed as exceptions load
-  // the usual way; the new page gets ready like a loaded one.
-  function isPageLoad(event) {
-    return event.detail.boosted || event.detail.target === document.body;
-  }
-
-  document.addEventListener("htmx:confirm", function (event) {
-    if (!event.detail.elt || !event.detail.elt.hasAttribute || !document.body.hasAttribute("hx-boost")) return;
-    var exceptions = (document.body.dataset.spaExceptions || "").split(" ").filter(Boolean);
-    var path = event.detail.path || "";
-    var link = event.detail.elt.closest("a[href]");
-    if (link && exceptions.some(function (prefix) { return path.indexOf(prefix) === 0; })) {
-      event.preventDefault();
-      window.location.href = link.href;
-    }
-  });
-  document.addEventListener("htmx:beforeRequest", function (event) {
-    if (isPageLoad(event)) root.setAttribute("data-navigating", "");
-  });
-  document.addEventListener("htmx:afterRequest", function () {
-    root.removeAttribute("data-navigating");
   });
 });

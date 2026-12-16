@@ -2,11 +2,8 @@
 {% import "navis::components" as nv %}
 {% block body %}
 <main class="nv-login" id="content">
-  {{ slots.simple_layout_start | default("") | safe }}
-  {{ slots.login_form_before | default("") | safe }}
   <form method="post" action="{{ panel }}/login" class="nv-login-card" novalidate>
     <input type="hidden" name="_token" value="{{ csrf_token() }}">
-    {{ slots.simple_page_start | default("") | safe }}
     <div class="nv-login-brand">{% include "navis::partials.brand" %}</div>
     <h1 class="nv-login-title">{{ __("Please sign in", lang=lang) }}</h1>
     {%- if throttled is defined and throttled %}
@@ -30,9 +27,6 @@
     {%- endif %}
     {{ nv.checkbox(name="remember", id="nv-remember", label=__("Remember me", lang=lang), checked=false) }}
     {{ nv.button(label=__("Sign in", lang=lang), type="submit", class="nv-login-submit") }}
-    {{ slots.simple_page_end | default("") | safe }}
   </form>
-  {{ slots.login_form_after | default("") | safe }}
-  {{ slots.simple_layout_end | default("") | safe }}
 </main>
 {% endblock body %}

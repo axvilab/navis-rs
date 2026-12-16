@@ -21,11 +21,11 @@ NavisParts.push(function progress(nv) {
   // What this tab did with a batch's notice, kept over its pages: `shown`, so a screen reader
   // isn't told of it again on each, or `closed`.
   function kept(item) {
-    return sessionStorage.getItem("nv-batch:" + item.dataset.batch);
+    return nv.recall("sessionStorage", "nv-batch:" + item.dataset.batch);
   }
 
   function keep(item, state) {
-    sessionStorage.setItem("nv-batch:" + item.dataset.batch, state);
+    nv.remember("sessionStorage", "nv-batch:" + item.dataset.batch, state);
   }
 
   // A new notice of a batch. One closed while its batch ran stays out of sight, and still brings
@@ -101,7 +101,7 @@ NavisParts.push(function progress(nv) {
   // A new notice, which a screen reader hears. A batch that is gone, or whose user signed out in
   // another tab, has no news.
   function ended(item, view) {
-    sessionStorage.removeItem("nv-batch:" + item.dataset.batch);
+    try { sessionStorage.removeItem("nv-batch:" + item.dataset.batch); } catch (error) {}
     var focused = item.contains(document.activeElement);
     item.remove();
     var news = view && nv.notify(view);

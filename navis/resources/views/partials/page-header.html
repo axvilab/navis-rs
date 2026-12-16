@@ -7,21 +7,19 @@
 <header class="nv-page-header">
   <div class="nv-page-heading">
     {% if breadcrumbs %}{{ nv.breadcrumbs(crumbs=breadcrumbs, back=back) }}{% endif %}
-    {{ slots.page_heading_before | default("") | safe }}
     {%- if heading_icon | default(none) %}
     <div class="nv-page-title-row"><span class="nv-icon-tile" data-color="{{ heading_color | default("primary") }}">{{ svg_icon(name=heading_icon) }}</span><h1 class="nv-page-title">{{ heading | default(title) }}</h1></div>
     {%- else %}
     <h1 class="nv-page-title">{{ heading | default(title) }}</h1>
     {%- endif %}
     {% if subheading %}<p class="nv-page-subheading">{{ subheading }}</p>{% endif %}
-    {{ slots.page_heading_after | default("") | safe }}
   </div>
   {%- set own = header_action %}
   {%- set lead = edit if edit is defined else none %}
   {%- set record = delete if delete is defined else none %}
   {%- set record_extra = record_actions if record_actions is defined else none %}
   {%- set walk = neighbours if neighbours is defined else none %}
-  {% if own or lead or record or record_extra or walk or slots.page_actions | default("") or slots.page_header_actions_before | default("") or slots.page_header_actions_after | default("") %}{% call nv.actions(align="end") %}{{ slots.page_header_actions_before | default("") | safe }}
+  {% if own or lead or record or record_extra or walk or page_actions | default("") %}{% call nv.actions(align="end") %}
     {%- if walk %}{% call nv.button_group(label=__("Records")) %}
     {{- nv.icon_button(label=__("Previous record"), icon="chevron-left", variant="outlined", href=walk.previous, disabled=not walk.previous, keys="arrowleft") }}
     {{- nv.icon_button(label=__("Next record"), icon="chevron-right", variant="outlined", href=walk.next, disabled=not walk.next, keys="arrowright") }}
@@ -29,5 +27,5 @@
     {%- if lead %}{{ nv.button(label=__("Edit"), href=lead.url, color="primary", variant="outlined", icon="pencil", keys="e", refused=lead.refused, attrs=lead.attrs) }}{% endif %}
     {%- if record or record_extra %}{{ nv.record_actions(delete=record, actions=record_extra, lang=lang) }}{% endif %}
     {%- if own %}{{ nv.button(label=own.label, href=own.url, color=own.color, variant=own.variant, icon=own.icon, type=own.type, confirm=own.confirm, confirm_description=own.confirm_description, confirm_label=own.confirm_label, refused=own.refused, attrs=own.attrs) }}{% endif %}
-    {{- slots.page_actions | default("") | safe }}{{ slots.page_header_actions_after | default("") | safe }}{% endcall %}{% endif %}
+    {{- page_actions | default("") | safe }}{% endcall %}{% endif %}
 </header>

@@ -7,7 +7,7 @@ use laravel::http::StatusCode;
 use laravel::model::{self, create, model};
 use laravel::testing::prelude::*;
 use laravel::view::data;
-use navis::block::View;
+use navis::block::Template;
 use navis::{Extension, Language, Page, PageContext, Panel, PanelUser, Plugin, Resource};
 use navis_activity::{Activity, ActivityLog, Change, Timeline};
 use support::*;
@@ -31,19 +31,19 @@ async fn empty(_cx: PageContext<User>) -> navis::Result<Page> {
 
 #[navis::page(slug = "no-template")]
 async fn no_template(_cx: PageContext<User>) -> navis::Result<Page> {
-    Ok(Page::new("None").add(View::new("navis-activity::nothing", data! {})))
+    Ok(Page::new("None").add(Template::new("navis-activity::nothing", data! {})))
 }
 
 #[navis::page(slug = "no-file")]
 async fn no_file(_cx: PageContext<User>) -> navis::Result<Page> {
     let changes: [Change; 0] = [];
     Ok(Page::new("None")
-        .add(View::new("navis-activity::timeline", data! { changes }).script("navis-activity", "nothing.js")))
+        .add(Template::new("navis-activity::timeline", data! { changes }).script("navis-activity", "nothing.js")))
 }
 
 #[navis::page(slug = "no-map")]
 async fn no_map(_cx: PageContext<User>) -> navis::Result<Page> {
-    Ok(Page::new("None").add(View::new("navis-activity::timeline", "words")))
+    Ok(Page::new("None").add(Template::new("navis-activity::timeline", "words")))
 }
 
 async fn opened(panel: Panel<User>) -> laravel::Result<(Application, User)> {

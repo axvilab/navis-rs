@@ -57,7 +57,7 @@ running application.
 | `.menu([..])` | entries of the menu |
 | `.adjust::<R>(..)` | changes to a resource by [the plugin's settings](#settings) |
 | `.translations(Language::Uk, ..)` | its words in a language; the application's own win over them |
-| `.views(..)`, `.assets(..)` | its [templates and files](#views-blocks-and-controls-with-a-template-of-your-own) |
+| `.templates(..)`, `.assets(..)` | its [templates and files](#templates-blocks-and-controls-with-a-template-of-your-own) |
 
 Two resources or pages at one address stop the start, with a message that names the plugin.
 
@@ -455,7 +455,7 @@ On a field that doesn't hold whole numbers it doesn't compile. Files, lists and 
 related records are drawn in the panel's own way and take no kind. A kind is kept once per
 field, when the panel starts.
 
-## Views: blocks and controls with a template of your own
+## Templates: blocks and controls with a template of your own
 
 What the panel's blocks don't draw, a plugin draws with a template, a stylesheet and a script of
 its own. It gives them to the panel in `extend`, under its `NAME`:
@@ -466,7 +466,7 @@ impl<U: PanelUser> Plugin<U> for ActivityLog<U> {
 
     fn extend(&self, panel: Extension<U>) -> Extension<U> {
         panel
-            .views(laravel::embed!("resources/views"))
+            .templates(laravel::embed!("resources/views"))
             .assets(laravel::embed!("public"))
             .translations(Language::Uk, include_str!("../lang/uk.json"))
     }
@@ -476,12 +476,12 @@ impl<U: PanelUser> Plugin<U> for ActivityLog<U> {
 `NAME` is the crate's name: letters, digits and dashes, anything else doesn't compile. Two plugins
 of one name stop the start.
 
-`block::View` is a block drawn by a template, with the files it needs. Wrap it in a type, so that
+`block::Template` is a block drawn by a template, with the files it needs. Wrap it in a type, so that
 an application writes Rust and never sees the template:
 
 ```rust
 use laravel::view::data;
-use navis::block::{Block, View};
+use navis::block::{Block, Template};
 
 #[derive(serde::Serialize)]
 pub struct Change {
@@ -489,12 +489,12 @@ pub struct Change {
     pub by: String,
 }
 
-pub struct Timeline(View);
+pub struct Timeline(Template);
 
 impl Timeline {
     pub fn new(changes: Vec<Change>) -> Self {
         Self(
-            View::new("navis-activity::timeline", data! { changes })
+            Template::new("navis-activity::timeline", data! { changes })
                 .stylesheet("navis-activity", "timeline.css")
                 .script("navis-activity", "timeline.js"),
         )
@@ -557,13 +557,15 @@ loads, then whatever `navis:ready` brings, in `detail.root`:
 
 The same element may come twice, which is what `data-ready` is for.
 
-A field's kind is edited with a view the same way, `Control::view(..)`:
+A field's kind is edited with a template the same way, `Control::template(..)`:
 
 ```rust
 impl<T: Textual> FieldKind<T> for Counted {
     fn control(&self, _: &FieldContext<'_>) -> Control {
         let most = self.most;
-        Control::view(View::new("navis-activity::counted", data! { most }).script("navis-activity", "counted.js"))
+        Control::template(
+            Template::new("navis-activity::counted", data! { most }).script("navis-activity", "counted.js"),
+        )
     }
 }
 ```
@@ -579,7 +581,7 @@ helper and the error around it, and reads what was sent under `name`:
 ```
 
 In a table's cell and in a form's rows the field is a plain box of text. A missing template or data
-that isn't a struct or a map fails the page and says which view; a missing file does so in a debug
+that isn't a struct or a map fails the page and says which template; a missing file does so in a debug
 build, and in a release build is logged and left out.
 
 A plugin is code the application trusts: its templates and scripts run as the panel's own.

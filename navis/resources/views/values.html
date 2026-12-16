@@ -86,7 +86,7 @@
     {%- if field.control == "select" %}
     {{ nv.select(name="value", id=id, label=field.label, options=field.options, placeholder=__("Select an option"), required=field.required) }}
     {%- else %}
-    {{ nv.input(name="value", id=id, type="text" if field.control == "view" else field.control, placeholder=field.placeholder, inputmode="decimal" if field.decimal_keys else none, autocomplete="off", min=field.min, max=field.max, step=field.step, prefix=field.prefix, suffix=field.suffix, attrs={"aria-label": field.label, "enterkeyhint": "done"}) }}
+    {{ nv.input(name="value", id=id, type="text" if field.control == "template" else field.control, placeholder=field.placeholder, inputmode="decimal" if field.decimal_keys else none, autocomplete="off", min=field.min, max=field.max, step=field.step, prefix=field.prefix, suffix=field.suffix, attrs={"aria-label": field.label, "enterkeyhint": "done"}) }}
     {%- endif %}
     <div class="nv-cell-error" data-cell-error role="alert"></div>
   </form>

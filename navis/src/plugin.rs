@@ -9,10 +9,10 @@ use laravel::container::{Container, Registrar};
 use laravel::embed::Embedded;
 use laravel::foundation::ServiceProvider;
 
-use crate::any_record::RecordPage;
+use crate::any_record::AddedRecordPage;
 use crate::page::PageRegistration;
 use crate::resource::{Adjusted, Registration};
-use crate::{Adjust, Language, MenuItem, PanelPage, PanelResource, PanelUser, RecordTab, Records};
+use crate::{Adjust, Language, MenuItem, PanelPage, PanelResource, PanelUser, RecordPage, Records};
 
 /// What [`Panel::plugin`](crate::Panel::plugin) takes: a service provider that also adds to the
 /// panel of users of type `U`.
@@ -42,11 +42,11 @@ pub struct Extension<U> {
 pub(crate) struct Added {
     pub resources: Vec<(&'static str, Registration)>,
     pub pages: Vec<&'static PageRegistration>,
-    pub record_pages: Vec<RecordPage>,
+    pub record_pages: Vec<AddedRecordPage>,
     pub menu: Vec<crate::menu::Item>,
     pub translations: Vec<(Language, String)>,
     pub adjusted: Vec<Adjusted>,
-    pub views: Vec<(&'static str, Embedded)>,
+    pub templates: Vec<(&'static str, Embedded)>,
     pub assets: Vec<(&'static str, Embedded)>,
 }
 
@@ -93,8 +93,8 @@ impl<U: PanelUser> Extension<U> {
     ///
     /// The panel stops at start when it doesn't have a resource of `on`, or one of them has a page
     /// at this address already.
-    pub fn record_page<P: RecordTab<U>>(mut self, on: Records) -> Self {
-        self.added.record_pages.push(RecordPage {
+    pub fn record_page<P: RecordPage<U>>(mut self, on: Records) -> Self {
+        self.added.record_pages.push(AddedRecordPage {
             plugin: self.name,
             page: P::REGISTRATION,
             on,
@@ -120,17 +120,17 @@ impl<U: PanelUser> Extension<U> {
     ///
     /// ```ignore
     /// panel
-    ///     .views(laravel::embed!("resources/views"))
+    ///     .templates(laravel::embed!("resources/views"))
     ///     .assets(laravel::embed!("public"))
     /// ```
-    pub fn views(mut self, files: Embedded) -> Self {
-        self.added.views.push((self.name, files));
+    pub fn templates(mut self, files: Embedded) -> Self {
+        self.added.templates.push((self.name, files));
         self
     }
 
     /// Adds the plugin's stylesheets, scripts and other files, served at
     /// `/vendor/navis-activity/..`. They are in the binary, and a block that needs one says so:
-    /// [`View::script`](crate::block::View::script). The application's own in
+    /// [`Template::script`](crate::block::Template::script). The application's own in
     /// `public/vendor/navis-activity` win over them.
     pub fn assets(mut self, files: Embedded) -> Self {
         self.added.assets.push((self.name, files));
