@@ -84,7 +84,7 @@ pub(super) async fn relation_query<M: Model>(
             let Some(related) = seen_model(cx, many.related) else {
                 // Not loaded, so the rows don't hold the value: sorted by the key instead.
                 if sorted == Some(column.name.as_ref()) {
-                    query.sort = Some(laravel::db::col(format!("{}.{}", M::META.table, M::META.key.name())));
+                    query.sort = Some(list::key_column::<M>());
                 }
                 continue;
             };

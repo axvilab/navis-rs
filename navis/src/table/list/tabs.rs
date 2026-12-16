@@ -124,7 +124,7 @@ async fn counted<M: Model>(queries: Vec<Builder<M>>) -> laravel::Result<Vec<u64>
     // Through a union of one, which keeps the query's own connection, as a plain subquery doesn't;
     // and over its keys, so a query of distinct rows counts them once.
     let mut counts = queries.into_iter().map(|query| {
-        let keys = query.select_column(col(format!("{}.{}", M::META.table, M::META.key.name())));
+        let keys = query.select_column(key_column::<M>());
         db::union_all([keys]).select([col("*").count()])
     });
     let Some(first) = counts.next() else {

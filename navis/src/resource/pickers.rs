@@ -501,13 +501,10 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
 
     /// Whether `query`, a relation's own query of the model, holds `record`. One query.
     pub(super) async fn holds(&self, query: Builder<R::Model>, record: &R::Model) -> laravel::Result<bool> {
-        let meta = <R::Model as Model>::META;
         let Some(key) = R::parse_key(&list::key_of(record)) else {
             return Ok(false);
         };
-        // Named with its table, as the relation's query may join another.
-        let key_column = format!("{}.{}", meta.table, meta.key.name());
-        query.filter(laravel::db::col(key_column).eq(key)).exists().await
+        query.filter(list::key_column::<R::Model>().eq(key)).exists().await
     }
 }
 

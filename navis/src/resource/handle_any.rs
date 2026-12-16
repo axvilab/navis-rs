@@ -407,12 +407,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 };
                 parsed.push(key);
             }
-            // By the table's name too: a many-to-many's query joins the join table.
-            let meta = <R::Model as Model>::META;
-            let column = laravel::db::col(format!("{}.{}", meta.table, meta.key.name()));
             let found = R::scoped_from(request, *base)
                 .await?
-                .filter(column.is_in(parsed))
+                .filter(list::key_column::<R::Model>().is_in(parsed))
                 .get()
                 .await?;
             let found: HashSet<String> = found.iter().map(list::key_of).collect();
@@ -559,8 +556,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let mut scoped = shape.in_tab(R::scoped(request).await?, &state, request).await?;
             if let Some(keys) = keys {
                 let keys: Vec<_> = keys.iter().filter_map(|key| R::parse_key(key)).collect();
-                let meta = <R::Model as Model>::META;
-                scoped = scoped.filter(laravel::db::col(format!("{}.{}", meta.table, meta.key.name())).is_in(keys));
+                scoped = scoped.filter(list::key_column::<R::Model>().is_in(keys));
             }
             let query = related.loaded(list::query(scoped, &shape, &state, &related, cx));
             let (name, direction) = shape.order(&state);
@@ -685,27 +681,18 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         search: Option<(&'a str, &'a crate::i18n::Names<'a>)>,
     ) -> Boxed<'a, laravel::db::Condition> {
         Box::pin(async move {
-            let meta = <R::Model as Model>::META;
-            let key = meta.key.name();
             let mut kept = R::scoped(request).await?;
             if let Some((term, names)) = search {
                 let shape = self.shape(request, &self.table).await?;
                 // `db::any` of nothing matches no row: nothing is found.
                 kept = kept.filter(laravel::db::any(shape.search(term, names)));
             }
-            // Named with its table: a many-to-many's query joins another that may have the column.
-            Ok(laravel::db::col(format!("{}.{key}", meta.table)).is_in(kept.select_column(key)))
+            Ok(key_within(kept))
         })
     }
 
     fn keeps_picked<'a>(&'a self, request: &'a Request, keys: &'a [String]) -> Boxed<'a, laravel::db::Condition> {
-        Box::pin(async move {
-            let meta = <R::Model as Model>::META;
-            let key = meta.key.name();
-            let kept = self.among(R::scoped(request).await?, None, keys).select_column(key);
-            // Named with its table, as `keeps` is.
-            Ok(laravel::db::col(format!("{}.{key}", meta.table)).is_in(kept))
-        })
+        Box::pin(async move { Ok(key_within(self.among(R::scoped(request).await?, None, keys))) })
     }
 
     fn keeps_offered<'a>(
@@ -713,13 +700,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         request: &'a Request,
         picker: &'a form::Picker,
     ) -> Boxed<'a, laravel::db::Condition> {
-        Box::pin(async move {
-            let meta = <R::Model as Model>::META;
-            let key = meta.key.name();
-            let offered = self.offered(request, picker).await?.select_column(key);
-            // Named with its table, as `keeps` is.
-            Ok(laravel::db::col(format!("{}.{key}", meta.table)).is_in(offered))
-        })
+        Box::pin(async move { Ok(key_within(self.offered(request, picker).await?)) })
     }
 
     fn key_field(&self) -> &'static str {
@@ -1899,4 +1880,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             })
         })
     }
+}
+
+/// The records whose key `query` finds.
+fn key_within<M: Model>(query: Builder<M>) -> laravel::db::Condition {
+    list::key_column::<M>().is_in(query.select_column(M::META.key.name()))
 }

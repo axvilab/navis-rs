@@ -517,6 +517,12 @@ fn past(
     }
 }
 
+/// The model's key column, named with its table: a many-to-many's query joins another that may
+/// have a column of that name.
+pub(crate) fn key_column<M: Model>() -> Expr {
+    col(format!("{}.{}", M::META.table, M::META.key.name()))
+}
+
 /// A record's key as text, as an address or a form names the record: `12`.
 pub(crate) fn key_of<M: Model>(model: &M) -> String {
     M::META
