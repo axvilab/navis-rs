@@ -4,7 +4,7 @@
 use proc_macro::TokenStream;
 use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
-use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
+use syn::{ImplItem, ItemImpl, Path, Type};
 
 /// Adds a resource to the panel. Put it on the resource's `impl Resource`:
 ///
@@ -101,23 +101,19 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 /// application's user type.
 #[proc_macro_attribute]
 pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
-    let settings = match Settings::parse(arguments) {
-        Ok(settings) => settings,
-        Err(error) => return error.to_compile_error().into(),
-    };
-    let mut item = parse_macro_input!(item as ItemImpl);
-    let scope = match take_scope(&mut item) {
-        Ok(scope) => scope,
-        Err(error) => return error.to_compile_error().into(),
-    };
-    let handlers = match Handlers::take(&mut item) {
-        Ok(handlers) => handlers,
-        Err(error) => return error.to_compile_error().into(),
-    };
+    expand_resource(arguments, item)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// The resource as it is written and what the panel needs beside it.
+fn expand_resource(arguments: TokenStream, item: TokenStream) -> syn::Result<proc_macro2::TokenStream> {
+    let settings = Settings::parse(arguments)?;
+    let mut item: ItemImpl = syn::parse(item)?;
+    let scope = take_scope(&mut item)?;
+    let handlers = Handlers::take(&mut item)?;
     with_cursor(&mut item);
-    if let Err(error) = resource_slug(&mut item) {
-        return error.to_compile_error().into();
-    }
+    resource_slug(&mut item)?;
     let target = Target::of(&item);
     let (generics, resource, bounds) = target.split();
     let model = item.items.iter().find_map(|item| match item {
@@ -125,17 +121,16 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         _ => None,
     });
     let Some(model) = model else {
-        return syn::Error::new_spanned(&item, "a resource names its model: `type Model = Product;`")
-            .to_compile_error()
-            .into();
+        return Err(syn::Error::new_spanned(
+            &item,
+            "a resource names its model: `type Model = Product;`",
+        ));
     };
     if let (Some(_), Some(allowed)) = (&settings.policy, &handlers.allowed) {
-        return syn::Error::new(
+        return Err(syn::Error::new(
             allowed.function.sig.ident.span(),
             "a resource says who may in one place: `policy = ..` in the attribute or `fn allowed` here, not both; `allowed` may still ask the policy",
-        )
-        .to_compile_error()
-        .into();
+        ));
     }
 
     let users = handlers.users(scope.as_ref().map(|(_, user)| user));
@@ -196,10 +191,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
             quote! {},
         ),
     };
-    let writes = match writes(&target, model, &settings, &handlers) {
-        Ok(writes) => writes,
-        Err(error) => return error.to_compile_error().into(),
-    };
+    let writes = writes(&target, model, &settings, &handlers)?;
     let relations = relations(&target, model, &settings, &handlers);
     let handler_impl = handlers.functions(&target);
     let user = handlers.user().or(scope.as_ref().map(|(_, user)| user));
@@ -213,7 +205,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         }
     });
 
-    quote! {
+    Ok(quote! {
         #item
 
         #access
@@ -245,8 +237,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         #for_panels
 
         #registered
-    }
-    .into()
+    })
 }
 
 /// The type an `impl Resource` is for, and the generics each `impl` written beside it repeats.
@@ -1742,7 +1733,14 @@ fn written_slug(expr: &syn::Expr) -> syn::Result<Option<syn::LitStr>> {
 /// an `allowed`, `fn(cx: &PageContext<User>, record: &AnyRecord) -> bool`.
 #[proc_macro_attribute]
 pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
-    let function = parse_macro_input!(item as syn::ItemFn);
+    expand_page(arguments, item)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// The page's function and what the panel needs beside it.
+fn expand_page(arguments: TokenStream, item: TokenStream) -> syn::Result<proc_macro2::TokenStream> {
+    let function: syn::ItemFn = syn::parse(item)?;
     let mut slug: Option<syn::LitStr> = None;
     let mut label: Option<syn::LitStr> = None;
     let mut icon: Option<syn::Expr> = None;
@@ -1791,28 +1789,21 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
         }
         Ok(())
     });
-    parse_macro_input!(arguments with parser);
+    syn::parse::Parser::parse(parser, arguments)?;
 
     let name = &function.sig.ident;
     if function.sig.asyncness.is_none() {
-        return syn::Error::new(function.sig.span(), "a page is an `async fn`")
-            .to_compile_error()
-            .into();
+        return Err(syn::Error::new(function.sig.span(), "a page is an `async fn`"));
     }
-    let (user, record, context) = match page_user(&function) {
-        Ok(found) => found,
-        Err(error) => return error.to_compile_error().into(),
-    };
-    if dashboard && let Err(error) = check_dashboard(&not_for_dashboard, record.is_some().then_some(context)) {
-        return error.to_compile_error().into();
+    let (user, record, context) = page_user(&function)?;
+    if dashboard {
+        check_dashboard(&not_for_dashboard, record.is_some().then_some(context))?;
     }
     if record.is_some() && resource.is_none() {
-        return syn::Error::new(
+        return Err(syn::Error::new(
             context,
             "a page of one record belongs to a resource: add `resource = YourResource`",
-        )
-        .to_compile_error()
-        .into();
+        ));
     }
     // A page for records of any resource, which a plugin adds to those it names.
     let tab = any_record(&function);
@@ -1831,17 +1822,15 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             None
         };
         if let Some(why) = why {
-            return syn::Error::new(kind.span(), why).to_compile_error().into();
+            return Err(syn::Error::new(kind.span(), why));
         }
     }
     let in_resource = resource.is_some() || tab.is_some();
     if in_resource && (badge.is_some() || group.is_some() || sort.is_some() || under.is_some()) {
-        return syn::Error::new(
+        return Err(syn::Error::new(
             function.sig.ident.span(),
             "a resource's page isn't in the menu, so it takes no `badge`, `group`, `sort` or `under`",
-        )
-        .to_compile_error()
-        .into();
+        ));
     }
     let words = name.to_string();
     let (slug, span, fix) = match slug {
@@ -1856,9 +1845,8 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     // The dashboard has no address of its own below the panel's.
     let slug = if dashboard {
         String::new()
-    } else if let Err(error) = check_slug(&slug, own, span, fix) {
-        return error.to_compile_error().into();
     } else {
+        check_slug(&slug, own, span, fix)?;
         slug
     };
     let label = label.map_or_else(
@@ -2029,7 +2017,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     } else {
         quote!(PanelPage)
     };
-    quote! {
+    Ok(quote! {
         #function
 
         #[doc(hidden)]
@@ -2066,8 +2054,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             }
             #registered
         };
-    }
-    .into()
+    })
 }
 
 /// Checks what `#[navis::page(dashboard)]` is written with: `others` are the settings besides its
@@ -2184,32 +2171,31 @@ fn context_of(kind: &Type) -> Option<(Type, Option<Type>)> {
 /// ```
 #[proc_macro_derive(Fields)]
 pub fn fields(item: TokenStream) -> TokenStream {
-    let input = parse_macro_input!(item as syn::DeriveInput);
+    expand_fields(item)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// A constant for each field the struct is read by.
+fn expand_fields(item: TokenStream) -> syn::Result<proc_macro2::TokenStream> {
+    let input: syn::DeriveInput = syn::parse(item)?;
     let name = &input.ident;
     let syn::Data::Struct(syn::DataStruct {
         fields: syn::Fields::Named(fields),
         ..
     }) = &input.data
     else {
-        return syn::Error::new(
+        return Err(syn::Error::new(
             name.span(),
             "`navis::Fields` names the fields of a struct with named fields",
-        )
-        .to_compile_error()
-        .into();
+        ));
     };
     let (impl_generics, type_generics, where_clause) = input.generics.split_for_impl();
-    let all = match serde_names(&input.attrs) {
-        Ok(names) => names.rename_all,
-        Err(error) => return error.to_compile_error().into(),
-    };
+    let all = serde_names(&input.attrs)?.rename_all;
     let mut consts = Vec::new();
     for field in &fields.named {
         let Some(ident) = field.ident.as_ref() else { continue };
-        let names = match serde_names(&field.attrs) {
-            Ok(names) => names,
-            Err(error) => return error.to_compile_error().into(),
-        };
+        let names = serde_names(&field.attrs)?;
         if names.skip {
             continue;
         }
@@ -2217,10 +2203,7 @@ pub fn fields(item: TokenStream) -> TokenStream {
         let text = text.strip_prefix("r#").unwrap_or(&text);
         let text = match (names.rename, &all) {
             (Some(renamed), _) => renamed,
-            (None, Some(case)) => match renamed_all(text, case) {
-                Ok(renamed) => renamed,
-                Err(error) => return error.to_compile_error().into(),
-            },
+            (None, Some(case)) => renamed_all(text, case)?,
             (None, None) => text.to_owned(),
         };
         let kind = &field.ty;
@@ -2229,12 +2212,11 @@ pub fn fields(item: TokenStream) -> TokenStream {
             pub const #ident: ::navis::InputField<Self, #kind> = ::navis::InputField::new(#text);
         });
     }
-    quote! {
+    Ok(quote! {
         impl #impl_generics #name #type_generics #where_clause {
             #(#consts)*
         }
-    }
-    .into()
+    })
 }
 
 /// What serde's attributes say of a struct's or a field's name: `rename` (or its `deserialize`
