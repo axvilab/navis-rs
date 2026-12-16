@@ -40,10 +40,11 @@ do.
 | an enum | [a select](choices.md#a-select) | [with search](choices.md#with-search), [buttons](choices.md#buttons), [radio buttons](choices.md#radio-buttons) |
 | `Vec` of an enum | [boxes to tick](choices.md#several-values) | a select of several |
 | `Date`, `Time`, `Timestamp` | [a date, a time, or both](dates.md) | |
-| `UploadedFile` | an upload | a picture with its preview |
-| `Vec<String>` | a list of lines | |
-| `Vec` of a struct | a list of small forms | |
-| the key of another record | a select of records | with a button to create one |
+| `UploadedFile` | [a file or a picture](files.md) | [several](files.md#several-files), as a `Vec` |
+| `Vec<String>` | [words](lists.md#words) | |
+| `Vec` of a struct | [rows](lists.md#rows) | |
+| `BTreeMap<String, String>` | [named values](lists.md#named-values) | |
+| the key of another record | [a select of records](records.md) | with buttons to create and change one |
 
 An `Option` around any of them makes the field optional.
 
@@ -100,3 +101,27 @@ An `Option` around any of them makes the field optional.
 ### [Select of several](choices.md#several-values)
 
 ![A select with chips](images/select-several-light.png)
+
+### [File](files.md)
+
+![A stored picture](images/file-light.png)
+
+### [Several files](files.md#several-files)
+
+![Two pictures as cards](images/files-light.png)
+
+### [Words](lists.md#words)
+
+![Words as chips](images/words-light.png)
+
+### [Rows](lists.md#rows)
+
+![Rows of fields](images/rows-light.png)
+
+### [Named values](lists.md#named-values)
+
+![Named values](images/pairs-light.png)
+
+### [Another record](records.md)
+
+![A select of records](images/record-light.png)

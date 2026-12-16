@@ -3,6 +3,7 @@
 
 pub mod app;
 pub mod choices;
+pub mod kits;
 pub mod seeders;
 pub mod start;
 pub mod user;

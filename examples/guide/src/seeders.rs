@@ -1,8 +1,10 @@
 use laravel::db::seeder;
 use laravel::model::create;
+use laravel::storage;
 use laravel::time::civil::{date, time};
 
 use crate::choices::{Category, Delivery, Finish, Origin, Product, Size, Status};
+use crate::kits::{Kit, KitItem};
 use crate::start::Supplier;
 use crate::user::User;
 use crate::values::Voyage;
@@ -80,5 +82,44 @@ pub async fn guide() -> laravel::Result<()> {
     })
     .await?;
 
+    let disk = storage::disk("public")?;
+    for (path, picture) in PICTURES {
+        disk.put(path, *picture).await?;
+    }
+    let item = |item: &str, quantity, spare| KitItem {
+        item: item.to_owned(),
+        quantity,
+        spare,
+    };
+    create!(Kit {
+        name: "Mooring kit",
+        supplier_id: 1,
+        photo: PICTURES[0].0.to_owned(),
+        gallery: vec![PICTURES[1].0.to_owned(), PICTURES[2].0.to_owned()],
+        tags: vec!["mooring".to_owned(), "harbour".to_owned(), "gift".to_owned()],
+        contents: vec![item("Dock line, 10 m", 2, false), item("Shackle", 4, true)],
+        specs: [("Weight", "6.5 kg"), ("Breaking load", "3 200 kg")]
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .into_iter()
+            .collect::<std::collections::BTreeMap<_, _>>(),
+    })
+    .await?;
+
     Ok(())
 }
+
+/// Where each picture goes on the disk. They are the demo's.
+const PICTURES: &[(&str, &[u8])] = &[
+    (
+        "kits/mooring-rope.png",
+        include_bytes!("../../../demo/database/seeders/photos/mooring-rope.png"),
+    ),
+    (
+        "kits/braided-dock-line.png",
+        include_bytes!("../../../demo/database/seeders/photos/braided-dock-line.png"),
+    ),
+    (
+        "kits/plough-anchor.png",
+        include_bytes!("../../../demo/database/seeders/photos/plough-anchor.png"),
+    ),
+];

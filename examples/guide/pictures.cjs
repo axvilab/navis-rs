@@ -11,6 +11,7 @@ const address = process.env.ADDRESS || 'http://127.0.0.1:8096'
 const docs = path.join(__dirname, '../../docs')
 const product = '/admin/products/1/edit'
 const voyage = '/admin/voyages/1/edit'
+const kit = '/admin/kits/1/edit'
 
 // `fields` are the form's fields in the picture, one under another; the rest of the page is hidden.
 // `open` runs before it is taken, and `below` is the room for what then hangs under the fields.
@@ -26,6 +27,13 @@ const pictures = [
   { file: 'fields/money', page: voyage, fields: ['freight_cents'] },
   { file: 'fields/dates', page: voyage, fields: ['departs_on', 'boards_at', 'arrives_at'] },
   { file: 'fields/calendar', page: voyage, fields: ['departs_on'], open: calendar('departs_on'), below: 340 },
+  { file: 'fields/file-empty', page: '/admin/kits/create', fields: ['photo'] },
+  { file: 'fields/file', page: kit, fields: ['photo'] },
+  { file: 'fields/files', page: kit, fields: ['gallery'] },
+  { file: 'fields/words', page: kit, fields: ['tags'] },
+  { file: 'fields/rows', page: kit, fields: ['contents'], column: 640 },
+  { file: 'fields/pairs', page: kit, fields: ['specs'], column: 640 },
+  { file: 'fields/record', page: kit, fields: ['supplier_id'] },
   { file: 'fields/switch', page: product, fields: ['is_featured'] },
   { file: 'fields/select', page: product, fields: ['category'] },
   { file: 'fields/select-search', page: product, fields: ['origin'], open: search('origin', 'po'), below: 80 },
