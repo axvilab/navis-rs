@@ -292,7 +292,7 @@ impl<M: Model> FormSpec<M> {
                 affix.field,
                 side(affix.prefix)
             );
-            let spec = self.fields.iter().find(|spec| spec.field.name == affix.field);
+            let spec = self.spec_of(affix.field);
             // A box of the panel's own: the type's, or money's.
             let boxed = spec.is_some_and(|spec| {
                 spec.kind_field.is_none()

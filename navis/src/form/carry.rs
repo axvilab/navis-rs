@@ -64,7 +64,7 @@ impl<M: Model + Debug> FormSpec<M> {
         // The fields each comes after the one it waits for, so this ends.
         while at.rules.is_empty() {
             let other = at.depends.as_ref()?.other;
-            at = self.fields.iter().find(|spec| spec.field.name == other)?;
+            at = self.spec_of(other)?;
         }
         Some(at.field.name)
     }

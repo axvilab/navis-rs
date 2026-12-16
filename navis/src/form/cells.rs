@@ -12,7 +12,7 @@ impl<M: Model + Debug> FormSpec<M> {
     /// Why the form for a record sends no field `name`, as a message at start says it; `None` when
     /// it sends one.
     pub(crate) fn refuses_change(&self, name: &str) -> Option<String> {
-        let Some(spec) = self.fields.iter().find(|spec| spec.field.name == name) else {
+        let Some(spec) = self.spec_of(name) else {
             return Some("the form's input struct has no such field".to_owned());
         };
         if let Some(per_form) = spec.per_form.filter(|per_form| !per_form.sends(true)) {
@@ -28,7 +28,7 @@ impl<M: Model + Debug> FormSpec<M> {
         if let Some(why) = self.refuses_change(name) {
             return Some(why);
         }
-        let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
+        let spec = self.spec_of(name)?;
         // A cell changes one field, and these only fit each other.
         if let Some(depends) = &spec.depends {
             let other = depends.other;
@@ -69,7 +69,7 @@ impl<M: Model + Debug> FormSpec<M> {
         names: &Names<'_>,
         zone: &TimeZone,
     ) -> Option<FieldView> {
-        let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
+        let spec = self.spec_of(name)?;
         let mut view = field_view(spec, None, names, zone);
         view.label = label;
         // However the form lays its choices out, a cell has a select.
@@ -82,7 +82,7 @@ impl<M: Model + Debug> FormSpec<M> {
 
     /// What the control of the field `name` starts with for `record`, as the form's does.
     pub(crate) fn cell_value(&self, record: &M, name: &str, cx: &FieldContext<'_>) -> String {
-        let spec = self.fields.iter().find(|spec| spec.field.name == name);
+        let spec = self.spec_of(name);
         let kind = spec.and_then(FieldSpec::fills);
         match (column_value(record, name), kind) {
             (Some(value), Some(kind)) => kind.fill(&value, &FieldContext { name, ..*cx }),

@@ -49,7 +49,7 @@ pub(crate) fn typed<M: Model + Debug>(
 
 /// `value` in the one box of the field `name`.
 fn in_box<M: Model>(form: &FormSpec<M>, name: &str, value: &Value, names: &Names<'_>, zone: &TimeZone) -> String {
-    let Some(spec) = form.fields.iter().find(|spec| spec.field.name == name) else {
+    let Some(spec) = form.spec_of(name) else {
         return text(value);
     };
     // A password's box never starts with one, but the user types it as it is.

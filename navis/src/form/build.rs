@@ -82,9 +82,14 @@ impl<M: Model> FormSpec<M> {
         morphs.map(|(at, kind)| (kind, self.fields[at].field.name)).collect()
     }
 
+    /// The field of this name.
+    pub(super) fn spec_of(&self, name: &str) -> Option<&FieldSpec> {
+        self.fields.iter().find(|spec| spec.field.name == name)
+    }
+
     /// Which kinds the record of the morph-to whose key is in the field `name` may be.
     pub(crate) fn kinds_of(&self, name: &str) -> Option<fn(&str) -> bool> {
-        let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
+        let spec = self.spec_of(name)?;
         Some(spec.kind_field?.parses)
     }
 
@@ -257,7 +262,7 @@ impl<M: Model> FormSpec<M> {
     /// the form says. One that waits for another field offers the records for that field's value,
     /// `given`, and none without it.
     pub(crate) fn picker(&self, name: &str, defaults: PickerDefaults, given: Option<&str>) -> Option<Picker> {
-        let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
+        let spec = self.spec_of(name)?;
         if spec.kind_field.is_some() {
             return Some(Picker {
                 related: PickedFrom::Kind(given.map(str::to_owned)),
@@ -310,7 +315,7 @@ impl<M: Model> FormSpec<M> {
     /// The picker of the field `name` whatever the field it waits for holds: every record it may
     /// offer.
     pub(crate) fn picker_of_all(&self, name: &str) -> Option<Picker> {
-        let spec = self.fields.iter().find(|spec| spec.field.name == name)?;
+        let spec = self.spec_of(name)?;
         Some(Picker {
             narrowing: spec.options.clone(),
             ..self.picker(name, PickerDefaults::default(), None)?
@@ -320,7 +325,7 @@ impl<M: Model> FormSpec<M> {
     /// What the list `name` is read from when the form sends nothing for it: none for one the
     /// input struct does without.
     pub(crate) fn empty_of(&self, name: &str) -> Option<serde_json::Value> {
-        empty_list(&self.fields.iter().find(|spec| spec.field.name == name)?.field)
+        empty_list(&self.spec_of(name)?.field)
     }
 
     /// The fields that hold the links of a many-to-many in `sync(..)`, written once the record is
