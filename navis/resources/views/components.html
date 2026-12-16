@@ -654,6 +654,22 @@
 </dialog>
 {%- endmacro %}
 
+{#- The items of a "⋯" menu of a record's actions: those of the menu itself, and the `buttons`
+    beside it that fold into it on a phone, one that destroys last. Each sends the record's `key`
+    with `form`. -#}
+{% macro action_items(buttons, menu, form, key) -%}
+{%- set folded = buttons | rejectattr("color", "equalto", "danger") | list %}
+{%- set folded_last = buttons | selectattr("color", "equalto", "danger") | list %}
+{%- for action in folded + menu + folded_last %}
+{%- set is_folded = loop.index0 < folded | length or loop.revindex0 < folded_last | length %}
+{%- if action.refused %}
+{{ refused_item(action.label, action.refused, icon=action.icon, color=action.color, folded=is_folded) }}
+{%- else %}
+<button type="submit" form="{{ form }}" formaction="{{ action.url }}" name="records[]" value="{{ key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if is_folded %} data-folded{% endif %}{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}{% if action.leaves %} data-leaves{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
+{%- endif %}
+{%- endfor %}
+{%- endmacro %}
+
 {#- The buttons of what can be done to the record a page or a dialog shows, for its header:
     Delete, and the row actions offered on the record (`actions`). An action shown `inline` is
     a button and one shown `menu` an item of the "⋯" menu; the others and Delete are a button
@@ -679,16 +695,7 @@
 <span class="nv-record-menu"{% if not ns.menu and not menu_delete %} data-folded-only{% endif %}>
 {%- call dropdown(label=more_label, trigger=trigger, placement="bottom-end", width="14rem") %}
 <div class="nv-dd-list" role="group">
-  {%- set folded = ns.buttons | rejectattr("color", "equalto", "danger") | list %}
-  {%- set folded_last = ns.buttons | selectattr("color", "equalto", "danger") | list %}
-  {%- for action in folded + ns.menu + folded_last %}
-  {%- set is_folded = loop.index0 < folded | length or loop.revindex0 < folded_last | length %}
-  {%- if action.refused %}
-  {{ refused_item(action.label, action.refused, icon=action.icon, color=action.color, folded=is_folded) }}
-  {%- else %}
-  <button type="submit" form="{{ ids }}record-actions" formaction="{{ action.url }}" name="records[]" value="{{ actions.key }}" class="nv-dd-item" role="menuitem" tabindex="-1" data-color="{{ action.color }}"{% if is_folded %} data-folded{% endif %}{% if action.confirm %} data-confirm="{{ action.confirm }}"{% if action.explain %} data-confirm-description="{{ action.explain }}"{% endif %} data-confirm-label="{{ action.label }}" data-confirm-color="{{ action.color }}"{% endif %}{% if action.leaves %} data-leaves{% endif %}>{% if action.icon %}{{ svg_icon(name=action.icon) }}{% endif %}<span class="nv-dd-label">{{ action.label }}</span></button>
-  {%- endif %}
-  {%- endfor %}
+  {{- action_items(ns.buttons, ns.menu, ids ~ "record-actions", actions.key) }}
   {%- if menu_delete and delete.refused %}
   {{ refused_item(__("Delete", lang=lang), delete.refused, icon="trash", color="danger") }}
   {%- elif menu_delete %}
