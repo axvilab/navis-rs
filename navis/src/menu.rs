@@ -385,13 +385,18 @@ impl Item {
 }
 
 /// The application's own entries one user gets on one page, and their badges.
-#[derive(Default)]
 pub(crate) struct Items {
     menu: Vec<(Arc<Item>, Value)>,
     pub user_menu: Vec<Arc<Item>>,
 }
 
 impl Items {
+    /// What a page without a menu has.
+    pub(crate) const NONE: Self = Self {
+        menu: Vec::new(),
+        user_menu: Vec::new(),
+    };
+
     /// Asks each entry's `allowed`, and then, for those the user gets, the badge.
     pub(crate) async fn of(settings: &Settings, cx: &ErasedPage) -> laravel::Result<Self> {
         let mut menu = Vec::new();

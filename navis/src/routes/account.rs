@@ -87,17 +87,7 @@ fn card<U: PanelUser>(
         lang: &lang,
     };
     let title = names.text(title);
-    let visitor = Visitor::<U> {
-        lang: &lang,
-        look: shell::look(&state.0, request),
-        user: None,
-        resources: &[],
-        pages: &[],
-        notices: &[],
-        followed: &[],
-        badges: &BTreeMap::new(),
-        items: &crate::menu::Items::default(),
-    };
+    let visitor = Visitor::<U>::guest(&lang, shell::look(&state.0, request));
     let mut data = shell::context(
         &state.0,
         &visitor,

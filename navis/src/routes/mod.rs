@@ -306,7 +306,7 @@ async fn let_in<U: PanelUser>(
             crate::menu::Items::of(&state.0, &context).await?,
         )
     } else {
-        Default::default()
+        (BTreeMap::new(), crate::menu::Items::NONE)
     };
     context.remember(request);
     Ok(Ok(Visit {

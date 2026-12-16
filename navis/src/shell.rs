@@ -292,6 +292,23 @@ pub(crate) struct Visitor<'a, U> {
     pub items: &'a Items,
 }
 
+impl<'a, U> Visitor<'a, U> {
+    /// Whoever isn't signed in: the panel's name, look and languages, and no menu.
+    pub(crate) const fn guest(lang: &'a str, look: Look) -> Self {
+        Self {
+            lang,
+            look,
+            user: None,
+            resources: &[],
+            pages: &[],
+            notices: &[],
+            followed: &[],
+            badges: const { &BTreeMap::new() },
+            items: const { &Items::NONE },
+        }
+    }
+}
+
 /// The language of this request: the one the user picked, else the browser's, else the panel's.
 pub(crate) fn language(settings: &Settings, request: &Request) -> String {
     let picked: Option<String> = request.session().ok().and_then(|session| session.get(LANGUAGE_KEY));
