@@ -2,6 +2,8 @@
 {% import "navis::components" as nv %}
 {% import "navis::values" as values %}
 {%- set common %}{% if node.from | default(none) %} data-from="{{ node.from }}"{% endif %}{% if node.hide_on | default(none) %} data-hide-on="{{ node.hide_on }}"{% endif %}{% if node.span | default(none) %} data-span="{{ node.span }}"{% endif %}{% endset %}
+{%- set own_class %}{% if node.class %} {{ node.class | trim }}{% endif %}{% endset %}
+{%- set placed %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}{% endset %}
 {#- A page's form draws its fields with its own errors, and with what was typed only when it was
     the form sent back: two forms may have fields of the same name. -#}
 {%- set body %}{% if node.kind in ["input-form", "filters-form"] %}{% with errors = node.props.errors, fresh = node.props.fresh %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endwith %}{% else %}{% for child in node.children %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endif %}{% endset %}
@@ -19,11 +21,11 @@
 {%- elif node.kind == "row" %}
 <div class="nv-block nv-row {{ node.class | trim }}"{{ common }} style="{{ node.style | trim }}">{{ body }}</div>
 {%- elif node.kind == "heading" %}
-<h2 class="nv-block nv-block-heading {{ node.class | trim }}" data-size="{{ p.size | default(none) }}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ p.text | default(none) }}</h2>
+<h2 class="nv-block nv-block-heading {{ node.class | trim }}" data-size="{{ p.size | default(none) }}"{{ placed }}>{{ p.text | default(none) }}</h2>
 {%- elif node.kind == "text" %}
-<p class="nv-block nv-block-text {{ node.class | trim }}"{% if p.size | default(none) %} data-size="{{ p.size | default(none) }}"{% endif %}{% if p.color | default(none) %} data-color="{{ p.color | default(none) }}"{% endif %}{% if p.mono | default(none) %} data-mono{% endif %}{% if p.tooltip | default(none) %} data-tooltip="{{ p.tooltip | default(none) }}"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+<p class="nv-block nv-block-text {{ node.class | trim }}"{% if p.size | default(none) %} data-size="{{ p.size | default(none) }}"{% endif %}{% if p.color | default(none) %} data-color="{{ p.color | default(none) }}"{% endif %}{% if p.mono | default(none) %} data-mono{% endif %}{% if p.tooltip | default(none) %} data-tooltip="{{ p.tooltip | default(none) }}"{% endif %}{{ placed }}>
   {%- if p.icon | default(none) %}{{ svg_icon(name=p.icon | default(none)) }}{% endif %}<span>{{ p.text | default(none) }}</span>
-  {%- if p.copy | default(none) %}<button type="button" class="nv-copy" data-copy="{{ p.text | default(none) }}" aria-label="{{ __("Copy") }}" data-tooltip="{{ __("Copy") }}" data-copied="{{ __("Copied") }}" data-copy-failed="{{ __("Could not copy") }}">{{ svg_icon(alias="table.copy") }}</button>{% endif -%}
+  {%- if p.copy | default(none) %}{% with cell = {"copy": p.text | default(none)} %}{% include "navis::partials.cell-copy" %}{% endwith %}{% endif -%}
 </p>
 {%- elif node.kind == "button" %}
 {%- set content = p.content | default("both") %}
@@ -32,29 +34,29 @@
 {%- set runs = navis_row_action(p.action.resource, p.action.name) if p.action | default(none) else none %}
 {%- if runs or not p.action | default(none) %}
 {%- set label = p.label | default(none) or __(runs.label) if runs else p.label %}
-<span class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.button(label=label, color=p.color | default("primary"), variant=p.look | default("solid"), type="submit" if runs else "button", attrs={"form": "nv-buttons", "formaction": runs.url, "name": "records[]", "value": p.action.key} if runs else {}, size=p.size | default(none), icon=p.icon | default(none) if content != "label" else none, icon_after=p.icon_after | default(false), href=p.href | default(none), target="_blank" if p.new_tab | default(false) else none, disabled=p.disabled | default(false), loading=runs is not none, badge=p.badge | default(none), tooltip=p.tooltip | default(none) if content != "icon" else label, label_hidden=content == "icon" and p.icon | default(none), confirm=p.confirm | default(none), refused=p.refused | default(none)) }}</span>
+<span class="nv-block{{ own_class }}"{{ placed }}>{{ nv.button(label=label, color=p.color | default("primary"), variant=p.look | default("solid"), type="submit" if runs else "button", attrs={"form": "nv-buttons", "formaction": runs.url, "name": "records[]", "value": p.action.key} if runs else {}, size=p.size | default(none), icon=p.icon | default(none) if content != "label" else none, icon_after=p.icon_after | default(false), href=p.href | default(none), target="_blank" if p.new_tab | default(false) else none, disabled=p.disabled | default(false), loading=runs is not none, badge=p.badge | default(none), tooltip=p.tooltip | default(none) if content != "icon" else label, label_hidden=content == "icon" and p.icon | default(none), confirm=p.confirm | default(none), refused=p.refused | default(none)) }}</span>
 {%- endif %}
 {%- elif node.kind == "badge" %}
-<span class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.badge(label=p.text, color=p.color, size=p.size, icon=p.icon | default(none), dot=p.dot | default(false), href=p.link | default(none), tooltip=p.tooltip | default(none)) }}</span>
+<span class="nv-block{{ own_class }}"{{ placed }}>{{ nv.badge(label=p.text, color=p.color, size=p.size, icon=p.icon | default(none), dot=p.dot | default(false), href=p.link | default(none), tooltip=p.tooltip | default(none)) }}</span>
 {%- elif node.kind == "callout" %}
 {%- set actions %}{% for child in p.actions | default([]) %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
-<div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.callout(heading=p.heading, description=p.description | default(none), color=p.color, icon=p.icon | default(none), actions=actions if actions else none, dismiss_label=__("Close") if p.dismissible | default(false) else none) }}</div>
+<div class="nv-block{{ own_class }}"{{ placed }}>{{ nv.callout(heading=p.heading, description=p.description | default(none), color=p.color, icon=p.icon | default(none), actions=actions if actions else none, dismiss_label=__("Close") if p.dismissible | default(false) else none) }}</div>
 {%- elif node.kind == "empty" %}
 {%- set actions %}{% for child in p.actions | default([]) %}{% with node = child %}{% include "navis::partials.block" %}{% endwith %}{% endfor %}{% endset %}
-<div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.empty_state(heading=p.heading, description=p.description | default(none), icon=p.icon | default("inbox"), compact=p.compact | default(false), actions=actions if actions else none) }}</div>
+<div class="nv-block{{ own_class }}"{{ placed }}>{{ nv.empty_state(heading=p.heading, description=p.description | default(none), icon=p.icon | default("inbox"), compact=p.compact | default(false), actions=actions if actions else none) }}</div>
 {%- elif node.kind == "entries" %}
-<div class="nv-block nv-form-grid nv-entries{% if node.class %} {{ node.class | trim }}{% endif %}" data-columns="{{ p.columns }}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ body }}</div>
+<div class="nv-block nv-form-grid nv-entries{{ own_class }}" data-columns="{{ p.columns }}"{{ placed }}>{{ body }}</div>
 {%- elif node.kind == "entry" %}
 {%- set position = p.label_position | default("above") %}
 {%- set first = node.children[0] if node.children else none %}
 {%- set blank = first and first.kind == "text" and not first.props.text %}
 {%- set value %}{% if blank %}<span class="nv-cell-text is-placeholder">{{ p.placeholder | default("—") }}</span>{% elif p.link | default(none) %}<a class="nv-cell-link" href="{{ p.link }}">{{ body }}</a>{% else %}{{ body }}{% endif %}{% endset %}
-<dl class="nv-block nv-form-item nv-entry{% if node.class %} {{ node.class | trim }}{% endif %}"{% if p.kind | default(none) %} data-kind="{{ p.kind }}"{% endif %}{% if position != "above" %} data-label="{{ position }}"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+<dl class="nv-block nv-form-item nv-entry{{ own_class }}"{% if p.kind | default(none) %} data-kind="{{ p.kind }}"{% endif %}{% if position != "above" %} data-label="{{ position }}"{% endif %}{{ placed }}>
   <dt{% if position == "hidden" %} class="nv-visually-hidden"{% endif %}>{{ p.label }}{% if p.hint | default(none) %}<span class="nv-entry-hint">{{ p.hint }}</span>{% endif %}</dt>
   <dd{% if p.color | default(none) %} data-color="{{ p.color }}"{% endif %}>
     {%- if p.prefix | default(none) or p.suffix | default(none) %}<span class="nv-entry-value">{% if p.prefix | default(none) %}<span class="nv-entry-affix">{{ p.prefix }}</span>{% endif %}{{ value }}{% if p.suffix | default(none) %}<span class="nv-entry-affix">{{ p.suffix }}</span>{% endif %}</span>
     {%- else %}{{ value }}{% endif %}
-    {%- if p.copy | default(none) %}<button type="button" class="nv-copy" data-copy="{{ p.copy }}" aria-label="{{ __("Copy") }}" data-tooltip="{{ __("Copy") }}" data-copied="{{ __("Copied") }}" data-copy-failed="{{ __("Could not copy") }}">{{ svg_icon(alias="table.copy") }}</button>{% endif %}
+    {%- if p.copy | default(none) %}{% with cell = p %}{% include "navis::partials.cell-copy" %}{% endwith %}{% endif %}
     {%- if p.helper | default(none) %}<p class="nv-entry-helper">{{ p.helper }}</p>{% endif -%}
   </dd>
 </dl>
@@ -129,7 +131,7 @@
 {%- elif node.kind == "input-form" %}
 {#- With changes not saved, leaving the page asks first, as a resource's form does; a form of the
     pages before signing in, which say nothing of it, doesn't ask. -#}
-<form method="post" action="{{ p.action }}" class="nv-block nv-form{% if node.class %} {{ node.class | trim }}{% endif %}" novalidate{% if p.multipart %} enctype="multipart/form-data"{% endif %}{% if warn_unsaved | default(false) %} data-unsaved-alert="{{ __("You have unsaved changes. Leave this page?") }}" data-unsaved-description="{{ __("Your changes will be lost.") }}" data-unsaved-label="{{ __("Leave without saving") }}"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+<form method="post" action="{{ p.action }}" class="nv-block nv-form{{ own_class }}" novalidate{% if p.multipart %} enctype="multipart/form-data"{% endif %}{% if warn_unsaved | default(false) %} data-unsaved-alert="{{ __("You have unsaved changes. Leave this page?") }}" data-unsaved-description="{{ __("Your changes will be lost.") }}" data-unsaved-label="{{ __("Leave without saving") }}"{% endif %}{{ placed }}>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
   {#- What Enter in a field presses: the first button that sends the form, which would else be a
       field's own ("+", an action's, a Markdown field's "Preview"). -#}
@@ -145,7 +147,7 @@
     place (filters.js); without it the button does. -#}
 {%- set id = "nv-" ~ p.name %}
 {%- set in_place = {"hx-get": p.defaults, "hx-target": "#content", "hx-select": "#content", "hx-swap": "morph:outerHTML", "hx-push-url": "true"} %}
-<form method="get" action="{{ p.action }}" id="{{ id }}" class="nv-block nv-form nv-page-filters{% if node.class %} {{ node.class | trim }}{% endif %}" novalidate data-page-filters hx-get="{{ p.action }}" hx-trigger="submit, change delay:200ms" hx-sync="this:replace" hx-target="#content" hx-select="#content" hx-swap="morph:outerHTML" hx-push-url="true"{% if p.chosen %} data-chosen{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+<form method="get" action="{{ p.action }}" id="{{ id }}" class="nv-block nv-form nv-page-filters{{ own_class }}" novalidate data-page-filters hx-get="{{ p.action }}" hx-trigger="submit, change delay:200ms" hx-sync="this:replace" hx-target="#content" hx-select="#content" hx-swap="morph:outerHTML" hx-push-url="true"{% if p.chosen %} data-chosen{% endif %}{{ placed }}>
   {%- for pair in p.kept %}
   <input type="hidden" name="{{ pair[0] }}" value="{{ pair[1] }}">
   {%- endfor %}
@@ -154,16 +156,16 @@
 </form>
 {%- elif node.kind == "shortcuts" %}
 {%- if p.shortcuts | default(none) %}
-<div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{% with shortcuts = p.shortcuts %}{% include "navis::partials.shortcuts" %}{% endwith %}</div>
+<div class="nv-block{{ own_class }}"{{ placed }}>{% with shortcuts = p.shortcuts %}{% include "navis::partials.shortcuts" %}{% endwith %}</div>
 {%- endif %}
 {%- elif node.kind == "records" %}
 {#- A resource's records: the list its table's page draws, without what is around the table. -#}
-<div class="nv-block nv-records{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{% with table = p.table, list_id = p.id, list_url = p.url, slug = p.slug, edit_in = p.edit_in, view_in = p.view_in, back_here = p.back, push_url = "true", related = none %}{% include "navis::resources._list" %}{% endwith %}</div>
+<div class="nv-block nv-records{{ own_class }}"{{ placed }}>{% with table = p.table, list_id = p.id, list_url = p.url, slug = p.slug, edit_in = p.edit_in, view_in = p.view_in, back_here = p.back, push_url = "true", related = none %}{% include "navis::resources._list" %}{% endwith %}</div>
 {%- elif node.kind == "steps" %}
-<div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.steps(steps=p.steps, reached=p.reached, moving=p.moving | default(none), color=p.color, vertical=p.vertical | default(false)) }}</div>
+<div class="nv-block{{ own_class }}"{{ placed }}>{{ nv.steps(steps=p.steps, reached=p.reached, moving=p.moving | default(none), color=p.color, vertical=p.vertical | default(false)) }}</div>
 {%- elif node.kind == "stat" %}
 {%- set tag = "a" if p.link | default(none) else "div" %}
-<{{ tag }} class="nv-block nv-stat{% if p.link | default(none) %} is-link{% endif %}{% if node.class %} {{ node.class | trim }}{% endif %}"{% if p.link | default(none) %} href="{{ p.link }}"{% endif %}{% if p.size | default(none) %} data-size="{{ p.size }}"{% endif %}{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+<{{ tag }} class="nv-block nv-stat{% if p.link | default(none) %} is-link{% endif %}{{ own_class }}"{% if p.link | default(none) %} href="{{ p.link }}"{% endif %}{% if p.size | default(none) %} data-size="{{ p.size }}"{% endif %}{{ placed }}>
   <div class="nv-stat-label">{% if p.icon | default(none) %}<span class="nv-stat-icon">{{ svg_icon(name=p.icon) }}</span>{% endif %}<span>{{ p.label }}</span></div>
   <div class="nv-stat-value">{{ p.value }}</div>
   {%- if p.trend_icon | default(none) or p.description | default(none) %}
@@ -180,7 +182,7 @@
 {#- The script draws the chart into `.nv-chart-area` from the JSON in `data-chart`; without it
     the same numbers are the table. -#}
 {%- set chart = navis_chart(p) %}
-<section class="nv-block nv-chart{% if node.class %} {{ node.class | trim }}{% endif %}" aria-labelledby="{{ chart.id }}-heading"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>
+<section class="nv-block nv-chart{{ own_class }}" aria-labelledby="{{ chart.id }}-heading"{{ placed }}>
   <h2 class="nv-chart-heading" id="{{ chart.id }}-heading">{{ p.heading }}</h2>
   {%- if chart.empty %}
   <p class="nv-chart-empty">{{ __("No data yet") }}</p>
@@ -204,16 +206,16 @@
   {%- endif %}
 </section>
 {%- elif node.kind == "progress" %}
-<div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.progress(p) }}</div>
+<div class="nv-block{{ own_class }}"{{ placed }}>{{ nv.progress(p) }}</div>
 {%- elif node.kind == "view" %}
-<div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{% with view = p, view_field = none %}{% include "navis::partials.view" %}{% endwith %}</div>
+<div class="nv-block{{ own_class }}"{{ placed }}>{% with view = p, view_field = none %}{% include "navis::partials.view" %}{% endwith %}</div>
 {%- elif node.kind == "group" %}
 <div class="nv-block nv-blocks"{{ common }}>{{ body }}</div>
 {%- elif node.kind == "live" %}
 {#- What it shows is swapped inside it, so the block itself, and the focus on it, stay. A link in
     it is the page's, not the block's: it takes none of what the block is fetched with. Nothing
     here is announced to a screen reader: a figure that changes by itself would interrupt it. -#}
-<div class="nv-block nv-live{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}
+<div class="nv-block nv-live{{ own_class }}"{{ placed }}
   {%- if p.url | default(none) %} id="nv-live-{{ p.name }}" tabindex="-1" data-live{% if p.refresh | default(none) %} data-refresh="{{ p.refresh }}"{% endif %} hx-get="{{ p.url }}" hx-trigger="{% if p.waits %}intersect once, {% endif %}navis:live" hx-target="this" hx-swap="morph:innerHTML" hx-push-url="false" hx-headers='{"X-Requested-With": "XMLHttpRequest"}' hx-disinherit="hx-target hx-push-url hx-headers"{% endif %}>
   {%- if p.waits %}
   {%- set height = p.placeholder_height | default("8rem") %}
