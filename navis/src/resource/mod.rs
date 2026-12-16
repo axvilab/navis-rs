@@ -330,15 +330,20 @@ pub(crate) struct Info {
 ///
 /// When two resources have the same slug: the attribute sees one resource at a time. When one
 /// `adjusted` isn't in the panel.
-pub(crate) fn all(added: &[Registration], adjusted: &[&Adjusted]) -> BTreeMap<String, Arc<dyn AnyResource>> {
+pub(crate) fn all(
+    added: &[(&'static str, Registration)],
+    adjusted: &[&Adjusted],
+) -> BTreeMap<String, Arc<dyn AnyResource>> {
     let mut resources = BTreeMap::new();
-    let builds = inventory::iter::<Registration>.into_iter().map(|own| own.build);
-    for build in builds.chain(added.iter().map(|plugins| plugins.build)) {
+    let own = inventory::iter::<Registration>.into_iter().map(|own| (None, own.build));
+    let plugins = added.iter().map(|(name, added)| (Some(name), added.build));
+    for (plugin, build) in own.chain(plugins) {
         let resource = build(adjusted);
         let slug = resource.info().slug.clone();
+        let of = plugin.map_or_else(String::new, |name| format!(", one of them of the plugin `{name}`"));
         assert!(
             resources.insert(slug.clone(), resource).is_none(),
-            "Navis: two resources have the address `{slug}`; give one of them another `SLUG`"
+            "Navis: two resources have the address `{slug}`{of}; give one of them another `SLUG`"
         );
     }
     for one in adjusted {

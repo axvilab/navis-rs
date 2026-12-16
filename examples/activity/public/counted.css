@@ -1,0 +1,4 @@
+.activity-counted { display: flex; align-items: center; gap: var(--nv-space-4); }
+.activity-counted input { flex: 1; min-width: 0; height: var(--h); padding: 0 var(--nv-space-5); border: 1px solid var(--nv-line-strong); border-radius: var(--nv-r-md); background: var(--nv-surface); color: inherit; font: inherit; }
+.activity-counted input[aria-invalid] { border-color: var(--nv-danger); }
+.activity-counted output { color: var(--nv-muted); font-variant-numeric: tabular-nums; }

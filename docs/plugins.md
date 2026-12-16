@@ -318,6 +318,135 @@ On a field that doesn't hold whole numbers it doesn't compile. Files, lists and 
 related records are drawn in the panel's own way and take no kind. A kind is kept once per
 field, when the panel starts.
 
+## Views: blocks and controls with a template of your own
+
+What the panel's blocks don't draw, a plugin draws with a template, a stylesheet and a script of
+its own. It gives them to the panel in `extend`, under its `NAME`:
+
+```rust
+impl<U: PanelUser> Plugin<U> for ActivityLog<U> {
+    const NAME: &'static str = "navis-activity";
+
+    fn extend(&self, panel: Extension<U>) -> Extension<U> {
+        panel
+            .views(laravel::embed!("resources/views"))
+            .assets(laravel::embed!("public"))
+            .translations(Language::Uk, include_str!("../lang/uk.json"))
+    }
+}
+```
+
+`NAME` is the crate's name: letters, digits and dashes, anything else doesn't compile. Two plugins
+of one name stop the start.
+
+`block::View` is a block drawn by a template, with the files it needs. Wrap it in a type, so that
+an application writes Rust and never sees the template:
+
+```rust
+use laravel::view::data;
+use navis::block::{Block, View};
+
+#[derive(serde::Serialize)]
+pub struct Change {
+    pub what: String,
+    pub by: String,
+}
+
+pub struct Timeline(View);
+
+impl Timeline {
+    pub fn new(changes: Vec<Change>) -> Self {
+        Self(
+            View::new("navis-activity::timeline", data! { changes })
+                .stylesheet("navis-activity", "timeline.css")
+                .script("navis-activity", "timeline.js"),
+        )
+    }
+}
+
+impl From<Timeline> for Block {
+    fn from(timeline: Timeline) -> Self {
+        timeline.0.into()
+    }
+}
+```
+
+It goes wherever a block does: `Page::new("Log").add(Timeline::new(changes))`.
+
+```html
+{%- if changes %}
+<div class="activity-timeline" data-activity-timeline>
+  <ol>
+    {%- for change in changes %}
+    <li><strong>{{ change.what }}</strong> {{ change.by }}</li>
+    {%- endfor %}
+  </ol>
+  <button type="button" hidden>{{ __("Show earlier") }}</button>
+</div>
+{%- else %}
+<p>{{ __("Nothing has happened yet") }}</p>
+{%- endif %}
+```
+
+- The template writes values escaped, and its words with `__()`: the plugin's translations, or the
+  application's, which win.
+- The files load where the block shows and nowhere else. A script loads once, however many blocks
+  need it.
+- The panel's Content-Security-Policy stays as it is: a script or a `<style>` written in the
+  template doesn't run. Colors, spaces and corners are the panel's variables, `var(--nv-muted)`,
+  `var(--nv-line)`, `var(--nv-space-4)`, so the block follows the theme and the density.
+- Let the template show everything, and the script only improve it: above, the button is hidden
+  until the script has folded something.
+- An application changes the look with a template of its own,
+  `resources/views/vendor/navis-activity/timeline.html`.
+
+A page's parts come and go without a full load, so a script sets up what is on the page when it
+loads, then whatever `navis:ready` brings, in `detail.root`:
+
+```js
+(function () {
+  function setUp(root) {
+    root.querySelectorAll("[data-activity-timeline]").forEach(function (timeline) {
+      if (timeline.dataset.ready) return;
+      timeline.dataset.ready = "true";
+      // ..
+    });
+  }
+
+  setUp(document);
+  document.addEventListener("navis:ready", function (event) { setUp(event.detail.root); });
+})();
+```
+
+The same element may come twice, which is what `data-ready` is for.
+
+A field's kind is edited with a view the same way, `Control::view(..)`:
+
+```rust
+impl<T: Textual> FieldKind<T> for Counted {
+    fn control(&self, _: &FieldContext<'_>) -> Control {
+        let most = self.most;
+        Control::view(View::new("navis-activity::counted", data! { most }).script("navis-activity", "counted.js"))
+    }
+}
+```
+
+Its template also has `field`: the `name` and `id` the control must carry, the `value` to start
+with, its `label`, and whether it is `required` and `invalid`. The panel draws the label, the
+helper and the error around it, and reads what was sent under `name`:
+
+```html
+<input type="text" name="{{ field.name }}" id="{{ field.id }}" value="{{ field.value }}" maxlength="{{ most }}"
+  {%- if field.required %} required{% endif %}
+  {%- if field.invalid %} aria-invalid="true" aria-describedby="{{ field.id }}-error"{% endif %}>
+```
+
+In a table's cell and in a form's rows the field is a plain box of text. A missing template or data
+that isn't a struct or a map fails the page and says which view; a missing file does so in a debug
+build, and in a release build is logged and left out.
+
+A plugin is code the application trusts: its templates and scripts run as the panel's own.
+
 ## A copy of a record
 
 The built-in Duplicate, `Action::replicate()`, is made of public parts a plugin or an
@@ -344,3 +473,5 @@ a record like any other, through the store's input struct.
 
 A whole example plugin, `navis-stock-level`, is in the repository's `examples/` folder, with a
 column kind, a filter kind and a field kind; the demo uses all three on its products.
+`examples/activity`, `navis-activity`, is a plugin with a resource, pages, a block and a control of
+its own.

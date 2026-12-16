@@ -6,6 +6,7 @@ use std::pin::Pin;
 
 use laravel::config::{Config, Env};
 use laravel::container::{Container, Registrar};
+use laravel::embed::Embedded;
 use laravel::foundation::ServiceProvider;
 
 use crate::page::PageRegistration;
@@ -19,6 +20,11 @@ use crate::{Adjust, Language, MenuItem, PanelPage, PanelResource, PanelUser};
     label = "not a plugin of this panel"
 )]
 pub trait Plugin<U: PanelUser>: ServiceProvider {
+    /// Its name, as its crate's: letters, digits and dashes. Its templates are named with it,
+    /// `navis-activity::timeline`, and its files are served under it. A panel takes one plugin of
+    /// a name.
+    const NAME: &'static str;
+
     /// What the plugin adds to the panel.
     fn extend(&self, panel: Extension<U>) -> Extension<U>;
 }
@@ -26,22 +32,26 @@ pub trait Plugin<U: PanelUser>: ServiceProvider {
 /// What a plugin adds, in the words of the panel.
 #[must_use]
 pub struct Extension<U> {
+    name: &'static str,
     pub(crate) added: Added,
     user: PhantomData<fn() -> U>,
 }
 
 #[derive(Default)]
 pub(crate) struct Added {
-    pub resources: Vec<Registration>,
+    pub resources: Vec<(&'static str, Registration)>,
     pub pages: Vec<&'static PageRegistration>,
     pub menu: Vec<crate::menu::Item>,
     pub translations: Vec<(Language, String)>,
     pub adjusted: Vec<Adjusted>,
+    pub views: Vec<(&'static str, Embedded)>,
+    pub assets: Vec<(&'static str, Embedded)>,
 }
 
 impl<U: PanelUser> Extension<U> {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(name: &'static str) -> Self {
         Self {
+            name,
             added: Added::default(),
             user: PhantomData,
         }
@@ -49,7 +59,7 @@ impl<U: PanelUser> Extension<U> {
 
     /// Adds a resource.
     pub fn resource<R: PanelResource<U>>(mut self) -> Self {
-        self.added.resources.push(Registration::of::<R>());
+        self.added.resources.push((self.name, Registration::of::<R>()));
         self
     }
 
@@ -83,6 +93,42 @@ impl<U: PanelUser> Extension<U> {
         self.added.translations.push((language, source.into()));
         self
     }
+
+    /// Adds the plugin's templates, named after it: `timeline.html` is
+    /// `navis-activity::timeline`. The application's own in
+    /// `resources/views/vendor/navis-activity` win over them.
+    ///
+    /// ```ignore
+    /// panel
+    ///     .views(laravel::embed!("resources/views"))
+    ///     .assets(laravel::embed!("public"))
+    /// ```
+    pub fn views(mut self, files: Embedded) -> Self {
+        self.added.views.push((self.name, files));
+        self
+    }
+
+    /// Adds the plugin's stylesheets, scripts and other files, served at
+    /// `/vendor/navis-activity/..`. They are in the binary, and a block that needs one says so:
+    /// [`View::script`](crate::block::View::script). The application's own in
+    /// `public/vendor/navis-activity` win over them.
+    pub fn assets(mut self, files: Embedded) -> Self {
+        self.added.assets.push((self.name, files));
+        self
+    }
+}
+
+/// Whether `name` can be a plugin's: letters, digits and dashes, and not the panel's own.
+pub(crate) const fn can_name(name: &str) -> bool {
+    let name = name.as_bytes();
+    let mut at = 0;
+    while at < name.len() {
+        if !(name[at].is_ascii_alphanumeric() || name[at] == b'-') {
+            return false;
+        }
+        at += 1;
+    }
+    !matches!(name, b"" | b"navis" | b"navis-script")
 }
 
 /// A plugin as the provider it is, whatever its type.
@@ -103,5 +149,18 @@ impl<P: ServiceProvider> AnyPlugin for P {
 
     fn boot<'a>(&'a self, app: &'a Container) -> Pin<Box<dyn Future<Output = laravel::Result<()>> + Send + 'a>> {
         Box::pin(ServiceProvider::boot(self, app))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::can_name;
+
+    #[test]
+    fn a_name_is_plain_and_not_the_panels_own() {
+        assert!(can_name("navis-activity") && can_name("log2"));
+        for wrong in ["", "navis", "navis-script", "a/b", "a::b", "a b", "a.b"] {
+            assert!(!can_name(wrong), "{wrong}");
+        }
     }
 }

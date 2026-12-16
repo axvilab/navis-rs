@@ -39,6 +39,7 @@ mod layout;
 mod live;
 pub(crate) mod progress;
 mod records;
+pub(crate) mod view;
 
 pub use self::chart::Chart;
 pub use self::content::*;
@@ -49,6 +50,7 @@ pub use self::live::*;
 pub use self::progress::Progress;
 pub use self::records::{ListColumns, RecordList};
 pub(crate) use self::records::{ListIds, Picked, Records};
+pub use self::view::View;
 
 /// One block of a page, as any of its kinds turns into: [`Page::add`](crate::Page) takes
 /// anything that does.
@@ -890,11 +892,11 @@ fn among_fields(block: &Block) -> Block {
 }
 
 settings!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live, Progress, Chart<T, K, S>, RecordList<R>
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live, Progress, View, Chart<T, K, S>, RecordList<R>
 );
 into_block!(
     Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live,
-    Progress
+    Progress, View
 );
 
 #[cfg(test)]

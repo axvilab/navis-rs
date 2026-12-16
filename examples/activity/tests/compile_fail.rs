@@ -1,4 +1,6 @@
 #[test]
 fn misuse_does_not_compile() {
-    trybuild::TestCases::new().compile_fail("tests/compile-fail/*.rs");
+    let cases = trybuild::TestCases::new();
+    cases.pass("tests/compile-pass/*.rs");
+    cases.compile_fail("tests/compile-fail/*.rs");
 }

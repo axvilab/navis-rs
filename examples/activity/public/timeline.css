@@ -1,0 +1,4 @@
+.activity-timeline ol { display: grid; gap: var(--nv-space-4); margin: 0; padding: 0 0 0 var(--nv-space-7); border-inline-start: 2px solid var(--nv-line); list-style: none; }
+.activity-timeline li { overflow-wrap: anywhere; }
+.activity-timeline li span, .activity-timeline-empty { color: var(--nv-muted); }
+.activity-timeline button { margin-block-start: var(--nv-space-4); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }

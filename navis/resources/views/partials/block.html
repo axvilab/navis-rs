@@ -205,6 +205,8 @@
 </section>
 {%- elif node.kind == "progress" %}
 <div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{{ nv.progress(p) }}</div>
+{%- elif node.kind == "view" %}
+<div class="nv-block{% if node.class %} {{ node.class | trim }}{% endif %}"{{ common }}{% if node.style %} style="{{ node.style | trim }}"{% endif %}>{% with view = p, view_field = none %}{% include "navis::partials.view" %}{% endwith %}</div>
 {%- elif node.kind == "group" %}
 <div class="nv-block nv-blocks"{{ common }}>{{ body }}</div>
 {%- elif node.kind == "live" %}

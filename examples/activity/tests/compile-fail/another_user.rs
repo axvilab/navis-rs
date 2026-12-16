@@ -36,6 +36,7 @@ user!(Officer);
 pub struct ForOfficers;
 impl ServiceProvider for ForOfficers {}
 impl Plugin<Officer> for ForOfficers {
+    const NAME: &'static str = "for-officers";
     fn extend(&self, panel: Extension<Officer>) -> Extension<Officer> {
         panel
             .resource::<Activities<User>>()

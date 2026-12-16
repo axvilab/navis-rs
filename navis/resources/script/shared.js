@@ -94,4 +94,20 @@ NavisParts.push(function shared(nv) {
       if (!nv.parts[part]) loadLibrary(element.dataset.script, "navis:" + part).catch(function () {});
     });
   }
+
+  // The scripts a plugin's blocks need, `data-scripts` with their addresses: each is loaded
+  // once, after the one named before it.
+  function loadScripts(root) {
+    within(root || document, "[data-scripts]").forEach(function (element) {
+      JSON.parse(element.dataset.scripts).reduce(function (before, src) {
+        return before.then(function () { return loadLibrary(src, src); });
+      }, Promise.resolve()).catch(function () {});
+    });
+  }
+
+  // Tells the scripts of plugins that `root` came to the page: the document, or a piece of it.
+  nv.ready = function (root) {
+    loadScripts(root);
+    document.dispatchEvent(new CustomEvent("navis:ready", { detail: { root: root } }));
+  };
 });

@@ -45,6 +45,7 @@ NavisParts.push(function page(nv) {
     nv.setUpCalendars();
     nv.setUpSearch();
     nv.loadParts();
+    nv.ready(document);
     (nv.readJson("nv-flashed-notifications") || []).forEach(nv.notify);
     (nv.readJson("nv-sent-notifications") || []).forEach(nv.notify);
   }
@@ -62,7 +63,10 @@ NavisParts.push(function page(nv) {
   });
 
   document.addEventListener("htmx:afterSettle", function (event) {
-    if (!nv.isPageSwap(event)) nv.loadParts(event.detail.elt || document);
+    if (nv.isPageSwap(event)) return;
+    var root = event.detail.elt || document;
+    nv.loadParts(root);
+    nv.ready(root);
   });
 
   window.addEventListener("resize", nv.watchCuts);
