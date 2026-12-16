@@ -510,6 +510,16 @@ pub(crate) trait AnyResource: Send + Sync {
         reader: Reader<'a>,
     ) -> Boxed<'a, ReadRows>;
 
+    /// How a row's field picks its record, for a user of `request` who may save the pick: a 404
+    /// when the form has no such field, a 403 when they may not write that row. `of` is the form's
+    /// record and the row's, none for new ones.
+    fn row_picker<'a>(
+        &'a self,
+        request: &'a Request,
+        field: form::RowField<'a>,
+        of: (Option<&'a str>, Option<&'a str>),
+        reader: Reader<'a>,
+    ) -> Boxed<'a, form::Picker>;
     /// The resource's records in `base`, another's relation as a boxed query: those rows are drawn
     /// from.
     fn lines<'a>(

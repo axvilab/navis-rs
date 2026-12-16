@@ -1081,11 +1081,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     ) -> Boxed<'a, Vec<Offered>> {
         Box::pin(async move {
             let rows = self
-                .among(self.offered(request, picker).await?, None, values)
+                .among(self.offered(request, picker).await?, picker.owner, values)
                 .get()
                 .await?;
-            let title = picker.title.as_ref();
-            Ok(rows.iter().map(|row| offered::<R>(row, None, title)).collect())
+            let (owner, title) = (picker.owner.map(|owner| owner.name), picker.title.as_ref());
+            Ok(rows.iter().map(|row| offered::<R>(row, owner, title)).collect())
         })
     }
 
@@ -1311,6 +1311,16 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         reader: Reader<'a>,
     ) -> Boxed<'a, ReadRows> {
         Box::pin(self.rows_read(request, sent, keys, left_out, reader))
+    }
+
+    fn row_picker<'a>(
+        &'a self,
+        request: &'a Request,
+        field: form::RowField<'a>,
+        of: (Option<&'a str>, Option<&'a str>),
+        reader: Reader<'a>,
+    ) -> Boxed<'a, form::Picker> {
+        Box::pin(self.picker_in_rows(request, field, of, reader))
     }
 
     fn lines<'a>(

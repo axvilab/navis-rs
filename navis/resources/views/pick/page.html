@@ -7,6 +7,7 @@
 <div class="nv-pick-page">
   <form class="nv-pick-search" method="get" action="{{ pick.action }}" role="search">
     {%- if pick.key %}<input type="hidden" name="key" value="{{ pick.key }}">{% endif %}
+    {%- if pick.row %}<input type="hidden" name="row" value="{{ pick.row }}">{% endif %}
     {%- if pick.back %}<input type="hidden" name="back" value="{{ pick.back }}">{% endif %}
     {%- for name, value in pick.waits_for %}<input type="hidden" name="_for[{{ name }}]" value="{{ value }}">{% endfor %}
     {{ nv.search_field(label=__("Search"), id="nv-pick-search", value=pick.search) }}

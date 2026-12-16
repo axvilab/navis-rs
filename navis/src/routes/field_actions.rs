@@ -284,8 +284,9 @@ pub(super) async fn refused_choices(
 }
 
 /// A form opened again with `?_picked[field]=value`, from the page its user chose a record on:
-/// what it held before, kept once in the session, with the pick, as what was sent.
-pub(super) fn restore_draft(request: &Request, form: &str) -> laravel::Result<()> {
+/// what it held before, kept once in the session, with the pick, as what was sent. Answers with
+/// that, empty for a form opened any other way.
+pub(super) fn restore_draft(request: &Request, form: &str) -> laravel::Result<serde_json::Map<String, Value>> {
     let picked: Vec<(String, String)> = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
         .filter_map(|(name, value)| {
             let field = name.strip_prefix("_picked[")?.strip_suffix(']')?;
@@ -293,7 +294,7 @@ pub(super) fn restore_draft(request: &Request, form: &str) -> laravel::Result<()
         })
         .collect();
     if picked.is_empty() {
-        return Ok(());
+        return Ok(serde_json::Map::new());
     }
     let session = request.session()?;
     // A draft left longer than that is forgotten: the form comes back as the record holds it.
@@ -305,6 +306,10 @@ pub(super) fn restore_draft(request: &Request, form: &str) -> laravel::Result<()
         .and_then(|draft| draft["input"].as_object().cloned())
         .unwrap_or_default();
     for (field, value) in picked {
+        if let Some(field) = form::RowField::of(&field) {
+            pick_in_row(&mut input, field, value);
+            continue;
+        }
         // A field of several records gets one more.
         match input.get_mut(&field) {
             Some(Value::Array(values)) => {
@@ -317,8 +322,37 @@ pub(super) fn restore_draft(request: &Request, form: &str) -> laravel::Result<()
             }
         }
     }
-    session.now("_old_input", input);
-    Ok(())
+    session.now("_old_input", input.clone());
+    Ok(input)
+}
+
+/// Puts `value` in the row of the draft `input` it was picked for; nowhere when the draft is gone.
+fn pick_in_row(input: &mut serde_json::Map<String, Value>, field: form::RowField<'_>, value: String) {
+    let rows = input.get_mut(field.list).and_then(Value::as_array_mut);
+    let row = rows.zip(field.at).and_then(|(rows, at)| rows.get_mut(at));
+    if let Some(row) = row.and_then(Value::as_object_mut) {
+        row.insert(field.name.to_owned(), Value::String(value));
+    }
+}
+
+/// The row of `list` whose "Choose…" button sent the form: its place among the rows, and the key
+/// of its record.
+fn chosen_row(
+    resource: &dyn AnyResource,
+    input: &serde_json::Map<String, Value>,
+    list: &str,
+) -> Option<(usize, Option<String>)> {
+    let rows = input.get(list)?.as_array()?;
+    let at = rows.iter().position(|row| row.get(form::CHOOSE).is_some())?;
+    let key = resource
+        .list_shapes()
+        .into_iter()
+        .find_map(|(name, shape)| match shape {
+            form::ListShape::Records { key, .. } if name == list => Some(key),
+            _ => None,
+        })?;
+    let own = rows[at].get(key).and_then(sent_text).filter(|key| !key.is_empty());
+    Some((at, own))
 }
 
 /// `POST {panel}/{resource}/fields/{field}/pick`: the form for a new record, sent by its
@@ -348,7 +382,7 @@ async fn choose_for<U: PanelUser>(
     state: Inject<State>,
     slug: String,
     key: Option<String>,
-    field: String,
+    mut field: String,
     mut request: Request,
 ) -> laravel::Result<Response> {
     let visit = match enter(&auth, &state, &request).await? {
@@ -356,7 +390,8 @@ async fn choose_for<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    if !resource.picker_fields(&request)?.contains(&field.as_str()) {
+    let in_rows = form::RowField::of(&field).map(|field| (field.list.to_owned(), field.name.to_owned()));
+    if in_rows.is_none() && !resource.picker_fields(&request)?.contains(&field.as_str()) {
         return Err(laravel::abort(404));
     }
     let form = match key.as_deref() {
@@ -376,8 +411,25 @@ async fn choose_for<U: PanelUser>(
         reader(&state, &visit),
     )
     .await?;
-    let Some(picker) = resource.picker(&request, &field, state.0.pickers, given.as_deref())? else {
-        return Err(laravel::abort(404));
+    let mut row = None;
+    let picker = match &in_rows {
+        Some((list, name)) => {
+            let (at, own) = chosen_row(resource.as_ref(), &input, list).ok_or_else(|| laravel::abort(404))?;
+            field = format!("{list}.{at}.{name}");
+            row = own;
+            let of_row = form::RowField {
+                list,
+                at: Some(at),
+                name,
+            };
+            let of = (key.as_deref(), row.as_deref());
+            let reader = reader(&state, &visit);
+            resource.row_picker(&request, of_row, of, reader).await?
+        }
+        None => match resource.picker(&request, &field, state.0.pickers, given.as_deref())? {
+            Some(picker) => picker,
+            None => return Err(laravel::abort(404)),
+        },
     };
     // What the form holds in the fields this one waits for, which its page of records keeps.
     let waits_for: Vec<(&'static str, String)> = waits_before(&resource.waits(&request, key.is_some())?, &field)
@@ -469,6 +521,9 @@ async fn choose_for<U: PanelUser>(
     let mut pairs = form_urlencoded::Serializer::new(String::new());
     if let Some(key) = key.as_deref() {
         pairs.append_pair("key", key);
+    }
+    if let Some(row) = row.as_deref() {
+        pairs.append_pair("row", row);
     }
     pairs.append_pair("back", &form);
     for (name, value) in &waits_for {

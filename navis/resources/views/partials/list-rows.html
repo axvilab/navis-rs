@@ -17,6 +17,7 @@
   {%- set name = base ~ "[" ~ column.name ~ "]" %}
   {%- set id = field.id ~ "-" ~ index ~ "-" ~ column.name %}
   {%- set value = values[column.name] if column.name in values else "" %}
+  {%- set held = column.others | selectattr("value", "equalto", value | string) | first | default(none) %}
   {%- set problem = error(field.name ~ "." ~ index ~ "." ~ column.name) %}
   {%- set off = mark and mark.locked %}
   {%- set describe %}{% if problem %} aria-invalid="true" aria-describedby="{{ id }}-error"{% endif %}{% if off %} disabled{% endif %}{% endset %}
@@ -28,17 +29,21 @@
     <span class="nv-row-check"><input class="nv-checkbox" type="checkbox" name="{{ name }}" id="{{ id }}" value="1"{% if value in [true, 1, "1", "true"] %} checked{% endif %}{{ describe }}></span>
     {%- elif column.control == "shown" %}
     {#- The user doesn't see the related records: the row's own, as text, kept as it is. -#}
-    {%- set held = column.others | selectattr("value", "equalto", value | string) | first %}
     <output class="nv-picker-text" id="{{ id }}">{{ held.label if held else "—" }}</output>
     {%- elif column.control == "select" %}
-    <div class="nv-control{% if problem %} is-invalid{% endif %}"><select class="nv-control-input nv-control-select" name="{{ name }}" id="{{ id }}"{{ describe }}>
-      <option value="">{{ column.placeholder or __("Select an option") }}</option>
-      {%- for option in column.options %}<option value="{{ option.value }}"{% if option.value == value | string %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
-      {#- What the row holds and the field no longer offers: this row keeps it. -#}
-      {%- for option in column.others if option.value == value | string %}<option value="{{ option.value }}" selected>{{ option.label }}</option>{% endfor %}
-    </select><span class="nv-select-chevron" aria-hidden="true">{{ svg_icon(name="chevron-down") }}</span></div>
+    {#- Every record when they are few; else the one the row holds, the rest asked for as the user
+        types, or chosen on a page of their own without the script. A row with a record asks by
+        its right to change it, a new one by the right to add. -#}
+    {%- set own = "row=" ~ (mark.key | urlencode) if mark and mark.key is not none else "" %}
+    {%- set choose = nv.affix_button(label=__("Choose…"), icon="text-search", type="submit", attrs={"formaction": column.picker.choose, "formnovalidate": "", "data-pick-choose": "", "name": base ~ "[_choose]", "value": column.name}) if column.picker and not off else none %}
+    {% call nv.select(name=name, id=id, options=column.options, value=value | string, searchable=column.searchable and not off, required=column.required and column.searchable, placeholder=column.placeholder or __("Select an option"), invalid=problem, disabled=off, described_by=id ~ "-error" if problem else none, suffix_action=choose, attrs={"data-pick-url": column.picker.url ~ (("&" if "?" in column.picker.url else "?") ~ own if own else ""), "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if column.picker and not off else {}) %}
+      {#- What the row holds and the field doesn't list: this row keeps it. -#}
+      {%- if held %}<option value="{{ held.value }}" selected>{{ held.label }}</option>{% endif -%}
+    {% endcall %}
     {%- else %}
-    <div class="nv-control{% if problem %} is-invalid{% endif %}"><input class="nv-control-input" type="{{ column.control }}" name="{{ name }}" id="{{ id }}" value="{{ value }}"{% if column.placeholder %} placeholder="{{ column.placeholder }}"{% endif %}{% if column.step %} step="{{ column.step }}"{% endif %}{{ describe }}></div>
+    {%- set calendar = column.control in ["date", "time", "datetime-local"] %}
+    {% call nv.input_wrapper(prefix=column.prefix, suffix=column.suffix, invalid=problem, suffix_action=nv.calendar_button(kind=column.control) if calendar and not off else none) %}<input class="nv-control-input" type="{{ column.control }}" name="{{ name }}" id="{{ id }}" value="{{ value }}"{% if column.placeholder %} placeholder="{{ column.placeholder }}"{% endif %}{% if column.min %} min="{{ column.min }}"{% endif %}{% if column.max %} max="{{ column.max }}"{% endif %}{% if column.step %} step="{{ column.step }}"{% endif %}{% if column.decimal_keys %} inputmode="decimal" autocomplete="off"{% endif %}
+      {%- if calendar %} data-calendar data-script="{{ vendor_asset("navis", "vendor/vanilla-calendar-pro-3.4.2.min.js") }}" data-first-day="{{ first_day }}" data-time-zone="{{ time_zone }}"{% endif %}{{ describe }}>{% endcall %}
     {%- endif %}
     {%- if problem %}<p class="nv-field-error" id="{{ id }}-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
   </div>
@@ -73,16 +78,16 @@
     {%- for values in items %}
     {{ row(field, loop.index0, values, owned.rows[loop.index0] if owned else none, ordered) }}
     {%- endfor %}
-    {%- if owned and owned.spare and not field.disabled %}
-    {#- Numbered far from the others: a page the script puts in place has them too, unseen, and a
-        row it adds must not share their names. -#}
-    <noscript>
+  </ol>
+  {%- if owned and owned.spare and not field.disabled %}
+  {#- Numbered far from the others: a page the script puts in place has them too, unseen, and a
+      row it adds must not share their names. -#}
+  <noscript><ol class="nv-rows-list">
     {%- for spare in range(owned.spare) %}
     {{ row(field, 100000 + spare, {}, {"key": none, "copy": none, "locked": false, "removable": false}, false) }}
     {%- endfor %}
-    </noscript>
-    {%- endif %}
-  </ol>
+  </ol></noscript>
+  {%- endif %}
   <p class="nv-rows-empty">{{ __("No rows yet.") }}</p>
   {%- if not owned or owned.adds %}
   <template data-repeat-template>{{ row(field, "__index__", {}, blank, ordered) }}</template>

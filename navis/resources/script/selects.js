@@ -106,6 +106,10 @@ NavisParts.push(function selects(nv) {
       searchField: [],
       // The records found, not the one picked already, which may not match what is typed.
       hideSelected: true,
+      // The line that clears an optional one isn't among what was searched for.
+      score: function (query) {
+        return function (item) { return query && item.value === "" ? 0 : 1; };
+      },
       preload: "focus",
       loadThrottle: 300,
       firstUrl: function (query) { return pickPage(query); },

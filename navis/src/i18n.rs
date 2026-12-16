@@ -18,6 +18,7 @@
 //! When the
 //! framework ships its own translations, this module gives way to them.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -460,7 +461,7 @@ pub(crate) fn relabel<F: AsRef<str>>(
         let label = label_of(field, labels);
         for message in messages {
             let message = match label {
-                Some(label) => relabelled(message, &field.replace('_', " "), label, i18n, lang),
+                Some(label) => relabelled(message, &in_words(field, message), label, i18n, lang),
                 None => message.clone(),
             };
             out.add(field.clone(), message);
@@ -499,7 +500,7 @@ pub(crate) fn relabel_flashed<F: AsRef<str>>(
             };
             for message in messages {
                 if let Some(text) = message.as_str() {
-                    *message = relabelled(text, &field.replace('_', " "), label, i18n, lang).into();
+                    *message = relabelled(text, &in_words(field, text), label, i18n, lang).into();
                 }
             }
         }
@@ -519,6 +520,16 @@ fn label_of<'a, F: AsRef<str>>(field: &str, labels: &'a [(F, String)]) -> Option
         index.parse::<usize>().ok()?;
         of(&format!("{list}.*.{name}"))
     })
+}
+
+/// The field's name as `message` has it: in words, or, for a field of a row that couldn't be read,
+/// as it is, `lines.2.unit_price`.
+fn in_words<'a>(field: &'a str, message: &str) -> Cow<'a, str> {
+    if message.contains(field) {
+        field.into()
+    } else {
+        field.replace('_', " ").into()
+    }
 }
 
 /// One message about the field named `words` in a message, as `label` in `lang`.

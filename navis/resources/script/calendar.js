@@ -121,10 +121,11 @@ NavisParts.push(function calendar(nv) {
     input.setAttribute("aria-hidden", "true");
     input.classList.add("nv-visually-hidden");
     input.parentNode.insertBefore(shown, input);
-    var name = input.name;
     // A text that isn't a date is sent as typed, so the server says what's wrong with it
     // rather than the field going empty.
+    // The name is read each time: a row's fields are numbered again as rows move.
     var sendTyped = function (typed) {
+      var name = input.name || shown.name;
       if (typed) {
         shown.name = name;
         input.removeAttribute("name");

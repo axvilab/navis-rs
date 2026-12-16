@@ -469,7 +469,7 @@ pub(super) fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Name
         suggestions: spec.suggestions.clone(),
         autofocus: spec.autofocus,
         columns: match &spec.row {
-            Some(row) => row.columns(names),
+            Some(row) => row.columns(names, zone),
             None => columns(field, names),
         },
         owned: None,
@@ -540,25 +540,24 @@ fn columns(field: &Field, names: &Names<'_>) -> Vec<ColumnView> {
 }
 
 /// One field of a row, under its name in words.
-pub(super) fn column(field: &Field, names: &Names<'_>) -> ColumnView {
+fn column(field: &Field, names: &Names<'_>) -> ColumnView {
     let control = control(field).unwrap_or("text");
     ColumnView {
         name: field.name,
         label: names.field(field.name, None),
         control,
         required: !field.optional && control != "checkbox",
-        step: (field.kind == ValueShape::Number).then_some("any"),
+        step: (field.kind == ValueShape::Number).then(|| "any".to_owned()),
         options: match &field.kind {
             ValueShape::Choice(values) => choices(names, values, &Marks::default()),
             _ => Vec::new(),
         },
-        placeholder: None,
-        others: Vec::new(),
         width: match control {
             "checkbox" => "max-content",
-            "text" => "minmax(0, 2fr)",
+            "text" => WIDE,
             _ => "minmax(0, 1fr)",
         },
+        ..ColumnView::default()
     }
 }
 
@@ -597,21 +596,74 @@ pub(super) fn is_file(kind: &ValueShape) -> bool {
     }
 }
 
+/// The share of a row a text, a date with a time and a record's title take.
+pub(crate) const WIDE: &str = "minmax(0, 2fr)";
+
 /// One field of a row in a list of rows, as the template draws it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub(crate) struct ColumnView {
     pub name: &'static str,
     pub label: String,
     pub control: &'static str,
     pub required: bool,
-    pub step: Option<&'static str>,
+    pub step: Option<String>,
+    pub min: Option<String>,
+    pub max: Option<String>,
+    /// An amount typed as people write it, as [`FieldView::decimal_keys`].
+    pub decimal_keys: bool,
+    /// What stands before and after the box, such as an amount's `$`.
+    pub prefix: Option<String>,
+    pub suffix: Option<String>,
     pub options: Vec<Choice>,
+    /// A select picked in a list with a search box.
+    pub searchable: bool,
+    /// For a belongs-to that offers too many records to list: how the others are asked for.
+    pub picker: Option<RowPickerView>,
     pub placeholder: Option<String>,
     /// For a belongs-to: the records the rows hold already and it doesn't offer, each kept by its
     /// own row.
     pub others: Vec<Choice>,
     /// Its share of the row: text the most, numbers and dates less, a box to tick its own size.
     pub width: &'static str,
+}
+
+impl ColumnView {
+    /// The field `view` of a form, as each row draws it.
+    pub(super) fn of(view: FieldView) -> Self {
+        Self {
+            width: match view.control {
+                "checkbox" => "max-content",
+                // An amount takes a number's share, with room for it beside its currency.
+                "text" if view.decimal_keys => "minmax(7.5rem, 1fr)",
+                "text" | "email" | "url" | "tel" | "datetime-local" => WIDE,
+                _ => "minmax(0, 1fr)",
+            },
+            name: view.name,
+            label: view.label,
+            control: view.control,
+            required: view.required,
+            step: view.step,
+            min: view.min,
+            max: view.max,
+            decimal_keys: view.decimal_keys,
+            prefix: view.prefix,
+            suffix: view.suffix,
+            options: view.options,
+            searchable: view.searchable,
+            picker: None,
+            placeholder: view.placeholder,
+            others: Vec::new(),
+        }
+    }
+}
+
+/// Where a row's belongs-to asks for the records it offers: the same address for every row.
+#[derive(Debug, Serialize)]
+pub(crate) struct RowPickerView {
+    /// Where the script asks for those that match what is typed.
+    pub url: String,
+    /// Where the form goes, without the script, to choose on a page of its own.
+    pub choose: String,
 }
 
 #[cfg(test)]

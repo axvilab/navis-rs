@@ -2475,9 +2475,9 @@ textarea.nv-control-input[data-autosize] { resize: none; overflow: hidden; }
 .nv-select-chevron svg { width: 1.05em; height: 1.05em; }
 /* Buttons in the select's box, such as a picker's "Create …" and "Edit …": the chevron sits
    before them. A picker's edit button is hidden while the record picked is one the user may
-   not change. */
-.nv-control:has(> .nv-affix-button:not([hidden])) .nv-select-chevron { inset-inline-end: calc(var(--h) + var(--px) * 0.8); }
-.nv-control:has(> .nv-affix-button:not([hidden]) ~ .nv-affix-button:not([hidden])) .nv-select-chevron { inset-inline-end: calc(var(--h) * 2 + var(--px) * 0.8); }
+   not change, and its "Choose…" while the list with search stands in. */
+.nv-control:has(> .nv-affix-button:not([hidden], .ts-wrapper ~ [data-pick-choose])) .nv-select-chevron { inset-inline-end: calc(var(--h) + var(--px) * 0.8); }
+.nv-control:has(> .nv-affix-button:not([hidden], .ts-wrapper ~ [data-pick-choose]) ~ .nv-affix-button:not([hidden])) .nv-select-chevron { inset-inline-end: calc(var(--h) * 2 + var(--px) * 0.8); }
 .nv-affix-button[data-pick-edit][hidden] { display: none; }
 .nv-affix-button:has(~ .nv-affix-button:not([hidden])) { border-start-end-radius: 0; border-end-end-radius: 0; }
 
@@ -4077,7 +4077,7 @@ dialog .nv-markdown-mode[data-markdown-mode="side"] { display: none; }
   align-items: start;
 }
 .nv-rows-head { padding-inline: var(--nv-space-1); color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); font-weight: 500; }
-.nv-rows-list { display: grid; grid-template-columns: subgrid; row-gap: var(--nv-space-4); margin: 0; padding: 0; list-style: none; }
+.nv-rows-list { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; row-gap: var(--nv-space-4); margin: 0; padding: 0; list-style: none; }
 .nv-row-cell { position: relative; display: grid; gap: var(--nv-space-2); min-width: 0; }
 .nv-row-cell .nv-field-error { margin: 0; }
 .nv-row-label {
@@ -4111,7 +4111,7 @@ dialog .nv-markdown-mode[data-markdown-mode="side"] { display: none; }
 /* Without the script its buttons do nothing: empty rows and a box to remove one stand in. */
 @media (scripting: none) {
   .nv-rows[data-repeat] :is([data-repeat-add], [data-repeat-up], [data-repeat-down], [data-repeat-remove]) { display: none; }
-  .nv-rows-list noscript { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; row-gap: var(--nv-space-4); }
+  .nv-rows > noscript { display: contents; }
   .nv-row noscript { display: contents; }
 }
 .nv-row.is-new { animation: nv-row-new 0.5s ease-out; }
@@ -4129,7 +4129,7 @@ dialog .nv-markdown-mode[data-markdown-mode="side"] { display: none; }
   }
   .nv-row-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: calc(var(--fs) * 0.85); font-weight: 500; }
   /* Text takes the card's width; numbers, dates and choices sit two to a line. */
-  .nv-row-cell:is([data-control="text"], [data-wide]) { grid-column: 1 / -1; }
+  .nv-row-cell[data-wide] { grid-column: 1 / -1; }
   /* A box to tick sits after its label on one line, at the bottom of its place. */
   .nv-row-cell[data-control="checkbox"] { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; align-self: end; gap: var(--nv-space-4); min-height: var(--h); }
   .nv-row-cell[data-control="checkbox"] .nv-row-check { min-height: 0; }

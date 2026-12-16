@@ -2463,7 +2463,7 @@ mod rows_guide {
     use laravel::http::Request;
     use laravel::model::{BelongsTo, HasMany, model};
     use laravel::validation::{DatabaseRules, Rule, Rules, ValidatesRequest};
-    use navis::{Form, Resource, RowForm};
+    use navis::{Currency, Form, Resource, RowForm};
 
     use crate::shop::{Product, Status};
 
@@ -2481,6 +2481,7 @@ mod rows_guide {
         pub quote_id: i64,
         pub product_id: i64,
         pub quantity: i32,
+        pub price_cents: i64,
         pub barcode: Option<String>,
         #[default]
         pub position: i32,
@@ -2497,6 +2498,7 @@ mod rows_guide {
         pub product_id: i64,
         #[validate(min_value(1))]
         pub quantity: i32,
+        pub price_cents: i64,
         pub barcode: Option<String>,
     }
 
@@ -2523,6 +2525,9 @@ mod rows_guide {
                         .options(|products| products.filter(Product::status.eq(Status::Active)))
                         .field(QuoteLine::quantity)
                         .label("Qty")
+                        .field(QuoteLine::price_cents)
+                        .label("Price")
+                        .money_minor(Currency::USD)
                         .field(QuoteLine::barcode)
                 })
         }

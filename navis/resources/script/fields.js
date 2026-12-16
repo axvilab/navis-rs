@@ -94,13 +94,17 @@ NavisParts.push(function fields(nv) {
       row.querySelectorAll("[name]").forEach(function (input) {
         input.name = input.name.replace(/^[^\[]+\[[^\]]*\]/, name + "[" + index + "]");
       });
-      ["id", "for"].forEach(function (attribute) {
+      ["id", "for", "aria-describedby", "aria-labelledby", "aria-controls", "aria-activedescendant"].forEach(function (attribute) {
         row.querySelectorAll("[" + attribute + "]").forEach(function (element) {
           var value = element.getAttribute(attribute);
           if (value.indexOf(id + "-") !== 0) return;
           var rest = value.slice(id.length + 1);
           element.setAttribute(attribute, id + "-" + index + rest.slice(rest.indexOf("-")));
         });
+      });
+      // A list with search names the options it draws later after its select.
+      row.querySelectorAll("select").forEach(function (select) {
+        if (select.tomselect) select.tomselect.inputId = select.id;
       });
     });
   }
@@ -110,7 +114,7 @@ NavisParts.push(function fields(nv) {
     form.querySelectorAll("[data-repeat]").forEach(function (box) {
       var blank = Array.prototype.filter.call(box.querySelectorAll("[data-repeat-list] > [data-repeat-row]"), function (row) {
         return Array.prototype.every.call(row.querySelectorAll("[name]"), function (control) {
-          return control.type === "checkbox" || (control.type === "hidden" && control.value === "0") || !control.value.trim();
+          return control.type === "checkbox" || control.type === "submit" || (control.type === "hidden" && control.value === "0") || !control.value.trim();
         });
       });
       if (!blank.length) return;
@@ -155,10 +159,13 @@ NavisParts.push(function fields(nv) {
       limitRows(box);
       var first = row.querySelector("input:not([type=hidden]), select");
       if (first) first.focus();
+      nv.setUpSelects(row);
+      nv.setUpCalendars(row);
       nv.announce(box.dataset.repeatAdded);
     } else if (button.matches("[data-repeat-remove]")) {
       var next = row.nextElementSibling || row.previousElementSibling;
       row.remove();
+      nv.dropDetached();
       renumberRows(box);
       var focus = next && next.querySelector("[data-repeat-remove]");
       limitRows(box);

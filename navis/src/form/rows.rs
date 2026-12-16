@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 use super::*;
 use crate::encrypted;
+use crate::kind::Reading;
 use crate::relation::{Rows, RowsParent};
 use crate::table::list::is_secret;
 
@@ -81,8 +82,9 @@ impl<M: Model, C, I> Form<M, C, I> {
     /// ```
     ///
     /// A row shows the fields it names, in that order; without it, every field of its struct but
-    /// the key. A field takes its `.label(..)` and `.placeholder(..)`; a belongs-to the related
-    /// model's resource lists is a select, and takes `.options(..)` and `.record_title(..)` too.
+    /// the key. A field takes its `.label(..)` and `.placeholder(..)`, an amount its `.money(..)` or
+    /// `.money_minor(..)`; a belongs-to the related model's resource lists is picked as in the form,
+    /// and takes `.options(..)` and `.record_title(..)` too.
     ///
     /// # Panics
     ///
@@ -198,7 +200,7 @@ pub(crate) trait RowFields: Send + Sync {
     /// The fields a row shows as a box to tick.
     fn flags(&self) -> Vec<&'static str>;
     /// The columns of the rows, as the template draws them.
-    fn columns(&self, names: &Names<'_>) -> Vec<ColumnView>;
+    fn columns(&self, names: &Names<'_>, zone: &TimeZone) -> Vec<ColumnView>;
     /// How the field `name`, the key of a belongs-to, picks its record.
     fn picker(&self, name: &str) -> Option<Picker>;
     /// What each box of the row holds for `line`, as the form sends it unchanged; `hide` stands
@@ -210,6 +212,10 @@ pub(crate) trait RowFields: Send + Sync {
         names: &Names<'_>,
         zone: &TimeZone,
     ) -> Map<String, Value>;
+    /// What each box of a new row holds at first, for the values `row` the resource's `create` gave.
+    fn start(&self, row: &Map<String, Value>, names: &Names<'_>, zone: &TimeZone) -> Map<String, Value>;
+    /// What was sent in the box of the field `name`, as the row's struct reads it.
+    fn read(&self, name: &'static str, sent: &str, names: &Names<'_>, zone: &TimeZone) -> Reading;
     /// What the row's struct gets of `line` itself, without losses, whatever the row shows.
     fn own(&self, line: &(dyn Any + Send + Sync)) -> Map<String, Value>;
     /// What the struct of a new row gets for the lists it can't do without and the row doesn't show.
@@ -261,8 +267,8 @@ impl<N: Model + Debug> RowSpec<N> {
                 "{what} shows `{name}`, which the panel writes itself: the record's key, the place of the row or the record it belongs to"
             );
             assert!(
-                drawable(&spec.field),
-                "{what} shows `{name}`, which has no control in a row: it edits text, numbers, dates, times, a yes or no, an enum's value and a belongs-to"
+                drawable(spec),
+                "{what} shows `{name}`, which has no control in a row: it edits a line of text, numbers, money, dates, times, a yes or no, an enum's value and a belongs-to"
             );
             if let Some(option) = not_in_a_row(spec) {
                 panic!("{what} gives `{name}` {option}, which a row doesn't draw");
@@ -273,10 +279,10 @@ impl<N: Model + Debug> RowSpec<N> {
             "{what} has blocks or columns of its own, which a row doesn't draw"
         );
         let shown: Vec<&'static str> = if named.is_empty() {
-            let fields = form.fields.iter().map(|spec| &spec.field);
+            let fields = form.fields.iter().filter(|spec| !kept(spec.field.name));
             fields
-                .filter(|field| !kept(field.name) && drawable(field))
-                .map(|field| field.name)
+                .filter(|spec| drawable(spec))
+                .map(|spec| spec.field.name)
                 .collect()
         } else {
             named.iter().map(|spec| spec.field.name).collect()
@@ -306,31 +312,45 @@ impl<N: Model + Debug> RowSpec<N> {
     }
 }
 
+/// The controls a row has room for, as the form's template names them.
+const IN_A_ROW: [&str; 10] = [
+    "checkbox",
+    "select",
+    "text",
+    "number",
+    "date",
+    "time",
+    "datetime-local",
+    "email",
+    "url",
+    "tel",
+];
+
 /// Whether a row has a control for the field.
-fn drawable(field: &Field) -> bool {
-    let plain = matches!(
-        field.kind,
-        ValueShape::Text
-            | ValueShape::Integer
-            | ValueShape::Number
-            | ValueShape::Boolean
-            | ValueShape::Choice(_)
-            | ValueShape::Date
-            | ValueShape::Time
-    );
-    plain && control(field) != Some("password")
+fn drawable(spec: &FieldSpec) -> bool {
+    spec.fills().is_some_and(|kind| IN_A_ROW.contains(&kind.name()))
+}
+
+/// What a field's kind is told as it draws, fills or reads the field `name`.
+fn context<'a>(name: &'a str, names: &Names<'a>, formats: &'a Formats, zone: &'a TimeZone) -> FieldContext<'a> {
+    FieldContext {
+        name,
+        lang: names.lang,
+        i18n: names.i18n,
+        formats,
+        zone,
+        now: laravel::time::Timestamp::now(),
+    }
 }
 
 /// The option of the field a row doesn't draw, as the application wrote it.
 fn not_in_a_row(spec: &FieldSpec) -> Option<&'static str> {
     let asked = [
-        (spec.kind.is_some(), "a kind of its own"),
         (spec.helper.is_some(), "`.helper(..)`"),
         (spec.when.is_some(), "`.visible_when(..)`"),
         (spec.depends.is_some(), "options that depend on another field"),
         (spec.creatable.is_some(), "`.creatable(..)`"),
         (spec.editable.is_some(), "`.editable(..)`"),
-        (spec.searchable, "`.searchable()`"),
         (spec.layout.is_some(), "its choices laid out"),
         (!spec.suggestions.is_empty(), "`.suggestions(..)`"),
         (spec.autofocus, "`.autofocus()`"),
@@ -352,19 +372,14 @@ impl<N: Model + Debug> RowFields for RowSpec<N> {
 
     fn flags(&self) -> Vec<&'static str> {
         self.fields()
-            .filter(|spec| spec.field.kind == ValueShape::Boolean)
+            .filter(|spec| spec.fills().is_some_and(|kind| kind.name() == "checkbox"))
             .map(|spec| spec.field.name)
             .collect()
     }
 
-    fn columns(&self, names: &Names<'_>) -> Vec<ColumnView> {
-        self.fields()
-            .map(|spec| ColumnView {
-                label: names.field(spec.field.name, spec.label.as_deref()),
-                placeholder: spec.placeholder.as_deref().map(|text| names.text(text)),
-                ..column(&spec.field, names)
-            })
-            .collect()
+    fn columns(&self, names: &Names<'_>, zone: &TimeZone) -> Vec<ColumnView> {
+        let views = self.fields().map(|spec| field_view(spec, None, names, zone));
+        views.map(ColumnView::of).collect()
     }
 
     fn picker(&self, name: &str) -> Option<Picker> {
@@ -383,14 +398,7 @@ impl<N: Model + Debug> RowFields for RowSpec<N> {
         };
         let hidden = hide.map(|hide| encrypted::each(line, &hide.into())).unwrap_or_default();
         let formats = Formats::new(names.lang);
-        let cx = FieldContext {
-            name: "",
-            lang: names.lang,
-            i18n: names.i18n,
-            formats: &formats,
-            zone,
-            now: laravel::time::Timestamp::now(),
-        };
+        let cx = context("", names, &formats, zone);
         self.shown
             .iter()
             .map(|name| {
@@ -399,6 +407,29 @@ impl<N: Model + Debug> RowFields for RowSpec<N> {
                 ((*name).to_owned(), shown)
             })
             .collect()
+    }
+
+    fn start(&self, row: &Map<String, Value>, names: &Names<'_>, zone: &TimeZone) -> Map<String, Value> {
+        let formats = Formats::new(names.lang);
+        let filled = |spec: &FieldSpec| {
+            let name = spec.field.name;
+            let value = start_scalar(row.get(name)?, &spec.field.kind)?;
+            let shown = spec.fills()?.fill(&value, &context(name, names, &formats, zone));
+            Some((name.to_owned(), shown.into()))
+        };
+        self.fields().filter_map(filled).collect()
+    }
+
+    fn read(&self, name: &'static str, sent: &str, names: &Names<'_>, zone: &TimeZone) -> Reading {
+        let kind = self
+            .fields()
+            .find(|spec| spec.field.name == name)
+            .and_then(FieldSpec::fills);
+        let formats = Formats::new(names.lang);
+        match kind {
+            Some(kind) => kind.read(sent, &context(name, names, &formats, zone)).0,
+            None => Reading::Value(sent.to_owned()),
+        }
     }
 
     fn own(&self, line: &(dyn Any + Send + Sync)) -> Map<String, Value> {
@@ -420,6 +451,27 @@ impl<N: Model + Debug> RowFields for RowSpec<N> {
         let held = held.map(|line| encrypted::each(line, &Value::Null)).unwrap_or_default();
         let secret = |name: &&'static str| is_secret(name) || held.contains_key(*name);
         self.shown.iter().copied().filter(secret).collect()
+    }
+}
+
+/// A field of a has-many's rows as an address names it: `lines.product_id`, or
+/// `lines.2.product_id` in the third row of the form.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RowField<'a> {
+    pub list: &'a str,
+    pub at: Option<usize>,
+    pub name: &'a str,
+}
+
+impl<'a> RowField<'a> {
+    /// The field `address` names; none for a field of the form itself.
+    pub(crate) fn of(address: &'a str) -> Option<Self> {
+        let (list, rest) = address.split_once('.')?;
+        let (at, name) = match rest.split_once('.') {
+            Some((at, name)) => (Some(at.parse().ok()?), name),
+            None => (None, rest),
+        };
+        Some(Self { list, at, name })
     }
 }
 
@@ -460,7 +512,7 @@ pub(crate) struct RowView {
 
 #[cfg(test)]
 mod tests {
-    use super::{Form, FormSpec, RowForm};
+    use super::{Form, FormSpec, RowField, RowForm};
     use crate::Currency;
     use crate::form::probe;
     use crate::relation::{Probe, RelationSpec, ToModel as _};
@@ -540,15 +592,28 @@ mod tests {
         row.names().to_vec()
     }
 
+    #[test]
+    fn an_address_names_a_field_of_a_row() {
+        let read = |address| RowField::of(address).map(|field| (field.list, field.at, field.name));
+        assert_eq!(read("lines.product_id"), Some(("lines", None, "product_id")));
+        assert_eq!(read("lines.2.product_id"), Some(("lines", Some(2), "product_id")));
+        assert_eq!(read("lines.x.product_id"), None);
+        assert_eq!(read("product_id"), None);
+    }
+
     type LineForm = RowForm<Line, StoreLine>;
 
     #[test]
     fn a_row_shows_what_it_names_or_all_it_can() {
         assert_eq!(lines().rows.unwrap().most, (Some(7), Some(7)));
-        assert_eq!(shown(|form| form), ["name", "price", "secret"]);
+        assert_eq!(shown(|form| form), ["name", "price", "packed_at", "secret"]);
         let named = |form: Form<Order>| {
-            form.field(Order::lines)
-                .row(|line: LineForm| line.field(Line::price).label("Price in cents").field(Line::name))
+            form.field(Order::lines).row(|line: LineForm| {
+                line.field(Line::price)
+                    .label("Price")
+                    .money_minor(Currency::USD)
+                    .field(Line::name)
+            })
         };
         assert_eq!(shown(named), ["price", "name"]);
     }
@@ -566,20 +631,20 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "shows `packed_at`, which has no control in a row")]
-    fn a_row_has_no_control_for_a_moment() {
+    #[should_panic(expected = "shows `name`, which has no control in a row")]
+    fn a_row_has_no_control_for_a_long_text() {
         shown(|form| {
             form.field(Order::lines)
-                .row(|line: LineForm| line.field(Line::packed_at))
+                .row(|line: LineForm| line.field(Line::name).textarea())
         });
     }
 
     #[test]
-    #[should_panic(expected = "gives `price` a kind of its own, which a row doesn't draw")]
-    fn a_row_does_not_draw_a_kind() {
+    #[should_panic(expected = "gives `price` `.helper(..)`, which a row doesn't draw")]
+    fn a_row_does_not_draw_a_helper() {
         shown(|form| {
             form.field(Order::lines)
-                .row(|line: LineForm| line.field(Line::price).money_minor(Currency::USD))
+                .row(|line: LineForm| line.field(Line::price).helper("In dollars"))
         });
     }
 
