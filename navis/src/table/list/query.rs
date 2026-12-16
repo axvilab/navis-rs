@@ -117,7 +117,7 @@ impl<'a, M: Model> Shape<'a, M> {
                 continue;
             }
             let choices = column.choices.as_deref();
-            conditions.extend(found(&column.name, choices, self.kind(column), term, names));
+            conditions.extend(found::<M>(&column.name, choices, self.kind(column), term, names));
         }
         conditions
     }
@@ -139,7 +139,7 @@ impl<'a, M: Model> Shape<'a, M> {
         }
         let choices = self.table.spec(name).and_then(|column| column.choices.as_deref());
         let kind = self.facts.and_then(|facts| facts.kinds.get(name).copied());
-        found(name, choices, kind, term, names).into_iter().collect()
+        found::<M>(name, choices, kind, term, names).into_iter().collect()
     }
 
     /// The relation's column the table is sorted by in `state`, if it is.
@@ -278,8 +278,9 @@ impl<'a, M: Model> Shape<'a, M> {
 }
 
 /// The condition that finds `term` in the model's column `name`, as the search looks in its
-/// kind: an enum's `choices` by the words they show in, else what a row showed it to hold.
-fn found(
+/// kind: an enum's `choices` by the words they show in, else what a row showed it to hold. The
+/// column is named with its table, as [`key_column`] is.
+fn found<M: Model>(
     name: &str,
     choices: Option<&[&'static str]>,
     kind: Option<Kind>,
@@ -290,12 +291,13 @@ fn found(
         Some(_) => Search::Words,
         None => kind?.field_kind().search()?,
     };
+    let column = || col(format!("{}.{name}", M::META.table));
     match search {
-        Search::Contains => Some(col(name).contains(term)),
-        Search::Equals => term.parse::<i64>().ok().map(|number| col(name).eq(number)),
+        Search::Contains => Some(column().contains(term)),
+        Search::Equals => term.parse::<i64>().ok().map(|number| column().eq(number)),
         Search::Words => {
             let found = values_shown_with(choices?, term, names);
-            (!found.is_empty()).then(|| col(name).is_in(found))
+            (!found.is_empty()).then(|| column().is_in(found))
         }
     }
 }
@@ -355,7 +357,7 @@ pub(crate) fn query<M: Model>(
         shape
             .chosen(state)
             .into_iter()
-            .filter_map(|(filter, chosen)| filter::condition(filter, &chosen, &filters))
+            .filter_map(|(filter, chosen)| filter::condition(M::META.table, filter, &chosen, &filters))
             .collect()
     };
     for condition in conditions.into_iter().chain(related.filters.iter().cloned()) {

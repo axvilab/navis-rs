@@ -98,6 +98,7 @@ impl Resource for Books {
             .searchable()
             .column(Book::shelves)
             .filter(Book::shelves)
+            .filter(Book::title)
     }
 
     fn actions(actions: Actions<Book>) -> Actions<Book> {
@@ -139,6 +140,8 @@ async fn library(app: &Application) -> laravel::Result<User> {
                     table.big_integer("shelf_id");
                     table.big_integer("book_id");
                     table.boolean("pinned").default(false);
+                    // The books have a column of this name too.
+                    table.string("title").default("");
                 })
                 .await
         })
@@ -302,6 +305,29 @@ async fn the_edit_page_lists_the_linked_records(connection: ConnectionConfig) ->
         books.contains("href=\"/admin/books/create?via=shelves%2F1%2Fbooks&amp;back=%2Fadmin%2Fshelves%2F1%2Fedit\""),
         "{books}"
     );
+    Ok(())
+}
+
+async fn a_join_column_named_as_the_records_own_is_not_searched(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = app(connection).await?;
+    library(&app).await?;
+    for query in ["search=two", "title=two", "search=two&title=linked"] {
+        let page = app
+            .get(format!("/admin/related/shelves/1/books?{query}"))
+            .acting_as(&admin)
+            .await;
+        page.assert_ok();
+        let text = page.text();
+        let rows = text
+            .split("<tbody")
+            .nth(1)
+            .and_then(|rest| rest.split("</tbody>").next());
+        let rows = rows.unwrap_or_default();
+        assert!(
+            rows.contains(">Linked two<") && !rows.contains(">Linked one<"),
+            "{query}: {rows}"
+        );
+    }
     Ok(())
 }
 
@@ -593,6 +619,7 @@ async fn a_list_action_brings_back_the_list_alone(connection: ConnectionConfig) 
 on_each_database! {
     the_edit_page_lists_the_linked_records => "navis_linked_lists_1",
     picked_records_are_linked_all_or_none => "navis_linked_lists_2",
+    a_join_column_named_as_the_records_own_is_not_searched => "navis_linked_join_names",
     all_a_list_matches_is_unlinked => "navis_linked_unlink_all",
     the_lists_records_are_unlinked => "navis_linked_lists_3",
     a_join_rows_column_is_switched => "navis_linked_lists_4",

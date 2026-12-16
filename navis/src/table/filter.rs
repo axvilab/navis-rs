@@ -397,10 +397,18 @@ fn listed(text: &str) -> Vec<String> {
 }
 
 /// The condition a row must meet for `filter` set to `chosen`. A relation's filter has none
-/// here: its condition reads the related resource's records.
-pub(crate) fn condition(filter: &FilterSpec, chosen: &Chosen, cx: &FilterContext<'_>) -> Option<Condition> {
+/// here: its condition reads the related resource's records. The column is named with its `table`:
+/// a many-to-many's query joins another that may have a column of that name.
+pub(crate) fn condition(
+    table: &str,
+    filter: &FilterSpec,
+    chosen: &Chosen,
+    cx: &FilterContext<'_>,
+) -> Option<Condition> {
     match (&filter.shape, chosen) {
-        (FilterShape::Kind(kind), Chosen::Kind(chosen)) => kind.condition(col(filter.name), chosen.as_ref(), cx),
+        (FilterShape::Kind(kind), Chosen::Kind(chosen)) => {
+            kind.condition(col(format!("{table}.{}", filter.name)), chosen.as_ref(), cx)
+        }
         _ => None,
     }
 }
