@@ -14,6 +14,17 @@ NavisParts.push(function files(nv) {
     }
     return new Intl.NumberFormat(lang, { style: "unit", unit: "byte", unitDisplay: "long" }).format(bytes);
   }
+  // A chosen file's row: its name and size, and its picture or its kind.
+  function describeFile(row, file) {
+    row.querySelector("[data-upload-name]").textContent = file.name;
+    row.querySelector("[data-upload-size]").textContent = fileSize(file.size);
+    var picture = /^image\/(png|jpeg|gif|webp|avif)$/.test(file.type);
+    var preview = row.querySelector("[data-upload-preview]");
+    preview.hidden = !picture;
+    row.querySelector("[data-upload-doc]").hidden = picture;
+    if (picture) preview.src = URL.createObjectURL(file);
+    else row.querySelector("[data-upload-ext]").textContent = (file.name.split(".").pop() || "").toUpperCase().slice(0, 4);
+  }
   // A field of several files keeps what was chosen so far: choosing or dropping more adds to it,
   // and each can be taken back. The input always holds the whole list.
   function chooseFiles(box, files, adding) {
@@ -34,15 +45,8 @@ NavisParts.push(function files(nv) {
     list.textContent = "";
     chosen.forEach(function (file, index) {
       var row = box.querySelector("[data-upload-chosen-template]").content.firstElementChild.cloneNode(true);
-      row.querySelector("[data-upload-name]").textContent = file.name;
-      row.querySelector("[data-upload-size]").textContent = fileSize(file.size);
       row.querySelector("[data-upload-unchoose]").dataset.index = String(index);
-      var picture = /^image\/(png|jpeg|gif|webp|avif)$/.test(file.type);
-      var preview = row.querySelector("[data-upload-preview]");
-      preview.hidden = !picture;
-      row.querySelector("[data-upload-doc]").hidden = picture;
-      if (picture) preview.src = URL.createObjectURL(file);
-      else row.querySelector("[data-upload-ext]").textContent = (file.name.split(".").pop() || "").toUpperCase().slice(0, 4);
+      describeFile(row, file);
       list.appendChild(row);
     });
   }
@@ -72,13 +76,7 @@ NavisParts.push(function files(nv) {
     box.querySelector("[data-upload-drop]").hidden = Boolean(file);
     if (current) current.hidden = Boolean(file);
     if (!file) return;
-    chosen.querySelector("[data-upload-name]").textContent = file.name;
-    chosen.querySelector("[data-upload-size]").textContent = fileSize(file.size);
-    var picture = /^image\/(png|jpeg|gif|webp|avif)$/.test(file.type);
-    preview.hidden = !picture;
-    chosen.querySelector("[data-upload-doc]").hidden = picture;
-    if (picture) preview.src = URL.createObjectURL(file);
-    else chosen.querySelector("[data-upload-ext]").textContent = (file.name.split(".").pop() || "").toUpperCase().slice(0, 4);
+    describeFile(chosen, file);
   }
   document.addEventListener("change", function (event) {
     var target = event.target;
