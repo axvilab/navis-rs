@@ -160,7 +160,8 @@ The guides in [`docs/`](docs) describe [tables and filters](docs/tables.md), [fo
 [relations](docs/relations.md), [record pages](docs/record-pages.md),
 [pages of your own](docs/pages.md), [the user's account](docs/account.md),
 [the panel's search](docs/search.md), [the console commands](docs/commands.md), among them one that
-makes the first user, and [writing a plugin's kinds](docs/plugins.md).
+makes the first user, [testing the panel](docs/testing.md), and
+[writing a plugin's kinds](docs/plugins.md).
 
 <p>
   <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/form.png" alt="A product's edit page at spacious density: fields, sections and helper texts" width="49%">

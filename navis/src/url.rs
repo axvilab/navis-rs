@@ -272,7 +272,7 @@ pub trait RecordPageRoute {
 }
 
 /// The part of the address that names `R`: `#[navis::resource]` always writes its `SLUG`.
-fn slug<R: Resource>() -> &'static str {
+pub(crate) fn slug<R: Resource>() -> &'static str {
     R::SLUG.unwrap_or_default()
 }
 

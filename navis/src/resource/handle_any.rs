@@ -1326,6 +1326,28 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(FormSpec::kinds).unwrap_or_default()
     }
 
+    fn typed(
+        &self,
+        field: &str,
+        value: &serde_json::Value,
+        names: &crate::i18n::Names<'_>,
+        zone: &TimeZone,
+    ) -> Vec<(String, String)> {
+        match &self.form {
+            Some(form) => form::typed(form, field, value, names, zone),
+            None => Vec::new(),
+        }
+    }
+
+    fn narrowed(
+        &self,
+        tab: Option<&str>,
+        filters: &[(&'static str, Starts)],
+        today: Date,
+    ) -> Result<ListState, String> {
+        self.table.narrowed(tab, filters, today)
+    }
+
     fn money_fields(&self) -> Vec<Money> {
         self.form.as_ref().map(FormSpec::money_fields).unwrap_or_default()
     }

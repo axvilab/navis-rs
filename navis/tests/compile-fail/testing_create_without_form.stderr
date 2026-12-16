@@ -1,0 +1,21 @@
+error[E0277]: `Orders` has no such form
+  --> tests/compile-fail/testing_create_without_form.rs:34:42
+   |
+34 |     let _ = app.panel_as(&user).create::<Orders>();
+   |                                 ------   ^^^^^^ a resource without this form
+   |                                 |
+   |                                 required by a bound introduced by this call
+   |
+help: the trait `navis::testing::HasForm<navis::testing::NewRecord>` is not implemented for `Orders`
+  --> tests/compile-fail/testing_create_without_form.rs:24:1
+   |
+24 | pub struct Orders;
+   | ^^^^^^^^^^^^^^^^^
+   = note: `create` needs a form for new records and `edit` one for a record: name the resource's `input = ..`, or write its `store` or `update`
+note: required by a bound in `PanelTest::create`
+  --> src/testing.rs
+   |
+   | impl PanelTest {
+...
+   |     pub fn create<R: Resource + HasForm<NewRecord>>(&self) -> FormRequest<R, NewRecord> {
+   |                                 ^^^^^^^^^^^^^^^^^^ required by this bound in `PanelTest::create`

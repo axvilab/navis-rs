@@ -223,8 +223,25 @@ impl FilterSpec {
 
     /// What it is set to when the list opens on the day `today`, as the address writes it.
     pub(crate) fn opens_with(&self, today: Date) -> Option<String> {
-        let text = self.starts.as_ref()?.text(self, today);
+        self.set_to(self.starts.as_ref()?, today)
+    }
+
+    /// `values` on the day `today`, as the address writes it once the filter is set to them;
+    /// `None` when it can't be.
+    pub(crate) fn set_to(&self, values: &Starts, today: Date) -> Option<String> {
+        let text = values.text(self, today);
         read(self, &text).map(|chosen| self.write(&chosen))
+    }
+
+    /// Whether it asks for a range, so a value alone doesn't set it.
+    pub(crate) fn asks_for_range(&self) -> bool {
+        let FilterShape::Kind(kind) = &self.shape else {
+            return false;
+        };
+        kind.kind::<NumberRangeFilter>().is_some()
+            || kind.kind::<DateRangeFilter>().is_some()
+            || kind.kind::<MoneyKind>().is_some()
+            || kind.kind::<MinorMoneyKind>().is_some()
     }
 
     /// Stops at start when the filter can't be set to what it starts with.
@@ -234,12 +251,8 @@ impl FilterSpec {
         };
         let name = self.name;
         if let Starts::Values(values) = starts {
-            let ranged = kind.kind::<NumberRangeFilter>().is_some()
-                || kind.kind::<DateRangeFilter>().is_some()
-                || kind.kind::<MoneyKind>().is_some()
-                || kind.kind::<MinorMoneyKind>().is_some();
             assert!(
-                !ranged,
+                !self.asks_for_range(),
                 "Navis: the table of `{model}` starts its filter `{name}` with a value, but it asks for a range; use `.default_range(..)`"
             );
             let one = kind.kind::<TextFilter>().is_some() || kind.kind::<YesNoFilter>().is_some();

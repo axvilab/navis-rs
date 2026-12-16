@@ -1,0 +1,28 @@
+error[E0277]: `std::string::String` can't hold a value of `i64`
+  --> tests/compile-fail/testing_filter_other_type.rs:34:57
+   |
+34 |     let _ = app.panel_as(&user).list::<Orders>().filter(Order::number, [7_i64]);
+   |                                                  ------ ^^^^^^^^^^^^^ a value of another type
+   |                                                  |
+   |                                                  required by a bound introduced by this call
+   |
+   = help: the trait `Holds<i64>` is not implemented for `std::string::String`
+   = note: give a value of the column's own type, or of the type inside its `Option`: `.color_for(Status::Active, Color::Success)` on a column of `Status` or `Option<Status>`
+help: `OnFilter<T>` implements trait `navis::testing::FilteredBy<V, K>`
+  --> src/testing/list.rs
+   |
+   | impl<T: Holds<V>, V: Serialize, const N: usize> FilteredBy<[V; N], ByValues> for OnFilter<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `navis::testing::FilteredBy<[V; N], navis::testing::list::ByValues>`
+...
+   | impl<T: Ranged, V: FilterRange<T::End>> FilteredBy<V, ByRange> for OnFilter<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `navis::testing::FilteredBy<V, navis::testing::list::ByRange>`
+   = note: required for `OnFilter<std::string::String>` to implement `navis::testing::FilteredBy<[i64; 1], navis::testing::list::ByValues>`
+note: required by a bound in `ListRequest::<R>::filter`
+  --> src/testing/list.rs
+   |
+   | impl<R: Resource> ListRequest<R> {
+...
+   |     pub fn filter<X, V, K, W>(mut self, column: X, values: V) -> Self
+...
+   |         X::Cursor: FilteredBy<V, W>,
+   |                    ^^^^^^^^^^^^^^^^ required by this bound in `ListRequest::<R>::filter`

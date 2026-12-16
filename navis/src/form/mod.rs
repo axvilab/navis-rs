@@ -67,6 +67,7 @@ mod options;
 mod rows;
 mod section;
 mod spec;
+mod typed;
 mod values;
 mod view;
 
@@ -82,6 +83,7 @@ pub(crate) use self::rows::{FormRows, RowField, RowFields, RowView, RowsView, ow
 pub use self::rows::{Row, RowForm};
 pub(crate) use self::section::*;
 pub(crate) use self::spec::*;
+pub(crate) use self::typed::typed;
 pub(crate) use self::values::*;
 pub(crate) use self::view::*;
 
