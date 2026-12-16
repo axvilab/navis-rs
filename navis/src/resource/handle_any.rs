@@ -172,7 +172,29 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     }
 
     fn opens_narrowed(&self) -> bool {
-        self.table.opens_with().tab.is_some()
+        self.table.opens_narrowed()
+    }
+
+    fn remembers(&self, panel: Option<bool>) -> bool {
+        self.table.remembers(panel)
+    }
+
+    fn reopened<'a>(
+        &'a self,
+        request: &'a Request,
+        asked: &'a ListState,
+        left: &'a str,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<String>> {
+        Box::pin(async move {
+            let shape = self.shape(request, &self.table).await?;
+            let left = ListState::from_query(left);
+            let state = seen_filters(&shape, shape.fitting(&left, cx), cx);
+            // The plain table, when that is how the user left it; not what is left once nothing
+            // they had set is there any more.
+            let gone = state.is_plain() && !left.is_plain();
+            Ok((!gone && !shape.says(asked)).then(|| state.url(cx.url)))
+        })
     }
 
     fn borrow_rules(&self, resources: &BTreeMap<String, Arc<dyn AnyResource>>) {
@@ -372,7 +394,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Ok(None);
             }
             let shape = self.shape(request, &self.table).await?;
-            let state = seen_filters(&shape, shape.clean(state), cx);
+            let state = seen_filters(&shape, shape.clean(state, cx), cx);
             let hidden = cx.i18n.get(cx.lang, "Hidden", &[]);
             let mut related = HashMap::new();
             for column in shape.columns() {
@@ -1161,14 +1183,15 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         key: &'a str,
         state: &'a ListState,
         cx: &'a ViewContext<'a>,
-    ) -> Boxed<'a, list::Neighbours> {
+    ) -> Boxed<'a, (list::Neighbours, ListState)> {
         Box::pin(async move {
             let shape = self.shape(request, &self.table).await?;
-            let state = &seen_filters(&shape, shape.clean(state), cx);
+            let state = &seen_filters(&shape, shape.clean(state, cx), cx);
             let parent = (&self.info, self.relations.as_slice());
             let related = relation_query::<R::Model>(request, &shape, state, parent, false, cx).await?;
             let scoped = shape.in_tab(R::scoped(request).await?, state, request).await?;
-            list::neighbours(scoped, &shape, state, related, cx, key).await
+            let found = list::neighbours(scoped, &shape, state, related, cx, key).await?;
+            Ok((found, state.clone()))
         })
     }
 

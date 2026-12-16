@@ -341,6 +341,41 @@ on a table, or on the panel for every table, names more or fewer; `0` only count
 Relations filter too: by their records, by whether a row has any, or by how many it has. See
 [Relations](relations.md#filters).
 
+### Filters that start set
+
+A filter can be set when the list opens, for a list that is mostly read one way:
+
+```rust
+.filter(Order::status)
+.default_value(OrderStatus::Placed)
+.default_value(OrderStatus::Paid)
+.filter(Order::placed_at)
+.default_range(|today| today.saturating_sub(30.days())..=today)
+```
+
+It shows as any other set filter does, so the user sees what narrows the list, and its cross takes
+it off.
+
+- `.default_value(..)` follows a filter of choices, of yes and no or of text, and takes a value of
+  the column. A filter of choices takes it again for each value.
+- `.default_range(..)` follows a filter of numbers or dates. It is worked out on each visit from the
+  day it is on the panel's clock, and its range has both ends in it, as the filter's boxes do:
+  `from..=to`, `from..` or `..=to`. Moments are asked for by their days, so their range is of
+  `civil::Date`s. Money kept in cents takes cents, as its column does.
+- One after a filter of the other sort, or after a relation's filter, doesn't compile. A value the
+  filter can't be set to stops the application at start.
+- A newtype over a number has a range once it says so: `impl navis::Ranged for Cents { type End = i64; }`.
+
+The list opens with these filters, and with the first tab of a table `.without_all_tab()`, only where
+its address says nothing of the table. An address with a search, a sort, a page, a tab or a filter
+is complete by itself, so a link shows everyone the same list. With every filter taken off the
+address is `/admin/orders?page=1`, and that list stays as it is after a reload, the back button, an
+action or a saved record.
+
+A related list opens with its resource's filters too. A card, a page's `RecordList` and the panel's
+search don't: nothing there would say what is left out. A filter
+[some users don't get](#columns-some-users-dont-get) doesn't start for them either.
+
 ## Tabs
 
 A tab is a condition with a name, over the list: the records people look for most, one click away.
@@ -383,6 +418,33 @@ users something about the column.
 A related list has the same tabs, over its record's own records. A card and a page's `RecordList`
 have none. A condition holds no model in its type, so one about another model's column compiles; the
 list then fails on its first visit, and the error names the tab.
+
+## Lists that open as they were left
+
+Leaving a list for another page and coming back by the menu starts it again. A list can instead open
+as its user left it:
+
+```rust
+table.remember(true)
+```
+
+`Panel::remember_lists(true)` does it for every list, and a table's own word wins. It is off by
+default: a list that opens narrowed surprises whoever didn't expect it.
+
+- The tab, the search, the filters, the sort and the page size are kept, for each resource apart. The
+  page isn't: the list opens on its first.
+- The list's plain address, such as the menu's link, leads to the address of that state, so the
+  address bar says what the list shows. An address that sets anything of the table wins, and is what
+  the list was last at from then on.
+- It comes before the filters a list [starts with](#filters-that-start-set): one taken off stays off.
+  A list left as it opens by itself keeps nothing, so "the last 30 days" moves on with the days.
+- What the table no longer has, or the user
+  [no longer gets](#columns-some-users-dont-get), is left out of it.
+- It is the user's alone and lives in their session until they sign out or it expires. Nothing is
+  kept where it is off. A search may hold somebody's name, so it never goes to a cookie: with the
+  `cookie` session driver no list is remembered, and the start says so in the log. Set
+  `SESSION_DRIVER` to one that keeps sessions on the server, such as `database`.
+- A related list isn't remembered: it belongs to its record.
 
 ## Columns some users don't get
 

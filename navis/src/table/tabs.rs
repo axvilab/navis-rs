@@ -3,6 +3,7 @@
 //! list's relation, the search and the filters.
 
 use laravel::axum::http::request::Parts;
+use laravel::time::civil::Date;
 
 use super::list::ListState;
 use super::*;
@@ -130,17 +131,33 @@ impl<M: Model> TableSpec<M> {
         self.tabs.iter().find(|tab| tab.slug == slug)
     }
 
-    /// What the list opens with, where its address doesn't say: the first tab, when there is no
-    /// "All".
-    pub(crate) fn opens_with(&self) -> ListState {
+    /// What the list opens with on the day `today`, where its address says nothing: the first tab,
+    /// when there is no "All", and the filters that start set.
+    pub(crate) fn opens_with(&self, today: Date) -> ListState {
         ListState {
             tab: self
                 .tabs
                 .first()
                 .filter(|_| !self.all_tab)
                 .map(|first| first.slug.clone()),
+            filters: self
+                .filters
+                .iter()
+                .filter_map(|filter| Some((filter.name.to_owned(), filter.opens_with(today)?)))
+                .collect(),
             ..ListState::default()
         }
+    }
+
+    /// Whether the list opens as its user left it, where the panel says `panel`: `None` where no
+    /// list can.
+    pub(crate) fn remembers(&self, panel: Option<bool>) -> bool {
+        panel.is_some_and(|panel| self.remember.unwrap_or(panel))
+    }
+
+    /// Whether the list may open with less than every record.
+    pub(crate) fn opens_narrowed(&self) -> bool {
+        !self.all_tab || self.filters.iter().any(|filter| filter.starts.is_some())
     }
 
     /// Stops at start when the address couldn't tell two tabs apart, or none is there to open.
@@ -260,9 +277,9 @@ mod tests {
             Some("Not paid yet!")
         );
         assert!(table.tab("all").is_none());
-        assert_eq!(table.opens_with(), ListState::default());
+        assert_eq!(table.opens_with(Date::default()), ListState::default());
         let table = checked(|table| table.tab("All", Order::id.gt(1)).without_all_tab().finished());
-        assert_eq!(table.opens_with().tab.as_deref(), Some("all"));
+        assert_eq!(table.opens_with(Date::default()).tab.as_deref(), Some("all"));
     }
 
     #[test]

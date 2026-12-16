@@ -150,18 +150,89 @@ impl<'a, M: Model> Shape<'a, M> {
             .find(|column| column.name == name && (column.relation.is_some() || column.many.is_some()))
     }
 
-    /// `state` with only the filters this table has, each written as the table understood it, and
-    /// the tab it names, else the one the list opens with.
-    pub(crate) fn clean(&self, state: &ListState) -> ListState {
-        let filters = self
-            .chosen(state)
+    /// What the list opens with for its user, where its address says nothing: none of the filters
+    /// they don't get.
+    fn opening(&self, cx: &ViewContext<'_>) -> ListState {
+        let mut opening = self.table.opens_with(cx.zone.to_datetime(cx.now).date());
+        opening
+            .filters
+            .retain(|(name, _)| self.filters().any(|filter| filter.name == name.as_str()));
+        opening
+    }
+
+    /// Whether the address `state` came from says anything of the table.
+    pub(crate) fn says(&self, state: &ListState) -> bool {
+        let named = |(name, _): &(String, String)| self.filters().any(|filter| filter.name == name.as_str());
+        state.written_out || state.filters.iter().any(named)
+    }
+
+    /// Whether this is the resource's own list and opens as its user left it; a related list
+    /// belongs to its record.
+    fn remembers(&self, cx: &ViewContext<'_>) -> bool {
+        cx.here == cx.url && self.table.remembers(cx.panel.remember_lists)
+    }
+
+    /// What is kept of `state` for the next time the list opens, as far as the table has it for
+    /// its user: not the page, nor what they don't get.
+    pub(crate) fn fitting(&self, state: &ListState, cx: &ViewContext<'_>) -> ListState {
+        let columns = self.columns();
+        let sorted = |name: &str| {
+            columns
+                .iter()
+                .any(|column| column.name == name && self.is_sorted(column))
+        };
+        let (sizes, _) = page_sizes(self.table, cx.panel);
+        ListState {
+            search: match columns.iter().any(|column| self.is_searched(column)) {
+                true => state.search.clone(),
+                false => String::new(),
+            },
+            sort: state.sort.clone().filter(|(name, _)| sorted(name)),
+            page: 1,
+            per_page: state.per_page.filter(|size| sizes.contains(size)),
+            tab: state.tab.clone().filter(|slug| self.table.tab(slug).is_some()),
+            filters: self.understood(state),
+            written_out: true,
+        }
+    }
+
+    /// `state` as the next visit opens it, as an address writes it: `None` where the list opens so
+    /// by itself.
+    pub(super) fn left_at(&self, state: &ListState, cx: &ViewContext<'_>) -> Option<String> {
+        if !self.remembers(cx) {
+            return None;
+        }
+        let left = self.fitting(state, cx);
+        (left != self.fitting(&self.opening(cx), cx)).then(|| left.query())
+    }
+
+    /// The filters `state` sets, by name, each written as the table understood it.
+    fn understood(&self, state: &ListState) -> Vec<(String, String)> {
+        self.chosen(state)
             .into_iter()
             .map(|(filter, chosen)| (filter.name.to_owned(), filter.write(&chosen)))
-            .collect();
+            .collect()
+    }
+
+    /// The table in `state`, which its address gave: what the list opens with when that says
+    /// nothing of the table; else that state alone, with only the filters this table has, each
+    /// written as the table understood it, and the tab it names, else the first. It is written out
+    /// even when it is the plain table, where the plain address opens something else.
+    pub(crate) fn clean(&self, state: &ListState, cx: &ViewContext<'_>) -> ListState {
+        let opening = self.opening(cx);
+        let written_out = !opening.is_plain() || self.remembers(cx);
+        if !self.says(state) {
+            return ListState {
+                page: 1,
+                written_out,
+                ..opening
+            };
+        }
         let named = state.tab.clone().filter(|slug| self.table.tab(slug).is_some());
         ListState {
-            tab: named.or_else(|| self.table.opens_with().tab),
-            filters,
+            tab: named.or(opening.tab),
+            filters: self.understood(state),
+            written_out,
             ..state.clone()
         }
     }

@@ -1,0 +1,28 @@
+error[E0277]: `std::ops::Range<laravel::time::civil::Date>` isn't a range of `laravel::time::civil::Date` a filter can start with
+  --> tests/compile-fail/table_default_range_half_open.rs:57:37
+   |
+57 |     table.filter(Order::shipped_on).default_range(|today| today.yesterday().unwrap()..today)
+   |                                     ^^^^^^^^^^^^^ not a range of the filter's values with its ends in it
+   |
+   = help: the trait `navis::value::FilterRange<laravel::time::civil::Date>` is not implemented for `std::ops::Range<laravel::time::civil::Date>`
+   = note: a filter's range holds both its ends, so write `from..=to`, `from..` or `..=to`; a filter of dates or moments takes `civil::Date`s, as `today` is: `|today| today.saturating_sub(30.days())..=today`
+help: the following other types implement trait `navis::value::FilterRange<E>`
+  --> src/value.rs
+   |
+   | impl<E> FilterRange<E> for std::ops::RangeInclusive<E> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::ops::RangeInclusive<E>`
+...
+   | impl<E> FilterRange<E> for std::ops::RangeFrom<E> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::ops::RangeFrom<E>`
+...
+   | impl<E> FilterRange<E> for std::ops::RangeToInclusive<E> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `std::ops::RangeToInclusive<E>`
+note: required by a bound in `table::table_options::<impl navis::Table<M, C>>::default_range`
+  --> src/table/table_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn default_range<R>(mut self, range: impl Fn(Date) -> R + Send + Sync + 'static) -> Self
+...
+   |         R: FilterRange<<C::Value as Ranged>::End>,
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `table::table_options::<impl Table<M, C>>::default_range`

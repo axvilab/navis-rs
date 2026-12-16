@@ -5,8 +5,9 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::Duration;
 
+use laravel::config::session::Driver;
 use laravel::config::{Config, Env};
-use laravel::container::Registrar;
+use laravel::container::{Container, Registrar};
 use laravel::foundation::ServiceProvider;
 use laravel::http::middleware::Throttle;
 use laravel::time::Weekday;
@@ -157,6 +158,9 @@ pub(crate) struct Settings {
     pub page_sizes: Vec<crate::table::PageSize>,
     pub per_page: u64,
     pub extreme_page_links: bool,
+    /// Whether a list opens as its user left it, unless the table says; `None` where none can, as
+    /// the session is kept in a cookie.
+    pub remember_lists: Option<bool>,
     /// Whether a click beside a dialog closes it, and whether leaving a form with changes asks
     /// first, unless a form says.
     pub close_on_click_away: bool,
@@ -252,6 +256,7 @@ pub struct Panel<U> {
     page_sizes: Vec<crate::table::PageSize>,
     per_page: crate::table::PageSize,
     extreme_page_links: bool,
+    remember_lists: bool,
     close_on_click_away: bool,
     warn_unsaved: bool,
     after_create: crate::form::AfterSave,
@@ -314,6 +319,7 @@ impl<U: PanelUser> Panel<U> {
             page_sizes: [10, 25, 50, 100].map(crate::table::PageSize::Rows).to_vec(),
             per_page: crate::table::PageSize::Rows(25),
             extreme_page_links: false,
+            remember_lists: false,
             close_on_click_away: true,
             warn_unsaved: true,
             after_create: crate::form::AfterSave::Back,
@@ -617,6 +623,24 @@ impl<U: PanelUser> Panel<U> {
     #[must_use]
     pub fn extreme_page_links(mut self, shown: bool) -> Self {
         self.extreme_page_links = shown;
+        self
+    }
+
+    /// Whether every list opens as its user left it, with the tab, the search, the filters, the
+    /// sort and the page size they last had, unless a table says ([`Table::remember`]): off by
+    /// default.
+    ///
+    /// ```ignore
+    /// Panel::<User>::new().remember_lists(true)
+    /// ```
+    ///
+    /// It needs a session kept on the server: with the `cookie` session driver lists open as they do
+    /// by themselves, and the start says so in the log.
+    ///
+    /// [`Table::remember`]: crate::Table::remember
+    #[must_use]
+    pub fn remember_lists(mut self, on: bool) -> Self {
+        self.remember_lists = on;
         self
     }
 
@@ -924,8 +948,25 @@ impl<U: PanelUser> Panel<U> {
     }
 }
 
+/// Whether sessions are kept in the browser. What a list was left at isn't, then: a search may hold
+/// somebody's name, and browsers drop a session cookie past 4 KB.
+fn in_cookie(config: &Config) -> bool {
+    config.session.driver == Driver::Cookie
+}
+
 impl<U: PanelUser> ServiceProvider for Panel<U> {
     fn config(&self, _config: &mut Config, _env: &Env) {}
+
+    async fn boot(&self, app: &Container) -> laravel::Result<()> {
+        let State(settings) = &*app.resolve::<State>().await?;
+        let mut resources = settings.resources.values();
+        if in_cookie(app.config()) && resources.any(|resource| resource.remembers(Some(self.remember_lists))) {
+            tracing::warn!(
+                "Navis: lists are asked to open as their users left them, but the session is kept in a cookie, which is no place for that, so they don't; set `SESSION_DRIVER`, such as `database`"
+            );
+        }
+        Ok(())
+    }
 
     fn register(&self, app: &mut Registrar) {
         let i18n = I18n::new(&self.languages, &self.translations).unwrap_or_else(|error| panic!("Navis: {error}"));
@@ -1039,6 +1080,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             page_sizes: self.page_sizes.clone(),
             per_page: self.per_page.rows(),
             extreme_page_links: self.extreme_page_links,
+            remember_lists: (!in_cookie(app.config())).then_some(self.remember_lists),
             close_on_click_away: self.close_on_click_away,
             warn_unsaved: self.warn_unsaved,
             after_create: self.after_create,
