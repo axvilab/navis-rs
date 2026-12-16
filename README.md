@@ -15,7 +15,7 @@ front end: server-rendered pages, htmx, and one script of its own.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-dark.png">
-  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-light.png" alt="The products table of the demo: filter chips, search, export, a column group, badges, lists of related records and row actions">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-light.png" alt="The products table of the demo: pictures, a column group, cells changed in place, badges, lists of related records and row actions">
 </picture>
 
 > **Early release.** Navis works and is tested on SQLite, PostgreSQL and MySQL, but the API may
@@ -179,15 +179,19 @@ makes the first user, [testing the panel](docs/testing.md), and
 [writing a plugin's kinds](docs/plugins.md).
 
 <p>
-  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/form.png" alt="A product's edit page at spacious density: fields, sections and helper texts" width="49%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/dashboard-light.png" alt="The dashboard of the demo: a filter for the period, figures with trends, charts and the latest orders" width="49%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/orders.png" alt="Orders in tabs, grouped by customer, with the sum and the average of each group" width="49%">
+</p>
+<p>
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/form.png" alt="An order's edit page: tabs, and the order's lines as rows of the form" width="49%">
   <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/create.png" alt="Creating a product in a modal, with the SKU filled by the field's Generate button" width="49%">
 </p>
 <p>
-  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/slide-over.png" alt="Editing a product in a slide-over over the table, with Markdown in the description" width="49%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/slide-over.png" alt="Editing a product in a slide-over over the table" width="49%">
   <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/action.png" alt="The Restock action's dialog asking how many items came in" width="49%">
 </p>
 <p>
-  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/bulk.png" alt="Three rows selected and the bar of bulk actions: Feature, Archive, Delete" width="49%">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/bulk.png" alt="Three rows selected and the bar of bulk actions, with a choice of all the records that match" width="49%">
   <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/filters.png" alt="The filter menu with the price filter's form unfolded" width="49%">
 </p>
 <p>
