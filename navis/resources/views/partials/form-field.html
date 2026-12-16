@@ -106,8 +106,8 @@
     {#- The browser's own box, which takes typing; the script opens a calendar beside it. -#}
     {%- set calendar %}{{ nv.calendar_button(kind=field.control) }}{% if after %}{{ after }}{% endif %}{% endset %}
     {{ nv.input(name=field.name, id=field.id, type=field.control, value=(old(field.name, field.value) if keep_old else field.value), placeholder=field.placeholder, step=field.step, invalid=true if problem else false, required=field.required, autofocus=focus, described_by=field.id ~ "-error" if problem else none, prefix_action=before, suffix_action=calendar, attrs={"data-calendar": "", "data-script": vendor_asset("navis", "vendor/vanilla-calendar-pro-3.4.2.min.js"), "data-first-day": first_day, "data-time-zone": time_zone}) }}
-  {%- elif field.control == "view" %}
-    {%- with view = field.view, view_field = {"name": field.name, "id": field.id, "value": (old(field.name, field.value) if keep_old else field.value), "label": field.label, "required": field.required, "invalid": true if problem else false} %}{% include "navis::partials.view" %}{% endwith %}
+  {%- elif field.control == "template" %}
+    {%- with drawing = field.drawing, drawing_field = {"name": field.name, "id": field.id, "value": (old(field.name, field.value) if keep_old else field.value), "label": field.label, "required": field.required, "invalid": true if problem else false} %}{% include "navis::partials.template" %}{% endwith %}
   {%- elif field.control == "password" %}
     {{ nv.input(name=field.name, id=field.id, type="password", autocomplete="current-password" if field.name == "current_password" else "new-password", invalid=true if problem else false, required=field.required, autofocus=focus) }}
   {%- else %}

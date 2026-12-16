@@ -514,7 +514,7 @@ pub(crate) trait AnyResource: Send + Sync {
         request: &'a Request,
         key: &'a str,
         cx: &'a ViewContext<'a>,
-    ) -> Boxed<'a, Option<RecordPage>>;
+    ) -> Boxed<'a, Option<DrawnRecord>>;
 
     /// The records before and after the one with `key` in the resource's table at `state`.
     /// With that state as the table reads it.
@@ -1045,7 +1045,7 @@ pub(crate) struct EditForm {
 pub(crate) type Record = Box<dyn Any + Send + Sync>;
 
 /// A record's own page.
-pub(crate) struct RecordPage {
+pub(crate) struct DrawnRecord {
     /// What the record is called.
     pub title: String,
     pub sections: Vec<EntrySection>,

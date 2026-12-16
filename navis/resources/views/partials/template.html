@@ -1,0 +1,7 @@
+{#- What a template of a plugin's own draws, with the files it needs: `drawing` is what a
+    block's or a control's Template keeps, `drawing_field` the form's field it edits, or none.
+    A stylesheet may be linked where it is needed, and the browser waits for it before it paints
+    what follows; the script loads each of the scripts once (`loadScripts`). -#}
+<div class="nv-template"{% if drawing.scripts | default(none) %} data-scripts='{{ navis_files(drawing.scripts) | tojson }}'{% endif %}>
+{%- for url in navis_files(drawing.stylesheets | default(none)) %}<link rel="stylesheet" href="{{ url }}">{% endfor %}
+{{- navis_template(drawing, drawing_field) }}</div>

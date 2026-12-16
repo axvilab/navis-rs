@@ -135,7 +135,7 @@ pub(super) async fn place_blocks<U: PanelUser>(
         "aside_width": placed.aside_width,
     });
     if !placed.header.is_empty() {
-        data["slots"]["page_actions"] = Value::from(html(&placed.header).await?);
+        data["page_actions"] = Value::from(html(&placed.header).await?);
     }
     Ok(())
 }
@@ -405,7 +405,7 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         let actions = view("navis::partials.blocks", serde_json::json!({ "nodes": actions }))
             .render()?
             .into_string();
-        data["slots"]["page_actions"] = Value::from(actions);
+        data["page_actions"] = Value::from(actions);
     }
     if let Some(width) = built.width {
         data["content_width"] = width

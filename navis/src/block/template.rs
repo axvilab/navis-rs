@@ -1,4 +1,4 @@
-//! A block drawn by a template of a plugin's or an application's own: View.
+//! A block drawn by a template of a plugin's or an application's own: Template.
 
 use laravel::view::minijinja::value::ViaDeserialize;
 use laravel::view::minijinja::{Error, ErrorKind, Value as TemplateValue};
@@ -11,15 +11,15 @@ use super::*;
 ///
 /// ```
 /// use laravel::view::data;
-/// use navis::block::{Block, View};
+/// use navis::block::{Block, Template};
 ///
 /// /// What happened, the latest first.
-/// pub struct Timeline(View);
+/// pub struct Timeline(Template);
 ///
 /// impl Timeline {
 ///     pub fn new(changes: Vec<String>) -> Self {
 ///         Self(
-///             View::new("navis-activity::timeline", data! { changes })
+///             Template::new("navis-activity::timeline", data! { changes })
 ///                 .stylesheet("navis-activity", "timeline.css")
 ///                 .script("navis-activity", "timeline.js"),
 ///         )
@@ -33,7 +33,7 @@ use super::*;
 /// }
 /// ```
 ///
-/// A plugin's templates and files come from [`Extension::views`](crate::Extension::views) and
+/// A plugin's templates and files come from [`Extension::templates`](crate::Extension::templates) and
 /// [`Extension::assets`](crate::Extension::assets). An application changes the look of one with a
 /// template of its own in `resources/views/vendor/navis-activity/timeline.html`.
 ///
@@ -56,15 +56,15 @@ use super::*;
 /// and no `<style>` written in the template.
 #[derive(Clone, Debug)]
 #[must_use]
-pub struct View(pub(super) Block);
+pub struct Template(pub(super) Block);
 
-impl View {
+impl Template {
     /// What the template `name` draws of `data`, a struct or `laravel::view::data! { .. }`.
     ///
     /// Drawing it fails, and the page with it, when there is no such template or the data isn't
     /// a struct or a map.
     pub fn new(name: impl Into<String>, data: impl Serialize) -> Self {
-        let mut block = Block::new("view");
+        let mut block = Block::new("template");
         block.set("template", name.into());
         match serde_json::to_value(data) {
             Ok(data) => block.set("data", data),
@@ -104,23 +104,23 @@ pub(crate) struct Drawing {
     wrong: Option<String>,
 }
 
-/// `navis_view(props, field)` in a template: the HTML the block's template draws. `field` is the
+/// `navis_template(props, field)` in a template: the HTML the block's template draws. `field` is the
 /// form's field it edits, when it is one's control.
-pub(crate) fn view_function(
-    ViaDeserialize(view): ViaDeserialize<Drawing>,
+pub(crate) fn template_function(
+    ViaDeserialize(drawing): ViaDeserialize<Drawing>,
     field: Option<ViaDeserialize<Value>>,
 ) -> Result<TemplateValue, Error> {
-    let name = view.template;
+    let name = drawing.template;
     let failed = |error: String| {
         Error::new(
             ErrorKind::InvalidOperation,
-            format!("Navis: the view `{name}` can't be drawn: {error}"),
+            format!("Navis: the template `{name}` can't be drawn: {error}"),
         )
     };
-    if let Some(wrong) = view.wrong {
+    if let Some(wrong) = drawing.wrong {
         return Err(failed(wrong));
     }
-    let mut data = match view.data {
+    let mut data = match drawing.data {
         Value::Null => Map::new(),
         Value::Object(data) => data,
         other => return Err(failed(format!("its data must be a struct or a map, not `{other}`"))),
@@ -134,7 +134,7 @@ pub(crate) fn view_function(
     Ok(TemplateValue::from_safe_string(html.into_string()))
 }
 
-/// `navis_files(files)` in a template: the addresses of the files a view needs. One that nobody
+/// `navis_files(files)` in a template: the addresses of the files a template needs. One that nobody
 /// registered stops the page in a debug build; a release build leaves it out and logs it.
 pub(crate) fn files_function(files: Option<ViaDeserialize<Vec<(String, String)>>>) -> Result<Vec<String>, Error> {
     let mut urls = Vec::new();
@@ -146,7 +146,7 @@ pub(crate) fn files_function(files: Option<ViaDeserialize<Vec<(String, String)>>
             continue;
         }
         let wrong = format!(
-            "Navis: a view needs `{file}` of `{namespace}`, which has no such file; a plugin gives its files with `.assets(laravel::embed!(\"public\"))` in `fn extend`"
+            "Navis: a template needs `{file}` of `{namespace}`, which has no such file; a plugin gives its files with `.assets(laravel::embed!(\"public\"))` in `fn extend`"
         );
         if cfg!(debug_assertions) {
             return Err(Error::new(ErrorKind::InvalidOperation, wrong));

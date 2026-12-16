@@ -207,8 +207,8 @@
 </section>
 {%- elif node.kind == "progress" %}
 <div class="nv-block{{ own_class }}"{{ placed }}>{{ nv.progress(p) }}</div>
-{%- elif node.kind == "view" %}
-<div class="nv-block{{ own_class }}"{{ placed }}>{% with view = p, view_field = none %}{% include "navis::partials.view" %}{% endwith %}</div>
+{%- elif node.kind == "template" %}
+<div class="nv-block{{ own_class }}"{{ placed }}>{% with drawing = p, drawing_field = none %}{% include "navis::partials.template" %}{% endwith %}</div>
 {%- elif node.kind == "group" %}
 <div class="nv-block nv-blocks"{{ common }}>{{ body }}</div>
 {%- elif node.kind == "live" %}

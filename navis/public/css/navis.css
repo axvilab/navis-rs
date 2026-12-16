@@ -1250,7 +1250,6 @@ a.nv-page:hover { background: var(--nv-surface-2); }
    by default: in the corner it would cover the buttons of the page's header, of a table's bar and
    of its rows, and one that stays, such as a batch's progress, would keep them covered. */
 .nv-notifications[data-position^="top"] { top: calc(var(--h) + var(--gap) * 1.5); }
-[data-no-topbar] .nv-notifications[data-position^="top"] { top: 0; }
 .nv-notifications[data-position^="bottom"] { bottom: 0; align-content: end; }
 /* Above the buttons a dialog, a drawer or a page keeps at its foot. */
 html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-footer-sticky) .nv-notifications[data-position^="bottom"] {
@@ -1366,12 +1365,6 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-fo
 }
 .nv-tooltip[hidden] { display: none; }
 
-.nv-sidebar-footer {
-  position: relative;
-  margin-top: auto;
-  padding-top: var(--gap);
-  border-top: 1px solid var(--nv-line);
-}
 .nv-sidebar-head { display: flex; align-items: center; gap: var(--nv-space-2); margin-bottom: calc(var(--gap) * 1.5); }
 .nv-sidebar-head .nv-brand { flex: 1; min-width: 0; margin-bottom: 0; padding-inline-end: 0; }
 /* A name longer than the head leaves room for the button and ends in an ellipsis. */
@@ -1387,19 +1380,14 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-fo
   [data-sidebar="collapsed"] .nv-sidebar-head { flex-direction: column; gap: calc(var(--gap) * 0.5); }
   [data-sidebar="collapsed"] .nv-sidebar-head .nv-brand { flex: none; }
 }
-.nv-btn.nv-sidebar-reopen { display: none; }
 .nv-top-nav { display: none; }
 
 @media (min-width: calc(52rem + 0.02px)) {
-  [data-sidebar-mode="fixed"] .nv-sidebar-toggle { display: none; }
   /* A sidebar that folds to a rail folds by its own button; the top bar's is for the narrow
      window's drawer. */
-  [data-sidebar-mode="rail"] .nv-topbar .nv-sidebar-toggle { display: none; }
-  /* Folding the sidebar needs the script; without it the buttons aren't drawn. */
-  :root:not([data-script]) .nv-sidebar-toggle,
-  :root:not([data-script]) .nv-sidebar-reopen { display: none; }
-  [data-sidebar="hidden"] .nv-shell { grid-template-columns: minmax(0, 1fr); --nv-shell-side: 0px; }
-  [data-sidebar="hidden"] .nv-sidebar { display: none; }
+  .nv-topbar .nv-sidebar-toggle { display: none; }
+  /* Folding the sidebar needs the script; without it the button isn't drawn. */
+  :root:not([data-script]) .nv-sidebar-toggle { display: none; }
 
   /* The menu in the top bar instead of a sidebar. */
   [data-top-navigation] .nv-shell { grid-template-columns: minmax(0, 1fr); --nv-shell-side: 0px; }
@@ -1423,48 +1411,7 @@ html:has(.nv-modal[open] :is(.nv-form-actions, .nv-modal-footer), .nv-form.is-fo
   .nv-top-nav-item:hover { background: var(--nv-surface-2); color: var(--nv-ink); }
   .nv-top-nav-item[aria-current="page"],
   .nv-top-nav-item.is-active { background: var(--nv-primary-bg); color: var(--nv-primary-fg); }
-
-  /* No top bar: the user menu sits at the foot of the sidebar, the sidebar's button
-     in its head, and a hidden sidebar comes back with a button at the page's edge. */
-  [data-no-topbar] .nv-topbar { display: none; }
-  [data-no-topbar][data-sidebar="hidden"] .nv-sidebar-reopen {
-    position: fixed;
-    top: var(--gap);
-    inset-inline-start: var(--gap);
-    z-index: 15;
-    display: inline-grid;
-  }
-  [data-no-topbar][data-sidebar="hidden"] .nv-content { padding-top: calc(var(--h) + var(--gap) * 2); }
 }
-
-/* SPA links: a thin bar along the top while the next page loads. */
-.nv-progress {
-  position: fixed;
-  inset: 0 0 auto;
-  z-index: 80;
-  height: 2px;
-  background: var(--nv-brand);
-  transform: scaleX(0);
-  transform-origin: left;
-  opacity: 0;
-  pointer-events: none;
-}
-[data-navigating] .nv-progress {
-  opacity: 1;
-  animation: nv-progress 2s cubic-bezier(0.1, 0.6, 0.2, 1) forwards;
-}
-@keyframes nv-progress {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(0.9); }
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-navigating] .nv-progress { animation: none; transform: scaleX(0.6); }
-}
-
-/* The app's own HTML from render hooks. */
-.nv-footer { width: 100%; max-width: var(--nv-content); margin-inline: auto; padding: var(--gap) calc(var(--gap) * 2); color: var(--nv-muted); font-size: calc(var(--fs) * 0.9); }
-.nv-sidebar-extra { margin-top: auto; padding-top: var(--gap); }
-.nv-sidebar-extra + .nv-sidebar-footer { margin-top: 0; }
 
 /* ---- Components: buttons, links, badges, avatars, loading ------------------- */
 
@@ -3127,11 +3074,10 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
   :root:not([data-script]):has(.nv-sidebar:target) .nv-scrim { display: block; }
   /* Going back to the content, by the skip link or the scrim, leaves it under the sticky top bar. */
   .nv-content { scroll-margin-top: calc(var(--h) + var(--gap) * 1.5); }
-  /* A narrow window keeps less room at its sides, the same for the top bar, the content and
-     the footer, so the page header's button lines up under the user's menu. */
+  /* A narrow window keeps less room at its sides, the same for the top bar and the
+     content, so the page header's button lines up under the user's menu. */
   .nv-content { padding: var(--nv-edge); }
   .nv-topbar { padding-inline: var(--nv-edge); }
-  .nv-footer { padding-inline: var(--nv-edge); }
 }
 
 /* ---- The dashboard: figures, charts and the user's card ---------------- */

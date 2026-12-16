@@ -3,17 +3,15 @@
 {%- macro segment(name, choice, checked, label) %}<button type="submit" name="{{ name }}" value="{{ choice }}" role="menuitemradio" aria-checked="{{ 'true' if checked else 'false' }}" tabindex="-1" data-{{ name }}-choice="{{ choice }}" aria-label="{{ label }}" data-tooltip="{{ label }}">{{ svg_icon(alias="user-menu." ~ name ~ "-" ~ choice) }}</button>{% endmacro %}
 {# The user menu: the avatar opens a menu with the user, the app's items with a sort
    below zero, the theme and density switches, the app's other items in groups, and
-   signing out. In the top bar it opens downwards; at the foot of the sidebar, upwards. #}
+   signing out. #}
 {%- set menu_label = __("User menu", lang=lang) -%}
-{{ slots.user_menu_before | default("") | safe }}
 <div class="nv-user-menu">
 {#- The drop-down's markup written out on a `<details>`, not through the dropdown macro, so the
     menu opens without the script; with it, navis.js adds the keys, the placement and closing
     on a click outside. -#}
-<details class="nv-dd" data-dropdown data-placement="{{ 'top-start' if user_menu_in_sidebar else 'bottom-end' }}">
+<details class="nv-dd" data-dropdown data-placement="bottom-end">
   <summary class="nv-dd-trigger nv-avatar-button" data-dropdown-trigger aria-label="{{ menu_label }}">{% include "navis::partials.avatar" %}</summary>
   <div class="nv-dd-panel" data-dropdown-panel role="menu" aria-label="{{ menu_label }}" tabindex="-1">
-  {{ slots.user_menu_start | default("") | safe }}
   <div class="nv-menu-header">
     {% include "navis::partials.avatar" %}
     <div class="nv-menu-who">
@@ -21,7 +19,6 @@
       <span class="nv-menu-email">{{ user.email }}</span>
     </div>
   </div>
-  {{ slots.user_menu_profile_after | default("") | safe }}
   {%- if user_menu.above %}
   {% call nv.dropdown_list() %}{% for item in user_menu.above %}{% include "navis::partials.user-menu-item" %}{% endfor %}{% endcall %}
   {%- endif %}
@@ -81,11 +78,9 @@
   {% call nv.dropdown_list() %}{% for item in group %}{% include "navis::partials.user-menu-item" %}{% endfor %}{% endcall %}
   {%- endfor %}
 
-  {{ slots.user_menu_end | default("") | safe }}
   {%- if user_menu.sign_out %}
   {% call nv.dropdown_list() %}{% set item = user_menu.sign_out %}{% include "navis::partials.user-menu-item" %}{% endcall %}
   {%- endif %}
   </div>
 </details>
 </div>
-{{ slots.user_menu_after | default("") | safe }}

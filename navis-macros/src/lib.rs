@@ -1957,7 +1957,7 @@ fn expand_page(arguments: TokenStream, item: TokenStream) -> syn::Result<proc_ma
         }
     });
     let added = if tab.is_some() {
-        quote!(RecordTab)
+        quote!(RecordPage)
     } else {
         quote!(PanelPage)
     };

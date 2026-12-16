@@ -8,7 +8,7 @@ use laravel::time::civil::{self, Date};
 use laravel::time::tz::TimeZone;
 
 use super::{CellValue, MinorMoneyKind, MoneyKind, money_of};
-use crate::block::View;
+use crate::block::Template;
 use crate::format::Formats;
 use crate::i18n::I18n;
 use crate::value::{Monetary, Textual, WholeNumber};
@@ -142,7 +142,7 @@ pub(crate) enum Drawn {
     Input(InputType),
     Markdown,
     /// A template of the kind's own, with what it is drawn from.
-    View(serde_json::Map<String, serde_json::Value>),
+    Template(serde_json::Map<String, serde_json::Value>),
 }
 
 impl Drawn {
@@ -160,7 +160,7 @@ impl Drawn {
             Self::Password => "password",
             Self::Input(kind) => kind.name(),
             Self::Markdown => "markdown",
-            Self::View(_) => "view",
+            Self::Template(_) => "template",
         }
     }
 }
@@ -269,9 +269,9 @@ impl Control {
     /// ```
     ///
     /// The label, the helper and the error are still the panel's. A script loads and starts as
-    /// [`View`] says. In the rows of a list, and in a table's cell, the field is a box of text.
-    pub fn view(view: View) -> Self {
-        Self::of(Drawn::View(view.into_props()))
+    /// [`Template`] says. In the rows of a list, and in a table's cell, the field is a box of text.
+    pub fn template(template: Template) -> Self {
+        Self::of(Drawn::Template(template.into_props()))
     }
 
     /// Text before what is typed, inside the box, such as a currency's sign.

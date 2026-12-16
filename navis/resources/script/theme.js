@@ -51,8 +51,8 @@ NavisParts.push(function theme(nv) {
     }).catch(function () {});
   }
 
-  // Sidebar: on wide screens its button folds it to a rail of icons or hides it, as
-  // the panel says (remembered); on narrow screens it slides in over the page.
+  // Sidebar: on wide screens its button folds it to a rail of icons (remembered); on narrow
+  // screens it slides in over the page.
   var narrow = matchMedia("(max-width: 52rem)");
   nv.narrow = narrow;
 
@@ -65,7 +65,7 @@ NavisParts.push(function theme(nv) {
     var sidebar = document.getElementById("nv-sidebar");
     var open = narrow.matches
       ? root.hasAttribute("data-sidebar-open")
-      : root.dataset.sidebar !== "collapsed" && root.dataset.sidebar !== "hidden";
+      : root.dataset.sidebar !== "collapsed";
     if (sidebar) sidebar.inert = narrow.matches && !open;
     document.querySelectorAll("[data-sidebar-toggle]").forEach(function (toggle) {
       toggle.setAttribute("aria-expanded", String(open));
@@ -105,12 +105,9 @@ NavisParts.push(function theme(nv) {
       openDrawer(!root.hasAttribute("data-sidebar-open"), opener);
       return;
     }
-    var mode = root.dataset.sidebarMode;
-    if (mode === "fixed") return;
-    var folded = mode === "hidden" ? "hidden" : "collapsed";
-    var isFolded = root.dataset.sidebar === folded;
+    var isFolded = root.dataset.sidebar === "collapsed";
     if (isFolded) delete root.dataset.sidebar;
-    else root.dataset.sidebar = folded;
+    else root.dataset.sidebar = "collapsed";
     localStorage.setItem("nv-sidebar", isFolded ? "expanded" : "collapsed");
     nv.hideTooltip();
     syncSidebar();

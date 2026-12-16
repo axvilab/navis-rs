@@ -1,7 +1,0 @@
-{#- What a template of a plugin's own draws, with the files it needs: `view` is a block's View,
-    `view_field` the form's field it edits, or none. A stylesheet may be linked where it is
-    needed, and the browser waits for it before it paints what follows; the script loads each
-    of the scripts once (`loadScripts`). -#}
-<div class="nv-view"{% if view.scripts | default(none) %} data-scripts='{{ navis_files(view.scripts) | tojson }}'{% endif %}>
-{%- for url in navis_files(view.stylesheets | default(none)) %}<link rel="stylesheet" href="{{ url }}">{% endfor %}
-{{- navis_view(view, view_field) }}</div>

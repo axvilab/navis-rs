@@ -1,9 +1,8 @@
 {% import "navis::components" as nv %}
 <!doctype html>
-<html lang="{{ lang_tag }}" dir="{{ dir }}" data-density="{{ density }}" data-theme="{{ 'dark' if theme.choice == 'dark' else 'light' }}" data-user-theme="{{ theme.choice }}" data-sidebar-mode="{{ sidebar_mode }}"{% if top_navigation %} data-top-navigation{% endif %}{% if not has_topbar %} data-no-topbar{% endif %}>
+<html lang="{{ lang_tag }}" dir="{{ dir }}" data-density="{{ density }}" data-theme="{{ 'dark' if theme.choice == 'dark' else 'light' }}" data-user-theme="{{ theme.choice }}"{% if top_navigation %} data-top-navigation{% endif %}>
 <head>
   <meta charset="utf-8">
-  {{ slots.head_start | default("") | safe }}
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ "" if no_session | default(false) else csrf_token() }}">
   {#- HTMX would add its indicator styles as an inline <style>, which the panel's policy
@@ -17,52 +16,37 @@
   <link rel="icon" type="image/png" href="{{ vendor_asset("navis", "img/navis-32.png") }}" sizes="32x32">
   <link rel="apple-touch-icon" href="{{ vendor_asset("navis", "img/navis-180.png") }}">
   {%- endif %}
-  {{ slots.styles_before | default("") | safe }}
   <link rel="stylesheet" href="{{ vendor_asset("navis", "css/navis.css") }}">
   {#- Only when there is a theme's CSS: HTMX reads whole pages it fetches, and the browser
       reports a <style> there whose nonce isn't this page's, though it never applies it. #}
   {% if theme.css %}<style nonce="{{ csp_nonce() }}">{{ theme.css | safe }}</style>{% endif %}
   {% for url in theme.stylesheets %}<link rel="stylesheet" href="{{ url }}">
   {% endfor %}
-  {{ slots.styles_after | default("") | safe }}
-  {{ slots.scripts_before | default("") | safe }}
   {#- Not deferred: it follows the system's theme, when the user picked that, and sets the
       sidebar as they left it before the first paint, so the page never flashes the wrong
       ones; the rest of it waits for the page. -#}
   <script src="{{ vendor_asset("navis-script", "navis.js") }}"></script>
   <script defer src="{{ vendor_asset("navis", "vendor/htmx-2.0.11.min.js") }}"></script>
   <script defer src="{{ vendor_asset("navis", "vendor/idiomorph-ext-0.8.0.min.js") }}"></script>
-  {% for url in theme.scripts %}<script defer src="{{ url }}"></script>
-  {% endfor %}
-  {{ slots.scripts_after | default("") | safe }}
-  {{ slots.head_end | default("") | safe }}
 </head>
 {#- History snapshots stay off: htmx would keep pages, with their records, in the
-    browser's storage; going back fetches the page fresh instead. With SPA links, the
-    body is morphed so the menu keeps its scroll and open groups. -#}
-<body class="nv-body" id="nv-body" data-panel="{{ panel }}" hx-ext="morph" hx-history="false" data-csrf="{{ "" if no_session | default(false) else csrf_token() }}"{% if spa %} hx-boost="true" hx-swap="morph:innerHTML" data-spa-exceptions="{{ spa_exceptions }}"{% endif %}>
-{% if spa %}<div class="nv-progress" aria-hidden="true"></div>{% endif %}
-{{ slots.body_start | default("") | safe }}
+    browser's storage; going back fetches the page fresh instead. -#}
+<body class="nv-body" id="nv-body" data-panel="{{ panel }}" hx-ext="morph" hx-history="false" data-csrf="{{ "" if no_session | default(false) else csrf_token() }}">
 <a class="nv-skip-link" href="#content">{{ __("Skip to content", lang=lang) }}</a>
 {% block body %}
 <div class="nv-shell{% if not has_navigation %} is-bare{% endif %}">
-  {{ slots.layout_start | default("") | safe }}
   {% if has_navigation %}
   <aside class="nv-sidebar" id="nv-sidebar" aria-label="{{ __("Main navigation", lang=lang) }}">
-    {{ slots.sidebar_start | default("") | safe }}
     {#- The sidebar's head: the brand, and the button that folds the sidebar to a rail of icons
         and back, on the sidebar itself. -#}
     <div class="nv-sidebar-head">
-    {{ slots.sidebar_logo_before | default("") | safe }}
-    <a class="nv-brand" href="{{ brand.url if brand.url else home }}">
+    <a class="nv-brand" href="{{ home }}">
       <span class="nv-brand-full">{% include "navis::partials.brand" %}</span>
-      {% if brand.mark %}<img class="nv-brand-mark" src="{{ brand.mark }}" alt="{{ brand.name }}">{% else %}<span class="nv-brand-mark" aria-hidden="true">{{ brand_initial }}</span>{% endif %}
+      <img class="nv-brand-mark" src="{{ brand.mark }}" alt="{{ brand.name }}">
     </a>
-    {{ slots.sidebar_logo_after | default("") | safe }}
     {{ nv.icon_button(label=__("Show or hide the menu", lang=lang), icon_alias="sidebar.fold", size="sm", tooltip=false, loading=false, class="nv-sidebar-toggle nv-sidebar-head-toggle", attrs={"data-sidebar-toggle": "", "aria-controls": "nv-sidebar"}) }}
     </div>
     <nav class="nv-nav">
-      {{ slots.sidebar_nav_start | default("") | safe }}
       {% for group in navigation %}
       {%- set state_key = "nv-nav:" ~ group.key -%}
       {#- A group that folds is a <details>; the script keeps it as the user left it. The one
@@ -104,19 +88,14 @@
       {% if group.collapsible %}</details>{% else %}</div>{% endif %}
       {% endfor %}
       {% block navigation %}{% endblock navigation %}
-      {{ slots.sidebar_nav_end | default("") | safe }}
     </nav>
-    {% if slots.sidebar_footer | default("") %}<div class="nv-sidebar-extra">{{ slots.sidebar_footer | default("") | safe }}</div>{% endif %}
-    {% if user and has_user_menu and user_menu_in_sidebar %}<div class="nv-sidebar-footer">{% include "navis::partials.user-menu" %}</div>{% endif %}
   </aside>
   {#- Behind the open drawer; a click on it closes the drawer, without the script by
       leaving `#nv-sidebar` for the page's content. -#}
   <a class="nv-scrim" href="#content" data-sidebar-close aria-label="{{ __("Close the menu", lang=lang) }}" hidden></a>
   {% endif %}
   <div class="nv-main">
-    {{ slots.topbar_before | default("") | safe }}
     <header class="nv-topbar">
-      {{ slots.topbar_start | default("") | safe }}
       {% if has_navigation %}
       {#- A link to the menu: without the script it opens the narrow window's drawer by
           the address's `#nv-sidebar`; with it, it opens and folds the sidebar in place. -#}
@@ -125,33 +104,20 @@
       {#- The brand sits in the top bar when there is no sidebar, and beside the menu
           when the menu is in the top bar. -#}
       {% if not has_navigation or top_navigation %}
-      {{ slots.topbar_logo_before | default("") | safe }}<a class="nv-topbar-brand" href="{{ brand.url if brand.url else home }}">{% include "navis::partials.brand" %}</a>{{ slots.topbar_logo_after | default("") | safe }}
+      <a class="nv-topbar-brand" href="{{ home }}">{% include "navis::partials.brand" %}</a>
       {% endif %}
       <div class="nv-topbar-start">
         {% if top_navigation %}{% include "navis::partials.top-navigation" %}{% endif %}
         {% block topbar_start %}{% endblock topbar_start %}
       </div>
       {% if panel_search %}{% include "navis::partials.search-box" %}{% endif %}
-      {{ slots.topbar_end | default("") | safe }}
-      {% if user and has_user_menu and not user_menu_in_sidebar %}{% include "navis::partials.user-menu" %}{% endif %}
+      {% if user %}{% include "navis::partials.user-menu" %}{% endif %}
     </header>
-    {{ slots.topbar_after | default("") | safe }}
-    {% if not has_topbar and has_navigation %}
-    {{ nv.icon_button(label=__("Show or hide the menu", lang=lang), icon_alias="sidebar.toggle", variant="outlined", tooltip=false, loading=false, class="nv-sidebar-reopen", attrs={"data-sidebar-toggle": "", "aria-controls": "nv-sidebar"}) }}
-    {% endif %}
-    {{ slots.content_before | default("") | safe }}
     <main class="nv-content" id="content" data-page="{{ current }}"{% if content_width %} style="--nv-content: {{ content_width }}"{% endif %}>
-      {{ slots.content_start | default("") | safe }}
       {% include "navis::partials.kept-notices" %}
-      {{ slots.page_start | default("") | safe }}
       {% block content %}{% endblock content %}
-      {{ slots.page_end | default("") | safe }}
-      {{ slots.content_end | default("") | safe }}
     </main>
-    {{ slots.content_after | default("") | safe }}
-    {% if slots.footer | default("") %}<footer class="nv-footer">{{ slots.footer | default("") | safe }}</footer>{% endif %}
   </div>
-  {{ slots.layout_end | default("") | safe }}
 </div>
 {% endblock body %}
 {#- Where a form fetched into a dialog goes, and the form of a record created for a picker in
@@ -205,9 +171,5 @@
     the question and the button's colour from the element that asked. #}
 {% set confirm_buttons %}{{ nv.button(label=__("Cancel", lang=lang), variant="outlined", color="gray", loading=false, attrs={"data-modal-close": ""}) }}{{ nv.button(label=__("Confirm", lang=lang), loading=false, attrs={"data-confirm-yes": ""}) }}{% endset %}
 {{ nv.modal(id="nv-confirm", heading=__("Confirm", lang=lang), description=__("Are you sure you would like to do this?", lang=lang), icon="triangle-exclamation-point", icon_color="danger", alert=true, footer=confirm_buttons) }}
-{%- if user %}
-{#- The texts of the warning before the session ends, for the page's script. -#}
-{%- endif %}
-{{ slots.body_end | default("") | safe }}
 </body>
 </html>

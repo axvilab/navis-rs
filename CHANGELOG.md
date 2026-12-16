@@ -19,13 +19,13 @@ All notable changes to Navis are written down here. The format follows
   sets its names, adds to its table and its form, and says who may do what. The application has the
   last word, whichever is written first. A column of another model doesn't compile, and changing a
   resource the panel doesn't have stops the start.
-- Blocks and controls drawn by a plugin: `block::View::new("navis-activity::timeline", data! {
+- Blocks and controls drawn by a plugin: `block::Template::new("navis-activity::timeline", data! {
   changes })` draws a template, and `.stylesheet(..)` and `.script(..)` name the files it needs,
-  which load only where it shows. `Control::view(..)` edits a form's field with one. A plugin gives
-  its templates and files in `extend`, `.views(laravel::embed!("resources/views"))` and
+  which load only where it shows. `Control::template(..)` edits a form's field with one. A plugin gives
+  its templates and files in `extend`, `.templates(laravel::embed!("resources/views"))` and
   `.assets(laravel::embed!("public"))`, under its `NAME`, and an application overrides a template in
   `resources/views/vendor`. The page tells scripts of each part it swaps in with the event
-  `navis:ready`. See "Views" in `docs/plugins.md`.
+  `navis:ready`. See "Templates" in `docs/plugins.md`.
 - A plugin's page on the application's records: a page that takes an `AnyRecord` is added with
   `.record_page::<history>(Records::of::<Orders>().and::<Products>())`, or `Records::every()`, and
   is a tab of each record, for who may see the record. `AnyRecord` gives the record's resource,

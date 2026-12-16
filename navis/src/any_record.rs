@@ -104,7 +104,7 @@ impl Records {
     /// # Panics
     ///
     /// At start, when the panel doesn't have one of them.
-    fn among<'a>(&self, resources: &'a [(TypeId, String)], page: &RecordPage) -> Vec<&'a str> {
+    fn among<'a>(&self, resources: &'a [(TypeId, String)], page: &AddedRecordPage) -> Vec<&'a str> {
         match &self.0 {
             Which::Every => resources.iter().map(|(_, slug)| slug.as_str()).collect(),
             Which::Of(named) => named
@@ -133,13 +133,13 @@ impl Records {
     label = "doesn't take an `AnyRecord`",
     note = "such a page is an `async fn` marked `#[navis::page]` that takes a `PageContext` of the panel's own type of user and an `AnyRecord`; any other page is added with `.page::<{Self}>()`"
 )]
-pub trait RecordTab<U> {
+pub trait RecordPage<U> {
     #[doc(hidden)]
     const REGISTRATION: &'static PageRegistration;
 }
 
 /// A page a plugin adds to the records of some resources.
-pub(crate) struct RecordPage {
+pub(crate) struct AddedRecordPage {
     pub plugin: &'static str,
     pub page: &'static PageRegistration,
     pub on: Records,
@@ -151,7 +151,11 @@ pub(crate) struct RecordPage {
 ///
 /// At start, when one is for a resource the panel doesn't have, or takes the address of another
 /// page of the resource.
-pub(crate) fn add_to(pages: &mut crate::page::ResourcePages, added: &[RecordPage], resources: &[(TypeId, String)]) {
+pub(crate) fn add_to(
+    pages: &mut crate::page::ResourcePages,
+    added: &[AddedRecordPage],
+    resources: &[(TypeId, String)],
+) {
     for one in added {
         for slug in one.on.among(resources, one) {
             let before = pages.insert((slug.to_owned(), one.page.slug.to_owned()), one.page);

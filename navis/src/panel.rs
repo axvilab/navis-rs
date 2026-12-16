@@ -307,7 +307,7 @@ impl<U: PanelUser> Panel<U> {
         self.added.record_pages.extend(added.record_pages);
         self.added.translations.extend(added.translations);
         self.added.adjusted.extend(added.adjusted);
-        self.added.views.extend(added.views);
+        self.added.templates.extend(added.templates);
         self.added.assets.extend(added.assets);
         self.plugins.push((P::NAME, Arc::new(plugin)));
         self
@@ -1186,7 +1186,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         // The script, joined from `resources/script` by the build script.
         app.routing()
             .assets("navis-script", include!(concat!(env!("OUT_DIR"), "/script.rs")));
-        for &(plugin, files) in &self.added.views {
+        for &(plugin, files) in &self.added.templates {
             app.views().namespace(plugin, files);
         }
         for &(plugin, files) in &self.added.assets {
@@ -1225,8 +1225,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             environment.add_function("navis_progress", |props: Value| {
                 crate::block::progress::progress_function(&props)
             });
-            environment.add_function("navis_view", crate::block::view::view_function);
-            environment.add_function("navis_files", crate::block::view::files_function);
+            environment.add_function("navis_template", crate::block::template::template_function);
+            environment.add_function("navis_files", crate::block::template::files_function);
             environment.add_function("navis_chart", |state: &JinjaState<'_, '_>, props: Value| {
                 crate::block::chart::chart_function(state, &props)
             });
