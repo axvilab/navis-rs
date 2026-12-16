@@ -192,7 +192,7 @@ async fn without_the_script_the_records_lead_back_to_the_form(connection: Connec
             "href=\"/admin/posts\"",
             ">Posts<",
             "href=\"/admin/posts/1/edit\"",
-            ">Post: edit<",
+            ">Edit post<",
         ])
         .assert_see("<input type=\"hidden\" name=\"key\" value=\"1\">")
         .assert_see("href=\"/admin/posts/1/edit?_picked%5Buser_id%5D=")

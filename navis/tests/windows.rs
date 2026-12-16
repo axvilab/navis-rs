@@ -257,7 +257,7 @@ async fn a_form_and_a_record_say_how_their_windows_look(connection: ConnectionCo
         .await
         .assert_ok()
         .assert_see("<dialog class=\"nv-modal is-above-keyboard\" id=\"nv-form-dialog\" data-modal data-width=\"2xl\"")
-        .assert_see(">Product: new record</h2>")
+        .assert_see(">New product</h2>")
         .assert_see("id=\"nv-form-dialog-description\">What the shop calls it.</p>");
     // The same on a page of its own; a record's text is never markup.
     let page = app.get("/admin/products/1/edit").acting_as(&admin).await;

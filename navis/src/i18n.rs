@@ -178,7 +178,7 @@ impl I18n {
     /// language it came out in. Texts are written in English, so an English reader gets one
     /// nobody reworded as written, not in the default language.
     fn translated<'a>(&'a self, lang: &'a str, text: &'a str) -> (&'a str, &'a str) {
-        let default = if base(lang) == FALLBACK {
+        let default = if is_english(lang) {
             FALLBACK
         } else {
             self.default.as_str()
@@ -188,6 +188,11 @@ impl I18n {
             .find_map(|code| Some((self.texts.get(code)?.get(text)?.as_str(), code)))
             .unwrap_or((text, FALLBACK))
     }
+}
+
+/// Whether `lang` is English, the language the panel's texts are written in.
+pub(crate) fn is_english(lang: &str) -> bool {
+    base(lang) == FALLBACK
 }
 
 /// A language without its region: `pt` for `pt_BR` or `pt-BR`.
