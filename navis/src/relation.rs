@@ -34,7 +34,7 @@ pub mod cursor;
 mod rows;
 
 pub use self::rows::RowList;
-pub(crate) use self::rows::{AnyRow, Rows, RowsParent, WritesRows};
+pub(crate) use self::rows::{AnyRow, PlaceOld, Rows, RowsParent, WritesRows};
 
 use self::cursor::{
     Cursor, HasManyListCursor, LinksThrough, ListCursor, ManyToManyListCursor, NoItem, OnCard, OnList,
@@ -1183,6 +1183,12 @@ fn list_of(relation: &RelationSpec, named: bool) -> Option<ListSpec> {
 }
 
 impl RelationSpec {
+    /// Whether the related records hold this record's key themselves: not a relation through
+    /// others, nor through a join table.
+    pub(crate) const fn is_direct(&self) -> bool {
+        matches!(self.kind, RelationKind::Owned { through: false, .. })
+    }
+
     /// The relation of `relations` whose method has the type `method`.
     pub(crate) fn find(relations: &[Self], method: TypeId) -> Option<&Self> {
         relations.iter().find(|relation| relation.method == method)

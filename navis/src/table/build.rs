@@ -41,6 +41,7 @@ impl<M: Model> TableSpec<M> {
             remember: None,
             groups: Vec::new(),
             row_groups: Vec::new(),
+            row_order: None,
             reorderable: false,
             manager_columns: crate::form::Columns::One,
             row_url: None,
@@ -475,7 +476,7 @@ impl<M: Model> TableSpec<M> {
                 }
             }
         }
-        self
+        self.opened_by_row_order()
     }
 
     /// The to-many columns sorted by an aggregate of a column of the related records, which

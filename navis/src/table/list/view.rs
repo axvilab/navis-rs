@@ -112,6 +112,29 @@ pub(crate) struct Row {
     pub url: Option<String>,
     /// The heading of the group that starts with it.
     pub heading: Option<RowHeading>,
+    /// What moves it among the others, where users give the rows their order.
+    pub moves: Option<RowMove>,
+}
+
+/// What moves a row to another place in its list.
+#[derive(Debug, Serialize)]
+pub(crate) struct RowMove {
+    /// Where the move is sent.
+    pub url: String,
+    /// Whether there is a row above and below it, on this page or another.
+    pub up: bool,
+    pub down: bool,
+    /// Why the user may not move it, when the policy says: the buttons show disabled, with it.
+    pub refused: Option<String>,
+}
+
+/// Where the rows of a list that may be moved are in it.
+#[derive(Debug, Serialize)]
+pub(crate) struct Moves {
+    /// The place of the page's first row, counted from one.
+    pub first: u64,
+    /// How many rows the list has, when the table counts them.
+    pub total: Option<u64>,
 }
 
 /// What the user may do with a row.
@@ -305,6 +328,8 @@ pub(crate) struct TableView {
     pub label_only: bool,
     pub empty: Option<Empty>,
     pub pagination: Option<Pagination>,
+    /// Where the rows are in the list, when the user may move any of them.
+    pub moves: Option<Moves>,
     /// The controls of the columns edited in their cells, one for each, which the script puts in
     /// the cell the user opens.
     pub controls: Vec<crate::form::FieldView>,
@@ -494,6 +519,7 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
             select_refused: rights.select_refused.clone(),
             url: text_of(&shape.table.row_url, model).and_then(crate::url::link_address),
             heading: None,
+            moves: None,
         })
         .collect();
 
@@ -638,6 +664,7 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
         labelled: content != ButtonContent::Icon,
         label_only: content == ButtonContent::Label,
         empty,
+        moves: None,
         controls: Vec::new(),
         pagination: (!rows.is_empty() || page.number > 1).then(|| pagination(shape.table, page, state, cx, &formats)),
         rows,

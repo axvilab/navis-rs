@@ -1,0 +1,19 @@
+error[E0277]: `std::string::String` isn't a whole number
+  --> tests/compile-fail/table_reorderable_rows_on_text.rs:55:28
+   |
+55 |     table.reorderable_rows(Order::number)
+   |           ---------------- ^^^^^^^^^^^^^ needs a column or field of whole numbers
+   |           |
+   |           required by a bound introduced by this call
+   |
+   = help: the trait `WholeNumber` is not implemented for `std::string::String`
+   = note: whole numbers are `i8` to `u64`, or an `Option` of one; a newtype over one says so with `impl navis::WholeNumber for Cents {}`; money kept as a decimal or text takes `.money(..)`
+note: required by a bound in `table::order::<impl navis::Table<M, C>>::reorderable_rows`
+  --> src/table/order.rs
+   |
+   | impl<M: Model, C: Cursor> Table<M, C> {
+...
+   |     pub fn reorderable_rows<T>(self, column: Column<M, T>) -> Table<M, C::Settled>
+   |     where
+   |         T: WholeNumber + serde::de::DeserializeOwned + IntoExpr + Clone + Send + Sync + 'static,
+   |            ^^^^^^^^^^^ required by this bound in `table::order::<impl Table<M, C>>::reorderable_rows`

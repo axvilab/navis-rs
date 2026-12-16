@@ -436,6 +436,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             view.matching = list::Matching::of(&page, self.actions.bulk_limit, cx);
             view.export_selected_url = table.export.then(|| format!("{}/export", cx.url));
         }
+        if limits.order {
+            self.move_rows(request, (&shape, state), (&page, &mut view), cx).await?;
+        }
         // A card only shows its record.
         if !limits.one {
             self.edit_cells(request, &shape, &page.rows, &mut view, cx)?;

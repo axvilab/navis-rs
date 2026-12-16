@@ -64,6 +64,7 @@ pub mod cursor;
 pub(crate) mod footers;
 mod groups;
 mod many;
+mod order;
 mod spec;
 mod table_options;
 pub(crate) mod tabs;
@@ -78,6 +79,7 @@ pub(crate) use self::footers::Footer;
 pub use self::groups::GroupOf;
 pub(crate) use self::groups::{GroupBy, GroupSpec};
 pub(crate) use self::many::*;
+pub(crate) use self::order::RowOrder;
 pub(crate) use self::spec::*;
 pub(crate) use self::tabs::TabSpec;
 
@@ -367,7 +369,7 @@ pub struct Table<M: Model, C = NoItem> {
 /// What a table's definition holds, as the panel keeps it. Every option's work is done here,
 /// once per model; [`Table`] only adds the cursor, so its methods stay one line each.
 #[derive(Clone)]
-pub(crate) struct TableSpec<M> {
+pub(crate) struct TableSpec<M: Model> {
     /// A column for every column of the model.
     generated: Vec<ColumnSpec<M>>,
     /// The columns the resource named; when there are none the generated ones are shown.
@@ -389,6 +391,8 @@ pub(crate) struct TableSpec<M> {
     pub(crate) groups: Vec<String>,
     /// What users may group the rows by.
     pub(crate) row_groups: Vec<GroupSpec>,
+    /// The column that keeps the order users give the rows.
+    pub(crate) row_order: Option<RowOrder<M>>,
     /// Whether users may put the columns in their own order.
     pub(crate) reorderable: bool,
     /// How many columns the column manager's list takes.

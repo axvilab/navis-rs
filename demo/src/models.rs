@@ -91,6 +91,8 @@ pub struct Collection {
     pub name: String,
     /// The colour of its labels in the shop, as `#1f7a4d`.
     pub color: Option<String>,
+    /// Its place in the shop; a new one, without any yet, comes last.
+    pub position: Option<i32>,
     #[belongs_to_many]
     pub products: BelongsToMany<Product, Placement>,
     pub created_at: Option<Timestamp>,
