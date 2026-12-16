@@ -1112,6 +1112,68 @@ mod plugin_guide {
     }
 }
 
+/// A plugin that draws a block and a control with templates of its own, from `docs/plugins.md`.
+mod plugin_views_guide {
+    use std::marker::PhantomData;
+
+    use laravel::foundation::ServiceProvider;
+    use navis::kind::{Control, FieldContext, FieldKind};
+    use navis::{Extension, Language, PanelUser, Plugin, Textual};
+
+    pub struct ActivityLog<U>(PhantomData<fn() -> U>);
+
+    impl<U: PanelUser> ServiceProvider for ActivityLog<U> {}
+
+    impl<U: PanelUser> Plugin<U> for ActivityLog<U> {
+        const NAME: &'static str = "navis-activity";
+
+        fn extend(&self, panel: Extension<U>) -> Extension<U> {
+            panel
+                .views(laravel::embed!("resources/views"))
+                .assets(laravel::embed!("public"))
+                .translations(Language::Uk, include_str!("../lang/uk.json"))
+        }
+    }
+
+    use laravel::view::data;
+    use navis::block::{Block, View};
+
+    #[derive(serde::Serialize)]
+    pub struct Change {
+        pub what: String,
+        pub by: String,
+    }
+
+    pub struct Timeline(View);
+
+    impl Timeline {
+        pub fn new(changes: Vec<Change>) -> Self {
+            Self(
+                View::new("navis-activity::timeline", data! { changes })
+                    .stylesheet("navis-activity", "timeline.css")
+                    .script("navis-activity", "timeline.js"),
+            )
+        }
+    }
+
+    impl From<Timeline> for Block {
+        fn from(timeline: Timeline) -> Self {
+            timeline.0.into()
+        }
+    }
+
+    pub struct Counted {
+        most: u32,
+    }
+
+    impl<T: Textual> FieldKind<T> for Counted {
+        fn control(&self, _: &FieldContext<'_>) -> Control {
+            let most = self.most;
+            Control::view(View::new("navis-activity::counted", data! { most }).script("navis-activity", "counted.js"))
+        }
+    }
+}
+
 /// Every Rust block of the guides is code of this file, compared without white space.
 #[test]
 fn every_rust_block_of_the_guides_is_in_this_file() {

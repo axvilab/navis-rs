@@ -1,0 +1,13 @@
+{#- Without the script every change shows and the button stays hidden. -#}
+{%- if changes %}
+<div class="activity-timeline" data-activity-timeline>
+  <ol>
+    {%- for change in changes %}
+    <li><strong>{{ change.what }}</strong> <span title="{{ __(":name did this", name=change.by) }}">{{ change.by }}</span></li>
+    {%- endfor %}
+  </ol>
+  <button type="button" hidden>{{ __("Show earlier") }}</button>
+</div>
+{%- else %}
+<p class="activity-timeline-empty">{{ __("Nothing has happened yet") }}</p>
+{%- endif %}

@@ -39,6 +39,8 @@ pub struct Companies;
 impl ServiceProvider for Companies {}
 
 impl<U: PanelUser + InCompany> Plugin<U> for Companies {
+    const NAME: &'static str = "companies";
+
     fn extend(&self, panel: Extension<U>) -> Extension<U> {
         panel.resource::<Documents<U>>().page::<company>()
     }

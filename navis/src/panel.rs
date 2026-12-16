@@ -272,7 +272,7 @@ pub struct Panel<U> {
     logo: Option<crate::theme::Logo>,
     favicon: Option<String>,
     make_user: Option<crate::commands::UserMaker>,
-    plugins: Vec<Arc<dyn crate::plugin::AnyPlugin>>,
+    plugins: Vec<(&'static str, Arc<dyn crate::plugin::AnyPlugin>)>,
     added: crate::plugin::Added,
     adjusted: Vec<resource::Adjusted>,
     user: PhantomData<fn() -> U>,
@@ -289,15 +289,27 @@ impl<U: PanelUser> Panel<U> {
 
     /// Adds a plugin: what it [extends](crate::Plugin::extend) the panel with, and what it
     /// registers as the service provider it is.
+    ///
+    /// # Panics
+    ///
+    /// At start, when two plugins have one [`NAME`](crate::Plugin::NAME).
     #[must_use]
     pub fn plugin<P: crate::Plugin<U>>(mut self, plugin: P) -> Self {
-        let added = plugin.extend(crate::Extension::new()).added;
+        const {
+            assert!(
+                crate::plugin::can_name(P::NAME),
+                "a plugin's `NAME` is its crate's name: letters, digits and dashes, such as `navis-activity`, and not `navis`"
+            );
+        }
+        let added = plugin.extend(crate::Extension::new(P::NAME)).added;
         self.menu.extend(added.menu);
         self.added.resources.extend(added.resources);
         self.added.pages.extend(added.pages);
         self.added.translations.extend(added.translations);
         self.added.adjusted.extend(added.adjusted);
-        self.plugins.push(Arc::new(plugin));
+        self.added.views.extend(added.views);
+        self.added.assets.extend(added.assets);
+        self.plugins.push((P::NAME, Arc::new(plugin)));
         self
     }
 
@@ -1002,13 +1014,13 @@ fn in_cookie(config: &Config) -> bool {
 
 impl<U: PanelUser> ServiceProvider for Panel<U> {
     fn config(&self, config: &mut Config, env: &Env) {
-        for plugin in &self.plugins {
+        for (_, plugin) in &self.plugins {
             plugin.config(config, env);
         }
     }
 
     async fn boot(&self, app: &Container) -> laravel::Result<()> {
-        for plugin in &self.plugins {
+        for (_, plugin) in &self.plugins {
             plugin.boot(app).await?;
         }
         let State(settings) = &*app.resolve::<State>().await?;
@@ -1022,7 +1034,11 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
     }
 
     fn register(&self, app: &mut Registrar) {
-        for plugin in &self.plugins {
+        for (index, (name, plugin)) in self.plugins.iter().enumerate() {
+            assert!(
+                self.plugins[..index].iter().all(|(other, _)| other != name),
+                "Navis: two plugins of the panel are named `{name}`; a plugin is added once, and no other has its `NAME`"
+            );
             plugin.register(app);
         }
         // The application's own words come last, so they win over a plugin's.
@@ -1171,6 +1187,12 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         // The script, joined from `resources/script` by the build script.
         app.routing()
             .assets("navis-script", include!(concat!(env!("OUT_DIR"), "/script.rs")));
+        for &(plugin, files) in &self.added.views {
+            app.views().namespace(plugin, files);
+        }
+        for &(plugin, files) in &self.added.assets {
+            app.routing().assets(plugin, files);
+        }
         let (icons, texts, choices) = (settings.icons.clone(), settings.i18n.clone(), settings.i18n.clone());
         let notices = settings.clone();
         app.views().minijinja(move |environment| {
@@ -1204,6 +1226,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             environment.add_function("navis_progress", |props: Value| {
                 crate::block::progress::progress_function(&props)
             });
+            environment.add_function("navis_view", crate::block::view::view_function);
+            environment.add_function("navis_files", crate::block::view::files_function);
             environment.add_function("navis_chart", |state: &JinjaState<'_, '_>, props: Value| {
                 crate::block::chart::chart_function(state, &props)
             });

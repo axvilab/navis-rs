@@ -8,6 +8,7 @@ use laravel::time::civil::{self, Date};
 use laravel::time::tz::TimeZone;
 
 use super::{CellValue, MinorMoneyKind, MoneyKind};
+use crate::block::View;
 use crate::format::Formats;
 use crate::i18n::I18n;
 use crate::value::{Monetary, Textual, WholeNumber};
@@ -140,6 +141,8 @@ pub(crate) enum Drawn {
     Password,
     Input(InputType),
     Markdown,
+    /// A template of the kind's own, with what it is drawn from.
+    View(serde_json::Map<String, serde_json::Value>),
 }
 
 impl Drawn {
@@ -157,6 +160,7 @@ impl Drawn {
             Self::Password => "password",
             Self::Input(kind) => kind.name(),
             Self::Markdown => "markdown",
+            Self::View(_) => "view",
         }
     }
 }
@@ -254,6 +258,20 @@ impl Control {
     /// One of the browser's own boxes, such as a colour picker or a slider.
     pub const fn input(kind: InputType) -> Self {
         Self::of(Drawn::Input(kind))
+    }
+
+    /// A control of the kind's own, drawn by a template. The panel gives the template `field`, with
+    /// its `name`, `id`, `value`, `label`, `required` and `invalid`; the template writes the element
+    /// that sends the value, with that name and id:
+    ///
+    /// ```html
+    /// <input class="stars" type="number" min="1" max="5" name="{{ field.name }}" id="{{ field.id }}" value="{{ field.value }}">
+    /// ```
+    ///
+    /// The label, the helper and the error are still the panel's. A script loads and starts as
+    /// [`View`] says. In the rows of a list, and in a table's cell, the field is a box of text.
+    pub fn view(view: View) -> Self {
+        Self::of(Drawn::View(view.into_props()))
     }
 
     /// Text before what is typed, inside the box, such as a currency's sign.

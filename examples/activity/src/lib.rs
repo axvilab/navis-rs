@@ -1,5 +1,11 @@
 //! An example plugin: a resource, a page of the panel and a page of a record, each for a panel of
-//! any type of user.
+//! any type of user, with a block and a field's control of its own.
+
+mod counted;
+mod timeline;
+
+pub use counted::Counted;
+pub use timeline::{Change, Timeline};
 
 use std::marker::PhantomData;
 
@@ -9,7 +15,7 @@ use laravel::foundation::ServiceProvider;
 use laravel::model::{CreateBuilder, model};
 use navis::block::{Badge, Detail, Text};
 use navis::{
-    Action, Actions, Done, Extension, Language, MenuItem, MenuParent, Operation, Page, PageContext, PageSize,
+    Action, Actions, Done, Extension, Form, Language, MenuItem, MenuParent, Operation, Page, PageContext, PageSize,
     PanelUser, Plugin, RecordContext, Resource, Table, url,
 };
 
@@ -37,6 +43,10 @@ impl<U: PanelUser> Resource for Activities<U> {
 
     fn table(table: Table<Activity>) -> Table<Activity> {
         table.column(Activity::what)
+    }
+
+    fn form(form: Form<Activity>) -> Form<Activity> {
+        form.field(Activity::what).kind(Counted { most: 80 })
     }
 
     fn actions(actions: Actions<Activity>) -> Actions<Activity> {
@@ -103,7 +113,17 @@ async fn settings_badge<U: PanelUser>(_cx: PageContext<U>) -> navis::Result<Opti
 #[navis::page(plugin, resource = Activities<U>)]
 pub async fn signature<U: PanelUser>(cx: RecordContext<U, Activity>) -> navis::Result<Page> {
     let record = cx.record();
+    let around = Activities::<U>::query(Activity::query(), cx.user())
+        .filter(Activity::subject_type.eq(record.subject_type.clone()))
+        .filter(Activity::subject_id.eq(record.subject_id))
+        .latest(Activity::id)
+        .get()
+        .await?;
     Ok(Page::new("Signature")
+        .add(Timeline::new(around.into_iter().map(|activity| Change {
+            what: activity.what,
+            by: activity.by,
+        })))
         .add(Detail::new("What", record.what.clone()))
         .add(Text::new(url::record_page::<signature<U>>(record).to_string())))
 }
@@ -140,6 +160,8 @@ impl<U: PanelUser> ActivityLog<U> {
 }
 
 impl<U: PanelUser> Plugin<U> for ActivityLog<U> {
+    const NAME: &'static str = "navis-activity";
+
     fn extend(&self, panel: Extension<U>) -> Extension<U> {
         let rows = PageSize::Rows(self.rows);
         panel
@@ -148,7 +170,9 @@ impl<U: PanelUser> Plugin<U> for ActivityLog<U> {
             .page::<activity_settings>()
             .page::<signature<U>>()
             .menu([MenuItem::link("Log files", "/logs").allowed(|cx: &PageContext<U>| cx.user().can_access_panel())])
-            .translations(Language::Uk, r#"{"Log files": "Файли журналу"}"#)
+            .views(laravel::embed!("resources/views"))
+            .assets(laravel::embed!("public"))
+            .translations(Language::Uk, include_str!("../lang/uk.json"))
     }
 }
 

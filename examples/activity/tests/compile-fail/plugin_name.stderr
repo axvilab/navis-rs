@@ -1,0 +1,29 @@
+error[E0080]: evaluation panicked: a plugin's `NAME` is its crate's name: letters, digits and dashes, such as `navis-activity`, and not `navis`
+ --> $RUST/core/src/panic.rs
+  |
+  = note: evaluation of `navis::Panel::<User>::plugin::<Audit>::{constant#0}` failed here
+  |
+ ::: $WORKSPACE/navis/src/panel.rs
+  |
+  | /             assert!(
+  | |                 crate::plugin::can_name(P::NAME),
+  | |                 "a plugin's `NAME` is its crate's name: letters, digits and dashes, such as `navis-activity`, and not `navis`"
+  | |             );
+  | |_____________- in this macro invocation
+
+note: erroneous constant encountered
+ --> $WORKSPACE/navis/src/panel.rs
+  |
+  | /         const {
+  | |             assert!(
+  | |                 crate::plugin::can_name(P::NAME),
+  | |                 "a plugin's `NAME` is its crate's name: letters, digits and dashes, such as `navis-activity`, and not `navis`"
+  | |             );
+  | |         }
+  | |_________^
+
+note: the above error was encountered while instantiating `fn Panel::<User>::plugin::<Audit>`
+  --> tests/compile-fail/plugin_name.rs:45:13
+   |
+45 |     let _ = Panel::<User>::new().plugin(Audit);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
