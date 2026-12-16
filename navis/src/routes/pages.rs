@@ -123,9 +123,7 @@ pub(super) async fn place_blocks<U: PanelUser>(
         if blocks.is_empty() {
             return Ok(String::new());
         }
-        let mut nodes = serde_json::to_value(blocks)?;
-        refusal::settle_buttons(&state.0, request, &mut nodes).await?;
-        crate::block::translate_captions(&mut nodes, &names);
+        let nodes = settled(state, &names, request, blocks).await?;
         Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes }))
             .render()?
             .into_string())
@@ -140,6 +138,20 @@ pub(super) async fn place_blocks<U: PanelUser>(
         data["slots"]["page_actions"] = Value::from(html(&placed.header).await?);
     }
     Ok(())
+}
+
+/// `blocks` as their template reads them: the buttons as the user may press them, the captions in
+/// the reader's language.
+async fn settled(
+    state: &State,
+    names: &crate::i18n::Names<'_>,
+    request: &Request,
+    blocks: &[crate::block::Block],
+) -> laravel::Result<Value> {
+    let mut nodes = serde_json::to_value(blocks)?;
+    refusal::settle_buttons(&state.0, request, &mut nodes).await?;
+    crate::block::translate_captions(&mut nodes, names);
+    Ok(nodes)
 }
 
 /// `GET {panel}/{page}`: one of the application's own pages, built of blocks.
@@ -323,9 +335,7 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         draw_shortcuts(state, &visit, request, &mut part).await?;
         let mut ids = crate::block::ListIds::default();
         draw_record_lists(state, &visit, request, &mut part, (&mut ids, &name)).await?;
-        let mut nodes = serde_json::to_value(part)?;
-        refusal::settle_buttons(&state.0, request, &mut nodes).await?;
-        crate::block::translate_captions(&mut nodes, &names);
+        let nodes = settled(state, &names, request, &part).await?;
         return Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes })).into_response());
     }
     let label = names.text(page.label);
@@ -388,15 +398,10 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         .description
         .as_deref()
         .map_or(Value::Null, |description| Value::from(names.text(description)));
-    let mut blocks = serde_json::to_value(&built.blocks)?;
-    refusal::settle_buttons(&state.0, request, &mut blocks).await?;
-    crate::block::translate_captions(&mut blocks, &names);
-    data["blocks"] = blocks;
+    data["blocks"] = settled(state, &names, request, &built.blocks).await?;
     data["warn_unsaved"] = Value::from(state.0.warn_unsaved);
     if !built.actions.is_empty() {
-        let mut actions = serde_json::to_value(&built.actions)?;
-        refusal::settle_buttons(&state.0, request, &mut actions).await?;
-        crate::block::translate_captions(&mut actions, &names);
+        let actions = settled(state, &names, request, &built.actions).await?;
         let actions = view("navis::partials.blocks", serde_json::json!({ "nodes": actions }))
             .render()?
             .into_string();
