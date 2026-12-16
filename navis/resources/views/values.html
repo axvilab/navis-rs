@@ -113,14 +113,14 @@
     <thead><tr>{% for column in field.columns %}<th scope="col">{{ column.label }}</th>{% endfor %}</tr></thead>
     <tbody>
     {%- for row in field.items %}
-      <tr>{% for column in field.columns %}{% set value = row[column.name] %}<td>
+      <tr>{% for column in field.columns %}{% set value = row[column.name] %}<td data-col="{{ column.name }}" data-label="{{ column.label }}"{% if loop.first %} data-first{% endif %}><span class="nv-cell-main">
         {%- if column.control == "checkbox" %}{{ __("Yes") if value else __("No") }}
         {%- elif column.options %}{% for option in column.options %}{% if option.value == value | string %}{{ option.label }}{% endif %}{% endfor %}
         {%- for option in column.others %}{% if option.value == value | string %}{{ option.label }}{% endif %}{% endfor %}
         {%- elif column.others %}{% for option in column.others %}{% if option.value == value | string %}{{ option.label }}{% endif %}{% endfor %}
         {%- elif value is none %}<span class="nv-cell-text is-placeholder">—</span>
         {%- else %}{{ value }}{% endif -%}
-      </td>{% endfor %}</tr>
+      </span></td>{% endfor %}</tr>
     {%- endfor %}
     </tbody>
   </table>

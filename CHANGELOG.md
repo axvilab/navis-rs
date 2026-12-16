@@ -4,6 +4,254 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [0.8.0] - 2026-12-16
+
+### Added
+
+- Tabs over a list: `.tab("Unpaid", Order::status.eq(OrderStatus::Placed))`, and `.tab_using("Mine",
+  async |cx: PageContext<User>| ..)` for a condition that needs the user or the time. "All" comes
+  first, unless the table is `.without_all_tab()`. Each tab says how many records it holds under the
+  search and the filters set, all of them with one more query, and without numbers on a table
+  `.without_count()`. The open tab is in the address (`?tab=unpaid`) beside the search, the filters,
+  the sort and the page: a saved record, an action, the back button and the CSV keep to it. A tab
+  never shows a record the resource's `fn query` keeps from the user. Related lists have their
+  resource's tabs too; cards and a page's `RecordList` don't. See "Tabs" in `docs/tables.md`.
+- What a table's columns come to, under them: `.footer_sum()` and `.footer_avg()` after a column of
+  numbers, `.footer_range()` after one of numbers or dates, `.footer_count()` after any, which
+  counts the filled ones and of a yes-or-no column the yeses. They are over every record the list
+  finds under the tab, the search and the filters, not the page, and one query reads them all with
+  the count. Related lists and a page's `RecordList` have them too. Who doesn't get the column gets
+  no footer; one of text summed, or of an encrypted column, doesn't compile.
+- Rows in groups: `.group_rows_by(Order::status)`, again for one more choice, and the toolbar has a
+  menu of them with "Not grouped" first. It takes an enum, yes or no, text, a whole number, a date
+  or a moment, or a belongs-to. A heading has the group's value, how many records it holds and its
+  footers, and comes again on the next page when the group goes on there. Dates and moments are
+  gathered by the day on the panel's clock, without totals. The choice is `?group=status`: a
+  remembered list keeps it and the CSV has its order. See "What the columns come to" and "Groups of
+  rows" in `docs/tables.md`.
+- Filters that start set: `.default_value(OrderStatus::Placed)` after a filter of choices (again for
+  more values), of yes and no or of text, and `.default_range(|today|
+  today.saturating_sub(30.days())..=today)` after one of numbers or dates, worked out on each visit
+  from the day on the panel's clock. Such a filter shows as any other that is set, and taken off it
+  stays off: the plain table is then written `?page=1`. An address that says anything of the table
+  is complete by itself. Related lists start with them too; cards, a page's `RecordList` and the
+  panel's search don't. One after a filter of the other sort, or after a relation's filter, doesn't
+  compile; a newtype over a number has a range with `impl navis::Ranged for Cents { type End = i64;
+  }`.
+- Lists that open as their user left them: `Table::remember(true)`, or `Panel::remember_lists(true)`
+  for every list, a table's own word first. The tab, the search, the filters, the sort and the page
+  size are kept in the user's session, for each resource, until they sign out; the list's plain
+  address leads to the address of that state. What the table no longer has, or the user no longer
+  gets, is left out. Off by default, and never with the `cookie` session driver, which the start
+  says in the log. See "Filters that start set" and "Lists that open as they were left" in
+  `docs/tables.md`.
+- `.editable()` after a table's column: its value is changed in the table, without opening the form.
+  A yes or no is a switch; an enum's value opens as a select, and text, a number and an amount of
+  money as a box, on a click or on Enter at the cell's pencil. Enter and leaving the cell save,
+  Escape puts the old value back, and the table comes again as it is shown, with the focus where it
+  was. A cell is saved as the record's form would be with that one change: for who may update the
+  record, through the same input struct with all its rules, the resource's `update` and the model's
+  hooks. Only that column is written, so two people changing different cells of one record both keep
+  their change. When a rule of another field is broken nothing is saved, and a notice names the
+  field and leads to the form. A field the form doesn't send for this user or record is plain text.
+  It works in related lists and in a `RecordList`; without the script the switches work and the rest
+  is text. A column no cell could be saved from doesn't compile, or stops the start with the reason.
+  See "Changing a value in the table" in `docs/tables.md`.
+- Rows in an order users give them: `.reorderable_rows(Collection::position)` on a table. It opens
+  sorted by that column of whole numbers, and each row has a grip to drag it by, with a mouse, a pen
+  or a finger; from the keyboard and without the script buttons move a row up and down, past a
+  page's end too. Rows move only while the list shows all of them in that order, and only a record
+  its user may `update`. A related list of a has-many orders its own rows. The moved record is saved
+  with its model's hooks and events; as few others as it takes make way, with one query that leaves
+  their `updated_at`. Equal and empty positions are numbered with the first move. A column that
+  isn't of whole numbers, or another model's, doesn't compile. See "The order of rows" in
+  `docs/tables.md`.
+- "All 340 matching" in the bar of the selected rows: a bulk action, "Detach" or an export for every
+  record the list finds with its tab, search and filters, over all its pages, in related lists as
+  well and without the script. The page sends the list's address and the number shown, not the keys:
+  the server reads the records anew, in the user's scope, asks the policy for each, and the action's
+  closure runs once with all of them. More records than were shown: the action asks again with the
+  new number. An address that isn't the list's own, or names a filter or tab the table or this user
+  no longer has, is a 422. Offered up to `bulk_limit` (1,000), past it the bar says so; not for a
+  table `.without_count()`. See "The selected rows, and all that match" in `docs/actions.md`.
+- `.export_csv()` also puts "Export" in that bar: the selected rows, or all that match, as CSV, in
+  related lists too.
+- `.allowed(|cx: &PageContext<User>| ..)` after a table's column and filter, a record page's detail
+  and a form's field: who gets it. For anyone else it doesn't exist. A column has no cell, no entry
+  in the column manager, no place in the CSV or on a record's page, and neither the search, a sort
+  nor a filter, also one written into the address by hand, tells its values; nor does another
+  resource's column that shows it (`.show(..)`) or adds it up (`.sum(..)`). A field isn't drawn, its
+  picker and its actions are gone, and what is sent for it anyway is dropped: a new record is saved
+  without it and a record keeps its own value, an `Option`'s too. A field that waits for it
+  (`.visible_when(..)`) goes with it. The rule is asked once a request. Checked at start: the
+  panel's type of user, and that a form can be saved without the field. See "Columns some users
+  don't get" in `docs/tables.md` and "Fields some users don't get" in `docs/forms.md`.
+- `.image()` on a column and on a record page's detail: the stored picture it names, small and of
+  one size, loaded lazily, with the record's title as its text; of several, the first and "+N".
+  `.round()` cuts it to a circle and `.disk(..)` names its disk, which is otherwise the form's file
+  field's, else `public`. An empty value or a missing file shows a quiet tile. `kind::ImageKind`.
+- `.swatch()`: a colour written as `#rgb` or `#rrggbb` as a dot of it, with the value where the
+  pointer rests and for a screen reader; any other text stays text. `kind::SwatchKind`.
+- `navis::FilePath`, the trait of a column that holds stored files' paths; a newtype opts in.
+- A has-many written by its parent's form: `rows(lines)` in the attribute, with `pub lines:
+  Vec<StoreLine>` in the input struct, where `StoreLine` fills the related model and has its key in
+  `id: Option<i64>`. `rows(lines(key = uuid, position = OrderLine::position))` names another key
+  field and the column that keeps the order of the rows. `.field(Order::lines).row(|line:
+  RowForm<OrderLine, StoreLine>| ..)` says what a row shows: text, numbers, dates, times, a yes or
+  no, an enum's value and a belongs-to. The records are created, changed and deleted in the parent's
+  transaction. They are locked and read again first; only a record the form showed is deleted, a row
+  nobody changed isn't written, and a request without the rows changes none. The related resource's
+  policy is asked for each record that changes, and what is wrong is said at its row. Copies take
+  the rows as new ones, and all of it works without the script. See "Records written in the parent's
+  form" in `docs/relations.md`.
+- A row of a has-many in the parent's form (`rows(..)`) has the form's own controls: a belongs-to of
+  many records is searched for, or chosen on a page of its own without the script; amounts take
+  `.money(..)` and `.money_minor(..)`; dates and times, a date with a time too, have the calendar. A
+  search asks by the rights the row is saved by.
+- A field can offer what fits another field's value. `.options_for(Order::customer, |addresses,
+  customer: i64| addresses.filter(Address::customer_id.eq(customer)))` narrows the records a
+  relation's field offers; `.choices_for(Product::category, |category: Category| category.sizes())`
+  gives an enum's values, also in an action's form. While the other field is empty nothing is
+  offered and the field says which to choose first; when it changes, the options change with it,
+  down a chain of fields, and a value that no longer fits is cleared, which a screen reader hears. A
+  save checks the value against the other field as it was sent, and a picker's search keeps to it.
+  Without the script a button beside the field does the same. Checked at compile time: the closure
+  takes the other field's own type. Checked at start: the other field comes first. A field that
+  waits for one `.allowed(..)` keeps from a user is gone with it, and the record keeps both values.
+  See "Options that fit another field" in `docs/forms.md`.
+- A morph-to the resource lists in `relations(..)` is a column, `.column(Comment::commentable)`:
+  what the record is and its title, "Order · HS-1042", leading to it, read through each kind's own
+  resource with its scope and policy. A record out of sight, gone, or of a model without a resource
+  is "Hidden", in a CSV download too. It is also a detail of the record's page and a column of a
+  `RecordList`.
+- `.filter(Comment::commentable)` picks kinds, `?commentable=product,order`, among those the user
+  sees.
+- A morph-many's list creates, its record filled in as the parent, and takes `.attachable()` and
+  `.detachable()`.
+- `navis::MorphKind<MorphType<E>>` (or of an `Option`) holds a morph-to's type column in an input
+  struct, which the framework doesn't validate yet.
+- A morph-to the resource lists is a field of its form, `.field(Comment::commentable)`: what the
+  record is, then a picker of that kind's records, as one field. The kinds are those whose resource
+  the user sees; another kind clears the record picked, as the same key is another record there. A
+  save checks the kind and the record. Without the script "Show the options" and "Choose…" do the
+  same.
+- A record the user doesn't see is "Hidden" in the form too, with neither its kind nor its key, and
+  stays as it is when the form is saved.
+- `.attachable()` and `.detachable()` after a has-many's list, `relations.list(Customer::orders)
+  .attachable().detachable()`: existing records are attached to the record and detached from it,
+  with the same "Attach" panel and "Detach" buttons as a many-to-many's list, and without the script
+  too. Both are off until asked for, as a record attached leaves the parent it had: the panel says
+  which one and asks first. Each record is saved as its own form would be with that one change, for
+  who may update both records: through the related resource's input struct, its `update` and the
+  model's hooks, and only the column that ties it to its parent is written. Several go all or none;
+  a notice names the record that stopped them and says why. A list that couldn't work this way, such
+  as `.detachable()` where the column isn't an `Option`, stops the application at start with the
+  reason. See "Attaching to a has-many" in `docs/relations.md`.
+- `RecordList::without_footers()` leaves out what the table's columns come to under them, as for a
+  list of the last five orders.
+- An action the user may not run now shows disabled, with the reason, when its refusal gives one:
+  `Access::deny("Paid orders can't be deleted")` from a policy, from an action's `allowed` or from a
+  resource's own `allowed`, which now answer `bool` or `laravel::auth::Access`. On rows and in their
+  menu, in a record's header, on selected rows, in a `RecordList`, on a form's field, on Edit,
+  Delete, Create and Duplicate, and on a `Button::action` of a page or a notice. The reason shows
+  where the button is pointed at, focused or pressed, is read by a screen reader, is translated, and
+  works without the script. A plain refusal still hides the button.
+- A request refused with a reason says it: in the script's notice, on the page of the 403, and in
+  the notice of a bulk action that left records out.
+- Console commands, listed under `navis`. `navis:resource Post` writes a resource with the input
+  struct its table asks for: a field for each column, `Option` for one that may be NULL, and the
+  rules the table sets (`required`, `max_length`, `one_of`, `exists`, unique values). A type without
+  a field of its own is left as a comment. `--path` and `--table` say where and from what.
+- `navis:page Reports` writes a page of blocks, and `navis:page --dashboard` the dashboard. Both
+  commands write one new file, print the `mod` lines that add it, and never change a file that
+  exists.
+- `Panel::make_user(async |new: NewUser| create!(User { .. }).await)` says how a user of the panel
+  is made and adds `navis:user`, which asks for a name, an email address and a password by the
+  application's `PasswordRule`. It refuses a taken address and says when the user may not enter the
+  panel. See `docs/commands.md`.
+- `navis::testing`, helpers for an application's tests of its panel over HTTP, on the framework's
+  own test client: `app.panel_as(&user)` (`PanelTesting`), then `.list::<Orders>()` with
+  `.tab("Unpaid")` and `.filter(Order::status, [OrderStatus::Placed])`, `.create::<Orders>()` and
+  `.edit::<Orders>(&order)` with `.fill(StoreOrder::note, "Call first")`,
+  `.record::<Orders>(&order)`, `.visit::<reports>()`, `.run(REFUND, &order)` and `.run_on(ARCHIVE,
+  [&one, &two])`. A form sends what it opens with but for the fields filled, an action that asks is
+  answered "yes", and a field, column or record of another resource doesn't compile.
+- Their assertions: `assert_shows`, `assert_missing` (by the records' keys in the rows),
+  `assert_column_missing`, `assert_saved`, `assert_invalid`, `assert_notice`. Every answer is also
+  the framework's `TestResponse`.
+- The guide `docs/testing.md`.
+
+### Changed
+
+- A filter of a column or a relation named `tab` stops the application at start: the list's address
+  keeps that name for itself.
+- The address of a list keeps the name `group` for itself: a table's filter of a column named
+  `group` stops the start.
+- What a bulk action left out is said in one notice, after the action's own words: "328 done. 12
+  left out: ..", with the policy's reasons, and how many records are gone. That notice is a warning
+  and stays until it is closed. The two separate warnings are gone, and their texts from the
+  translations.
+- The rows of a table with `.export_csv()` have boxes for everyone who sees it, also where the user
+  may run no bulk action, and in its related lists. A row whose box was off with a reason can now be
+  selected; the action leaves it out and says why.
+- A tab or a step of a form, and a tab of a record's page, with nothing to show in it isn't drawn.
+  It used to show empty.
+- The rows of a list in a JSON column have the calendar beside their dates and times.
+- A morph-many's list shows "Create" when the related resource's input has both columns;
+  `.without_create()` takes it away.
+- A table or a record's page made from the model shows a listed morph-to in place of its two
+  columns.
+- An input with only one of a listed morph-to's two columns stops the application at start.
+- A form whose input has a listed morph-to's two columns draws one field in place of two boxes,
+  labelled by the relation, named or not. A form that names the type column stops the application at
+  start: name the relation.
+- A form opened from a morph-many's list shows its record as one text, "Order · HS-1042".
+- **A policy that already denies with a message now shows its buttons, disabled, where they were
+  hidden.** Answer `false` or `Access::deny_as_not_found()` to keep them out of sight. A row no bulk
+  action takes for such a reason has its box disabled in place of none.
+- `Button::action` shows as the action's own button does: it is left out where the user may not run
+  the action on the record, or no longer sees the record. It used to show to everyone who saw the
+  page.
+- `Action::allowed` has a second type parameter, what its closure answers; only a call that names
+  the first, `.allowed::<User>(..)`, has to change, to `.allowed::<User, _>(..)`.
+
+### Fixed
+
+- On a record's page a detail's own kind, such as `.badge()`, now wins over how the form's field
+  shows the value (Markdown, long text, lists, files), as the guide says.
+- The rows of a list in a form (`Vec` of a struct in a JSON column) stand under their headings
+  again, and a select in a row shows its arrow.
+- "Next" of a form in steps shows what is wrong in a list's rows under the field it is about.
+- A form in tabs or steps opens on the one with a wrong row and counts its errors, as it does for
+  other fields.
+- A form for a copy of a record is still that copy's after a record was chosen on a page of its own,
+  without the script.
+- Searching in a picker of many records that may be left empty no longer puts the line that clears
+  it first, so Enter picks what was found.
+- A value in a row that couldn't be read is named by its field's label, not `lines.0.price_cents`.
+- The arrow of a picker that searches sits at the end of its box.
+- A column that sorts by an aggregate of a morph-many no longer adds up records of other kinds with
+  the same key.
+- "Create" of a related list whose form opens in a dialog opens it: the click fetched the form and
+  showed nothing.
+- Attaching and detaching from a record's own page come back to that page, not to its form.
+- The form or the question of an action opened from a related list on its record's page keeps the
+  list, so the handler gets the `Parent` it was run under. It got none on the second step, and an
+  action that takes a `Parent` without an `Option` failed.
+- Without the script, a row's open menu is no longer covered by the buttons of the rows under it.
+- A form no longer takes the seconds off a time nobody changed. Its box goes to the minute, and
+  saving a record, running a row action whose form starts from the record or saving a copy by
+  `Action::replicate()` wrote `Timestamp`, `DateTime` and `Time` values back to the minute; a moment
+  in the hour a clock set back shows twice could move by that hour. A time sent as the form shows it
+  now stays as the record keeps it, to the microsecond, and the input struct's rules see that value.
+  A time the user changes is saved as typed.
+- A money field that can't be read says "must be a valid amount", not "must be an integer", and the
+  bounds of its rules are said as amounts: "at least 1.00", not "at least 100" cents.
+- `.since()` says "now" for a moment of the same second, not "in 0 seconds".
+- The rows of a list on a record's page write dates and times in the language's format, not as
+  `2026-12-31`, show a dash for an empty value, and on a phone name each value: their headings were
+  an empty strip there.
+
 ## [0.7.0] - 2026-12-15
 
 ### Added

@@ -1087,12 +1087,15 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 .as_ref()
                 .is_some_and(|form| form.link_fields().contains(&entry.name));
             let shown = match field {
-                Some(field)
+                Some(mut field)
                     if !linked
                         && morph.is_none()
                         && !entry.as_cell
                         && crate::record_view::FIELD_KINDS.contains(&field.control) =>
                 {
+                    if field.control == "rows" {
+                        field.write_rows(&crate::format::Formats::new(names.lang));
+                    }
                     Some(crate::record_view::field_entry(entry.name, label, span, field))
                 }
                 _ => shape
