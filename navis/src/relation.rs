@@ -1187,6 +1187,11 @@ impl RelationSpec {
         matches!(self.kind, RelationKind::Owned { through: false, .. })
     }
 
+    /// What reads and changes the links of `M`'s relation, when it is one of links.
+    pub(crate) fn linker<M: Model>(&self) -> Option<&Linker<M>> {
+        self.linker.as_ref()?.downcast_ref()
+    }
+
     /// The relation of `relations` whose method has the type `method`.
     pub(crate) fn find(relations: &[Self], method: TypeId) -> Option<&Self> {
         relations.iter().find(|relation| relation.method == method)

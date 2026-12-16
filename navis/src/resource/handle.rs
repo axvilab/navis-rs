@@ -331,8 +331,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         });
         let asked = |name: &str| sent.contains(&name) || withheld.has(name);
         for relation in self.relations.iter().filter(|relation| asked(relation.name)) {
-            let linker = relation.linker.as_ref();
-            let Some(linker) = linker.and_then(|linker| linker.downcast_ref::<Linker<R::Model>>()) else {
+            let Some(linker) = relation.linker::<R::Model>() else {
                 continue;
             };
             let Related::Model { model, .. } = relation.related else {

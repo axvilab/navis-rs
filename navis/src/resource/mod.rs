@@ -38,8 +38,7 @@ use crate::page::ErasedPage;
 use crate::record_view::{EntrySection, EntrySpec, RecordView};
 use crate::refusal::{self, Answer, Refusals};
 use crate::relation::{
-    Linker, Linking, ListSpec, Narrows, Owner, Pending, Related, RelatedQuery, RelationKind, RelationSpec, Relations,
-    Tie,
+    Linking, ListSpec, Narrows, Owner, Pending, Related, RelatedQuery, RelationKind, RelationSpec, Relations, Tie,
 };
 use crate::table::columns::{Arranged, Choices, Sent};
 use crate::table::filter::{Chosen, FilterRelation, FilterShape, Starts};

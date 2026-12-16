@@ -302,8 +302,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .relations
             .iter()
             .find(|relation| relation.name == field.name)
-            .and_then(|relation| relation.linker.as_ref())
-            .and_then(|linker| linker.downcast_ref::<Linker<R::Model>>());
+            .and_then(RelationSpec::linker::<R::Model>);
         // The links the field shows: those to the records it offers, or, to a user who doesn't
         // see the related records, every one they may know of. The others stay on save.
         let sees = reader.visible.contains(&related.info().slug);
@@ -435,11 +434,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             let Some(relation) = self.relations.iter().find(|relation| relation.name == name) else {
                 continue;
             };
-            let Some(linker) = relation
-                .linker
-                .as_ref()
-                .and_then(|linker| linker.downcast_ref::<Linker<R::Model>>())
-            else {
+            let Some(linker) = relation.linker::<R::Model>() else {
                 continue;
             };
             let Related::Model { model, .. } = relation.related else {
