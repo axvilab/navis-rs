@@ -356,7 +356,7 @@ async fn a_group_goes_on_over_the_page(connection: ConnectionConfig) -> laravel:
         let address = format!("/admin/jobs?group=stage&per_page=2&page={number}");
         let (page, queries) = log.count(app.get(&address).acting_as(&admin)).await;
         page.assert_ok();
-        let grouped = queries.iter().filter(|sql| sql.contains("group by")).count();
+        let grouped = queries.iter().filter(|sql| sql.contains("navis_group")).count();
         assert_eq!(grouped, 1, "one query for the groups of the page: {queries:#?}");
         pages.push(lines(&page));
     }
@@ -430,7 +430,7 @@ async fn nobody_groups_by_what_they_do_not_get(connection: ConnectionConfig) -> 
             .assert_dont_see(&format!("group={group}"));
         assert_eq!(lines(&page), ["J-1", "J-2", "J-3", "J-4", "J-5"], "{group}");
         assert!(
-            !queries.iter().any(|sql| sql.contains("group by")),
+            !queries.iter().any(|sql| sql.contains("navis_group")),
             "{group}: {queries:#?}"
         );
         let csv = app
