@@ -265,6 +265,21 @@ async fn link_view<U>(
     let rows = table["rows"].as_array().cloned().unwrap_or_default();
     if list.detach && !rows.is_empty() {
         let url = format!("{here}/detach");
+        let detach = |confirm: String, refused: Option<String>| {
+            serde_json::json!({
+                "url": url,
+                "label": text("Detach"),
+                "icon": "unlink",
+                "color": "gray",
+                "confirm": confirm,
+                "explain": Value::Null,
+                "asks": false,
+                "leaves": false,
+                "shown": Value::Null,
+                "delete": false,
+                "refused": refused,
+            })
+        };
         // A has-many's record changes itself, so who may change it detaches it.
         let refused = match links {
             AttachBy::Moves(_) => kept_here(request, child, &rows).await?,
@@ -281,21 +296,9 @@ async fn link_view<U>(
             let allowed = refusal.is_none();
             let refused = refusal.and_then(|answer| why(state, lang, answer));
             let title = row["title"].as_str().unwrap_or_default().to_owned();
-            let detach = serde_json::json!({
-                "url": url,
-                "label": text("Detach"),
-                "icon": "unlink",
-                "color": "gray",
-                "confirm": i18n.get(lang, "Detach :title from this record?", &[("title", title)]),
-                "explain": Value::Null,
-                "asks": false,
-                "leaves": false,
-                "shown": Value::Null,
-                "delete": false,
-                "refused": refused,
-            });
+            let confirm = i18n.get(lang, "Detach :title from this record?", &[("title", title)]);
             if let Some(actions) = row["actions"].as_array_mut() {
-                actions.push(detach);
+                actions.push(detach(confirm, refused));
             }
             shown = true;
             if allowed {
@@ -303,19 +306,7 @@ async fn link_view<U>(
             }
         }
         if let Some(bulk) = table["bulk_actions"].as_array_mut().filter(|_| any) {
-            bulk.push(serde_json::json!({
-                "url": url,
-                "label": text("Detach"),
-                "icon": "unlink",
-                "color": "gray",
-                "confirm": text("Detach the selected records from this record?"),
-                "explain": Value::Null,
-                "asks": false,
-                "leaves": false,
-                "shown": Value::Null,
-                "delete": false,
-                "refused": Value::Null,
-            }));
+            bulk.push(detach(text("Detach the selected records from this record?"), None));
         }
         if any {
             table["selectable"] = Value::Bool(true);
@@ -566,7 +557,7 @@ pub(super) async fn related_lists<U: PanelUser>(
                 editable,
             };
             if let Some(list) = related_view(state, visit, request, at).await? {
-                lists.push(list_html(state, visit, &list)?);
+                lists.push(list_html(state, visit, "navis::resources._related", &list)?);
             }
         }
         data["lists"] = Value::from(lists.join(""));
@@ -602,11 +593,7 @@ pub(super) async fn related_lists<U: PanelUser>(
             let Some(list) = related_view(state, visit, request, at).await? else {
                 continue;
             };
-            let mut data = list_data(&list);
-            data["lang"] = Value::from(visit.lang.clone());
-            data["first_day"] = Value::from(shell::first_day(&state.0, &visit.lang));
-            data["time_zone"] = Value::from(shell::time_zone(&state.0));
-            active = view("navis::resources._list", data).render()?.into_string();
+            active = list_html(state, visit, "navis::resources._list", &list)?;
             // An empty list draws no pages.
             let total = || list["table"]["pagination"]["total"].as_u64().unwrap_or_default();
             child.counted().then(|| whole.unwrap_or_else(total))
@@ -630,14 +617,14 @@ pub(super) async fn related_lists<U: PanelUser>(
     Ok(view("navis::resources._related-lists", data).render()?.into_string())
 }
 
-/// A related list's section under a record's form, drawn on its own: the list template reads
-/// its table under the names a resource's table page gives it.
-fn list_html<U>(state: &State, visit: &Visit<U>, list: &Value) -> laravel::Result<String> {
+/// A related list under a record's form, drawn on its own by `template`: the whole section, or the
+/// list alone. It reads its table under the names a resource's table page gives it.
+fn list_html<U>(state: &State, visit: &Visit<U>, template: &'static str, list: &Value) -> laravel::Result<String> {
     let mut data = list_data(list);
     data["lang"] = Value::from(visit.lang.clone());
     data["first_day"] = Value::from(shell::first_day(&state.0, &visit.lang));
     data["time_zone"] = Value::from(shell::time_zone(&state.0));
-    Ok(view("navis::resources._related", data).render()?.into_string())
+    Ok(view(template, data).render()?.into_string())
 }
 
 /// `GET {panel}/related/{resource}/{key}/{relation}`: a related list of a record, on a page of
