@@ -326,6 +326,7 @@
     "The :attribute field must be a valid URL.": "“:attribute”必须是有效的网址。",
     "The :attribute field must be an integer.": "“:attribute”必须是整数。",
     "The :attribute field must be a number.": "“:attribute”必须是数字。",
+    "The :attribute field must be a valid amount.": "“:attribute”必须是有效的金额。",
     "The :attribute field must be a valid date.": "“:attribute”必须是有效的日期。",
     "The :attribute field must be a date after :date.": "“:attribute”必须是 :date 之后的日期。",
     "The :attribute field must be a date before :date.": "“:attribute”必须是 :date 之前的日期。",

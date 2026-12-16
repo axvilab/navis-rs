@@ -183,7 +183,17 @@ async fn an_amount_that_cant_be_kept_is_refused(connection: ConnectionConfig) ->
         .form(fields("19.999"))
         .await
         .assert_status(422)
-        .assert_see("value=\"19.999\"");
+        .assert_see("value=\"19.999\"")
+        // Not "an integer": the cents the struct holds are nothing the user sees.
+        .assert_see("The Price field must be a valid amount.");
+    app.post("/admin/products/1")
+        .acting_as(&admin)
+        .header("hx-request", "true")
+        .header("hx-target", "nv-dialog-form")
+        .form(fields("-1"))
+        .await
+        .assert_status(422)
+        .assert_see("The Price field must be at least 0.00.");
     // A good amount comes back as typed too when another field is wrong.
     let mut wrong = fields("19,99");
     wrong[0] = ("name", "");
