@@ -254,6 +254,16 @@ impl<'a, M: Model> Shape<'a, M> {
         self.table.columns().iter().find(|column| column.name == filter.name)
     }
 
+    /// Whether the list in `state` is every record the user sees in the order of `column`, from the
+    /// smallest: not searched, narrowed, on a tab or grouped.
+    pub(crate) fn shows_all_by(&self, column: &str, state: &ListState) -> bool {
+        self.order(state) == (column, Direction::Ascending)
+            && state.search.is_empty()
+            && state.filters.is_empty()
+            && state.tab.is_none()
+            && state.group.is_none()
+    }
+
     /// The order asked for when the column may be sorted by, else the table's own, else newest
     /// first. The table's own never by a column the user isn't allowed: the order tells its values.
     pub(crate) fn order(&self, state: &ListState) -> (&'a str, Direction) {

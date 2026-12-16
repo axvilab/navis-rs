@@ -29,7 +29,7 @@ pub(super) fn via_named(slug: &str, key: &str, relation: &str) -> String {
 /// parent's resource: its `fn query`, and its policy's `view` or `update`, as the record's own
 /// page and form read it.
 pub(super) struct ViaList<'a> {
-    parent: &'a Arc<dyn AnyResource>,
+    pub(super) parent: &'a Arc<dyn AnyResource>,
     key: String,
     pub(super) via: String,
     pub(super) base: ListBase,

@@ -70,6 +70,7 @@ async fn related_view<U: PanelUser>(
     let limits = Limits {
         edit: base.list.edit,
         delete: base.list.delete,
+        order: orders_rows(parent, &base.list),
         bulk: true,
         one: false,
     };
@@ -187,6 +188,7 @@ pub(super) async fn card_view<U: PanelUser>(
     let limits = Limits {
         edit: base.list.edit,
         delete: false,
+        order: false,
         bulk: false,
         one: true,
     };

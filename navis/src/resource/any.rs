@@ -62,6 +62,17 @@ pub(crate) trait AnyResource: Send + Sync {
     /// allowed both the column and its field.
     fn cell_column<'a>(&'a self, request: &'a Request, name: &'a str) -> Boxed<'a, Option<&'static str>>;
 
+    /// Takes the record with this key to another place among the records of `base`, a relation as a
+    /// boxed query, or of the resource, in the order its users give them: as a whole or not at all.
+    /// A 403 when the user may not change the record.
+    fn move_row<'a>(
+        &'a self,
+        request: &'a Request,
+        base: Option<Box<dyn Any + Send>>,
+        key: &'a str,
+        to: &'a RowPlace,
+    ) -> Boxed<'a, Moved>;
+
     /// What the form for the record with this key sends with nothing changed, every digit of it,
     /// and what stands in for the fields kept from the user: what a cell's save lays its value
     /// over. `None` when there is no such record; a 403 when the user may not change it.
@@ -725,6 +736,8 @@ pub(crate) struct Fill {
 pub(crate) struct Limits {
     pub edit: bool,
     pub delete: bool,
+    /// Whether its rows may be put in another order, where the table says so.
+    pub order: bool,
     /// Whether the selected rows have actions.
     pub bulk: bool,
     /// Only the first record, as a card shows it: no count, actions or filters.

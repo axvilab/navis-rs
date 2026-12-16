@@ -1,0 +1,15 @@
+error[E0308]: mismatched types
+  --> tests/compile-fail/table_reorderable_rows_other_model.rs:55:28
+   |
+55 |     table.reorderable_rows(Product::id)
+   |           ---------------- ^^^^^^^^^^^ expected `Column<Order, _>`, found `Column<Product, i64>`
+   |           |
+   |           arguments to this method are incorrect
+   |
+   = note: expected struct `Column<Order, _>`
+              found struct `Column<Product, i64>`
+note: method defined here
+  --> src/table/order.rs
+   |
+   |     pub fn reorderable_rows<T>(self, column: Column<M, T>) -> Table<M, C::Settled>
+   |            ^^^^^^^^^^^^^^^^

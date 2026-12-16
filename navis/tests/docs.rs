@@ -498,6 +498,33 @@ mod shop {
     }
 }
 
+/// Rows in the order users give them.
+mod row_order {
+    use laravel::db::Transaction;
+    use laravel::model::model;
+    use navis::Table;
+    use navis::table::Complete;
+
+    #[model]
+    pub struct Collection {
+        pub id: i64,
+        pub name: String,
+        pub position: Option<i32>,
+    }
+
+    fn row_order(table: Table<Collection>) -> Table<Collection, impl Complete> {
+        table.column(Collection::name).reorderable_rows(Collection::position)
+    }
+
+    async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+        tx.schema()
+            .alter("collections", |table| {
+                table.integer("position").nullable();
+            })
+            .await
+    }
+}
+
 /// A relation whose related model has two relations back.
 mod forum {
     use laravel::model::{BelongsTo, HasMany, model};

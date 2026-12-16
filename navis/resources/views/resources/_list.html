@@ -9,9 +9,12 @@
 {%- set list_id = list_id | default("nv-list") %}
 {%- set own_id = "nv-" if list_id == "nv-list" else list_id ~ "-" %}
 {%- set back_here = back_here | default(table.here_url) %}
+{#- The first cell of a row holds what selects it and what moves it. -#}
+{%- set lead = table.boxes or table.moves %}
+{%- set lead_attrs = " data-moves" if table.moves else "" %}
 {#- A related list's actions name it, so the answer brings back the list alone, not the form
     above it with what is typed there. -#}
-<div id="{{ list_id }}" class="nv-list" data-table="{{ slug }}" data-ids="{{ own_id }}"{% if table.controls %} data-here="{{ table.here_url }}"{% endif %}
+<div id="{{ list_id }}" class="nv-list" data-table="{{ slug }}" data-ids="{{ own_id }}"{% if table.controls or table.moves %} data-here="{{ table.here_url }}"{% endif %}
      hx-target="#{{ list_id }}" hx-select="#{{ list_id }}" hx-swap="morph:outerHTML" hx-push-url="{{ push_url | default("true") }}"
      {%- if list_id != "nv-list" %} hx-headers='{"Navis-List": "{{ list_id }}"}'{% endif %}>
   <div class="nv-table-card">
@@ -126,6 +129,15 @@
       {%- if related is defined and related and related.via %}<input type="hidden" name="_via" value="{{ related.via }}">{% endif %}
     </form>
     {%- endif %}
+    {%- if table.moves %}
+    {#- The buttons that move a row belong to this form, and the script sends a dragged row with it. -#}
+    <form id="{{ own_id }}row-order" method="post" action="{{ list_url }}" hx-post="{{ list_url }}" hx-swap="none" hx-push-url="false" data-row-order hidden>
+      <input type="hidden" name="_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="{{ back_here }}">
+      {%- if related is defined and related and related.via %}<input type="hidden" name="_via" value="{{ related.via }}">{% endif %}
+    </form>
+    <span class="nv-visually-hidden" role="status" data-row-said data-first="{{ table.moves.first }}" data-total="{{ table.moves.total if table.moves.total is not none else "" }}" data-away="{{ __("Moved to another page: :title", title="{title}") }}"></span>
+    {%- endif %}
     {%- set via = related.via if related is defined and related else none %}
     {%- if table.controls %}{{ values.cell_controls(table.controls, own_id, back=back_here, via=via) }}{% endif %}
     <div class="nv-table-scroll">
@@ -133,7 +145,7 @@
         <thead>
           {%- if table.groups %}
           <tr class="nv-group-row">
-            {% if table.boxes %}<td class="nv-select-cell"></td>{% endif %}
+            {% if lead %}<td class="nv-select-cell"{{ lead_attrs }}></td>{% endif %}
             {%- for group in table.groups %}
             {%- if group.heading %}
             <th scope="colgroup" class="nv-group-heading" data-group="{{ group.key }}" data-members="{{ group.members }}" colspan="{{ group.span }}"{% if group.empty %} data-empty{% endif %}><span class="nv-group-label">{{ group.heading }}</span></th>
@@ -145,7 +157,7 @@
           </tr>
           {%- endif %}
           <tr>
-            {% if table.boxes and not table.selectable %}<td class="nv-select-cell"></td>{% elif table.boxes %}<th scope="col" class="nv-select-cell"><input type="checkbox" class="nv-checkbox" data-select-all autocomplete="off" aria-label="{{ __("Select all on this page") }}"></th>{% endif %}
+            {% if lead and not table.selectable %}<td class="nv-select-cell"{{ lead_attrs }}></td>{% elif lead %}<th scope="col" class="nv-select-cell"{{ lead_attrs }}>{% if table.moves %}<span class="nv-row-move"></span>{% endif %}<input type="checkbox" class="nv-checkbox" data-select-all autocomplete="off" aria-label="{{ __("Select all on this page") }}"></th>{% endif %}
             {% for column in table.columns %}
             {#- A heading longer than its column ends in an ellipsis; the whole of it shows where
                 the pointer rests. -#}
@@ -169,7 +181,7 @@
           {#- The group that starts here, or goes on from the page before: what its rows have in
               common, how many there are, and what the columns come to among them. -#}
           <tr class="nv-rows-heading">
-            <th scope="colgroup" colspan="{{ table.columns | length + (1 if table.boxes else 0) + (1 if table.has_actions else 0) }}">
+            <th scope="colgroup" colspan="{{ table.columns | length + (1 if lead else 0) + (1 if table.has_actions else 0) }}">
               <div class="nv-rows-heading-line">
                 <span class="nv-rows-heading-name"><span class="nv-rows-heading-label">{{ row.heading.label }}</span> {{ values.cell_value(row.heading.value) }}
                 {%- if row.heading.count is not none %} <span class="nv-badge" data-color="gray" data-size="xs">{{ row.heading.count }}</span>{% endif %}</span>
@@ -181,10 +193,10 @@
             </th>
           </tr>
           {%- endif %}
-          {#- A table edited in its cells tells its rows apart, so an open cell never moves to the
-              record that took its row's place. -#}
-          <tr{% if row.id | default(none) %} id="{{ row.id }}"{% elif table.controls %} id="{{ own_id ~ slug ~ "-" ~ row.key }}"{% endif %} data-key="{{ row.key }}"{% if row.url or row.editable or row.view_url %} data-row-click{% endif %}>
-            {% if table.boxes %}<td class="nv-select-cell">{% if row.selectable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="{{ own_id }}bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% elif row.select_refused %}<span class="nv-checkbox" role="checkbox" aria-checked="false" aria-disabled="true" tabindex="0" data-refused data-tooltip="{{ row.select_refused }}"><span class="nv-visually-hidden">{{ __("Select this row") }}</span>{{ nv.why(row.select_refused) }}</span>{% endif %}</td>{% endif %}
+          {#- A table edited in its cells, or whose rows move, tells its rows apart, so an open cell
+              never moves to the record that took its row's place. -#}
+          <tr{% if row.id | default(none) %} id="{{ row.id }}"{% elif table.controls or table.moves %} id="{{ own_id ~ slug ~ "-" ~ row.key }}"{% endif %} data-key="{{ row.key }}"{% if row.url or row.editable or row.view_url %} data-row-click{% endif %}>
+            {% if lead %}<td class="nv-select-cell"{{ lead_attrs }}>{% if table.moves %}{% include "navis::partials.row-move" %}{% endif %}{% if row.selectable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="{{ own_id }}bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% elif row.select_refused %}<span class="nv-checkbox" role="checkbox" aria-checked="false" aria-disabled="true" tabindex="0" data-refused data-tooltip="{{ row.select_refused }}"><span class="nv-visually-hidden">{{ __("Select this row") }}</span>{{ nv.why(row.select_refused) }}</span>{% endif %}</td>{% endif %}
             {% for cell in row.cells %}
             <td data-col="{{ cell.name }}" data-align="{{ cell.align }}" data-label="{{ table.columns[loop.index0].label }}"{% if table.columns[loop.index0].heads %} data-first{% endif %}{% if table.columns[loop.index0].visible_from %} data-visible-from="{{ table.columns[loop.index0].visible_from }}"{% endif %}{% if table.columns[loop.index0].hidden %} data-user-hidden{% endif %}{% if table.columns[loop.index0].wrap %} data-wrap{% endif %}{% if table.columns[loop.index0].cell_style %} style="{{ table.columns[loop.index0].cell_style }}"{% endif %}>
               {%- if cell.edit | default(none) %}
@@ -248,7 +260,7 @@
         {#- What each column comes to over every record the list finds, whatever the page. -#}
         <tfoot>
           <tr aria-label="{{ __("All matching records") }}">
-            {% if table.boxes %}<td class="nv-select-cell"></td>{% endif %}
+            {% if lead %}<td class="nv-select-cell"{{ lead_attrs }}></td>{% endif %}
             {%- for footers in table.footers %}
             {%- set column = table.columns[loop.index0] %}
             <td data-col="{{ column.name }}" data-align="{{ column.align }}" data-label="{{ column.label }}"{% if column.visible_from %} data-visible-from="{{ column.visible_from }}"{% endif %}{% if column.hidden %} data-user-hidden{% endif %}>

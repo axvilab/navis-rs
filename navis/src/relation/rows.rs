@@ -103,7 +103,8 @@ type Method<M, N> = dyn Fn(&M) -> Builder<N> + Send + Sync;
 
 /// Gives a new record, and one there already, its place.
 type PlaceNew<N> = dyn Fn(CreateBuilder<N>, i64) -> laravel::Result<CreateBuilder<N>> + Send + Sync;
-type PlaceOld<N> = dyn for<'a> Fn(UpdateBuilder<'a, N>, i64) -> laravel::Result<UpdateBuilder<'a, N>> + Send + Sync;
+pub(crate) type PlaceOld<N> =
+    dyn for<'a> Fn(UpdateBuilder<'a, N>, i64) -> laravel::Result<UpdateBuilder<'a, N>> + Send + Sync;
 
 struct RowsOf<M, N: Model, L> {
     method: Arc<Method<M, N>>,

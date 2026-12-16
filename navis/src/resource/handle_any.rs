@@ -85,6 +85,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let every = Limits {
                 edit: true,
                 delete: true,
+                order: true,
                 bulk: true,
                 one: false,
             };
@@ -113,6 +114,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let limits = Limits {
                 edit: true,
                 delete: true,
+                order: false,
                 bulk: false,
                 one: false,
             };
@@ -286,6 +288,16 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let mut fields = self.form.iter().flat_map(FormSpec::names);
             Ok(fields.find(|field| shown && *field == name && !withheld.has(field)))
         })
+    }
+
+    fn move_row<'a>(
+        &'a self,
+        request: &'a Request,
+        base: Option<Box<dyn Any + Send>>,
+        key: &'a str,
+        to: &'a RowPlace,
+    ) -> Boxed<'a, Moved> {
+        Box::pin(self.row_moved(request, base, key, to))
     }
 
     fn form_of_record<'a>(

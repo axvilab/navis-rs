@@ -538,8 +538,8 @@ pub struct StoreCollection {
     pub color: Option<String>,
 }
 
-/// The collections the shop shows products in, each with the products it holds, which its
-/// page lists under the form.
+/// The collections the shop shows products in, in the order the shop shows them, each with the
+/// products it holds, which its page lists under the form.
 pub struct Collections;
 
 #[navis::resource(input = StoreCollection, relations(products(join = Placement)))]
@@ -564,7 +564,7 @@ impl Resource for Collections {
             .sortable()
             .filter(Collection::products)
             .presence()
-            .default_sort(Collection::name, Direction::Ascending)
+            .reorderable_rows(Collection::position)
     }
 
     /// A new collection opens in a dialog; an existing one on its page, with its products
