@@ -8,7 +8,8 @@ use laravel::db::Builder;
 use laravel::model::{BelongsTo, CreateBuilder, HasMany, UpdateBuilder, create, model};
 use laravel::testing::prelude::*;
 use navis::{
-    Action, Actions, Done, Operation, Original, PageContext, Parent, Permission, RecordContext, Relations, Resource,
+    Action, Actions, Done, Operation, Original, PageContext, Parent, Permission, Place, RecordContext, Relations,
+    Resource,
 };
 use serde::Serialize;
 use support::{User, app, sqlite};
@@ -72,6 +73,14 @@ impl Resource for Authors {
     }
 }
 
+/// What "Comment" asks.
+#[laravel::input]
+#[validate(anyone)]
+pub struct Comment {
+    #[validate(required)]
+    pub text: String,
+}
+
 #[laravel::input(fills = Post)]
 #[validate(anyone)]
 pub struct StorePost {
@@ -128,6 +137,19 @@ impl Resource for Posts {
                     }
                     Ok(Done::notice("Signed"))
                 }),
+            )
+            .bulk(
+                Action::new("Comment")
+                    .run_many(
+                        async |author: Option<Parent<Author>>, posts: Vec<Post>, input: Comment| {
+                            let by = author.map_or_else(|| "nobody".to_owned(), |author| author.into_record().name);
+                            for mut post in posts {
+                                post.update().note(format!("{} under {by}", input.text)).await?;
+                            }
+                            Ok(Done::notice("Commented"))
+                        },
+                    )
+                    .open_in(Place::Page),
             )
     }
 
@@ -308,6 +330,42 @@ async fn a_parent_out_of_the_users_scope_is_never_reached() -> laravel::Result<(
             .assert_not_found();
     }
     assert_eq!(note(&app, 1).await?, "");
+    Ok(())
+}
+
+/// The form of an action sent from a related list on its record's page still knows the record.
+#[tokio::test]
+async fn an_actions_form_keeps_the_list_it_was_opened_from() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    blog(&app).await?;
+    let opened = app
+        .post("/admin/posts/bulk/comment")
+        .acting_as(&admin)
+        .form([
+            ("records[]", "1"),
+            ("_via", "authors/1/posts"),
+            ("back", "/admin/authors/1/edit"),
+        ])
+        .await;
+    let address = opened.header("location").unwrap_or_default().to_owned();
+    app.get(&address)
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(r#"name="_via" value="authors/1/posts""#);
+    let form = [
+        ("records[]", "1"),
+        ("_via", "authors/1/posts"),
+        ("back", "/admin/authors/1/edit"),
+        ("_run", "1"),
+        ("text", ""),
+    ];
+    app.post("/admin/posts/bulk/comment")
+        .acting_as(&admin)
+        .form(form)
+        .await
+        .assert_status(422)
+        .assert_see(r#"name="_via" value="authors/1/posts""#);
     Ok(())
 }
 

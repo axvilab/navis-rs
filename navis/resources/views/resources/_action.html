@@ -16,6 +16,7 @@
   <input type="hidden" name="_run" value="1">
   {%- if on_page | default(false) %}<input type="hidden" name="_page" value="1">{% endif %}
   {%- if button | default(false) %}<input type="hidden" name="_button" value="1">{% endif %}
+  {%- if via | default(none) %}<input type="hidden" name="_via" value="{{ via }}">{% endif %}
   {%- for key in records | default([]) %}<input type="hidden" name="records[]" value="{{ key }}">{% endfor %}
   {%- if all | default(none) %}<input type="hidden" name="_all" value="{{ all.count }}"><input type="hidden" name="_list" value="{{ all.list }}">{% endif %}
   {%- if grown | default(none) %}<p class="nv-action-question">{{ grown }}</p>{% endif %}

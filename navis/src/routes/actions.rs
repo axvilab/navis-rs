@@ -51,7 +51,7 @@ impl ActionSent {
             button: query_param(request, "_button"),
             confirmed: None,
             run: None,
-            via: None,
+            via: query_param(request, "_via"),
             page: None,
         }
     }
@@ -130,6 +130,9 @@ fn action_address(path: &str, keys: &[String], shown: &ShownAction<'_>) -> Optio
     query.append_pair("back", shown.back);
     if shown.button {
         query.append_pair("_button", "1");
+    }
+    if let Some(via) = shown.via {
+        query.append_pair("_via", via);
     }
     let address = format!("{path}?{}", query.finish());
     (address.len() <= LONGEST_ADDRESS).then_some(address)
@@ -277,6 +280,7 @@ async fn run_action<U: PanelUser>(
         back: &back,
         button: sent.button.is_some(),
         all: all.as_ref(),
+        via: via.as_deref(),
         dialog: request.header("hx-request") == Some("true") && !shows_only && sent.page.is_none(),
     };
     let asks_first = if info.asks {
@@ -498,6 +502,7 @@ async fn action_options<U: PanelUser>(
         back: &back,
         button: sent.button.is_some(),
         all: selected.all.as_ref(),
+        via: sent.via.as_deref(),
         dialog: false,
     };
     let view = action_view(state, &visit, resource.as_ref(), &shown, page)?;
@@ -700,6 +705,8 @@ struct ShownAction<'a> {
     button: bool,
     /// Every record a list matches, when it is for those: its form names the list, not the records.
     all: Option<&'a AllMatching>,
+    /// The related list it is run from, as its form says again: the handler gets its parent.
+    via: Option<&'a str>,
     /// Shown over the page the script sent it from, not on a page of its own.
     dialog: bool,
 }
@@ -821,6 +828,7 @@ fn action_view<U: PanelUser>(
     }
     data["back_url"] = Value::from(shown.back);
     data["button"] = Value::from(shown.button);
+    data["via"] = Value::from(shown.via);
     data["in_dialog"] = Value::from(dialog);
     data["on_page"] = Value::from(!dialog);
     data["drawer"] = Value::from(shown.info.place == Place::Drawer);
