@@ -383,11 +383,11 @@ async fn run_action<U: PanelUser>(
                 .await?
                 .filter(|page| !page.keys.is_empty())
                 .ok_or_else(|| laravel::abort(404))?;
-            let labels: Vec<(&str, String)> = page
+            let labels: Vec<_> = page
                 .sections
                 .iter()
                 .flat_map(|section| &section.fields)
-                .map(|field| (field.name, field.label.clone()))
+                .map(|field| (field.name, field.message_label()))
                 .collect();
             let errors = crate::i18n::relabel(errors, &labels, &state.0.i18n, &visit.lang);
             let view = action_view(state, &visit, resource.as_ref(), &shown, page)?;

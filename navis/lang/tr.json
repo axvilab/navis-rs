@@ -326,6 +326,7 @@
     "The :attribute field must be a valid URL.": "“:attribute” alanı geçerli bir URL olmalıdır.",
     "The :attribute field must be an integer.": "“:attribute” alanı bir tam sayı olmalıdır.",
     "The :attribute field must be a number.": "“:attribute” alanı bir sayı olmalıdır.",
+    "The :attribute field must be a valid amount.": "“:attribute” alanı geçerli bir tutar olmalıdır.",
     "The :attribute field must be a valid date.": "“:attribute” alanı geçerli bir tarih olmalıdır.",
     "The :attribute field must be a date after :date.": "“:attribute” alanı :date tarihinden sonra olmalıdır.",
     "The :attribute field must be a date before :date.": "“:attribute” alanı :date tarihinden önce olmalıdır.",

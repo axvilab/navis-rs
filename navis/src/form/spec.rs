@@ -276,6 +276,17 @@ pub(crate) struct Money {
     pub minor: bool,
 }
 
+impl Money {
+    /// `amount`, a value as the field keeps it, as its box shows it; what is no amount as it is.
+    pub(crate) fn as_shown(&self, amount: &str, formats: &Formats) -> String {
+        match amount.parse() {
+            Ok(amount) if self.minor => minor_as_shown(amount, self.currency, formats),
+            Err(_) if self.minor => amount.to_owned(),
+            _ => whole_as_shown(amount, self.currency, formats),
+        }
+    }
+}
+
 /// An action on a button in a field's box.
 pub(crate) struct Affix<M: Model> {
     pub field: &'static str,

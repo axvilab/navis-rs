@@ -326,6 +326,7 @@
     "The :attribute field must be a valid URL.": "Поле «:attribute» має містити дійсну URL-адресу.",
     "The :attribute field must be an integer.": "Поле «:attribute» має бути цілим числом.",
     "The :attribute field must be a number.": "Поле «:attribute» має бути числом.",
+    "The :attribute field must be a valid amount.": "Поле «:attribute» має бути правильною сумою.",
     "The :attribute field must be a valid date.": "Поле «:attribute» має містити дійсну дату.",
     "The :attribute field must be a date after :date.": "Поле «:attribute» має містити дату після :date.",
     "The :attribute field must be a date before :date.": "Поле «:attribute» має містити дату до :date.",

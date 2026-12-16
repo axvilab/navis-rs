@@ -93,7 +93,7 @@ pub(super) struct Waiting {
     /// What each field others wait for holds, as its box sends it.
     held: HashMap<&'static str, String>,
     given: Given,
-    labels: Vec<(std::borrow::Cow<'static, str>, String)>,
+    labels: Vec<(std::borrow::Cow<'static, str>, crate::i18n::Label)>,
 }
 
 impl Waiting {
@@ -200,7 +200,7 @@ impl Waiting {
             self.labels
                 .iter()
                 .find(|(field, _)| *field == name)
-                .map(|(_, label)| label.clone())
+                .map(|(_, label)| label.text.clone())
                 .unwrap_or_default()
         };
         let text = |text: &str, name: &str, label: String| reader.i18n.get(reader.lang, text, &[(name, label)]);

@@ -460,7 +460,7 @@ async fn what_is_wrong_comes_back_as_it_was_typed(connection: ConnectionConfig) 
         &[
             r#"id="nv-field-lines-0-cents" value="1,5oo""#,
             r#"id="nv-field-lines-0-cents-error""#,
-            "The Price field must be an integer.",
+            "The Price field must be a valid amount.",
             "The Part field is required.",
             r#"<option value="7" selected>No. Part 7</option>"#,
             r#"<option value="62" selected>Hidden</option>"#,

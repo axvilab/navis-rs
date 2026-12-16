@@ -1330,7 +1330,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(FormSpec::money_fields).unwrap_or_default()
     }
 
-    fn field_labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(std::borrow::Cow<'static, str>, String)> {
+    fn field_labels(
+        &self,
+        names: &crate::i18n::Names<'_>,
+    ) -> Vec<(std::borrow::Cow<'static, str>, crate::i18n::Label)> {
         self.form.as_ref().map(|form| form.labels(names)).unwrap_or_default()
     }
 

@@ -172,7 +172,7 @@ pub(crate) async fn pick<U: PanelUser>(
         .field_labels(&names)
         .into_iter()
         .find(|(name, _)| *name == labelled)
-        .map(|(_, label)| label);
+        .map(|(_, label)| label.text);
     let info = resource.info();
     let mut crumbs = vec![(info.plural(i18n, &visit.lang), Some(state.0.url(&format!("/{slug}"))))];
     if let Some(back) = back {
