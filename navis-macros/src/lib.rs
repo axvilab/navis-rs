@@ -890,6 +890,27 @@ impl Settings {
         syn::parse::Parser::parse(parser, arguments)?;
         Ok(settings)
     }
+
+    /// The relations named in `list`.
+    fn named_in(&self, list: NamedIn) -> Vec<&syn::Ident> {
+        self.relations
+            .iter()
+            .filter(|relation| relation.list == list)
+            .map(|relation| &relation.name)
+            .collect()
+    }
+}
+
+/// The input structs of the form for a new record and of the form for a record: those the
+/// resource's `store` and `update` take, or the one `input = ..` names.
+fn inputs<'a>(settings: &'a Settings, handlers: &'a Handlers) -> (Option<&'a Type>, Option<&'a Type>) {
+    let of = |handler: &'a Option<Handler>| {
+        handler
+            .as_ref()
+            .and_then(|handler| handler.input.as_ref())
+            .or(settings.input.as_ref())
+    };
+    (of(&handlers.store), of(&handlers.update))
 }
 
 /// Tells the compiler which forms the resource has and which input struct each is sent as, so a
@@ -921,33 +942,14 @@ fn writes(
     let (generics, resource, bounds) = target.split();
     let files = &settings.files;
     let json = &settings.json;
-    let synced: Vec<&syn::Ident> = settings
-        .relations
-        .iter()
-        .filter(|relation| relation.list == NamedIn::Sync)
-        .map(|relation| &relation.name)
-        .collect();
-    let rows: Vec<&syn::Ident> = settings
-        .relations
-        .iter()
-        .filter(|relation| relation.list == NamedIn::Rows)
-        .map(|relation| &relation.name)
-        .collect();
-    let store_input = handlers
-        .store
-        .as_ref()
-        .and_then(|handler| handler.input.clone())
-        .or_else(|| settings.input.clone());
-    let update_input = handlers
-        .update
-        .as_ref()
-        .and_then(|handler| handler.input.clone())
-        .or_else(|| settings.input.clone());
+    let synced = settings.named_in(NamedIn::Sync);
+    let rows = settings.named_in(NamedIn::Rows);
+    let (store_input, update_input) = inputs(settings, handlers);
     let destroy = destroys(resource, model, handlers.destroy.as_ref());
     // `create` and `edit` start a form, so the resource has that form.
     for (handler, input, form) in [
-        (&handlers.create, &store_input, "a new record"),
-        (&handlers.edit, &update_input, "a record"),
+        (&handlers.create, store_input, "a new record"),
+        (&handlers.edit, update_input, "a record"),
     ] {
         if let (Some(handler), None) = (handler, input) {
             return Err(syn::Error::new(
@@ -1112,7 +1114,7 @@ fn writes(
             }
         )*
     };
-    let create = match (&store_input, &handlers.store) {
+    let create = match (store_input, &handlers.store) {
         (None, _) => not_found_create,
         (Some(input), None) => {
             let validate = validate(input);
@@ -1213,7 +1215,7 @@ fn writes(
             write = write.fill(own.replicate().except(::std::clone::Clone::clone(written)));
         }
     };
-    let update = match (&update_input, &handlers.update) {
+    let update = match (update_input, &handlers.update) {
         (None, _) => not_found_update,
         (Some(input), None) => {
             let validate = validate(input);
@@ -1293,19 +1295,19 @@ fn writes(
         Some(input) => quote!(::std::option::Option::Some(::navis::__private::fields::<#input>())),
         None => quote!(::std::option::Option::None),
     };
-    let store_fields = fields_of(store_input.as_ref());
-    let update_fields = fields_of(update_input.as_ref());
+    let store_fields = fields_of(store_input);
+    let update_fields = fields_of(update_input);
     let name_of = |input: Option<&Type>| match input {
         Some(input) => quote!(::std::option::Option::Some(::std::any::type_name::<#input>())),
         None => quote!(::std::option::Option::None),
     };
-    let store_name = name_of(store_input.as_ref());
-    let update_name = name_of(update_input.as_ref());
-    let store_check = match &store_input {
+    let store_name = name_of(store_input);
+    let update_name = name_of(update_input);
+    let store_check = match store_input {
         Some(input) => quote!(::navis::__private::check::<#input>(request).await),
         None => quote!(::std::result::Result::Ok(::std::option::Option::None)),
     };
-    let forms = forms(target, store_input.as_ref(), update_input.as_ref());
+    let forms = forms(target, store_input, update_input);
     Ok(quote! {
         #forms
 
@@ -1485,18 +1487,9 @@ fn rows_of(model: &Type, relation: &Relation, inputs: (Option<&Type>, Option<&Ty
 /// The relations the attribute names, each through the model's own method, so a name that isn't
 /// one of its relations doesn't compile. Which kind each is, the probe's traits find from what
 /// the method returns, the first of them that fits.
-fn relations<'a>(
-    target: &Target<'_>,
-    model: &Type,
-    settings: &'a Settings,
-    handlers: &'a Handlers,
-) -> proc_macro2::TokenStream {
+fn relations(target: &Target<'_>, model: &Type, settings: &Settings, handlers: &Handlers) -> proc_macro2::TokenStream {
     let (generics, resource, bounds) = target.split();
-    let own = |handler: Option<&'a Handler>| handler.and_then(|handler| handler.input.as_ref());
-    let inputs = (
-        own(handlers.store.as_ref()).or(settings.input.as_ref()),
-        own(handlers.update.as_ref()).or(settings.input.as_ref()),
-    );
+    let inputs = inputs(settings, handlers);
     let specs = settings.relations.iter().map(|relation| {
         let name = &relation.name;
         let text = name.to_string();
