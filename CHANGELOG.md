@@ -6,6 +6,8 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-16
+
 ### Added
 
 - Plugins: a crate adds resources, pages, menu entries and translations to a panel with one line,
