@@ -657,6 +657,19 @@ impl FieldView {
             money: self.money.clone(),
         }
     }
+
+    /// Writes the values of its rows to be read, not typed over.
+    pub(crate) fn write_rows(&mut self, formats: &Formats) {
+        for row in self.items.as_array_mut().into_iter().flatten() {
+            for column in &self.columns {
+                if let Some(value) = row.get_mut(column.name)
+                    && let Some(written) = value.as_str().and_then(|held| column.written(held, formats))
+                {
+                    *value = written.into();
+                }
+            }
+        }
+    }
 }
 
 impl ColumnView {
@@ -686,6 +699,21 @@ impl ColumnView {
             picker: None,
             placeholder: view.placeholder,
             others: Vec::new(),
+        }
+    }
+
+    /// `held`, what a row's box holds, as a page that only shows the row writes it: an amount with
+    /// its currency, a date or a time in the language's format. `None` for what reads as it is.
+    fn written(&self, held: &str, formats: &Formats) -> Option<String> {
+        if let Some(money) = &self.money {
+            let amount = held.replace(formats.decimal_separator(), ".").parse().ok()?;
+            return Some(formats.money(amount, money.currency.code()));
+        }
+        match self.control {
+            "date" => Some(formats.date(held.parse().ok()?)),
+            "time" => Some(formats.time(held.parse().ok()?, false)),
+            "datetime-local" => Some(formats.date_time(held.parse().ok()?, false)),
+            _ => None,
         }
     }
 }

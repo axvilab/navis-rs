@@ -4344,6 +4344,8 @@ dialog .nv-markdown-mode[data-markdown-mode="side"] { display: none; }
 .nv-entry-pairs dd { margin: 0; }
 .nv-entry-rows { width: 100%; overflow-x: auto; border: 1px solid var(--nv-line); border-radius: var(--r); }
 .nv-entry-rows .nv-table { width: 100%; }
+/* Each value of a card has its label; no heading here sorts. */
+@media (max-width: 39.99rem) { .nv-entry-rows .nv-table thead { display: none; } }
 .nv-entry-picture { display: block; border-radius: var(--r); }
 .nv-entry-picture img { display: block; width: 7.5rem; height: 7.5rem; border: 1px solid var(--nv-line); border-radius: var(--r); object-fit: cover; }
 .nv-entry-picture:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 2px; }

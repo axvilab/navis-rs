@@ -357,6 +357,17 @@ async fn rows_have_the_controls_of_the_form(connection: ConnectionConfig) -> lar
     assert!(!text.contains("row=3\"") && !text.contains("lines[2][_choose]"));
     let text = page(&app, &admin, "/admin/deals/1").await;
     assert!(!text.contains("data-pick-url"), "{text}");
+    // Only shown, an amount has its currency, and dates and times read as everywhere else.
+    has(
+        &text,
+        &[
+            "$19.99",
+            "Dec 31, 2026",
+            "Dec 31, 2026, 2:30",
+            "8:15",
+            r#"data-label="Price""#,
+        ],
+    );
 
     // A new record's rows start as `create` gives them.
     let text = page(&app, &admin, "/admin/deals/create").await;
