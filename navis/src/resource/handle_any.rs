@@ -141,13 +141,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, TableView> {
         Box::pin(async move {
-            let Ok(base) = base.downcast::<Builder<R::Model>>() else {
-                return Err(laravel::Error::msg(format!(
-                    "Navis: a related list of `{}` was given another model's records",
-                    self.info.plural
-                )));
-            };
-            self.table_of(&self.table, (request, *base), left_out, limits, state, cx)
+            let base = self.base_of(base)?;
+            self.table_of(&self.table, (request, base), left_out, limits, state, cx)
                 .await
         })
     }
@@ -162,15 +157,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         Box::pin(async move {
             let (base, left_out) = match related {
                 None => (R::query(), None),
-                Some((base, left_out)) => match base.downcast::<Builder<R::Model>>() {
-                    Ok(base) => (*base, left_out),
-                    Err(_) => {
-                        return Err(laravel::Error::msg(format!(
-                            "Navis: a related list of `{}` was given another model's records",
-                            self.info.plural
-                        )));
-                    }
-                },
+                Some((base, left_out)) => (self.base_of(base)?, left_out),
             };
             if !self.table.counted {
                 return Ok(None);
@@ -202,12 +189,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn related_count<'a>(&'a self, request: &'a Request, base: &(dyn Any + Send)) -> Boxed<'a, u64> {
         let base = base.downcast_ref::<Builder<R::Model>>().cloned();
         Box::pin(async move {
-            let Some(base) = base else {
-                return Err(laravel::Error::msg(format!(
-                    "Navis: a related list of `{}` was given another model's records",
-                    self.info.plural
-                )));
-            };
+            let base = base.ok_or_else(|| self.foreign_base())?;
             R::scoped_from(request, base).await?.count().await
         })
     }
@@ -394,12 +376,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn holds<'a>(&'a self, request: &'a Request, base: Box<dyn Any + Send>, keys: &'a [String]) -> Boxed<'a, bool> {
         Box::pin(async move {
-            let Ok(base) = base.downcast::<Builder<R::Model>>() else {
-                return Err(laravel::Error::msg(format!(
-                    "Navis: a related list of `{}` was given another model's records",
-                    self.info.plural
-                )));
-            };
+            let base = self.base_of(base)?;
             let mut parsed = Vec::with_capacity(keys.len());
             for key in keys {
                 let Some(key) = R::parse_key(key) else {
@@ -407,7 +384,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 };
                 parsed.push(key);
             }
-            let found = R::scoped_from(request, *base)
+            let found = R::scoped_from(request, base)
                 .await?
                 .filter(list::key_column::<R::Model>().is_in(parsed))
                 .get()

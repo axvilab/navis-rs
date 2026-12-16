@@ -853,6 +853,18 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
 }
 
 impl<R: Queries + Access + Writes + Relating> Handle<R> {
+    /// The query of this model that a related list was given with its type erased.
+    pub(super) fn base_of(&self, base: Box<dyn Any + Send>) -> laravel::Result<Builder<R::Model>> {
+        base.downcast().map(|base| *base).map_err(|_| self.foreign_base())
+    }
+
+    pub(super) fn foreign_base(&self) -> laravel::Error {
+        laravel::Error::msg(format!(
+            "Navis: a related list of `{}` was given another model's records",
+            self.info.plural
+        ))
+    }
+
     /// What saving `record` did: for another form's picker, the record as it offers it.
     pub(super) async fn saved_for(
         &self,
