@@ -343,11 +343,7 @@ pub(crate) fn query<M: Model>(
     cx: &ViewContext<'_>,
 ) -> Builder<M> {
     if !state.search.is_empty() {
-        let names = Names {
-            i18n: cx.i18n,
-            lang: cx.lang,
-        };
-        let mut found = shape.search(&state.search, &names);
+        let mut found = shape.search(&state.search, &cx.names());
         found.extend(related.search.iter().cloned());
         // `db::any` of nothing matches no row, which is right: nothing can be searched.
         query = query.filter(db::any(found));
@@ -534,6 +530,15 @@ pub(crate) fn key_of<M: Model>(model: &M) -> String {
         .unwrap_or_default()
 }
 
+/// The number of the page `state` asks for, one whose offset the database can hold, and how many
+/// rows a page has.
+fn asked_page<M: Model>(shape: &Shape<'_, M>, state: &ListState, cx: &ViewContext<'_>) -> (u64, u64) {
+    let (sizes, first) = page_sizes(shape.table, cx.panel);
+    let per_page = state.per_page.filter(|size| sizes.contains(size)).unwrap_or(first);
+    let last_possible = u64::try_from(i64::MAX).unwrap_or(u64::MAX) / per_page;
+    (state.page.clamp(1, last_possible.max(1)), per_page)
+}
+
 /// Loads the page of rows that `state` asks for.
 pub(crate) async fn load<M: Model>(
     base: Builder<M>,
@@ -542,13 +547,8 @@ pub(crate) async fn load<M: Model>(
     related: RelationQuery<M>,
     cx: &ViewContext<'_>,
 ) -> laravel::Result<Page<M>> {
-    let (sizes, first) = page_sizes(shape.table, cx.panel);
-    let per_page = state.per_page.filter(|size| sizes.contains(size)).unwrap_or(first);
+    let (mut number, per_page) = asked_page(shape, state, cx);
     let query = query(base, shape, state, &related, cx);
-
-    // An offset the database can hold, whatever page the address asks for.
-    let last_possible = u64::try_from(i64::MAX).unwrap_or(u64::MAX) / per_page;
-    let mut number = state.page.clamp(1, last_possible.max(1));
     let mut total = None;
     let totals = shape.totals(&query).await?;
     if shape.table.counted {
@@ -594,13 +594,11 @@ pub(crate) async fn neighbours<M: Model>(
     cx: &ViewContext<'_>,
     key: &str,
 ) -> laravel::Result<Neighbours> {
-    let (sizes, first) = page_sizes(shape.table, cx.panel);
-    let per_page = state.per_page.filter(|size| sizes.contains(size)).unwrap_or(first);
+    let (number, per_page) = asked_page(shape, state, cx);
     let query = query(base, shape, state, &related, cx);
     let query = shape.by_group(query, state, related.sort.as_ref());
     let query = in_order(query, shape.order(state), related.sort.clone());
-    let last_possible = u64::try_from(i64::MAX).unwrap_or(u64::MAX) / per_page;
-    let page_start = (state.page.clamp(1, last_possible.max(1)) - 1).saturating_mul(per_page);
+    let page_start = (number - 1).saturating_mul(per_page);
     let start = page_start.saturating_sub(1);
     let take = per_page.saturating_add(1).saturating_add(page_start - start);
     let keys: Vec<String> = query
