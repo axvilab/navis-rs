@@ -49,6 +49,7 @@ All notable changes to Navis are written down here. The format follows
   card is tinted as one piece, not cell by cell.
 - On a phone a dangerous button of a row or of a record's header folds to the end of the "⋯" menu,
   where Delete stood above the menu's own actions.
+- "Save" of a page's own form, such as the profile, is translated into every built-in language.
 
 ## [0.8.0] - 2026-12-16
 
