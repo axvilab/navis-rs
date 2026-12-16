@@ -43,6 +43,7 @@ All notable changes to Navis are written down here. The format follows
   long name gives way to the badge.
 - A record's page answers the status its policy names: `Access::deny_as_not_found()` gives a 404,
   as for a record that isn't there, where it gave a 403.
+- The warning that `password_reset()` is on while the mailer is `log` reaches the log.
 
 ## [0.8.0] - 2026-12-16
 
