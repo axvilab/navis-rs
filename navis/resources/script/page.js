@@ -2,32 +2,6 @@
 NavisParts.push(function page(nv) {
   "use strict";
 
-  // The component reference's filter: shows the components whose name has the text.
-  document.addEventListener("input", function (event) {
-    if (!event.target.matches || !event.target.matches("[data-reference-filter]")) return;
-    var text = event.target.value.trim().toLowerCase();
-    var shown = 0;
-    document.querySelectorAll("[data-reference-name]").forEach(function (element) {
-      var match = element.dataset.referenceName.toLowerCase().indexOf(text) !== -1;
-      element.hidden = !match;
-      if (match && element.tagName === "LI") shown += 1;
-    });
-    document.querySelectorAll(".nv-reference-toc-section").forEach(function (section) {
-      section.hidden = !section.querySelector("li:not([hidden])");
-    });
-    document.querySelectorAll("[data-reference-group]").forEach(function (heading) {
-      var next = heading.nextElementSibling;
-      var any = false;
-      while (next && !next.hasAttribute("data-reference-group")) {
-        if (!next.hidden) any = true;
-        next = next.nextElementSibling;
-      }
-      heading.hidden = !any;
-    });
-    var none = document.querySelector(".nv-reference-none");
-    if (none) none.hidden = shown > 0;
-  });
-
   // What a new page needs, after a full load or an SPA link.
   function pageReady() {
     nv.syncSidebar();
