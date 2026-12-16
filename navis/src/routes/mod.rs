@@ -298,7 +298,7 @@ async fn let_in<U: PanelUser>(
         .0
         .pages
         .iter()
-        .filter(|(_, page)| page.lets_in(&context, None))
+        .filter(|(_, page)| page.lets_in(&context))
         .map(|(slug, _)| slug.clone())
         .collect();
     let (badges, items) = if draws_menu {

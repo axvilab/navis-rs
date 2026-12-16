@@ -24,6 +24,7 @@ pub(super) struct Changes<M: Model> {
     pub(super) plural: Option<String>,
     table: Option<Change<Table<M>>>,
     pub(super) form: Option<Change<Form<M>>>,
+    actions: Option<Change<Actions<M>>>,
     rights: Option<Rights<M>>,
 }
 
@@ -66,6 +67,7 @@ impl<R: Resource, U: PanelUser> Adjust<R, U> {
                 plural: None,
                 table: None,
                 form: None,
+                actions: None,
                 rights: None,
             },
             user: PhantomData,
@@ -104,6 +106,17 @@ impl<R: Resource, U: PanelUser> Adjust<R, U> {
         change: impl Fn(Form<R::Model>) -> Form<R::Model, C> + Send + Sync + 'static,
     ) -> Self {
         self.changes.form = Some(Box::new(move |form| change(form).settled()));
+        self
+    }
+
+    /// Changes the actions the resource's own `actions` returns: adds some after them, or takes
+    /// the built-in ones away.
+    ///
+    /// ```ignore
+    /// log.actions(|actions| actions.row(Action::new("Sign").on_record().run(sign)).without_delete())
+    /// ```
+    pub fn actions(mut self, change: impl Fn(Actions<R::Model>) -> Actions<R::Model> + Send + Sync + 'static) -> Self {
+        self.changes.actions = Some(Box::new(change));
         self
     }
 
@@ -176,6 +189,13 @@ impl<M: Model> Changes<M> {
         all.iter()
             .filter_map(|changes| changes.form.as_ref())
             .fold(own.settled(), |form, change| change(form))
+    }
+
+    /// The actions `own` with every change made to them.
+    pub(super) fn actions(all: &[Arc<Self>], own: Actions<M>) -> Actions<M> {
+        all.iter()
+            .filter_map(|changes| changes.actions.as_ref())
+            .fold(own, |actions, change| change(actions))
     }
 
     /// What the last change that names it says.

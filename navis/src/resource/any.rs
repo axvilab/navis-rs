@@ -350,6 +350,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// `None` when the user doesn't see it, a 403 when the policy doesn't let them read it.
     fn record_for_page<'a>(&'a self, request: &'a Request, key: &'a str) -> Boxed<'a, Option<(Record, String)>>;
 
+    /// `record`, whose model is the resource's, as a page for records of any resource takes it.
+    fn any_record(&self, record: &(dyn Any + Send + Sync)) -> Option<crate::AnyRecord>;
+
     /// Whether the user of `request` may change `record`, and delete it, as its own page asks.
     fn record_rights<'a>(&'a self, request: &'a Request, record: &'a Record) -> Boxed<'a, (Answer, Answer)>;
 

@@ -78,7 +78,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         );
         let shelves = form.as_ref().map(|form| form.shelves(&slug)).unwrap_or_default();
         let table = table.on_disks(&shelves);
-        let actions = checked_actions::<R>(R::actions(Actions::new()), &shelves);
+        let actions = checked_actions::<R>(Changes::actions(&changes, R::actions(Actions::new())), &shelves);
         // A resource's one input gives it both forms; it may go without either.
         let (creates, edits) = (creates && actions.create, edits && actions.edit);
         if let Some(form) = &form {

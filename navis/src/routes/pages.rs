@@ -60,6 +60,7 @@ struct PageParts<'a> {
     parts: Parts,
     context: crate::page::ErasedPage,
     of: Option<(&'a dyn AnyResource, &'a str)>,
+    page: &'a crate::page::PageRegistration,
     request: &'a Request,
 }
 
@@ -70,7 +71,7 @@ impl crate::block::LiveParts for PageParts<'_> {
             let Some((record, _)) = resource.record_for_page(self.request, key).await? else {
                 return Err(laravel::abort(404));
             };
-            context = context.about(record);
+            context = context.about(self.page.record_of(resource, record));
         }
         let mut parts = self.parts.clone();
         parts.extensions.insert(context);
@@ -195,7 +196,7 @@ pub(super) async fn resource_page<U: PanelUser>(
         None => None,
     };
     let context = crate::page::ErasedPage::current(request)?;
-    if !page.lets_in(&context, record.as_deref().map(|record| record as &dyn std::any::Any)) {
+    if !page.lets_into(&context, resource, record.as_ref()) {
         return Err(laravel::abort(403));
     }
     let current = format!("/{}", info.slug);
@@ -273,7 +274,7 @@ pub(super) async fn resource_page<U: PanelUser>(
         &current,
         page,
         About {
-            record,
+            record: record.map(|record| page.record_of(resource, record)),
             of: key.map(|key| (resource, key)),
             crumbs: Value::Array(crumbs),
         },
@@ -312,6 +313,7 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         parts: parts.clone(),
         context: context.clone(),
         of,
+        page,
         request,
     };
     if let Some(record) = record {
@@ -460,9 +462,8 @@ pub(super) async fn record_tabs<U: PanelUser>(
         tabs.push(tab(text("Overview"), base.clone(), "view"));
     }
     let context = crate::page::ErasedPage::current(request)?;
-    let record: &dyn std::any::Any = record.as_ref();
     for page in pages {
-        if page.lets_in(&context, Some(record)) {
+        if page.lets_into(&context, resource, Some(&record)) {
             tabs.push(tab(text(page.label), format!("{base}/{}", page.slug), page.slug));
         }
     }
@@ -606,10 +607,10 @@ pub(super) async fn page_record(
         None => None,
     };
     let context = crate::page::ErasedPage::current(request)?;
-    if !page.lets_in(&context, record.as_deref().map(|record| record as &dyn std::any::Any)) {
+    if !page.lets_into(&context, resource, record.as_ref()) {
         return Err(laravel::abort(403));
     }
-    Ok(record)
+    Ok(record.map(|record| page.record_of(resource, record)))
 }
 
 /// `POST {panel}/{resource}/{key}/{page}`: what a record's page's form sent.

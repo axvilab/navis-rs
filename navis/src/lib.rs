@@ -37,6 +37,7 @@ macro_rules! conditional {
 pub mod action;
 mod allowed;
 mod answers;
+mod any_record;
 pub mod auth;
 pub mod block;
 mod commands;
@@ -80,6 +81,7 @@ mod window;
 
 pub use crate::action::kind::{BulkAction, FieldAction, RowAction};
 pub use crate::action::{Action, ActionName, Actions, Done, Filled, Notice, Permission, Shown, Values};
+pub use crate::any_record::{AnyRecord, RecordTab, Records};
 pub use crate::block::{InputField, InputForm};
 pub use crate::commands::NewUser;
 pub use crate::form::{AfterSave, Columns, FileKind, Form, Place, RowForm};
@@ -117,6 +119,7 @@ pub mod relations {
 /// What the code written by `#[navis::resource]` uses. Not for applications.
 #[doc(hidden)]
 pub mod __private {
+    pub use crate::any_record::any_record_allowed;
     pub use crate::form::json::AsJson;
     pub use crate::form::probe::{Field, fields};
     pub use crate::form::upload::{StoredPaths, Taken, UploadField, Uploads};

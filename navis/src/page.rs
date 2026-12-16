@@ -45,7 +45,7 @@ use crate::block::{Badge, Block};
 use crate::i18n::I18n;
 use crate::look::Width;
 use crate::parent::{FoundOriginal, FoundParent};
-use crate::resource::Operation;
+use crate::resource::{AnyResource, Operation, Record};
 use crate::state::{Extract, InPageForm, extract};
 use crate::user::PanelUser;
 
@@ -351,14 +351,23 @@ impl ErasedPage {
         doing: Option<Doing>,
     ) -> laravel::Result<RecordContext<U, M>> {
         let doing = doing.unwrap_or(self.doing);
-        let record = self
-            .record
+        let record = self.take_record()?;
+        self.about_record(record, doing)
+    }
+
+    /// The record of a record's page, for the first that asks.
+    ///
+    /// # Errors
+    ///
+    /// When there is none, or it is of another type.
+    pub(crate) fn take_record<M: 'static>(&self) -> laravel::Result<M> {
+        self.record
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take()
             .and_then(|record| record.downcast::<M>().ok())
-            .ok_or_else(|| laravel::Error::msg("Navis: a record page got no record of its resource's model"))?;
-        self.about_record(*record, doing)
+            .map(|record| *record)
+            .ok_or_else(|| laravel::Error::msg("Navis: a record page got no record of its resource's model"))
     }
 
     /// The context of a page about `record`, written for users of type `U`, that does `doing`
@@ -619,7 +628,7 @@ inventory::collect!(OwnPage);
 #[diagnostic::on_unimplemented(
     message = "`{Self}` isn't a page of a panel whose users are `{U}`",
     label = "not a page of this panel",
-    note = "a page is an `async fn` marked `#[navis::page]` that takes a `PageContext` of the panel's own type of user"
+    note = "a page is an `async fn` marked `#[navis::page]` that takes a `PageContext` of the panel's own type of user; one that takes an `AnyRecord` too is added to a plugin's `Extension` with `.record_page::<{Self}>(..)`"
 )]
 pub trait PanelPage<U> {
     #[doc(hidden)]
@@ -636,9 +645,39 @@ pub(crate) fn every(added: &[&'static PageRegistration]) -> Vec<&'static PageReg
 }
 
 impl PageRegistration {
-    /// Whether `user` may open the page, of `record` on a record's page.
-    pub(crate) fn lets_in(&self, cx: &ErasedPage, record: Option<&dyn Any>) -> bool {
-        self.allowed.is_none_or(|allowed| allowed(cx, record))
+    /// `record` of `resource` as the page takes it: as it is, or an
+    /// [`AnyRecord`](crate::AnyRecord) on a page for records of any resource.
+    pub(crate) fn record_of(&self, resource: &dyn AnyResource, record: Record) -> Record {
+        match self.any_record(resource, &record) {
+            Some(any) => Box::new(any),
+            None => record,
+        }
+    }
+
+    fn any_record(&self, resource: &dyn AnyResource, record: &Record) -> Option<crate::AnyRecord> {
+        let any = self
+            .record
+            .is_some_and(|takes| takes() == TypeId::of::<crate::AnyRecord>());
+        any.then(|| resource.any_record(record.as_ref())).flatten()
+    }
+
+    /// Whether the user of `cx` may open the page of the panel.
+    pub(crate) fn lets_in(&self, cx: &ErasedPage) -> bool {
+        self.allowed.is_none_or(|allowed| allowed(cx, None))
+    }
+
+    /// Whether the user of `cx` may open the page of `resource`, on a record's page of `record`.
+    pub(crate) fn lets_into(&self, cx: &ErasedPage, resource: &dyn AnyResource, record: Option<&Record>) -> bool {
+        let Some(allowed) = self.allowed else {
+            return true;
+        };
+        let Some(record) = record else {
+            return allowed(cx, None);
+        };
+        match self.any_record(resource, record) {
+            Some(any) => allowed(cx, Some(&any)),
+            None => allowed(cx, Some(record.as_ref())),
+        }
     }
 }
 

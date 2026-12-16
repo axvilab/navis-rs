@@ -1174,6 +1174,86 @@ mod plugin_views_guide {
     }
 }
 
+/// A plugin's page for the application's records, and an action it adds to one of its resources.
+mod plugin_records_guide {
+    use std::marker::PhantomData;
+
+    use laravel::foundation::ServiceProvider;
+    use laravel::model::model;
+    use navis::block::Text;
+    use navis::{
+        Action, AnyRecord, Done, Extension, Page, PageContext, Panel, PanelUser, Plugin, RecordContext, Records,
+    };
+
+    use super::shop::{Order, Orders, Products};
+    use crate::support::User;
+
+    #[model]
+    pub struct Activity {
+        pub id: i64,
+        pub what: String,
+        pub subject_type: Option<String>,
+        pub subject_id: Option<i64>,
+    }
+
+    #[navis::page(label = "History")]
+    async fn history<U: PanelUser>(_cx: PageContext<U>, record: AnyRecord) -> navis::Result<Page> {
+        let changes = Activity::query()
+            .filter(Activity::subject_type.eq(record.morph_name()))
+            .filter(Activity::subject_id.eq(record.key().parse::<i64>().ok()))
+            .latest(Activity::id)
+            .get()
+            .await?;
+        let mut page = Page::new(format!("History of {}", record.title()));
+        for change in changes {
+            page = page.add(Text::new(change.what));
+        }
+        Ok(page)
+    }
+
+    pub struct History<U> {
+        on: Records,
+        user: PhantomData<fn() -> U>,
+    }
+
+    impl<U: PanelUser> History<U> {
+        pub fn on(records: Records) -> Self {
+            Self {
+                on: records,
+                user: PhantomData,
+            }
+        }
+    }
+
+    impl<U: PanelUser> ServiceProvider for History<U> {}
+
+    impl<U: PanelUser> Plugin<U> for History<U> {
+        const NAME: &'static str = "navis-history";
+
+        fn extend(&self, panel: Extension<U>) -> Extension<U> {
+            panel.record_page::<history>(self.on.clone())
+        }
+    }
+
+    fn with_the_plugin() -> Panel<User> {
+        Panel::<User>::new().plugin(History::on(Records::of::<Orders>().and::<Products>()))
+    }
+
+    async fn print(_cx: RecordContext<User, Order>) -> navis::Result<Done> {
+        Ok(Done::notice("Printed"))
+    }
+
+    fn with_an_action() -> Panel<User> {
+        Panel::<User>::new().adjust::<Orders>(|orders| {
+            orders.actions(|actions| {
+                actions
+                    .row(Action::new("Print").on_record().run(print))
+                    .without_delete()
+            })
+        })
+    }
+}
+
 /// Every Rust block of the guides is code of this file, compared without white space.
 #[test]
 fn every_rust_block_of_the_guides_is_in_this_file() {

@@ -1,0 +1,80 @@
+error[E0277]: `history` isn't a page of a panel whose users are `User`
+  --> tests/compile-fail/record_page.rs:42:21
+   |
+42 |             .page::<history>()
+   |              ----   ^^^^^^^ not a page of this panel
+   |              |
+   |              required by a bound introduced by this call
+   |
+help: the trait `PanelPage<User>` is not implemented for `history`
+  --> tests/compile-fail/record_page.rs:48:1
+   |
+48 | #[navis::page(plugin)]
+   | ^^^^^^^^^^^^^^^^^^^^^^
+   = note: a page is an `async fn` marked `#[navis::page]` that takes a `PageContext` of the panel's own type of user; one that takes an `AnyRecord` too is added to a plugin's `Extension` with `.record_page::<history>(..)`
+help: the trait `PanelPage<User>` is implemented for `reports`
+  --> tests/compile-fail/record_page.rs:53:1
+   |
+53 | #[navis::page(plugin)]
+   | ^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `navis::Extension::<U>::page`
+  --> $WORKSPACE/navis/src/plugin.rs
+   |
+   | impl<U: PanelUser> Extension<U> {
+...
+   |     pub fn page<P: PanelPage<U>>(mut self) -> Self {
+   |                    ^^^^^^^^^^^^ required by this bound in `Extension::<U>::page`
+   = note: this error originates in the attribute macro `navis::page` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `reports` isn't a page for records of any resource in a panel whose users are `User`
+  --> tests/compile-fail/record_page.rs:43:28
+   |
+43 |             .record_page::<reports>(Records::every())
+   |              -----------   ^^^^^^^ doesn't take an `AnyRecord`
+   |              |
+   |              required by a bound introduced by this call
+   |
+help: the trait `RecordTab<User>` is not implemented for `reports`
+  --> tests/compile-fail/record_page.rs:53:1
+   |
+53 | #[navis::page(plugin)]
+   | ^^^^^^^^^^^^^^^^^^^^^^
+   = note: such a page is an `async fn` marked `#[navis::page]` that takes a `PageContext` of the panel's own type of user and an `AnyRecord`; any other page is added with `.page::<reports>()`
+help: the trait `RecordTab<User>` is implemented for `history`
+  --> tests/compile-fail/record_page.rs:48:1
+   |
+48 | #[navis::page(plugin)]
+   | ^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `navis::Extension::<U>::record_page`
+  --> $WORKSPACE/navis/src/plugin.rs
+   |
+   | impl<U: PanelUser> Extension<U> {
+...
+   |     pub fn record_page<P: RecordTab<U>>(mut self, on: Records) -> Self {
+   |                           ^^^^^^^^^^^^ required by this bound in `Extension::<U>::record_page`
+   = note: this error originates in the attribute macro `navis::page` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `rounds` isn't a page for records of any resource in a panel whose users are `User`
+  --> tests/compile-fail/record_page.rs:44:28
+   |
+44 |             .record_page::<rounds>(Records::every())
+   |              -----------   ^^^^^^ doesn't take an `AnyRecord`
+   |              |
+   |              required by a bound introduced by this call
+   |
+   = note: such a page is an `async fn` marked `#[navis::page]` that takes a `PageContext` of the panel's own type of user and an `AnyRecord`; any other page is added with `.page::<rounds>()`
+help: the trait `RecordTab<User>` is not implemented for `rounds`
+      but trait `RecordTab<Officer>` is implemented for it
+  --> tests/compile-fail/record_page.rs:58:1
+   |
+58 | #[navis::page(plugin)]
+   | ^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `Officer`, found `User`
+note: required by a bound in `navis::Extension::<U>::record_page`
+  --> $WORKSPACE/navis/src/plugin.rs
+   |
+   | impl<U: PanelUser> Extension<U> {
+...
+   |     pub fn record_page<P: RecordTab<U>>(mut self, on: Records) -> Self {
+   |                           ^^^^^^^^^^^^ required by this bound in `Extension::<U>::record_page`
+   = note: this error originates in the attribute macro `navis::page` (in Nightly builds, run with -Z macro-backtrace for more info)

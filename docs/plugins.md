@@ -447,6 +447,84 @@ build, and in a release build is logged and left out.
 
 A plugin is code the application trusts: its templates and scripts run as the panel's own.
 
+## Pages and actions on the application's records
+
+A history, notes or files belong to records the plugin knows nothing of. A page that takes an
+`AnyRecord` is for the records of any resource:
+
+```rust
+#[navis::page(label = "History")]
+async fn history<U: PanelUser>(_cx: PageContext<U>, record: AnyRecord) -> navis::Result<Page> {
+    let changes = Activity::query()
+        .filter(Activity::subject_type.eq(record.morph_name()))
+        .filter(Activity::subject_id.eq(record.key().parse::<i64>().ok()))
+        .latest(Activity::id)
+        .get()
+        .await?;
+    let mut page = Page::new(format!("History of {}", record.title()));
+    for change in changes {
+        page = page.add(Text::new(change.what));
+    }
+    Ok(page)
+}
+```
+
+`AnyRecord` knows what the panel does: the address of its `resource()`, its `key()` as text, its
+`title()`, and the `morph_name()` a polymorphic relation's type column holds. `downcast::<Order>()`
+gives the record itself when it is an order. The form and the live blocks of such a page take it in
+their handlers too.
+
+The plugin adds the page with `.record_page`, and the application says to which resources:
+
+```rust
+pub struct History<U> {
+    on: Records,
+    user: PhantomData<fn() -> U>,
+}
+
+impl<U: PanelUser> History<U> {
+    pub fn on(records: Records) -> Self {
+        Self {
+            on: records,
+            user: PhantomData,
+        }
+    }
+}
+
+impl<U: PanelUser> ServiceProvider for History<U> {}
+
+impl<U: PanelUser> Plugin<U> for History<U> {
+    const NAME: &'static str = "navis-history";
+
+    fn extend(&self, panel: Extension<U>) -> Extension<U> {
+        panel.record_page::<history>(self.on.clone())
+    }
+}
+```
+
+```rust
+Panel::<User>::new().plugin(History::on(Records::of::<Orders>().and::<Products>()))
+```
+
+`Records::every()` is every resource of the panel, the plugins' own too. The page is a tab beside
+the record's own, at `/orders/7/history`. It opens for who may see the record: the resource's
+`fn query` and the policy's `view` are asked first, then the page's own
+`allowed = fn(&PageContext<U>, &AnyRecord) -> bool`. The start stops when the panel doesn't have a
+resource that is named, or the resource has a page at this address already.
+
+`adjust` adds an action to a resource the plugin or the application names, after those the
+resource has:
+
+```rust
+Panel::<User>::new().adjust::<Orders>(|orders| {
+    orders.actions(|actions| {
+        actions
+            .row(Action::new("Print").on_record().run(print))
+            .without_delete()
+    })
+})
+```
+
 ## A copy of a record
 
 The built-in Duplicate, `Action::replicate()`, is made of public parts a plugin or an
