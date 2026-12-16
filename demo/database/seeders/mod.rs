@@ -152,6 +152,7 @@ async fn collections() -> laravel::Result<()> {
         let collection = create!(Collection {
             name,
             color: color.map(str::to_owned),
+            position: i32::try_from(at + 1).ok(),
         })
         .await?;
         let held: Vec<_> = products

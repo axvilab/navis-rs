@@ -91,6 +91,8 @@ pub struct Collection {
     pub name: String,
     /// The colour of its labels in the shop, as `#1f7a4d`.
     pub color: Option<String>,
+    /// Its place in the shop; a new one, without any yet, comes last.
+    pub position: Option<i32>,
     #[belongs_to_many]
     pub products: BelongsToMany<Product, Placement>,
     pub created_at: Option<Timestamp>,
@@ -191,6 +193,9 @@ pub struct Address {
     pub city: String,
     #[belongs_to]
     pub customer: BelongsTo<Customer>,
+    /// The orders that go there.
+    #[has_many]
+    pub orders: HasMany<Order>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }

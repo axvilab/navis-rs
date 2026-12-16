@@ -1,0 +1,17 @@
+error[E0277]: `.attachable()` and `.detachable()` follow a has-many's list, but here they follow `OnManyToManyList<Group, ()>`
+  --> tests/compile-fail/relations_attachable_on_many_to_many.rs:21:38
+   |
+21 |     relations.list(Customer::groups).attachable()
+   |                                      ^^^^^^^^^^ needs a has-many's `.list(..)` right before it
+   |
+   = help: the trait `HasManyListCursor` is not implemented for `OnManyToManyList<Group, ()>`
+   = note: name the list first: `.list(Customer::orders).attachable().detachable()`; a many-to-many's list attaches and detaches already, unless it says `.without_attach()` or `.without_detach()`
+note: required by a bound in `Relations::<M, C>::attachable`
+  --> src/relation.rs
+   |
+   | impl<M: Model, C> Relations<M, C> {
+...
+   |     pub fn attachable(mut self) -> Self
+   |     where
+   |         C: HasManyListCursor,
+   |            ^^^^^^^^^^^^^^^^^ required by this bound in `Relations::<M, C>::attachable`

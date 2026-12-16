@@ -27,7 +27,8 @@ NavisParts.push(function hints(nv) {
   }
 
   function showTooltip(found) {
-    if (!found || !found.text) return;
+    // Nor over what is being dragged, whose grip stays under the pointer.
+    if (!found || !found.text || document.querySelector(".is-dragging")) return;
     if (!tooltip) {
       tooltip = document.createElement("div");
       tooltip.className = "nv-tooltip";

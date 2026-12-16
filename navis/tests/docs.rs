@@ -498,6 +498,33 @@ mod shop {
     }
 }
 
+/// Rows in the order users give them.
+mod row_order {
+    use laravel::db::Transaction;
+    use laravel::model::model;
+    use navis::Table;
+    use navis::table::Complete;
+
+    #[model]
+    pub struct Collection {
+        pub id: i64,
+        pub name: String,
+        pub position: Option<i32>,
+    }
+
+    fn row_order(table: Table<Collection>) -> Table<Collection, impl Complete> {
+        table.column(Collection::name).reorderable_rows(Collection::position)
+    }
+
+    async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+        tx.schema()
+            .alter("collections", |table| {
+                table.integer("position").nullable();
+            })
+            .await
+    }
+}
+
 /// A relation whose related model has two relations back.
 mod forum {
     use laravel::model::{BelongsTo, HasMany, model};
@@ -2455,6 +2482,52 @@ mod models {
         pub code: String,
         pub country_id: i64,
         pub partner_since: Option<Date>,
+    }
+}
+
+/// "Attaching to a has-many", from `docs/relations.md`.
+mod attached_guide {
+    use laravel::model::{BelongsTo, HasMany, model};
+    use navis::{Relations, Resource};
+
+    #[model]
+    pub struct Customer {
+        pub id: i64,
+        pub name: String,
+        #[has_many]
+        pub orders: HasMany<Order>,
+    }
+
+    #[model]
+    pub struct Order {
+        pub id: i64,
+        pub customer_id: Option<i64>,
+        #[belongs_to]
+        pub customer: BelongsTo<Option<Customer>>,
+    }
+
+    pub struct Clients;
+
+    #[navis::resource(relations(orders))]
+    impl Resource for Clients {
+        type Model = Customer;
+
+        fn relations(relations: Relations<Customer>) -> Relations<Customer> {
+            relations.list(Customer::orders).attachable().detachable()
+        }
+    }
+
+    #[laravel::input(fills = Order)]
+    #[validate(anyone)]
+    pub struct StoreOrder {
+        pub customer_id: Option<i64>,
+    }
+
+    pub struct Purchases;
+
+    #[navis::resource(input = StoreOrder, relations(customer))]
+    impl Resource for Purchases {
+        type Model = Order;
     }
 }
 

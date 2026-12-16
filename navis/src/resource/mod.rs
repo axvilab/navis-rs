@@ -37,7 +37,7 @@ use crate::page::ErasedPage;
 use crate::record_view::{EntrySection, EntrySpec, RecordView};
 use crate::refusal::{self, Answer, Refusals};
 use crate::relation::{
-    Linker, Linking, ListSpec, Owner, Pending, Related, RelatedQuery, RelationKind, RelationSpec, Relations,
+    Linker, Linking, ListSpec, Narrows, Owner, Pending, Related, RelatedQuery, RelationKind, RelationSpec, Relations,
 };
 use crate::table::columns::{Arranged, Choices, Sent};
 use crate::table::filter::{Chosen, FilterRelation, FilterShape};
@@ -54,6 +54,7 @@ mod any;
 mod checks;
 mod handle;
 mod handle_any;
+mod order;
 mod pickers;
 mod related;
 mod rows;
@@ -63,6 +64,7 @@ mod waits;
 pub(crate) use self::any::*;
 use self::checks::*;
 use self::handle::*;
+pub(crate) use self::order::{Moved, Place as RowPlace};
 use self::pickers::*;
 pub(crate) use self::related::*;
 pub(crate) use self::rows::{LineFiles, LinesAsked, OfLine, ReadRows, SentRows};

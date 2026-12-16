@@ -351,7 +351,8 @@ record. One query reads them all, and the list's count with them.
 - A column [some users don't get](#columns-some-users-dont-get) takes its footers with it: for them
   they aren't worked out at all.
 - A [`RecordList`](pages.md#records-of-a-resource) on a page has the footers of the columns it shows,
-  over all of its records and not the few it draws. A card has none, nor does the CSV.
+  over all of its records and not the few it draws; `.without_footers()` takes them away, as under
+  the last five orders. A card has none, nor does the CSV.
 
 Under a very large table the sums cost what its count does, a read of every record found.
 
@@ -392,6 +393,52 @@ in the address, `?group=status`, beside the search, the filters and the sort; a
 
 A card and a page's `RecordList` have no groups. The address keeps the name `group` for itself: a
 filter of a column named so stops the application at start.
+
+## The order of rows
+
+`.reorderable_rows(..)` lets users put the rows in their own order, which a column of whole numbers
+keeps:
+
+```rust
+table.column(Collection::name).reorderable_rows(Collection::position)
+```
+
+The table opens sorted by that column, and each row has a grip to drag it by. From the keyboard, and
+without the script, buttons move a row up and down, also past a page's end.
+
+```rust
+tx.schema()
+    .alter("collections", |table| {
+        table.integer("position").nullable();
+    })
+    .await
+```
+
+- Rows move only while the list shows all of them in that order: with no search, filter or tab set, not
+  grouped, and not sorted by another column. A filter that [starts set](#filters-that-start-set) has to
+  be cleared first.
+- Who may move a record is who may `update` it. A policy that denies it with a reason shows the grip
+  disabled, with the reason. Who [doesn't get](#columns-some-users-dont-get) the column, the form's field
+  or the detail of that name moves nothing.
+- The position isn't typed by anybody, so it needs no field in the input struct, and the form's `update`
+  handler isn't called. The panel sets it as `record.update()` does: the model's hooks and events run for
+  the record moved, and its `updated_at` changes.
+- Where its new neighbours leave no room between their positions, as few of the rows beside it as it
+  takes move by one. One query does that, without hooks or events, and their `updated_at` stays. So the
+  numbers may have gaps; what counts is their order.
+- Records outside what `fn query` gives the user keep their places among the others, so two records never
+  come to one position.
+- Rows without a position come last, as a new record does when nothing sets one. Those, and rows with
+  equal positions, get one of their own with the first move. For the same reason the column can't be
+  unique in the database.
+- Two users who move rows at once wait for each other. Every move reads the whole list, so this is for
+  lists people order by hand, not for tables of hundreds of thousands of rows.
+
+A related list of a has-many orders the rows of its record alone, unless it is `.read_only()` or
+`.without_edit()`. A many-to-many's, a relation's through others, a card and a page's `RecordList` show the
+order and don't change it. The resource's own table has the rows of every parent, in one order.
+
+A `.default_sort(..)` by another column, or tabs `.without_all_tab()`, stop the application at start.
 
 ## Filters
 

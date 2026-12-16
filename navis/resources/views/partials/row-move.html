@@ -1,0 +1,16 @@
+{% import "navis::components" as nv %}
+{#- The grip that drags a row to another place, and buttons that move it one place up or down: from
+    the keyboard, and without the script, where each sends the list's form. They also take a row past
+    the page's end. A row the user may not move keeps the place free. -#}
+{%- macro move_button(way, label, disabled) %}<button type="submit" form="{{ own_id }}row-order" formaction="{{ row.moves.url }}" name="way" value="{{ way }}"{% if disabled %} disabled{% endif %} class="nv-columns-move-button" data-row-move="{{ way }}" aria-label="{{ label }}" data-tooltip="{{ label }}">{{ svg_icon(name="chevron-" ~ way) }}</button>{% endmacro %}
+<span class="nv-row-move">
+  {%- if row.moves and row.moves.refused %}
+  <span class="nv-row-grip" role="button" aria-disabled="true" tabindex="0" data-refused data-tooltip="{{ row.moves.refused }}"><span class="nv-visually-hidden">{{ __("Move :title", title=row.title) }}</span>{{ svg_icon(name="grip-vertical") }}{{ nv.why(row.moves.refused) }}</span>
+  {%- elif row.moves %}
+  <span class="nv-row-grip" aria-hidden="true" data-row-grip="{{ row.moves.url }}" data-tooltip="{{ __("Drag to move") }}">{{ svg_icon(name="grip-vertical") }}</span>
+  <span class="nv-row-move-buttons" role="group" aria-label="{{ __("Move :title", title=row.title) }}" data-row-title="{{ row.title }}">
+    {{ move_button("up", __("Move :title up", title=row.title), not row.moves.up) }}
+    {{ move_button("down", __("Move :title down", title=row.title), not row.moves.down) }}
+  </span>
+  {%- endif %}
+</span>

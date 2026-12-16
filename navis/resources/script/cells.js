@@ -122,9 +122,14 @@ NavisParts.push(function cells(nv) {
     }, 0);
   });
 
+  // For the other files.
+  nv.refreshList = refreshList;
+  nv.refreshLists = refresh;
+
   // Saved: the list is asked for again, as other cells may have changed with this one, at the
   // address it is shown at once nothing else of it is under way, so a sort or a page opened
   // meanwhile stays.
+  // Each list with what is done once it has come.
   var stale = {};
   // The lists being asked for, by what asks: the list itself, or the live block that draws it. Each
   // with the rows ticked in it, which stay so.
@@ -139,7 +144,7 @@ NavisParts.push(function cells(nv) {
       if (status === 204 && list) {
         form.saved = true;
         turn(form);
-        stale[list.id] = true;
+        refreshList(list.id, saidSaved);
       }
     }
     setTimeout(refresh, 0);
@@ -156,15 +161,23 @@ NavisParts.push(function cells(nv) {
     if (error) error.textContent = "";
   }
 
+  // Asks for the list `id` again once nothing of it is under way, then calls `then` with it.
+  function refreshList(id, then) {
+    (stale[id] = stale[id] || []).push(then);
+    setTimeout(refresh, 0);
+  }
+
   function refresh() {
     Object.keys(stale).forEach(function (id) {
       var list = document.getElementById(id);
-      if (list && (list.matches(".htmx-request") || list.querySelector(".htmx-request"))) return;
+      if (list && (list.matches(".htmx-request") || list.querySelector(".htmx-request, .is-dragging"))) return;
+      var then = stale[id];
       delete stale[id];
       if (!list || !list.dataset.here) return;
       var live = list.closest("[data-live]");
       refreshing[(live || list).id] = {
         list: id,
+        then: then,
         ticked: Array.prototype.map.call(list.querySelectorAll("[data-select-row]:checked"), function (box) { return box.value; }),
       };
       if (live) window.htmx.trigger(live, "navis:live");
@@ -211,7 +224,7 @@ NavisParts.push(function cells(nv) {
     if (asked) {
       delete refreshing[event.detail.requestConfig.elt.id];
       var list = document.getElementById(asked.list);
-      if (list) settled(list, asked.ticked);
+      if (list) settled(list, asked);
     }
     if (!held) return;
     var from = held;
@@ -223,11 +236,15 @@ NavisParts.push(function cells(nv) {
     if (control) control.focus({ preventScroll: true });
   });
 
-  function settled(list, ticked) {
-    ticked.forEach(function (key) {
+  function settled(list, asked) {
+    asked.ticked.forEach(function (key) {
       var box = list.querySelector('[data-select-row][value="' + CSS.escape(key) + '"]');
       if (box) box.checked = true;
     });
+    asked.then.forEach(function (then) { then(list); });
+  }
+
+  function saidSaved(list) {
     var said = list.querySelector("[data-cell-said]");
     if (said) said.textContent = said.dataset.saved;
   }

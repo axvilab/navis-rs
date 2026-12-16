@@ -41,6 +41,7 @@ impl<M: Model> TableSpec<M> {
             remember: None,
             groups: Vec::new(),
             row_groups: Vec::new(),
+            row_order: None,
             reorderable: false,
             manager_columns: crate::form::Columns::One,
             row_url: None,
@@ -102,6 +103,14 @@ impl<M: Model> TableSpec<M> {
             }
         }
         self.named = taken;
+        self
+    }
+
+    /// The table without what its columns come to.
+    pub(crate) fn without_footers(mut self) -> Self {
+        for column in self.named.iter_mut().chain(&mut self.generated) {
+            column.footers.clear();
+        }
         self
     }
 
@@ -467,7 +476,7 @@ impl<M: Model> TableSpec<M> {
                 }
             }
         }
-        self
+        self.opened_by_row_order()
     }
 
     /// The to-many columns sorted by an aggregate of a column of the related records, which

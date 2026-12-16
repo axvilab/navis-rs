@@ -6,16 +6,19 @@
 <form method="post" action="{{ action }}" class="nv-form nv-action-form{% if window.sticky_footer %} is-footer-sticky{% endif %}" id="nv-action-form" novalidate
   {%- if warn_unsaved | default(true) %} data-unsaved-alert="{{ __("You have unsaved changes. Close without saving?") if in_dialog else __("You have unsaved changes. Leave this page?") }}" data-unsaved-description="{{ __("Your changes will be lost.") }}" data-unsaved-label="{{ __("Close without saving") if in_dialog else __("Leave without saving") }}"{% endif %}
   {#- The script sends it, in a dialog and on its own page, and what is wrong comes back in place. #}
-  {%- if in_dialog or on_page | default(false) %} hx-post="{{ action }}" hx-target="this" hx-select="#nv-action-form" hx-swap="outerHTML"{% endif %}>
+  {%- if in_dialog or on_page | default(false) %} hx-post="{{ action }}" hx-target="this" hx-select="#nv-action-form" hx-swap="outerHTML"{% endif %}
+  {#- Asked by a related list, which alone comes back. #}
+  {%- if list_id | default(none) %} hx-headers='{"Navis-List": "{{ list_id }}"}'{% endif %}>
   <input type="hidden" name="_token" value="{{ csrf_token() }}">
   {#- What Enter in a field presses: the first button that sends the form, which would else be a
       field's own ("+", an action's, a Markdown field's "Preview"). -#}
   <button type="submit" class="nv-visually-hidden" tabindex="-1" aria-hidden="true"></button>
   <input type="hidden" name="back" value="{{ back_url }}">
-  <input type="hidden" name="_confirmed" value="1">
+  <input type="hidden" name="_confirmed" value="{{ confirmed | default("1") }}">
   <input type="hidden" name="_run" value="1">
   {%- if on_page | default(false) %}<input type="hidden" name="_page" value="1">{% endif %}
   {%- if button | default(false) %}<input type="hidden" name="_button" value="1">{% endif %}
+  {%- if via | default(none) %}<input type="hidden" name="_via" value="{{ via }}">{% endif %}
   {%- for key in records | default([]) %}<input type="hidden" name="records[]" value="{{ key }}">{% endfor %}
   {%- if all | default(none) %}<input type="hidden" name="_all" value="{{ all.count }}"><input type="hidden" name="_list" value="{{ all.list }}">{% endif %}
   {%- if grown | default(none) %}<p class="nv-action-question">{{ grown }}</p>{% endif %}

@@ -34,10 +34,11 @@ pub mod cursor;
 mod rows;
 
 pub use self::rows::RowList;
-pub(crate) use self::rows::{AnyRow, Rows, RowsParent, WritesRows};
+pub(crate) use self::rows::{AnyRow, PlaceOld, Rows, RowsParent, WritesRows};
 
 use self::cursor::{
-    Cursor, LinksThrough, ListCursor, ManyToManyListCursor, NoItem, OnCard, OnList, OnManyToManyList, OpensRecords,
+    Cursor, HasManyListCursor, LinksThrough, ListCursor, ManyToManyListCursor, NoItem, OnCard, OnList,
+    OnManyToManyList, OpensRecords,
 };
 
 /// The types a value is about, without holding any of them.
@@ -61,6 +62,9 @@ pub struct RelationSpec {
     /// How a related list links and unlinks a many-to-many's records: a [`Linking`] of the
     /// parent's model.
     pub(crate) links: Option<Arc<dyn Any + Send + Sync>>,
+    /// The related records of a parent, or all the others, as a related list attaches and
+    /// detaches them: a [`Narrows`] of the parent's model, for a relation of one model.
+    pub(crate) narrows: Option<Arc<dyn Any + Send + Sync>>,
     /// What a record's page shows a many-to-many as when the table has no column of it: a
     /// [`ManyMaker`](crate::table::ManyMaker) of the parent's model, the related records' titles.
     pub(crate) titles: Option<Arc<dyn Any + Send + Sync>>,
@@ -99,8 +103,26 @@ pub(crate) type WithKeys<M, T> = Arc<dyn Fn(&M, Vec<String>) -> Pending<T> + Sen
 /// the join row's values, boxed.
 pub(crate) type UpdateJoin<M> = Arc<dyn Fn(&M, String, Box<dyn Any + Send>) -> Pending<u64> + Send + Sync>;
 
-/// The related records of a parent of the model `M`, narrowed to those linked or the others.
-type Narrows<M> = Arc<dyn Fn(&M, bool) -> crate::form::Narrowing + Send + Sync>;
+/// The related records, narrowed to those of a parent of the model `M` (`true`) or to the others.
+pub(crate) type Narrows<M> = Arc<dyn Fn(&M, bool) -> crate::form::Narrowing + Send + Sync>;
+
+/// The [`Narrows`] of the relation whose own query `records` gives.
+fn narrows<M, N: Model>(records: impl Fn(&M) -> Builder<N> + Send + Sync + 'static) -> Narrows<M> {
+    Arc::new(move |parent: &M, linked: bool| {
+        let meta = N::META;
+        let key_column = format!("{}.{}", meta.table, meta.key.name());
+        let keys = records(parent).select_column(key_column.clone());
+        let narrow: crate::form::Narrow<N> = Arc::new(move |query: Builder<N>| {
+            let column = laravel::db::col(key_column.clone());
+            query.filter(if linked {
+                column.is_in(keys.clone())
+            } else {
+                column.is_not_in(keys.clone())
+            })
+        });
+        crate::form::Narrowing::new(narrow)
+    })
+}
 
 /// A many-to-many relation of a parent of the model `M`, as the model's method gives it.
 type ManyOf<M, N, J> = Arc<dyn Fn(&M) -> ManyToMany<M, N, J> + Send + Sync>;
@@ -274,6 +296,7 @@ where
             owner: None,
             through: false,
             query,
+            narrows: narrows(method),
             types: PhantomData,
         }
     }
@@ -313,6 +336,7 @@ pub struct ModelDeclaration<M, N> {
     owner: Option<Owner>,
     through: bool,
     query: RelatedQuery<M>,
+    narrows: Narrows<M>,
     types: Of<(M, N)>,
 }
 
@@ -410,6 +434,7 @@ impl<M: Model, N: Model> ModelDeclaration<M, N> {
             linker: None,
             query: Some(Arc::new(self.query) as Arc<dyn Any + Send + Sync>),
             links: None,
+            narrows: Some(Arc::new(self.narrows) as Arc<dyn Any + Send + Sync>),
             titles: None,
             rows: None,
             writer: None,
@@ -511,20 +536,7 @@ impl<M: Model, N: Model, J: JoinItem<N>> ManyDeclaration<M, N, J> {
             joins: self.joins,
             narrow: {
                 let relation = Arc::clone(&relation);
-                Arc::new(move |parent: &M, linked: bool| {
-                    let meta = N::META;
-                    let key_column = format!("{}.{}", meta.table, meta.key.name());
-                    let keys = relation(parent).query().select_column(key_column.clone());
-                    let narrow: crate::form::Narrow<N> = Arc::new(move |query: Builder<N>| {
-                        let column = laravel::db::col(key_column.clone());
-                        query.filter(if linked {
-                            column.is_in(keys.clone())
-                        } else {
-                            column.is_not_in(keys.clone())
-                        })
-                    });
-                    crate::form::Narrowing::new(narrow)
-                })
+                narrows(move |parent: &M| relation(parent).query())
             },
             join: self.join.map(|_| TypeId::of::<J>()),
         };
@@ -542,6 +554,7 @@ impl<M: Model, N: Model, J: JoinItem<N>> ManyDeclaration<M, N, J> {
             linker: self.synced.then(|| Arc::new(self.linker) as Arc<dyn Any + Send + Sync>),
             query: Some(Arc::new(query) as Arc<dyn Any + Send + Sync>),
             links: Some(Arc::new(links) as Arc<dyn Any + Send + Sync>),
+            narrows: None,
             titles: Some(Arc::new(self.titles) as Arc<dyn Any + Send + Sync>),
             rows: None,
             writer: None,
@@ -589,6 +602,7 @@ impl<M: Model> MorphDeclaration<M> {
             linker: None,
             query: None,
             links: None,
+            narrows: None,
             titles: None,
             rows: None,
             writer: None,
@@ -659,7 +673,8 @@ pub(crate) struct ListSpec {
     pub named: bool,
     /// The records are linked through a join table: a many-to-many.
     pub linked: bool,
-    /// The list links records the user picks, and unlinks its records.
+    /// The list attaches records the user picks, and detaches its own: a many-to-many's links them
+    /// and unlinks them, a has-many's writes the column of theirs that ties them to the record.
     pub attach: bool,
     pub detach: bool,
     /// The join row's columns the list switches on and off.
@@ -867,6 +882,40 @@ impl<M: Model, C> Relations<M, C> {
         C: ManyToManyListCursor,
     {
         self.spec.last().detach = false;
+        self
+    }
+
+    /// A has-many's list attaches records the user picks, as a many-to-many's does. A record has one
+    /// parent, so one attached leaves the parent it had; the user is told which and asked first. It
+    /// is saved as its own form would be with that one change: for who may update both records,
+    /// through the related resource's input struct and `update`, and the model's hooks. Only the
+    /// column that ties it to this record is written.
+    ///
+    /// ```ignore
+    /// relations.list(Customer::orders).attachable()
+    /// ```
+    #[must_use]
+    pub fn attachable(mut self) -> Self
+    where
+        C: HasManyListCursor,
+    {
+        self.spec.last().attach = true;
+        self
+    }
+
+    /// A has-many's list detaches its records: each stays, with no parent. It is saved as
+    /// [`attachable`](Self::attachable) says, so the column that ties it to this record must be an
+    /// `Option` in the model and in the related resource's input struct.
+    ///
+    /// ```ignore
+    /// relations.list(Customer::orders).attachable().detachable()
+    /// ```
+    #[must_use]
+    pub fn detachable(mut self) -> Self
+    where
+        C: HasManyListCursor,
+    {
+        self.spec.last().detach = true;
         self
     }
 
@@ -1134,6 +1183,12 @@ fn list_of(relation: &RelationSpec, named: bool) -> Option<ListSpec> {
 }
 
 impl RelationSpec {
+    /// Whether the related records hold this record's key themselves: not a relation through
+    /// others, nor through a join table.
+    pub(crate) const fn is_direct(&self) -> bool {
+        matches!(self.kind, RelationKind::Owned { through: false, .. })
+    }
+
     /// The relation of `relations` whose method has the type `method`.
     pub(crate) fn find(relations: &[Self], method: TypeId) -> Option<&Self> {
         relations.iter().find(|relation| relation.method == method)
@@ -1200,8 +1255,47 @@ pub(crate) fn check(resources: &BTreeMap<String, Arc<dyn AnyResource>>) {
                 ));
             }
         }
+        for list in resource
+            .lists()
+            .iter()
+            .filter(|list| !list.linked && (list.attach || list.detach))
+        {
+            problems.extend(refuses_moves(resources, resource.as_ref(), list));
+        }
     }
     assert!(problems.is_empty(), "Navis: {}", problems.join("\nNavis: "));
+}
+
+/// Why `list`, a has-many's of `parent`, can't attach or detach as it says; `None` when it can.
+fn refuses_moves(
+    resources: &BTreeMap<String, Arc<dyn AnyResource>>,
+    parent: &dyn AnyResource,
+    list: &ListSpec,
+) -> Option<String> {
+    let info = parent.info();
+    let relation = parent
+        .relations()
+        .iter()
+        .find(|relation| relation.name == list.relation)?;
+    let said = match (list.attach, list.detach) {
+        (true, true) => "`.attachable().detachable()`",
+        (true, false) => "`.attachable()`",
+        _ => "`.detachable()`",
+    };
+    let why = match tie(resources, info, relation) {
+        Some((child, foreign_key, _)) => child.refuses_tie(foreign_key, list.detach)?,
+        None if matches!(relation.kind, RelationKind::Owned { through: true, .. }) => {
+            "its relation goes through others, so no column of its records ties them to this one".to_owned()
+        }
+        None => format!(
+            "its records have no belongs-to back to `{}`, whose column would change; name it in `relations(..)` of their resource",
+            info.model_name
+        ),
+    };
+    Some(format!(
+        "the list `{}` of `{}` says {said}, but {why}",
+        list.relation, info.plural
+    ))
 }
 
 /// The resources a relation of `parent`'s model leads to: one for a relation to one model, every
