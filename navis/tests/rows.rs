@@ -117,7 +117,9 @@ impl Resource for Invoices {
     }
 
     fn form(form: Form<Invoice>) -> Form<Invoice> {
-        form.field(Invoice::number)
+        form.tab("Invoice")
+            .field(Invoice::number)
+            .tab("Lines")
             .field(Invoice::lines)
             .label("What is in it")
             .row(|line: RowForm<Line, StoreLine>| {
@@ -622,6 +624,8 @@ async fn what_is_wrong_is_said_at_its_row_and_nothing_is_written(connection: Con
         r#"name="lines[1][id]" value="3""#,
         // Still to be deleted once it is right, and not drawn again.
         r#"name="_shown[lines][]" value="1""#,
+        // The tab of the row is open, the form sent from another.
+        r#"class="nv-form-part is-active" role="tabpanel" id="nv-part-lines""#,
     ] {
         assert!(text.contains(part), "{part}\n{text}");
     }

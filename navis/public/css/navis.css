@@ -4029,17 +4029,25 @@ dialog .nv-markdown-mode[data-markdown-mode="side"] { display: none; }
 
 .nv-choices { display: flex; flex-wrap: wrap; gap: var(--nv-space-4) var(--nv-space-8); padding-block: var(--nv-space-2); }
 
-.nv-rows { display: grid; gap: var(--nv-space-4); container-type: inline-size; }
+/* One grid for the headings and every row, so each heading stands over its fields whatever
+   buttons the rows end with. */
+.nv-rows {
+  display: grid;
+  grid-template-columns: var(--nv-row-template) auto;
+  gap: var(--nv-space-4);
+  container-type: inline-size;
+}
+.nv-rows > * { grid-column: 1 / -1; }
 .nv-rows.is-pairs { --nv-row-template: minmax(0, 1fr) minmax(0, 2fr); }
 .nv-rows-head,
 .nv-rows .nv-row {
   display: grid;
-  grid-template-columns: var(--nv-row-template) auto;
-  gap: var(--nv-space-4);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: start;
 }
 .nv-rows-head { padding-inline: var(--nv-space-1); color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); font-weight: 500; }
-.nv-rows-list { display: grid; gap: var(--nv-space-4); margin: 0; padding: 0; list-style: none; }
+.nv-rows-list { display: grid; grid-template-columns: subgrid; row-gap: var(--nv-space-4); margin: 0; padding: 0; list-style: none; }
 .nv-row-cell { position: relative; display: grid; gap: var(--nv-space-2); min-width: 0; }
 .nv-row-cell .nv-field-error { margin: 0; }
 .nv-row-label {
@@ -4073,7 +4081,7 @@ dialog .nv-markdown-mode[data-markdown-mode="side"] { display: none; }
 /* Without the script its buttons do nothing: empty rows and a box to remove one stand in. */
 @media (scripting: none) {
   .nv-rows[data-repeat] :is([data-repeat-add], [data-repeat-up], [data-repeat-down], [data-repeat-remove]) { display: none; }
-  .nv-rows-list noscript { display: grid; gap: var(--nv-space-4); }
+  .nv-rows-list noscript { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; row-gap: var(--nv-space-4); }
   .nv-row noscript { display: contents; }
 }
 .nv-row.is-new { animation: nv-row-new 0.5s ease-out; }
