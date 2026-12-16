@@ -19,6 +19,7 @@ const kit = '/admin/kits/1/edit'
 const pictures = [
   { file: 'start/sign-in', page: '/admin/login', guest: true },
   { file: 'start/suppliers', page: '/admin/suppliers' },
+  { file: 'start/page', page: '/admin/fleet' },
   { file: 'start/supplier-form', page: '/admin/suppliers/1/edit' },
   { file: 'fields/text', page: voyage, fields: ['name'] },
   { file: 'fields/textarea', page: voyage, fields: ['cargo'] },

@@ -5,6 +5,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::{Date, Time, Weekday};
 use navis::{Currency, Form, Icon, Panel, Resource, Table};
 
+use crate::start::VoyagePolicy;
 use crate::user::User;
 
 #[model]
@@ -22,6 +23,12 @@ pub struct Voyage {
     pub arrives_at: Option<Timestamp>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
+}
+
+impl Voyage {
+    pub fn arrived(&self) -> bool {
+        self.arrives_at.is_some_and(|at| at < laravel::now().timestamp())
+    }
 }
 
 #[laravel::input(fills = Voyage)]
@@ -46,7 +53,7 @@ pub struct StoreVoyage {
 
 pub struct Voyages;
 
-#[navis::resource(input = StoreVoyage)]
+#[navis::resource(input = StoreVoyage, policy = VoyagePolicy)]
 impl Resource for Voyages {
     type Model = Voyage;
     const ICON: Icon = Icon::Ship;
