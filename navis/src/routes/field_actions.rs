@@ -68,7 +68,7 @@ pub(super) async fn sent_picks(
     if !resource.waits(request, true)?.is_empty() || !resource.waits(request, false)?.is_empty() {
         return sent_values(request).await;
     }
-    let fields = resource.picker_fields(request)?;
+    let fields = with_rows(resource, resource.picker_fields(request)?);
     if fields.is_empty() {
         return Ok(serde_json::Map::new());
     }
@@ -365,6 +365,7 @@ async fn choose_for<U: PanelUser>(
             .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key))),
         None => state.0.url(&format!("/{slug}/create")),
     };
+    as_lists(&mut request, resource.list_shapes());
     let mut input = sent_values(&mut request).await?;
     let given = given_to(
         resource.as_ref(),
@@ -398,6 +399,27 @@ async fn choose_for<U: PanelUser>(
         input.remove(withheld);
     }
     let copied = input.get("_replicate").and_then(sent_text);
+    let sent_by = match key.as_deref() {
+        Some(key) => FormSent::Record(key),
+        None => FormSent::New {
+            copy: copied.as_deref(),
+        },
+    };
+    let withheld = resource.withheld_fields(&request)?;
+    let rows = read_rows(
+        &mut request,
+        resource.as_ref(),
+        sent_by,
+        &withheld,
+        reader(&state, &visit),
+    )
+    .await?;
+    for (list, rows) in rows.draft() {
+        match rows {
+            Some(rows) => input.insert(list.to_owned(), rows),
+            None => input.remove(list),
+        };
+    }
     if let Some(record) = key.as_deref().or(copied.as_deref()) {
         for (secret, _) in resource.encrypted_values(&request, record).await? {
             input.remove(secret);
@@ -575,6 +597,14 @@ pub(super) async fn field_action<U: PanelUser>(
     let script = request.header("hx-request") == Some("true");
     if !script {
         save::without_stored_secrets(&mut request, resource.as_ref(), key.or(sent.replicate.as_deref())).await?;
+        let form = match key {
+            Some(key) => FormSent::Record(key),
+            None => FormSent::New {
+                copy: sent.replicate.as_deref(),
+            },
+        };
+        let rows = read_rows(&mut request, resource.as_ref(), form, &withheld, reader(state, &visit)).await?;
+        put_rows(&mut request, rows.kept);
     }
     let i18n = &state.0.i18n;
     let mut asking = Value::Null;

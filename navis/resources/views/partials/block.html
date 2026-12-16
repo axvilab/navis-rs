@@ -66,11 +66,12 @@
 {%- elif node.kind == "form-tabs" %}
 {#- A form's tabs: every panel is in the page, so without the script they show one after
     another under their headings and the strip leads to each. With it one shows: the first
-    with an error, else the one open when the form was sent, else the first. -#}
+    with an error, one of a row in it too, else the one open when the form was sent, else the
+    first. -#}
 {%- set open = namespace(failed=none, kept=none, form=false, parts=[]) %}
 {%- for tab in node.children %}
 {%- set id = "nv-part-" ~ (tab.props.fields[0] if tab.props.fields else loop.index) %}
-{%- set count = namespace(n=0) %}{% for name in tab.props.fields %}{% if error(name) %}{% set count.n = count.n + 1 %}{% endif %}{% endfor %}
+{%- set count = namespace(n=0) %}{% for key in errors | default({}) %}{% for name in tab.props.fields if key == name or key is startingwith(name ~ ".") %}{% set count.n = count.n + 1 %}{% endfor %}{% endfor %}
 {%- if count.n and open.failed is none %}{% set open.failed = id %}{% endif %}
 {%- if old("_tab", "") == id %}{% set open.kept = id %}{% endif %}
 {%- if tab.props.fields %}{% set open.form = true %}{% endif %}
@@ -101,7 +102,7 @@
     "Next" has the step's fields checked before the next one opens. -#}
 {%- set open = namespace(failed=none, steps=[]) %}
 {%- for step in node.children %}
-{%- set count = namespace(n=0) %}{% for name in step.props.fields %}{% if error(name) %}{% set count.n = count.n + 1 %}{% endif %}{% endfor %}
+{%- set count = namespace(n=0) %}{% for key in errors | default({}) %}{% for name in step.props.fields if key == name or key is startingwith(name ~ ".") %}{% set count.n = count.n + 1 %}{% endfor %}{% endfor %}
 {%- if count.n and open.failed is none %}{% set open.failed = loop.index0 %}{% endif %}
 {%- set open.steps = open.steps + [{"label": step.props.label, "note": none, "badge": count.n or none, "badge_tooltip": trans_choice("One error|:count errors", count=count.n) if count.n else none, "errors": count.n, "step": step}] %}
 {%- endfor %}

@@ -470,7 +470,7 @@ pub(super) fn value_of<M: Model>(record: &M, column: Option<&str>) -> String {
         .unwrap_or_default()
 }
 
-fn choice(record: Offered) -> list::Choice {
+pub(super) fn choice(record: Offered) -> list::Choice {
     list::Choice {
         value: record.key,
         label: record.title,

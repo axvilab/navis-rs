@@ -1,5 +1,7 @@
 //! The face of a resource the panel's routes use, whatever its model, and the values it trades in.
 
+use std::borrow::Cow;
+
 use super::*;
 
 pub(super) type Boxed<'a, T> = Pin<Box<dyn Future<Output = laravel::Result<T>> + Send + 'a>>;
@@ -474,11 +476,55 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The fields that hold money.
     fn money_fields(&self) -> Vec<Money>;
     /// Each field of the form and its label, as `names` words it.
-    fn field_labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(&'static str, String)>;
+    fn field_labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(Cow<'static, str>, String)>;
     /// The lists and maps the form edits, and how.
     fn list_shapes(&self) -> Vec<(&'static str, ListShape)>;
     /// The fields of several files.
     fn file_lists(&self) -> Vec<&'static str>;
+    /// The has-manys in `rows(..)`, whose records the form writes.
+    fn row_fields(&self) -> Vec<&'static str>;
+
+    /// What the form sent for its rows, `sent`: the form for the record of the first key, or for a
+    /// new one, a copy of the second. Those in `left_out` aren't the form's to send.
+    fn read_rows<'a>(
+        &'a self,
+        request: &'a Request,
+        sent: &'a serde_json::Map<String, serde_json::Value>,
+        keys: (Option<&'a str>, Option<&'a str>),
+        left_out: &'a [&'static str],
+        reader: Reader<'a>,
+    ) -> Boxed<'a, ReadRows>;
+
+    /// The resource's records in `base`, another's relation as a boxed query: those rows are drawn
+    /// from.
+    fn lines<'a>(
+        &'a self,
+        request: &'a Request,
+        base: Box<dyn Any + Send>,
+        asked: LinesAsked,
+    ) -> Boxed<'a, Vec<Record>>;
+
+    /// Whether the user may do that to a record of rows: its policy's answer, whatever forms and
+    /// buttons the resource has of its own.
+    fn may_of_line<'a>(&'a self, request: &'a Request, of: OfLine<'a>) -> Boxed<'a, Answer>;
+
+    /// The key, the title and the number in a column of a record of rows.
+    fn line_key(&self, line: &Record) -> String;
+    fn line_title(&self, line: &Record) -> String;
+    fn line_number(&self, line: &Record, column: &str) -> Option<i64>;
+
+    /// Deletes records removed from the rows of `parent`, as the resource's `destroy` does;
+    /// answers with their files, for [`forget_line_files`](Self::forget_line_files).
+    fn delete_lines<'a>(
+        &'a self,
+        request: &'a Request,
+        parent: crate::parent::FoundParent,
+        lines: Vec<Record>,
+    ) -> Boxed<'a, LineFiles>;
+
+    /// Removes the files of the records that are gone.
+    fn forget_line_files(&self, files: LineFiles) -> Boxed<'_, ()>;
+
     /// The fields a form's draft never keeps: passwords, secrets and files.
     fn unkept_fields(&self) -> Vec<&'static str>;
     /// The columns of the record with this key that hold an encrypted value, each with its plain
@@ -513,7 +559,7 @@ pub(crate) trait AnyResource: Send + Sync {
     fn store<'a>(
         &'a self,
         request: &'a Request,
-        hidden: Vec<&'static str>,
+        sent: (Vec<&'static str>, SentRows),
         picking: Option<&'a form::Picker>,
         seen: Seen<'a>,
         via: Option<Via>,
@@ -838,6 +884,8 @@ pub(crate) struct Removed {
     pub files: Vec<String>,
     /// The fields hidden as the form was sent, whose files stay as they are.
     pub hidden: Vec<&'static str>,
+    /// The rows it sent for the has-manys it writes.
+    pub rows: SentRows,
 }
 
 /// The form for an existing record.

@@ -1,0 +1,15 @@
+error[E0609]: no field `lines` on type `StoreOrder`
+  --> tests/compile-fail/rows_without_field.rs:28:44
+   |
+28 | #[navis::resource(input = StoreOrder, rows(lines))]
+   |                                            ^^^^^ unknown field
+   |
+   = note: available field is: `number`
+
+error[E0609]: no field `lines` on type `&mut StoreOrder`
+  --> tests/compile-fail/rows_without_field.rs:28:44
+   |
+28 | #[navis::resource(input = StoreOrder, rows(lines))]
+   |                                            ^^^^^ unknown field
+   |
+   = note: available field is: `number`

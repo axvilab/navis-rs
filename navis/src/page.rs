@@ -299,6 +299,11 @@ impl ErasedPage {
             .ok_or_else(|| laravel::Error::msg("Navis: an `allowed` is asked only in a request of the panel"))
     }
 
+    /// `text` in the visit's language.
+    pub(crate) fn text(&self, text: &str) -> String {
+        self.i18n.get(&self.lang, text, &[])
+    }
+
     /// Remembers this context as the one of the visit `request` belongs to.
     pub(crate) fn remember(self, request: &laravel::http::Request) {
         if let Some(visiting) = request.extension::<Arc<Visiting>>() {

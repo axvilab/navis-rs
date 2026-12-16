@@ -39,6 +39,13 @@ pub(crate) struct Parts {
     pub fieldset: Option<Fieldset>,
 }
 
+impl Parts {
+    /// Whether a step, a tab or a fieldset starts.
+    pub(crate) const fn any(&self) -> bool {
+        self.step.is_some() || self.tab.is_some() || self.fieldset.is_some()
+    }
+}
+
 /// The container's own columns, and the step, tab, section and fieldset announced, waiting for
 /// the field or detail named next. The cursor allows each one's options only right after it, so
 /// one is always waiting when they are set.
