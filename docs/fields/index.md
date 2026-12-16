@@ -34,12 +34,12 @@ do.
 
 | Type in the input struct | Field | Can also be |
 |---|---|---|
-| `String` | a line of text | several lines, Markdown, with suggestions |
-| `i64`, `i32`, `f64` | a number | an amount of money |
+| `String` | [a line of text](text.md) | [several lines](text.md#several-lines), [Markdown](text.md#markdown), [with suggestions](text.md#suggestions) |
+| `i64`, `i32`, `f64` | [a number](numbers.md) | [an amount of money](numbers.md#money) |
 | `bool` | [a switch](choices.md#a-switch) | |
 | an enum | [a select](choices.md#a-select) | [with search](choices.md#with-search), [buttons](choices.md#buttons), [radio buttons](choices.md#radio-buttons) |
 | `Vec` of an enum | [boxes to tick](choices.md#several-values) | a select of several |
-| `Date`, `Time`, `Timestamp` | a date, a time, or both | |
+| `Date`, `Time`, `Timestamp` | [a date, a time, or both](dates.md) | |
 | `UploadedFile` | an upload | a picture with its preview |
 | `Vec<String>` | a list of lines | |
 | `Vec` of a struct | a list of small forms | |
@@ -48,6 +48,30 @@ do.
 An `Option` around any of them makes the field optional.
 
 ## What they look like
+
+### [Text](text.md)
+
+![A line of text](images/text-light.png)
+
+### [Several lines](text.md#several-lines)
+
+![A box of several lines](images/textarea-light.png)
+
+### [Markdown](text.md#markdown)
+
+![A Markdown editor](images/markdown-light.png)
+
+### [Numbers](numbers.md)
+
+![Two numbers](images/number-light.png)
+
+### [Money](numbers.md#money)
+
+![An amount in euros](images/money-light.png)
+
+### [Dates and times](dates.md)
+
+![A date, a time and both](images/dates-light.png)
 
 ### [Switch](choices.md#a-switch)
 

@@ -10,6 +10,7 @@ const puppeteer = require(process.env.PUPPETEER || 'puppeteer-core')
 const address = process.env.ADDRESS || 'http://127.0.0.1:8096'
 const docs = path.join(__dirname, '../../docs')
 const product = '/admin/products/1/edit'
+const voyage = '/admin/voyages/1/edit'
 
 // `fields` are the form's fields in the picture, one under another; the rest of the page is hidden.
 // `open` runs before it is taken, and `below` is the room for what then hangs under the fields.
@@ -18,6 +19,13 @@ const pictures = [
   { file: 'start/sign-in', page: '/admin/login', guest: true },
   { file: 'start/suppliers', page: '/admin/suppliers' },
   { file: 'start/supplier-form', page: '/admin/suppliers/1/edit' },
+  { file: 'fields/text', page: voyage, fields: ['name'] },
+  { file: 'fields/textarea', page: voyage, fields: ['cargo'] },
+  { file: 'fields/markdown', page: voyage, fields: ['report'], column: 640 },
+  { file: 'fields/number', page: voyage, fields: ['crew', 'distance'] },
+  { file: 'fields/money', page: voyage, fields: ['freight_cents'] },
+  { file: 'fields/dates', page: voyage, fields: ['departs_on', 'boards_at', 'arrives_at'] },
+  { file: 'fields/calendar', page: voyage, fields: ['departs_on'], open: calendar('departs_on'), below: 340 },
   { file: 'fields/switch', page: product, fields: ['is_featured'] },
   { file: 'fields/select', page: product, fields: ['category'] },
   { file: 'fields/select-search', page: product, fields: ['origin'], open: search('origin', 'po'), below: 80 },
@@ -41,6 +49,15 @@ function search(field, text) {
   }
 }
 
+function calendar(field) {
+  return async (page) => {
+    await page.click(`.nv-control:has([name=${field}]) button`)
+    // Off the button, whose tooltip would show.
+    await page.mouse.move(0, 0)
+    await pause()
+  }
+}
+
 // Long enough for a list to open and to be searched.
 function pause() {
   return new Promise((done) => setTimeout(done, 500))
@@ -53,8 +70,8 @@ async function signIn(page) {
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.click('form button[type=submit]')])
 }
 
-// Leaves only the named fields, in the middle 400 pixels: a phone shows little more than those.
-function isolate(fields) {
+// Leaves only the named fields, in the middle, 400 pixels wide unless the picture says: a phone shows little more than those.
+function isolate(fields, column) {
   // A list's field is named `finishes[]` or `finishes[0]`.
   const control = (field) => document.querySelector(`[name="${field}"], [name^="${field}["]`)
   const grid = control(fields[0]).closest('.nv-form-grid')
@@ -70,7 +87,7 @@ function isolate(fields) {
   }
   Object.assign(grid.style, {
     gridTemplateColumns: 'minmax(0, 1fr)',
-    width: '400px',
+    width: `${column}px`,
     margin: '0 auto',
     paddingTop: '32px',
   })
@@ -82,7 +99,7 @@ async function take(page, picture, theme) {
   const answer = await page.goto(address + picture.page, { waitUntil: 'networkidle0' })
   if (!answer.ok()) throw new Error(`${picture.page} answers ${answer.status()}`)
 
-  const bottom = picture.fields ? await page.evaluate(isolate, picture.fields) : 0
+  const bottom = picture.fields ? await page.evaluate(isolate, picture.fields, picture.column || 400) : 0
   if (picture.open) await picture.open(page)
 
   const [folder, name] = picture.file.split('/')

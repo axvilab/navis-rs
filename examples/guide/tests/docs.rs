@@ -10,6 +10,7 @@ const SOURCES: &str = concat!(
     include_str!("../src/start/generated.rs"),
     include_str!("../src/start/supplier.rs"),
     include_str!("../src/user.rs"),
+    include_str!("../src/values.rs"),
 );
 
 #[test]
