@@ -5,6 +5,7 @@
 use laravel::axum::http::request::Parts;
 use laravel::time::civil::Date;
 
+use super::filter::Starts;
 use super::list::ListState;
 use super::*;
 use crate::action::slug_of;
@@ -107,6 +108,15 @@ impl TabSpec {
     }
 }
 
+/// `names` for a message that says what there is: "its tabs are `paid`, `unpaid`".
+fn those<'a>(what: &str, names: impl Iterator<Item = &'a str>) -> String {
+    let names: Vec<String> = names.map(|name| format!("`{name}`")).collect();
+    match names.is_empty() {
+        true => format!("{what} are none"),
+        false => format!("{what} are {}", names.join(", ")),
+    }
+}
+
 /// The built-in tab of every record, which comes first.
 pub(crate) const ALL: &str = "All";
 
@@ -147,6 +157,45 @@ impl<M: Model> TableSpec<M> {
                 .collect(),
             ..ListState::default()
         }
+    }
+
+    /// The list as it opens on the day `today`, then with the tab `tab` open and each of `filters`,
+    /// by its name, set to its values; or what the table doesn't have.
+    pub(crate) fn narrowed(
+        &self,
+        tab: Option<&str>,
+        filters: &[(&'static str, Starts)],
+        today: Date,
+    ) -> Result<ListState, String> {
+        let mut state = self.opens_with(today);
+        if let Some(asked) = tab {
+            state.tab = match self.tab(asked) {
+                Some(tab) => Some(tab.slug.clone()),
+                None if self.all_tab && !self.tabs.is_empty() && asked == slug_of(ALL) => None,
+                None => {
+                    let tabs = self.tabs.iter().map(|tab| tab.slug.as_str());
+                    return Err(format!("has no tab `{asked}`; {}", those("its tabs", tabs)));
+                }
+            };
+            state.written_out = true;
+        }
+        for (name, values) in filters {
+            let Some(filter) = self.filters.iter().find(|filter| filter.name == *name) else {
+                let names = self.filters.iter().map(|filter| filter.name);
+                return Err(format!("has no filter `{name}`; {}", those("its filters", names)));
+            };
+            if matches!(values, Starts::Values(_)) && filter.asks_for_range() {
+                return Err(format!(
+                    "asks for a range in its filter `{name}`, such as `from..=to` or `from..`"
+                ));
+            }
+            let text = filter
+                .set_to(values, today)
+                .ok_or_else(|| format!("can't set its filter `{name}` to these values"))?;
+            state.filters.retain(|(set, _)| set != name);
+            state.filters.push(((*name).to_owned(), text));
+        }
+        Ok(state)
     }
 
     /// Whether the list opens as its user left it, where the panel says `panel`: `None` where no

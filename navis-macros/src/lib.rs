@@ -841,6 +841,20 @@ impl Settings {
     }
 }
 
+/// Tells the compiler which forms the resource has and which input struct each is sent as, so a
+/// test fills in only a form there is, by its own fields.
+fn forms(resource: &Type, store: Option<&Type>, update: Option<&Type>) -> proc_macro2::TokenStream {
+    let form = |of: proc_macro2::TokenStream, input: &Type| {
+        quote! {
+            impl ::navis::__private::HasForm<::navis::__private::#of> for #resource {}
+            impl ::navis::__private::SentAs<::navis::__private::#of, #input> for #resource {}
+        }
+    };
+    let store = store.map(|input| form(quote!(NewRecord), input));
+    let update = update.map(|input| form(quote!(StoredRecord), input));
+    quote! { #store #update }
+}
+
 /// Saving a record from a form: through the input structs, those the resource's `store` and
 /// `update` take or the one `input = ..` names, or not at all without one. Each file field is
 /// taken out of the struct before it fills the model, stored, and its path written into the
@@ -1238,7 +1252,10 @@ fn writes(
         Some(input) => quote!(::navis::__private::check::<#input>(request).await),
         None => quote!(::std::result::Result::Ok(::std::option::Option::None)),
     };
+    let forms = forms(resource, store_input.as_ref(), update_input.as_ref());
     Ok(quote! {
+        #forms
+
         impl ::navis::__private::Writes for #resource {
             fn fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
                 #store_fields
