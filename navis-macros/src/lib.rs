@@ -463,13 +463,22 @@ impl Action {
 impl Handlers {
     /// The type of user the handlers name; the panel checks at start that they all name one.
     fn user(&self) -> Option<&Type> {
+        self.written().next().map(|(_, user)| user)
+    }
+
+    /// The handlers of forms and of deleting, those the resource has.
+    fn handlers(&self) -> impl Iterator<Item = &Handler> {
         [&self.create, &self.edit, &self.store, &self.update, &self.destroy]
             .into_iter()
-            .filter_map(|handler| handler.as_ref())
-            .map(|handler| &handler.user)
-            .chain(self.allowed.as_ref().map(|allowed| &allowed.user))
-            .chain(self.badge.as_ref().map(|badge| &badge.user))
-            .next()
+            .flatten()
+    }
+
+    /// Every function taken out of the `impl`, with the type of user it names.
+    fn written(&self) -> impl Iterator<Item = (&syn::ImplItemFn, &Type)> {
+        self.handlers()
+            .map(|handler| (&handler.function, &handler.user))
+            .chain(self.allowed.as_ref().map(|allowed| (&allowed.function, &allowed.user)))
+            .chain(self.badge.as_ref().map(|badge| (&badge.function, &badge.user)))
     }
 
     /// Takes the resource's handlers out of the trait's `impl`.
@@ -499,14 +508,8 @@ impl Handlers {
 
     /// The handlers as the resource's own functions.
     fn functions(&self, target: &Target<'_>) -> proc_macro2::TokenStream {
-        let handlers = [&self.create, &self.edit, &self.store, &self.update, &self.destroy];
-        let functions = handlers
-            .iter()
-            .filter_map(|handler| handler.as_ref())
-            .map(|handler| &handler.function)
-            .chain(self.allowed.as_ref().map(|allowed| &allowed.function))
-            .chain(self.badge.as_ref().map(|badge| &badge.function));
-        if handlers.iter().all(|handler| handler.is_none()) && self.allowed.is_none() && self.badge.is_none() {
+        let functions: Vec<_> = self.written().map(|(function, _)| function).collect();
+        if functions.is_empty() {
             return quote! {};
         }
         let (generics, resource, bounds) = target.split();
@@ -520,14 +523,10 @@ impl Handlers {
     /// The types of user the handlers, `allowed` and `fn query`'s `user` are written for, by
     /// the function's name, for the panel to check at start against its own.
     fn users(&self, scope: Option<&Type>) -> proc_macro2::TokenStream {
-        let handlers = [&self.create, &self.edit, &self.store, &self.update, &self.destroy];
-        let users = handlers
-            .iter()
-            .filter_map(|handler| handler.as_ref())
-            .map(|handler| (handler.action.name(), &handler.user))
-            .chain(self.allowed.as_ref().map(|allowed| ("allowed", &allowed.user)))
-            .chain(self.badge.as_ref().map(|badge| ("badge", &badge.user)))
-            .chain(scope.map(|user| ("query", user)))
+        let users = self
+            .written()
+            .map(|(function, user)| (function.sig.ident.to_string(), user))
+            .chain(scope.map(|user| ("query".to_owned(), user)))
             .map(|(name, user)| quote!((#name, ::navis::__private::UserType::of::<#user>())));
         quote! {
             fn users() -> ::std::vec::Vec<(&'static str, ::navis::__private::UserType)> {
@@ -535,32 +534,26 @@ impl Handlers {
             }
         }
     }
-}
 
-impl Handlers {
     /// What the handlers' extractors take besides the context, such as the parent of a related
     /// list, by the function's name: the panel reads it only for a handler that asks, and checks
     /// at start that it can be there.
     fn needs(&self, model: &Type) -> proc_macro2::TokenStream {
-        let handlers = [&self.create, &self.edit, &self.store, &self.update, &self.destroy];
-        let needs = handlers
-            .iter()
-            .filter_map(|handler| handler.as_ref())
-            .flat_map(|handler| {
-                let name = handler.action.name();
-                let state = quote::format_ident!("{}", handler.action.state());
-                // Through the probe: a type that isn't an extractor there is reported once, by its
-                // extraction.
-                handler.extracted.iter().map(move |kind| {
-                    quote! {
-                        if let ::std::option::Option::Some(need) =
-                            (&::navis::__private::NeedProbe::<#kind, ::navis::state::#state<#model>>::new()).need()
-                        {
-                            needs.push((#name, need));
-                        }
+        let needs = self.handlers().flat_map(|handler| {
+            let name = handler.action.name();
+            let state = quote::format_ident!("{}", handler.action.state());
+            // Through the probe: a type that isn't an extractor there is reported once, by its
+            // extraction.
+            handler.extracted.iter().map(move |kind| {
+                quote! {
+                    if let ::std::option::Option::Some(need) =
+                        (&::navis::__private::NeedProbe::<#kind, ::navis::state::#state<#model>>::new()).need()
+                    {
+                        needs.push((#name, need));
                     }
-                })
-            });
+                }
+            })
+        });
         quote! {
             fn needs() -> ::std::vec::Vec<(&'static str, ::navis::__private::Need)> {
                 #[allow(unused_imports)]
