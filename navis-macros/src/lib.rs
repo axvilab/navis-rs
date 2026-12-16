@@ -118,7 +118,8 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
     if let Err(error) = resource_slug(&mut item) {
         return error.to_compile_error().into();
     }
-    let resource = &item.self_ty;
+    let target = Target::of(&item);
+    let (generics, resource, bounds) = target.split();
     let model = item.items.iter().find_map(|item| match item {
         ImplItem::Type(alias) if alias.ident == "Model" => Some(&alias.ty),
         _ => None,
@@ -140,7 +141,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let users = handlers.users(scope.as_ref().map(|(_, user)| user));
     let needs = handlers.needs(model);
     let access = access(
-        resource,
+        &target,
         model,
         (
             settings.policy.as_ref(),
@@ -162,7 +163,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
                         let ::std::option::Option::Some(user) = request.user::<#user>().await? else {
                             return ::std::result::Result::Err(::navis::__private::forbidden());
                         };
-                        ::std::result::Result::Ok(#resource::query(<#model>::query(), &user))
+                        ::std::result::Result::Ok(<#resource>::query(<#model>::query(), &user))
                     }
                 }
 
@@ -177,7 +178,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
                 }
             },
             quote! {
-                impl #resource {
+                impl #generics #resource #bounds {
                     #function
                 }
             },
@@ -195,12 +196,22 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
             quote! {},
         ),
     };
-    let writes = match writes(resource, model, &settings, &handlers) {
+    let writes = match writes(&target, model, &settings, &handlers) {
         Ok(writes) => writes,
         Err(error) => return error.to_compile_error().into(),
     };
-    let relations = relations(resource, model, &settings, &handlers);
-    let handler_impl = handlers.functions(resource);
+    let relations = relations(&target, model, &settings, &handlers);
+    let handler_impl = handlers.functions(&target);
+    let user = handlers.user().or(scope.as_ref().map(|(_, user)| user));
+    let for_panels = for_panels(&target, user);
+    // A generic resource has no one type to register: only a plugin, which knows its user, adds it.
+    let registered = (!settings.plugin && item.generics.params.is_empty()).then(|| {
+        quote! {
+            ::navis::__private::inventory::submit! {
+                ::navis::__private::Registration::of::<#resource>()
+            }
+        }
+    });
 
     quote! {
         #item
@@ -215,7 +226,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
 
         #handler_impl
 
-        impl ::navis::__private::Queries for #resource {
+        impl #generics ::navis::__private::Queries for #resource #bounds {
             fn query() -> ::navis::__private::Builder<#model> {
                 <#model>::query()
             }
@@ -231,11 +242,51 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
             }
         }
 
-        ::navis::__private::inventory::submit! {
-            ::navis::__private::Registration::of::<#resource>()
-        }
+        #for_panels
+
+        #registered
     }
     .into()
+}
+
+/// The type an `impl Resource` is for, and the generics each `impl` written beside it repeats.
+struct Target<'a> {
+    resource: &'a Type,
+    generics: &'a syn::Generics,
+}
+
+impl<'a> Target<'a> {
+    fn of(item: &'a ItemImpl) -> Self {
+        Self {
+            resource: &item.self_ty,
+            generics: &item.generics,
+        }
+    }
+
+    /// `impl <1> Trait for <2> <3>`.
+    fn split(&self) -> (syn::ImplGenerics<'a>, &'a Type, Option<&'a syn::WhereClause>) {
+        let (generics, _, bounds) = self.generics.split_for_impl();
+        (generics, self.resource, bounds)
+    }
+}
+
+/// The panels that can have the resource: those of the user its functions name, or any panel when
+/// they name none.
+fn for_panels(target: &Target<'_>, user: Option<&Type>) -> proc_macro2::TokenStream {
+    let (generics, resource, bounds) = target.split();
+    match user {
+        Some(user) => quote! {
+            impl #generics ::navis::PanelResource<#user> for #resource #bounds {}
+        },
+        None => {
+            let mut any = target.generics.clone();
+            any.params.push(syn::parse_quote!(__NavisUser: ::navis::PanelUser));
+            let (any, _, _) = any.split_for_impl();
+            quote! {
+                impl #any ::navis::PanelResource<__NavisUser> for #resource #bounds {}
+            }
+        }
+    }
 }
 
 /// The resource's functions that return a container with a cursor, and the container's type:
@@ -419,6 +470,17 @@ impl Action {
 }
 
 impl Handlers {
+    /// The type of user the handlers name; the panel checks at start that they all name one.
+    fn user(&self) -> Option<&Type> {
+        [&self.create, &self.edit, &self.store, &self.update, &self.destroy]
+            .into_iter()
+            .filter_map(|handler| handler.as_ref())
+            .map(|handler| &handler.user)
+            .chain(self.allowed.as_ref().map(|allowed| &allowed.user))
+            .chain(self.badge.as_ref().map(|badge| &badge.user))
+            .next()
+    }
+
     /// Takes the resource's handlers out of the trait's `impl`.
     fn take(item: &mut ItemImpl) -> syn::Result<Self> {
         let mut handlers = Self::default();
@@ -445,7 +507,7 @@ impl Handlers {
     }
 
     /// The handlers as the resource's own functions.
-    fn functions(&self, resource: &Type) -> proc_macro2::TokenStream {
+    fn functions(&self, target: &Target<'_>) -> proc_macro2::TokenStream {
         let handlers = [&self.create, &self.edit, &self.store, &self.update, &self.destroy];
         let functions = handlers
             .iter()
@@ -456,8 +518,9 @@ impl Handlers {
         if handlers.iter().all(|handler| handler.is_none()) && self.allowed.is_none() && self.badge.is_none() {
             return quote! {};
         }
+        let (generics, resource, bounds) = target.split();
         quote! {
-            impl #resource {
+            impl #generics #resource #bounds {
                 #(#functions)*
             }
         }
@@ -688,7 +751,7 @@ impl Badge {
                 Output = ::navis::__private::Result<::std::option::Option<::navis::block::Badge>>,
             > + Send + 'static {
                 let cx = cx.clone().typed::<#user>();
-                async move { #resource::badge(cx?).await }
+                async move { <#resource>::badge(cx?).await }
             }
         }
     }
@@ -697,6 +760,8 @@ impl Badge {
 /// What `#[navis::resource(..)]` was given.
 #[derive(Default)]
 struct Settings {
+    /// Not registered by itself: a plugin adds it.
+    plugin: bool,
     input: Option<Type>,
     policy: Option<Path>,
     files: Vec<syn::Ident>,
@@ -798,7 +863,9 @@ impl Settings {
     fn parse(arguments: TokenStream) -> syn::Result<Self> {
         let mut settings = Self::default();
         let parser = syn::meta::parser(|meta| {
-            if meta.path.is_ident("input") {
+            if meta.path.is_ident("plugin") {
+                settings.plugin = true;
+            } else if meta.path.is_ident("input") {
                 settings.input = Some(meta.value()?.parse()?);
             } else if meta.path.is_ident("policy") {
                 settings.policy = Some(meta.value()?.parse()?);
@@ -843,11 +910,12 @@ impl Settings {
 
 /// Tells the compiler which forms the resource has and which input struct each is sent as, so a
 /// test fills in only a form there is, by its own fields.
-fn forms(resource: &Type, store: Option<&Type>, update: Option<&Type>) -> proc_macro2::TokenStream {
+fn forms(target: &Target<'_>, store: Option<&Type>, update: Option<&Type>) -> proc_macro2::TokenStream {
+    let (generics, resource, bounds) = target.split();
     let form = |of: proc_macro2::TokenStream, input: &Type| {
         quote! {
-            impl ::navis::__private::HasForm<::navis::__private::#of> for #resource {}
-            impl ::navis::__private::SentAs<::navis::__private::#of, #input> for #resource {}
+            impl #generics ::navis::__private::HasForm<::navis::__private::#of> for #resource #bounds {}
+            impl #generics ::navis::__private::SentAs<::navis::__private::#of, #input> for #resource #bounds {}
         }
     };
     let store = store.map(|input| form(quote!(NewRecord), input));
@@ -861,11 +929,12 @@ fn forms(resource: &Type, store: Option<&Type>, update: Option<&Type>) -> proc_m
 /// column of the same name. A resource's own `store` and `update` get the builder filled so,
 /// and its `destroy` deletes.
 fn writes(
-    resource: &Type,
+    target: &Target<'_>,
     model: &Type,
     settings: &Settings,
     handlers: &Handlers,
 ) -> syn::Result<proc_macro2::TokenStream> {
+    let (generics, resource, bounds) = target.split();
     let files = &settings.files;
     let json = &settings.json;
     let synced: Vec<&syn::Ident> = settings
@@ -947,7 +1016,7 @@ fn writes(
             ));
         }
         return Ok(quote! {
-            impl ::navis::__private::Writes for #resource {
+            impl #generics ::navis::__private::Writes for #resource #bounds {
                 fn fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
                     ::std::option::Option::None
                 }
@@ -1114,7 +1183,7 @@ fn writes(
                         let mut write = ::navis::__private::CreateBuilder::<#model>::new() #fill;
                         #set_json
                         #set_new
-                        ::std::convert::identity::<#answer>(#resource::store(#(#arguments,)* &input, #builder).await)
+                        ::std::convert::identity::<#answer>(<#resource>::store(#(#arguments,)* &input, #builder).await)
                     }
                     .await;
                     #put_rows
@@ -1227,7 +1296,7 @@ fn writes(
                             }
                         )*
                         #keep_own
-                        ::std::convert::identity::<#answer>(#resource::update(#(#arguments,)* &input, #builder).await)
+                        ::std::convert::identity::<#answer>(<#resource>::update(#(#arguments,)* &input, #builder).await)
                     }
                     .await;
                     #put_rows
@@ -1252,11 +1321,11 @@ fn writes(
         Some(input) => quote!(::navis::__private::check::<#input>(request).await),
         None => quote!(::std::result::Result::Ok(::std::option::Option::None)),
     };
-    let forms = forms(resource, store_input.as_ref(), update_input.as_ref());
+    let forms = forms(target, store_input.as_ref(), update_input.as_ref());
     Ok(quote! {
         #forms
 
-        impl ::navis::__private::Writes for #resource {
+        impl #generics ::navis::__private::Writes for #resource #bounds {
             fn fields() -> ::std::option::Option<::std::vec::Vec<::navis::__private::Field>> {
                 #store_fields
             }
@@ -1309,7 +1378,7 @@ fn starts(resource: &Type, model: &Type, handlers: &Handlers) -> proc_macro2::To
             let user = &handler.user;
             let (arguments, extracts) = handler.extracts(model);
             let answer = quote_spanned! {handler.output_span()=>
-                ::navis::__private::start_values(#resource::create(#(#arguments,)*).await, "create")
+                ::navis::__private::start_values(<#resource>::create(#(#arguments,)*).await, "create")
             };
             quote! {
                 #[allow(unused_mut)]
@@ -1336,7 +1405,7 @@ fn starts(resource: &Type, model: &Type, handlers: &Handlers) -> proc_macro2::To
             let user = &handler.user;
             let (arguments, extracts) = handler.extracts(model);
             let answer = quote_spanned! {handler.output_span()=>
-                ::navis::__private::start_values(#resource::edit(#(#arguments,)*).await, "edit")
+                ::navis::__private::start_values(<#resource>::edit(#(#arguments,)*).await, "edit")
             };
             quote! {
                 async fn edit_values(
@@ -1388,7 +1457,7 @@ fn destroys(resource: &Type, model: &Type, handler: Option<&Handler>) -> proc_ma
             };
             ::navis::__private::with_record(&mut parts, ::std::boxed::Box::new(::std::clone::Clone::clone(&record)));
             #(#extracts)*
-            ::std::convert::identity::<#answer>(#resource::destroy(#(#arguments,)* #record).await)
+            ::std::convert::identity::<#answer>(<#resource>::destroy(#(#arguments,)* #record).await)
         }
     }
 }
@@ -1433,11 +1502,12 @@ fn rows_of(model: &Type, relation: &Relation, inputs: (Option<&Type>, Option<&Ty
 /// one of its relations doesn't compile. Which kind each is, the probe's traits find from what
 /// the method returns, the first of them that fits.
 fn relations<'a>(
-    resource: &Type,
+    target: &Target<'_>,
     model: &Type,
     settings: &'a Settings,
     handlers: &'a Handlers,
 ) -> proc_macro2::TokenStream {
+    let (generics, resource, bounds) = target.split();
     let own = |handler: Option<&'a Handler>| handler.and_then(|handler| handler.input.as_ref());
     let inputs = (
         own(handlers.store.as_ref()).or(settings.input.as_ref()),
@@ -1468,7 +1538,7 @@ fn relations<'a>(
         }
     });
     quote! {
-        impl ::navis::__private::Relating for #resource {
+        impl #generics ::navis::__private::Relating for #resource #bounds {
             fn declared() -> ::std::vec::Vec<::navis::__private::RelationSpec> {
                 #[allow(unused_imports)]
                 use ::navis::__private::{ToMany as _, ToModel as _, ToMorph as _};
@@ -1481,11 +1551,12 @@ fn relations<'a>(
 /// Who may do what: the policy's answer, the resource's `allowed`, or "yes" when the resource
 /// has neither.
 fn access(
-    resource: &Type,
+    target: &Target<'_>,
     model: &Type,
     (policy, allowed, badge): (Option<&Path>, Option<&Allowed>, Option<&Badge>),
     (users, needs): (&proc_macro2::TokenStream, &proc_macro2::TokenStream),
 ) -> proc_macro2::TokenStream {
+    let (generics, resource, bounds) = target.split();
     let badge = badge.map(|badge| badge.menu_badge(resource));
     let (has_policy, answer) = match (policy, allowed) {
         (_, Some(allowed)) => {
@@ -1496,7 +1567,7 @@ fn access(
                     let ::std::option::Option::Some(cx) = ::navis::__private::page_context::<#user>(request).await? else {
                         return ::navis::__private::Allowance::answer(false);
                     };
-                    ::navis::__private::Allowance::answer(#resource::allowed(&cx, operation).await)
+                    ::navis::__private::Allowance::answer(<#resource>::allowed(&cx, operation).await)
                 },
             )
         }
@@ -1515,7 +1586,7 @@ fn access(
         (None, None) => (false, quote! { ::navis::__private::Allowance::answer(true) }),
     };
     quote! {
-        impl ::navis::__private::Access for #resource {
+        impl #generics ::navis::__private::Access for #resource #bounds {
             const HAS_POLICY: bool = #has_policy;
 
             #[allow(unused_variables)]
@@ -1678,16 +1749,19 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     let mut badge: Option<Path> = None;
     let mut resource: Option<Path> = None;
     let mut dashboard = false;
+    let mut plugin = false;
     // The settings the dashboard doesn't take, where they are written.
     let mut not_for_dashboard: Vec<(String, proc_macro2::Span)> = Vec::new();
     let parser = syn::meta::parser(|meta| {
         if let Some(name) = meta.path.get_ident()
-            && !["dashboard", "label", "icon"].contains(&name.to_string().as_str())
+            && !["dashboard", "label", "icon", "plugin"].contains(&name.to_string().as_str())
         {
             not_for_dashboard.push((name.to_string(), name.span()));
         }
         if meta.path.is_ident("dashboard") {
             dashboard = true;
+        } else if meta.path.is_ident("plugin") {
+            plugin = true;
         } else if meta.path.is_ident("slug") {
             slug = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("label") {
@@ -1793,12 +1867,7 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     // Through a constant, so a parent that can't hold an entry is an error of the compiler.
     let under = under.map_or_else(
         || quote!(None),
-        |under| {
-            quote_spanned!(under.span()=> Some({
-                const UNDER: ::navis::MenuParent = ::navis::MenuParent::of::<#under>();
-                UNDER
-            }))
-        },
+        |under| quote_spanned!(under.span()=> Some(::navis::MenuParent::of::<#under>())),
     );
     let allowed = allowed.map_or_else(
         || quote!(None),
@@ -1811,36 +1880,15 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
                 },
                 None => quote!(::navis::__private::page_allowed::<#user>(#allowed, cx)),
             };
-            quote!(Some({
-                fn __navis_allowed(
-                    cx: &::navis::__private::ErasedPage,
-                    record: ::std::option::Option<&dyn ::std::any::Any>,
-                ) -> bool {
-                    let _ = &record;
-                    #check
-                }
-                __navis_allowed
+            quote!(Some(|cx, record| {
+                let _ = &record;
+                #check
             }))
         },
     );
     let badge = badge.map_or_else(
         || quote!(None),
-        |badge| {
-            quote!(Some({
-                fn __navis_badge(
-                    cx: ::navis::__private::ErasedPage,
-                ) -> ::std::pin::Pin<
-                    ::std::boxed::Box<
-                        dyn ::std::future::Future<
-                                Output = ::navis::__private::Result<::std::option::Option<::navis::block::Badge>>,
-                            > + Send,
-                    >,
-                > {
-                    ::std::boxed::Box::pin(async move { #badge(cx.typed::<#user>()?).await })
-                }
-                __navis_badge
-            }))
-        },
+        |badge| quote!(Some(|cx| ::std::boxed::Box::pin(async move { #badge(cx.typed::<#user>()?).await }))),
     );
     // Each argument extracted as the framework extracts a route handler's, in the order written,
     // in the state of a page or of a record's page of its resource's model, so a context of
@@ -1881,27 +1929,46 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
     // A type of the page's name, beside the function, for `navis::url`: a struct with braces
     // lives among the types, the function among the values, so the two don't clash.
     let vis = &function.vis;
+    // SPIKE, both shapes: a page of the panel is `history` for every user; one of a resource is
+    // `detail<U>`, as its address names the resource, which names the user.
+    let (route_generics, type_generics, route_bounds) = function.sig.generics.split_for_impl();
+    let generic_type = resource.is_some() && !function.sig.generics.params.is_empty();
+    let (page_type, named) = if generic_type {
+        let all = &function.sig.generics;
+        let types = all.type_params().map(|kind| &kind.ident);
+        (
+            quote!(#name #type_generics),
+            quote!(#vis struct #name #all #route_bounds { _of: ::std::marker::PhantomData<fn() -> (#(#types,)*)> }),
+        )
+    } else {
+        (quote!(#name), quote!(#vis struct #name {}))
+    };
+    let (route_generics, route_bounds) = if generic_type {
+        (Some(route_generics), route_bounds)
+    } else {
+        (None, None)
+    };
     let route = match (&record, &resource) {
         (Some(_), Some(resource)) => quote! {
-            impl ::navis::url::RecordPageRoute for #name {
+            impl #route_generics ::navis::url::RecordPageRoute for #page_type #route_bounds {
                 const SLUG: &'static str = #slug;
                 type Resource = #resource;
             }
         },
         (None, Some(resource)) => quote! {
-            impl ::navis::url::PageRoute for #name {
+            impl #route_generics ::navis::url::PageRoute for #page_type #route_bounds {
                 const SLUG: &'static str = #slug;
                 const RESOURCE: ::std::option::Option<&'static str> = <#resource as ::navis::Resource>::SLUG;
             }
         },
         _ if dashboard => quote! {
-            impl ::navis::url::PageRoute for #name {
+            impl #route_generics ::navis::url::PageRoute for #page_type #route_bounds {
                 const SLUG: &'static str = #slug;
                 const RESOURCE: ::std::option::Option<&'static str> = ::std::option::Option::None;
             }
         },
         _ => quote! {
-            impl ::navis::url::PageRoute for #name {
+            impl #route_generics ::navis::url::PageRoute for #page_type #route_bounds {
                 const SLUG: &'static str = #slug;
                 const RESOURCE: ::std::option::Option<&'static str> = ::std::option::Option::None;
             }
@@ -1913,47 +1980,51 @@ pub fn page(arguments: TokenStream, item: TokenStream) -> TokenStream {
             }
         },
     };
+    let (generics, _, bounds) = function.sig.generics.split_for_impl();
+    // A generic page has no one type of user to register for: only a plugin adds it.
+    let registered = (!plugin && function.sig.generics.params.is_empty()).then(|| {
+        quote! {
+            ::navis::__private::inventory::submit! {
+                ::navis::__private::OwnPage(<#name as ::navis::PanelPage<#user>>::REGISTRATION)
+            }
+        }
+    });
     quote! {
         #function
 
         #[doc(hidden)]
         #[allow(non_camel_case_types, dead_code)]
-        #vis struct #name {}
+        #named
 
         #route
 
         #(#allows)*
         const _: () = {
-            fn __navis_render(
-                mut parts: ::navis::__private::Parts,
-            ) -> ::std::pin::Pin<
-                ::std::boxed::Box<
-                    dyn ::std::future::Future<Output = ::navis::__private::Result<::navis::Page>> + Send,
-                >,
-            > {
-                ::std::boxed::Box::pin(async move {
-                    #(#extracts)*
-                    #name(#(#arguments),*).await
-                })
+            impl #generics ::navis::PanelPage<#user> for #page_type #bounds {
+                const REGISTRATION: &'static ::navis::__private::PageRegistration =
+                    &::navis::__private::PageRegistration {
+                        name: #page_name,
+                        slug: #slug,
+                        dashboard: #dashboard,
+                        label: #label,
+                        icon: #icon,
+                        group: #group,
+                        sort: #sort,
+                        under: #under,
+                        user: ::std::any::TypeId::of::<#user>,
+                        allowed: #allowed,
+                        render: |mut parts| {
+                            ::std::boxed::Box::pin(async move {
+                                #(#extracts)*
+                                #name(#(#arguments),*).await
+                            })
+                        },
+                        badge: #badge,
+                        resource: #resource_id,
+                        record: #record_id,
+                    };
             }
-            ::navis::__private::inventory::submit! {
-                ::navis::__private::PageRegistration {
-                    name: #page_name,
-                    slug: #slug,
-                    dashboard: #dashboard,
-                    label: #label,
-                    icon: #icon,
-                    group: #group,
-                    sort: #sort,
-                    under: #under,
-                    user: ::std::any::TypeId::of::<#user>,
-                    allowed: #allowed,
-                    render: __navis_render,
-                    badge: #badge,
-                    resource: #resource_id,
-                    record: #record_id,
-                }
-            }
+            #registered
         };
     }
     .into()

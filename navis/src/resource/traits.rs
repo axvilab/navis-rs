@@ -78,30 +78,6 @@ pub trait Access: Resource {
     }
 }
 
-/// Whether the policy allows `operation`: its [`policy_answer`], without the reason.
-pub(super) async fn policy_allows<R: Access>(
-    request: &Request,
-    operation: Operation<'_, R::Model>,
-) -> laravel::Result<bool> {
-    Ok(policy_answer::<R>(request, operation).await?.allowed())
-}
-
-/// The policy's answer about `operation`, asked once a request for each record.
-pub(super) async fn policy_answer<R: Access>(
-    request: &Request,
-    operation: Operation<'_, R::Model>,
-) -> laravel::Result<Answer> {
-    let (name, key) = match &operation {
-        Operation::ViewAny => ("view_any", String::new()),
-        Operation::View(record) => ("view", list::key_of(*record)),
-        Operation::Create => ("create", String::new()),
-        Operation::Update(record) => ("update", list::key_of(*record)),
-        Operation::Delete(record) => ("delete", list::key_of(*record)),
-    };
-    let question = format!("{}::{name}", std::any::type_name::<R>());
-    crate::answers::answer(request, &question, key, R::allows(request, operation)).await
-}
-
 /// What is wrong with the request's input as `T` reads it, or `None`; nothing is saved.
 ///
 /// # Errors

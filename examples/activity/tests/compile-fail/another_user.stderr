@@ -1,0 +1,120 @@
+error[E0277]: `Activities<User>` isn't a resource of a panel whose users are `Officer`
+  --> tests/compile-fail/another_user.rs:41:25
+   |
+41 |             .resource::<Activities<User>>()
+   |              --------   ^^^^^^^^^^^^^^^^ not a resource of this panel
+   |              |
+   |              required by a bound introduced by this call
+   |
+   = note: a resource is marked `#[navis::resource]`, and its functions name the panel's own type of user
+help: the trait `PanelResource<Officer>` is not implemented for `Activities<User>`
+      but trait `PanelResource<User>` is implemented for it
+  --> src/lib.rs
+   |
+   | #[navis::resource(plugin)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `User`, found `Officer`
+note: required by a bound in `navis::Extension::<U>::resource`
+  --> $WORKSPACE/navis/src/plugin.rs
+   |
+   | impl<U: PanelUser> Extension<U> {
+...
+   |     pub fn resource<R: PanelResource<U>>(mut self) -> Self {
+   |                        ^^^^^^^^^^^^^^^^ required by this bound in `Extension::<U>::resource`
+   = note: this error originates in the attribute macro `navis::resource` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Logs` isn't a resource of a panel whose users are `Officer`
+  --> tests/compile-fail/another_user.rs:42:25
+   |
+42 |             .resource::<Logs>()
+   |              --------   ^^^^ not a resource of this panel
+   |              |
+   |              required by a bound introduced by this call
+   |
+   = note: a resource is marked `#[navis::resource]`, and its functions name the panel's own type of user
+help: the trait `PanelResource<Officer>` is not implemented for `Logs`
+      but trait `PanelResource<User>` is implemented for it
+  --> tests/compile-fail/another_user.rs:48:1
+   |
+48 | #[navis::resource(plugin)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `User`, found `Officer`
+note: required by a bound in `navis::Extension::<U>::resource`
+  --> $WORKSPACE/navis/src/plugin.rs
+   |
+   | impl<U: PanelUser> Extension<U> {
+...
+   |     pub fn resource<R: PanelResource<U>>(mut self) -> Self {
+   |                        ^^^^^^^^^^^^^^^^ required by this bound in `Extension::<U>::resource`
+   = note: this error originates in the attribute macro `navis::resource` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `reports` isn't a page of a panel whose users are `Officer`
+  --> tests/compile-fail/another_user.rs:43:21
+   |
+43 |             .page::<reports>()
+   |              ----   ^^^^^^^ not a page of this panel
+   |              |
+   |              required by a bound introduced by this call
+   |
+   = note: a page is an `async fn` marked `#[navis::page]` that takes a `PageContext` of the panel's own type of user
+help: the trait `PanelPage<Officer>` is not implemented for `reports`
+      but trait `PanelPage<User>` is implemented for it
+  --> tests/compile-fail/another_user.rs:56:1
+   |
+56 | #[navis::page(plugin)]
+   | ^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `User`, found `Officer`
+note: required by a bound in `navis::Extension::<U>::page`
+  --> $WORKSPACE/navis/src/plugin.rs
+   |
+   | impl<U: PanelUser> Extension<U> {
+...
+   |     pub fn page<P: PanelPage<U>>(mut self) -> Self {
+   |                    ^^^^^^^^^^^^ required by this bound in `Extension::<U>::page`
+   = note: this error originates in the attribute macro `navis::page` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `ForOfficers` isn't a plugin for a panel whose users are `User`
+  --> tests/compile-fail/another_user.rs:62:41
+   |
+62 |     let _ = Panel::<User>::new().plugin(ForOfficers);
+   |                                  ------ ^^^^^^^^^^^ not a plugin of this panel
+   |                                  |
+   |                                  required by a bound introduced by this call
+   |
+help: the trait `Plugin<User>` is not implemented for `ForOfficers`
+      but trait `Plugin<Officer>` is implemented for it
+  --> tests/compile-fail/another_user.rs:38:1
+   |
+38 | impl Plugin<Officer> for ForOfficers {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `Officer`, found `User`
+note: required by a bound in `Panel::<U>::plugin`
+  --> $WORKSPACE/navis/src/panel.rs
+   |
+   | impl<U: PanelUser> Panel<U> {
+...
+   |     pub fn plugin<P: crate::Plugin<U>>(mut self, plugin: P) -> Self {
+   |                      ^^^^^^^^^^^^^^^^ required by this bound in `Panel::<U>::plugin`
+
+error[E0277]: `ActivityLog<Officer>` isn't a plugin for a panel whose users are `User`
+  --> tests/compile-fail/another_user.rs:63:41
+   |
+63 |     let _ = Panel::<User>::new().plugin(ActivityLog::<Officer>::new());
+   |                                  ------ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not a plugin of this panel
+   |                                  |
+   |                                  required by a bound introduced by this call
+   |
+help: the trait `Plugin<User>` is not implemented for `ActivityLog<Officer>`
+      but trait `Plugin<Officer>` is implemented for it
+  --> src/lib.rs
+   |
+   | impl<U: PanelUser> Plugin<U> for ActivityLog<U> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `Officer`, found `User`
+note: required by a bound in `Panel::<U>::plugin`
+  --> $WORKSPACE/navis/src/panel.rs
+   |
+   | impl<U: PanelUser> Panel<U> {
+...
+   |     pub fn plugin<P: crate::Plugin<U>>(mut self, plugin: P) -> Self {
+   |                      ^^^^^^^^^^^^^^^^ required by this bound in `Panel::<U>::plugin`

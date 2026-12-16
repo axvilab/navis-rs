@@ -41,13 +41,16 @@ pub(super) struct Handle<R: Queries + Access + Writes + Relating> {
     view_layout: Option<ViewLayout<R::Model>>,
     /// The resource's blocks on its screens.
     pub(super) screens: crate::Screens<R::Model>,
+    /// What a plugin and the application change, in the order they do.
+    pub(super) changes: Vec<Arc<Changes<R::Model>>>,
 }
 
 /// A record page's columns and values, and the table that reads them.
 pub(super) type ViewLayout<M> = (Option<form::Columns>, Vec<EntrySpec>, TableSpec<M>);
 
 impl<R: Queries + Access + Writes + Relating> Handle<R> {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(adjusted: &[&Adjusted]) -> Self {
+        let changes = changes_of::<R>(adjusted);
         let name = short_name(std::any::type_name::<R>());
         // `#[navis::resource]` writes the `SLUG` it makes from the name when there is none.
         let slug = R::SLUG.unwrap_or_default().to_owned();
@@ -63,11 +66,16 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 _ => None,
             })
             .collect();
-        let table = R::table(Table::generated(relations.clone()))
+        let table = Changes::table(&changes, R::table(Table::generated(relations.clone())))
             .finished()
             .checked()
             .mark_choices(&choices);
-        let form = fields.map(|fields| checked_form::<R>(fields, apart, &relations).borrow_marks(table.columns()));
+        let form =
+            fields.map(|fields| checked_form::<R>(fields, apart, &relations, &changes).borrow_marks(table.columns()));
+        assert!(
+            form.is_some() || changes.iter().all(|changes| changes.form.is_none()),
+            "Navis: `adjust` changes the form of `{name}`, which has none: it names no input struct"
+        );
         let shelves = form.as_ref().map(|form| form.shelves(&slug)).unwrap_or_default();
         let table = table.on_disks(&shelves);
         let actions = checked_actions::<R>(R::actions(Actions::new()), &shelves);
@@ -101,8 +109,10 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         Self {
             info: Info {
                 slug,
-                label: R::LABEL.map_or_else(|| words(<R::Model as Model>::META.name), str::to_owned),
-                plural: R::PLURAL_LABEL.map_or_else(|| words(name), str::to_owned),
+                label: Changes::last(&changes, |changes| changes.label.as_ref())
+                    .unwrap_or_else(|| R::LABEL.map_or_else(|| words(<R::Model as Model>::META.name), str::to_owned)),
+                plural: Changes::last(&changes, |changes| changes.plural.as_ref())
+                    .unwrap_or_else(|| R::PLURAL_LABEL.map_or_else(|| words(name), str::to_owned)),
                 icon: R::ICON,
                 group: R::GROUP,
                 sort: R::SORT,
@@ -131,6 +141,33 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             view_empty: view.empty_asked(),
             view_layout,
             screens: R::screens(crate::Screens::default()),
+            changes,
+        }
+    }
+
+    /// Whether the user may do `operation`: its [`answer`](Self::answer), without the reason.
+    pub(super) async fn allows(&self, request: &Request, operation: Operation<'_, R::Model>) -> laravel::Result<bool> {
+        Ok(self.answer(request, operation).await?.allowed())
+    }
+
+    /// What the last change that says who may, else the resource itself, answers about
+    /// `operation`, asked once a request for each record.
+    pub(super) async fn answer(
+        &self,
+        request: &Request,
+        operation: Operation<'_, R::Model>,
+    ) -> laravel::Result<Answer> {
+        let (name, key) = match &operation {
+            Operation::ViewAny => ("view_any", String::new()),
+            Operation::View(record) => ("view", list::key_of(*record)),
+            Operation::Create => ("create", String::new()),
+            Operation::Update(record) => ("update", list::key_of(*record)),
+            Operation::Delete(record) => ("delete", list::key_of(*record)),
+        };
+        let question = format!("{}::{name}", std::any::type_name::<R>());
+        match Changes::rights(&self.changes) {
+            Some(rights) => crate::answers::answer(request, &question, key, rights(request, operation)).await,
+            None => crate::answers::answer(request, &question, key, R::allows(request, operation)).await,
         }
     }
 
@@ -407,7 +444,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             rights.push(RowRights {
                 edit: edit.allowed(),
                 edit_refused: refusal::reason(&edit).map(|reason| cx.i18n.get(cx.lang, &reason, &[])),
-                view: self.actions.view && policy_allows::<R>(request, Operation::View(row)).await?,
+                view: self.actions.view && self.allows(request, Operation::View(row)).await?,
                 title,
                 actions,
                 selectable,
@@ -539,8 +576,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             return Ok(allowed);
         }
         let policy = match &spec.gate {
-            Gate::Permission(Permission::Update) => policy_answer::<R>(request, Operation::Update(record)).await?,
-            Gate::Permission(Permission::Delete) => policy_answer::<R>(request, Operation::Delete(record)).await?,
+            Gate::Permission(Permission::Update) => self.answer(request, Operation::Update(record)).await?,
+            Gate::Permission(Permission::Delete) => self.answer(request, Operation::Delete(record)).await?,
             // A copy is a new record, made by someone who sees the record it copies.
             Gate::Permission(Permission::Replicate) => self.may_copy(request, record).await?,
             Gate::Policy(asks) => {
@@ -557,7 +594,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         if !self.edits {
             return Ok(refusal::no());
         }
-        policy_answer::<R>(request, Operation::Update(record)).await
+        self.answer(request, Operation::Update(record)).await
     }
 
     /// Whether the user of `request` may delete `record`, when the resource offers it.
@@ -565,7 +602,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         if !self.actions.delete {
             return Ok(refusal::no());
         }
-        policy_answer::<R>(request, Operation::Delete(record)).await
+        self.answer(request, Operation::Delete(record)).await
     }
 
     /// Whether the user of `request` may make a copy of `record`: a copy is a new record, made
@@ -575,8 +612,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             return Ok(refusal::no());
         }
         Ok(refusal::both(
-            policy_answer::<R>(request, Operation::Create).await?,
-            policy_answer::<R>(request, Operation::View(record)).await?,
+            self.answer(request, Operation::Create).await?,
+            self.answer(request, Operation::View(record)).await?,
         ))
     }
 
@@ -600,7 +637,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             (_, Some(asks)) => Some(asks),
             (Gate::Permission(_), None) => None,
         };
-        let create = policy_answer::<R>(request, Operation::Create).await?;
+        let create = self.answer(request, Operation::Create).await?;
         match own {
             Some(asks) if !refusal::is_plain(&create) => Ok(refusal::both(create, asks(request).await?)),
             _ => Ok(create),
@@ -759,7 +796,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     /// record's encrypted values: nothing for each, when the user may not change the record and so
     /// doesn't read them in its form.
     pub(super) async fn kept_back(&self, request: &Request, record: &R::Model) -> laravel::Result<StartValues> {
-        if policy_allows::<R>(request, Operation::Update(record)).await? {
+        if self.allows(request, Operation::Update(record)).await? {
             return Ok(StartValues::new());
         }
         Ok(crate::encrypted::each(record, &serde_json::Value::Null))
@@ -888,7 +925,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let Some(record) = page.rows.first() else {
             return Ok(None);
         };
-        if !policy_allows::<R>(request, Operation::View(record)).await? {
+        if !self.allows(request, Operation::View(record)).await? {
             return Err(laravel::abort(403));
         }
         let title = R::title(record);

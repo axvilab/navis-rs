@@ -431,7 +431,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         editable: bool,
     ) -> laravel::Result<Offered> {
         let mut offered = offered::<R>(record, owner, title);
-        if editable && self.edits && policy_allows::<R>(request, Operation::Update(record)).await? {
+        if editable && self.edits && self.allows(request, Operation::Update(record)).await? {
             offered.edit = Some(list::key_of(record));
         }
         Ok(offered)

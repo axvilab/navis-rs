@@ -609,7 +609,31 @@ pub struct PageRegistration {
     pub record: Option<fn() -> TypeId>,
 }
 
-inventory::collect!(PageRegistration);
+/// A page of the application's own, which `#[navis::page]` adds by itself.
+#[doc(hidden)]
+pub struct OwnPage(pub &'static PageRegistration);
+
+inventory::collect!(OwnPage);
+
+/// A page written with `#[navis::page]`, for a panel of users of type `U`.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't a page of a panel whose users are `{U}`",
+    label = "not a page of this panel",
+    note = "a page is an `async fn` marked `#[navis::page]` that takes a `PageContext` of the panel's own type of user"
+)]
+pub trait PanelPage<U> {
+    #[doc(hidden)]
+    const REGISTRATION: &'static PageRegistration;
+}
+
+/// The application's own pages, then those its plugins add.
+pub(crate) fn every(added: &[&'static PageRegistration]) -> Vec<&'static PageRegistration> {
+    inventory::iter::<OwnPage>
+        .into_iter()
+        .map(|page| page.0)
+        .chain(added.iter().copied())
+        .collect()
+}
 
 impl PageRegistration {
     /// Whether `user` may open the page, of `record` on a record's page.
@@ -630,9 +654,12 @@ pub(crate) type ResourcePages = BTreeMap<(String, String), &'static PageRegistra
 ///
 /// At start, when a page names a resource the panel doesn't have, shares an address with another
 /// page of the resource, which the attribute can't see, or was written for another type of user.
-pub(crate) fn of_resources<U: 'static>(resources: &[(TypeId, String)]) -> ResourcePages {
+pub(crate) fn of_resources<U: 'static>(
+    every: &[&'static PageRegistration],
+    resources: &[(TypeId, String)],
+) -> ResourcePages {
     let mut pages = BTreeMap::new();
-    for page in inventory::iter::<PageRegistration> {
+    for &page in every {
         let Some(resource) = page.resource else {
             continue;
         };
@@ -665,9 +692,12 @@ pub(crate) fn of_resources<U: 'static>(resources: &[(TypeId, String)]) -> Resour
 ///
 /// At start, when two pages, or a page and a resource, share an address, which the attribute
 /// sees one at a time, or a page was written for another type of user.
-pub(crate) fn all<U: 'static>(resources: &[String]) -> BTreeMap<String, &'static PageRegistration> {
+pub(crate) fn all<U: 'static>(
+    every: &[&'static PageRegistration],
+    resources: &[String],
+) -> BTreeMap<String, &'static PageRegistration> {
     let mut pages = BTreeMap::new();
-    for page in inventory::iter::<PageRegistration> {
+    for &page in every {
         let slug = page.slug;
         if page.resource.is_some() || page.dashboard {
             continue;
@@ -697,10 +727,8 @@ pub(crate) fn all<U: 'static>(resources: &[String]) -> BTreeMap<String, &'static
 ///
 /// At start, when two pages are the dashboard, which the attribute sees one at a time, or it was
 /// written for another type of user.
-pub(crate) fn dashboard<U: 'static>() -> Option<&'static PageRegistration> {
-    let mut pages = inventory::iter::<PageRegistration>
-        .into_iter()
-        .filter(|page| page.dashboard);
+pub(crate) fn dashboard<U: 'static>(every: &[&'static PageRegistration]) -> Option<&'static PageRegistration> {
+    let mut pages = every.iter().copied().filter(|page| page.dashboard);
     let page = pages.next()?;
     if let Some(second) = pages.next() {
         panic!(

@@ -984,13 +984,13 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     pub(super) async fn line_answer(&self, request: &Request, of: OfLine<'_>) -> laravel::Result<Answer> {
         let line = |line: &'_ Record| line.downcast_ref::<R::Model>().cloned();
         match of {
-            OfLine::Create => policy_answer::<R>(request, Operation::Create).await,
+            OfLine::Create => self.answer(request, Operation::Create).await,
             OfLine::Update(record) => match line(record) {
-                Some(line) => policy_answer::<R>(request, Operation::Update(&line)).await,
+                Some(line) => self.answer(request, Operation::Update(&line)).await,
                 None => Ok(refusal::no()),
             },
             OfLine::Delete(record) => match line(record) {
-                Some(line) => policy_answer::<R>(request, Operation::Delete(&line)).await,
+                Some(line) => self.answer(request, Operation::Delete(&line)).await,
                 None => Ok(refusal::no()),
             },
         }

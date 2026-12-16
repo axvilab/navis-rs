@@ -58,6 +58,7 @@ mod morph;
 pub mod page;
 mod panel;
 mod parent;
+mod plugin;
 mod progress;
 pub mod record_view;
 mod refusal;
@@ -89,12 +90,13 @@ pub use crate::look::{
 };
 pub use crate::menu::{MenuGroup, MenuItem, MenuParent};
 pub use crate::morph::MorphKind;
-pub use crate::page::{Page, PageContext, RecordContext};
+pub use crate::page::{Page, PageContext, PanelPage, RecordContext};
 pub use crate::panel::{Density, Navigation, NoticePosition, Panel};
 pub use crate::parent::{Original, Parent};
+pub use crate::plugin::{Extension, Plugin};
 pub use crate::record_view::{Empty, LabelPosition, RecordView, ViewStyle};
 pub use crate::relation::{RelatedLayout, Relations};
-pub use crate::resource::{Operation, Resource};
+pub use crate::resource::{Adjust, Operation, PanelResource, Resource};
 pub use crate::screen::{Places, Screens};
 pub use crate::search::{SearchResult, SearchTerm};
 pub use crate::table::{Complete, Cursor, Direction, PageSize, RowActions, Table, Trigger};
@@ -119,7 +121,9 @@ pub mod __private {
     pub use crate::form::probe::{Field, fields};
     pub use crate::form::upload::{StoredPaths, Taken, UploadField, Uploads};
     pub use crate::menu::{MenuEntry, page_entry};
-    pub use crate::page::{ErasedPage, PageRegistration, SubmitHandler, handler_parts, page_context, with_record};
+    pub use crate::page::{
+        ErasedPage, OwnPage, PageRegistration, SubmitHandler, handler_parts, page_context, with_record,
+    };
     pub use crate::page::{page_allowed, record_allowed};
     pub use crate::parent::{Need, NeedOfAnything, NeedOfExtractor, NeedProbe};
     pub use crate::refusal::{Answer, decided};

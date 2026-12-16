@@ -1,0 +1,77 @@
+error[E0277]: `Activities<Officer>` isn't a resource of a panel whose users are `User`
+  --> tests/compile-fail/adjust.rs:40:43
+   |
+40 |     let _ = Panel::<User>::new().adjust::<Activities<Officer>>(|log| log.label("Audit"));
+   |                                  ------   ^^^^^^^^^^^^^^^^^^^ not a resource of this panel
+   |                                  |
+   |                                  required by a bound introduced by this call
+   |
+   = note: a resource is marked `#[navis::resource]`, and its functions name the panel's own type of user
+help: the trait `PanelResource<User>` is not implemented for `Activities<Officer>`
+      but trait `PanelResource<Officer>` is implemented for it
+  --> src/lib.rs
+   |
+   | #[navis::resource(plugin)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `Officer`, found `User`
+note: required by a bound in `Panel::<U>::adjust`
+  --> $WORKSPACE/navis/src/panel.rs
+   |
+   | impl<U: PanelUser> Panel<U> {
+...
+   |     pub fn adjust<R: crate::PanelResource<U>>(
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Panel::<U>::adjust`
+   = note: this error originates in the attribute macro `navis::resource` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `laravel::model::Column<User, i64>: ColumnOf<navis_activity::Activity, _>` is not satisfied
+  --> tests/compile-fail/adjust.rs:41:98
+   |
+41 |     let _ = Panel::<User>::new().adjust::<Activities<User>>(|log| log.table(|table| table.column(User::id)));
+   |                                                                                           ------ ^^^^^^^^ the trait `ColumnOf<navis_activity::Activity, _>` is not implemented for `laravel::model::Column<User, i64>`
+   |                                                                                           |
+   |                                                                                           required by a bound introduced by this call
+   |
+help: the trait `ColumnOf<navis_activity::Activity, _>` is not implemented for `laravel::model::Column<User, i64>`
+      but trait `ColumnOf<User, ByColumn<i64>>` is implemented for it
+  --> $WORKSPACE/navis/src/table/mod.rs
+   |
+   | impl<M: Model, T> ColumnOf<M, ByColumn<T>> for Column<M, T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `User`, found `navis_activity::Activity`
+   = note: there are multiple different versions of crate `laravel` in the dependency graph
+   = help: you can use `cargo tree` to explore your dependency tree
+note: required by a bound in `table::build::<impl navis::Table<M, C>>::column`
+  --> $WORKSPACE/navis/src/table/build.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn column<X: ColumnOf<M, K>, K>(self, column: X) -> Table<M, X::Cursor> {
+   |                      ^^^^^^^^^^^^^^ required by this bound in `table::build::<impl Table<M, C>>::column`
+
+error[E0631]: type mismatch in function arguments
+  --> tests/compile-fail/adjust.rs:42:79
+   |
+35 | async fn officers(_cx: &PageContext<Officer>, _operation: Operation<'_, Activity>) -> bool {
+   | ------------------------------------------------------------------------------------------ found signature defined here
+...
+42 |     let _ = Panel::<User>::new().adjust::<Activities<User>>(|log| log.allowed(officers));
+   |                                                                       ------- ^^^^^^^^ expected due to this
+   |                                                                       |
+   |                                                                       required by a bound introduced by this call
+   |
+   = note: expected function signature `fn(&PageContext<User>, Operation<'_, Activity>) -> _`
+              found function signature `fn(&PageContext<Officer>, Operation<'_, Activity>) -> _`
+   = note: required for `for<'a, 'b> fn(&'a PageContext<Officer>, Operation<'b, navis_activity::Activity>) -> impl Future<Output = bool> {officers}` to implement `for<'a> navis::resource::adjust::Allows<'a, User, navis_activity::Activity>`
+note: required by a bound in `Adjust::<R, U>::allowed`
+  --> $WORKSPACE/navis/src/resource/adjust.rs
+   |
+   | impl<R: Resource, U: PanelUser> Adjust<R, U> {
+...
+   |     pub fn allowed<F>(mut self, rights: F) -> Self
+   |     where
+   |         F: for<'a> Allows<'a, U, R::Model> + Copy + Send + Sync + 'static,
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Adjust::<R, U>::allowed`
+help: consider wrapping the function in a closure
+   |
+42 |     let _ = Panel::<User>::new().adjust::<Activities<User>>(|log| log.allowed(|arg0: &PageContext<User>, arg1: Operation<'_, navis_activity::Activity>| officers(/* &PageContext<Officer> */, arg1)));
+   |                                                                               +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++         +++++++++++++++++++++++++++++++++++

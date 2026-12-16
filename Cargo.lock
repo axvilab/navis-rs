@@ -2905,6 +2905,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "navis-activity"
+version = "0.0.0"
+dependencies = [
+ "laravel-rust",
+ "navis",
+ "serde",
+ "tokio",
+ "trybuild",
+]
+
+[[package]]
 name = "navis-macros"
 version = "0.8.0"
 dependencies = [

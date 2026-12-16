@@ -31,5 +31,5 @@ note: erroneous constant encountered
 note: the above error was encountered while instantiating `fn navis::resource::handle::Handle::<Refunds>::new`
  --> src/resource/mod.rs
   |
-  |             build: || Arc::new(Handle::<R>::new()),
-  |                                ^^^^^^^^^^^^^^^^^^
+  |             build: |adjusted| Arc::new(Handle::<R>::new(adjusted)),
+  |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^
