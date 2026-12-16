@@ -46,33 +46,8 @@ pub(crate) async fn cell<U: PanelUser>(
     let Some(value) = sent_values(&mut request).await?.remove("value") else {
         return Err(laravel::abort(422));
     };
-    let Some(mut form) = resource.form_of_record(&request, &key, visit.seen(&state)).await? else {
-        return Err(laravel::abort(404));
-    };
-    form.insert(column.to_owned(), value.clone());
-    request.transform_input(move |input| *input = form.clone());
-
-    let kind = resource.field_kinds().into_iter().filter(|(field, _)| *field == column);
-    let typed = by_kinds(&mut request, kind.collect(), (&state, &visit.lang));
-    let conditions = Conditions::of_change(resource.conditions(&request, true)?, column, value);
-    let form = FormSent::Record(&key);
-    let hidden = conditions
-        .hide(&mut request, &typed, resource, form, reader(&state, &visit))
-        .await?;
-    if hidden.contains(&column) {
+    let Some(saved) = save_change(&state, &visit, &mut request, resource, &key, (column, value), false).await? else {
         return Err(laravel::abort(403));
-    }
-    let saved = match typed.refused() {
-        Some(errors) => Saved::Invalid(errors),
-        None => {
-            let removed = crate::resource::Removed {
-                hidden,
-                ..Default::default()
-            };
-            resource
-                .update(&request, &key, removed, None, visit.seen(&state), Some(column))
-                .await?
-        }
     };
     let back = back_on(&state, resource, &request, sent.back.as_deref());
     let script = request.header("hx-request") == Some("true");
@@ -118,18 +93,79 @@ pub(crate) async fn cell<U: PanelUser>(
     }
 }
 
-/// Why a cell wasn't saved, in the reader's language.
-struct Wrong {
-    /// What is wrong with the cell's own value.
+/// Saves the record with the key `key` with `value` in `column`: the input struct gets what the
+/// record's form would send with nothing changed, with the new value in its place, so every rule of
+/// the form holds; that column alone is then written. `None` when the form hides the field for what
+/// the record holds.
+///
+/// With `picked`, the value is a record picked: it must be one the form's field offers, and what
+/// the record holds in the fields that wait for that one must still fit.
+pub(super) async fn save_change<U>(
+    state: &State,
+    visit: &Visit<U>,
+    request: &mut Request,
+    resource: &dyn AnyResource,
+    key: &str,
+    (column, value): (&'static str, Value),
+    picked: bool,
+) -> laravel::Result<Option<Saved>> {
+    let Some(mut form) = resource.form_of_record(request, key, visit.seen(state)).await? else {
+        return Ok(Some(Saved::Missing));
+    };
+    form.insert(column.to_owned(), value.clone());
+    request.transform_input(move |input| *input = form.clone());
+
+    let kind = resource.field_kinds().into_iter().filter(|(field, _)| *field == column);
+    let typed = by_kinds(request, kind.collect(), (state, &visit.lang));
+    let conditions = Conditions::of_change(resource.conditions(request, true)?, column, value);
+    let form = FormSent::Record(key);
+    let hidden = conditions
+        .hide(request, &typed, resource, form, reader(state, visit))
+        .await?;
+    if hidden.contains(&column) {
+        return Ok(None);
+    }
+    let mut refused = typed.refused();
+    if picked && refused.is_none() {
+        let sent = sent_values(request).await?;
+        refused = refused_picks(state, visit, resource, request, &sent, (form, &hidden)).await?;
+        // What else the record holds is as it was, offered today or not.
+        let waits = resource.waits(request, true)?;
+        let concerns =
+            |field: &str| field == column || waits.iter().any(|wait| wait.field == field && wait.other == column);
+        refused = refused
+            .map(|errors| {
+                let said = errors.errors().iter().filter(|(field, _)| concerns(field));
+                said.flat_map(|(field, messages)| messages.iter().map(move |message| (field, message)))
+                    .fold(InvalidInput::new(), |errors, (field, message)| {
+                        errors.with(field.clone(), message.clone())
+                    })
+            })
+            .filter(|errors| !errors.is_empty());
+    }
+    if let Some(errors) = refused {
+        return Ok(Some(Saved::Invalid(errors)));
+    }
+    let removed = crate::resource::Removed {
+        hidden,
+        ..Default::default()
+    };
+    let saved = resource.update(request, key, removed, None, visit.seen(state), Some(column));
+    Ok(Some(saved.await?))
+}
+
+/// Why a record with one value changed wasn't saved, in the reader's language.
+pub(super) struct Wrong {
+    /// What is wrong with that value.
     own: Vec<String>,
     /// What is wrong elsewhere in the record, each field by its label.
-    others: Option<Notice>,
+    pub(super) others: Option<Notice>,
     /// The record's form shows what to change there.
-    in_form: bool,
+    pub(super) in_form: bool,
 }
 
 impl Wrong {
-    fn of<U>(
+    pub(super) fn of<U>(
         state: &State,
         visit: &Visit<U>,
         (resource, request): (&dyn AnyResource, &Request),

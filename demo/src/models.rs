@@ -191,6 +191,9 @@ pub struct Address {
     pub city: String,
     #[belongs_to]
     pub customer: BelongsTo<Customer>,
+    /// The orders that go there.
+    #[has_many]
+    pub orders: HasMany<Order>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }

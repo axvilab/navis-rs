@@ -685,7 +685,7 @@ pub(super) async fn with_notices(
 
 /// Whether `id` is the id of a related list under a record's form: `nv-related-` and the
 /// relation's name.
-fn is_related_list(id: &str) -> bool {
+pub(super) fn is_related_list(id: &str) -> bool {
     id.strip_prefix("nv-related-").is_some_and(|name| {
         !name.is_empty()
             && name

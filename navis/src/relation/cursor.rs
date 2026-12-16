@@ -8,6 +8,7 @@
 //!     .read_only()                         // a card's or a list's
 //!     .list(Customer::orders)              // Relations<Customer, OnList<Order>>
 //!     .without_create()                    // a list's only
+//!     .attachable()                        // a has-many's list only
 //!     .list(Customer::groups)              // Relations<Customer, OnManyToManyList<Group, Membership>>
 //!     .without_attach()                    // a many-to-many's list only
 //!     .join_toggle(Membership::admin, |admin| joined!(Membership { admin }))
@@ -59,9 +60,18 @@ pub trait OpensRecords: Cursor {}
 #[diagnostic::on_unimplemented(
     message = "`.without_attach()` and `.without_detach()` follow a many-to-many's list, but here they follow `{Self}`",
     label = "needs a many-to-many's `.list(..)` right before it",
-    note = "only a many-to-many's list links and unlinks records; a has-many's list creates and deletes them, `.without_create()` and `.without_delete()`: `.list(Collection::products).without_attach()`"
+    note = "only a many-to-many's list attaches and detaches without being asked to: `.list(Collection::products).without_attach()`; a has-many's does after `.attachable()` and `.detachable()`"
 )]
 pub trait ManyToManyListCursor: Cursor {}
+
+/// A state whose last item is the list of a relation whose records hold the key of their one
+/// parent, a has-many's: what moves them between parents follows it.
+#[diagnostic::on_unimplemented(
+    message = "`.attachable()` and `.detachable()` follow a has-many's list, but here they follow `{Self}`",
+    label = "needs a has-many's `.list(..)` right before it",
+    note = "name the list first: `.list(Customer::orders).attachable().detachable()`; a many-to-many's list attaches and detaches already, unless it says `.without_attach()` or `.without_detach()`"
+)]
+pub trait HasManyListCursor: Cursor {}
 
 /// A many-to-many's list whose join row is `J`: `.join_toggle(..)` switches a column of it. A
 /// column of another join row doesn't compile: it isn't the type the list's relation declares.
@@ -89,6 +99,9 @@ impl<N> OpensRecords for OnList<N> {}
 impl<N, J> OpensRecords for OnManyToManyList<N, J> {}
 #[diagnostic::do_not_recommend]
 impl<N> OpensRecords for OnCard<N> {}
+
+#[diagnostic::do_not_recommend]
+impl<N> HasManyListCursor for OnList<N> {}
 
 #[diagnostic::do_not_recommend]
 impl<N, J> ManyToManyListCursor for OnManyToManyList<N, J> {}
