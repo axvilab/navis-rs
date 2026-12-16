@@ -188,7 +188,7 @@ impl Wrong {
             let label = labels.iter().find(|(name, _)| *name == field);
             in_form |= label.is_some();
             others.extend(said.iter().map(|message| match label {
-                Some((_, label)) => format!("{label}: {message}"),
+                Some((_, label)) => format!("{}: {message}", label.text),
                 None => message.clone(),
             }));
         }

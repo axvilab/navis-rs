@@ -326,6 +326,7 @@
     "The :attribute field must be a valid URL.": "「:attribute」には有効なURLを入力してください。",
     "The :attribute field must be an integer.": "「:attribute」は整数にしてください。",
     "The :attribute field must be a number.": "「:attribute」は数値にしてください。",
+    "The :attribute field must be a valid amount.": "「:attribute」は正しい金額にしてください。",
     "The :attribute field must be a valid date.": "「:attribute」には有効な日付を入力してください。",
     "The :attribute field must be a date after :date.": "「:attribute」は:dateより後の日付にしてください。",
     "The :attribute field must be a date before :date.": "「:attribute」は:dateより前の日付にしてください。",

@@ -326,6 +326,7 @@
     "The :attribute field must be a valid URL.": "Il campo “:attribute” deve essere un URL valido.",
     "The :attribute field must be an integer.": "Il campo “:attribute” deve essere un numero intero.",
     "The :attribute field must be a number.": "Il campo “:attribute” deve essere un numero.",
+    "The :attribute field must be a valid amount.": "Il campo “:attribute” deve essere un importo valido.",
     "The :attribute field must be a valid date.": "Il campo “:attribute” deve essere una data valida.",
     "The :attribute field must be a date after :date.": "Il campo “:attribute” deve essere una data successiva a :date.",
     "The :attribute field must be a date before :date.": "Il campo “:attribute” deve essere una data precedente a :date.",

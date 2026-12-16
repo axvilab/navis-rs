@@ -326,6 +326,7 @@
     "The :attribute field must be a valid URL.": "Pole „:attribute” musi być prawidłowym adresem URL.",
     "The :attribute field must be an integer.": "Pole „:attribute” musi być liczbą całkowitą.",
     "The :attribute field must be a number.": "Pole „:attribute” musi być liczbą.",
+    "The :attribute field must be a valid amount.": "Pole „:attribute” musi być prawidłową kwotą.",
     "The :attribute field must be a valid date.": "Pole „:attribute” musi być prawidłową datą.",
     "The :attribute field must be a date after :date.": "Pole „:attribute” musi być datą po :date.",
     "The :attribute field must be a date before :date.": "Pole „:attribute” musi być datą przed :date.",

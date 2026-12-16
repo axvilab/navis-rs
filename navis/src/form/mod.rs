@@ -48,7 +48,7 @@ use crate::action::kind::FieldAction;
 use crate::allowed::Rules;
 use crate::block::InputField;
 use crate::format::Formats;
-use crate::i18n::Names;
+use crate::i18n::{Label, Names};
 use crate::icon::Icon;
 use crate::kind::{Control, Drawn, FieldContext};
 use crate::relation::{Related, RelationKind, RelationSpec};
