@@ -28,7 +28,7 @@ the table has no column of shows as its kind asks:
 
 - money in the field's currency, dates and times on the panel's clock, to the minute;
 - an enum in words, with the colour and icon the table gives the value;
-- a belongs-to as the related record's title, leading to its page;
+- a belongs-to or a morph-to as the related record's title, leading to its page;
 - a many-to-many as chips, each leading to its record, the rest behind "+N";
 - Markdown formatted, long text wrapping, lists as chips, rows as a small table, named values as
   pairs, pictures as thumbnails and other files as links.
@@ -58,8 +58,8 @@ fn view(view: RecordView<Order>) -> RecordView<Order> {
 }
 ```
 
-`.detail(..)` takes a column of the model, a belongs-to the resource lists, or a many-to-many in
-`sync(..)`; `.label(..)`, `.span(..)` and `.wide()` change the value named last, and
+`.detail(..)` takes a column of the model, a belongs-to or a morph-to the resource lists, or a
+many-to-many in `sync(..)`; `.label(..)`, `.span(..)` and `.wide()` change the value named last, and
 `.section(..)`, `.description(..)` and `.columns(..)` work as in a form. As there, each is
 checked when the code compiles: a detail's option follows its detail right away,
 `.description(..)` right after `.section(..)`, `.columns(..)` before the first detail (the

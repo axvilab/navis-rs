@@ -12,8 +12,9 @@ related record is read through its own resource, so its scope, policy and title 
 it shows.
 
 The panel works with belongs-to, has-one, has-many and many-to-many relations, and with
-has-one-through and has-many-through, which it only reads. A morph-one or morph-many shows as a
-related list, as a has-one or has-many does; a morph-to isn't shown.
+has-one-through and has-many-through, which it only reads. A morph-one or morph-many works as a
+has-one or has-many does, and a morph-to is a column and a filter: see
+[Morph relations](#morph-relations).
 
 ## The example
 
@@ -622,7 +623,8 @@ The record is saved as its own form would be, sent with that one change:
   record holds in a field that waits for that one (`.options_for(..)`) must still fit: an order going
   to one of Casey's addresses doesn't move to Ann until its address is changed in its form. Detached,
   it must hold nothing there.
-- Only the column that ties it to this record is written, and `updated_at`.
+- Only the column that ties it to this record is written, both columns of a morph-many's record, and
+  `updated_at`.
 
 Several records are attached or detached all or none, in one transaction that locks them first:
 one that isn't offered, or has been moved or deleted meanwhile, or breaks a rule stops them all, and
@@ -630,9 +632,79 @@ a notice names it and says why.
 
 `.detachable()` leaves a record with no parent, so the column must be an `Option` in the model and in
 the related resource's input. The application stops at start when it isn't, when the related
-resource has no form for a record or that form doesn't send the column, and for a list no single
-column ties to this record: one through others, or a morph-many's. Who isn't allowed the field
+resource has no form for a record or that form doesn't send the column, and for a list through
+others, which no column of its records ties to this one. Who isn't allowed the field
 (`.allowed(..)`) gets neither button.
+
+## Morph relations
+
+A morph-to leads to records of several models. Here a comment is on a collection or on a quote:
+
+```rust
+#[morph]
+pub enum Commentable {
+    Collection(Collection),
+    Quote(Quote),
+}
+
+#[model]
+pub struct Comment {
+    pub id: i64,
+    pub body: String,
+    pub commentable_type: MorphType<Commentable>,
+    pub commentable_id: i64,
+    #[morph_to]
+    pub commentable: MorphTo<Commentable>,
+}
+```
+
+Its resource names it as any relation, and so do the resources of the models it leads to, each with
+its `#[morph_many(Comment::commentable)]`:
+
+```rust
+#[laravel::input(fills = Comment)]
+#[validate(anyone)]
+pub struct StoreComment {
+    #[validate(required)]
+    pub body: String,
+    pub commentable_type: MorphKind<MorphType<Commentable>>,
+    pub commentable_id: i64,
+}
+
+pub struct Comments;
+
+#[navis::resource(input = StoreComment, relations(commentable))]
+impl Resource for Comments {
+    type Model = Comment;
+
+    fn table(table: Table<Comment>) -> Table<Comment> {
+        table
+            .column(Comment::body)
+            .column(Comment::commentable)
+            .label("On")
+            .filter(Comment::commentable)
+    }
+}
+```
+
+The framework has no `MorphType` among the types a form is validated into, so the input struct wraps
+the column's type in `navis::MorphKind`. It reads only the names the enum lists. Columns that may be
+empty are `MorphKind<Option<MorphType<Commentable>>>` and `Option<i64>`. The input has both columns
+or neither: with one of them the application stops at start.
+
+- The column shows what the record is and its title, "Quote · Q-1042", and leads where a
+  belongs-to's does. Each kind's titles are read through its own resource, with its scope and
+  policy. A record the user doesn't see, or of a model without a resource, is "Hidden", in a CSV
+  download too. A record's page shows it with `.detail(Comment::commentable)`.
+- A table made from the model shows it in place of the two columns that hold it.
+- The filter picks kinds, `?commentable=collection,quote`, named as their resources are. It offers
+  those the user sees and keeps the rows whose record they see.
+- `.show(..)`, `.sortable()`, `.searchable()`, `.editable()`, `.count()` and
+  `.group_rows_by(Comment::commentable)` don't compile: they need one model's column.
+
+A morph-many is listed as a has-many is. Its list creates when the related input has both columns,
+which the form shows filled in with this record, and takes `.attachable()` and `.detachable()`; the
+question before a record leaves another says what it leaves, "It leaves Quote · Q-1042."
 
 ## Cards
 
@@ -724,6 +796,7 @@ Every relation works without the script:
 The panel reads related records in a fixed number of queries, however many rows a page has:
 
 - A page's belongs-to columns read their records with one query per related resource.
+- A page's morph-to columns read their records with one query per kind.
 - A to-many column of titles reads them with one query and a count; each number (`.count()`,
   `.sum(..)` and the rest) is one query.
 - A picker or a filter that offers records asks a count, then the records (up to 50) or only

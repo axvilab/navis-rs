@@ -15,6 +15,16 @@ pub(crate) struct Titled {
     pub view: bool,
 }
 
+impl Titled {
+    /// The title, after what the record is when a morph-to leads to it: "Post · Knots".
+    pub(crate) fn titled_as(&self, kind: Option<&str>) -> String {
+        match kind {
+            Some(kind) => format!("{kind} · {}", self.title),
+            None => self.title.clone(),
+        }
+    }
+}
+
 /// Reads the related records some relation's columns show for some rows, given the values the
 /// rows hold, in one query; the records come back by those values, as text. It owns its query,
 /// so a download asks it again for every chunk.
@@ -36,6 +46,19 @@ pub(crate) enum ColumnTitles<'a> {
         link: String,
         look: Option<Look<'a>>,
     },
+    /// What a morph-to's column shows, by the morph name of each model whose resource the user
+    /// sees; a record of any other is "Hidden".
+    Kinds(HashMap<&'static str, KindTitles>),
+}
+
+/// The records of one model that a morph-to's column shows on one page.
+pub(crate) struct KindTitles {
+    /// What the model's resource calls one of them.
+    pub label: String,
+    /// The resource's address.
+    pub link: String,
+    /// The records, by their keys.
+    pub records: Arc<HashMap<String, Titled>>,
 }
 
 /// How a column shows its values: what a relation's column showing a column of the related
@@ -168,6 +191,8 @@ pub(crate) struct ColumnSpec<M> {
     pub disk: Option<String>,
     /// The belongs-to the column shows, whose key `read` reads from the row.
     pub relation: Option<RelationColumn>,
+    /// The morph-to the column shows; `read` reads the related record's key from the row.
+    pub morph: Option<MorphColumn<M>>,
     /// The to-many relation the column shows; `read` reads the row's key.
     pub many: Option<ManyColumn<M>>,
     /// What stands under the column, worked out over every record the list finds.
@@ -267,6 +292,25 @@ pub(crate) struct RelationColumn {
     pub related: TypeId,
     pub related_name: &'static str,
     pub show: Option<&'static str>,
+}
+
+/// A column that shows a morph-to's record: the row holds its key in `id_column` and the morph
+/// name of its model in `type_column`; the resource of that model gives its title.
+#[derive(Clone)]
+pub(crate) struct MorphColumn<M> {
+    pub type_column: &'static str,
+    pub id_column: &'static str,
+    /// Reads the type column from a row.
+    read: for<'a> fn(&'a M) -> Value<'a>,
+    /// Whether a morph name is of one of the relation's models.
+    pub parses: fn(&str) -> bool,
+}
+
+impl<M> MorphColumn<M> {
+    /// The morph name of the model of `row`'s record.
+    pub(crate) fn kind(&self, row: &M) -> Option<String> {
+        cell::read((self.read)(row).into_owned()).1.map(|kind| kind.plain())
+    }
 }
 
 /// The icons and badge colours a column gives some of its values, as the values' text. A
@@ -382,10 +426,16 @@ impl<M> ColumnSpec<M> {
             seconds: false,
             disk: None,
             relation: None,
+            morph: None,
             many: None,
             footers: Vec::new(),
             rules: Rules::default(),
         }
+    }
+
+    /// Whether a cell leads to one related record, by the key the row holds.
+    pub(crate) const fn leads_to_one(&self) -> bool {
+        self.relation.is_some() || self.morph.is_some()
     }
 
     /// The column of a related model whose values this one shows or adds up, by that model: who
@@ -402,17 +452,26 @@ impl<M> ColumnSpec<M> {
     }
 
     /// Whether narrowing the rows by `filter` tells what the column shows: a filter of the same
-    /// column or belongs-to, or of the relation whose records it counts or names.
+    /// column, belongs-to or morph-to, or of the relation whose records it counts or names.
     fn is_told_by(&self, filter: &filter::FilterSpec) -> bool {
-        match &self.many {
-            Some(many) => many.relation == filter.name && !matches!(many.shows, Many::Of(..)),
-            None => self.name == filter.name || self.field() == filter.held(),
+        if let Some(many) = &self.many {
+            return many.relation == filter.name && !matches!(many.shows, Many::Of(..));
         }
+        let kind_told = match (&self.morph, &filter.relation) {
+            (Some(morph), None) => morph.type_column == filter.name,
+            (None, Some(filter::FilterRelation::Morph { type_column, .. })) => self.name == *type_column,
+            _ => false,
+        };
+        kind_told || self.name == filter.name || self.field() == filter.held()
     }
 
     /// Whether the column shows `name` on a record's page: the model's column of that name, a
-    /// belongs-to by its key or its name, or a to-many relation's titles.
+    /// belongs-to by its key or its name, a morph-to by either of its columns or its name, or a
+    /// to-many relation's titles.
     pub(crate) fn shows(&self, name: &str) -> bool {
+        if let Some(morph) = &self.morph {
+            return [morph.type_column, morph.id_column, &self.name].contains(&name);
+        }
         match (&self.relation, &self.many) {
             (Some(relation), _) => relation.foreign_key == name || self.name == name,
             (None, Some(many)) => many.relation == name && matches!(many.shows, Many::Titles(_)),
@@ -420,11 +479,14 @@ impl<M> ColumnSpec<M> {
         }
     }
 
-    /// The column of the model the cells read: the belongs-to's key for a relation's column.
+    /// The column of the model the cells read: the belongs-to's or morph-to's key for a
+    /// relation's column.
     pub(crate) fn field(&self) -> &str {
-        self.relation
-            .as_ref()
-            .map_or(&self.name, |relation| relation.foreign_key)
+        match (&self.relation, &self.morph) {
+            (Some(relation), _) => relation.foreign_key,
+            (None, Some(morph)) => morph.id_column,
+            (None, None) => &self.name,
+        }
     }
 
     /// The column showing the belongs-to `relation`, whose key the model reads with `read`.
@@ -442,6 +504,30 @@ impl<M> ColumnSpec<M> {
             related_name: name,
             show: None,
         });
+        Some(column)
+    }
+}
+
+impl<M: Model> ColumnSpec<M> {
+    /// The column showing the morph-to `relation`: never searched or sorted by, as its records are
+    /// of several models.
+    pub(super) fn of_morph(relation: &RelationSpec) -> Option<Self> {
+        let (RelationKind::MorphTo { type_column, id_column }, Related::Morph { parses }) =
+            (&relation.kind, relation.related)
+        else {
+            return None;
+        };
+        let field = |name: &str| M::META.columns.iter().find(|field| field.name == name);
+        let (kind, key) = (field(type_column)?, field(id_column)?);
+        let mut column = Self::new(relation.name, Read::Field(key.value, key.field));
+        column.morph = Some(MorphColumn {
+            type_column,
+            id_column,
+            read: kind.value,
+            parses,
+        });
+        column.searchable = Some(false);
+        column.sortable = Some(false);
         Some(column)
     }
 }

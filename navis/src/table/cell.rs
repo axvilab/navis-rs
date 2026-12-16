@@ -288,7 +288,7 @@ pub(crate) fn align_of<M>(column: &ColumnSpec<M>, kind: Option<Kind>) -> Align {
         return align;
     }
     // A relation's column shows the related record's words, not the key the row holds.
-    if column.relation.is_some() {
+    if column.leads_to_one() {
         return Align::Start;
     }
     by_kind(column.look(), kind)

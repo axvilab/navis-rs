@@ -272,9 +272,8 @@ pub(crate) struct Reader<'a> {
     /// What the form sent, when it is drawn again with what is wrong in it: its pickers show
     /// the records it picked, which the record doesn't hold yet.
     pub sent: Option<&'a serde_json::Map<String, serde_json::Value>>,
-    /// The field that ties a new record to the list it is created from, with its value, which
-    /// nothing sent changes.
-    pub tied: Option<(&'a str, &'a str)>,
+    /// What ties a new record to the list it is created from, which nothing sent changes.
+    pub tied: Option<&'a crate::resource::Fill>,
 }
 
 impl<'a> Reader<'a> {

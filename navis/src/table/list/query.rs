@@ -113,7 +113,7 @@ impl<'a, M: Model> Shape<'a, M> {
         let mut conditions = Vec::new();
         for column in self.columns() {
             // A relation's column is searched through its related records: `RelationQuery`.
-            if !self.is_searched(column) || column.relation.is_some() || column.many.is_some() {
+            if !self.is_searched(column) || column.leads_to_one() || column.many.is_some() {
                 continue;
             }
             let choices = column.choices.as_deref();
@@ -126,7 +126,7 @@ impl<'a, M: Model> Shape<'a, M> {
     fn first_searched(&self) -> Option<&'a str> {
         self.columns()
             .into_iter()
-            .find(|column| self.is_searched(column) && column.relation.is_none() && column.many.is_none())
+            .find(|column| self.is_searched(column) && !column.leads_to_one() && column.many.is_none())
             .map(|column| column.name.as_ref())
     }
 

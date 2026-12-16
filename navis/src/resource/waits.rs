@@ -124,10 +124,11 @@ impl Waiting {
             match from {
                 From::Absent => record.map(|record| value_of(record, Some(name))),
                 From::Shown => None,
-                From::Sent => match reader.tied {
-                    Some((field, value)) if field == name => Some(value.to_owned()),
-                    _ => sent_for(name, request, reader),
-                },
+                From::Sent => reader
+                    .tied
+                    .and_then(|tie| tie.values().find(|(field, _)| *field == name))
+                    .map(|(_, value)| value.to_owned())
+                    .or_else(|| sent_for(name, request, reader)),
             }
             .or_else(|| {
                 fields()

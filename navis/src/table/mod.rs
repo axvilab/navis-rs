@@ -21,6 +21,9 @@
 //! table.column(Order::customer).show(Customer::name).searchable().sortable()
 //! ```
 //!
+//! A morph-to the resource lists shows what the record is and its title, "Post · Knots": the
+//! resource of each of its models gives them.
+//!
 //! A has-many or many-to-many relation shows the related records' titles, or a count or another
 //! aggregate of them, of the records the user sees:
 //!
@@ -48,7 +51,7 @@ use std::time::Duration;
 
 use laravel::db::{Builder, Condition, Expr, IntoExpr, Value};
 use laravel::http::Request;
-use laravel::model::{Column, Eager, JoinItem, ManyToMany, Model, Numeric, Ordered, Relation};
+use laravel::model::{Column, Eager, IntoHas, JoinItem, ManyToMany, Model, Morph, Numeric, Ordered, Relation};
 
 use crate::Currency;
 use crate::allowed::Rules;
@@ -72,8 +75,8 @@ pub(crate) mod tabs;
 pub use self::cursor::{
     AfterSetting, ColumnCursor, ColumnItem, Complete, Cursor, FilterCursor, FilterItem, FooterCursor, ImageCursor,
     NoItem, OnAggregate, OnColumn, OnComputed, OnCountFilter, OnFilter, OnImage, OnManyToMany, OnManyToManyFilter,
-    OnRelated, OnRelatedFilter, OwnColumnCursor, RelatedRecord, RelationCursor, RelationFilterCursor, RelationTo,
-    SearchableCursor, ShowsRecord, SortableCursor, TypedFilterCursor, ValueCursor,
+    OnMorph, OnMorphFilter, OnRelated, OnRelatedFilter, OwnColumnCursor, RelatedRecord, RelationCursor,
+    RelationFilterCursor, RelationTo, SearchableCursor, ShowsRecord, SortableCursor, TypedFilterCursor, ValueCursor,
 };
 pub(crate) use self::footers::Footer;
 pub use self::groups::GroupOf;
@@ -154,7 +157,7 @@ impl<M> Named<M> {
 }
 
 enum NamedKind<M> {
-    /// A column of the model, or a belongs-to.
+    /// A column of the model, a belongs-to or a morph-to.
     Plain(&'static str),
     /// A to-many relation.
     Many(&'static str, Box<ManyColumn<M>>),
@@ -166,6 +169,9 @@ pub struct ByQuery<N>(PhantomData<fn() -> N>);
 
 /// Tells [`ColumnOf`] a many-to-many relation to `N` through `J`.
 pub struct ByJoin<N, J>(PhantomData<fn() -> (N, J)>);
+
+/// Tells [`ColumnOf`] a morph-to relation to the models of the `#[morph]` enum `E`.
+pub struct ByMorph<E>(PhantomData<fn() -> E>);
 
 impl<M: Model, T> ColumnOf<M, ByColumn<T>> for Column<M, T> {
     type Cursor = OnColumn<T>;
@@ -215,9 +221,23 @@ where
     }
 }
 
+impl<M, E, F> ColumnOf<M, ByMorph<E>> for F
+where
+    M: Model,
+    E: Morph,
+    F: IntoHas<M, Related = E> + 'static,
+{
+    type Cursor = OnMorph<E>;
+
+    fn named(self, relations: &[RelationSpec]) -> Result<Named<M>, String> {
+        let relation = listed(relations, TypeId::of::<F>())?;
+        Ok(Named(NamedKind::Plain(relation.name)))
+    }
+}
+
 /// What [`Table::filter`] takes: a column of the model, or a relation the resource lists in
 /// `relations(..)`: a belongs-to or many-to-many filters by the related records picked, a
-/// has-many by whether there are any.
+/// has-many by whether there are any, a morph-to by which models its records are of.
 pub trait FilterOf<M: Model, K> {
     /// The state of the table's chain once it is named.
     type Cursor: Cursor;
@@ -297,6 +317,34 @@ where
             relation.name,
             by,
             filter::FilterShape::Records,
+            M::META.name,
+        )))
+    }
+}
+
+impl<M, E, F> FilterOf<M, ByMorph<E>> for F
+where
+    M: Model,
+    E: Morph,
+    F: IntoHas<M, Related = E> + 'static,
+{
+    type Cursor = OnMorphFilter<E>;
+
+    fn filter(self, relations: &[RelationSpec]) -> Result<Filtered, String> {
+        let relation = listed(relations, TypeId::of::<F>())?;
+        let (RelationKind::MorphTo { type_column, id_column }, Related::Morph { parses }) =
+            (&relation.kind, relation.related)
+        else {
+            return Err(format!("filters by `{}`, which isn't a morph-to", relation.name));
+        };
+        Ok(Filtered(filter::FilterSpec::of_relation(
+            relation.name,
+            filter::FilterRelation::Morph {
+                type_column,
+                id_column,
+                parses,
+            },
+            filter::FilterShape::Kinds,
             M::META.name,
         )))
     }

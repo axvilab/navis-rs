@@ -4,7 +4,7 @@ use laravel::auth::{Access, policy};
 use laravel::db::Builder;
 use laravel::hash::{self, Password};
 use laravel::http::UploadedFile;
-use laravel::model::{CreateBuilder, joined};
+use laravel::model::{CreateBuilder, MorphType, joined};
 use laravel::queue;
 use laravel::time::civil::{Date, Time};
 use laravel::time::{SignedDuration, Timestamp};
@@ -12,8 +12,8 @@ use laravel::validation::Sometimes;
 use navis::block::{Badge, Button, Grid, Stat};
 use navis::{
     Action, ActionName, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon,
-    MenuGroup, MenuParent, Notice, PageContext, Parent, Place, RecordContext, RecordView, Relations, Resource,
-    RowActions, RowForm, Screen, Screens, Shown, Table, Values, Window,
+    MenuGroup, MenuParent, MorphKind, Notice, PageContext, Parent, Place, RecordContext, RecordView, Relations,
+    Resource, RowActions, RowForm, Screen, Screens, Shown, Table, Values, Window,
 };
 
 use navis_stock_level::{StockCountFields, StockLevelColumns, StockLevelFilters};
@@ -21,8 +21,8 @@ use std::collections::BTreeMap;
 
 use crate::invoices::SendInvoice;
 use crate::models::{
-    Address, BoxItem, Category, Collection, Customer, Finish, Order, OrderLine, OrderStatus, Origin, Placement,
-    Product, Status, User,
+    Address, BoxItem, Category, Collection, Customer, Finish, Note, Noted, Order, OrderLine, OrderStatus, Origin,
+    Placement, Product, Status, User,
 };
 
 /// The menu's groups, each defined once and named by the resources and pages in it.
@@ -104,6 +104,7 @@ pub struct Products;
     input = StoreProduct,
     files(photo, gallery),
     json(tags, finishes, contents, specs),
+    relations(notes),
     sync(collections(join = Placement))
 )]
 impl Resource for Products {
@@ -674,7 +675,7 @@ pub struct Refund {
 /// order's page shows the customer.
 pub struct Orders;
 
-#[navis::resource(input = StoreOrder, relations(customer, address), rows(lines))]
+#[navis::resource(input = StoreOrder, relations(customer, address, notes), rows(lines))]
 impl Resource for Orders {
     type Model = Order;
     const ICON: Icon = Icon::Receipt;
@@ -929,6 +930,54 @@ impl Resource for OrderLines {
             .field(OrderLine::price_cents)
             .label("Price")
             .money_minor(Currency::USD)
+    }
+}
+
+/// What the note form may write.
+#[laravel::input(fills = Note)]
+#[validate(anyone)]
+pub struct StoreNote {
+    #[validate(required, max_length(500))]
+    pub body: String,
+    pub about_type: MorphKind<MorphType<Noted>>,
+    pub about_id: i64,
+}
+
+/// The notes on the products and the orders, each also listed under what it is about.
+pub struct Notes;
+
+#[navis::resource(input = StoreNote, relations(about))]
+impl Resource for Notes {
+    type Model = Note;
+    const ICON: Icon = Icon::MessageSquare;
+    const GROUP: Option<MenuGroup> = Some(SALES);
+    const SORT: i32 = 1;
+
+    fn title(note: &Note) -> String {
+        first_line(Some(&note.body))
+    }
+
+    fn table(table: Table<Note>) -> Table<Note> {
+        table
+            .column(Note::body)
+            .label("Note")
+            .searchable()
+            .column(Note::about)
+            .column(Note::created_at)
+            .label("Written")
+            .since()
+            .sortable()
+            .filter(Note::about)
+            .default_sort(Note::created_at, Direction::Descending)
+            .export_csv()
+    }
+
+    fn form(form: Form<Note>) -> Form<Note> {
+        form.create_in(Place::Modal)
+            .field(Note::body)
+            .label("Note")
+            .textarea()
+            .wide()
     }
 }
 

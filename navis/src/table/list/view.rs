@@ -33,7 +33,7 @@ fn shows_text<M>(column: &ColumnSpec<M>, kind: Option<Kind>) -> bool {
     if let Some(many) = &column.many {
         return matches!(many.shows, Many::Titles(_));
     }
-    if column.relation.is_some() {
+    if column.leads_to_one() {
         return column.kind.is_none();
     }
     column.kind.is_none() && column.choices.is_none() && matches!(kind, None | Some(Kind::Text | Kind::Other))
@@ -526,7 +526,7 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
     // A computed column's kind shows only in its values, and so does the kind of what a
     // relation's column shows: its heading sits where they do.
     for (at, (header, column)) in headers.iter_mut().zip(&columns).enumerate() {
-        if column.is_computed() || column.relation.is_some() || column.many.is_some() {
+        if column.is_computed() || column.leads_to_one() || column.many.is_some() {
             let value = rows.iter().map(|row| &row.cells[at]).find(|cell| !cell.placeholder);
             if let Some(cell) = value {
                 header.align = cell.align;
@@ -703,9 +703,21 @@ fn titled<M: std::fmt::Debug>(
     let Some(value) = cell::read(column.read.value(model)).1 else {
         return cell;
     };
+    let mut kind_label = None;
     let found = match titles {
         ColumnTitles::Hidden => None,
-        ColumnTitles::Shown { records, link, look } => records.get(&value.plain()).map(|record| (record, link, look)),
+        ColumnTitles::Shown { records, link, look } => {
+            records.get(&value.plain()).map(|record| (record, link, look.as_ref()))
+        }
+        ColumnTitles::Kinds(kinds) => {
+            let kind = column.morph.as_ref().and_then(|morph| morph.kind(model));
+            kind.and_then(|kind| kinds.get(kind.as_str())).and_then(|kind| {
+                kind_label = Some(kind.label.as_str());
+                kind.records
+                    .get(&value.plain())
+                    .map(|record| (record, &kind.link, None))
+            })
+        }
     };
     let Some((record, link, look)) = found else {
         cell.text = cx.i18n.get(cx.lang, "Hidden", &[]);
@@ -723,9 +735,10 @@ fn titled<M: std::fmt::Debug>(
             cell.name_picture(&record.title);
         }
         _ => {
-            cell.text = cell::limited(record.title.clone(), column.limit);
+            let title = record.titled_as(kind_label);
+            cell.text = cell::limited(title.clone(), column.limit);
             if cell.copy.is_some() {
-                cell.copy = Some(record.title.clone());
+                cell.copy = Some(title);
             }
         }
     }

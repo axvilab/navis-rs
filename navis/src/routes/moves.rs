@@ -4,7 +4,7 @@
 
 use super::*;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::resource::{Moves, OfLine, Record};
 
@@ -155,18 +155,21 @@ async fn move_all<U>(
         return Ok(Some(Stopped::Asks(question)));
     }
 
-    let value = match asked.to {
-        Move::Attach => Value::from(moves.tie.value.clone()),
-        Move::Detach => Value::Null,
-    };
-    let column = moves.tie.foreign_key;
+    let change: Vec<(&'static str, Value)> = moves
+        .tie
+        .values()
+        .map(|(column, value)| match asked.to {
+            Move::Attach => (column, Value::from(value)),
+            Move::Detach => (column, Value::Null),
+        })
+        .collect();
     // Each record is saved from what its own form holds, with nothing left of the one before.
     let untouched = request.extensions_mut().clone();
     let mut keys = Vec::with_capacity(records.len());
     for record in &records {
         let key = child.line_key(record);
         *request.extensions_mut() = untouched.clone();
-        let saved = save_change(state, visit, request, child, &key, (column, value.clone()), true).await?;
+        let saved = save_change(state, visit, request, child, &key, &change, true).await?;
         match saved {
             Some(Saved::Done(..)) => {}
             Some(Saved::Invalid(errors)) => {
@@ -211,30 +214,49 @@ async fn leaving<U>(
     records: &[Record],
 ) -> laravel::Result<Option<Question>> {
     let (child, parent) = (linked.child.as_ref(), linked.parent.as_ref());
-    let held: Vec<(&Record, String)> = records
-        .iter()
-        .map(|record| (record, child.line_value(record, moves.tie.foreign_key)))
-        .filter(|(_, value)| !value.is_empty() && *value != moves.tie.value)
-        .collect();
+    // The parent each record has: by a morph-to its kind too, as two kinds may share a key.
+    let mut held: Vec<(&Record, (Option<String>, String))> = Vec::new();
+    for record in records {
+        let value = child.line_value(record, moves.tie.foreign_key);
+        let kind = moves.tie.kind.map(|(column, _)| child.line_value(record, column));
+        let same = value == moves.tie.value && kind.as_deref() == moves.tie.kind.map(|(_, kind)| kind);
+        if !value.is_empty() && !same {
+            held.push((record, (kind, value)));
+        }
+    }
     if held.is_empty() {
         return Ok(None);
     }
-    let mut values: Vec<String> = held.iter().map(|(_, value)| value.clone()).collect();
-    values.sort_unstable();
-    values.dedup();
-    let parents: HashMap<String, String> = parent
-        .picked_records(request, moves.owner, &values)
-        .await?
-        .into_iter()
-        .map(|parent| (parent.key, parent.title))
-        .collect();
+    let mut values: BTreeMap<Option<String>, BTreeSet<String>> = BTreeMap::new();
+    for (_, (kind, value)) in &held {
+        values.entry(kind.clone()).or_default().insert(value.clone());
+    }
+    let mut parents: HashMap<(Option<String>, String), String> = HashMap::new();
+    for (kind, values) in values {
+        let of_kind = match &kind {
+            None => Some(parent),
+            Some(kind) => visit.seen(state).of_morph(kind),
+        };
+        let Some(resource) = of_kind else {
+            continue;
+        };
+        let label = kind.as_ref().map(|_| resource.info().label(&state.0.i18n, &visit.lang));
+        let values: Vec<String> = values.into_iter().collect();
+        for found in resource.picked_records(request, moves.owner, &values).await? {
+            let title = match &label {
+                Some(label) => format!("{label} · {}", found.title),
+                None => found.title,
+            };
+            parents.insert((kind.clone(), found.key), title);
+        }
+    }
     let text = |key: &str, args: &[(&str, String)]| state.0.i18n.get(&visit.lang, key, args);
     let alone = records.len() == 1;
     let said: Vec<String> = held
         .iter()
-        .map(|(record, value)| {
+        .map(|(record, held)| {
             let record = ("record", child.line_title(record));
-            match parents.get(value) {
+            match parents.get(held) {
                 Some(title) if alone => text("It leaves :title.", &[("title", title.clone())]),
                 Some(title) => text(":record leaves :title.", &[record, ("title", title.clone())]),
                 None if alone => text("It leaves a record you don't see.", &[]),

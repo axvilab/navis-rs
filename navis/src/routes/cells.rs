@@ -46,7 +46,8 @@ pub(crate) async fn cell<U: PanelUser>(
     let Some(value) = sent_values(&mut request).await?.remove("value") else {
         return Err(laravel::abort(422));
     };
-    let Some(saved) = save_change(&state, &visit, &mut request, resource, &key, (column, value), false).await? else {
+    let change = [(column, value)];
+    let Some(saved) = save_change(&state, &visit, &mut request, resource, &key, &change, false).await? else {
         return Err(laravel::abort(403));
     };
     let back = back_on(&state, resource, &request, sent.back.as_deref());
@@ -93,12 +94,12 @@ pub(crate) async fn cell<U: PanelUser>(
     }
 }
 
-/// Saves the record with the key `key` with `value` in `column`: the input struct gets what the
-/// record's form would send with nothing changed, with the new value in its place, so every rule of
-/// the form holds; that column alone is then written. `None` when the form hides the field for what
-/// the record holds.
+/// Saves the record with the key `key` with the values of `changes` in their columns: the input
+/// struct gets what the record's form would send with nothing changed, with the new values in their
+/// place, so every rule of the form holds; those columns alone are then written. `None` when the
+/// form hides one of the fields for what the record holds.
 ///
-/// With `picked`, the value is a record picked: it must be one the form's field offers, and what
+/// With `picked`, the values name a record picked: it must be one the form's field offers, and what
 /// the record holds in the fields that wait for that one must still fit.
 pub(super) async fn save_change<U>(
     state: &State,
@@ -106,23 +107,31 @@ pub(super) async fn save_change<U>(
     request: &mut Request,
     resource: &dyn AnyResource,
     key: &str,
-    (column, value): (&'static str, Value),
+    changes: &[(&'static str, Value)],
     picked: bool,
 ) -> laravel::Result<Option<Saved>> {
     let Some(mut form) = resource.form_of_record(request, key, visit.seen(state)).await? else {
         return Ok(Some(Saved::Missing));
     };
-    form.insert(column.to_owned(), value.clone());
+    form.extend(
+        changes
+            .iter()
+            .map(|(column, value)| ((*column).to_owned(), value.clone())),
+    );
+    let columns: Vec<&'static str> = changes.iter().map(|(column, _)| *column).collect();
     request.transform_input(move |input| *input = form.clone());
 
-    let kind = resource.field_kinds().into_iter().filter(|(field, _)| *field == column);
+    let kind = resource
+        .field_kinds()
+        .into_iter()
+        .filter(|(field, _)| columns.contains(field));
     let typed = by_kinds(request, kind.collect(), (state, &visit.lang));
-    let conditions = Conditions::of_change(resource.conditions(request, true)?, column, value);
+    let conditions = Conditions::of_changes(resource.conditions(request, true)?, changes);
     let form = FormSent::Record(key);
     let hidden = conditions
         .hide(request, &typed, resource, form, reader(state, visit))
         .await?;
-    if hidden.contains(&column) {
+    if columns.iter().any(|column| hidden.contains(column)) {
         return Ok(None);
     }
     let mut refused = typed.refused();
@@ -131,8 +140,12 @@ pub(super) async fn save_change<U>(
         refused = refused_picks(state, visit, resource, request, &sent, (form, &hidden)).await?;
         // What else the record holds is as it was, offered today or not.
         let waits = resource.waits(request, true)?;
-        let concerns =
-            |field: &str| field == column || waits.iter().any(|wait| wait.field == field && wait.other == column);
+        let concerns = |field: &str| {
+            columns.contains(&field)
+                || waits
+                    .iter()
+                    .any(|wait| wait.field == field && columns.contains(&wait.other))
+        };
         refused = refused
             .map(|errors| {
                 let said = errors.errors().iter().filter(|(field, _)| concerns(field));
@@ -150,7 +163,7 @@ pub(super) async fn save_change<U>(
         hidden,
         ..Default::default()
     };
-    let saved = resource.update(request, key, removed, None, visit.seen(state), Some(column));
+    let saved = resource.update(request, key, removed, None, visit.seen(state), &columns);
     Ok(Some(saved.await?))
 }
 

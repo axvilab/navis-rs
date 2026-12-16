@@ -566,6 +566,55 @@ mod forum {
     }
 }
 
+/// A morph-to and what it leads to, from `docs/relations.md`.
+mod comments {
+    use laravel::model::{MorphTo, MorphType, model, morph};
+    use navis::{MorphKind, Resource, Table};
+
+    use super::rows_guide::Quote;
+    use super::shop::Collection;
+
+    #[morph]
+    pub enum Commentable {
+        Collection(Collection),
+        Quote(Quote),
+    }
+
+    #[model]
+    pub struct Comment {
+        pub id: i64,
+        pub body: String,
+        pub commentable_type: MorphType<Commentable>,
+        pub commentable_id: i64,
+        #[morph_to]
+        pub commentable: MorphTo<Commentable>,
+    }
+
+    #[laravel::input(fills = Comment)]
+    #[validate(anyone)]
+    pub struct StoreComment {
+        #[validate(required)]
+        pub body: String,
+        pub commentable_type: MorphKind<MorphType<Commentable>>,
+        pub commentable_id: i64,
+    }
+
+    pub struct Comments;
+
+    #[navis::resource(input = StoreComment, relations(commentable))]
+    impl Resource for Comments {
+        type Model = Comment;
+
+        fn table(table: Table<Comment>) -> Table<Comment> {
+            table
+                .column(Comment::body)
+                .column(Comment::commentable)
+                .label("On")
+                .filter(Comment::commentable)
+        }
+    }
+}
+
 /// Pictures and colours in a table, from `docs/tables.md`.
 mod pictures {
     use laravel::db::Json;

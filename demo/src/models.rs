@@ -4,7 +4,10 @@ use laravel::Enum;
 use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
 use laravel::db::Json;
 use laravel::hash::PasswordHash;
-use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasManyThrough, HasOneThrough, join_row, model};
+use laravel::model::{
+    BelongsTo, BelongsToMany, HasMany, HasManyThrough, HasOneThrough, MorphMany, MorphTo, MorphType, join_row, model,
+    morph,
+};
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -80,6 +83,8 @@ pub struct Product {
     /// The collections the shop shows it in.
     #[belongs_to_many]
     pub collections: BelongsToMany<Collection, Placement>,
+    #[morph_many(Note::about)]
+    pub notes: MorphMany<Note>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
@@ -217,8 +222,30 @@ pub struct Order {
     pub address: BelongsTo<Option<Address>>,
     #[has_many]
     pub lines: HasMany<OrderLine>,
+    #[morph_many(Note::about)]
+    pub notes: MorphMany<Note>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
+}
+
+/// What the shop's people write down for each other about a product or an order.
+#[model]
+pub struct Note {
+    pub id: i64,
+    pub body: String,
+    pub about_type: MorphType<Noted>,
+    pub about_id: i64,
+    #[morph_to]
+    pub about: MorphTo<Noted>,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
+/// What a note may be about.
+#[morph]
+pub enum Noted {
+    Product(Product),
+    Order(Order),
 }
 
 /// One product on an order: how many, at what price each.

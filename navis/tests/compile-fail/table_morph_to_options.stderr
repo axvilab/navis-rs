@@ -1,0 +1,128 @@
+error[E0277]: `.show(..)` follows a belongs-to's column, but here it follows `OnMorph<Commentable>`
+  --> tests/compile-fail/table_morph_to_options.rs:28:45
+   |
+28 |     table.column(Comment::commentable).show(Post::title)
+   |                                        ---- ^^^^^^^^^^^ needs a belongs-to's column right before it
+   |                                        |
+   |                                        required by a bound introduced by this call
+   |
+   = help: the trait `ShowsRecord<_>` is not implemented for `OnMorph<Commentable>`
+   = note: `.show(..)` names what a belongs-to's column shows of its record, a column of the model it leads to: `.column(Order::customer).show(Customer::name)`; a many-to-many's column shows titles, `.count()` or another aggregate
+note: required by a bound in `table::build::<impl navis::Table<M, C>>::show`
+  --> src/table/build.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn show<N: Model, T>(self, column: Column<N, T>) -> Table<M, OnColumn<T>>
+   |     where
+   |         C: ShowsRecord<N>,
+   |            ^^^^^^^^^^^^^^ required by this bound in `table::build::<impl Table<M, C>>::show`
+
+error[E0277]: `.sortable()` follows a column the database holds, but here it follows `OnMorph<Commentable>`
+  --> tests/compile-fail/table_morph_to_options.rs:32:40
+   |
+32 |     table.column(Comment::commentable).sortable()
+   |                                        ^^^^^^^^ needs a column of the model, a relation's or an aggregate right before it
+   |
+   = help: the trait `SortableCursor` is not implemented for `OnMorph<Commentable>`
+   = note: a computed column is worked out from each row, so the database can't sort by it; after `.filter(..)` or a table's setting, name the column first: `.column(Model::field).sortable()`
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::sortable`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn sortable(mut self) -> Self
+   |     where
+   |         C: SortableCursor,
+   |            ^^^^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::sortable`
+
+error[E0277]: `.searchable()` follows a column the database holds, but here it follows `OnMorph<Commentable>`
+  --> tests/compile-fail/table_morph_to_options.rs:36:40
+   |
+36 |     table.column(Comment::commentable).searchable()
+   |                                        ^^^^^^^^^^ needs a column of the model or a relation's right before it
+   |
+   = help: the trait `SearchableCursor` is not implemented for `OnMorph<Commentable>`
+   = note: the search looks in text, whole numbers and an enum's values of the model's columns, and in a relation's records; a computed column, a count or a sum isn't held where the search looks
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::searchable`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn searchable(mut self) -> Self
+   |     where
+   |         C: SearchableCursor,
+   |            ^^^^^^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::searchable`
+
+error[E0277]: a relation's option follows a relation's column, but here it follows `OnMorph<Commentable>`
+  --> tests/compile-fail/table_morph_to_options.rs:40:40
+   |
+40 |     table.column(Comment::commentable).count()
+   |                                        ^^^^^ needs a relation's column right before it
+   |
+   = help: the trait `RelationCursor` is not implemented for `OnMorph<Commentable>`
+   = note: `.count()`, `.exists()`, `.at_most(..)` and `.without_expanding()` follow a relation the resource lists in `relations(..)`: `.column(Customer::orders).count()`
+note: required by a bound in `table::build::<impl navis::Table<M, C>>::count`
+  --> src/table/build.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn count(self) -> Table<M, OnAggregate<i64>>
+   |     where
+   |         C: RelationCursor,
+   |            ^^^^^^^^^^^^^^ required by this bound in `table::build::<impl Table<M, C>>::count`
+
+error[E0277]: `.editable()` follows a column of the model, but here it follows `OnMorph<Commentable>`
+  --> tests/compile-fail/table_morph_to_options.rs:44:40
+   |
+44 |     table.column(Comment::commentable).editable()
+   |                                        ^^^^^^^^ needs a column the record's form writes right before it
+   |
+   = help: the trait `OwnColumnCursor` is not implemented for `OnMorph<Commentable>`
+   = note: a cell is saved through the record's form: a computed column, a relation's, a count or a sum isn't a field of it, and an encrypted value or a picture is changed in the form; write `.column(Product::stock).editable()`, before `.filter(..)` and the table's settings
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::editable`
+  --> src/table/column_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn editable(mut self) -> Self
+   |     where
+   |         C: OwnColumnCursor,
+   |            ^^^^^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::editable`
+
+error[E0277]: `.presence()`, `.records()` and `.at_least()` follow a relation's filter, but here they follow `OnMorphFilter<Commentable>`
+  --> tests/compile-fail/table_morph_to_options.rs:48:40
+   |
+48 |     table.filter(Comment::commentable).records()
+   |                                        ^^^^^^^ needs a has-many's or a many-to-many's filter right before it
+   |
+   = help: the trait `RelationFilterCursor` is not implemented for `OnMorphFilter<Commentable>`
+   = note: they choose, once, what the filter of a relation the resource lists asks of its records: `.filter(Customer::orders).at_least()`; a column's filter asks what its type does
+note: required by a bound in `table::table_options::<impl navis::Table<M, C>>::records`
+  --> src/table/table_options.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn records(mut self) -> Self
+   |     where
+   |         C: RelationFilterCursor,
+   |            ^^^^^^^^^^^^^^^^^^^^ required by this bound in `table::table_options::<impl Table<M, C>>::records`
+
+error[E0271]: expected `commentable` to return `Builder<_>`, but it returns `MorphQuery<__laravel_morph_Comment_commentable>`
+  --> tests/compile-fail/table_morph_to_options.rs:52:25
+   |
+52 |     table.group_rows_by(Comment::commentable)
+   |           ------------- ^^^^^^^^^^^^^^^^^^^^ expected `Builder<_>`, found `MorphQuery<_>`
+   |           |
+   |           required by a bound introduced by this call
+   |
+   = note: expected struct `laravel::db::Builder<_>`
+              found struct `MorphQuery<__laravel_morph_Comment_commentable>`
+   = note: required for `for<'a> fn(&'a Comment) -> MorphQuery<__laravel_morph_Comment_commentable> {Comment::commentable}` to implement `navis::table::GroupOf<Comment, ByQuery<_>>`
+note: required by a bound in `table::groups::<impl navis::Table<M, C>>::group_rows_by`
+  --> src/table/groups.rs
+   |
+   | impl<M: Model, C: Cursor> Table<M, C> {
+...
+   |     pub fn group_rows_by<X: GroupOf<M, K>, K>(mut self, column: X) -> Table<M, C::Settled> {
+   |                             ^^^^^^^^^^^^^ required by this bound in `table::groups::<impl Table<M, C>>::group_rows_by`

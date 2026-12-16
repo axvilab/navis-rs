@@ -619,5 +619,6 @@ A rule is about the place it is on. The form's field of the same name takes
 ## Relations
 
 A belongs-to shows the related record's title or one of its columns; a has-many or many-to-many
-its records' titles, or a count, total, largest, smallest or average of them. See
+its records' titles, or a count, total, largest, smallest or average of them; a morph-to what its
+record is and the title. See
 [Relations](relations.md#columns).

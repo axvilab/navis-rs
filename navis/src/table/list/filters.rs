@@ -62,6 +62,9 @@ pub(crate) struct RelationFilter {
     /// The records picked now, with their titles.
     pub picked: Vec<crate::resource::Offered>,
     pub pick: Option<FilterPick>,
+    /// For a morph-to's filter: the models whose resources the user sees, by morph name, each as
+    /// its resource is called.
+    pub kinds: Vec<(&'static str, String)>,
     /// Whether the records it offers are left out, to be fetched when its form opens.
     pub later: bool,
 }
@@ -256,6 +259,30 @@ pub(super) fn filter_view<M: Model>(
                 .filter_map(|key| found.iter().find(|record| &record.key == key))
                 .map(|record| record.title.as_str())
                 .collect();
+            (view.summary, view.more, view.title) = chip_summary(&labels, view.chip_values, cx);
+        }
+        FilterShape::Kinds => {
+            let picked: &[String] = match &chosen {
+                Some(Chosen::Kinds(kinds)) => kinds,
+                _ => &[],
+            };
+            let kinds = relation.map(|relation| relation.kinds.as_slice()).unwrap_or_default();
+            view.kind = match kinds.len() > crate::form::SEARCH_ABOVE {
+                true => "select",
+                false => "choice",
+            };
+            view.options = kinds
+                .iter()
+                .map(|(kind, label)| FilterOption {
+                    value: (*kind).to_owned(),
+                    label: label.clone(),
+                    checked: picked.iter().any(|picked| picked == kind),
+                    icon: None,
+                    color: None,
+                })
+                .collect();
+            let ticked = view.options.iter().filter(|option| option.checked);
+            let labels: Vec<&str> = ticked.map(|option| option.label.as_str()).collect();
             (view.summary, view.more, view.title) = chip_summary(&labels, view.chip_values, cx);
         }
         FilterShape::Has => {

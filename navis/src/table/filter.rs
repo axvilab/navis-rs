@@ -59,6 +59,8 @@ pub(crate) enum FilterShape {
     /// Rows whose belongs-to leads to any of the records picked, or whose to-many relation
     /// holds any of them, by their keys.
     Records,
+    /// Rows whose morph-to leads to records of any of the models picked, by their morph names.
+    Kinds,
     /// Rows with related records, or without any: yes or no.
     Has,
     /// Rows with at least a number of related records.
@@ -86,8 +88,7 @@ pub(crate) struct FilterSpec {
     pub debounce: Option<std::time::Duration>,
     /// What it is set to when the list opens.
     pub starts: Option<Starts>,
-    /// The relation a filter of [`FilterShape::Records`], [`FilterShape::Has`] or
-    /// [`FilterShape::AtLeast`] goes through.
+    /// The relation a filter of any shape but [`FilterShape::Kind`] goes through.
     pub relation: Option<FilterRelation>,
     /// Who gets the filter; for anyone else the table doesn't have it.
     pub rules: Rules,
@@ -110,13 +111,21 @@ pub(crate) enum FilterRelation {
         exists_where: Arc<dyn Fn(Condition) -> Condition + Send + Sync>,
         count_where: Arc<dyn Fn(Condition) -> RelationCount + Send + Sync>,
     },
+    /// A morph-to: the rows hold the morph name of the related record's model in `type_column`
+    /// and its key in `id_column`; `parses` says whether a name is of one of its models.
+    Morph {
+        type_column: &'static str,
+        id_column: &'static str,
+        parses: fn(&str) -> bool,
+    },
 }
 
 impl FilterRelation {
-    /// The related model.
-    pub(crate) const fn related(&self) -> TypeId {
+    /// The related model; none for a morph-to, which has several.
+    pub(crate) const fn related(&self) -> Option<TypeId> {
         match self {
-            Self::BelongsTo { related, .. } | Self::Many { related, .. } => *related,
+            Self::BelongsTo { related, .. } | Self::Many { related, .. } => Some(*related),
+            Self::Morph { .. } => None,
         }
     }
 }
@@ -126,6 +135,7 @@ impl std::fmt::Debug for FilterRelation {
         match self {
             Self::BelongsTo { foreign_key, .. } => write!(formatter, "BelongsTo({foreign_key})"),
             Self::Many { .. } => formatter.write_str("Many"),
+            Self::Morph { id_column, .. } => write!(formatter, "Morph({id_column})"),
         }
     }
 }
@@ -197,6 +207,8 @@ pub(crate) enum Chosen {
     Flag(bool),
     /// The related records' keys, as the address writes them.
     Records(Vec<String>),
+    /// The morph names of the related records' models.
+    Kinds(Vec<String>),
     /// The fewest related records a row has.
     AtLeast(u64),
 }
@@ -207,16 +219,19 @@ impl std::fmt::Debug for Chosen {
             Self::Kind(_) => formatter.write_str("Kind"),
             Self::Flag(flag) => write!(formatter, "Flag({flag})"),
             Self::Records(keys) => write!(formatter, "Records({keys:?})"),
+            Self::Kinds(kinds) => write!(formatter, "Kinds({kinds:?})"),
             Self::AtLeast(count) => write!(formatter, "AtLeast({count})"),
         }
     }
 }
 
 impl FilterSpec {
-    /// The column of the rows it reads: a belongs-to's key, else the one it is named after.
+    /// The column of the rows it reads: a belongs-to's or a morph-to's key, else the one it is
+    /// named after.
     pub(crate) fn held(&self) -> &'static str {
         match &self.relation {
             Some(FilterRelation::BelongsTo { foreign_key, .. }) => foreign_key,
+            Some(FilterRelation::Morph { id_column, .. }) => id_column,
             _ => self.name,
         }
     }
@@ -261,7 +276,7 @@ impl FilterSpec {
         match (chosen, &self.shape) {
             (Chosen::Kind(chosen), FilterShape::Kind(kind)) => kind.write(chosen.as_ref()),
             (Chosen::Flag(flag), _) => if *flag { "yes" } else { "no" }.to_owned(),
-            (Chosen::Records(keys), _) => keys.join(","),
+            (Chosen::Records(keys) | Chosen::Kinds(keys), _) => keys.join(","),
             (Chosen::AtLeast(count), _) => count.to_string(),
             (Chosen::Kind(_), _) => String::new(),
         }
@@ -338,13 +353,16 @@ pub(crate) fn read(filter: &FilterSpec, text: &str) -> Option<Chosen> {
     match &filter.shape {
         FilterShape::Kind(kind) => kind.read(text).map(Chosen::Kind),
         FilterShape::Records => {
-            let mut keys: Vec<String> = Vec::new();
-            for part in text.split(',').map(str::trim) {
-                if !part.is_empty() && !keys.iter().any(|key| key == part) && keys.len() < MOST_RECORDS {
-                    keys.push(part.to_owned());
-                }
-            }
+            let keys = listed(text);
             (!keys.is_empty()).then_some(Chosen::Records(keys))
+        }
+        FilterShape::Kinds => {
+            let Some(FilterRelation::Morph { parses, .. }) = &filter.relation else {
+                return None;
+            };
+            let mut kinds = listed(text);
+            kinds.retain(|kind| parses(kind));
+            (!kinds.is_empty()).then_some(Chosen::Kinds(kinds))
         }
         FilterShape::Has => match text {
             "yes" | "1" | "true" => Some(Chosen::Flag(true)),
@@ -354,6 +372,17 @@ pub(crate) fn read(filter: &FilterSpec, text: &str) -> Option<Chosen> {
         // At least none is every row: no filter.
         FilterShape::AtLeast => text.parse::<u64>().ok().filter(|count| *count > 0).map(Chosen::AtLeast),
     }
+}
+
+/// The values `text` lists, each once, as many as a filter by records keeps.
+fn listed(text: &str) -> Vec<String> {
+    let mut values: Vec<String> = Vec::new();
+    for part in text.split(',').map(str::trim) {
+        if !part.is_empty() && !values.iter().any(|value| value == part) && values.len() < MOST_RECORDS {
+            values.push(part.to_owned());
+        }
+    }
+    values
 }
 
 /// The condition a row must meet for `filter` set to `chosen`. A relation's filter has none

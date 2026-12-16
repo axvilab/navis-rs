@@ -16,10 +16,11 @@
 //! (money, dates, badges, booleans, related records as links), and a field the table has no
 //! column of as its kind asks: Markdown as formatted text, lists as chips, files as pictures.
 
+use std::any::TypeId;
 use std::marker::PhantomData;
 
 use laravel::db::Builder;
-use laravel::model::{Column, JoinItem, ManyToMany, Model};
+use laravel::model::{Column, IntoHas, JoinItem, ManyToMany, Model, Morph};
 use serde::Serialize;
 
 use crate::Currency;
@@ -32,9 +33,10 @@ use crate::kind::{
 };
 use crate::look::Span;
 use crate::page::PageContext;
-use crate::relation::RelationSpec;
+use crate::relation::{RelationKind, RelationSpec};
+use crate::resource::words;
 use crate::table::cell::Cell;
-use crate::table::{ByJoin, ByQuery, Color, row_text};
+use crate::table::{ByJoin, ByMorph, ByQuery, Color, listed, row_text};
 use crate::user::PanelUser;
 use crate::value::{Dated, FilePath, Numerical, Textual, Timed, WholeNumber};
 use crate::window::Window;
@@ -131,7 +133,8 @@ impl<M: Model, C> RecordView<M, C> {
 }
 
 /// What [`RecordView::detail`] takes: a column of the model, `Order::number`; a belongs-to the
-/// resource lists in `relations(..)`, `Order::customer`; a many-to-many in `sync(..)`,
+/// resource lists in `relations(..)`, `Order::customer`; a morph-to it lists, `Comment::commentable`;
+/// a many-to-many in `sync(..)`,
 /// `Order::tags`; or a has-many in `rows(..)`, `Order::lines`. `K` tells them apart and is never written.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` isn't a value a record's page can show",
@@ -180,6 +183,24 @@ where
 
     fn detail(self, relations: &[RelationSpec]) -> Result<(&'static str, Option<String>), String> {
         FieldOf::<M, ResourceInputs, ByJoin<N, J>>::field(self, relations, &[])
+    }
+}
+
+#[diagnostic::do_not_recommend]
+impl<M, E, F> DetailOf<M, ByMorph<E>> for F
+where
+    M: Model,
+    E: Morph,
+    F: IntoHas<M, Related = E> + 'static,
+{
+    type Cursor = OnDetail<E>;
+
+    fn detail(self, relations: &[RelationSpec]) -> Result<(&'static str, Option<String>), String> {
+        let relation = listed(relations, TypeId::of::<F>())?;
+        match relation.kind {
+            RelationKind::MorphTo { id_column, .. } => Ok((id_column, Some(words(relation.name)))),
+            _ => Err(format!("names `{}`, which isn't a morph-to", relation.name)),
+        }
     }
 }
 
