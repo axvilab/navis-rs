@@ -64,15 +64,11 @@ pub struct StoreProduct {
     #[fill(skip)]
     #[validate(max_items(8), each(image, max_kilobytes(4096)))]
     pub gallery: Vec<UploadedFile>,
-    #[fill(skip)]
     #[validate(max_items(8), distinct, each(max_length(24)))]
     pub tags: Vec<String>,
-    #[fill(skip)]
     pub finishes: Vec<Finish>,
-    #[fill(skip)]
     #[validate(max_items(20))]
     pub contents: Vec<BoxItem>,
-    #[fill(skip)]
     #[validate(each(max_length(60)))]
     pub specs: BTreeMap<String, String>,
     #[fill(skip)]
@@ -103,7 +99,6 @@ pub struct Products;
 #[navis::resource(
     input = StoreProduct,
     files(photo, gallery),
-    json(tags, finishes, contents, specs),
     relations(notes),
     sync(collections(join = Placement))
 )]

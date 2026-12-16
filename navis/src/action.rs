@@ -72,7 +72,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::block::InputField;
-use crate::form::{Complete, Form, FormSpec, NoItem, Place};
+use crate::form::{Complete, FieldsCheck, Form, FormSpec, NoItem, Place};
 use crate::icon::Icon;
 use crate::page::{Doing, RecordContext};
 use crate::refusal::{Answer, both, decided, is_plain};
@@ -275,6 +275,8 @@ pub(crate) struct Spec<M: Model> {
     /// The form of what the action asks, generated from its input struct.
     pub form: Option<FormSpec<M>>,
     pub read: Read,
+    /// The same input struct's check for a step's "Next".
+    pub check: Option<FieldsCheck>,
     pub allowed: Option<Allows<M>>,
     pub gate: Gate<M>,
     /// What allows a field's action in the form for a new record, besides the policy's `create`.
@@ -358,6 +360,7 @@ impl<M: Model> Spec<M> {
         if let Some(asked) = asked {
             self.form = Some(FormSpec::generated(asked.fields, None, vec![asked.name]));
             self.read = asked.read;
+            self.check = Some(asked.check);
         }
         self
     }
@@ -492,6 +495,7 @@ impl<M: Model + Send + Sync + 'static> Action<M> {
             place: Place::Modal,
             form: None,
             read: Arc::new(nothing_asked),
+            check: None,
             allowed: None,
             gate: Gate::Permission(Permission::Update),
             gate_new: None,

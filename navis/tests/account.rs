@@ -367,6 +367,16 @@ async fn the_applications_form_saves_the_details_and_tells_the_old_address() -> 
         .assert_invalid_in("details", &["current_password"]);
     mail.assert_nothing_sent();
 
+    // A step's "Next" saves nothing, so it tells nobody.
+    app.post("/admin/profile")
+        .acting_as(&admin)
+        .header("precognition", "true")
+        .header("precognition-validate-only", "name,email")
+        .form([("_form", "details"), ("name", "Dana"), ("email", "dana@example.com")])
+        .await
+        .assert_no_content();
+    mail.assert_nothing_sent();
+
     app.post("/admin/profile")
         .acting_as(&admin)
         .header("referer", "http://localhost/admin/profile")

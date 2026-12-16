@@ -631,8 +631,9 @@ async fn who_isnt_allowed_gets_neither(connection: ConnectionConfig) -> laravel:
         .header("Precognition-Validate-Only", "about_id")
         .form([("body", ""), ("about_type", "users"), ("about_id", "1")])
         .await;
-    let step = step.text();
-    assert!(field(&step).contains("nv-field-error"), "{step}");
+    step.assert_unprocessable();
+    let said: serde_json::Value = serde_json::from_str(&step.text()).unwrap();
+    assert!(said["errors"]["about_id"][0].is_string(), "{said}");
     Ok(())
 }
 

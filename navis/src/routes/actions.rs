@@ -1,5 +1,7 @@
 //! Row and bulk actions: their forms, their run and what the user sees after.
 
+use laravel::http::Next;
+
 use super::*;
 
 /// What an action's button or form sends besides the fields of what it asks: the records, the
@@ -62,10 +64,10 @@ pub(crate) async fn row_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, action)): Params<(String, String)>,
-    raw: laravel::axum::extract::Request,
+    FormRequest(raw): FormRequest,
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
-    let ran = run_action(&auth, &state, (&slug, &action), Kind::Row, (parts, &mut request)).await;
+    let ran = run_action(&auth, &state, (&slug, &action), Kind::Row, (parts, &mut request), None).await;
     match ran {
         Err(error) if matches!(error.status(), StatusCode::FORBIDDEN | StatusCode::NOT_FOUND) => {
             not_run(&state, &slug, &request, error).await
@@ -80,10 +82,10 @@ pub(crate) async fn bulk_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params((slug, action)): Params<(String, String)>,
-    raw: laravel::axum::extract::Request,
+    FormRequest(raw): FormRequest,
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
-    run_action(&auth, &state, (&slug, &action), Kind::Bulk, (parts, &mut request)).await
+    run_action(&auth, &state, (&slug, &action), Kind::Bulk, (parts, &mut request), None).await
 }
 
 /// `GET {panel}/{resource}/actions/{action}`: the form of a row action on a page of its own, for
@@ -95,7 +97,7 @@ pub(crate) async fn row_action_page<U: PanelUser>(
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
-    run_action(&auth, &state, (&slug, &action), Kind::Row, (parts, &mut request)).await
+    run_action(&auth, &state, (&slug, &action), Kind::Row, (parts, &mut request), None).await
 }
 
 /// The longest address an action's page gets: what browsers, proxies and servers all carry.
@@ -190,12 +192,14 @@ fn row_action_back(state: &State, slug: &str, request: &Request, sent: &ActionSe
 /// Sent for every record its list matches, it asks again when there are more than the user saw.
 ///
 /// The action's closure takes its arguments from `parts`, the visit's context in their extensions.
-async fn run_action<U: PanelUser>(
+/// With `next` it is a step's "Next" of the form, whose fields are checked there.
+pub(super) async fn run_action<U: PanelUser>(
     auth: &Auth<U>,
     state: &State,
     (slug, action): (&str, &str),
     kind: Kind,
     (mut parts, request): (Parts, &mut Request),
+    next: Option<Next>,
 ) -> laravel::Result<Response> {
     let visit = match enter(auth, state, request).await? {
         Ok(visit) => visit,
@@ -255,7 +259,7 @@ async fn run_action<U: PanelUser>(
         let notice = too_many(state, &visit.lang, resource.as_ref());
         return back_with(&state.0, request, vec![notice], back).await;
     }
-    let grown = selected.grown() && precognitive(request).is_none();
+    let grown = selected.grown() && next.is_none();
     let (keys, all) = (selected.keys, selected.all);
     if keys.is_empty() {
         // Chosen as all the list matches, they were there when it was shown.
@@ -336,21 +340,17 @@ async fn run_action<U: PanelUser>(
         with_exact_times(request, &typed, times);
     }
     let waits = resource.action_waits(kind, action);
-    let ran = match (typed.refused(), precognitive(request)) {
-        (errors, Some(only)) => {
-            // Nothing wrong so far: the next step opens; else the form comes back with what is.
-            match resource
-                .action_precognition(request, (kind, action), &keys, errors, &only)
-                .await?
-            {
-                Some(errors) => Ran::Invalid(errors),
-                None => return Ok(precognition_success()),
-            }
-        }
-        (Some(errors), None) => Ran::Invalid(errors),
+    if let Some(next) = next {
+        let step = resource
+            .action_step_check(request, (kind, action), &keys, reader(state, &visit).names())
+            .await?;
+        return check_step(next, request, step, typed.refused(), (state, &visit.lang)).await;
+    }
+    let ran = match typed.refused() {
+        Some(errors) => Ran::Invalid(errors),
         // The form again, as it was filled in, with how many there are now.
-        (None, None) if grown => Ran::Invalid(InvalidInput::new()),
-        (None, None) => match refused_choices(&waits, request, reader(state, &visit)).await? {
+        None if grown => Ran::Invalid(InvalidInput::new()),
+        None => match refused_choices(&waits, request, reader(state, &visit)).await? {
             Some(errors) => Ran::Invalid(errors),
             None => resource.run_action((request, parts), kind, action, &keys).await?,
         },

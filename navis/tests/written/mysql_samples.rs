@@ -33,7 +33,7 @@ pub struct StoreMysqlSample {
     pub old_price: Option<Decimal>,
     pub is_open: bool,
     pub is_checked: Option<bool>,
-    #[validate(required, one_of("draft", "on sale"))]
+    #[validate(required, one_of(["draft", "on sale"]))]
     pub status: String,
     // `labels` (json): add it with the type your form takes.
     // `photo` (blob): add it with the type your form takes.

@@ -21,7 +21,7 @@ pub struct StoreProduct {
     pub sku: String,
     #[validate(min_value(0))]
     pub price_cents: i64,
-    #[validate(one_of("active", "draft"))]
+    #[validate(one_of(["active", "draft"]))]
     pub status: String,
     pub in_stock: bool,
     #[validate(max_length(10))]
@@ -197,8 +197,7 @@ async fn next_checks_only_the_steps_so_far(connection: ConnectionConfig) -> lara
         .form(sent("", "sold"))
         .await
         .assert_unprocessable()
-        .assert_see("The Name field is required.")
-        .assert_dont_see("The selected Status is invalid.");
+        .assert_json_path("errors", json!({ "name": ["The Name field is required."] }));
     next(app.post("/admin/products").acting_as(&admin), basics)
         .form(sent("Rope", "sold"))
         .await
@@ -214,6 +213,15 @@ async fn next_checks_only_the_steps_so_far(connection: ConnectionConfig) -> lara
         .await
         .assert_no_content();
     app.assert_database_missing("products", json!({ "name": "Rope" })).await;
+    // Without a list of fields every one is checked, as the framework does.
+    app.post("/admin/products")
+        .acting_as(&admin)
+        .header("precognition", "true")
+        .form(sent("", "sold"))
+        .await
+        .assert_unprocessable()
+        .assert_see("The Name field is required.")
+        .assert_see("The selected Status is invalid.");
 
     // The whole form saves as any other.
     app.post("/admin/products")
@@ -426,15 +434,12 @@ async fn an_actions_steps_check_before_it_runs(connection: ConnectionConfig) -> 
     check("0")
         .await
         .assert_unprocessable()
-        .assert_see("data-form-steps")
-        .assert_see("The Amount field must be at least 1.")
-        .assert_dont_see("The Note field is required.");
+        .assert_json_path("errors", json!({ "amount": ["The Amount field must be at least 1."] }));
     check("3").await.assert_no_content();
     Ok(())
 }
 
-/// A page's form in steps: "Next" checks the first without running its handler; what is wrong
-/// comes back as after a send.
+/// A page's form in steps: "Next" checks the first without running its handler.
 #[tokio::test]
 async fn a_page_forms_steps_check_before_it_runs() -> laravel::Result<()> {
     let (app, admin, _) = app(sqlite()).await?;
@@ -453,7 +458,9 @@ async fn a_page_forms_steps_check_before_it_runs() -> laravel::Result<()> {
         .from("/admin/import")
         .form([("_form", "run_import"), ("source", ""), ("column", "")])
         .await;
-    refused.assert_invalid_in("run_import", &["source"]);
+    refused
+        .assert_unprocessable()
+        .assert_json_path("errors", json!({ "source": ["The Source field is required."] }));
     next(app.post("/admin/import").acting_as(&admin), "source")
         .form([("_form", "run_import"), ("source", "shop.csv"), ("column", "")])
         .await

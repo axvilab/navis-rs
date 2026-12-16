@@ -164,7 +164,7 @@ fn line(driver: Driver, column: &Column) -> Line {
         Kind::Text(Some(length)) => rules.push(format!("max_length({length})")),
         Kind::Choice(values) => {
             let values: Vec<String> = values.iter().map(|value| format!("{value:?}")).collect();
-            rules.push(format!("one_of({})", values.join(", ")));
+            rules.push(format!("one_of([{}])", values.join(", ")));
         }
         Kind::Whole { unsigned: true, .. } if column.references.is_none() => rules.push("min_value(0)".to_owned()),
         _ => {}
@@ -360,7 +360,7 @@ mod tests {
                 ("longtext", "[required] String"),
                 (
                     "enum('draft','It''s out, (now)')",
-                    "[required, one_of(\"draft\", \"It's out, (now)\")] String",
+                    "[required, one_of([\"draft\", \"It's out, (now)\"])] String",
                 ),
                 ("tinyint(1)", "[] bool"),
                 ("tinyint", "[] i8"),

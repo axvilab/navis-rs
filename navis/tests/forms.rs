@@ -19,7 +19,7 @@ pub struct StoreProduct {
     pub name: String,
     #[validate(min_value(0))]
     pub price_cents: i64,
-    #[validate(one_of("active", "draft"))]
+    #[validate(one_of(["active", "draft"]))]
     pub status: String,
     pub in_stock: bool,
     pub released_on: Option<Date>,

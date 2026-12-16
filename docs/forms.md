@@ -439,9 +439,8 @@ impl Resource for Posts {
   form for a new record has the fields of `store`'s, the edit form those of `update`'s, and a
   field only one of them has shows only in its form. With `store` alone the edit form is
   `input = ..`'s, and without that there is no edit form. A field named in `files(..)`,
-  `json(..)`, `sync(..)` or `rows(..)` is a field of each.
-- Navis checks the input by its rules, stores its files, writes its JSON fields into the builder
-  and fills the builder from it, then calls the handler; the links of `sync(..)` and the
+  `sync(..)` or `rows(..)` is a field of each.
+- Navis checks the input by its rules, stores its files and fills the builder from it, then calls the handler; the links of `sync(..)` and the
   [rows](relations.md#records-written-in-the-parents-form) of `rows(..)` are written after it. All of it is one transaction: when the handler fails, nothing is saved and the files
   it stored are deleted again. `invalid!(title => "..")` in a handler shows under the field, as
   a rule's message does.

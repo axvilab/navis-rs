@@ -1,6 +1,8 @@
 //! What a form holds for each field, picker and affix action, and the form of an application's
 //! page.
 
+use std::borrow::Cow;
+
 use super::*;
 
 /// How one field of a form is shown.
@@ -482,7 +484,7 @@ pub(crate) struct PageForm {
     /// The handler that takes what it sends.
     pub run: Option<crate::page::Run>,
     /// Its input struct's check alone, for a step's "Next".
-    pub check: Option<crate::page::Check>,
+    pub check: Option<FieldsCheck>,
     /// What the form is known by among the page's forms: its handler's name.
     pub key: Option<String>,
     /// Whether it filters its page instead of running a handler.
@@ -627,21 +629,40 @@ pub(super) fn in_named_order(fields: &[FieldSpec]) -> Vec<&FieldSpec> {
     runs.into_iter().flat_map(|(_, run)| run).collect()
 }
 
-/// What a Precognition request shows of `errors`: those of the fields it names, `only`, as
-/// a step's "Next" names the fields of the steps so far. Never a file field's: "Next" sends no
-/// file, which comes only with the whole form.
-pub(crate) fn validate_only(
-    fields: &[FieldSpec],
+/// Each field's name and its label in the reader's language, as the form shows it; a field of
+/// a has-many's rows is `lines.*.quantity`.
+pub(crate) fn labels_of(fields: &[FieldSpec], names: &Names<'_>) -> Vec<(Cow<'static, str>, Label)> {
+    let own = fields.iter().map(|spec| {
+        let label = Label {
+            text: names.field(spec.field.name, spec.label.as_deref()),
+            money: spec.money(),
+        };
+        (Cow::Borrowed(spec.field.name), label)
+    });
+    let rows = fields
+        .iter()
+        .filter_map(|spec| Some((spec.field.name, spec.row.as_ref()?)));
+    let of_rows = rows.flat_map(|(list, row)| {
+        let columns = row.columns(names, &TimeZone::UTC).into_iter();
+        columns.map(move |column| {
+            let label = Label {
+                text: column.label,
+                money: column.money,
+            };
+            (Cow::Owned(format!("{list}.*.{}", column.name)), label)
+        })
+    });
+    own.chain(of_rows).collect()
+}
+
+/// Those of `errors` about `fields` or what is inside them.
+pub(crate) fn only_of(
     errors: &laravel::validation::InvalidInput,
-    only: &[String],
+    fields: &[&str],
 ) -> laravel::validation::InvalidInput {
     let mut kept = laravel::validation::InvalidInput::new();
     for (key, messages) in errors.errors() {
-        let name = key.split('.').next().unwrap_or(key);
-        let file = fields
-            .iter()
-            .any(|spec| spec.field.name == name && is_file(&spec.field.kind));
-        if file || !only.iter().any(|named| named == name) {
+        if !fields.contains(&key.split('.').next().unwrap_or(key)) {
             continue;
         }
         for message in messages {
