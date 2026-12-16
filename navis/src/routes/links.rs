@@ -209,8 +209,7 @@ pub(super) fn sent_via(state: &State, via: Option<&str>, back: Option<&str>) -> 
         return Some(via.to_owned());
     }
     let rest = local_part(back?).strip_prefix(&state.0.url("/related/"))?;
-    let path = rest.split(['?', '#']).next().unwrap_or(rest);
-    Some(path.to_owned())
+    Some(path_of(rest).to_owned())
 }
 
 /// What a record's form sent again, such as after a field's action, names of the related list
@@ -403,7 +402,7 @@ fn back_to_list(state: &State, (slug, key, relation): (&str, &str, &str), back: 
     let page = view_url(state, slug, key);
     back.and_then(sent_back)
         .filter(|back| {
-            let path = back.split(['?', '#']).next().unwrap_or(back);
+            let path = path_of(back);
             (path == form || path == list || page.as_deref() == Some(path)) && !back.contains("//")
         })
         .map_or(form, str::to_owned)

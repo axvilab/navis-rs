@@ -667,7 +667,7 @@ pub(crate) async fn related<U: PanelUser>(
     let current = request
         .header("hx-current-url")
         .map(local_part)
-        .map(|current| current.split(['?', '#']).next().unwrap_or(current).to_owned());
+        .map(|current| path_of(current).to_owned());
     let fetched = request.header("hx-request") == Some("true");
     let page = match &current {
         Some(current) if fetched && (*current == edit || own.as_ref() == Some(current)) => current.clone(),

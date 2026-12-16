@@ -78,9 +78,8 @@ pub(super) fn panel_page(state: &State, request: &Request, back: &str) -> Option
         return None;
     }
     let rest = local.strip_prefix(&state.0.url("/")).unwrap_or_default();
-    let path = rest.split('?').next().unwrap_or(rest);
     let takes_actions = matches!(
-        path.split('/').collect::<Vec<_>>().as_slice(),
+        path_of(rest).split('/').collect::<Vec<_>>().as_slice(),
         [_, "actions" | "bulk", _]
     );
     (!takes_actions).then(|| local.to_owned())
@@ -123,8 +122,10 @@ pub(super) fn page_of_lists(state: &State, request: &Request, page: &str) -> Opt
     use crate::screen::Which;
 
     let local = panel_page(state, request, page)?;
-    let path = local.split('?').next().unwrap_or(&local);
-    let Some(rest) = path.strip_prefix(&state.0.url("/")).filter(|rest| !rest.is_empty()) else {
+    let Some(rest) = path_of(&local)
+        .strip_prefix(&state.0.url("/"))
+        .filter(|rest| !rest.is_empty())
+    else {
         return state.0.dashboard.map(|_| local);
     };
     let screen = |slug: &str, which| {
@@ -152,35 +153,18 @@ fn is_view_page(table: &str, local: &str) -> bool {
     let Some(rest) = local.strip_prefix(&format!("{table}/")) else {
         return false;
     };
-    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    let path = path_of(rest);
     !path.is_empty() && !path.contains('/') && !matches!(path, "create" | "export")
-}
-
-/// The key, as an address writes it, of the record whose edit page or own page `local` is, in
-/// the table at `table`.
-fn record_page_key<'a>(table: &str, local: &'a str) -> Option<&'a str> {
-    let rest = local.strip_prefix(&format!("{table}/"))?;
-    let path = rest.split(['?', '#']).next().unwrap_or(rest);
-    match path.split('/').collect::<Vec<_>>().as_slice() {
-        [key, "edit"] if !key.is_empty() => Some(key),
-        [key] if !key.is_empty() && !matches!(*key, "create" | "export") => Some(key),
-        _ => None,
-    }
 }
 
 /// The key, as an address writes it, of the record whose edit page, own page or a page the
 /// application wrote for it `local` is, in the table at `table`.
 pub(super) fn any_record_page_key<'a>(state: &State, table: &str, local: &'a str) -> Option<&'a str> {
-    record_page_key(table, local).or_else(|| written_record_page_key(state, table, local))
-}
-
-/// The key, as an address writes it, of the record whose page the application wrote `local` is,
-/// in the table at `table`: `/{resource}/{key}/{page}`.
-fn written_record_page_key<'a>(state: &State, table: &str, local: &'a str) -> Option<&'a str> {
     let rest = local.strip_prefix(&format!("{table}/"))?;
-    let path = rest.split(['?', '#']).next().unwrap_or(rest);
     let slug = table.rsplit('/').next()?;
-    match path.split('/').collect::<Vec<_>>().as_slice() {
+    match path_of(rest).split('/').collect::<Vec<_>>().as_slice() {
+        [key, "edit"] if !key.is_empty() => Some(key),
+        [key] if !key.is_empty() && !matches!(*key, "create" | "export") => Some(key),
         [key, page] if !key.is_empty() => state
             .0
             .resource_pages
@@ -206,7 +190,7 @@ pub(super) fn lists_here(state: &State, resource: &dyn AnyResource, local: &str)
     let Some(rest) = local.strip_prefix(&state.0.url("/")) else {
         return false;
     };
-    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    let path = path_of(rest);
     let model = resource.info().model;
     let lists = |slug: &str, relation: Option<&str>| {
         state.0.resources.get(slug).is_some_and(|parent| {
@@ -290,6 +274,11 @@ pub(super) fn local_part(url: &str) -> &str {
     }
 }
 
+/// `local` without its query.
+pub(super) fn path_of(local: &str) -> &str {
+    local.split(['?', '#']).next().unwrap_or(local)
+}
+
 /// Whether `local`, a path with an optional query, is a page of the panel at `path`. Never one
 /// with a backslash or a control character: browsers read `/\host` as `//host`, another site.
 /// Nor one with a `..` in its path, which they take out, leaving the panel, nor one a redirect
@@ -306,10 +295,19 @@ pub(super) fn inside_panel(local: &str, path: &str) -> bool {
 /// Whether the path of `local` has a segment a browser resolves away, `.` or `..`, written
 /// plainly or encoded.
 fn climbs(local: &str) -> bool {
-    let path = local.split(['?', '#']).next().unwrap_or(local);
-    path.split('/')
+    path_of(local)
+        .split('/')
         .map(|segment| segment.to_ascii_lowercase().replace("%2e", "."))
         .any(|segment| segment == "." || segment == "..")
+}
+
+/// The address of the form of the record with this key of the resource at `slug`, or of the form for
+/// a new one.
+pub(super) fn form_url(state: &State, slug: &str, key: Option<&str>) -> String {
+    match key {
+        Some(key) => edit_url(state, slug, key),
+        None => state.0.url(&format!("/{slug}/create")),
+    }
 }
 
 /// How the window of `resource`'s form or record looks, for the record called `title`, or

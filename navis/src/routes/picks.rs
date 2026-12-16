@@ -451,12 +451,7 @@ pub(super) fn pick_target<U>(
     }) else {
         return Ok(None);
     };
-    let form = match &key {
-        Some(key) => state
-            .0
-            .url(&format!("/{slug}/{}/edit", crate::table::list::encode_segment(key))),
-        None => state.0.url(&format!("/{slug}/create")),
-    };
+    let form = form_url(state, &slug, key.as_deref());
     let mut pairs = form_urlencoded::Serializer::new(String::new());
     if let Some(key) = &key {
         pairs.append_pair("key", key);
@@ -474,8 +469,7 @@ pub(super) fn pick_target<U>(
 /// The resource, by its address, and the record, none for a new one, whose form is at `form`.
 fn form_at(state: &State, form: &str) -> Option<(String, Option<String>)> {
     let rest = local_part(form).strip_prefix(&state.0.url("/"))?;
-    let rest = rest.split(['?', '#']).next().unwrap_or(rest);
-    match rest.split('/').collect::<Vec<_>>().as_slice() {
+    match path_of(rest).split('/').collect::<Vec<_>>().as_slice() {
         [slug, "create"] => Some(((*slug).to_owned(), None)),
         [slug, key, "edit"] => {
             let key = form_urlencoded::parse(format!("k={key}").as_bytes())
