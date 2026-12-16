@@ -22,6 +22,13 @@ const pictures = [
   { file: 'start/suppliers', page: '/admin/suppliers' },
   { file: 'start/page', page: '/admin/fleet' },
   { file: 'start/supplier-form', page: '/admin/suppliers/1/edit' },
+  { file: 'table/table', page: '/admin/shipments', height: 720 },
+  { file: 'table/filters', page: '/admin/shipments?status=at_sea', open: click('[data-filter-chip=status] summary') },
+  { file: 'table/groups', page: '/admin/shipments?group=status', height: 900 },
+  { file: 'form/sections', page: '/admin/shipments/1/edit', height: 800 },
+  { file: 'form/tabs', page: '/admin/tabbed-shipments/1/edit', height: 560 },
+  { file: 'form/steps', page: '/admin/stepped-shipments/create', height: 560 },
+  { file: 'form/drawer', page: '/admin/tabbed-shipments', open: click('a[href$="/tabbed-shipments/6/edit"]') },
   { file: 'fields/text', page: voyage, fields: ['name'] },
   { file: 'fields/textarea', page: voyage, fields: ['cargo'] },
   { file: 'fields/markdown', page: voyage, fields: ['report'], column: 640 },
@@ -58,6 +65,15 @@ function search(field, text) {
     await page.click(`#nv-field-${field} + .ts-wrapper .ts-control`)
     await pause()
     await page.keyboard.type(text, { delay: 60 })
+    await pause()
+  }
+}
+
+function click(selector) {
+  return async (page) => {
+    await page.click(selector)
+    await pause()
+    await page.mouse.move(0, 0)
     await pause()
   }
 }
@@ -140,7 +156,7 @@ async function main() {
       await signIn(page)
       signedIn = true
     }
-    const size = picture.fields ? { width, height: 900 } : { width: 1200, height: 640 }
+    const size = picture.fields ? { width, height: 900 } : { width: 1200, height: picture.height || 640 }
     await page.setViewport({ ...size, deviceScaleFactor: 2 })
     for (const theme of ['light', 'dark']) await take(page, picture, theme)
   }

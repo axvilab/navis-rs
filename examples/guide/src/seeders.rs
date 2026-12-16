@@ -6,6 +6,7 @@ use laravel::time::civil::{date, time};
 use crate::bookings::{Booking, BookingStatus};
 use crate::choices::{Category, Delivery, Finish, Origin, Product, Size, Status};
 use crate::kits::{Kit, KitItem};
+use crate::shipments::{Shipment, ShipmentStatus};
 use crate::start::Supplier;
 use crate::user::User;
 use crate::values::Voyage;
@@ -92,6 +93,67 @@ pub async fn guide() -> laravel::Result<()> {
         notes: "Asked for a cabin with a window.".to_owned(),
     })
     .await?;
+
+    for (number, supplier_id, status, port, crates, total_cents, sent_on) in [
+        (
+            "S-1041",
+            1,
+            ShipmentStatus::Delivered,
+            "Rotterdam",
+            40,
+            1_284_000,
+            Some(date(2026, 4, 2)),
+        ),
+        (
+            "S-1042",
+            2,
+            ShipmentStatus::Delivered,
+            "Gdansk",
+            12,
+            318_050,
+            Some(date(2026, 4, 9)),
+        ),
+        (
+            "S-1043",
+            1,
+            ShipmentStatus::Lost,
+            "Bergen",
+            3,
+            74_900,
+            Some(date(2026, 4, 15)),
+        ),
+        (
+            "S-1044",
+            3,
+            ShipmentStatus::AtSea,
+            "Odesa",
+            26,
+            902_000,
+            Some(date(2026, 5, 6)),
+        ),
+        (
+            "S-1045",
+            2,
+            ShipmentStatus::AtSea,
+            "Rotterdam",
+            8,
+            211_300,
+            Some(date(2026, 5, 11)),
+        ),
+        ("S-1046", 3, ShipmentStatus::Packing, "Gdansk", 15, 467_500, None),
+    ] {
+        create!(Shipment {
+            number,
+            supplier_id,
+            status,
+            port,
+            crates,
+            total_cents,
+            sent_on,
+            is_insured: crates > 10,
+        })
+        .await?;
+    }
 
     let disk = storage::disk("public")?;
     for (path, picture) in PICTURES {

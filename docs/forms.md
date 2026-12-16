@@ -1,5 +1,5 @@
 ---
-title: Forms
+title: Forms in detail
 order: 2
 ---
 

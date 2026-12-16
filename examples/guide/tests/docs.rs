@@ -9,6 +9,7 @@ const SOURCES: &str = concat!(
     include_str!("../src/bookings.rs"),
     include_str!("../src/choices.rs"),
     include_str!("../src/kits.rs"),
+    include_str!("../src/shipments.rs"),
     include_str!("../src/start/generated.rs"),
     include_str!("../src/start/overview.rs"),
     include_str!("../src/start/supplier.rs"),

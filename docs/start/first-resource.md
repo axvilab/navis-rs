@@ -137,7 +137,8 @@ const ICON: Icon = Icon::Truck;
 ## Where to go next
 
 - [All fields](../fields/index.md): what a form can ask and which type draws it.
-- [Tables](../tables.md): columns, filters, tabs and totals.
+- [The table](../table/columns.md): columns, filters, tabs and totals.
+- [The form](../form/layout.md): sections, steps and what happens on save.
 - [Relations](../relations.md): records that belong to each other.
 - [How a panel is put together](panel.md): the menu, pages of your own, and who may do what. Until a
   resource has a policy, everyone who enters the panel may do everything with it.

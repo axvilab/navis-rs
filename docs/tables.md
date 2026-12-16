@@ -1,5 +1,5 @@
 ---
-title: Tables and filters
+title: Tables in detail
 order: 1
 ---
 

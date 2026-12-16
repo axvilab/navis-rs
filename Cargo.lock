@@ -1202,6 +1202,7 @@ dependencies = [
  "laravel-rust",
  "navis",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

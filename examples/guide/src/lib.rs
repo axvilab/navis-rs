@@ -6,6 +6,7 @@ pub mod bookings;
 pub mod choices;
 pub mod kits;
 pub mod seeders;
+pub mod shipments;
 pub mod start;
 pub mod user;
 pub mod values;
