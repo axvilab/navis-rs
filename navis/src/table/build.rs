@@ -194,9 +194,7 @@ impl<M: Model> TableSpec<M> {
     fn titles_of(&self, name: &'static str) -> Option<ColumnSpec<M>> {
         let relation = self.relations.iter().find(|relation| relation.name == name)?;
         let make = relation.titles.as_ref()?.downcast_ref::<ManyMaker<M>>()?;
-        let key = M::META.key.name();
-        let field = M::META.columns.iter().find(|field| field.name == key)?;
-        let mut column = ColumnSpec::new(name, Read::Field(field.value, field.field));
+        let mut column = ColumnSpec::new(name, Read::column(M::META.key.name())?);
         column.many = Some(make());
         Some(column)
     }
@@ -256,10 +254,10 @@ impl<M: Model> TableSpec<M> {
                 // `.count()` and its kin rename the column after this, so a name used twice is
                 // found once the table is built: `checked`.
                 let key = M::META.key.name();
-                let Some(field) = M::META.columns.iter().find(|field| field.name == key) else {
+                let Some(read) = Read::column(key) else {
                     panic!("Navis: `{}` has no column `{key}`", M::META.name);
                 };
-                let mut column = ColumnSpec::new(name, Read::Field(field.value, field.field));
+                let mut column = ColumnSpec::new(name, read);
                 column.many = Some(*many);
                 self.named.push(column);
                 return self;
@@ -272,11 +270,9 @@ impl<M: Model> TableSpec<M> {
         );
         if let Some(relation) = self.relations.iter().find(|relation| relation.name == name) {
             let column = match relation.kind {
-                RelationKind::BelongsTo { foreign_key, .. } => M::META
-                    .columns
-                    .iter()
-                    .find(|field| field.name == foreign_key)
-                    .and_then(|field| ColumnSpec::of_relation(relation, Read::Field(field.value, field.field))),
+                RelationKind::BelongsTo { foreign_key, .. } => {
+                    Read::column(foreign_key).and_then(|read| ColumnSpec::of_relation(relation, read))
+                }
                 _ => ColumnSpec::of_morph(relation),
             };
             let Some(column) = column else {
@@ -285,11 +281,10 @@ impl<M: Model> TableSpec<M> {
             self.named.push(column);
             return self;
         }
-        let Some(field) = M::META.columns.iter().find(|field| field.name == name) else {
+        let Some(read) = Read::column(name) else {
             panic!("Navis: `{}` has no column `{name}`", M::META.name);
         };
-        self.named
-            .push(ColumnSpec::new(field.name, Read::Field(field.value, field.field)));
+        self.named.push(ColumnSpec::new(name, read));
         self
     }
 

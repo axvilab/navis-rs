@@ -5,7 +5,7 @@ use laravel::time::civil::{Date, DateTime, Time};
 use laravel::time::{Timestamp, tz::TimeZone};
 use serde::Serialize;
 
-use super::{Align, Color, ColumnSpec, Look, text_of};
+use super::{Align, Color, ColumnSpec, Look, of_value, text_of};
 use crate::block::Block;
 use crate::form::probe::ValueShape;
 use crate::icon::alias;
@@ -366,12 +366,7 @@ fn shown<M>(
     if column.copyable && plain != crate::encrypted::HIDDEN {
         cell.copy = Some(plain.clone());
     }
-    let lead = look
-        .icons
-        .iter()
-        .find(|(text, _)| *text == plain)
-        .map(|(_, icon)| *icon)
-        .or(look.icon);
+    let lead = of_value(look.icons, &plain).or(look.icon);
     cell.lead = lead.map(|icon| icon.svg("nv-icon"));
     let Some(shows) = look.kind else {
         automatic_cell(&mut cell, look, &value, column.limit, cx);
@@ -409,11 +404,7 @@ fn automatic_cell(cell: &mut Cell, look: Look<'_>, value: &CellValue, limit: Opt
         CellValue::Boolean(flag) => boolean(cell, *flag, cx),
         // An enum's value in words, translated, as its badge, form and filter read it.
         CellValue::Text(text) if look.choices => {
-            cell.color = look
-                .colors
-                .iter()
-                .find(|(value, _)| value == text)
-                .map(|(_, color)| color.as_str());
+            cell.color = of_value(look.colors, text).map(Color::as_str);
             cell.text = cx.i18n.get(cx.lang, &crate::resource::words(text), &[]);
         }
         other => cell.text = limited(automatic(other, look.seconds, cx), limit),
@@ -423,12 +414,7 @@ fn automatic_cell(cell: &mut Cell, look: Look<'_>, value: &CellValue, limit: Opt
 /// What a kind shows, put in the cell: a badge or an icon takes its own colour, else the
 /// column's for the value.
 fn put(cell: &mut Cell, content: CellContent, look: Look<'_>, plain: &str, limit: Option<usize>, cx: &CellContext<'_>) {
-    let column_color = || {
-        look.colors
-            .iter()
-            .find(|(text, _)| text == plain)
-            .map(|(_, color)| *color)
-    };
+    let column_color = || of_value(look.colors, plain);
     match content.shape {
         Shape::Text => {
             cell.text = limited(content.text, limit);
