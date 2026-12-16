@@ -40,6 +40,7 @@ impl<M: Model> TableSpec<M> {
             counted: true,
             remember: None,
             groups: Vec::new(),
+            row_groups: Vec::new(),
             reorderable: false,
             manager_columns: crate::form::Columns::One,
             row_url: None,
@@ -105,7 +106,7 @@ impl<M: Model> TableSpec<M> {
     }
 
     /// The table as a list of records on a page shows it: without its search, sorting, filters,
-    /// tabs, download and count, with only the columns `picked`, when there are any, which then show
+    /// tabs, groups, download and count, with only the columns `picked`, when there are any, which then show
     /// whatever the user hid.
     pub(crate) fn for_list(
         mut self,
@@ -125,6 +126,7 @@ impl<M: Model> TableSpec<M> {
         }
         self.filters = Vec::new();
         self.tabs = Vec::new();
+        self.row_groups = Vec::new();
         self.all_tab = true;
         self.export = false;
         self.counted = false;

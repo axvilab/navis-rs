@@ -737,6 +737,9 @@ impl Resource for Orders {
             })
             .filter(Order::status)
             .filter(Order::customer)
+            .group_rows_by(Order::status)
+            .group_rows_by(Order::customer)
+            .group_rows_by(Order::placed_at)
             .default_sort(Order::placed_at, Direction::Descending)
     }
 

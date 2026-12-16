@@ -489,6 +489,13 @@ mod shop {
     impl Resource for Reviews {
         type Model = Review;
     }
+
+    fn groups(table: Table<Order>) -> Table<Order, impl Complete> {
+        table
+            .group_rows_by(Order::status)
+            .group_rows_by(Order::customer)
+            .group_rows_by(Order::placed_at)
+    }
 }
 
 /// A relation whose related model has two relations back.

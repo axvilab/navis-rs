@@ -87,7 +87,7 @@ impl Footer {
 }
 
 /// The value of this kind in the column `at` of `row`.
-fn read(row: &Row, at: usize, kind: Kind) -> laravel::Result<Option<CellValue>> {
+pub(crate) fn read(row: &Row, at: usize, kind: Kind) -> laravel::Result<Option<CellValue>> {
     Ok(match kind {
         Kind::Date => row.try_get::<Option<Date>>(at)?.map(CellValue::Date),
         Kind::DateTime => row.try_get::<Option<DateTime>>(at)?.map(CellValue::DateTime),

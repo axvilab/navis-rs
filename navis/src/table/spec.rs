@@ -182,9 +182,15 @@ pub(crate) struct ColumnSpec<M> {
 pub(crate) struct Withheld {
     columns: Vec<String>,
     filters: Vec<&'static str>,
+    /// What the rows can't be grouped by for them.
+    pub(super) groups: Vec<&'static str>,
 }
 
 impl Withheld {
+    pub(crate) fn has_group(&self, group: &GroupSpec) -> bool {
+        self.groups.contains(&group.name)
+    }
+
     pub(crate) fn has_column<M>(&self, column: &ColumnSpec<M>) -> bool {
         self.columns.iter().any(|name| *name == column.name)
     }

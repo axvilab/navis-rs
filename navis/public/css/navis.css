@@ -1047,11 +1047,22 @@ summary.nv-filter-item::marker { content: ""; }
   .nv-group-row { display: none; }
 }
 /* What the columns come to, under them: each footer its name above its value. */
-.nv-table tfoot td { padding-block: calc(var(--px) * 0.6); border-top: 1px solid var(--nv-line-strong); border-bottom: 0; background: var(--nv-surface-2); vertical-align: top; }
-.nv-footer { display: block; }
-.nv-footer + .nv-footer { margin-top: calc(var(--px) * 0.35); }
-.nv-footer-label { display: block; color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); }
-.nv-footer-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.nv-table tfoot td { padding-block: calc(var(--px) * 0.6); border-top: 1px solid var(--nv-line-strong); border-bottom: 0; background: var(--nv-surface-2); vertical-align: top; white-space: normal; }
+/* The heading over a group of rows: what they have in common, then what the columns come to among
+   them. It keeps to the visible start while the table scrolls sideways. */
+.nv-table tbody .nv-rows-heading > th { padding-block: calc(var(--px) * 0.5); background: var(--nv-surface-2); color: var(--nv-ink); font-size: inherit; font-weight: 500; white-space: normal; }
+.nv-rows-heading-line { position: sticky; inset-inline-start: var(--px); display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: calc(var(--px) * 0.2) calc(var(--px) * 1.5); }
+.nv-rows-heading-name { display: inline-flex; align-items: baseline; gap: var(--nv-space-4); font-weight: 600; }
+.nv-rows-heading-label { color: var(--nv-muted); font-weight: 400; }
+.nv-rows-heading-column { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 calc(var(--px) * 0.75); font-size: calc(var(--fs) * 0.92); }
+.nv-rows-heading-footer { font-variant-numeric: tabular-nums; }
+.nv-table tfoot td[data-trailing] { background: var(--nv-surface-2); --nv-trailing-fade: var(--nv-surface-2); }
+.nv-total { display: block; }
+.nv-total + .nv-total { margin-top: calc(var(--px) * 0.35); }
+.nv-total-label { display: block; color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); }
+.nv-total-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* A range goes on over two lines rather than widen its column. */
+.nv-total-value > span { display: inline-block; white-space: nowrap; }
 .nv-table td[data-valign="start"] { vertical-align: top; }
 .nv-table td[data-valign="end"] { vertical-align: bottom; }
 /* Columns shown only from, or hidden from, a screen width (md 48rem … 2xl 96rem). */
@@ -3900,13 +3911,17 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-text:not([data-line-clamp]) { display: inline; max-width: none; }
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-main:has(.nv-cell-more) .nv-cell-text:not([data-line-clamp]) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .nv-table tbody td[data-col]:not([data-first]) .nv-cell-description { grid-column: 2 / -1; }
+  .nv-table tbody .nv-rows-heading { display: block; }
+  .nv-table tbody .nv-rows-heading > th { display: block; padding: 0; border: 0; background: none; }
+  .nv-table tbody .nv-rows-heading { background: var(--nv-surface-2); }
   /* The footers as a card of their own: each column's name, then what it comes to. */
   .nv-table tfoot { display: block; border-top: 1px solid var(--nv-line-strong); background: var(--nv-surface-2); }
   .nv-table tfoot tr { display: block; padding: calc(var(--px) * 0.6) var(--px); }
-  .nv-table tfoot td { display: none; padding: var(--nv-space-1) 0; border: 0; background: none; white-space: normal; text-align: start; }
-  .nv-table tfoot td:has(.nv-footer):not([data-user-hidden], [data-visible-from], [data-hidden-default]:not([data-shown])) { display: block; }
+  .nv-table tfoot td, .nv-table tfoot td[data-align] { display: none; padding: var(--nv-space-1) 0; border: 0; background: none; text-align: start; }
+  .nv-table tfoot td:has(.nv-total):not([data-user-hidden], [data-visible-from], [data-hidden-default]:not([data-shown])) { display: block; }
   .nv-table tfoot td::before { content: attr(data-label); color: var(--nv-muted); font-size: calc(var(--fs) * 0.9); }
-  .nv-footer, .nv-footer + .nv-footer { display: flex; justify-content: space-between; gap: var(--nv-space-6); margin: 0; }
+  .nv-total, .nv-total + .nv-total { display: flex; justify-content: space-between; gap: var(--nv-space-6); margin: 0; }
+  .nv-total-value { text-align: end; }
   /* Copying is for a pointer that hovers; on a phone the record's page has the value. */
   .nv-table tbody td[data-col] .nv-copy { display: none; }
   .nv-table tbody td[data-col][data-user-hidden],

@@ -62,6 +62,7 @@ mod build;
 mod column_options;
 pub mod cursor;
 pub(crate) mod footers;
+mod groups;
 mod many;
 mod spec;
 mod table_options;
@@ -74,6 +75,8 @@ pub use self::cursor::{
     SearchableCursor, ShowsRecord, SortableCursor, TypedFilterCursor, ValueCursor,
 };
 pub(crate) use self::footers::Footer;
+pub use self::groups::GroupOf;
+pub(crate) use self::groups::{GroupBy, GroupSpec};
 pub(crate) use self::many::*;
 pub(crate) use self::spec::*;
 pub(crate) use self::tabs::TabSpec;
@@ -384,6 +387,8 @@ pub(crate) struct TableSpec<M> {
     pub(crate) remember: Option<bool>,
     /// The headings over groups of columns, as given.
     pub(crate) groups: Vec<String>,
+    /// What users may group the rows by.
+    pub(crate) row_groups: Vec<GroupSpec>,
     /// Whether users may put the columns in their own order.
     pub(crate) reorderable: bool,
     /// How many columns the column manager's list takes.

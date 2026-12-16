@@ -271,20 +271,19 @@ fn under(page: &TestResponse, name: &str) -> Vec<String> {
         return Vec::new();
     };
     let cell = cell.split("</td>").next().unwrap();
-    let part = |text: &str, class: &str| {
-        let (_, rest) = text.split_once(&format!("class=\"{class}\">")).unwrap();
-        rest.split('<').next().unwrap().to_owned()
-    };
-    cell.split("class=\"nv-footer\">")
-        .skip(1)
-        .map(|footer| {
-            format!(
-                "{} {}",
-                part(footer, "nv-footer-label"),
-                part(footer, "nv-footer-value")
-            )
-        })
-        .collect()
+    cell.split("<span class=\"nv-total\">").skip(1).map(words).collect()
+}
+
+/// The text of `html` without its tags, each run of spaces as one.
+fn words(html: &str) -> String {
+    let parts = html
+        .split('<')
+        .map(|part| part.split_once('>').map_or(part, |(_, text)| text));
+    parts
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 async fn they_are_over_every_record_the_list_finds(connection: ConnectionConfig) -> laravel::Result<()> {

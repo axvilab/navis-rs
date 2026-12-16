@@ -234,6 +234,21 @@ impl Cell {
         }
     }
 
+    /// The value alone, in words rather than as an icon, as a heading over rows shows it.
+    pub(crate) fn bare(self) -> Self {
+        let icon = self.kind == "icon";
+        Self {
+            kind: if icon { "text" } else { self.kind },
+            color: self.color.filter(|_| !icon),
+            copy: None,
+            description: None,
+            url: None,
+            tooltip: None,
+            edit: None,
+            ..self
+        }
+    }
+
     /// Says whose picture the cell shows, unless it is said already.
     pub(crate) fn name_picture(&mut self, title: &str) {
         if let Some(picture) = &mut self.picture
