@@ -110,9 +110,11 @@ pub trait Writes: Resource {
         uploads: &Uploads,
         links: &Links,
     ) -> impl Future<Output = laravel::Result<Checked<Self::Model>>> + Send;
-    /// Checks the fields a step's "Next" names by the input struct of the form for a new record, or
-    /// `None` when the resource creates none.
+    /// Checks the fields a Precognition request names by the input struct of the form for a new
+    /// record, or `None` when the resource creates none.
     fn check() -> Option<FieldsCheck>;
+    /// The same for the form for a record, or `None` when the resource edits none.
+    fn update_check() -> Option<FieldsCheck>;
     /// Deletes `record`: through the resource's `destroy`, with `parts`, or the model's delete.
     fn destroy(parts: Option<Parts>, record: Self::Model) -> impl Future<Output = laravel::Result<()>> + Send;
     /// What the form for a new record starts with: the resource's `create`, by field name, or

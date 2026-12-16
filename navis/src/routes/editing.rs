@@ -198,6 +198,7 @@ pub(super) fn form_data<U: PanelUser>(
     let (click_away, unsaved) = resource.form_guards();
     data["click_away"] = Value::from(click_away.unwrap_or(state.0.close_on_click_away));
     data["warn_unsaved"] = Value::from(unsaved.unwrap_or(state.0.warn_unsaved));
+    data["precognitive"] = Value::from(resource.form_precognitive().unwrap_or(state.0.precognitive));
     data["create_another"] = Value::from(state.0.create_another && resource.creates_another());
     data["picking"] = Value::Null;
     data["via"] = Value::Null;

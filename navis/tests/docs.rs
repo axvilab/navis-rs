@@ -674,6 +674,10 @@ mod settings {
         Panel::<User>::new().close_on_click_away(false).warn_unsaved(false)
     }
 
+    fn checked() -> Panel<User> {
+        Panel::<User>::new().precognitive(true)
+    }
+
     fn stacked() -> Panel<User> {
         Panel::<User>::new().related_layout(RelatedLayout::Stacked)
     }
@@ -1638,6 +1642,18 @@ mod options_for_guide {
             .field(Parcel::category)
             .field(Parcel::size)
             .choices_for(Parcel::category, |category: Category| category.sizes())
+    }
+}
+
+/// Fields checked as they are filled in, from `docs/forms.md`.
+mod precognitive_guide {
+    use navis::{Complete, Form};
+
+    use super::shop::Order;
+
+    #[allow(dead_code, reason = "the guide's example, checked by the compiler")]
+    fn form(form: Form<Order>) -> Form<Order, impl Complete> {
+        form.precognitive(true).field(Order::number).field(Order::customer)
     }
 }
 

@@ -45,7 +45,7 @@ pub(crate) async fn store<U: PanelUser>(
     send_new(&auth, &state, slug, raw, None).await
 }
 
-/// [`store`], or with `next` a step's "Next" of its form, whose fields are checked there.
+/// [`store`], or with `next` a Precognition request, whose fields are checked there.
 pub(super) async fn send_new<U: PanelUser>(
     auth: &Auth<U>,
     state: &State,
@@ -135,9 +135,11 @@ pub(super) async fn send_new<U: PanelUser>(
         attach: shown.attach.clone(),
     });
     if let Some(next) = next {
-        let step = resource.step_check(&request, reader(state, &visit).names()).await?;
+        let check = resource
+            .form_check(&request, None, reader(state, &visit).names())
+            .await?;
         let refused = rows.and_refused(typed.refused());
-        return check_step(next, &mut request, step, refused, (state, &visit.lang)).await;
+        return check_ahead(next, &mut request, check, refused, (state, &visit.lang)).await;
     }
     let refused = match rows.and_refused(typed.refused()) {
         Some(errors) => Some(errors),
@@ -194,8 +196,7 @@ pub(crate) async fn update<U: PanelUser>(
     send_record(&auth, &state, address, raw, None).await
 }
 
-/// [`update`], or with `next` a step's "Next" of a form of a resource's page. The form for a
-/// record has no steps: it shows them as tabs.
+/// [`update`], or with `next` a Precognition request, whose fields are checked there.
 pub(super) async fn send_record<U: PanelUser>(
     auth: &Auth<U>,
     state: &State,
@@ -214,9 +215,6 @@ pub(super) async fn send_record<U: PanelUser>(
     {
         page_record(resource.as_ref(), page, None, &request).await?;
         return page_submit(state, visit, page, (None, None), (parts, &mut request), next).await;
-    }
-    if next.is_some() {
-        return Err(laravel::abort(404));
     }
     // First of all, so nothing reads what came for a field the user isn't allowed.
     let withheld = resource.withheld_fields(&request)?;
@@ -265,6 +263,16 @@ pub(super) async fn send_record<U: PanelUser>(
     left_out.extend(&removed.hidden);
     let mut rows = read_rows(&mut request, resource.as_ref(), form, &left_out, reader(state, &visit)).await?;
     removed.rows = std::mem::take(&mut rows.sent);
+    if let Some(next) = next {
+        // The rules may look at the fields the user isn't allowed: they hold what the record has.
+        let own = resource.stand_ins(&request, Some(&key), visit.seen(state)).await?;
+        put_stand_ins(&mut request, own);
+        let check = resource
+            .form_check(&request, Some(&key), reader(state, &visit).names())
+            .await?;
+        let refused = rows.and_refused(typed.refused());
+        return check_ahead(next, &mut request, check, refused, (state, &visit.lang)).await;
+    }
     let refused = match rows.and_refused(typed.refused()) {
         Some(errors) => Some(errors),
         None => {

@@ -63,10 +63,10 @@ mod condition;
 pub mod cursor;
 mod depends;
 mod options;
+mod precognition;
 mod rows;
 mod section;
 mod spec;
-mod step;
 mod typed;
 mod values;
 mod view;
@@ -79,12 +79,12 @@ pub use self::cursor::{
     StartsSection, StartsStep, StartsTab, TabCursor, TakesColumns, TakesDescription,
 };
 pub(crate) use self::depends::{Depends, Offers, Wait, WaitView};
+pub(crate) use self::precognition::FormCheck;
+pub use self::precognition::{FieldsCheck, check_fields};
 pub(crate) use self::rows::{FormRows, RowField, RowFields, RowView, RowsView, own_row};
 pub use self::rows::{Row, RowForm};
 pub(crate) use self::section::*;
 pub(crate) use self::spec::*;
-pub(crate) use self::step::StepCheck;
-pub use self::step::{FieldsCheck, check_fields};
 pub(crate) use self::typed::typed;
 pub(crate) use self::values::*;
 pub(crate) use self::view::*;
@@ -269,6 +269,9 @@ pub(crate) struct FormSpec<M: Model> {
     /// first, when the form says; the panel's otherwise.
     click_away: Option<bool>,
     unsaved: Option<bool>,
+    /// Whether its fields are checked as they are filled in, when the form says; the panel's
+    /// otherwise.
+    precognitive: Option<bool>,
     create_in: Place,
     edit_in: Place,
     /// How the window both forms open in looks, when the form says.

@@ -1,4 +1,5 @@
-//! What a step's "Next" is checked by: the framework's Precognition on the form's input struct.
+//! What a form's fields are checked by before it is sent, on a step's "Next" and as they are
+//! filled in: the framework's Precognition on the form's input struct.
 
 use std::borrow::Cow;
 use std::pin::Pin;
@@ -29,10 +30,10 @@ where
     })
 }
 
-/// What a step's "Next" is checked by.
-pub(crate) struct StepCheck {
+/// What a form's fields are checked by before it is sent.
+pub(crate) struct FormCheck {
     pub check: FieldsCheck,
-    /// The fields a step may ask about.
+    /// The fields that may be asked about.
     fields: Vec<&'static str>,
     /// Each morph-to's two fields: what its record is, and the record.
     pub morphs: Vec<(&'static str, &'static str)>,
@@ -40,9 +41,9 @@ pub(crate) struct StepCheck {
     pub labels: Vec<(Cow<'static, str>, Label)>,
 }
 
-impl StepCheck {
-    /// Of the form of `fields`, without those `withheld` from the user, in no step of theirs, and
-    /// without its files, which "Next" doesn't send.
+impl FormCheck {
+    /// Of the form of `fields`, without those `withheld` from the user, and without its files,
+    /// which come only with the whole form.
     pub(crate) fn of(fields: &[FieldSpec], withheld: &[&str], check: FieldsCheck, names: &Names<'_>) -> Self {
         let may_ask = |spec: &&FieldSpec| !is_file(&spec.field.kind) && !withheld.contains(&spec.field.name);
         Self {
@@ -53,17 +54,23 @@ impl StepCheck {
         }
     }
 
-    /// The fields that `only`, the request's own list, asks about; every one without a list. A
-    /// step names a morph-to by the field that draws both of its own.
-    pub(crate) fn asked(&self, only: Option<&str>) -> Vec<&'static str> {
+    /// What `only`, the request's own list, asks about: fields, and what is inside them, such as
+    /// `lines.0.quantity`; every field without a list. A morph-to is asked about by the field that
+    /// draws both of its own.
+    pub(crate) fn asked(&self, only: Option<&str>) -> Vec<String> {
         let Some(only) = only else {
-            return self.fields.clone();
+            return self.fields.iter().map(|&name| name.to_owned()).collect();
         };
-        let named = |name: &str| only.split(',').any(|asked| asked.trim() == name);
-        let mut asked: Vec<_> = self.fields.iter().copied().filter(|name| named(name)).collect();
+        let known = |asked: &&str| self.fields.contains(&asked.split('.').next().unwrap_or(asked));
+        let mut asked: Vec<String> = only
+            .split(',')
+            .map(str::trim)
+            .filter(known)
+            .map(str::to_owned)
+            .collect();
         for (kind, key) in &self.morphs {
-            if asked.contains(key) && !asked.contains(kind) {
-                asked.push(kind);
+            if asked.iter().any(|name| name == key) && !asked.iter().any(|name| name == kind) {
+                asked.push((*kind).to_owned());
             }
         }
         asked

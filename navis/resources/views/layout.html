@@ -141,6 +141,8 @@
   <span data-status="warning">{{ svg_icon(name="triangle-exclamation-point") }}</span>
   <span data-status="danger">{{ svg_icon(name="circle-x") }}</span>
 </template>
+{#- What the script puts under a field that is wrong. -#}
+<template id="nv-wrong-line"><p>{{ svg_icon(name="circle-exclamation-point") }}<span></span></p></template>
 {#- The calendar's words, in the panel's language, for the script's calendar. -#}
 <script type="application/json" id="nv-calendar-texts">{{ {
   "application": __("Calendar", lang=lang),

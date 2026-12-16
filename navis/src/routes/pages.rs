@@ -402,6 +402,7 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         .map_or(Value::Null, |description| Value::from(names.text(description)));
     data["blocks"] = settled(state, &names, request, &built.blocks).await?;
     data["warn_unsaved"] = Value::from(state.0.warn_unsaved);
+    data["precognitive"] = Value::from(state.0.precognitive);
     if !built.actions.is_empty() {
         let actions = settled(state, &names, request, &built.actions).await?;
         let actions = view("navis::partials.blocks", serde_json::json!({ "nodes": actions }))
@@ -501,8 +502,8 @@ pub(crate) struct SentForm {
 /// What a page's form sent, given to its handler: the page's function runs again to build its
 /// forms, and the form the request names takes it. Then back to the page with its notice, or
 /// where the answer leads. `records` is the record of a record's page, read twice: for the page's
-/// function and for the form's handler. With `next` it is a step's "Next" of the form, whose fields
-/// are checked there.
+/// function and for the form's handler. With `next` it is a Precognition request, whose fields are
+/// checked there.
 pub(super) async fn page_submit<U: PanelUser>(
     state: &State,
     visit: Visit<U>,
@@ -538,8 +539,8 @@ pub(super) async fn page_submit<U: PanelUser>(
         let Some(check) = form.check else {
             return Err(laravel::abort(404));
         };
-        let step = form::StepCheck::of(&form.fields, &[], check, &reader(state, &visit).names());
-        return check_step(next, request, step, typed.refused(), (state, &visit.lang)).await;
+        let check = form::FormCheck::of(&form.fields, &[], check, &reader(state, &visit).names());
+        return check_ahead(next, request, check, typed.refused(), (state, &visit.lang)).await;
     }
     if let Some(errors) = typed.refused() {
         typed.put_back(request);
@@ -594,7 +595,7 @@ pub(crate) async fn record_page_submit<U: PanelUser>(
     send_record_page(&auth, &state, address, raw, None).await
 }
 
-/// [`record_page_submit`], or with `next` a step's "Next" of the page's form.
+/// [`record_page_submit`], or with `next` a Precognition request.
 pub(super) async fn send_record_page<U: PanelUser>(
     auth: &Auth<U>,
     state: &State,
@@ -654,7 +655,7 @@ pub(crate) async fn dashboard_submit<U: PanelUser>(
     send_dashboard(&auth, &state, raw, None).await
 }
 
-/// [`dashboard_submit`], or with `next` a step's "Next" of the form.
+/// [`dashboard_submit`], or with `next` a Precognition request.
 pub(super) async fn send_dashboard<U: PanelUser>(
     auth: &Auth<U>,
     state: &State,

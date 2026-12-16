@@ -334,6 +334,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// about changes not saved.
     fn form_guards(&self) -> (Option<bool>, Option<bool>);
 
+    /// Whether the resource's form checks its fields as they are filled in, when it says.
+    fn form_precognitive(&self) -> Option<bool>;
+
     /// Where the resource's form goes once saved, when it says: for an existing record when
     /// `editing`.
     fn after_save(&self, editing: bool) -> Option<form::AfterSave>;
@@ -618,9 +621,15 @@ pub(crate) trait AnyResource: Send + Sync {
     /// another field holds some value.
     fn conditions(&self, request: &Request, editing: bool) -> laravel::Result<Vec<Condition>>;
 
-    /// What a step's "Next" of the form for a new record is checked by, when the user may create
-    /// one.
-    fn step_check<'a>(&'a self, request: &'a Request, names: crate::i18n::Names<'a>) -> Boxed<'a, StepCheck>;
+    /// What fields of the form for the record with this key are checked by before it is sent, when
+    /// the user may edit it; without a key those of the form for a new record, when they may
+    /// create one.
+    fn form_check<'a>(
+        &'a self,
+        request: &'a Request,
+        key: Option<&'a str>,
+        names: crate::i18n::Names<'a>,
+    ) -> Boxed<'a, FormCheck>;
 
     /// Creates a record from the request's input when the user may.
     ///
@@ -686,15 +695,15 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The most records a bulk action runs on at once.
     fn bulk_limit(&self) -> usize;
 
-    /// What a step's "Next" of the action's form is checked by, when the user may run it on one
-    /// of the records with these keys.
-    fn action_step_check<'a>(
+    /// What fields of the action's form are checked by before it is sent, when the user may run it
+    /// on one of the records with these keys.
+    fn action_form_check<'a>(
         &'a self,
         request: &'a Request,
         action: (Kind, &'a str),
         keys: &'a [String],
         names: crate::i18n::Names<'a>,
-    ) -> Boxed<'a, StepCheck>;
+    ) -> Boxed<'a, FormCheck>;
 
     /// Runs the action on the records with these keys that exist and that the user may run it
     /// on, with what its form sent; its closure's arguments are extracted from `parts`, the
@@ -949,6 +958,8 @@ pub(crate) struct ActionInfo {
     pub asks: bool,
     /// What its form says of closing on a click beside it and of warning about changes.
     pub guards: (Option<bool>, Option<bool>),
+    /// Whether its form checks its fields as they are filled in, when it says.
+    pub precognitive: Option<bool>,
     /// It is [`Action::replicate`](crate::Action::replicate), with the columns the copy leaves
     /// out: it opens the form for a new record instead of running.
     pub replicate: Option<Vec<&'static str>>,

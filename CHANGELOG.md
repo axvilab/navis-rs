@@ -6,6 +6,14 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Forms that check their fields as they are filled in, by the framework's Precognition:
+  `form.precognitive(true)` for a resource's or an action's form, `InputForm::precognitive` for a
+  page's, `Panel::precognitive` for all of them. What is wrong with a field shows once the user
+  leaves it changed, and goes as they put it right. Off by default. See "Fields checked as they are
+  filled in" in `docs/forms.md`.
+
 ### Changed
 
 - Navis needs Laravel Rust 0.4.

@@ -211,6 +211,16 @@ impl<T, C: Cursor, R> InputForm<T, C, R> {
     }
 }
 
+impl<T, C: Cursor> InputForm<T, C, Runs> {
+    /// Whether its fields are checked as they are filled in, as
+    /// [`Form::precognitive`](crate::Form::precognitive) says of a resource's form; the panel's
+    /// [`precognitive`](crate::Panel::precognitive) otherwise. After [`run`](Self::run): a form
+    /// that filters the page has nothing to check.
+    pub fn precognitive(self, on: bool) -> InputForm<T, C::Settled, Runs> {
+        self.setting(|form| form.precognitive = Some(on))
+    }
+}
+
 impl<T, C, R> InputForm<T, C, R> {
     /// Names the field the options after it describe: `.field(Message::body).textarea()`.
     /// `#[derive(navis::Fields)]` on the input struct gives its fields these names, so a field

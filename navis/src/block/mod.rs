@@ -164,6 +164,9 @@ impl Block {
                 let fields = sections.iter().flat_map(|section| &section.fields);
                 let multipart = fields.clone().any(|field| matches!(field.control, "file" | "files"));
                 block.set("multipart", multipart);
+                if let Some(on) = form.precognitive {
+                    block.set("precognitive", on);
+                }
                 let own: Vec<_> = fields.map(|field| (field.name, field.message_label())).collect();
                 let errors = if filters {
                     Value::Object(Map::new())
