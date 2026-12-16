@@ -333,7 +333,12 @@ fn drawable(spec: &FieldSpec) -> bool {
 }
 
 /// What a field's kind is told as it draws, fills or reads the field `name`.
-fn context<'a>(name: &'a str, names: &Names<'a>, formats: &'a Formats, zone: &'a TimeZone) -> FieldContext<'a> {
+pub(super) fn context<'a>(
+    name: &'a str,
+    names: &Names<'a>,
+    formats: &'a Formats,
+    zone: &'a TimeZone,
+) -> FieldContext<'a> {
     FieldContext {
         name,
         lang: names.lang,

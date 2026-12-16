@@ -69,6 +69,7 @@ mod search;
 mod shell;
 pub mod state;
 pub mod table;
+pub mod testing;
 pub mod theme;
 mod title;
 pub mod url;
@@ -128,6 +129,7 @@ pub mod __private {
         SyncKeys, UpdateArgument, Writes, check, start_values,
     };
     pub use crate::state::extract;
+    pub use crate::testing::{HasForm, NewRecord, SentAs, StoredRecord};
     pub use crate::user::UserType;
     pub use inventory;
     pub use laravel::Result;

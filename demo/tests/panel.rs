@@ -1,0 +1,130 @@
+//! The panel tested over HTTP with `navis::testing`, on the demo's own data.
+
+use app::admin::{Orders, Products, StoreProduct, UNARCHIVE};
+use app::models::{Category, Customer, Order, OrderStatus, Product, Status, User};
+use app::reports::reports;
+use app::seeders::demo;
+use laravel::Application;
+use navis::ActionName;
+use navis::testing::PanelTesting;
+
+const REFUND: ActionName<Orders> = ActionName::new("Refund");
+
+/// The demo with a database of its own in memory, filled as `db:seed` fills it.
+fn create() -> Application {
+    app::app::configure()
+        .expect("the demo's settings are right")
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_env("DATABASE_URL", "sqlite::memory:")
+        .refresh_database()
+        .seed(demo)
+        .create()
+}
+
+async fn user(email: &str) -> laravel::Result<User> {
+    User::query().filter(User::email.eq(email)).first_or_fail().await
+}
+
+#[laravel::test(app = create)]
+async fn the_unpaid_tab_shows_a_customers_placed_orders(app: Application) -> laravel::Result<()> {
+    let panel = app.panel_as(&user("demo@example.com").await?);
+    let placed = Order::query()
+        .filter(Order::status.eq(OrderStatus::Placed))
+        .first_or_fail()
+        .await?;
+    let customer = Customer::find_or_fail(placed.customer_id).await?;
+    let orders = customer.orders().get().await?;
+    let (unpaid, others): (Vec<_>, Vec<_>) = orders.iter().partition(|order| order.status == OrderStatus::Placed);
+
+    panel
+        .list::<Orders>()
+        .tab("Unpaid")
+        .filter(Order::customer, [&customer])
+        .await
+        .assert_shows(unpaid)
+        .assert_missing(others);
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn the_storekeeper_does_not_see_what_the_products_cost(app: Application) -> laravel::Result<()> {
+    let panel = app.panel_as(&user("storekeeper@example.com").await?);
+
+    panel
+        .list::<Products>()
+        .await
+        .assert_column_missing(Product::cost_cents);
+    panel.visit::<reports>().await.assert_ok();
+    app.panel_as(&user("customer@example.com").await?)
+        .visit::<reports>()
+        .await
+        .assert_forbidden();
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn a_product_is_created_and_changed(app: Application) -> laravel::Result<()> {
+    let panel = app.panel_as(&user("demo@example.com").await?);
+
+    let nameless = panel.create::<Products>().fill(StoreProduct::sku, "LAMP-1").await;
+    nameless.assert_invalid(&["name"]);
+
+    let saved = panel
+        .create::<Products>()
+        .fill(StoreProduct::name, "Anchor lamp")
+        .fill(StoreProduct::sku, "LAMP-1")
+        .fill(StoreProduct::category, Category::Navigation)
+        .fill(StoreProduct::price_cents, 4_900)
+        .fill(StoreProduct::stock, 3)
+        .fill(StoreProduct::status, Status::Active)
+        .await;
+    saved.assert_saved();
+    let lamp = Product::query()
+        .filter(Product::sku.eq("LAMP-1"))
+        .first_or_fail()
+        .await?;
+    assert_eq!((lamp.price_cents, lamp.stock), (4_900, 3));
+
+    panel
+        .edit::<Products>(&lamp)
+        .fill(StoreProduct::is_featured, true)
+        .await
+        .assert_saved();
+    let lamp = Product::find_or_fail(lamp.id).await?;
+    assert!(lamp.is_featured);
+    assert_eq!(lamp.price_cents, 4_900, "what wasn't filled in stays");
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn only_what_is_archived_goes_back_on_sale(app: Application) -> laravel::Result<()> {
+    let panel = app.panel_as(&user("demo@example.com").await?);
+    let product = async |status: Status| {
+        Product::query()
+            .filter(Product::status.eq(status))
+            .first_or_fail()
+            .await
+    };
+
+    panel
+        .run(UNARCHIVE, &product(Status::Archived).await?)
+        .await
+        .assert_notice("Back on sale");
+    panel
+        .run(UNARCHIVE, &product(Status::Active).await?)
+        .await
+        .assert_forbidden();
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn a_refund_needs_a_reason(app: Application) -> laravel::Result<()> {
+    let panel = app.panel_as(&user("demo@example.com").await?);
+    let paid = Order::query()
+        .filter(Order::status.eq(OrderStatus::Paid))
+        .first_or_fail()
+        .await?;
+
+    panel.run(REFUND, &paid).await.assert_invalid(&["reason"]);
+    Ok(())
+}

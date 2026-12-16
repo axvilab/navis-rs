@@ -89,14 +89,23 @@ impl<M: Model> FormSpec<M> {
 
     /// Each field's name and its label in the reader's language, as the form shows it; a field of
     /// a has-many's rows is `lines.*.quantity`.
-    pub(crate) fn labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(Cow<'static, str>, String)> {
+    pub(crate) fn labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(Cow<'static, str>, Label)> {
         let own = self.fields.iter().map(|spec| {
-            let label = names.field(spec.field.name, spec.label.as_deref());
+            let label = Label {
+                text: names.field(spec.field.name, spec.label.as_deref()),
+                money: spec.money(),
+            };
             (Cow::Borrowed(spec.field.name), label)
         });
         let of_rows = self.row_fields().flat_map(|(list, row)| {
             let columns = row.columns(names, &TimeZone::UTC).into_iter();
-            columns.map(move |column| (Cow::Owned(format!("{list}.*.{}", column.name)), column.label))
+            columns.map(move |column| {
+                let label = Label {
+                    text: column.label,
+                    money: column.money,
+                };
+                (Cow::Owned(format!("{list}.*.{}", column.name)), label)
+            })
         });
         own.chain(of_rows).collect()
     }

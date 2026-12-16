@@ -326,6 +326,7 @@
     "The :attribute field must be a valid URL.": "Het veld ‘:attribute’ moet een geldige URL zijn.",
     "The :attribute field must be an integer.": "Het veld ‘:attribute’ moet een geheel getal zijn.",
     "The :attribute field must be a number.": "Het veld ‘:attribute’ moet een getal zijn.",
+    "The :attribute field must be a valid amount.": "Het veld ‘:attribute’ moet een geldig bedrag zijn.",
     "The :attribute field must be a valid date.": "Het veld ‘:attribute’ moet een geldige datum zijn.",
     "The :attribute field must be a date after :date.": "Het veld ‘:attribute’ moet een datum na :date zijn.",
     "The :attribute field must be a date before :date.": "Het veld ‘:attribute’ moet een datum voor :date zijn.",

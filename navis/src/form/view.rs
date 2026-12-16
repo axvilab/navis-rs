@@ -28,6 +28,9 @@ pub(crate) struct FieldView {
     pub max: Option<String>,
     /// An amount typed as people write it: the keys for decimals, nothing offered from before.
     pub decimal_keys: bool,
+    /// How it keeps its amount, when it is money: the messages about it speak of amounts.
+    #[serde(skip)]
+    pub money: Option<Money>,
     pub options: Vec<Choice>,
     /// A select picked in a list with a search box; for an enum's values to tick, a select of
     /// several instead of boxes.
@@ -465,6 +468,7 @@ pub(super) fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Name
         min: drawn.min.clone(),
         max: drawn.max.clone(),
         decimal_keys: drawn.decimal_keys,
+        money: spec.money(),
         options,
         searchable: match &field.kind {
             _ if let Some(choices) = own_choices => spec.searchable || choices.len() > SEARCH_ABOVE,
@@ -626,6 +630,9 @@ pub(crate) struct ColumnView {
     pub max: Option<String>,
     /// An amount typed as people write it, as [`FieldView::decimal_keys`].
     pub decimal_keys: bool,
+    /// As [`FieldView::money`].
+    #[serde(skip)]
+    pub money: Option<Money>,
     /// What stands before and after the box, such as an amount's `$`.
     pub prefix: Option<String>,
     pub suffix: Option<String>,
@@ -640,6 +647,16 @@ pub(crate) struct ColumnView {
     pub others: Vec<Choice>,
     /// Its share of the row: text the most, numbers and dates less, a box to tick its own size.
     pub width: &'static str,
+}
+
+impl FieldView {
+    /// What the messages about the field call it.
+    pub(crate) fn message_label(&self) -> Label {
+        Label {
+            text: self.label.clone(),
+            money: self.money.clone(),
+        }
+    }
 }
 
 impl ColumnView {
@@ -661,6 +678,7 @@ impl ColumnView {
             min: view.min,
             max: view.max,
             decimal_keys: view.decimal_keys,
+            money: view.money,
             prefix: view.prefix,
             suffix: view.suffix,
             options: view.options,
