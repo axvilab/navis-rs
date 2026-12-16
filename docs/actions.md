@@ -134,6 +134,26 @@ the struct's rules comes back under its fields.
 heading when it asks for something without one. An action that runs at once, with neither, shows
 it nowhere.
 
+## The selected rows, and all that match
+
+A bulk action runs on the rows the user ticks. Where the list goes on past the page, the bar offers
+the rest too: "All 340 matching", every record the list finds with its tab, search and filters, in a
+related list those of its record. The closure is the same: it runs once, with all of them in its
+`Vec`, in the list's order.
+
+- The page sends no keys. It sends the list's address, and the server finds the records anew, as the
+  list's page does: those the user sees, then the policy for each. An address that isn't the list's
+  own, or names a filter or a tab the table or this user no longer has, is refused and nothing runs.
+- When more records match by then than the user was shown, nothing runs either: the action asks
+  again, with the new number.
+- An action takes up to 1,000 records at once, ticked or matching. Past that the bar says "At most
+  1,000 at a time", and the user narrows the list. `actions.bulk_limit(5_000)` changes it for the
+  resource. The records are all read into memory, and a policy that asks the database asks it for
+  each, so leave larger sets to a [queued job](#progress-of-queued-work).
+- A table [without a count](tables.md#pages) doesn't offer it, as it has no number to show.
+
+A table with [`.export_csv()`](tables.md#export) has "Export" in the bar as well.
+
 ## How its window looks, and where it opens
 
 `.window(Window::new())` says how the window of the action's form looks, and `.open_in(..)` where
@@ -203,7 +223,8 @@ Action::new("Publish").allowed(|cx: &RecordContext<User, Post>| cx.record().auth
 
 A user who may not run an action doesn't see its button, and the server refuses it with a 403
 when it is sent anyway. Of the selected records, a bulk action runs on those the user may run it
-on and says how many were left out.
+on, and its notice says how many that was and how many were left out, after the action's own words:
+"Reminders sent. 328 done. 12 left out: you may not do this with them."
 
 ### Shown disabled, with the reason
 

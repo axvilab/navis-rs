@@ -145,7 +145,7 @@ NavisParts.push(function stepsAndTabs(nv) {
     form.querySelectorAll(".nv-field-error").forEach(function (line) {
       if (checkedBy(line, index)) line.remove();
     });
-    form.querySelectorAll(".nv-field.is-invalid, .nv-control.is-invalid, [aria-invalid]").forEach(function (element) {
+    form.querySelectorAll(".nv-field.is-invalid, .nv-row-cell.is-invalid, .nv-control.is-invalid, [aria-invalid]").forEach(function (element) {
       if (!checkedBy(element, index)) return;
       element.classList.remove("is-invalid");
       element.removeAttribute("aria-invalid");
@@ -166,7 +166,10 @@ NavisParts.push(function stepsAndTabs(nv) {
       var box = control.closest(".nv-control");
       if (box) box.classList.add("is-invalid");
       if (control.matches("input, select, textarea")) control.setAttribute("aria-invalid", "true");
-      (control.closest(".nv-field-control") || field).appendChild(document.importNode(line, true));
+      // In a row, under its own field there.
+      var cell = control.closest(".nv-row-cell");
+      if (cell) cell.classList.add("is-invalid");
+      (cell || control.closest(".nv-field-control") || field).appendChild(document.importNode(line, true));
       found = true;
     });
     return found;
@@ -176,6 +179,7 @@ NavisParts.push(function stepsAndTabs(nv) {
     var form = steps.closest("form");
     var index = currentStep(steps);
     if (!form || index >= stepsOf(steps).length - 1 || steps.hasAttribute("data-checking")) return;
+    nv.dropBlankRows(form);
     // A file goes only with the whole form.
     var sent = new URLSearchParams();
     new FormData(form).forEach(function (value, key) {
@@ -205,7 +209,7 @@ NavisParts.push(function stepsAndTabs(nv) {
           }
           var failed = stepsOf(steps).findIndex(function (step) { return step.querySelector(".nv-field-error"); });
           showStep(steps, failed >= 0 && failed <= index ? failed : index);
-          var first = form.querySelector(".nv-form-step.is-active .nv-field.is-invalid input:not([type=hidden]), .nv-form-step.is-active .nv-field.is-invalid select, .nv-form-step.is-active .nv-field.is-invalid textarea");
+          var first = form.querySelector(".nv-form-step.is-active .nv-row-cell [aria-invalid]") || form.querySelector(".nv-form-step.is-active .nv-field.is-invalid input:not([type=hidden]), .nv-form-step.is-active .nv-field.is-invalid select, .nv-form-step.is-active .nv-field.is-invalid textarea");
           if (first) first.focus();
         });
       })

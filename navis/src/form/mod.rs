@@ -64,6 +64,7 @@ mod condition;
 pub mod cursor;
 mod depends;
 mod options;
+mod rows;
 mod section;
 mod spec;
 mod values;
@@ -77,6 +78,8 @@ pub use self::cursor::{
     StartsSection, StartsStep, StartsTab, TabCursor, TakesColumns, TakesDescription,
 };
 pub(crate) use self::depends::{Depends, Wait, WaitView};
+pub(crate) use self::rows::{FormRows, RowFields, RowView, RowsView, own_row};
+pub use self::rows::{Row, RowForm};
 pub(crate) use self::section::*;
 pub(crate) use self::spec::*;
 pub(crate) use self::values::*;
@@ -415,8 +418,10 @@ impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static>
         let relation = listed(relations, TypeId::of::<F>())?;
         match relation.kind {
             RelationKind::BelongsTo { foreign_key, .. } => Ok((foreign_key, Some(words(relation.name)))),
+            // A has-many whose records the form writes.
+            RelationKind::Owned { .. } if relation.rows.is_some() => Ok((relation.name, None)),
             _ => Err(format!(
-                "names `{}`, which isn't a belongs-to: a field holds the key a belongs-to sets, or the keys a many-to-many in `sync(..)` links to",
+                "names `{}`, which isn't a belongs-to: a field holds the key a belongs-to sets, the keys a many-to-many in `sync(..)` links to, or the records a has-many in `rows(..)` writes",
                 relation.name
             )),
         }

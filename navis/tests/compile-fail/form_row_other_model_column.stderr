@@ -1,0 +1,8 @@
+error[E0277]: `laravel::model::Column<Order, std::string::String>` isn't a field this form can name
+  --> tests/compile-fail/form_row_other_model_column.rs:43:56
+   |
+43 |             .row(|line: RowForm<Line, StoreLine>| line.field(Order::number))
+   |                                                        ^^^^^ not a field of this form
+   |
+   = help: the trait `FieldOf<Line, navis::form::Row<StoreLine>, ByQuery<_>>` is not implemented for `laravel::model::Column<Order, std::string::String>`
+   = note: an action's form names a field of the action's input struct, `.field(Restock::note)`, with `#[derive(navis::Fields)]` on the struct; a resource's form names a column of its model, `.field(Product::name)`, a relation it lists in `relations(..)`, or a field of its input struct

@@ -23,12 +23,18 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use laravel::db::{Builder, Condition};
-use laravel::model::{Column, IntoHas, IntoKeys, JoinItem, JoinRow, JoinValues, ManyToMany, Model, Morph, MorphType};
+use laravel::model::{
+    Column, Fill, IntoHas, IntoKeys, JoinItem, JoinRow, JoinValues, ManyToMany, Model, Morph, MorphType,
+};
 
 use crate::resource::{self, AnyResource, Info};
 use crate::table::{ByJoin, ByQuery};
 
 pub mod cursor;
+mod rows;
+
+pub use self::rows::RowList;
+pub(crate) use self::rows::{AnyRow, Rows, RowsParent, WritesRows};
 
 use self::cursor::{
     Cursor, LinksThrough, ListCursor, ManyToManyListCursor, NoItem, OnCard, OnList, OnManyToManyList, OpensRecords,
@@ -58,6 +64,10 @@ pub struct RelationSpec {
     /// What a record's page shows a many-to-many as when the table has no column of it: a
     /// [`ManyMaker`](crate::table::ManyMaker) of the parent's model, the related records' titles.
     pub(crate) titles: Option<Arc<dyn Any + Send + Sync>>,
+    /// For a has-many in `rows(..)`: its rows, as its parent's form writes them.
+    pub(crate) rows: Option<Arc<Rows>>,
+    /// What writes them: see [`RelationSpec::writer`].
+    pub(crate) writer: Option<Arc<dyn Any + Send + Sync>>,
 }
 
 /// The related records of a parent of the model `M`: the relation's own query of the related
@@ -401,6 +411,8 @@ impl<M: Model, N: Model> ModelDeclaration<M, N> {
             query: Some(Arc::new(self.query) as Arc<dyn Any + Send + Sync>),
             links: None,
             titles: None,
+            rows: None,
+            writer: None,
         }
     }
 }
@@ -531,6 +543,8 @@ impl<M: Model, N: Model, J: JoinItem<N>> ManyDeclaration<M, N, J> {
             query: Some(Arc::new(query) as Arc<dyn Any + Send + Sync>),
             links: Some(Arc::new(links) as Arc<dyn Any + Send + Sync>),
             titles: Some(Arc::new(self.titles) as Arc<dyn Any + Send + Sync>),
+            rows: None,
+            writer: None,
         }
     }
 }
@@ -576,6 +590,8 @@ impl<M: Model> MorphDeclaration<M> {
             query: None,
             links: None,
             titles: None,
+            rows: None,
+            writer: None,
         }
     }
 }
@@ -954,6 +970,13 @@ impl<M: Model> RelationsSpec<M> {
             spec.name,
             spec.name
         );
+        assert!(
+            spec.rows.is_none(),
+            "Navis: the related lists of `{}` name `{}`, whose records its form writes (`rows({})`); they are written in one place: name it in `relations(..)` instead, and drop its field from the input",
+            M::META.name,
+            spec.name,
+            spec.name
+        );
         // A belongs-to's method returns a query as a has-many's does; the model's `META` tells.
         let Some(list) = list_of(spec, true) else {
             panic!(
@@ -970,6 +993,13 @@ impl<M: Model> RelationsSpec<M> {
     #[track_caller]
     fn card(self, method: TypeId) -> Self {
         let spec = self.listed(method, "cards");
+        assert!(
+            spec.rows.is_none(),
+            "Navis: the cards of `{}` name `{}`, whose records its form writes (`rows({})`); they are written in one place",
+            M::META.name,
+            spec.name,
+            spec.name
+        );
         let Related::Model { model, .. } = spec.related else {
             panic!(
                 "Navis: the cards of `{}` name `{}`, which leads to records of several models",
@@ -1079,6 +1109,8 @@ fn list_of(relation: &RelationSpec, named: bool) -> Option<ListSpec> {
                 card: false,
             });
         }
+        // A form writes its records, as it does the links of one in `sync(..)`.
+        RelationKind::Owned { .. } if relation.rows.is_some() => return None,
         RelationKind::Owned { .. } => false,
         // A form writes the links of one in `sync(..)`: its own list would be a second place.
         RelationKind::ManyToMany { synced: true, .. } if !named => return None,

@@ -64,9 +64,10 @@ pub trait PickerCursor: FieldCursor {
 /// A belongs-to's field: a button that creates a related record, or one that changes the
 /// picked one, follows it.
 #[diagnostic::on_unimplemented(
-    message = "`.creatable(..)` and `.editable(..)` follow a belongs-to's field, but here they follow `{Self}`",
-    label = "needs a belongs-to's field right before it",
-    note = "a belongs-to's field picks one record, which may be created or changed from it: `.field(Order::customer).creatable(true)`; a many-to-many's field picks several and has neither button"
+    message = "`.creatable(..)` and `.editable(..)` follow a belongs-to's field, and `.row(..)` a has-many's, but here they follow `{Self}`",
+    label = "needs a belongs-to's field, or for `.row(..)` a has-many's, right before it",
+    note = "a belongs-to's field picks one record, which may be created or changed from it: `.field(Order::customer).creatable(true)`; a many-to-many's field picks several and has neither button",
+    note = "`.row(..)` says what a row of a has-many in `rows(..)` shows: `.field(Order::lines).row(|line: RowForm<OrderLine, StoreLine>| ..)`"
 )]
 pub trait BelongsToCursor: PickerCursor {}
 

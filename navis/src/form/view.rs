@@ -62,6 +62,8 @@ pub(crate) struct FieldView {
     pub waits: Option<WaitView>,
     /// For a list of rows: the fields of a row.
     pub columns: Vec<ColumnView>,
+    /// For the rows of a has-many: what each is, and what the user may do with them.
+    pub owned: Option<RowsView>,
     /// For the key of a belongs-to: how it picks the related record.
     pub picker: Option<PickerView>,
 }
@@ -306,7 +308,7 @@ pub(super) fn sections_of(
             });
         }
         place(&mut sections, &spec.blocks);
-        if control(&spec.field).is_none() || hidden.contains(&spec.field.name) {
+        if spec.control().is_none() || hidden.contains(&spec.field.name) {
             continue;
         }
         if let Some(section) = sections.last_mut() {
@@ -321,12 +323,7 @@ pub(super) fn sections_of(
         }
     }
     place(&mut sections, blocks);
-    // A run with nothing to show goes, but a step or a tab it starts stays, for the runs after
-    // it; one with nothing at all in it isn't drawn.
-    without_empty_parts(&mut sections);
-    sections.retain(|section| {
-        !section.fields.is_empty() || !section.blocks.is_empty() || section.step.is_some() || section.tab.is_some()
-    });
+    without_empty(&mut sections);
     // A field shown while another holds a value starts from that field's value in the record.
     let values: std::collections::HashMap<&str, String> = sections
         .iter()
@@ -340,6 +337,15 @@ pub(super) fn sections_of(
             .map(|condition| WhenView::of(condition, conditions, &values));
     }
     sections
+}
+
+/// Takes away the runs with nothing to show. A step or a tab one starts stays, for the runs after
+/// it, unless nothing at all is in it.
+pub(crate) fn without_empty(sections: &mut Vec<SectionView>) {
+    without_empty_parts(sections);
+    sections.retain(|section| {
+        !section.fields.is_empty() || !section.blocks.is_empty() || section.step.is_some() || section.tab.is_some()
+    });
 }
 
 /// Takes away the steps and the tabs none of whose runs has anything to show, such as a tab of
@@ -376,7 +382,7 @@ pub(super) fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Name
     let drawn = kind.as_ref().map(|kind| kind.control(&cx));
     let control = drawn
         .as_ref()
-        .map_or_else(|| control(field).unwrap_or("text"), |drawn| drawn.shape.name());
+        .map_or_else(|| spec.control().unwrap_or("text"), |drawn| drawn.shape.name());
     let control = match spec.layout {
         Some(layout @ (ChoiceLayout::Radio | ChoiceLayout::Buttons)) if control == "select" => layout.name(),
         _ => control,
@@ -462,7 +468,11 @@ pub(super) fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Name
         waits: None,
         suggestions: spec.suggestions.clone(),
         autofocus: spec.autofocus,
-        columns: columns(field, names),
+        columns: match &spec.row {
+            Some(row) => row.columns(names),
+            None => columns(field, names),
+        },
+        owned: None,
         picker: None,
         helper: spec.helper.as_deref().map(|text| names.text(text)),
         placeholder: spec.placeholder.as_deref().map(|text| names.text(text)),
@@ -526,29 +536,30 @@ fn columns(field: &Field, names: &Names<'_>) -> Vec<ColumnView> {
     let ValueShape::Group(fields) = &**item else {
         return Vec::new();
     };
-    fields
-        .iter()
-        .map(|column| {
-            let label = names.field(column.name, None);
-            let control = control(column).unwrap_or("text");
-            ColumnView {
-                name: column.name,
-                label,
-                control,
-                required: !column.optional && control != "checkbox",
-                step: (column.kind == ValueShape::Number).then_some("any"),
-                options: match &column.kind {
-                    ValueShape::Choice(values) => choices(names, values, &Marks::default()),
-                    _ => Vec::new(),
-                },
-                width: match control {
-                    "checkbox" => "max-content",
-                    "text" => "minmax(0, 2fr)",
-                    _ => "minmax(0, 1fr)",
-                },
-            }
-        })
-        .collect()
+    fields.iter().map(|field| column(field, names)).collect()
+}
+
+/// One field of a row, under its name in words.
+pub(super) fn column(field: &Field, names: &Names<'_>) -> ColumnView {
+    let control = control(field).unwrap_or("text");
+    ColumnView {
+        name: field.name,
+        label: names.field(field.name, None),
+        control,
+        required: !field.optional && control != "checkbox",
+        step: (field.kind == ValueShape::Number).then_some("any"),
+        options: match &field.kind {
+            ValueShape::Choice(values) => choices(names, values, &Marks::default()),
+            _ => Vec::new(),
+        },
+        placeholder: None,
+        others: Vec::new(),
+        width: match control {
+            "checkbox" => "max-content",
+            "text" => "minmax(0, 2fr)",
+            _ => "minmax(0, 1fr)",
+        },
+    }
 }
 
 /// The control a field is edited with.
@@ -567,7 +578,7 @@ pub(super) fn control(field: &Field) -> Option<&'static str> {
         ValueShape::List(_) | ValueShape::Map(_) => match list_shape(&field.kind)? {
             ListShape::Tags => "tags",
             ListShape::Choices => "choices",
-            ListShape::Rows { .. } => "rows",
+            ListShape::Rows { .. } | ListShape::Records { .. } => "rows",
             ListShape::Pairs => "pairs",
         },
         ValueShape::Group(_) | ValueShape::Other => return None,
@@ -595,6 +606,10 @@ pub(crate) struct ColumnView {
     pub required: bool,
     pub step: Option<&'static str>,
     pub options: Vec<Choice>,
+    pub placeholder: Option<String>,
+    /// For a belongs-to: the records the rows hold already and it doesn't offer, each kept by its
+    /// own row.
+    pub others: Vec<Choice>,
     /// Its share of the row: text the most, numbers and dates less, a box to tick its own size.
     pub width: &'static str,
 }

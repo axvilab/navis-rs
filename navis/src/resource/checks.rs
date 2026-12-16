@@ -286,7 +286,7 @@ fn destroy_needs<R: Access>() -> Vec<crate::parent::Need> {
 
 /// Removes the files of the records `destroy` took away: those no longer there, by key. A
 /// record a resource's `destroy` keeps, such as one it only archives, keeps its files.
-async fn forget_files_of_gone<R: Queries>(
+pub(super) async fn forget_files_of_gone<R: Queries>(
     shelves: Vec<Shelf>,
     records: Vec<(String, Vec<(&'static str, String)>)>,
 ) -> laravel::Result<()> {
@@ -308,7 +308,7 @@ async fn forget_files_of_gone<R: Queries>(
 }
 
 /// The files a record points at, by field.
-fn files_of<R: Queries>(record: &R::Model, shelves: &[Shelf]) -> Vec<(&'static str, String)> {
+pub(super) fn files_of<R: Queries>(record: &R::Model, shelves: &[Shelf]) -> Vec<(&'static str, String)> {
     shelves
         .iter()
         .flat_map(|shelf| {
@@ -353,7 +353,9 @@ pub(super) fn checked_form<R: Queries + Access + Writes>(
     let (store_input, update_input) = R::inputs();
     let mut inputs: Vec<&'static str> = store_input.into_iter().chain(update_input).collect();
     inputs.dedup();
-    let generated = FormSpec::generated(fields, Some(relations.to_vec()), inputs).apart(create_only, edit_only);
+    let generated = FormSpec::generated(fields, Some(relations.to_vec()), inputs)
+        .apart(create_only, edit_only)
+        .with_rows();
     let form = R::form(Form::at(generated)).finished().checked();
     let resource = short_name(std::any::type_name::<R>());
     // A file field the attribute doesn't name would be dropped without a word, and a name that

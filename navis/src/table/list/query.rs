@@ -399,7 +399,11 @@ pub(crate) fn ordered<M: Model>(shape: &Shape<'_, M>, state: &ListState, query: 
 
 /// `query` in `order`; `sort` is what a relation's column sorts by, in place of a column of the
 /// model.
-fn in_order<M: Model>(query: Builder<M>, (name, direction): (&str, Direction), sort: Option<Expr>) -> Builder<M> {
+pub(super) fn in_order<M: Model>(
+    query: Builder<M>,
+    (name, direction): (&str, Direction),
+    sort: Option<Expr>,
+) -> Builder<M> {
     // By the table's name too: a relation's rows may come joined with another table that has
     // a column of the same name, such as `id`.
     let own = |column: &str| col(format!("{}.{column}", M::META.table));

@@ -1,0 +1,7 @@
+error[E0609]: no field `id` on type `&StoreLine`
+  --> tests/compile-fail/rows_without_key.rs:35:44
+   |
+35 | #[navis::resource(input = StoreOrder, rows(lines))]
+   |                                            ^^^^^ unknown field
+   |
+   = note: available field is: `quantity`

@@ -56,6 +56,7 @@ mod handle;
 mod handle_any;
 mod pickers;
 mod related;
+mod rows;
 mod traits;
 mod waits;
 
@@ -64,6 +65,8 @@ use self::checks::*;
 use self::handle::*;
 use self::pickers::*;
 pub(crate) use self::related::*;
+pub(crate) use self::rows::{LineFiles, LinesAsked, OfLine, ReadRows, SentRows};
+use self::rows::{RowsFrom, number_of};
 pub use self::traits::*;
 pub(crate) use self::waits::{Given, given, may_pick};
 use self::waits::{Waiting, sent_for};
@@ -183,8 +186,8 @@ pub trait Resource: Send + Sync + 'static {
     }
 
     /// The related lists under a record's form. They arrive generated, one for each has-many,
-    /// has-one, through or many-to-many relation the resource names in `relations(..)`, except a
-    /// many-to-many in `sync(..)`, whose links the form edits; return them changed. See
+    /// has-one, through or many-to-many relation the resource names in `relations(..)`, not for
+    /// those the form writes, in `sync(..)` and `rows(..)`; return them changed. See
     /// [`Relations`]. Under `#[navis::resource]` the return type is written `Relations<Customer>`:
     /// the attribute adds the state the chain ends on, `impl Complete`.
     fn relations(relations: Relations<Self::Model>) -> Relations<Self::Model, impl crate::relation::cursor::Complete> {
@@ -211,6 +214,18 @@ pub trait Resource: Send + Sync + 'static {
 #[doc(hidden)]
 pub struct Registration {
     build: fn() -> Arc<dyn AnyResource>,
+    /// The resource's model, and the relations it names.
+    model: TypeId,
+    declared: fn() -> Vec<RelationSpec>,
+}
+
+/// The relations the resource of `model` names, known before any resource is built: none when no
+/// resource shows it.
+pub(crate) fn declared_by(model: TypeId) -> Vec<RelationSpec> {
+    inventory::iter::<Registration>()
+        .find(|registration| registration.model == model)
+        .map(|registration| (registration.declared)())
+        .unwrap_or_default()
 }
 
 impl Registration {
@@ -218,6 +233,8 @@ impl Registration {
     pub const fn of<R: Queries + Access + Writes + Relating>() -> Self {
         Self {
             build: || Arc::new(Handle::<R>::new()),
+            model: TypeId::of::<R::Model>(),
+            declared: R::declared,
         }
     }
 }

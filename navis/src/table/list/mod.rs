@@ -28,6 +28,7 @@ use laravel::time::tz::TimeZone;
 
 mod filters;
 mod groups;
+mod matching;
 mod query;
 mod tabs;
 mod totals;
@@ -35,6 +36,7 @@ mod view;
 
 pub(crate) use self::filters::*;
 pub(crate) use self::groups::*;
+pub(crate) use self::matching::*;
 pub(crate) use self::query::*;
 pub(crate) use self::tabs::*;
 pub(crate) use self::totals::*;

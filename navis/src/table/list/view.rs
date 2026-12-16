@@ -103,7 +103,8 @@ pub(crate) struct Row {
     /// The actions the user may run on this record, besides editing it: the resource's own and
     /// delete.
     pub actions: Vec<ActionButton>,
-    /// Whether a bulk action may run on this record, so it has a box to select it.
+    /// Whether a bulk action may run on this record, or it may be downloaded, so it has a box to
+    /// select it.
     pub selectable: bool,
     /// Why none may, when the refusal says: the box shows disabled, with it.
     pub select_refused: Option<String>,
@@ -278,7 +279,11 @@ pub(crate) struct TableView {
     pub left_at: Option<String>,
     /// Where the table as it is shown downloads as CSV, when it may.
     pub export_url: Option<String>,
-    /// Whether any row shown may be selected for a bulk action.
+    /// Where the selected rows download as CSV, when they may.
+    pub export_selected_url: Option<String>,
+    /// Every record the list matches, beside the rows selected on this page.
+    pub matching: Option<Matching>,
+    /// Whether any row shown may be selected for a bulk action or a download.
     pub selectable: bool,
     /// Whether the rows have boxes: some may be selected, or say why not.
     pub boxes: bool,
@@ -609,6 +614,8 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
             }
             .url(&format!("{}/export", cx.url))
         }),
+        export_selected_url: None,
+        matching: None,
         selectable: rights.iter().any(|rights| rights.selectable),
         boxes: rights
             .iter()

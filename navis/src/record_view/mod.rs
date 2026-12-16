@@ -131,8 +131,8 @@ impl<M: Model, C> RecordView<M, C> {
 }
 
 /// What [`RecordView::detail`] takes: a column of the model, `Order::number`; a belongs-to the
-/// resource lists in `relations(..)`, `Order::customer`; or a many-to-many in `sync(..)`,
-/// `Order::tags`. `K` tells them apart and is never written.
+/// resource lists in `relations(..)`, `Order::customer`; a many-to-many in `sync(..)`,
+/// `Order::tags`; or a has-many in `rows(..)`, `Order::lines`. `K` tells them apart and is never written.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` isn't a value a record's page can show",
     label = "not a detail of this page",
@@ -227,14 +227,14 @@ impl<M: Model, C: Cursor> RecordView<M, C> {
 
 impl<M: Model, C> RecordView<M, C> {
     /// Names the value shown next: a column of the model, `.detail(Order::number)`, a relation
-    /// the resource lists, a belongs-to, `.detail(Order::customer)`, or a many-to-many in
-    /// `sync(..)`. Naming any replaces the values the page takes from the form. The methods that
+    /// the resource lists, a belongs-to, `.detail(Order::customer)`, a many-to-many in
+    /// `sync(..)`, or a has-many in `rows(..)`. Naming any replaces the values the page takes from the form. The methods that
     /// follow change this value; a field of an input struct doesn't compile here.
     ///
     /// # Panics
     ///
-    /// When the relation isn't listed, or is neither a belongs-to nor a many-to-many in
-    /// `sync(..)`, or the page names the value twice.
+    /// When the relation isn't listed, or is neither a belongs-to, a many-to-many in
+    /// `sync(..)` nor a has-many in `rows(..)`, or the page names the value twice.
     #[must_use]
     #[track_caller]
     pub fn detail<X: DetailOf<M, K>, K>(self, value: X) -> RecordView<M, X::Cursor> {

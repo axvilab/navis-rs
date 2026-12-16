@@ -6,6 +6,7 @@ NavisParts.push(function fields(nv) {
   nv.autosize = autosize;
   nv.sentValue = sentValue;
   nv.followConditions = followConditions;
+  nv.dropBlankRows = dropBlankRows;
 
   // Words added one by one: Enter or a comma turns what was typed into a chip, Backspace in the
   // empty box takes the last one back, and pasted words separated by commas or lines each become
@@ -103,25 +104,66 @@ NavisParts.push(function fields(nv) {
       });
     });
   }
+  // Rows nobody filled in go, as the server leaves them out: what is wrong with the second row
+  // it got is then about the second row here.
+  function dropBlankRows(form) {
+    form.querySelectorAll("[data-repeat]").forEach(function (box) {
+      var blank = Array.prototype.filter.call(box.querySelectorAll("[data-repeat-list] > [data-repeat-row]"), function (row) {
+        return Array.prototype.every.call(row.querySelectorAll("[name]"), function (control) {
+          return control.type === "checkbox" || (control.type === "hidden" && control.value === "0") || !control.value.trim();
+        });
+      });
+      if (!blank.length) return;
+      blank.forEach(function (row) { row.remove(); });
+      renumberRows(box);
+      limitRows(box);
+    });
+  }
+  // No row is added once there are as many as the form takes, and the button says so.
+  function limitRows(box) {
+    var most = parseInt(box.dataset.repeatMost, 10);
+    var add = box.querySelector("[data-repeat-add]");
+    if (!most || !add) return;
+    var full = box.querySelectorAll("[data-repeat-list] > [data-repeat-row]").length >= most;
+    if (full) {
+      add.setAttribute("aria-disabled", "true");
+      add.setAttribute("data-tooltip", box.dataset.repeatFull);
+    } else {
+      add.removeAttribute("aria-disabled");
+      add.removeAttribute("data-tooltip");
+    }
+  }
+  function limitAllRows() { document.querySelectorAll("[data-repeat-most]").forEach(limitRows); }
+  document.addEventListener("htmx:afterSettle", limitAllRows);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", limitAllRows);
+  else limitAllRows();
   document.addEventListener("click", function (event) {
     var button = event.target.closest && event.target.closest("[data-repeat-add], [data-repeat-remove], [data-repeat-up], [data-repeat-down]");
     if (!button) return;
     var box = button.closest("[data-repeat]");
     var list = box.querySelector("[data-repeat-list]");
     var row = button.closest("[data-repeat-row]");
+    if (button.matches("[aria-disabled=true]")) {
+      nv.announce(box.dataset.repeatFull);
+      return;
+    }
     if (button.matches("[data-repeat-add]")) {
       row = box.querySelector("[data-repeat-template]").content.firstElementChild.cloneNode(true);
       row.classList.add("is-new");
       list.appendChild(row);
       renumberRows(box);
+      limitRows(box);
       var first = row.querySelector("input:not([type=hidden]), select");
       if (first) first.focus();
+      nv.announce(box.dataset.repeatAdded);
     } else if (button.matches("[data-repeat-remove]")) {
       var next = row.nextElementSibling || row.previousElementSibling;
       row.remove();
       renumberRows(box);
       var focus = next && next.querySelector("[data-repeat-remove]");
-      (focus || box.querySelector("[data-repeat-add]")).focus();
+      limitRows(box);
+      (focus || box.querySelector("[data-repeat-add]") || box).focus();
+      nv.announce(box.dataset.repeatRemoved);
     } else if (button.matches("[data-repeat-up]") && row.previousElementSibling) {
       list.insertBefore(row, row.previousElementSibling);
       renumberRows(box);

@@ -150,6 +150,45 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         })
     }
 
+    fn matching<'a>(
+        &'a self,
+        request: &'a Request,
+        related: Option<(Box<dyn Any + Send>, Option<&'static str>)>,
+        address: &'a str,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<list::Matched>> {
+        Box::pin(async move {
+            let (base, left_out) = match related {
+                None => (R::query(), None),
+                Some((base, left_out)) => match base.downcast::<Builder<R::Model>>() {
+                    Ok(base) => (*base, left_out),
+                    Err(_) => {
+                        return Err(laravel::Error::msg(format!(
+                            "Navis: a related list of `{}` was given another model's records",
+                            self.info.plural
+                        )));
+                    }
+                },
+            };
+            if !self.table.counted {
+                return Ok(None);
+            }
+            let shape = self.shape(request, &self.table).await?.without(left_out);
+            let asked = ListState::from_query(address.split_once('?').map_or("", |(_, query)| query));
+            let state = seen_filters(&shape, shape.clean(&asked, cx), cx);
+            if state.url(cx.here) != address {
+                return Ok(None);
+            }
+            let parent = (&self.info, self.relations.as_slice());
+            let related = relation_query::<R::Model>(request, &shape, &state, parent, true, cx).await?;
+            let scoped = R::scoped_from(request, base).await?;
+            let scoped = shape.in_tab(scoped, &state, request).await?;
+            let query = list::query(scoped, &shape, &state, &related, cx);
+            let found = list::matched(query, &shape, &state, related.sort, self.actions.bulk_limit).await?;
+            Ok(Some(found))
+        })
+    }
+
     fn lists(&self) -> &[ListSpec] {
         &self.lists
     }
@@ -363,8 +402,22 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                     .iter()
                     .map(|need| (format!("`{plural}`'s action “{}”", spec.label), *need))
             });
+        // Deleting a record from the rows of its parent's form gives `destroy` that parent.
+        let of_rows = |model: TypeId| {
+            let mut parents = resources.values().filter(|parent| parent.info().model == model);
+            parents.any(|parent| {
+                let mut written = parent.relations().iter().filter(|relation| relation.rows.is_some());
+                written.any(
+                    |relation| matches!(relation.related, Related::Model { model, .. } if model == self.info.model),
+                )
+            })
+        };
+        let given = |function: &str, need: &crate::parent::Need| {
+            function == "destroy" && matches!(need, crate::parent::Need::Parent { model, .. } if of_rows(*model))
+        };
         let named = R::needs()
             .into_iter()
+            .filter(|(function, need)| !given(function, need))
             .map(|(function, need)| (format!("`{plural}`'s `{function}`"), need));
         for (what, need) in named.chain(actions) {
             crate::parent::check(
@@ -387,6 +440,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         &'a self,
         request: &'a Request,
         state: &'a ListState,
+        keys: Option<&'a [String]>,
         cx: &'a ViewContext<'a>,
     ) -> Boxed<'a, Option<Download>> {
         Box::pin(async move {
@@ -394,7 +448,18 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Ok(None);
             }
             let shape = self.shape(request, &self.table).await?;
-            let state = seen_filters(&shape, shape.clean(state, cx), cx);
+            let state = match keys {
+                None => seen_filters(&shape, shape.clean(state, cx), cx),
+                // The records are named: of the list only its order.
+                Some(_) => {
+                    let order = ListState {
+                        sort: state.sort.clone(),
+                        group: state.group.clone(),
+                        ..ListState::default()
+                    };
+                    seen_filters(&shape, order, cx)
+                }
+            };
             let hidden = cx.i18n.get(cx.lang, "Hidden", &[]);
             let mut related = HashMap::new();
             for column in shape.columns() {
@@ -430,7 +495,12 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let (headings, columns) = export::columns(&shape, related, cx);
             let parent = (&self.info, self.relations.as_slice());
             let related = relation_query::<R::Model>(request, &shape, &state, parent, false, cx).await?;
-            let scoped = shape.in_tab(R::scoped(request).await?, &state, request).await?;
+            let mut scoped = shape.in_tab(R::scoped(request).await?, &state, request).await?;
+            if let Some(keys) = keys {
+                let keys: Vec<_> = keys.iter().filter_map(|key| R::parse_key(key)).collect();
+                let meta = <R::Model as Model>::META;
+                scoped = scoped.filter(laravel::db::col(format!("{}.{}", meta.table, meta.key.name())).is_in(keys));
+            }
             let query = related.loaded(list::query(scoped, &shape, &state, &related, cx));
             let (name, direction) = shape.order(&state);
             let query = shape.by_group(query, &state, related.sort.as_ref());
@@ -1092,6 +1162,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             self.affix_buttons(request, form, None, &mut sections, reader).await?;
             self.fill_pickers(request, form, None, None, &mut sections, reader)
                 .await?;
+            self.fill_rows(request, RowsFrom::Nothing, &mut sections, reader)
+                .await?;
             Ok(sections)
         })
     }
@@ -1140,6 +1212,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             self.affix_buttons(request, form, None, &mut sections, reader).await?;
             self.fill_pickers(request, form, None, Some((source, except)), &mut sections, reader)
                 .await?;
+            self.fill_rows(request, RowsFrom::Copied(source), &mut sections, reader)
+                .await?;
             Ok(sections)
         })
     }
@@ -1156,6 +1230,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             self.affix_buttons(request, form, Some(&record), &mut sections, reader)
                 .await?;
             self.fill_pickers(request, form, Some(&record), None, &mut sections, reader)
+                .await?;
+            self.fill_rows(request, RowsFrom::Edited(&record), &mut sections, reader)
                 .await?;
             self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
                 .await;
@@ -1209,7 +1285,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.form.as_ref().map(FormSpec::money_fields).unwrap_or_default()
     }
 
-    fn field_labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(&'static str, String)> {
+    fn field_labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(std::borrow::Cow<'static, str>, String)> {
         self.form.as_ref().map(|form| form.labels(names)).unwrap_or_default()
     }
 
@@ -1219,6 +1295,61 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
 
     fn file_lists(&self) -> Vec<&'static str> {
         self.form.as_ref().map(FormSpec::file_lists).unwrap_or_default()
+    }
+
+    fn row_fields(&self) -> Vec<&'static str> {
+        let fields = self.form.iter().flat_map(FormSpec::row_fields);
+        fields.map(|(name, _)| name).collect()
+    }
+
+    fn read_rows<'a>(
+        &'a self,
+        request: &'a Request,
+        sent: &'a serde_json::Map<String, serde_json::Value>,
+        keys: (Option<&'a str>, Option<&'a str>),
+        left_out: &'a [&'static str],
+        reader: Reader<'a>,
+    ) -> Boxed<'a, ReadRows> {
+        Box::pin(self.rows_read(request, sent, keys, left_out, reader))
+    }
+
+    fn lines<'a>(
+        &'a self,
+        request: &'a Request,
+        base: Box<dyn Any + Send>,
+        asked: LinesAsked,
+    ) -> Boxed<'a, Vec<Record>> {
+        Box::pin(self.lines_of(request, base, asked))
+    }
+
+    fn may_of_line<'a>(&'a self, request: &'a Request, of: OfLine<'a>) -> Boxed<'a, Answer> {
+        Box::pin(self.line_answer(request, of))
+    }
+
+    fn line_key(&self, line: &Record) -> String {
+        line.downcast_ref::<R::Model>().map(list::key_of).unwrap_or_default()
+    }
+
+    fn line_title(&self, line: &Record) -> String {
+        line.downcast_ref::<R::Model>().map(R::title).unwrap_or_default()
+    }
+
+    fn line_number(&self, line: &Record, column: &str) -> Option<i64> {
+        number_of::<R::Model>(line, column)
+    }
+
+    fn delete_lines<'a>(
+        &'a self,
+        request: &'a Request,
+        parent: crate::parent::FoundParent,
+        lines: Vec<Record>,
+    ) -> Boxed<'a, LineFiles> {
+        Box::pin(self.lines_deleted(request, parent, lines))
+    }
+
+    fn forget_line_files(&self, files: LineFiles) -> Boxed<'_, ()> {
+        let shelves = self.form.as_ref().map(|form| form.shelves(&self.info.slug));
+        Box::pin(forget_files_of_gone::<R>(shelves.unwrap_or_default(), files))
     }
 
     fn unkept_fields(&self) -> Vec<&'static str> {
@@ -1277,7 +1408,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn store<'a>(
         &'a self,
         request: &'a Request,
-        hidden: Vec<&'static str>,
+        (hidden, rows): (Vec<&'static str>, SentRows),
         picking: Option<&'a form::Picker>,
         seen: Seen<'a>,
         via: Option<Via>,
@@ -1312,6 +1443,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let saved = laravel::db::transaction(async |_| match R::create(request, &uploads, &links).await? {
                 Ok(record) => {
                     self.write_links(request, &record, links.take(), seen, true).await?;
+                    self.write_rows(request, &record, links.take_rows(), &rows, seen)
+                        .await?;
                     // From a many-to-many's list: linked to the list's record, after the form's
                     // own links, which would otherwise replace it.
                     if let Some(attach) = &attach {
@@ -1369,6 +1502,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let Some(record) = self.editable(request, key).await? else {
                 return Ok(Saved::Missing);
             };
+            let mut removed = removed;
+            let rows = std::mem::take(&mut removed.rows);
             let uploads = self
                 .uploads(removed, true, &self.fields_withheld(request)?)
                 .of_cell(cell);
@@ -1377,18 +1512,28 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let saved =
                 laravel::db::transaction(async |_| match R::update(request, record, &uploads, &links).await? {
                     Ok(record) => {
+                        let mut gone = Vec::new();
                         if cell.is_none() {
                             self.write_links(request, &record, links.take(), seen, false).await?;
+                            gone = self
+                                .write_rows(request, &record, links.take_rows(), &rows, seen)
+                                .await?;
                         }
-                        Ok(Ok(record))
+                        Ok(Ok((record, gone)))
                     }
                     Err(errors) => Ok(Err(errors)),
                 })
                 .await;
             match saved {
-                Ok(Ok(record)) => {
-                    // Only now that nothing can take the record back: the files it replaced.
+                Ok(Ok((record, gone))) => {
+                    // Only now that nothing can take the record back: the files it replaced, and
+                    // those of its rows' records.
                     uploads.forget_gone().await;
+                    for (slug, files) in gone {
+                        if let Some(child) = seen.resources.get(&slug) {
+                            child.forget_line_files(files).await?;
+                        }
+                    }
                     self.saved_for(request, &record, picking).await
                 }
                 Ok(Err(errors)) => Ok(Saved::Invalid(errors)),

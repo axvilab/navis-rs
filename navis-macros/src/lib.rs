@@ -51,6 +51,13 @@ use syn::{ImplItem, ItemImpl, Path, Type, parse_macro_input};
 ///   Vec<i64>`); it needn't be in `relations(..)` too. The record and its links are saved
 ///   together or not at all. `sync(tags(join = PostTag))` names its join row, whose columns
 ///   take their defaults on a new link.
+/// - `rows(lines)` names a has-many whose records a form writes, from the input struct's field of
+///   the same name, a `Vec` of the application's own `#[laravel::input(fills = OrderLine)]`
+///   (`#[fill(skip)] pub lines: Vec<StoreLine>`) with the record's key in `#[fill(skip)] pub id:
+///   Option<i64>`; it needn't be in `relations(..)` too. A row with a key changes that record, one
+///   without creates one, and a record the form showed that didn't come back is deleted, together
+///   with the parent or not at all. `rows(lines(key = uuid, position = OrderLine::position))`
+///   names another field of the key, and the column that keeps the order of the rows.
 /// - `policy = ProductPolicy` asks the model's policy who may do what. Without it, everyone who
 ///   may enter the panel may do everything with the resource, unless the `impl` has its own
 ///   `allowed` (below; not both). The policy needs `view_any(user)`, `view(user, record)`,
@@ -192,7 +199,7 @@ pub fn resource(arguments: TokenStream, item: TokenStream) -> TokenStream {
         Ok(writes) => writes,
         Err(error) => return error.to_compile_error().into(),
     };
-    let relations = relations(resource, model, &settings.relations);
+    let relations = relations(resource, model, &settings, &handlers);
     let handler_impl = handlers.functions(resource);
 
     quote! {
@@ -697,19 +704,45 @@ struct Settings {
     relations: Vec<Relation>,
 }
 
-/// A relation named in `relations(..)` or `sync(..)`, with its settings.
+/// The list of the attribute a relation is named in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NamedIn {
+    Relations,
+    Sync,
+    Rows,
+}
+
+/// A relation named in `relations(..)`, `sync(..)` or `rows(..)`, with its settings.
 struct Relation {
     name: syn::Ident,
     by: Option<Path>,
     owner: Option<Path>,
     through: Option<Path>,
     join: Option<Type>,
-    sync: bool,
+    /// For rows: the row's field of its record's key, and the column of their order.
+    key: Option<syn::Ident>,
+    position: Option<Path>,
+    list: NamedIn,
+}
+
+impl NamedIn {
+    /// The list `path` names, when it names one.
+    fn of(path: &Path) -> Option<Self> {
+        let lists = [
+            ("relations", Self::Relations),
+            ("sync", Self::Sync),
+            ("rows", Self::Rows),
+        ];
+        lists
+            .into_iter()
+            .find_map(|(name, list)| path.is_ident(name).then_some(list))
+    }
 }
 
 impl Relation {
-    /// The relation `meta` names, with what its brackets say; `sync` for one in `sync(..)`.
-    fn parse(meta: &syn::meta::ParseNestedMeta<'_>, sync: bool) -> syn::Result<Self> {
+    /// The relation `meta` names in `list`, with what its brackets say.
+    fn parse(meta: &syn::meta::ParseNestedMeta<'_>, list: NamedIn) -> syn::Result<Self> {
+        let (sync, rows) = (list == NamedIn::Sync, list == NamedIn::Rows);
         let name = meta
             .path
             .get_ident()
@@ -721,11 +754,25 @@ impl Relation {
             owner: None,
             through: None,
             join: None,
-            sync,
+            key: None,
+            position: None,
+            list,
         };
         if meta.input.peek(syn::token::Paren) {
             meta.parse_nested_meta(|setting| {
-                if setting.path.is_ident("by") && !sync {
+                if rows {
+                    if setting.path.is_ident("key") {
+                        relation.key = Some(setting.value()?.parse()?);
+                    } else if setting.path.is_ident("position") {
+                        relation.position = Some(setting.value()?.parse()?);
+                    } else if setting.path.is_ident("by") {
+                        relation.by = Some(setting.value()?.parse()?);
+                    } else {
+                        return Err(setting.error(
+                            "a relation in `rows(..)` takes `key = field`, the row's field of its record's key, `position = Child::column`, the column of the rows' order, and `by = Child::relation`",
+                        ));
+                    }
+                } else if setting.path.is_ident("by") && !sync {
                     relation.by = Some(setting.value()?.parse()?);
                 } else if setting.path.is_ident("owner") && !sync {
                     relation.owner = Some(setting.value()?.parse()?);
@@ -764,10 +811,9 @@ impl Settings {
                     settings.files.push(name.clone());
                     Ok(())
                 })?;
-            } else if meta.path.is_ident("relations") || meta.path.is_ident("sync") {
-                let sync = meta.path.is_ident("sync");
+            } else if let Some(list) = NamedIn::of(&meta.path) {
                 meta.parse_nested_meta(|named| {
-                    let relation = Relation::parse(&named, sync)?;
+                    let relation = Relation::parse(&named, list)?;
                     if settings.relations.iter().any(|kept| kept.name == relation.name) {
                         return Err(named.error("this relation is named already; name it once"));
                     }
@@ -785,7 +831,7 @@ impl Settings {
                 })?;
             } else {
                 return Err(meta.error(
-                    "the settings here are `input = YourInput`, `files(field, ..)`, `json(field, ..)`, `relations(name, ..)`, `sync(name, ..)` and `policy = YourPolicy`",
+                    "the settings here are `input = YourInput`, `files(field, ..)`, `json(field, ..)`, `relations(name, ..)`, `sync(name, ..)`, `rows(name, ..)` and `policy = YourPolicy`",
                 ));
             }
             Ok(())
@@ -811,7 +857,13 @@ fn writes(
     let synced: Vec<&syn::Ident> = settings
         .relations
         .iter()
-        .filter(|relation| relation.sync)
+        .filter(|relation| relation.list == NamedIn::Sync)
+        .map(|relation| &relation.name)
+        .collect();
+    let rows: Vec<&syn::Ident> = settings
+        .relations
+        .iter()
+        .filter(|relation| relation.list == NamedIn::Rows)
         .map(|relation| &relation.name)
         .collect();
     let store_input = handlers
@@ -872,6 +924,12 @@ fn writes(
             return Err(syn::Error::new_spanned(
                 relation,
                 "a form writes the links of a relation in `sync(..)`: name its `input = ..` too",
+            ));
+        }
+        if let Some(relation) = rows.first() {
+            return Err(syn::Error::new_spanned(
+                relation,
+                "a form writes the records of a relation in `rows(..)`: name its `input = ..` too",
             ));
         }
         return Ok(quote! {
@@ -944,6 +1002,15 @@ fn writes(
             links.put(#name, ::navis::__private::SyncKeys::keys(&input.#relation));
         }
     });
+    // The rows of a has-many in `rows(..)`, taken out of the input only once a `store` or an
+    // `update` of the resource's own has seen it whole.
+    let put_rows = rows.iter().map(|relation| {
+        let name = relation.to_string();
+        quote_spanned! {relation.span()=>
+            links.put_rows(#name, &mut input.#relation);
+        }
+    });
+    let put_rows = quote! { #( #put_rows )* };
     let take = quote! {
         #( let #taken = ::navis::__private::Taken::of(&mut input.#files); )*
         #( let #json_taken = ::std::mem::take(&mut input.#json); )*
@@ -991,6 +1058,7 @@ fn writes(
                 ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
                     #validate
                     #take
+                    #put_rows
                     // Files stored for a record that then isn't saved are deleted again.
                     let saved = async {
                         let mut write = <#model>::create().fill(input);
@@ -1035,6 +1103,7 @@ fn writes(
                         ::std::convert::identity::<#answer>(#resource::store(#(#arguments,)* &input, #builder).await)
                     }
                     .await;
+                    #put_rows
                     match saved {
                         ::std::result::Result::Ok(record) => ::std::result::Result::Ok(::std::result::Result::Ok(record)),
                         ::std::result::Result::Err(error) => {
@@ -1091,6 +1160,7 @@ fn writes(
                 ) -> ::navis::__private::Result<::navis::__private::Checked<#model>> {
                     #validate
                     #take
+                    #put_rows
                     #old_files
                     #own
                     let saved = async {
@@ -1146,6 +1216,7 @@ fn writes(
                         ::std::convert::identity::<#answer>(#resource::update(#(#arguments,)* &input, #builder).await)
                     }
                     .await;
+                    #put_rows
                     #after_update
                 }
             }
@@ -1305,11 +1376,57 @@ fn destroys(resource: &Type, model: &Type, handler: Option<&Handler>) -> proc_ma
     }
 }
 
+/// What `rows(..)` says of `relation`, as calls on its declaration. Each closure stands where the
+/// name it is about does, so a relation that isn't a has-many, an input struct without its rows,
+/// or a row without its key is reported there. `inputs` are `store`'s and `update`'s.
+fn rows_of(model: &Type, relation: &Relation, inputs: (Option<&Type>, Option<&Type>)) -> proc_macro2::TokenStream {
+    let name = &relation.name;
+    let span = name.span();
+    let (first, second) = match inputs {
+        (Some(store), Some(update)) => (store, Some(update)),
+        (store, update) => match store.or(update) {
+            Some(input) => (input, None),
+            // `writes` says that a form's input is missing.
+            None => return quote!(),
+        },
+    };
+    let key = relation.key.clone().unwrap_or_else(|| syn::Ident::new("id", span));
+    let key_name = key.to_string();
+    let key = quote_spanned! {key.span()=> |row| &row.#key };
+    let updated = second.map(|input| quote_spanned! {span=> .updated(|input: &mut #input| &mut input.#name) });
+    let position = relation
+        .position
+        .as_ref()
+        .map(|position| quote_spanned! {position.span()=> .position(#position) });
+    quote_spanned! {span=>
+        .rows(
+            <#model>::#name,
+            |record: &#model| &record.#name,
+            |input: &mut #first| &mut input.#name,
+            #key_name,
+            #key,
+            |record| record.replicate(),
+        )
+        #updated
+        #position
+    }
+}
+
 /// The relations the attribute names, each through the model's own method, so a name that isn't
 /// one of its relations doesn't compile. Which kind each is, the probe's traits find from what
 /// the method returns, the first of them that fits.
-fn relations(resource: &Type, model: &Type, relations: &[Relation]) -> proc_macro2::TokenStream {
-    let specs = relations.iter().map(|relation| {
+fn relations<'a>(
+    resource: &Type,
+    model: &Type,
+    settings: &'a Settings,
+    handlers: &'a Handlers,
+) -> proc_macro2::TokenStream {
+    let own = |handler: Option<&'a Handler>| handler.and_then(|handler| handler.input.as_ref());
+    let inputs = (
+        own(handlers.store.as_ref()).or(settings.input.as_ref()),
+        own(handlers.update.as_ref()).or(settings.input.as_ref()),
+    );
+    let specs = settings.relations.iter().map(|relation| {
         let name = &relation.name;
         let text = name.to_string();
         // Each setting's mistake is reported at the setting.
@@ -1326,10 +1443,11 @@ fn relations(resource: &Type, model: &Type, relations: &[Relation]) -> proc_macr
             .join
             .as_ref()
             .map(|join| quote_spanned! {join.span()=> .join(::std::marker::PhantomData::<#join>) });
-        let sync = relation.sync.then(|| quote_spanned! {name.span()=> .sync() });
+        let sync = (relation.list == NamedIn::Sync).then(|| quote_spanned! {name.span()=> .sync() });
+        let rows = (relation.list == NamedIn::Rows).then(|| rows_of(model, relation, inputs));
         quote! {
             (&&&::navis::__private::Probe::<#model, _>::new(<#model>::#name))
-                .declare(#text) #by #owner #through #join #sync .spec()
+                .declare(#text) #by #owner #through #join #sync #rows .spec()
         }
     });
     quote! {

@@ -281,6 +281,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 others.retain(|name| *name != relation.name);
             }
         }
+        let rows = self.own_rows(request, record, asked, seen.resources).await?;
+        others.retain(|name| !rows.contains_key(*name));
         // What the resource's `edit` starts the form with: all of it for a field the form sends,
         // and what is no column's for one kept from the user.
         if !(others.is_empty() && sent.is_empty())
@@ -288,6 +290,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         {
             let wanted = |name: &str| sent.contains(&name) || others.contains(&name);
             values.extend(start.into_iter().filter(|(name, _)| wanted(name)));
+        }
+        // The rows of a has-many are its records as they are, whatever `edit` answers.
+        for (name, rows) in rows {
+            if values.contains_key(&name) || sent.contains(&name.as_str()) {
+                values.insert(name, rows);
+            }
         }
         Ok(values)
     }
@@ -341,6 +349,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         // A card's record has no actions: only whether it may be changed is asked.
         let allowed = |spec: &&Spec<R::Model>| !limits.one && (limits.delete || !deletes(spec));
         let mut rights = Vec::with_capacity(page.rows.len());
+        // Whoever sees a row may download it, where the table offers that.
+        let downloads = table.export && limits.bulk;
         // For each bulk action, whether it may run on some row, or the first reason why not.
         let mut bulk: Vec<Option<Answer>> = vec![None; self.actions.bulk.len()];
         for row in &page.rows {
@@ -352,7 +362,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     actions.push(self.button(Kind::Row, spec, Some(&title), &answer, cx));
                 }
             }
-            let mut selectable = false;
+            let mut selectable = downloads;
             let mut select_refused = None;
             for (at, spec) in self.actions.bulk.iter().enumerate() {
                 if !limits.bulk || !allowed(&spec) {
@@ -403,6 +413,10 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             view.grouping = shape.grouping(state, cx, |group| seen_group(group, cx));
             let titles = group_titles(request, &shape, &page.rows, state, cx).await?;
             shape.head_groups(&mut view, &page, &titles, state, cx);
+        }
+        if limits.bulk {
+            view.matching = list::Matching::of(&page, self.actions.bulk_limit, cx);
+            view.export_selected_url = table.export.then(|| format!("{}/export", cx.url));
         }
         // A card only shows its record.
         if !limits.one {
@@ -859,18 +873,18 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
 
         // The edit form, every control disabled, in place of the values, when asked for.
         let style = self.view_style.unwrap_or(cx.panel.view_style);
+        let reader = Reader {
+            i18n: cx.i18n,
+            lang: cx.lang,
+            zone: cx.zone,
+            panel: cx.panel,
+            visible: cx.visible,
+            sent: None,
+            tied: None,
+        };
         if style == crate::record_view::ViewStyle::DisabledForm
             && let Some(form) = &self.form
         {
-            let reader = Reader {
-                i18n: cx.i18n,
-                lang: cx.lang,
-                zone: cx.zone,
-                panel: cx.panel,
-                visible: cx.visible,
-                sent: None,
-                tied: None,
-            };
             // A page to read: without what the table or the page keeps from the user, too.
             let own = self.shape(request, &self.table).await?;
             let mut more: Vec<&'static str> = form.names().filter(|name| own.withholds(name)).collect();
@@ -882,6 +896,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             let withheld = form.with_waiting(withheld.and(more));
             let mut sections = form::view(form, &withheld, Some(record), &reader.names(), cx.zone);
             self.fill_pickers(request, form, Some(record), None, &mut sections, reader)
+                .await?;
+            self.fill_rows(request, RowsFrom::Read(record), &mut sections, reader)
                 .await?;
             self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
                 .await;
@@ -961,6 +977,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             let mut sections = form::view(form, &WithheldFields::default(), Some(record), &names, cx.zone);
             self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
                 .await;
+            self.fill_rows(request, RowsFrom::Read(record), &mut sections, reader)
+                .await?;
             fields.extend(
                 sections
                     .into_iter()

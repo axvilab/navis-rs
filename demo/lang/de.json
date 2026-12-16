@@ -121,6 +121,7 @@
     "Last purchase": "Letzter Kauf",
     "Items": "Artikel",
     "Qty": "Menge",
+    "Price in cents": "Preis in Cent",
     "Order lines": "Bestellpositionen",
     "Order line": "Bestellposition",
     "Create order line": "Position anlegen",
