@@ -297,18 +297,8 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
     (mut parts, request): (Parts, &Request),
 ) -> laravel::Result<Response> {
     let About { record, of, crumbs } = about;
-    let label = state.0.i18n.get(&visit.lang, page.label, &[]);
-    let mut data = shell::context(&state.0, &visit.visitor(), &Page { title: label, current });
-    let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
-        .into_owned()
-        .collect();
     let lang = visit.lang.clone();
-    let mut context = crate::page::ErasedPage::new(
-        visit.user.clone(),
-        visit.lang.clone(),
-        query,
-        (state.0.i18n.clone(), state.0.timezone.clone()),
-    );
+    let mut context = crate::page::ErasedPage::current(request)?;
     let live = PageParts {
         parts: parts.clone(),
         context: context.clone(),
@@ -338,6 +328,8 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         crate::block::translate_captions(&mut nodes, &names);
         return Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes })).into_response());
     }
+    let label = names.text(page.label);
+    let mut data = shell::context(&state.0, &visit.visitor(), &Page { title: label, current });
     data["has_live"] =
         Value::from(crate::block::Block::draw_live(&mut built.blocks, &live, Some(&fetching(request))).await);
     // The header's are drawn with the page.
@@ -522,15 +514,7 @@ async fn page_form_submit<U: PanelUser>(
     records: (Option<crate::resource::Record>, Option<crate::resource::Record>),
     (mut parts, request): (Parts, &mut Request),
 ) -> laravel::Result<Response> {
-    let query = form_urlencoded::parse(request.uri().query().unwrap_or("").as_bytes())
-        .into_owned()
-        .collect();
-    let context = crate::page::ErasedPage::new(
-        visit.user.clone(),
-        visit.lang.clone(),
-        query,
-        (state.0.i18n.clone(), state.0.timezone.clone()),
-    );
+    let context = crate::page::ErasedPage::current(request)?;
     let about = |context: crate::page::ErasedPage, record: Option<crate::resource::Record>| match record {
         Some(record) => context.about(record),
         None => context,
