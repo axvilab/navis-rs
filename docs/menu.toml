@@ -2,4 +2,5 @@
 sections = [
     { folder = "start", title = "Start" },
     { folder = "fields", title = "Form fields" },
+    { folder = ".", title = "Guides" },
 ]
