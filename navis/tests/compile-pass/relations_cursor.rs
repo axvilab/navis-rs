@@ -65,6 +65,8 @@ impl Resource for Customers {
             .without_create()
             .without_edit()
             .without_delete()
+            .attachable()
+            .detachable()
             .list(Customer::groups)
             .without_attach()
             .without_detach()

@@ -1,4 +1,4 @@
-// A has-many's list creates and deletes its records; only a many-to-many's links them.
+// A has-many's list attaches only when asked to, so there is nothing to take away.
 #![allow(dead_code, unused_imports)]
 use laravel::model::{BelongsTo, BelongsToMany, HasMany, join_row, joined, model};
 use navis::{Complete, RelatedLayout, Relations};

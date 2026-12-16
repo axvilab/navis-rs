@@ -83,6 +83,23 @@ pub(crate) trait AnyResource: Send + Sync {
         seen: Seen<'a>,
     ) -> Boxed<'a, Option<StartValues>>;
 
+    /// Why none of its records can be saved with only `field`, the column that ties them to another
+    /// record, changed, or, when `detached`, emptied, as a message at start says it.
+    fn refuses_tie(&self, field: &str, detached: bool) -> Option<String>;
+
+    /// The records with these keys that `picker` offers the user of `request`, locked until the
+    /// transaction ends when asked to be.
+    fn picked_lines<'a>(
+        &'a self,
+        request: &'a Request,
+        picker: &'a form::Picker,
+        keys: &'a [String],
+        lock: bool,
+    ) -> Boxed<'a, Vec<Record>>;
+
+    /// What `line`, a record of this resource's model, holds in `column`, as a form sends it.
+    fn line_value(&self, line: &Record, column: &str) -> String;
+
     /// Whether the resource's form has a field of this name.
     fn has_field(&self, name: &str) -> bool;
 
@@ -697,8 +714,39 @@ pub(crate) struct ListBase {
     pub left_out: Option<&'static str>,
     /// What ties a new record to the record, when the list creates them.
     pub fill: Option<Fill>,
-    /// How a many-to-many's list links records to the record and unlinks them.
-    pub links: Option<LinkOps>,
+    /// How the list attaches records to the record and detaches its own, when it does either.
+    pub links: Option<AttachBy>,
+}
+
+/// How a list attaches and detaches.
+pub(crate) enum AttachBy {
+    /// A many-to-many's: by the join table.
+    Links(LinkOps),
+    /// A has-many's: by a column of the related records.
+    Moves(Moves),
+}
+
+impl AttachBy {
+    /// The related records among which the list detaches (`linked`) or attaches.
+    pub(crate) fn narrowing(&self, linked: bool) -> &form::Narrowing {
+        match (self, linked) {
+            (Self::Links(links), true) => &links.linked,
+            (Self::Links(links), false) => &links.unlinked,
+            (Self::Moves(moves), true) => &moves.own,
+            (Self::Moves(moves), false) => &moves.others,
+        }
+    }
+}
+
+/// What a has-many's list does to a record it attaches or detaches: its column that ties it to its
+/// parent gets this record's value, or nothing.
+pub(crate) struct Moves {
+    pub tie: Fill,
+    /// The parent's column that value is of, the key without one.
+    pub owner: Option<Owner>,
+    /// The related records that are this record's, and all the others.
+    pub own: form::Narrowing,
+    pub others: form::Narrowing,
 }
 
 /// The keys of related records, as an address sends them, and the work done with them.

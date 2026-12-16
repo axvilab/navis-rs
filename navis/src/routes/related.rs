@@ -2,6 +2,8 @@
 
 use super::*;
 
+use crate::resource::{AttachBy, OfLine};
+
 /// Which related list to draw, of which record, and where.
 struct RelatedAt<'a> {
     /// The resource of the record whose list it is.
@@ -74,7 +76,7 @@ async fn related_view<U: PanelUser>(
         bulk: true,
         one: false,
     };
-    let links = base.links.clone();
+    let links = base.links;
     let table = child
         .related_list(request, base.query, base.left_out, limits, list_state, &cx)
         .await?;
@@ -247,12 +249,12 @@ pub(super) async fn card_view<U: PanelUser>(
     })))
 }
 
-/// A many-to-many's related list, as [`link_view`] draws what it adds.
+/// A related list that attaches or detaches, as [`link_view`] draws what that adds.
 struct Linked<'a> {
     /// The related resource.
     child: &'a dyn AnyResource,
     list: &'a crate::relation::ListSpec,
-    links: &'a crate::resource::LinkOps,
+    links: &'a AttachBy,
     /// The list's own address, which its links' addresses are under.
     here: &'a str,
     /// The record picked to link without the script.
@@ -261,9 +263,9 @@ struct Linked<'a> {
     parent_label: String,
 }
 
-/// What a many-to-many's list adds to the related resource's table, `table`: "Detach" on each
-/// row and for the selected rows, and a switch for each join row column it toggles. Returns how
-/// it links records the user picks ("Attach"), when it does: those not linked yet, all of them
+/// What a list that attaches and detaches adds to the related resource's table, `table`: "Detach"
+/// on each row and for the selected rows, and a switch for each join row column it toggles. Returns
+/// how it attaches records the user picks ("Attach"), when it does: those not attached yet, all of them
 /// when few, else searched as the user types or on a page of their own.
 async fn link_view<U>(
     state: &State,
@@ -286,7 +288,21 @@ async fn link_view<U>(
     let rows = table["rows"].as_array().cloned().unwrap_or_default();
     if list.detach && !rows.is_empty() {
         let url = format!("{here}/detach");
+        // A has-many's record changes itself, so who may change it detaches it.
+        let refused = match links {
+            AttachBy::Moves(_) => kept_here(request, child, &rows).await?,
+            AttachBy::Links(_) => Default::default(),
+        };
+        // Whether a row shows "Detach", a refused one too, which says why; whether any may.
+        let (mut shown, mut any) = (false, false);
         for row in table["rows"].as_array_mut().into_iter().flatten() {
+            let refusal = row["key"].as_str().and_then(|key| refused.get(key));
+            if refusal.is_some_and(refusal::is_plain) {
+                continue;
+            }
+            any |= refusal.is_none();
+            let allowed = refusal.is_none();
+            let refused = refusal.and_then(|answer| why(state, lang, answer));
             let title = row["title"].as_str().unwrap_or_default().to_owned();
             let detach = serde_json::json!({
                 "url": url,
@@ -299,14 +315,17 @@ async fn link_view<U>(
                 "leaves": false,
                 "shown": Value::Null,
                 "delete": false,
-                "refused": Value::Null,
+                "refused": refused,
             });
             if let Some(actions) = row["actions"].as_array_mut() {
                 actions.push(detach);
             }
-            row["selectable"] = Value::Bool(true);
+            shown = true;
+            if allowed {
+                row["selectable"] = Value::Bool(true);
+            }
         }
-        if let Some(bulk) = table["bulk_actions"].as_array_mut() {
+        if let Some(bulk) = table["bulk_actions"].as_array_mut().filter(|_| any) {
             bulk.push(serde_json::json!({
                 "url": url,
                 "label": text("Detach"),
@@ -321,14 +340,22 @@ async fn link_view<U>(
                 "refused": Value::Null,
             }));
         }
-        table["selectable"] = Value::Bool(true);
-        table["boxes"] = Value::Bool(true);
-        table["has_actions"] = Value::Bool(true);
+        if any {
+            table["selectable"] = Value::Bool(true);
+            table["boxes"] = Value::Bool(true);
+        }
+        if shown {
+            table["has_actions"] = Value::Bool(true);
+        }
         // With "Detach" on every row, a row with an action of its own has two: they are placed
         // again.
         crate::table::list::place_row_actions(table);
     }
-    if let (false, Some(joins)) = (list.toggles.is_empty(), &links.joins) {
+    let joins = match links {
+        AttachBy::Links(links) => links.joins.as_ref(),
+        AttachBy::Moves(_) => None,
+    };
+    if let (false, Some(joins)) = (list.toggles.is_empty(), joins) {
         let keys: Vec<String> = rows
             .iter()
             .filter_map(|row| row["key"].as_str().map(str::to_owned))
@@ -418,7 +445,7 @@ async fn link_view<U>(
     }
     let picker = form::Picker {
         related: list.related,
-        narrowing: Some(links.unlinked.clone()),
+        narrowing: Some(links.narrowing(false).clone()),
         owner: None,
         title: None,
         creatable: false,
@@ -451,6 +478,36 @@ async fn link_view<U>(
         "choose": format!("{pick}?{}", choose.finish()),
         "chip_values": state.0.chip_values,
     }))
+}
+
+/// The records of a has-many's list, shown as `rows`, that the user may not change, and so not
+/// detach: each by its key, with why.
+async fn kept_here(
+    request: &Request,
+    child: &dyn AnyResource,
+    rows: &[Value],
+) -> laravel::Result<std::collections::HashMap<String, Answer>> {
+    let keys: Vec<String> = rows
+        .iter()
+        .filter_map(|row| row["key"].as_str().map(str::to_owned))
+        .collect();
+    let picker = form::Picker {
+        related: child.info().model,
+        narrowing: None,
+        owner: None,
+        title: None,
+        creatable: false,
+        editable: false,
+        many: true,
+    };
+    let mut kept = std::collections::HashMap::new();
+    for record in child.picked_lines(request, &picker, &keys, false).await? {
+        let answer = child.may_of_line(request, OfLine::Update(&record)).await?;
+        if !answer.allowed() {
+            kept.insert(child.line_key(&record), answer);
+        }
+    }
+    Ok(kept)
 }
 
 /// What the list template reads of a related list, as its own names: the list's table, where

@@ -155,11 +155,25 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                         foreign_key,
                         value: value_of(record, owner.map(|owner| owner.name)),
                     });
+                let mut moves = match (tie, &relation.narrows) {
+                    (Some((_, foreign_key, owner)), Some(narrows)) if list.attach || list.detach => {
+                        narrows.downcast_ref::<Narrows<R::Model>>().map(|narrows| Moves {
+                            tie: Fill {
+                                foreign_key,
+                                value: value_of(record, owner.map(|owner| owner.name)),
+                            },
+                            owner,
+                            own: narrows(record, true),
+                            others: narrows(record, false),
+                        })
+                    }
+                    _ => None,
+                };
                 // Who may not fill the field that ties a new record to this one doesn't create it
-                // from the list, which fills it.
-                if let (Some((child, ..)), Some(Fill { foreign_key, .. })) = (&tie, &fill) {
+                // from the list, which fills it, nor moves one here or away.
+                if let Some((child, foreign_key, _)) = tie.filter(|_| fill.is_some() || moves.is_some()) {
                     match child.withheld_fields(request) {
-                        Ok(withheld) if withheld.contains(foreign_key) => fill = None,
+                        Ok(withheld) if withheld.contains(&foreign_key) => (fill, moves) = (None, None),
                         Ok(_) => {}
                         Err(error) => return Some(Err(error)),
                     }
@@ -168,7 +182,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     .links
                     .as_ref()
                     .and_then(|links| links.downcast_ref::<Linking<R::Model>>())
-                    .map(|links| bound_links(links, record));
+                    .map(|links| AttachBy::Links(bound_links(links, record)))
+                    .or(moves.map(AttachBy::Moves));
                 Some(Ok(ListBase {
                     list: list.clone(),
                     title: title.clone(),
@@ -211,6 +226,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             }
         }
         let mut table = self.table.clone().for_list(columns, asked.sort, asked.per_page);
+        if !asked.footers {
+            table = table.without_footers();
+        }
         // The list may leave out the column it is sorted by, and its rule with it.
         table.default_sort = table.default_sort.filter(|(name, _)| !shape.withholds(name));
         Ok(table)

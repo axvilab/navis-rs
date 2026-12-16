@@ -1,0 +1,17 @@
+error[E0277]: `.attachable()` and `.detachable()` follow a has-many's list, but here they follow `OnCard<Customer>`
+  --> tests/compile-fail/relations_detachable_after_card.rs:21:37
+   |
+21 |     relations.card(Order::customer).detachable()
+   |                                     ^^^^^^^^^^ needs a has-many's `.list(..)` right before it
+   |
+   = help: the trait `HasManyListCursor` is not implemented for `OnCard<Customer>`
+   = note: name the list first: `.list(Customer::orders).attachable().detachable()`; a many-to-many's list attaches and detaches already, unless it says `.without_attach()` or `.without_detach()`
+note: required by a bound in `Relations::<M, C>::detachable`
+  --> src/relation.rs
+   |
+   | impl<M: Model, C> Relations<M, C> {
+...
+   |     pub fn detachable(mut self) -> Self
+   |     where
+   |         C: HasManyListCursor,
+   |            ^^^^^^^^^^^^^^^^^ required by this bound in `Relations::<M, C>::detachable`
