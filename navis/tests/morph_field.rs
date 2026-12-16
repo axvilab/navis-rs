@@ -8,6 +8,7 @@ use laravel::db::Builder;
 use laravel::foundation::Application;
 use laravel::model::{MorphTo, MorphType, create, model, morph};
 use laravel::testing::prelude::*;
+use navis::testing::PanelTesting;
 use navis::{Action, Actions, Form, MorphKind, PageContext, Resource, Table};
 use support::{User, app, on_each_database};
 
@@ -115,6 +116,7 @@ impl Resource for Clips {
 
 #[laravel::input(fills = Note)]
 #[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct StoreNote {
     #[validate(required)]
     pub body: String,
@@ -575,6 +577,21 @@ async fn many_are_chosen_on_a_page(connection: ConnectionConfig) -> laravel::Res
     Ok(())
 }
 
+/// A test of an application fills both columns, as a user picks the kind and the record.
+async fn a_test_fills_it(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin, _) = notes(connection).await?;
+    let note = app.scope(async || Note::query().find_or_fail(1).await).await?;
+    let clip = MorphType::<About>::parse("clip");
+    app.panel_as(&admin)
+        .edit::<Notes>(&note)
+        .fill(StoreNote::about_type, MorphKind(clip))
+        .fill(StoreNote::about_id, 1)
+        .await
+        .assert_saved();
+    assert_eq!(abouts(&app).await?[0], "clip 1");
+    Ok(())
+}
+
 /// Both fields go with the one the form names.
 async fn who_isnt_allowed_gets_neither(connection: ConnectionConfig) -> laravel::Result<()> {
     let (app, admin, clerk) = notes(connection).await?;
@@ -628,5 +645,6 @@ on_each_database! {
     a_copy_starts_without_what_is_hidden => "navis_morph_field_6",
     many_are_chosen_on_a_page => "navis_morph_field_7",
     who_isnt_allowed_gets_neither => "navis_morph_field_8",
+    a_test_fills_it => "navis_morph_field_10",
     its_page_says_it_once => "navis_morph_field_9",
 }
