@@ -103,10 +103,16 @@ The panel is at `/admin`. Navis needs Rust 1.99 and Laravel Rust 0.3.
 ## What it does
 
 **Tables.** Columns from the model or chosen by you: text, badges with colours and icons, money,
-numbers, dates and "3 days ago", booleans, computed columns, descriptions, tooltips, copy buttons.
+numbers, dates and "3 days ago", booleans, pictures, colours, computed columns, descriptions,
+tooltips, copy buttons.
 Enums read in words, dates and times in the language's own format. Search with a configurable
 debounce, sorting, pagination, column groups, and a column manager where users hide, show and
 drag columns. A sticky actions column keeps row actions in reach on wide tables and phones.
+Under the columns stand their sums, averages and ranges over every record the list finds, and
+rows can be gathered in groups with totals of their own.
+
+**Changes in the table.** A switch, a select or a box in the cell saves one value through the
+same input struct and policy as the form, and rows can be dragged into an order that is kept.
 
 **Tabs.** Conditions with a name over the list, each with its count, the open one in the address.
 
@@ -116,16 +122,18 @@ left it.
 
 **Forms.** Generated from the model and your input struct: text, numbers, money, selects, toggles,
 dates and times, Markdown with preview, files and images, tags, repeating rows, key-value pairs,
-sections, fields shown only when another field holds a value, laid out in one to four columns.
+sections, tabs and steps, laid out in one to four columns. A field can wait for another field's
+value, or offer only what fits it, such as the addresses of the chosen customer.
 Selects of many values come with a search box, and dates and times with a calendar in the
 panel's language. Open as a page, a modal or a slide-over. Validation errors appear under their
 fields.
 
-**Relations.** Belongs-to, has-one, has-many, many-to-many, and has-many and has-one through
-others. Pickers choose a related record with search, load more as the list scrolls, and can
+**Relations.** Belongs-to, has-one, has-many, many-to-many, has-many and has-one through
+others, and morph relations, where a note may be about an order or a product. Pickers choose a related record with search, load more as the list scrolls, and can
 create or change the record in its own form without leaving yours. A record's has-many and
-many-to-many records are listed under its form, where many-to-many records are linked and
-unlinked; a related record of one shows as a card under it. Tables show related records'
+many-to-many records are listed under its form, where records are attached and detached; a
+related record of one shows as a card under it. An order's form can write its lines too, as rows
+saved together with it. Tables show related records'
 titles and columns, counts, totals and other aggregates, and filter by them. Related records
 always go through their own resource, so its scope and policy hold everywhere.
 
@@ -139,16 +147,20 @@ decides who may read it.
   <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/record-light.png" alt="A customer's page: values, the card of the last purchase and the tabs of orders and lines">
 </picture>
 
-**Actions.** On one record, on the selected rows or all that match the filters, and as a button inside a form field (for example
-"Generate a SKU"). An action can ask for confirmation, ask questions through its own form, dispatch
-a queued job, and is allowed only where the model's policy allows it. Delete is one of them.
+**Actions.** On one record, on the selected rows or all that match the filters, and as a button
+inside a form field (for example "Generate a SKU"). An action can ask for confirmation, ask
+questions through its own form, dispatch a queued job, and is allowed only where the model's
+policy allows it. A policy that says why not shows the button disabled, with the reason. Delete is
+one of them.
 
 **Export.** CSV of the current table, with its search, filters, sort and visible columns, streamed
 in chunks so large tables don't fill memory, or of the rows selected.
 
 **Scoping.** A resource can say which records a user sees; lists, exports, actions, edits and
 every relation named in `relations(..)` that leads to it follow it. A foreign key whose relation
-isn't named is a plain field: the input struct's rules decide what it may hold.
+isn't named is a plain field: the input struct's rules decide what it may hold. A column, a
+filter or a field can be kept to some users: for the others it doesn't exist, in the CSV and the
+search too.
 
 **Search.** One box for the whole panel, also on Ctrl+K: the records of every resource by its own
 searched columns, scope and policy, the resources and pages by name, and results of your own.
@@ -156,8 +168,11 @@ searched columns, scope and policy, the resources and pages by name, and results
 **Shell.** Light and dark themes, three densities, sidebar or top navigation, notifications,
 error pages in the panel's look.
 
+**Tests.** `navis::testing` opens the panel's lists, forms and actions in your application's own
+tests, as a user of your choice; a field or a column of another resource doesn't compile.
+
 The guides in [`docs/`](docs) describe [tables and filters](docs/tables.md), [forms](docs/forms.md),
-[relations](docs/relations.md), [record pages](docs/record-pages.md),
+[relations](docs/relations.md), [actions](docs/actions.md), [record pages](docs/record-pages.md),
 [pages of your own](docs/pages.md), [the user's account](docs/account.md),
 [the panel's search](docs/search.md), [the console commands](docs/commands.md), among them one that
 makes the first user, [testing the panel](docs/testing.md), and
