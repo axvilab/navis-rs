@@ -644,18 +644,6 @@ pub struct OrderFormLine {
     pub price_cents: i64,
 }
 
-/// One line of the order form: a product, how many and at what price.
-#[laravel::input(fills = OrderLine)]
-pub struct OrderFormLine {
-    #[fill(skip)]
-    pub id: Option<i64>,
-    pub product_id: i64,
-    #[validate(min_value(1))]
-    pub quantity: i32,
-    #[validate(min_value(0))]
-    pub price_cents: i64,
-}
-
 /// What the order form may write.
 #[laravel::input(fills = Order)]
 #[validate(anyone)]
