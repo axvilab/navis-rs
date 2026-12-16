@@ -53,6 +53,7 @@ use crate::table::{
 };
 use crate::{Color, Icon};
 
+mod adjust;
 mod any;
 mod checks;
 mod handle;
@@ -64,6 +65,9 @@ mod rows;
 mod traits;
 mod waits;
 
+pub use self::adjust::Adjust;
+pub(crate) use self::adjust::Adjusted;
+use self::adjust::{Changes, changes_of};
 pub(crate) use self::any::*;
 use self::checks::*;
 use self::handle::*;
@@ -218,7 +222,7 @@ pub trait Resource: Send + Sync + 'static {
 /// A resource added to the panel with `#[navis::resource]`.
 #[doc(hidden)]
 pub struct Registration {
-    build: fn() -> Arc<dyn AnyResource>,
+    build: fn(&[&Adjusted]) -> Arc<dyn AnyResource>,
     /// The resource's model, and the relations it names.
     model: TypeId,
     declared: fn() -> Vec<RelationSpec>,
@@ -237,7 +241,7 @@ impl Registration {
     #[must_use]
     pub const fn of<R: Queries + Access + Writes + Relating>() -> Self {
         Self {
-            build: || Arc::new(Handle::<R>::new()),
+            build: |adjusted| Arc::new(Handle::<R>::new(adjusted)),
             model: TypeId::of::<R::Model>(),
             declared: R::declared,
         }
@@ -245,6 +249,14 @@ impl Registration {
 }
 
 inventory::collect!(Registration);
+
+/// A resource written with `#[navis::resource]`, for a panel of users of type `U`.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't a resource of a panel whose users are `{U}`",
+    label = "not a resource of this panel",
+    note = "a resource is marked `#[navis::resource]`, and its functions name the panel's own type of user"
+)]
+pub trait PanelResource<U>: Queries + Access + Writes + Relating {}
 
 impl Info {
     /// The name of one record in `lang`, such as "Product", translated.
@@ -316,16 +328,21 @@ pub(crate) struct Info {
 ///
 /// # Panics
 ///
-/// When two resources have the same slug: the attribute sees one resource at a time.
-pub(crate) fn all() -> BTreeMap<String, Arc<dyn AnyResource>> {
+/// When two resources have the same slug: the attribute sees one resource at a time. When one
+/// `adjusted` isn't in the panel.
+pub(crate) fn all(added: &[Registration], adjusted: &[&Adjusted]) -> BTreeMap<String, Arc<dyn AnyResource>> {
     let mut resources = BTreeMap::new();
-    for registration in inventory::iter::<Registration> {
-        let resource = (registration.build)();
+    let builds = inventory::iter::<Registration>.into_iter().map(|own| own.build);
+    for build in builds.chain(added.iter().map(|plugins| plugins.build)) {
+        let resource = build(adjusted);
         let slug = resource.info().slug.clone();
         assert!(
             resources.insert(slug.clone(), resource).is_none(),
             "Navis: two resources have the address `{slug}`; give one of them another `SLUG`"
         );
+    }
+    for one in adjusted {
+        one.check(&resources);
     }
     resources
 }
@@ -397,8 +414,10 @@ fn default_title<M: Model + std::fmt::Debug>(record: &M) -> String {
         })
 }
 
-/// The last part of a type's path: `app::admin::OrderItems` is `OrderItems`.
+/// The last part of a type's path, without what it is generic over: `app::admin::OrderItems` is
+/// `OrderItems`, and so is `app::admin::OrderItems<app::User>`.
 pub(crate) fn short_name(path: &'static str) -> &'static str {
+    let path = path.split('<').next().unwrap_or(path);
     path.rsplit("::").next().unwrap_or(path)
 }
 

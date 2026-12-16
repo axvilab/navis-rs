@@ -300,6 +300,11 @@ impl<M: Model, C, I> Form<M, C, I> {
         }
     }
 
+    /// The same form, its chain on no item.
+    pub(crate) fn settled(self) -> Form<M, NoItem, I> {
+        Form::at(self.spec)
+    }
+
     /// The finished form, as the panel keeps it.
     pub(crate) fn finished(self) -> FormSpec<M> {
         self.spec.with_whole_morphs()

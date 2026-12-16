@@ -272,6 +272,9 @@ pub struct Panel<U> {
     logo: Option<crate::theme::Logo>,
     favicon: Option<String>,
     make_user: Option<crate::commands::UserMaker>,
+    plugins: Vec<Arc<dyn crate::plugin::AnyPlugin>>,
+    added: crate::plugin::Added,
+    adjusted: Vec<resource::Adjusted>,
     user: PhantomData<fn() -> U>,
 }
 
@@ -283,6 +286,46 @@ impl<U: PanelUser> Default for Panel<U> {
 
 impl<U: PanelUser> Panel<U> {
     conditional!();
+
+    /// Adds a plugin: what it [extends](crate::Plugin::extend) the panel with, and what it
+    /// registers as the service provider it is.
+    #[must_use]
+    pub fn plugin<P: crate::Plugin<U>>(mut self, plugin: P) -> Self {
+        let added = plugin.extend(crate::Extension::new()).added;
+        self.menu.extend(added.menu);
+        self.added.resources.extend(added.resources);
+        self.added.pages.extend(added.pages);
+        self.added.translations.extend(added.translations);
+        self.added.adjusted.extend(added.adjusted);
+        self.plugins.push(Arc::new(plugin));
+        self
+    }
+
+    /// Changes a resource a plugin brings: what it is called, its table and form, and who may do
+    /// what. Over the resource's own definition come the plugin's changes, then these, whatever
+    /// order the panel names them in.
+    ///
+    /// ```ignore
+    /// Panel::<User>::new()
+    ///     .plugin(ActivityLog::new())
+    ///     .adjust::<Activities<User>>(|log| {
+    ///         log.plural_label("Audit")
+    ///             .allowed(audit)
+    ///             .table(|table| table.column(Activity::by))
+    ///     })
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// At start, when the panel doesn't have the resource: its plugin isn't added.
+    #[must_use]
+    pub fn adjust<R: crate::PanelResource<U>>(
+        mut self,
+        adjust: impl FnOnce(crate::Adjust<R, U>) -> crate::Adjust<R, U>,
+    ) -> Self {
+        self.adjusted.push(resource::Adjusted::of(adjust));
+        self
+    }
 
     /// A panel at `/admin`, in English, where users may switch the theme and the density.
     #[must_use]
@@ -335,6 +378,9 @@ impl<U: PanelUser> Panel<U> {
             logo: None,
             favicon: None,
             make_user: None,
+            plugins: Vec::new(),
+            added: crate::plugin::Added::default(),
+            adjusted: Vec::new(),
             user: PhantomData,
         }
     }
@@ -955,9 +1001,16 @@ fn in_cookie(config: &Config) -> bool {
 }
 
 impl<U: PanelUser> ServiceProvider for Panel<U> {
-    fn config(&self, _config: &mut Config, _env: &Env) {}
+    fn config(&self, config: &mut Config, env: &Env) {
+        for plugin in &self.plugins {
+            plugin.config(config, env);
+        }
+    }
 
     async fn boot(&self, app: &Container) -> laravel::Result<()> {
+        for plugin in &self.plugins {
+            plugin.boot(app).await?;
+        }
         let State(settings) = &*app.resolve::<State>().await?;
         let mut resources = settings.resources.values();
         if in_cookie(app.config()) && resources.any(|resource| resource.remembers(Some(self.remember_lists))) {
@@ -969,7 +1022,12 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
     }
 
     fn register(&self, app: &mut Registrar) {
-        let i18n = I18n::new(&self.languages, &self.translations).unwrap_or_else(|error| panic!("Navis: {error}"));
+        for plugin in &self.plugins {
+            plugin.register(app);
+        }
+        // The application's own words come last, so they win over a plugin's.
+        let translations = [self.added.translations.as_slice(), &self.translations].concat();
+        let i18n = I18n::new(&self.languages, &translations).unwrap_or_else(|error| panic!("Navis: {error}"));
         let icons = IconSet::new(&[]).unwrap_or_else(|error| panic!("Navis: {error}"));
         crate::table::pages_checked(&self.path, "panel", &self.page_sizes, Some(self.per_page));
         // A builder's number: the type would make every call `NonZeroU32::new(5).unwrap()`.
@@ -984,7 +1042,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         }
         // A resource's screens may link with `navis::url` as they are built.
         crate::url::start(&self.path);
-        let resources = resource::all();
+        let adjusted: Vec<_> = self.added.adjusted.iter().chain(&self.adjusted).collect();
+        let resources = resource::all(&self.added.resources, &adjusted);
         crate::url::without_view(
             resources
                 .values()
@@ -1026,8 +1085,9 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             crate::theme::safe_url("the favicon", favicon).unwrap_or_else(|error| panic!("Navis: {error}"));
         }
         let slugs: Vec<String> = resources.keys().cloned().collect();
-        let pages = crate::page::all::<U>(&slugs);
-        let dashboard = crate::page::dashboard::<U>();
+        let every = crate::page::every(&self.added.pages);
+        let pages = crate::page::all::<U>(&every, &slugs);
+        let dashboard = crate::page::dashboard::<U>(&every);
         crate::menu::check(
             resources
                 .values()
@@ -1051,7 +1111,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             .collect();
         let started =
             |items: &[crate::menu::Item]| items.iter().map(|item| Arc::new(item.started(&self.path))).collect();
-        let resource_pages = crate::page::of_resources::<U>(&owners);
+        let resource_pages = crate::page::of_resources::<U>(&every, &owners);
         let settings = Arc::new(Settings {
             path: self.path.clone(),
             brand: self.brand.clone(),

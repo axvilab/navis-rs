@@ -42,7 +42,7 @@ jobs:
           toolchain: "1.99"
       - uses: Swatinem/rust-cache@v2
       - run: cargo test -p navis --features sqlite
-      - run: cargo test -p demo
+      - run: cargo test -p demo -p navis-activity
       - name: Templates under strict undefined values
         run: cargo test -p navis --features sqlite
         env:

@@ -384,6 +384,7 @@ pub(super) fn checked_form<R: Queries + Access + Writes>(
     fields: Vec<Field>,
     (create_only, edit_only): Apart,
     relations: &[RelationSpec],
+    changes: &[Arc<Changes<R::Model>>],
 ) -> FormSpec<R::Model> {
     let (store_input, update_input) = R::inputs();
     let mut inputs: Vec<&'static str> = store_input.into_iter().chain(update_input).collect();
@@ -391,7 +392,9 @@ pub(super) fn checked_form<R: Queries + Access + Writes>(
     let generated = FormSpec::generated(fields, Some(relations.to_vec()), inputs)
         .apart(create_only, edit_only)
         .with_rows();
-    let form = R::form(Form::at(generated)).finished().checked();
+    let form = Changes::form(changes, R::form(Form::at(generated)))
+        .finished()
+        .checked();
     let resource = short_name(std::any::type_name::<R>());
     // A file field the attribute doesn't name would be dropped without a word, and a name that
     // isn't a file field can't be stored.

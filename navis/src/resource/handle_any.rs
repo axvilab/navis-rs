@@ -16,7 +16,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     }
 
     fn has_policy(&self) -> bool {
-        R::HAS_POLICY
+        R::HAS_POLICY || Changes::rights(&self.changes).is_some()
     }
 
     fn learn_title(&self) -> Boxed<'_, ()> {
@@ -73,7 +73,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     }
 
     fn may_view<'a>(&'a self, request: &'a Request) -> Boxed<'a, bool> {
-        Box::pin(policy_allows::<R>(request, Operation::ViewAny))
+        Box::pin(self.allows(request, Operation::ViewAny))
     }
 
     fn count<'a>(&'a self, request: &'a Request) -> Boxed<'a, u64> {
@@ -374,8 +374,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let Some(record) = self.find(request, key).await? else {
                 return Ok(None);
             };
-            let viewable = self.actions.view && policy_allows::<R>(request, Operation::View(&record)).await?;
-            let editable = self.edits && policy_allows::<R>(request, Operation::Update(&record)).await?;
+            let viewable = self.actions.view && self.allows(request, Operation::View(&record)).await?;
+            let editable = self.edits && self.allows(request, Operation::Update(&record)).await?;
             if !viewable && !editable {
                 return Err(laravel::abort(403));
             }
@@ -602,13 +602,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 if results.len() == limit {
                     break;
                 }
-                if !policy_allows::<R>(request, Operation::View(row)).await? {
+                if !self.allows(request, Operation::View(row)).await? {
                     continue;
                 }
                 let key = list::key_of(row);
                 let url = match list::view_url(cx.url, &key).filter(|_| self.actions.view) {
                     Some(url) => url,
-                    None if self.edits && policy_allows::<R>(request, Operation::Update(row)).await? => {
+                    None if self.edits && self.allows(request, Operation::Update(row)).await? => {
                         format!("{}/{}/edit", cx.url, list::encode_segment(&key))
                     }
                     // No page of its own: the table, as its search shows the record.
@@ -663,8 +663,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let mut records = HashMap::with_capacity(rows.len());
             for row in &rows {
                 // A policy call for each record, no query: the cell leads only where the user may go.
-                let edit = self.edits && policy_allows::<R>(request, Operation::Update(row)).await?;
-                let view = self.actions.view && policy_allows::<R>(request, Operation::View(row)).await?;
+                let edit = self.edits && self.allows(request, Operation::Update(row)).await?;
+                let view = self.actions.view && self.allows(request, Operation::View(row)).await?;
                 records.insert(value_of(row, Some(by)), titled::<R>(row, shows, edit, view));
             }
             Ok(records)
@@ -860,7 +860,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             if !self.creates {
                 return Ok(refusal::no());
             }
-            policy_answer::<R>(request, Operation::Create).await
+            self.answer(request, Operation::Create).await
         })
     }
 
@@ -971,7 +971,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let Some(record) = self.find(request, key).await? else {
                 return Ok(None);
             };
-            if !policy_allows::<R>(request, Operation::View(&record)).await? {
+            if !self.allows(request, Operation::View(&record)).await? {
                 return Err(laravel::abort(403));
             }
             let title = R::title(&record);
@@ -985,7 +985,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Ok(false);
             }
             match self.find(request, key).await? {
-                Some(record) => policy_allows::<R>(request, Operation::Update(&record)).await,
+                Some(record) => self.allows(request, Operation::Update(&record)).await,
                 None => Ok(false),
             }
         })
@@ -997,7 +997,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Ok(false);
             }
             match self.find(request, key).await? {
-                Some(record) => policy_allows::<R>(request, Operation::View(&record)).await,
+                Some(record) => self.allows(request, Operation::View(&record)).await,
                 None => Ok(false),
             }
         })
@@ -1303,7 +1303,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 title: R::title(&record),
                 sections,
                 deletable: self.may_delete(request, &record).await?,
-                viewable: self.actions.view && policy_allows::<R>(request, Operation::View(&record)).await?,
+                viewable: self.actions.view && self.allows(request, Operation::View(&record)).await?,
                 lists: self.bases(request, &record, &reader.panel.resources)?,
                 record: Box::new(record),
             }))

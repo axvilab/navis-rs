@@ -4,6 +4,22 @@ All notable changes to Navis are written down here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow
 [Semantic Versioning](https://semver.org/) (0.x: the API may still change between minor versions).
 
+## [Unreleased]
+
+### Added
+
+- Plugins: a crate adds resources, pages, menu entries and translations to a panel with one line,
+  `Panel::new().plugin(ActivityLog::new().keep(90))`. A plugin is a service provider that also
+  implements `Plugin<U>`, so it has its own routes, jobs and settings too. Its resources and pages
+  are marked `#[navis::resource(plugin)]` and `#[navis::page(plugin)]` and may be generic over the
+  panel's type of user; one made for another type of user doesn't compile. A plugin that isn't
+  added to the panel leaves nothing in it. An example crate is in `examples/activity`.
+- `adjust` changes a resource from outside: a plugin by its own settings, the application what a
+  plugin brings. `Panel::adjust::<Activities<User>>(|log| log.plural_label("Audit").allowed(audit))`
+  sets its names, adds to its table and its form, and says who may do what. The application has the
+  last word, whichever is written first. A column of another model doesn't compile, and changing a
+  resource the panel doesn't have stops the start.
+
 ## [0.8.0] - 2026-12-16
 
 ### Added

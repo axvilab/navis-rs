@@ -489,6 +489,11 @@ impl<M: Model, C> Table<M, C> {
         }
     }
 
+    /// The same table, its chain on no item.
+    pub(crate) fn settled(self) -> Table<M> {
+        Table::at(self.spec)
+    }
+
     /// The finished table, as the panel keeps it.
     pub(crate) fn finished(mut self) -> TableSpec<M> {
         self.spec.money_filters();

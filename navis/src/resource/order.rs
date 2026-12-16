@@ -131,7 +131,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         }
         let last = page.rows.len().saturating_sub(1);
         for (at, (row, record)) in view.rows.iter_mut().zip(&page.rows).enumerate() {
-            let answer = policy_answer::<R>(request, Operation::Update(record)).await?;
+            let answer = self.answer(request, Operation::Update(record)).await?;
             if refusal::is_plain(&answer) {
                 continue;
             }
