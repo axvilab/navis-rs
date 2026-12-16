@@ -171,6 +171,19 @@ impl ListState {
 
     /// The query string of that address.
     pub(crate) fn query(&self) -> String {
+        let mut pairs = self.parts();
+        if self.page > 1 || (self.written_out && pairs.is_empty()) {
+            pairs.push(("page", self.page.max(1).to_string()));
+        }
+        let query: Vec<String> = pairs
+            .iter()
+            .map(|(name, value)| format!("{name}={}", encode(value)))
+            .collect();
+        query.join("&")
+    }
+
+    /// The parameters it is written with, all but the page.
+    fn parts(&self) -> Vec<(&str, String)> {
         let mut pairs: Vec<(&str, String)> = Vec::new();
         if let Some(tab) = &self.tab {
             pairs.push(("tab", tab.clone()));
@@ -191,14 +204,7 @@ impl ListState {
         if let Some(size) = self.per_page {
             pairs.push(("per_page", size_text(size)));
         }
-        if self.page > 1 || (self.written_out && pairs.is_empty()) {
-            pairs.push(("page", self.page.max(1).to_string()));
-        }
-        let query: Vec<String> = pairs
-            .iter()
-            .map(|(name, value)| format!("{name}={}", encode(value)))
-            .collect();
-        query.join("&")
+        pairs
     }
 
     pub(crate) fn with_page(&self, page: u64) -> Self {
