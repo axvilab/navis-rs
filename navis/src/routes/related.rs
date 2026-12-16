@@ -291,7 +291,8 @@ async fn link_view<U>(
             AttachBy::Moves(_) => kept_here(request, child, &rows).await?,
             AttachBy::Links(_) => Default::default(),
         };
-        let mut any = false;
+        // Whether a row shows "Detach", a refused one too, which says why; whether any may.
+        let (mut shown, mut any) = (false, false);
         for row in table["rows"].as_array_mut().into_iter().flatten() {
             let refusal = row["key"].as_str().and_then(|key| refused.get(key));
             if refusal.is_some_and(refusal::is_plain) {
@@ -317,6 +318,7 @@ async fn link_view<U>(
             if let Some(actions) = row["actions"].as_array_mut() {
                 actions.push(detach);
             }
+            shown = true;
             if allowed {
                 row["selectable"] = Value::Bool(true);
             }
@@ -339,6 +341,8 @@ async fn link_view<U>(
         if any {
             table["selectable"] = Value::Bool(true);
             table["boxes"] = Value::Bool(true);
+        }
+        if shown {
             table["has_actions"] = Value::Bool(true);
         }
         // With "Detach" on every row, a row with an action of its own has two: they are placed
