@@ -564,7 +564,10 @@ fn around<'a>(text: &'a str, found: &str) -> String {
 #[track_caller]
 fn clean(response: &TestResponse, what: &str) {
     let text = said(response);
-    let headers = format!("{:?}", response.headers());
+    // Not the request's id: its random digits may come out as a secret's.
+    let mut headers = response.headers().clone();
+    headers.remove("x-request-id");
+    let headers = format!("{headers:?}");
     for secret in SECRETS.iter().chain(&["Hush label"]) {
         assert!(
             !text.contains(secret),
