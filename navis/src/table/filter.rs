@@ -147,10 +147,6 @@ impl FilterSpec {
     ///
     /// When `T` is a kind no filter is made for, such as a list.
     pub(crate) fn of<T: DeserializeOwned>(name: &'static str, model: &str) -> Self {
-        assert!(
-            !RESERVED.contains(&name),
-            "Navis: the table of `{model}` filters by `{name}`, a name the table's address keeps for itself"
-        );
         let probed = probe::kind_of::<T>().0;
         let plain_number = matches!(probed, ValueShape::Integer | ValueShape::Number);
         let mut values = None;
@@ -168,19 +164,21 @@ impl FilterSpec {
             other => panic!("Navis: the table of `{model}` can't filter by `{name}`, which holds {other:?}"),
         };
         Self {
-            name,
-            plain_number,
-            shape: FilterShape::Kind(kind),
             values,
-            debounce: None,
-            starts: None,
-            relation: None,
-            rules: Rules::default(),
+            plain_number,
+            ..Self::new(name, FilterShape::Kind(kind), model)
         }
     }
 
     /// The filter of a relation named `name`, of the kind `kind`.
     pub(crate) fn of_relation(name: &'static str, relation: FilterRelation, shape: FilterShape, model: &str) -> Self {
+        Self {
+            relation: Some(relation),
+            ..Self::new(name, shape, model)
+        }
+    }
+
+    fn new(name: &'static str, shape: FilterShape, model: &str) -> Self {
         assert!(
             !RESERVED.contains(&name),
             "Navis: the table of `{model}` filters by `{name}`, a name the table's address keeps for itself"
@@ -192,7 +190,7 @@ impl FilterSpec {
             plain_number: false,
             debounce: None,
             starts: None,
-            relation: Some(relation),
+            relation: None,
             rules: Rules::default(),
         }
     }
@@ -414,23 +412,13 @@ mod tests {
     use laravel::time::civil::Date;
 
     use super::{Chosen, FilterShape, FilterSpec, MOST_VALUES, Starts, raw, read};
-    use crate::allowed::Rules;
     use crate::kind::{
         ChoiceFilter, DateRangeFilter, Filters, MinorMoneyKind, NumberRangeFilter, TextFilter, YesNoFilter,
         in_minor_units,
     };
 
     fn spec(shape: FilterShape) -> FilterSpec {
-        FilterSpec {
-            name: "x",
-            shape,
-            values: None,
-            plain_number: false,
-            debounce: None,
-            starts: None,
-            relation: None,
-            rules: Rules::default(),
-        }
+        FilterSpec::new("x", shape, "Order")
     }
 
     /// What `text` sets the filter to, as the address writes it back.
