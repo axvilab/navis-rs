@@ -71,7 +71,7 @@ impl<M> Default for Look<M> {
 }
 
 /// One value on the page, as the resource or its form names it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct EntrySpec {
     /// A column of the model, the key of a belongs-to, or a many-to-many's name.
     pub name: &'static str,
@@ -109,21 +109,7 @@ impl EntrySpec {
         Self {
             name,
             label,
-            span: None,
-            wide: false,
-            section: None,
-            parts: Parts::default(),
-            label_position: None,
-            placeholder: None,
-            empty: None,
-            hint: None,
-            helper: None,
-            prefix: None,
-            suffix: None,
-            color: None,
-            as_cell: false,
-            rules: Rules::default(),
-            of_field: false,
+            ..Self::default()
         }
     }
 }
