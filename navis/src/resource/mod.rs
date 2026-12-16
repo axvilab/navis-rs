@@ -31,7 +31,10 @@ use crate::action::{self, Actions, Done, Gate, Permission, Run, Spec};
 use crate::allowed::Rules;
 use crate::form::probe::Field;
 use crate::form::upload::{FileView, Shelf, Uploads};
-use crate::form::{self, Condition, Form, FormSpec, ListShape, Money, Place, SectionView, Shapes, WithheldFields};
+use crate::form::{
+    self, Condition, FieldsCheck, Form, FormSpec, ListShape, Money, Place, SectionView, Shapes, StepCheck,
+    WithheldFields,
+};
 use crate::i18n::Reader;
 use crate::menu::{MenuGroup, MenuParent};
 use crate::page::ErasedPage;

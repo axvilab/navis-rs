@@ -120,9 +120,9 @@ pub mod relations {
 #[doc(hidden)]
 pub mod __private {
     pub use crate::any_record::any_record_allowed;
-    pub use crate::form::json::AsJson;
     pub use crate::form::probe::{Field, fields};
     pub use crate::form::upload::{StoredPaths, Taken, UploadField, Uploads};
+    pub use crate::form::{FieldsCheck, check_fields};
     pub use crate::menu::{MenuEntry, page_entry};
     pub use crate::page::{
         ErasedPage, OwnPage, PageRegistration, SubmitHandler, handler_parts, page_context, with_record,
@@ -133,7 +133,7 @@ pub mod __private {
     pub use crate::relation::{Probe, RelationSpec, RowList, ToMany, ToModel, ToMorph};
     pub use crate::resource::{
         Access, Allowance, Checked, CreateArgument, Links, Operation, Queries, Registration, Relating, StartValues,
-        SyncKeys, UpdateArgument, Writes, check, start_values,
+        SyncKeys, UpdateArgument, Writes, start_values,
     };
     pub use crate::state::extract;
     pub use crate::testing::{HasForm, NewRecord, SentAs, StoredRecord};

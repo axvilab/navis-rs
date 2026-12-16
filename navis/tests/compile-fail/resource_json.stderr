@@ -1,0 +1,5 @@
+error: a list or map fills its JSON column like any other field: leave out `json(..)`, and the `#[fill(skip)]` of the fields it names
+  --> tests/compile-fail/resource_json.rs:19:38
+   |
+19 | #[navis::resource(input = StorePost, json(tags))]
+   |                                      ^^^^

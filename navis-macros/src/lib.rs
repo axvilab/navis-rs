@@ -34,9 +34,6 @@ use syn::{ImplItem, ItemImpl, Path, Type};
 /// - `files(photo, manual)` names the input struct's file fields (`UploadedFile` with
 ///   `#[fill(skip)]`). The panel stores each file and writes where it went into the model's
 ///   column of the same name, an `Option<String>`; a new file replaces the old one.
-/// - `json(tags, parts)` names the input struct's lists and maps (`Vec<String>`, `Vec<Part>`,
-///   `BTreeMap<String, String>`, with `#[fill(skip)]`) that fill a JSON column of the same name,
-///   such as `Json<Vec<String>>`: the panel writes them there.
 /// - `relations(author, comments, images)` names the model's relations the panel uses, by the
 ///   relation's own name, so a name that isn't one doesn't compile. What each is comes from the
 ///   method the model has for it. Two settings, in brackets after a name, say what the model
@@ -751,7 +748,6 @@ struct Settings {
     input: Option<Type>,
     policy: Option<Path>,
     files: Vec<syn::Ident>,
-    json: Vec<syn::Ident>,
     relations: Vec<Relation>,
 }
 
@@ -874,17 +870,12 @@ impl Settings {
                     Ok(())
                 })?;
             } else if meta.path.is_ident("json") {
-                meta.parse_nested_meta(|field| {
-                    let name = field
-                        .path
-                        .get_ident()
-                        .ok_or_else(|| field.error("a field is named by its field name"))?;
-                    settings.json.push(name.clone());
-                    Ok(())
-                })?;
+                return Err(meta.error(
+                    "a list or map fills its JSON column like any other field: leave out `json(..)`, and the `#[fill(skip)]` of the fields it names",
+                ));
             } else {
                 return Err(meta.error(
-                    "the settings here are `input = YourInput`, `files(field, ..)`, `json(field, ..)`, `relations(name, ..)`, `sync(name, ..)`, `rows(name, ..)`, `policy = YourPolicy` and, for a plugin's resource, `plugin`",
+                    "the settings here are `input = YourInput`, `files(field, ..)`, `relations(name, ..)`, `sync(name, ..)`, `rows(name, ..)`, `policy = YourPolicy` and, for a plugin's resource, `plugin`",
                 ));
             }
             Ok(())
@@ -943,7 +934,6 @@ fn writes(
 ) -> syn::Result<proc_macro2::TokenStream> {
     let (generics, resource, bounds) = target.split();
     let files = &settings.files;
-    let json = &settings.json;
     let synced = settings.named_in(NamedIn::Sync);
     let rows = settings.named_in(NamedIn::Rows);
     let (store_input, update_input) = inputs(settings, handlers);
@@ -985,7 +975,7 @@ fn writes(
         }
     };
     if store_input.is_none() && update_input.is_none() {
-        if let Some(field) = files.first().or(json.first()) {
+        if let Some(field) = files.first() {
             return Err(syn::Error::new_spanned(
                 field,
                 "these fields belong to a form: name its `input = ..` too",
@@ -1026,8 +1016,6 @@ fn writes(
             .collect()
     };
     let taken = locals("", files);
-    let json_names: Vec<String> = json.iter().map(ToString::to_string).collect();
-    let json_taken = locals("", json);
     // The keys a relation in `sync(..)` links to, from the input's field of the relation's name;
     // a missing field is reported at the relation.
     let put_links = synced.iter().map(|relation| {
@@ -1047,15 +1035,7 @@ fn writes(
     let put_rows = quote! { #( #put_rows )* };
     let take = quote! {
         #( let #taken = ::navis::__private::Taken::of(&mut input.#files); )*
-        #( let #json_taken = ::std::mem::take(&mut input.#json); )*
         #( #put_links )*
-    };
-    let write_json = quote! {
-        #( write = write.#json(::navis::__private::AsJson::into_json(#json_taken)); )*
-    };
-    // The same through the framework's builders, which a resource's handlers take.
-    let set_json = quote! {
-        #( write = write.set(<#model>::#json, ::navis::__private::AsJson::into_json(#json_taken)); )*
     };
     let olds = locals("old_", files);
     let gones = locals("gone_", files);
@@ -1090,7 +1070,6 @@ fn writes(
                     // Files stored for a record that then isn't saved are deleted again.
                     let saved = async {
                         let mut write = <#model>::create().fill(input);
-                        #write_json
                         #store_new
                         write.await
                     }
@@ -1126,7 +1105,6 @@ fn writes(
                     // Files stored for a record that then isn't saved are deleted again.
                     let saved = async {
                         let mut write = ::navis::__private::CreateBuilder::<#model>::new() #fill;
-                        #set_json
                         #set_new
                         ::std::convert::identity::<#answer>(<#resource>::store(#(#arguments,)* &input, #builder).await)
                     }
@@ -1193,7 +1171,6 @@ fn writes(
                     #own
                     let saved = async {
                         let mut write = record.update().fill(input);
-                        #write_json
                         #(
                             if let ::std::option::Option::Some(value) = #taken.write(uploads, #names, &#olds).await? {
                                 write = write.#files(value);
@@ -1234,7 +1211,6 @@ fn writes(
                     #(#extracts)*
                     let saved = async {
                         let mut write = ::navis::__private::UpdateBuilder::<#model>::new(&mut record) #fill;
-                        #set_json
                         #(
                             if let ::std::option::Option::Some(value) = #taken.write(uploads, #names, &#olds).await? {
                                 write = write.set(<#model>::#files, value);
@@ -1263,8 +1239,8 @@ fn writes(
     let store_name = name_of(store_input);
     let update_name = name_of(update_input);
     let store_check = match store_input {
-        Some(input) => quote!(::navis::__private::check::<#input>(request).await),
-        None => quote!(::std::result::Result::Ok(::std::option::Option::None)),
+        Some(input) => quote!(::std::option::Option::Some(::navis::__private::check_fields::<#input>)),
+        None => quote!(::std::option::Option::None),
     };
     let forms = forms(target, store_input, update_input);
     Ok(quote! {
@@ -1283,18 +1259,11 @@ fn writes(
                 &[#(#names),*]
             }
 
-            fn json() -> &'static [&'static str] {
-                &[#(#json_names),*]
-            }
-
             fn inputs() -> (::std::option::Option<&'static str>, ::std::option::Option<&'static str>) {
                 (#store_name, #update_name)
             }
 
-            #[allow(unused_variables)]
-            async fn check(
-                request: &::navis::__private::Request,
-            ) -> ::navis::__private::Result<::std::option::Option<::navis::__private::InvalidInput>> {
+            fn check() -> ::std::option::Option<::navis::__private::FieldsCheck> {
                 #store_check
             }
 

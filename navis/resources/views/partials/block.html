@@ -111,6 +111,8 @@
 {%- set steps = open.steps %}
 {%- set active = open.failed if open.failed is not none else 0 %}
 <div class="nv-block nv-form-steps"{{ common }} data-form-steps>
+  {#- What "Next" puts under a field that is wrong. -#}
+  <template data-step-error><p class="nv-field-error">{{ svg_icon(name="circle-exclamation-point") }}<span></span></p></template>
   {{ nv.steps(steps=steps, reached=active, checks=true, class="nv-form-stepbar", attrs=(' aria-label="' ~ (__("Steps of the form") | e) ~ '"') | safe) }}
   {%- for item in steps %}
   {%- set heading_id = "nv-step-" ~ (item.step.props.fields[0] if item.step.props.fields else loop.index) %}

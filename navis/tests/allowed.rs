@@ -96,7 +96,6 @@ pub struct SaleInput {
     pub grade: Option<String>,
     pub grade_note: Option<String>,
     pub pin: Option<String>,
-    #[fill(skip)]
     pub tags: Vec<String>,
     #[fill(skip)]
     pub labels: Vec<i64>,
@@ -187,7 +186,6 @@ pub struct Sales;
     input = SaleInput,
     relations(buyer, supplier, lead),
     sync(labels),
-    json(tags),
     files(receipt)
 )]
 impl Resource for Sales {

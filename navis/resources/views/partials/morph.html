@@ -3,7 +3,7 @@
     form comes back, as a key means another record under another kind. A record the user doesn't
     see is a kind of its own, "Hidden", which leaves it as it is. -#}
 {%- set kind = field.kind %}
-<div class="nv-morph">
+<div class="nv-morph" data-morph="{{ field.name }}">
   {{ nv.select(name=kind.name, id=kind.id, options=kind.options, value=kind.value, placeholder=__("Select an option"), invalid=true if problem else false, required=kind.required, autofocus=focus) }}
   {%- if field.picker.read_only is none and kind.value %}
   <input type="hidden" name="_kind[{{ field.name }}]" value="{{ kind.value }}">

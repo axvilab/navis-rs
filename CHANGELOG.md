@@ -6,6 +6,22 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Navis needs Laravel Rust 0.4.
+- `json(..)` of `#[navis::resource]` is gone: a list or a map fills its JSON column like any other
+  field. Leave out `json(tags, parts)` and the `#[fill(skip)]` of the fields it named; the
+  compiler says where.
+- "Next" of a form in steps uses the framework's Precognition. Only the fields of the steps so far
+  are checked, so a rule that asks the database about a later field doesn't run, and the rules an
+  input struct's own `rules` adds are checked on "Next" too.
+
+### Fixed
+
+- "Next" in a profile form in steps doesn't send the "your email was changed" message.
+- "Next" shows what is wrong with a whole row of a list, and with a word of a list of words, at
+  that row or word, where it sent the whole form.
+
 ## [0.9.0] - 2026-12-16
 
 ### Added

@@ -78,23 +78,6 @@ pub trait Access: Resource {
     }
 }
 
-/// What is wrong with the request's input as `T` reads it, or `None`; nothing is saved.
-///
-/// # Errors
-///
-/// When validation itself fails, such as a rule that asks the database.
-#[doc(hidden)]
-pub async fn check<T>(request: &Request) -> laravel::Result<Option<InvalidInput>>
-where
-    T: serde::de::DeserializeOwned + laravel::validation::ValidatesRequest + Send + 'static,
-{
-    match request.validate::<T>().await {
-        Ok(_) => Ok(None),
-        Err(laravel::validation::ValidationError::Invalid(errors)) => Ok(Some(errors)),
-        Err(laravel::validation::ValidationError::Failed(error)) => Err(error),
-    }
-}
-
 /// The record a form saved, or what was wrong with the form's input.
 #[doc(hidden)]
 pub type Checked<M> = Result<M, InvalidInput>;
@@ -110,8 +93,6 @@ pub trait Writes: Resource {
     fn update_fields() -> Option<Vec<Field>>;
     /// The file fields the attribute names in `files(..)`.
     fn files() -> &'static [&'static str];
-    /// The lists and maps the attribute names in `json(..)`.
-    fn json() -> &'static [&'static str];
     /// The names of the input structs of the form for a new record and of the form for a
     /// record, such as `StorePost`, when the resource has them.
     fn inputs() -> (Option<&'static str>, Option<&'static str>);
@@ -129,9 +110,9 @@ pub trait Writes: Resource {
         uploads: &Uploads,
         links: &Links,
     ) -> impl Future<Output = laravel::Result<Checked<Self::Model>>> + Send;
-    /// Validates the request's input as the form for a new record reads it, and nothing else:
-    /// what is wrong, or `None`. A step's "Next" checks its fields with it.
-    fn check(request: &Request) -> impl Future<Output = laravel::Result<Option<InvalidInput>>> + Send;
+    /// Checks the fields a step's "Next" names by the input struct of the form for a new record, or
+    /// `None` when the resource creates none.
+    fn check() -> Option<FieldsCheck>;
     /// Deletes `record`: through the resource's `destroy`, with `parts`, or the model's delete.
     fn destroy(parts: Option<Parts>, record: Self::Model) -> impl Future<Output = laravel::Result<()>> + Send;
     /// What the form for a new record starts with: the resource's `create`, by field name, or

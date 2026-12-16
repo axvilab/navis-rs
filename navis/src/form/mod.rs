@@ -27,7 +27,6 @@
 //! Restock>`. It names only that struct's fields, `.field(Restock::note)`, and has none of the
 //! options only a resource's form has ([`ResourceForm`]).
 
-pub(crate) mod json;
 pub(crate) mod probe;
 pub(crate) mod upload;
 
@@ -67,6 +66,7 @@ mod options;
 mod rows;
 mod section;
 mod spec;
+mod step;
 mod typed;
 mod values;
 mod view;
@@ -83,6 +83,8 @@ pub(crate) use self::rows::{FormRows, RowField, RowFields, RowView, RowsView, ow
 pub use self::rows::{Row, RowForm};
 pub(crate) use self::section::*;
 pub(crate) use self::spec::*;
+pub(crate) use self::step::StepCheck;
+pub use self::step::{FieldsCheck, check_fields};
 pub(crate) use self::typed::typed;
 pub(crate) use self::values::*;
 pub(crate) use self::view::*;

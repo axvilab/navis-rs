@@ -1,5 +1,7 @@
 //! Saving a form: what it sends read as the input struct reads it, and the answer after a save.
 
+use laravel::http::Next;
+
 use super::*;
 
 /// What a form sends besides its fields: the table to come back to, and whether to open the
@@ -38,10 +40,21 @@ pub(crate) async fn store<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
     Params(slug): Params<String>,
+    FormRequest(raw): FormRequest,
+) -> laravel::Result<Response> {
+    send_new(&auth, &state, slug, raw, None).await
+}
+
+/// [`store`], or with `next` a step's "Next" of its form, whose fields are checked there.
+pub(super) async fn send_new<U: PanelUser>(
+    auth: &Auth<U>,
+    state: &State,
+    slug: String,
     raw: laravel::axum::extract::Request,
+    next: Option<Next>,
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
-    let visit = match enter(&auth, &state, &request).await? {
+    let visit = match enter(auth, state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
@@ -49,23 +62,23 @@ pub(crate) async fn store<U: PanelUser>(
         if !visit.pages.iter().any(|seen| seen == &slug) {
             return Err(laravel::abort(403));
         }
-        return page_submit(&state, visit, page, (None, None), (parts, &mut request)).await;
+        return page_submit(state, visit, page, (None, None), (parts, &mut request), next).await;
     }
-    let resource = resource_of(&state, &visit, &slug)?;
+    let resource = resource_of(state, &visit, &slug)?;
     // First of all, so nothing reads what came for a field the user isn't allowed.
     let withheld = resource.withheld_fields(&request)?;
     without_unsent(&mut request, withheld);
     with_whole_morphs(&mut request, resource.as_ref(), None).await?;
     let asked = resource.conditions(&request, false)?;
     let conditions = Conditions::sent(&mut request, asked).await?;
-    let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), (&state, &visit.lang));
+    let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), (state, &visit.lang));
     let unsent = resource.unsent_fields(&request, false)?;
     without_unsent(&mut request, unsent);
-    let empty = resource.stand_ins(&request, None, visit.seen(&state)).await?;
+    let empty = resource.stand_ins(&request, None, visit.seen(state)).await?;
     put_stand_ins(&mut request, empty);
     let sent: Sent = request.validate().await?;
     let via = match sent.via.as_deref() {
-        Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?),
+        Some(via) => Some(via_of(state, &visit, &request, resource.as_ref(), via).await?),
         None => None,
     };
     if let Some(fill) = via.as_ref().and_then(|(via, _)| via.fill.clone()) {
@@ -88,9 +101,7 @@ pub(crate) async fn store<U: PanelUser>(
         request.extensions_mut().insert(copy);
     }
     if let Some(key) = sent.replicate.as_deref() {
-        let mut times = resource
-            .exact_times(&request, key, None, reader(&state, &visit))
-            .await?;
+        let mut times = resource.exact_times(&request, key, None, reader(state, &visit)).await?;
         // A column left out of the copy was typed, whatever the record copied has there.
         let except = sent.except.as_deref().unwrap_or_default();
         times.retain(|time| !except.split(',').any(|name| name == time.field));
@@ -100,14 +111,14 @@ pub(crate) async fn store<U: PanelUser>(
         copy: sent.replicate.as_deref(),
     };
     let hidden = conditions
-        .hide(&mut request, &typed, resource.as_ref(), form, reader(&state, &visit))
+        .hide(&mut request, &typed, resource.as_ref(), form, reader(state, &visit))
         .await?;
     let mut picks = sent_picks(resource.as_ref(), &mut request).await?;
     let mut left_out = resource.unsent_fields(&request, false)?;
     left_out.extend(&hidden);
-    let mut rows = read_rows(&mut request, resource.as_ref(), form, &left_out, reader(&state, &visit)).await?;
+    let mut rows = read_rows(&mut request, resource.as_ref(), form, &left_out, reader(state, &visit)).await?;
     let picking = pick_target(
-        &state,
+        state,
         &visit,
         &request,
         resource.as_ref(),
@@ -123,34 +134,14 @@ pub(crate) async fn store<U: PanelUser>(
         foreign_key: shown.fill.as_ref().map_or("", |fill| fill.foreign_key),
         attach: shown.attach.clone(),
     });
-    if let Some(only) = precognitive(&request) {
-        // Nothing wrong so far: the next step opens; else the form comes back with what is.
+    if let Some(next) = next {
+        let step = resource.step_check(&request, reader(state, &visit).names()).await?;
         let refused = rows.and_refused(typed.refused());
-        let Some(errors) = resource.precognition(&request, refused, &only).await? else {
-            return Ok(precognition_success());
-        };
-        typed.over(&mut picks);
-        typed.put_back(&mut request);
-        rows.put_back(&mut request, &mut picks, true);
-        let sending = Sending {
-            picks: &picks,
-            picking: picking.as_ref(),
-            via: shown.as_ref(),
-        };
-        return answer(
-            &state,
-            &visit,
-            resource.as_ref(),
-            &request,
-            sending,
-            Saved::Invalid(errors),
-            None,
-        )
-        .await;
+        return check_step(next, &mut request, step, refused, (state, &visit.lang)).await;
     }
     let refused = match rows.and_refused(typed.refused()) {
         Some(errors) => Some(errors),
-        None => refused_picks(&state, &visit, resource.as_ref(), &request, &picks, (form, &hidden)).await?,
+        None => refused_picks(state, &visit, resource.as_ref(), &request, &picks, (form, &hidden)).await?,
     };
     let saved = match refused {
         Some(errors) => Saved::Invalid(errors),
@@ -160,7 +151,7 @@ pub(crate) async fn store<U: PanelUser>(
                     &request,
                     (hidden, std::mem::take(&mut rows.sent)),
                     picking.as_ref().map(|picking| &picking.picker),
-                    visit.seen(&state),
+                    visit.seen(state),
                     via,
                 )
                 .await?
@@ -190,27 +181,42 @@ pub(crate) async fn store<U: PanelUser>(
         picking: picking.as_ref(),
         via: shown.as_ref(),
     };
-    answer(&state, &visit, resource.as_ref(), &request, sending, saved, None).await
+    answer(state, &visit, resource.as_ref(), &request, sending, saved, None).await
 }
 
 /// `POST {panel}/{resource}/{key}`: saves a record from the form.
 pub(crate) async fn update<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, key)): Params<(String, String)>,
+    Params(address): Params<(String, String)>,
+    FormRequest(raw): FormRequest,
+) -> laravel::Result<Response> {
+    send_record(&auth, &state, address, raw, None).await
+}
+
+/// [`update`], or with `next` a step's "Next" of a form of a resource's page. The form for a
+/// record has no steps: it shows them as tabs.
+pub(super) async fn send_record<U: PanelUser>(
+    auth: &Auth<U>,
+    state: &State,
+    (slug, key): (String, String),
     raw: laravel::axum::extract::Request,
+    next: Option<Next>,
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
-    let visit = match enter(&auth, &state, &request).await? {
+    let visit = match enter(auth, state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
-    let resource = resource_of(&state, &visit, &slug)?;
+    let resource = resource_of(state, &visit, &slug)?;
     if let Some(page) = state.0.resource_pages.get(&(slug.clone(), key.clone()))
         && page.record.is_none()
     {
         page_record(resource.as_ref(), page, None, &request).await?;
-        return page_submit(&state, visit, page, (None, None), (parts, &mut request)).await;
+        return page_submit(state, visit, page, (None, None), (parts, &mut request), next).await;
+    }
+    if next.is_some() {
+        return Err(laravel::abort(404));
     }
     // First of all, so nothing reads what came for a field the user isn't allowed.
     let withheld = resource.withheld_fields(&request)?;
@@ -219,22 +225,22 @@ pub(crate) async fn update<U: PanelUser>(
     let asked = resource.conditions(&request, true)?;
     let conditions = Conditions::sent(&mut request, asked).await?;
     without_empty_passwords(&mut request, resource.password_fields());
-    let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), (&state, &visit.lang));
+    let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), (state, &visit.lang));
     let unsent = resource.unsent_fields(&request, true)?;
     without_unsent(&mut request, unsent);
     let sent: Sent = request.validate().await?;
     // Sent from a page opened from a related list that takes editing away, nothing is saved.
-    if relation_limits(&state, resource.as_ref(), sent.via.as_deref()).is_some_and(|limits| !limits.edit) {
+    if relation_limits(state, resource.as_ref(), sent.via.as_deref()).is_some_and(|limits| !limits.edit) {
         return Err(laravel::abort(403));
     }
     // An `update` that takes the list's record gets it, with the record in that list.
     let handler = (resource.as_ref(), Handler::Named("update"));
     let keys = [key.clone()];
-    if let Some(parent) = parent_of(&state, &visit, &request, handler, (sent.via.as_deref(), &keys)).await? {
+    if let Some(parent) = parent_of(state, &visit, &request, handler, (sent.via.as_deref(), &keys)).await? {
         request.extensions_mut().insert(parent);
     }
     let picking = pick_target(
-        &state,
+        state,
         &visit,
         &request,
         resource.as_ref(),
@@ -242,7 +248,7 @@ pub(crate) async fn update<U: PanelUser>(
         true,
     )?;
     let times = resource
-        .exact_times(&request, &key, None, reader(&state, &visit))
+        .exact_times(&request, &key, None, reader(state, &visit))
         .await?;
     with_exact_times(&mut request, &typed, times);
     let form = FormSent::Record(&key);
@@ -250,20 +256,20 @@ pub(crate) async fn update<U: PanelUser>(
         fields: sent.remove,
         files: sent.drop,
         hidden: conditions
-            .hide(&mut request, &typed, resource.as_ref(), form, reader(&state, &visit))
+            .hide(&mut request, &typed, resource.as_ref(), form, reader(state, &visit))
             .await?,
         ..Default::default()
     };
     let mut picks = sent_picks(resource.as_ref(), &mut request).await?;
     let mut left_out = resource.unsent_fields(&request, true)?;
     left_out.extend(&removed.hidden);
-    let mut rows = read_rows(&mut request, resource.as_ref(), form, &left_out, reader(&state, &visit)).await?;
+    let mut rows = read_rows(&mut request, resource.as_ref(), form, &left_out, reader(state, &visit)).await?;
     removed.rows = std::mem::take(&mut rows.sent);
     let refused = match rows.and_refused(typed.refused()) {
         Some(errors) => Some(errors),
         None => {
             let sent_as = (form, removed.hidden.as_slice());
-            refused_picks(&state, &visit, resource.as_ref(), &request, &picks, sent_as).await?
+            refused_picks(state, &visit, resource.as_ref(), &request, &picks, sent_as).await?
         }
     };
     let saved = match refused {
@@ -272,10 +278,10 @@ pub(crate) async fn update<U: PanelUser>(
             let picker = picking.as_ref().map(|picking| &picking.picker);
             // The struct gets the record's own values for the fields the user isn't allowed, only
             // now that all the user sent is checked.
-            let own = resource.stand_ins(&request, Some(&key), visit.seen(&state)).await?;
+            let own = resource.stand_ins(&request, Some(&key), visit.seen(state)).await?;
             put_stand_ins(&mut request, own);
             resource
-                .update(&request, &key, removed, picker, visit.seen(&state), &[])
+                .update(&request, &key, removed, picker, visit.seen(state), &[])
                 .await?
         }
     };
@@ -294,7 +300,7 @@ pub(crate) async fn update<U: PanelUser>(
         picking: picking.as_ref(),
         via: None,
     };
-    answer(&state, &visit, resource.as_ref(), &request, sending, saved, Some(&key)).await
+    answer(state, &visit, resource.as_ref(), &request, sending, saved, Some(&key)).await
 }
 
 /// What the form sent, written as its input struct reads it: each field as its kind reads it
@@ -521,7 +527,7 @@ pub(super) fn without_withheld(
 }
 
 /// What is wrong with what a morph-to's record is, said at the field that draws both, once.
-fn of_whole_morphs(errors: InvalidInput, morphs: &[(&'static str, &'static str)]) -> InvalidInput {
+pub(super) fn of_whole_morphs(errors: InvalidInput, morphs: &[(&'static str, &'static str)]) -> InvalidInput {
     let key_of = |name: &str| morphs.iter().find(|(kind, _)| *kind == name).map(|(_, key)| *key);
     if !errors.errors().keys().any(|name| key_of(name).is_some()) {
         return errors;

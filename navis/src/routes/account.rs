@@ -6,6 +6,8 @@ use laravel::auth::Passwords;
 use laravel::mail::Address;
 use laravel::rate_limit::Limit;
 
+use laravel::http::Next;
+
 use super::*;
 use crate::auth::{EmailChanged, LINK_LIFETIME, ResetLinkEmail, VerifyEmail, Wording};
 use crate::block::Block;
@@ -573,10 +575,20 @@ struct ProfileSent {
 pub(crate) async fn profile_submit<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
+    FormRequest(raw): FormRequest,
+) -> laravel::Result<Response> {
+    send_profile(&auth, &state, raw, None).await
+}
+
+/// [`profile_submit`], or with `next` a step's "Next" of the form, which saves nothing.
+pub(super) async fn send_profile<U: PanelUser>(
+    auth: &Auth<U>,
+    state: &State,
     raw: laravel::axum::extract::Request,
+    next: Option<Next>,
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
-    let visit = match enter(&auth, &state, &request).await? {
+    let visit = match enter(auth, state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
@@ -589,19 +601,20 @@ pub(crate) async fn profile_submit<U: PanelUser>(
     if sent.current_password.is_some()
         && let Err(too_many) = laravel::rate_limit::check(&key, CURRENT_PASSWORD).await?
     {
-        let wait = wait_words(&state, &request, too_many.retry_after().as_secs());
+        let wait = wait_words(state, &request, too_many.retry_after().as_secs());
         return Err(laravel::validation::InvalidInput::new()
             .with("current_password", wait)
             .into());
     }
     let user = visit.user.clone();
-    let answer = page_submit(&state, visit, page, (None, None), (parts, &mut request)).await;
+    let saves = next.is_none();
+    let answer = page_submit(state, visit, page, (None, None), (parts, &mut request), next).await;
     match &answer {
         Err(error) if wrong_current_password(error) => laravel::rate_limit::hit(&key, CURRENT_PASSWORD).await?,
-        Ok(_) if sent.form.as_deref() == Some("details") => {
+        Ok(_) if saves && sent.form.as_deref() == Some("details") => {
             let old = user.email();
             if let Some(new) = sent.email.filter(|new| !new.trim().eq_ignore_ascii_case(old.trim())) {
-                let wording = wording(&state, &request);
+                let wording = wording(state, &request);
                 laravel::mail::to(Address::new(old).with_name(user.name()))
                     .queue(EmailChanged {
                         new: new.trim().to_owned(),

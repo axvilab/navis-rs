@@ -90,24 +90,7 @@ impl<M: Model> FormSpec<M> {
     /// Each field's name and its label in the reader's language, as the form shows it; a field of
     /// a has-many's rows is `lines.*.quantity`.
     pub(crate) fn labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(Cow<'static, str>, Label)> {
-        let own = self.fields.iter().map(|spec| {
-            let label = Label {
-                text: names.field(spec.field.name, spec.label.as_deref()),
-                money: spec.money(),
-            };
-            (Cow::Borrowed(spec.field.name), label)
-        });
-        let of_rows = self.row_fields().flat_map(|(list, row)| {
-            let columns = row.columns(names, &TimeZone::UTC).into_iter();
-            columns.map(move |column| {
-                let label = Label {
-                    text: column.label,
-                    money: column.money,
-                };
-                (Cow::Owned(format!("{list}.*.{}", column.name)), label)
-            })
-        });
-        own.chain(of_rows).collect()
+        labels_of(&self.fields, names)
     }
 
     /// The money fields.
@@ -177,20 +160,6 @@ impl<M: Model> FormSpec<M> {
                 directory: spec.directory.clone().unwrap_or_else(|| slug.to_owned()),
             })
             .collect()
-    }
-
-    /// The input struct's lists and maps, which go into JSON columns. A list of files is not one,
-    /// nor are the rows of a has-many.
-    pub(crate) fn lists(&self) -> impl Iterator<Item = &'static str> + '_ {
-        self.fields
-            .iter()
-            .filter(|spec| spec.row.is_none())
-            .filter(|spec| match &spec.field.kind {
-                ValueShape::List(item) => **item != ValueShape::File,
-                ValueShape::Map(_) => true,
-                _ => false,
-            })
-            .map(|spec| spec.field.name)
     }
 
     /// The lists and maps a form edits, and how.
@@ -372,13 +341,16 @@ impl<M: Model> FormSpec<M> {
         (self.sections.columns, entries)
     }
 
-    /// What a Precognition request shows of `errors`; see [`validate_only`].
-    pub(crate) fn validate_only(
+    /// What a step's "Next" is checked by; see [`StepCheck::of`].
+    pub(crate) fn step_check(
         &self,
-        errors: &laravel::validation::InvalidInput,
-        only: &[String],
-    ) -> laravel::validation::InvalidInput {
-        validate_only(&self.fields, errors, only)
+        withheld: &[&str],
+        check: FieldsCheck,
+        names: &crate::i18n::Names<'_>,
+    ) -> StepCheck {
+        let mut step = StepCheck::of(&self.fields, withheld, check, names);
+        step.morphs = self.morph_fields();
+        step
     }
 
     /// The names of the input struct's fields.

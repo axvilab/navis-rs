@@ -1451,32 +1451,16 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         Ok(form.conditions(editing, &form.withheld(request)?))
     }
 
-    fn precognition<'a>(
-        &'a self,
-        request: &'a Request,
-        errors: Option<InvalidInput>,
-        only: &'a [String],
-    ) -> Boxed<'a, Option<InvalidInput>> {
+    fn step_check<'a>(&'a self, request: &'a Request, names: crate::i18n::Names<'a>) -> Boxed<'a, StepCheck> {
         Box::pin(async move {
-            let Some(form) = &self.form else {
+            let Some((form, check)) = self.form.as_ref().zip(R::check()) else {
                 return Err(laravel::abort(404));
             };
             let answer = self.may_create(request).await?;
             if !answer.allowed() {
                 return Err(refusal::error(&answer));
             }
-            // A field the user isn't allowed is in no step of theirs.
-            let withheld = form.withheld(request)?;
-            let mut only: Vec<String> = only.iter().filter(|name| !withheld.has(name)).cloned().collect();
-            // A step names a morph-to by the field that draws both of its own.
-            let kinds = form
-                .morph_fields()
-                .into_iter()
-                .filter(|(_, key)| only.iter().any(|name| name == key));
-            let kinds: Vec<String> = kinds.map(|(kind, _)| kind.to_owned()).collect();
-            only.extend(kinds);
-            let errors = form.validate_only(&form::with_kinds(errors, R::check(request).await?), &only);
-            Ok((!errors.is_empty()).then_some(errors))
+            Ok(form.step_check(form.withheld(request)?.names(), check, &names))
         })
     }
 
@@ -1758,35 +1742,30 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.actions.bulk_limit
     }
 
-    fn action_precognition<'a>(
+    fn action_step_check<'a>(
         &'a self,
         request: &'a Request,
         (kind, slug): (Kind, &'a str),
         keys: &'a [String],
-        errors: Option<InvalidInput>,
-        only: &'a [String],
-    ) -> Boxed<'a, Option<InvalidInput>> {
+        names: crate::i18n::Names<'a>,
+    ) -> Boxed<'a, StepCheck> {
         Box::pin(async move {
-            let Some((spec, form)) = self.spec(kind, slug).and_then(|spec| Some((spec, spec.form.as_ref()?))) else {
+            let Some((spec, form, check)) = self
+                .spec(kind, slug)
+                .and_then(|spec| Some((spec, spec.form.as_ref()?, spec.check?)))
+            else {
                 return Err(laravel::abort(404));
             };
             let (records, _) = self.records(request, keys).await?;
-            let mut allowed = false;
             let mut refused = Refusals::default();
             for (_, record) in records {
                 let answer = self.may_run(request, spec, &record).await?;
                 if answer.allowed() {
-                    allowed = true;
-                    break;
+                    return Ok(form.step_check(&[], check, &names));
                 }
                 refused.add(&answer);
             }
-            if !allowed {
-                return Err(refused.error());
-            }
-            let read = (spec.read)(request).await?.err();
-            let errors = form.validate_only(&form::with_kinds(errors, read), only);
-            Ok((!errors.is_empty()).then_some(errors))
+            Err(refused.error())
         })
     }
 

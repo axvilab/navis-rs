@@ -59,15 +59,13 @@ pub struct StoreBoat {
     pub name: String,
     pub harbour: Harbour,
     pub rig: Rig,
-    #[fill(skip)]
     pub calls: Vec<Harbour>,
-    #[fill(skip)]
     pub rigs: Vec<Rig>,
 }
 
 pub struct Boats;
 
-#[navis::resource(input = StoreBoat, json(calls, rigs))]
+#[navis::resource(input = StoreBoat)]
 impl Resource for Boats {
     type Model = Boat;
 

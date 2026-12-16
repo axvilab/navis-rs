@@ -29,33 +29,6 @@ pub(super) fn from_dialog(request: &Request) -> bool {
         )
 }
 
-/// The fields a Precognition request asks to have checked, as a step's "Next" sends it: the
-/// form, with `Precognition: true` and the fields of the steps so far in
-/// `Precognition-Validate-Only`. Its input is validated, and nothing else runs. `None` for any
-/// other request. The framework's own Precognition, a route's `precognitive()`, takes these
-/// headers too.
-pub(super) fn precognitive(request: &Request) -> Option<Vec<String>> {
-    if request.header("precognition") != Some("true") {
-        return None;
-    }
-    let only = request.header("precognition-validate-only").unwrap_or_default();
-    Some(
-        only.split(',')
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .map(str::to_owned)
-            .collect(),
-    )
-}
-
-/// The answer to a Precognition request with nothing wrong, as the framework's.
-pub(super) fn precognition_success() -> Response {
-    StatusCode::NO_CONTENT
-        .into_response()
-        .with_header("Precognition", "true")
-        .with_header("Precognition-Success", "true")
-}
-
 /// Whether the script sent a form on its own page: one with a file field, so that a form sent
 /// back with what is wrong keeps the files chosen. It wants the form alone back, or where to go.
 pub(super) fn from_page_script(request: &Request) -> bool {

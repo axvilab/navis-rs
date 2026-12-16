@@ -1,5 +1,7 @@
 //! The dashboard, the application's own pages and pages of a record, and the component gallery.
 
+use laravel::http::Next;
+
 use super::*;
 
 /// The query parameter that asks a page for one of its live blocks alone, by the block's name.
@@ -499,13 +501,15 @@ pub(crate) struct SentForm {
 /// What a page's form sent, given to its handler: the page's function runs again to build its
 /// forms, and the form the request names takes it. Then back to the page with its notice, or
 /// where the answer leads. `records` is the record of a record's page, read twice: for the page's
-/// function and for the form's handler.
+/// function and for the form's handler. With `next` it is a step's "Next" of the form, whose fields
+/// are checked there.
 pub(super) async fn page_submit<U: PanelUser>(
     state: &State,
     visit: Visit<U>,
     page: &crate::page::PageRegistration,
     records: (Option<crate::resource::Record>, Option<crate::resource::Record>),
     (mut parts, request): (Parts, &mut Request),
+    next: Option<Next>,
 ) -> laravel::Result<Response> {
     let context = crate::page::ErasedPage::current(request)?;
     let about = |context: crate::page::ErasedPage, record: Option<crate::resource::Record>| match record {
@@ -530,19 +534,12 @@ pub(super) async fn page_submit<U: PanelUser>(
         ..Shapes::default()
     };
     let typed = as_the_input_struct_reads_it(request, &shapes, (state, &visit.lang));
-    if let Some(only) = precognitive(request) {
-        // Nothing wrong so far: the next step opens; else back to the page with what is, as
-        // after a send, which the script reads the errors from.
-        let read = match &form.check {
-            Some(check) => check(request).await?,
-            None => None,
+    if let Some(next) = next {
+        let Some(check) = form.check else {
+            return Err(laravel::abort(404));
         };
-        let errors = form::validate_only(&form.fields, &form::with_kinds(typed.refused(), read), &only);
-        if errors.is_empty() {
-            return Ok(precognition_success());
-        }
-        typed.put_back(request);
-        return Err(ValidationError::Invalid(errors).into());
+        let step = form::StepCheck::of(&form.fields, &[], check, &reader(state, &visit).names());
+        return check_step(next, request, step, typed.refused(), (state, &visit.lang)).await;
     }
     if let Some(errors) = typed.refused() {
         typed.put_back(request);
@@ -591,15 +588,26 @@ pub(super) async fn page_record(
 pub(crate) async fn record_page_submit<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, key, name)): Params<(String, String, String)>,
+    Params(address): Params<(String, String, String)>,
+    FormRequest(raw): FormRequest,
+) -> laravel::Result<Response> {
+    send_record_page(&auth, &state, address, raw, None).await
+}
+
+/// [`record_page_submit`], or with `next` a step's "Next" of the page's form.
+pub(super) async fn send_record_page<U: PanelUser>(
+    auth: &Auth<U>,
+    state: &State,
+    (slug, key, name): (String, String, String),
     raw: laravel::axum::extract::Request,
+    next: Option<Next>,
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
-    let visit = match enter(&auth, &state, &request).await? {
+    let visit = match enter(auth, state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
-    let resource = resource_of(&state, &visit, &slug)?;
+    let resource = resource_of(state, &visit, &slug)?;
     let Some(page) = state
         .0
         .resource_pages
@@ -616,7 +624,7 @@ pub(crate) async fn record_page_submit<U: PanelUser>(
     } else {
         None
     };
-    page_submit(&state, visit, page, (record, again), (parts, &mut request)).await
+    page_submit(state, visit, page, (record, again), (parts, &mut request), next).await
 }
 
 /// `GET {panel}/`: the application's own page of it, or the panel's greeting and shortcuts.
@@ -641,17 +649,27 @@ pub(crate) async fn dashboard<U: PanelUser>(
 pub(crate) async fn dashboard_submit<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
+    FormRequest(raw): FormRequest,
+) -> laravel::Result<Response> {
+    send_dashboard(&auth, &state, raw, None).await
+}
+
+/// [`dashboard_submit`], or with `next` a step's "Next" of the form.
+pub(super) async fn send_dashboard<U: PanelUser>(
+    auth: &Auth<U>,
+    state: &State,
     raw: laravel::axum::extract::Request,
+    next: Option<Next>,
 ) -> laravel::Result<Response> {
     let (parts, mut request) = split(raw).await?;
-    let visit = match enter(&auth, &state, &request).await? {
+    let visit = match enter(auth, state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
     let Some(page) = state.0.dashboard else {
         return Err(laravel::abort(404));
     };
-    page_submit(&state, visit, page, (None, None), (parts, &mut request)).await
+    page_submit(state, visit, page, (None, None), (parts, &mut request), next).await
 }
 
 /// The dashboard of a panel without one of the application's own.

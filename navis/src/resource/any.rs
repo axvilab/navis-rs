@@ -618,15 +618,9 @@ pub(crate) trait AnyResource: Send + Sync {
     /// another field holds some value.
     fn conditions(&self, request: &Request, editing: bool) -> laravel::Result<Vec<Condition>>;
 
-    /// A Precognition request to the form for a new record, when the user may create one:
-    /// what is wrong with the fields `only` names, with `errors` the fields' kinds found
-    /// already; nothing is saved and no file stored. `None` when nothing is.
-    fn precognition<'a>(
-        &'a self,
-        request: &'a Request,
-        errors: Option<InvalidInput>,
-        only: &'a [String],
-    ) -> Boxed<'a, Option<InvalidInput>>;
+    /// What a step's "Next" of the form for a new record is checked by, when the user may create
+    /// one.
+    fn step_check<'a>(&'a self, request: &'a Request, names: crate::i18n::Names<'a>) -> Boxed<'a, StepCheck>;
 
     /// Creates a record from the request's input when the user may.
     ///
@@ -692,17 +686,15 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The most records a bulk action runs on at once.
     fn bulk_limit(&self) -> usize;
 
-    /// A Precognition request to the action's form, when the user may run it on one of the
-    /// records with these keys: what is wrong with the fields `only` names, with `errors` the
-    /// fields' kinds found already; the action doesn't run. `None` when nothing is.
-    fn action_precognition<'a>(
+    /// What a step's "Next" of the action's form is checked by, when the user may run it on one
+    /// of the records with these keys.
+    fn action_step_check<'a>(
         &'a self,
         request: &'a Request,
         action: (Kind, &'a str),
         keys: &'a [String],
-        errors: Option<InvalidInput>,
-        only: &'a [String],
-    ) -> Boxed<'a, Option<InvalidInput>>;
+        names: crate::i18n::Names<'a>,
+    ) -> Boxed<'a, StepCheck>;
 
     /// Runs the action on the records with these keys that exist and that the user may run it
     /// on, with what its form sent; its closure's arguments are extracted from `parts`, the

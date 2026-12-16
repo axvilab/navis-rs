@@ -57,7 +57,6 @@ pub struct BoatInput {
     pub rig: Rig,
     pub spare_rig: Option<Rig>,
     pub berths: i64,
-    #[fill(skip)]
     pub sails: Vec<Sail>,
     pub notes: Sometimes<Option<String>>,
 }
@@ -83,7 +82,7 @@ pub struct Refit {
 /// Boats, every choice in sight.
 pub struct Boats;
 
-#[navis::resource(input = BoatInput, json(sails))]
+#[navis::resource(input = BoatInput)]
 impl Resource for Boats {
     type Model = Boat;
 

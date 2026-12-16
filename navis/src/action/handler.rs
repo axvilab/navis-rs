@@ -14,6 +14,7 @@ use serde::de::DeserializeOwned;
 
 use super::{Boxed, Done, Filled, Read, Values, WithInput};
 use crate::form::probe::Field;
+use crate::form::{FieldsCheck, check_fields};
 use crate::page::ErasedPage;
 use crate::parent::Need;
 use crate::state::{Extract, InBulkAction, InFieldAction, InRowAction, extract};
@@ -26,6 +27,7 @@ pub struct Asked {
     pub(crate) name: &'static str,
     pub(crate) fields: Vec<Field>,
     pub(crate) read: Read,
+    pub(crate) check: FieldsCheck,
 }
 
 impl Asked {
@@ -46,6 +48,7 @@ impl Asked {
                     }
                 })
             }),
+            check: check_fields::<T>,
         }
     }
 }

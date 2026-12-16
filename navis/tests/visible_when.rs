@@ -31,7 +31,7 @@ pub struct Refund {
 #[validate(anyone)]
 #[derive(navis::Fields)]
 pub struct RefundInput {
-    #[validate(one_of("open", "refused"))]
+    #[validate(one_of(["open", "refused"]))]
     pub status: Sometimes<String>,
     pub is_partial: bool,
     /// Written empty while hidden.
@@ -41,7 +41,6 @@ pub struct RefundInput {
     #[validate(required_if(status, "refused"))]
     pub reason: Sometimes<Option<String>>,
     pub details: Sometimes<Option<String>>,
-    #[fill(skip)]
     pub tags: Vec<String>,
     #[fill(skip)]
     pub receipt: Option<UploadedFile>,
@@ -73,7 +72,7 @@ pub struct Close {
 
 pub struct Refunds;
 
-#[navis::resource(input = RefundInput, json(tags), files(receipt))]
+#[navis::resource(input = RefundInput, files(receipt))]
 impl Resource for Refunds {
     type Model = Refund;
 
@@ -100,7 +99,7 @@ impl Resource for Refunds {
 /// The same refunds, whose status the form shows and never sends; a new one starts refused.
 pub struct FrozenRefunds;
 
-#[navis::resource(input = RefundInput, json(tags), files(receipt))]
+#[navis::resource(input = RefundInput, files(receipt))]
 impl Resource for FrozenRefunds {
     type Model = Refund;
     const SLUG: Option<&'static str> = Some("frozen-refunds");

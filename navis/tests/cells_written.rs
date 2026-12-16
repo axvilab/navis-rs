@@ -143,11 +143,8 @@ pub struct StoreSpecimen {
     pub size: Size,
     pub maybe_size: Option<Size>,
     pub anything: serde_json::Value,
-    #[fill(skip)]
     pub tags: Vec<String>,
-    #[fill(skip)]
     pub parts: Vec<Part>,
-    #[fill(skip)]
     pub no_parts: Option<Vec<Part>>,
     pub uuid: Uuid,
     pub ulid: Ulid,
@@ -165,7 +162,7 @@ pub struct StoreSpecimen {
 
 pub struct Specimens;
 
-#[navis::resource(input = StoreSpecimen, json(tags, parts, no_parts))]
+#[navis::resource(input = StoreSpecimen)]
 impl Resource for Specimens {
     type Model = Specimen;
 

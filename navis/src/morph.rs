@@ -65,7 +65,7 @@ impl<E> MorphColumnType for Option<MorphType<E>> {
 impl<T: MorphColumnType> Project for MorphKind<T> {
     fn project<'a>(&'a self, _raw: Option<&'a InputValue>, _cx: &ProjectContext) -> Decoded<'a> {
         match self.0.morph_name() {
-            Some(name) => Decoded::String(name.to_owned()),
+            Some(name) => Decoded::String(name.into()),
             None => Decoded::Null,
         }
     }

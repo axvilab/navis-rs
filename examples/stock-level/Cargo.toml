@@ -6,5 +6,5 @@ publish = false
 description = "An example plugin for Navis: a column kind for stock levels"
 
 [dependencies]
-laravel-rust = { version = "0.3", default-features = false }
+laravel-rust = { version = "0.4", default-features = false }
 navis = { path = "../../navis" }

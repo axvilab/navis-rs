@@ -48,21 +48,17 @@ impl Resource for Products {
 pub struct StoreBundle {
     #[validate(required)]
     pub name: String,
-    #[fill(skip)]
     #[validate(max_items(5), distinct, each(max_length(12)))]
     pub tags: Vec<String>,
-    #[fill(skip)]
     pub finishes: Vec<Finish>,
-    #[fill(skip)]
     pub parts: Vec<Part>,
-    #[fill(skip)]
     #[validate(each(max_length(20)))]
     pub specs: BTreeMap<String, String>,
 }
 
 pub struct Bundles;
 
-#[navis::resource(input = StoreBundle, json(tags, finishes, parts, specs))]
+#[navis::resource(input = StoreBundle)]
 impl Resource for Bundles {
     type Model = Bundle;
 }
@@ -70,7 +66,7 @@ impl Resource for Bundles {
 /// Bundles again, whose name a field action tidies while the form holds words.
 pub struct Kits;
 
-#[navis::resource(input = StoreBundle, json(tags, finishes, parts, specs))]
+#[navis::resource(input = StoreBundle)]
 impl Resource for Kits {
     type Model = Bundle;
     const SLUG: Option<&'static str> = Some("kits");

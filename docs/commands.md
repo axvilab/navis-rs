@@ -82,7 +82,7 @@ impl Resource for Suppliers {
 | the key, `created_at`, `updated_at`, `deleted_at`, `remember_token` | nothing |
 | a column that may be NULL | an `Option` |
 | text that may not | `required`, and `max_length(80)` where the column has a length |
-| MySQL's `enum('draft','sent')` | `one_of("draft", "sent")` |
+| MySQL's `enum('draft','sent')` | `one_of(["draft", "sent"])` |
 | MySQL's `unsigned` | `min_value(0)` |
 | a foreign key | `exists("countries", "id")` |
 | a unique index on one column | the `rules` function above. Without a unique column the struct says `#[validate(anyone)]` instead |

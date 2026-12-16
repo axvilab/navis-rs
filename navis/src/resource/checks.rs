@@ -404,21 +404,6 @@ pub(super) fn checked_form<R: Queries + Access + Writes>(
             "Navis: `{file}` of `{resource}`'s input is a file field; name it in the attribute: `files({file})`"
         );
     }
-    // A list or map the attribute doesn't name would never be written, and a name that isn't one
-    // can't be.
-    let links = form.link_fields();
-    for field in form.lists().filter(|field| !links.contains(field)) {
-        assert!(
-            R::json().contains(&field),
-            "Navis: `{field}` of `{resource}`'s input is a list or map; give it `#[fill(skip)]` and name it in the attribute: `json({field})`"
-        );
-    }
-    for field in R::json() {
-        assert!(
-            form.lists().any(|list| list == *field),
-            "Navis: `json({field})` on `{resource}` names no list or map of its input"
-        );
-    }
     for file in R::files() {
         assert!(
             form.files().any(|field| field == *file),
