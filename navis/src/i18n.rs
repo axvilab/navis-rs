@@ -1003,7 +1003,8 @@ mod tests {
     /// The English texts the panel's templates and code show.
     fn english_texts() -> Vec<String> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let mut found = Vec::new();
+        // The default texts of a form's button and of an empty choice, which the code picks by value.
+        let mut found = vec!["Save".to_owned(), "Apply".to_owned(), "None".to_owned()];
         let mut files = vec![root.join("resources/views"), root.join("src")];
         while let Some(path) = files.pop() {
             if path.is_dir() {

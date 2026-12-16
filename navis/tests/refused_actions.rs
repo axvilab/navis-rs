@@ -144,6 +144,7 @@ impl Resource for Products {
         match operation {
             navis::Operation::Delete(product) if product.status == "active" => Access::deny("It is on sale"),
             navis::Operation::Delete(_) => cx.user().is_admin.into(),
+            navis::Operation::View(product) if product.name == "Secret" => Access::deny_as_not_found(),
             _ => Access::allow(),
         }
     }
@@ -575,5 +576,20 @@ async fn a_resources_own_allowed_says_why() -> laravel::Result<()> {
             .any(|part| part.contains("It is on sale"))
     );
     assert!(!row(&html, "3").contains("data-refused"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_record_hidden_as_not_found_answers_as_one_that_isnt_there() -> laravel::Result<()> {
+    let (app, admin, _) = shop().await?;
+    products(&app, 1).await?;
+    app.scope(async || Product::query().update().name("Secret").await.map(|_| ()))
+        .await?;
+    for key in ["1", "7"] {
+        app.get(format!("/admin/products/{key}"))
+            .acting_as(&admin)
+            .await
+            .assert_not_found();
+    }
     Ok(())
 }

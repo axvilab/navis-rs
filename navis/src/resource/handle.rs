@@ -929,8 +929,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let Some(record) = page.rows.first() else {
             return Ok(None);
         };
-        if !self.allows(request, Operation::View(record)).await? {
-            return Err(laravel::abort(403));
+        let answer = self.answer(request, Operation::View(record)).await?;
+        if !answer.allowed() {
+            return Err(refusal::error(&answer));
         }
         let title = R::title(record);
         let editable = self.may_edit(request, record).await?;

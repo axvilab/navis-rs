@@ -86,7 +86,7 @@
           {% endif %}
             {{ item.icon | safe }}
             <span class="nv-nav-label">{{ item.label }}{% if item.new_tab %}{{ nv.new_tab_mark(lang=lang) }}{% endif %}</span>
-            {% if item.badge %}<span class="nv-badge nv-nav-badge{% if item.badge.dot %} has-dot{% endif %}" data-color="{{ item.badge.color }}"{% if item.badge.tooltip %} data-tooltip="{{ item.badge.tooltip }}"{% endif %}>{% if item.badge.icon %}{{ svg_icon(name=item.badge.icon) }}{% endif %}{{ item.badge.text }}{% if item.badge.tooltip %}<span class="nv-visually-hidden"> ({{ item.badge.tooltip }})</span>{% endif %}</span>{% elif item.badge_inside and not item.open %}{{ nv.badge_inside(color=item.badge_inside, lang=lang) }}{% endif %}
+            {% if item.badge %}<span class="nv-badge nv-nav-badge{% if item.badge.dot %} has-dot{% endif %}" data-color="{{ item.badge.color }}"{% if item.badge.tooltip %} data-tooltip="{{ item.badge.tooltip }}"{% endif %}>{% if item.badge.icon %}{{ svg_icon(name=item.badge.icon) }}{% endif %}<span class="nv-nav-badge-text">{{ item.badge.text }}</span>{% if item.badge.tooltip %}<span class="nv-visually-hidden"> ({{ item.badge.tooltip }})</span>{% endif %}</span>{% elif item.badge_inside and not item.open %}{{ nv.badge_inside(color=item.badge_inside, lang=lang) }}{% endif %}
           {% if item.url %}</a>{% else %}</span>{% endif %}
           {% if item.open and item.children %}
           <div class="nv-nav-children" role="group" aria-label="{{ item.label }}">
@@ -94,7 +94,7 @@
             <a class="nv-nav-item nv-nav-child" href="{{ child.url }}" data-label="{{ child.label }}"{% if child.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}{% if child.active %} aria-current="page"{% endif %}>
               {{ child.icon | safe }}
               <span class="nv-nav-label">{{ child.label }}{% if child.new_tab %}{{ nv.new_tab_mark(lang=lang) }}{% endif %}</span>
-              {% if child.badge %}<span class="nv-badge nv-nav-badge{% if child.badge.dot %} has-dot{% endif %}" data-color="{{ child.badge.color }}"{% if child.badge.tooltip %} data-tooltip="{{ child.badge.tooltip }}"{% endif %}>{% if child.badge.icon %}{{ svg_icon(name=child.badge.icon) }}{% endif %}{{ child.badge.text }}{% if child.badge.tooltip %}<span class="nv-visually-hidden"> ({{ child.badge.tooltip }})</span>{% endif %}</span>{% endif %}
+              {% if child.badge %}<span class="nv-badge nv-nav-badge{% if child.badge.dot %} has-dot{% endif %}" data-color="{{ child.badge.color }}"{% if child.badge.tooltip %} data-tooltip="{{ child.badge.tooltip }}"{% endif %}>{% if child.badge.icon %}{{ svg_icon(name=child.badge.icon) }}{% endif %}<span class="nv-nav-badge-text">{{ child.badge.text }}</span>{% if child.badge.tooltip %}<span class="nv-visually-hidden"> ({{ child.badge.tooltip }})</span>{% endif %}</span>{% endif %}
             </a>
             {% endfor %}
           </div>

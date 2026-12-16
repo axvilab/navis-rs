@@ -345,7 +345,7 @@ async fn allowed_and_badges_run_once_a_page_for_those_who_get_the_entry() -> lar
 
     let (page, queries) = log.count(app.get("/admin/help").acting_as(&admin)).await;
     page.assert_ok()
-        .assert_see("data-tooltip=\"Jobs\">3 failed")
+        .assert_see("data-tooltip=\"Jobs\"><span class=\"nv-nav-badge-text\">3 failed")
         .assert_dont_see("Vault")
         .assert_dont_see("Secrets");
     let counts = queries

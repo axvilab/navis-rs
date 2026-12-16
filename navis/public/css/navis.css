@@ -258,12 +258,18 @@ img.nv-brand-mark { background: none; }
 .nv-nav-item:hover { background: var(--nv-surface-2); color: var(--nv-ink); }
 .nv-nav-item.is-heading { cursor: default; }
 .nv-nav-item.is-heading:hover { background: none; color: var(--nv-muted); }
+/* A long label gives way to the badge; a badge is cut past half the width, so a number is
+   always whole. */
+.nv-nav-label { overflow: hidden; text-overflow: ellipsis; }
 .nv-nav-badge {
+  flex: none;
   margin-inline-start: auto;
   min-width: 1.5em;
+  max-width: 50%;
   justify-content: center;
   font-variant-numeric: tabular-nums;
 }
+.nv-nav-badge-text { overflow: hidden; text-overflow: ellipsis; }
 /* Sub-items hang off a line from their parent. */
 .nv-nav-children {
   display: grid;
@@ -3873,10 +3879,16 @@ tr:has([data-select-row]:checked) > td[data-trailing] {
     border-bottom: 1px solid var(--nv-line);
   }
   .nv-table tbody tr:last-child { border-bottom: 0; }
+  /* The card is tinted as one piece, its gaps too, so its cells have no background. */
+  .nv-table tbody tr[data-key] > td { background: none !important; }
+  .nv-table-striped tbody tr[data-key]:nth-child(even) { background: var(--nv-surface-2); }
+  .nv-table tbody tr[data-key]:hover { background: color-mix(in oklab, var(--nv-surface-2) 70%, transparent); }
+  .nv-table tbody tr[data-key]:has([data-select-row]:checked) { background: color-mix(in oklch, var(--nv-brand) 7%, transparent); }
+  .nv-table tbody tr[data-key]:has([data-select-row]:checked):hover { background: color-mix(in oklch, var(--nv-brand) 11%, transparent); }
   .nv-table tbody td { display: block; padding: var(--nv-space-1) 0; border: 0; white-space: normal; }
   /* The box keeps its touch size beside the title and the first value. */
   .nv-table tbody td.nv-select-cell { grid-column: 1; grid-row: 1 / 3; align-self: start; padding: 0; }
-  .nv-table tbody td[data-first] { grid-column: 1 / 3; grid-row: 1; }
+  .nv-table tbody td[data-first] { grid-column: 1 / 3; grid-row: 1; text-align: start; }
   .nv-table tbody td[data-first] .nv-cell-main { font-weight: 600; }
   .nv-table tbody td.nv-select-cell ~ td[data-first] { grid-column: 2; }
   .nv-table tbody td[data-trailing] { grid-column: 3; grid-row: 1; align-self: start; position: static; width: auto; padding: 0; background: none; }

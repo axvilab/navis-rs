@@ -586,7 +586,6 @@ fn column(field: &Field, names: &Names<'_>) -> ColumnView {
     }
 }
 
-/// The control a field is edited with.
 /// The control a field is edited with, or `None` for one a form can't edit yet, such as a
 /// struct inside the input struct.
 pub(super) fn control(field: &Field) -> Option<&'static str> {

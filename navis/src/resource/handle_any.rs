@@ -216,6 +216,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         self.table.opens_narrowed()
     }
 
+    fn counted(&self) -> bool {
+        self.table.counted
+    }
+
     fn remembers(&self, panel: Option<bool>) -> bool {
         self.table.remembers(panel)
     }
@@ -982,8 +986,9 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let Some(record) = self.find(request, key).await? else {
                 return Ok(None);
             };
-            if !self.allows(request, Operation::View(&record)).await? {
-                return Err(laravel::abort(403));
+            let answer = self.answer(request, Operation::View(&record)).await?;
+            if !answer.allowed() {
+                return Err(refusal::error(&answer));
             }
             let title = R::title(&record);
             Ok(Some((Box::new(record) as Record, title)))

@@ -129,6 +129,27 @@ impl Resource for LoneDanger {
     }
 }
 
+/// A dangerous action as a button and a plain one in the menu.
+pub struct DangerInline;
+
+#[navis::resource(input = StoreProduct)]
+impl Resource for DangerInline {
+    type Model = Product;
+    const SLUG: Option<&'static str> = Some("danger-inline");
+
+    fn form(form: Form<Product>) -> Form<Product> {
+        form.field(Product::name)
+    }
+
+    fn actions(actions: Actions<Product>) -> Actions<Product> {
+        actions
+            .without_delete()
+            .row(act("Purge").color(Color::Danger).shown(Shown::Inline))
+            .row(act("Polish").shown(Shown::Inline))
+            .row(act("Ship").shown(Shown::Menu))
+    }
+}
+
 /// The opening tags of the page that send the action at `url`.
 fn tags<'a>(html: &'a str, url: &str) -> Vec<&'a str> {
     let needle = format!("formaction=\"{url}\"");
@@ -259,6 +280,28 @@ async fn a_lone_button_keeps_its_actions_color() -> laravel::Result<()> {
                 tags[0]
             );
         }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_dangerous_button_folds_to_the_menus_end() -> laravel::Result<()> {
+    let (app, admin, _) = app(sqlite()).await?;
+    products(&app, 1).await?;
+    // In a row of the list and in the record's header alike.
+    for at in ["", "/1", "/1/edit"] {
+        let html = page(&app, &admin, "danger-inline", at, false).await;
+        let menu: Vec<(&str, bool)> = html
+            .match_indices("class=\"nv-dd-item\"")
+            .filter_map(|(at, _)| {
+                let tag = &html[html[..at].rfind('<')?..at + html[at..].find('>')?];
+                let name = ["purge", "polish", "ship"]
+                    .into_iter()
+                    .find(|name| tag.contains(&format!("/actions/{name}\"")))?;
+                Some((name, tag.contains("data-folded")))
+            })
+            .collect();
+        assert_eq!(menu, [("polish", true), ("ship", false), ("purge", true)], "{at}");
     }
     Ok(())
 }

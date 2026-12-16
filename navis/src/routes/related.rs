@@ -585,7 +585,7 @@ pub(super) async fn related_lists<U: PanelUser>(
         let is_open = relation == opened;
         let count = if is_open {
             // The tab over the list says how many records there are, whichever of them it opens on.
-            let whole = match child.opens_narrowed() {
+            let whole = match child.counted() && child.opens_narrowed() {
                 true => Some(child.related_count(request, base.query.as_ref()).await?),
                 false => None,
             };
@@ -608,9 +608,12 @@ pub(super) async fn related_lists<U: PanelUser>(
             data["time_zone"] = Value::from(shell::time_zone(&state.0));
             active = view("navis::resources._list", data).render()?.into_string();
             // An empty list draws no pages.
-            whole.unwrap_or_else(|| list["table"]["pagination"]["total"].as_u64().unwrap_or_default())
+            let total = || list["table"]["pagination"]["total"].as_u64().unwrap_or_default();
+            child.counted().then(|| whole.unwrap_or_else(total))
+        } else if child.counted() {
+            Some(child.related_count(request, base.query.as_ref()).await?)
         } else {
-            child.related_count(request, base.query.as_ref()).await?
+            None
         };
         views.push(serde_json::json!({
             "id": format!("nv-related-{relation}"),
