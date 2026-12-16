@@ -119,7 +119,6 @@ NavisParts.push(function markdown(nv) {
     if (box.markdownRequest) box.markdownRequest.abort();
     box.markdownRequest = null;
     if (!text.trim()) {
-      output.innerHTML = "";
       output.textContent = output.dataset.empty;
       output.classList.add("is-empty");
       output.removeAttribute("aria-busy");
@@ -221,6 +220,5 @@ NavisParts.push(function markdown(nv) {
     });
   }
   document.addEventListener("htmx:afterSettle", showMarkdownBars);
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showMarkdownBars);
-  else showMarkdownBars();
+  showMarkdownBars();
 });
