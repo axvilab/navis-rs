@@ -162,7 +162,7 @@ pub(super) async fn new_sections<U: PanelUser>(
         request.extensions_mut().insert(via.parent.clone());
     }
     let reader = Reader {
-        tied: via.as_ref().map(|via| (via.foreign_key, via.value.as_str())),
+        tied: via.as_ref().and_then(|via| via.fill.as_ref()),
         ..reader
     };
     let mut sections = match opened.replicate {

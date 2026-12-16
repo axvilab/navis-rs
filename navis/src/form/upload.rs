@@ -52,8 +52,8 @@ pub struct Uploads {
     unsent: Vec<&'static str>,
     /// The fields `.allowed(..)` keeps from the user, whose columns keep the record's values.
     withheld: Vec<&'static str>,
-    /// The one column the save is of, when it is of a table's cell: every other keeps its value.
-    cell: Option<&'static str>,
+    /// The columns the save is of, when it isn't of a whole form: every other keeps its value.
+    only: Vec<&'static str>,
 }
 
 /// The columns of a model that a save writes as its form says: all but those `.allowed(..)` keeps
@@ -85,7 +85,7 @@ impl Uploads {
             gone: Mutex::default(),
             unsent: Vec::new(),
             withheld: Vec::new(),
-            cell: None,
+            only: Vec::new(),
         }
     }
 
@@ -102,9 +102,9 @@ impl Uploads {
         self
     }
 
-    /// The same, for a save of the cell in the column `cell` alone, when there is one.
-    pub(crate) const fn of_cell(mut self, cell: Option<&'static str>) -> Self {
-        self.cell = cell;
+    /// The same, for a save of the columns `only` alone, when there are any, such as a cell's.
+    pub(crate) fn of_only(mut self, only: &[&'static str]) -> Self {
+        self.only = only.to_vec();
         self
     }
 
@@ -112,8 +112,8 @@ impl Uploads {
     /// gives the others the record's values again, whatever the input struct made of them.
     #[must_use]
     pub fn written<M: Model>(&self) -> Option<Written> {
-        if let Some(cell) = self.cell {
-            return Some(Written(vec![cell]));
+        if !self.only.is_empty() {
+            return Some(Written(self.only.clone()));
         }
         if self.withheld.is_empty() {
             return None;

@@ -45,6 +45,9 @@ pub struct OnRelated<N>(PhantomData<fn() -> N>);
 /// The column of a many-to-many relation, leading to records of `N`.
 pub struct OnManyToMany<N>(PhantomData<fn() -> N>);
 
+/// The column of a morph-to relation, leading to a record of any model of the `#[morph]` enum `E`.
+pub struct OnMorph<E>(PhantomData<fn() -> E>);
+
 /// A filter by a column holding values of `T`.
 pub struct OnFilter<T>(PhantomData<fn() -> T>);
 
@@ -53,6 +56,9 @@ pub struct OnRelatedFilter<N>(PhantomData<fn() -> N>);
 
 /// A filter through a many-to-many relation to records of `N`.
 pub struct OnManyToManyFilter<N>(PhantomData<fn() -> N>);
+
+/// A filter by which models of the `#[morph]` enum `E` a morph-to leads to.
+pub struct OnMorphFilter<E>(PhantomData<fn() -> E>);
 
 /// A filter through a relation that keeps the rows with at least the number of related
 /// records the user types: [`at_least`](super::Table::at_least).
@@ -192,9 +198,11 @@ cursor! {
     OnAggregate<T>, T => AfterSetting;
     OnRelated<N>, N => AfterSetting;
     OnManyToMany<N>, N => AfterSetting;
+    OnMorph<E>, E => AfterSetting;
     OnFilter<T>, T => AfterSetting;
     OnRelatedFilter<N>, N => AfterSetting;
     OnManyToManyFilter<N>, N => AfterSetting;
+    OnMorphFilter<E>, E => AfterSetting;
     OnCountFilter => AfterSetting;
 }
 
@@ -233,6 +241,15 @@ impl<N> ValueCursor for OnManyToMany<N> {
 }
 #[diagnostic::do_not_recommend]
 impl<N> ColumnCursor for OnManyToMany<N> {}
+// Its records are of several models, so no option about one model's columns follows it, and the
+// database has no one column to search or to sort by.
+#[diagnostic::do_not_recommend]
+impl<E> ValueCursor for OnMorph<E> {
+    type Value = RelatedRecord<E>;
+    type Item = ColumnItem;
+}
+#[diagnostic::do_not_recommend]
+impl<E> ColumnCursor for OnMorph<E> {}
 
 // A column shown as a picture is the column it was.
 #[diagnostic::do_not_recommend]
@@ -340,9 +357,11 @@ takes_allowed! {
     OnAggregate<T>, T => false;
     OnRelated<N>, N => false;
     OnManyToMany<N>, N => false;
+    OnMorph<E>, E => false;
     OnFilter<T>, T => true;
     OnRelatedFilter<N>, N => true;
     OnManyToManyFilter<N>, N => true;
+    OnMorphFilter<E>, E => true;
     OnCountFilter => true;
 }
 

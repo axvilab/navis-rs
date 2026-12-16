@@ -270,15 +270,19 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// The aggregate `function` of the column `column` over the records the user of `request`
     /// sees whose `foreign_key` holds the value in the column `outer` of another table's row,
-    /// to sort its rows by.
+    /// and whose column `kind` names holds that kind, to sort its rows by.
     fn aggregate_value<'a>(
         &'a self,
         request: &'a Request,
-        foreign_key: &'static str,
+        back: PointsBack,
         function: Function,
         column: &'static str,
         outer: String,
     ) -> Boxed<'a, laravel::db::Expr>;
+
+    /// The keys of the records the user of `request` sees: a query another table's column is
+    /// compared with.
+    fn seen_keys<'a>(&'a self, request: &'a Request) -> Boxed<'a, Builder>;
 
     /// The values in `owner` (the key by default) of the records the user of `request` sees
     /// that a search for `term` finds, by their column `show` or by the resource's own search:
@@ -633,8 +637,8 @@ pub(crate) trait AnyResource: Send + Sync {
 
     /// Updates the record with this key from the request's input; `removed` names the file
     /// fields whose file the user asked to remove. `picking` is the picker of another form the
-    /// record was changed from: the record saved comes back as that picker offers it. With `cell`
-    /// only that column is written, and no links.
+    /// record was changed from: the record saved comes back as that picker offers it. With `only`
+    /// those columns alone are written, and no links.
     fn update<'a>(
         &'a self,
         request: &'a Request,
@@ -642,7 +646,7 @@ pub(crate) trait AnyResource: Send + Sync {
         removed: Removed,
         picking: Option<&'a form::Picker>,
         seen: Seen<'a>,
-        cell: Option<&'static str>,
+        only: &'a [&'static str],
     ) -> Boxed<'a, Saved>;
 
     /// The action of this kind at `slug`, as the routes need to know it.
@@ -761,8 +765,8 @@ impl AttachBy {
     }
 }
 
-/// What a has-many's list does to a record it attaches or detaches: its column that ties it to its
-/// parent gets this record's value, or nothing.
+/// What a has-many's list does to a record it attaches or detaches: what ties it to its parent
+/// gets this record's value, or nothing.
 pub(crate) struct Moves {
     pub tie: Fill,
     /// The parent's column that value is of, the key without one.
@@ -800,6 +804,15 @@ pub(crate) struct LinkOps {
 pub(crate) struct Fill {
     pub foreign_key: &'static str,
     pub value: String,
+    /// For a record of a morph-many: the column that says what its parent is, and that kind.
+    pub kind: Option<(&'static str, &'static str)>,
+}
+
+impl Fill {
+    /// The columns that tie the record, each with what it holds.
+    pub(crate) fn values(&self) -> impl Iterator<Item = (&'static str, &str)> {
+        std::iter::once((self.foreign_key, self.value.as_str())).chain(self.kind)
+    }
 }
 
 /// What a related list's rows may do, besides what the related resource's policy allows.
@@ -829,6 +842,14 @@ pub(crate) struct Via {
 pub(crate) struct Seen<'a> {
     pub resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
     pub visible: &'a [String],
+}
+
+impl<'a> Seen<'a> {
+    /// The resource of the model a morph-to names `morph`, when the user sees it.
+    pub(crate) fn of_morph(self, morph: &str) -> Option<&'a dyn AnyResource> {
+        let found = super::of_morph(self.resources, morph).ok().flatten()?;
+        self.visible.contains(&found.info().slug).then_some(found.as_ref())
+    }
 }
 
 /// What a picker asks a resource for.

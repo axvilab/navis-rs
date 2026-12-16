@@ -40,6 +40,7 @@ use crate::record_view::{EntrySection, EntrySpec, RecordView};
 use crate::refusal::{self, Answer, Refusals};
 use crate::relation::{
     Linker, Linking, ListSpec, Narrows, Owner, Pending, Related, RelatedQuery, RelationKind, RelationSpec, Relations,
+    Tie,
 };
 use crate::table::columns::{Arranged, Choices, Sent};
 use crate::table::filter::{Chosen, FilterRelation, FilterShape, Starts};
@@ -47,8 +48,8 @@ use crate::table::list::{
     self, ActionButton, Facts, ListState, RelationQuery, RowRights, Shape, TableView, ViewContext,
 };
 use crate::table::{
-    Borrowed, ColumnSpec, ColumnTitles, Function, GroupSpec, Look, Many, ManyCell, RelationColumn, Table, TableSpec,
-    TitleLookup, Titled, Withheld, cell, export,
+    Borrowed, ColumnSpec, ColumnTitles, Function, GroupSpec, KindTitles, Look, Many, ManyCell, RelationColumn, Table,
+    TableSpec, TitleLookup, Titled, Withheld, cell, export,
 };
 use crate::{Color, Icon};
 
@@ -343,7 +344,6 @@ pub(crate) fn of_model(
 
 /// The resource of the model a polymorphic relation's type column names `morph`, such as
 /// `post`: none when no resource shows such a model, an error when more than one does.
-#[expect(dead_code, reason = "relations look resources up by morph name")]
 pub(crate) fn of_morph<'a>(
     resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
     morph: &str,

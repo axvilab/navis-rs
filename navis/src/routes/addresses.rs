@@ -268,6 +268,8 @@ pub(super) fn opener(url: &str, place: Place) -> Value {
         Place::Modal | Place::Drawer => serde_json::json!({
             "hx-get": url,
             "hx-target": "#nv-overlay",
+            // A list's own `hx-select` would pick nothing of the dialog.
+            "hx-select": "unset",
             "hx-swap": "innerHTML",
             "hx-push-url": "false",
         }),

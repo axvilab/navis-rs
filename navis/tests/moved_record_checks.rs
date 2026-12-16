@@ -162,7 +162,7 @@ async fn a_resource_without_a_form() {
 
 #[tokio::test]
 #[should_panic(
-    expected = "the list `notes` of `Shelves` says `.attachable()`, but its records have no belongs-to back to `Shelf`, whose column would change"
+    expected = "the list `notes` of `Shelves` says `.attachable()`, but its records have no belongs-to or morph-to back to `Shelf`, whose column would change"
 )]
 async fn records_that_do_not_lead_back() {
     start("no way back").await;

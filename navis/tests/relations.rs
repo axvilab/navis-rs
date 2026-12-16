@@ -244,6 +244,22 @@ async fn relations_add_no_queries(connection: ConnectionConfig) -> laravel::Resu
     Ok(())
 }
 
+/// A table and a record's page made from the model show what a morph-to leads to in one value, not
+/// the two columns that hold it.
+async fn a_made_table_shows_a_morph_to(connection: ConnectionConfig) -> laravel::Result<()> {
+    let (app, admin) = blog(connection, 1).await?;
+    for page in ["/admin/images", "/admin/images/1"] {
+        // The table learns its columns from a row.
+        let page = app.get(page).acting_as(&admin).await.assert_ok().text();
+        assert!(page.contains("Post · ") && page.contains(">Imageable"), "{page}");
+        assert!(
+            !page.contains("Imageable type") && !page.contains("Imageable id"),
+            "{page}"
+        );
+    }
+    Ok(())
+}
+
 /// Each relation's kind comes from the model's method: a query of one model that sets a column
 /// is a belongs-to, one that doesn't is owned, a `ManyToMany` is many-to-many, and a query of a
 /// `#[morph]` enum is a morph-to.
@@ -271,6 +287,7 @@ fn each_kind_is_read_from_its_method() {
 }
 
 on_each_database! {
+    a_made_table_shows_a_morph_to => "navis_relations_morph",
     a_belongs_to_is_the_field_of_its_key => "navis_relations_1",
     relations_add_no_queries => "navis_relations_2",
 }

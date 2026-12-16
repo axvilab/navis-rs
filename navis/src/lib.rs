@@ -54,6 +54,7 @@ mod language;
 pub mod look;
 mod markdown;
 mod menu;
+mod morph;
 pub mod page;
 mod panel;
 mod parent;
@@ -87,6 +88,7 @@ pub use crate::look::{
     Align, ButtonContent, Color, Height, Justify, Length, Look, Screen, Side, Size, Space, Span, Weight, Width,
 };
 pub use crate::menu::{MenuGroup, MenuItem, MenuParent};
+pub use crate::morph::MorphKind;
 pub use crate::page::{Page, PageContext, RecordContext};
 pub use crate::panel::{Density, Navigation, NoticePosition, Panel};
 pub use crate::parent::{Original, Parent};

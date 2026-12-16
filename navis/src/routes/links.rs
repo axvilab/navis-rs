@@ -118,6 +118,7 @@ pub(super) async fn via_of<U>(
     }
     let parent = listed.found()?;
     let back = edit_url(state, &listed.parent.info().slug, &listed.key);
+    let listed_label = listed.parent.info().label(&state.0.i18n, &visit.lang);
     let ViaList {
         via,
         base:
@@ -133,18 +134,18 @@ pub(super) async fn via_of<U>(
     } = listed;
     // A has-many's list fills the key that ties a new record to the record; a many-to-many's
     // links it.
-    let (foreign_key, value, attach) = match (fill, links) {
-        (Some(fill), _) => (fill.foreign_key, fill.value, None),
+    let (fill, attach) = match (fill, links) {
+        (Some(fill), _) => (Some(fill), None),
         (None, Some(AttachBy::Links(links))) if list.linked && list.create && child.has_form() => {
-            ("", String::new(), Some(links.attach))
+            (None, Some(links.attach))
         }
         _ => return Err(laravel::abort(404)),
     };
     let shown = ViaShown {
         via,
-        foreign_key,
-        value,
+        fill,
         title,
+        kind: listed_label,
         back,
         attach,
         parent,
@@ -270,12 +271,11 @@ pub(super) fn with_via(url: &str, limits: Option<&RelationLimits>) -> String {
 pub(super) struct ViaShown {
     /// As the form sends it back.
     pub(super) via: String,
-    /// The new record's column that ties it to the list's record, and its value; none for a
-    /// many-to-many's list.
-    pub(super) foreign_key: &'static str,
-    pub(super) value: String,
-    /// What the list's record is called.
+    /// What ties the new record to the list's record; none for a many-to-many's list.
+    pub(super) fill: Option<crate::resource::Fill>,
+    /// What the list's record is called, and what its resource calls one.
     title: String,
+    kind: String,
     /// The list's record's form.
     pub(super) back: String,
     /// Links the new record to the list's record, for a many-to-many's list.
@@ -285,22 +285,28 @@ pub(super) struct ViaShown {
 }
 
 impl ViaShown {
-    /// The form's field that ties the new record to the list's record, which the form shows
-    /// and sends as it is: the record's title.
+    /// The form's fields that tie the new record to the list's record, which the form shows
+    /// and sends as they are: the record's title, and what it is.
     pub(super) fn lock(&self, sections: &mut [SectionView]) {
-        let field = sections
-            .iter_mut()
-            .flat_map(|section| section.fields.iter_mut())
-            .find(|field| field.name == self.foreign_key);
-        if let Some(field) = field {
-            field.value.clone_from(&self.value);
+        let Some(fill) = &self.fill else {
+            return;
+        };
+        for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
+            let Some((_, value)) = fill.values().find(|(name, _)| *name == field.name) else {
+                continue;
+            };
+            let shown = match field.name == fill.foreign_key {
+                true => &self.title,
+                false => &self.kind,
+            };
+            value.clone_into(&mut field.value);
             field.control = "picker";
             field.options = Vec::new();
             field.picker = Some(form::PickerView {
                 url: String::new(),
                 choose: String::new(),
                 remote: false,
-                read_only: Some(self.title.clone()),
+                read_only: Some(shown.clone()),
                 create: None,
                 edit: None,
             });

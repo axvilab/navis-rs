@@ -149,20 +149,22 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 let relation = self.relations.iter().find(|relation| relation.name == list.relation)?;
                 let query = relation.query.as_ref()?.downcast_ref::<RelatedQuery<R::Model>>()?;
                 let tie = crate::relation::tie(resources, &self.info, relation);
+                let filled = |tie: Tie<'_>| Fill {
+                    foreign_key: tie.foreign_key,
+                    value: value_of(record, tie.owner.map(|owner| owner.name)),
+                    kind: tie.kind,
+                };
                 let mut fill = tie
-                    .filter(|(child, foreign_key, _)| list.create && child.has_form() && child.has_field(foreign_key))
-                    .map(|(_, foreign_key, owner)| Fill {
-                        foreign_key,
-                        value: value_of(record, owner.map(|owner| owner.name)),
-                    });
+                    .filter(|tie| {
+                        let child = tie.child;
+                        list.create && child.has_form() && tie.columns().all(|column| child.has_field(column))
+                    })
+                    .map(filled);
                 let mut moves = match (tie, &relation.narrows) {
-                    (Some((_, foreign_key, owner)), Some(narrows)) if list.attach || list.detach => {
+                    (Some(tie), Some(narrows)) if list.attach || list.detach => {
                         narrows.downcast_ref::<Narrows<R::Model>>().map(|narrows| Moves {
-                            tie: Fill {
-                                foreign_key,
-                                value: value_of(record, owner.map(|owner| owner.name)),
-                            },
-                            owner,
+                            tie: filled(tie),
+                            owner: tie.owner,
                             own: narrows(record, true),
                             others: narrows(record, false),
                         })
@@ -171,9 +173,11 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 };
                 // Who may not fill the field that ties a new record to this one doesn't create it
                 // from the list, which fills it, nor moves one here or away.
-                if let Some((child, foreign_key, _)) = tie.filter(|_| fill.is_some() || moves.is_some()) {
-                    match child.withheld_fields(request) {
-                        Ok(withheld) if withheld.contains(&foreign_key) => (fill, moves) = (None, None),
+                if let Some(tie) = tie.filter(|_| fill.is_some() || moves.is_some()) {
+                    match tie.child.withheld_fields(request) {
+                        Ok(withheld) if tie.columns().any(|column| withheld.contains(&column)) => {
+                            (fill, moves) = (None, None);
+                        }
                         Ok(_) => {}
                         Err(error) => return Some(Err(error)),
                     }
@@ -189,7 +193,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     title: title.clone(),
                     query: query(record),
                     left_out: tie
-                        .map(|(_, foreign_key, _)| foreign_key)
+                        .map(|tie| tie.foreign_key)
                         .or_else(|| crate::relation::many_back(resources, &self.info, relation)),
                     fill,
                     links,
@@ -1049,17 +1053,25 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                     entries: Vec::new(),
                 });
             }
+            // Laid out as the form, a morph-to's two fields are one value, where its key is.
+            let morph = self.morph_of(entry.name).filter(|_| entry.of_field);
+            if morph.is_some_and(|(_, kind, key)| entry.name == kind && entries.iter().any(|entry| entry.name == key)) {
+                continue;
+            }
             // Not for this user: by the value's own rule, the table's column's, or, laid out as the
             // form, its field's. One the form shows by a value they don't get would tell it.
-            let kept_back = if entry.of_field {
-                withheld.has(entry.name)
-            } else {
-                withheld.waits(entry.name)
+            let kept_back = match morph {
+                Some((_, kind, key)) => withheld.has(kind) || withheld.has(key),
+                None if entry.of_field => withheld.has(entry.name),
+                None => withheld.waits(entry.name),
             };
             if kept_back || shape.withholds(entry.name) || !entry.rules.let_in(request)? {
                 continue;
             }
-            let label = names.field(entry.name, entry.label.as_deref());
+            let label = match (morph, &entry.label) {
+                (Some((relation, ..)), None) => names.field(relation, None),
+                _ => names.field(entry.name, entry.label.as_deref()),
+            };
             let span = crate::record_view::span_of(entry.span, entry.wide);
             let field = fields.remove(entry.name);
             // A password never shows; a field the form shows only on a condition, only then.
@@ -1076,7 +1088,10 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 .is_some_and(|form| form.link_fields().contains(&entry.name));
             let shown = match field {
                 Some(field)
-                    if !linked && !entry.as_cell && crate::record_view::FIELD_KINDS.contains(&field.control) =>
+                    if !linked
+                        && morph.is_none()
+                        && !entry.as_cell
+                        && crate::record_view::FIELD_KINDS.contains(&field.control) =>
                 {
                     Some(crate::record_view::field_entry(entry.name, label, span, field))
                 }
@@ -1118,6 +1133,17 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             form: None,
             record: Box::new(record.clone()),
         }))
+    }
+
+    /// The listed morph-to one of whose columns is `name`: its name, and the columns that hold
+    /// what its record is and its key.
+    fn morph_of(&self, name: &str) -> Option<(&'static str, &'static str, &'static str)> {
+        self.relations.iter().find_map(|relation| match relation.kind {
+            RelationKind::MorphTo { type_column, id_column } if [type_column, id_column].contains(&name) => {
+                Some((relation.name, type_column, id_column))
+            }
+            _ => None,
+        })
     }
 
     /// What is known about the columns, asking the table for one row the first time.

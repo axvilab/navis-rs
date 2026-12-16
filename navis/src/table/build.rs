@@ -13,18 +13,27 @@ impl<M: Model> Table<M> {
 
 impl<M: Model> TableSpec<M> {
     /// The table generated from the model: a column for each of its columns, the key of a
-    /// listed belongs-to showing the related record instead.
+    /// listed belongs-to, or the type and key of a listed morph-to, showing the related record
+    /// instead.
     fn generated(relations: Vec<RelationSpec>) -> Self {
         Self {
             generated: M::META
                 .columns
                 .iter()
+                .filter(|field| {
+                    relations.iter().all(|relation| {
+                        !matches!(relation.kind, RelationKind::MorphTo { type_column, .. } if type_column == field.name)
+                    })
+                })
                 .map(|field| {
                     relations
                         .iter()
                         .find_map(|relation| match relation.kind {
                             RelationKind::BelongsTo { foreign_key, .. } if foreign_key == field.name => {
                                 ColumnSpec::of_relation(relation, Read::Field(field.value, field.field))
+                            }
+                            RelationKind::MorphTo { id_column, .. } if id_column == field.name => {
+                                ColumnSpec::of_morph(relation)
                             }
                             _ => None,
                         })
@@ -78,7 +87,7 @@ impl<M: Model> TableSpec<M> {
         self.named
             .iter()
             .chain(&self.generated)
-            .find(|column| column.name == name && column.relation.is_none())
+            .find(|column| column.name == name && !column.leads_to_one())
     }
 
     /// The table a record's page reads its values with: a column for each of `names` (a
@@ -156,7 +165,7 @@ impl<M: Model> TableSpec<M> {
     /// Money as the form shows it, for the columns that set no look of their own.
     pub(crate) fn money_as(mut self, money: &[crate::form::Money]) -> Self {
         for column in &mut self.named {
-            if column.kind.is_some() || column.relation.is_some() || column.many.is_some() {
+            if column.kind.is_some() || column.leads_to_one() || column.many.is_some() {
                 continue;
             }
             if let Some(money) = money.iter().find(|money| money.field == column.name) {
@@ -224,7 +233,7 @@ impl<M: Model> TableSpec<M> {
             .chain(choices.iter().cloned())
             .collect();
         for column in self.generated.iter_mut().chain(self.named.iter_mut()) {
-            if column.is_computed() || column.relation.is_some() {
+            if column.is_computed() || column.leads_to_one() {
                 continue;
             }
             column.choices = enums
@@ -262,23 +271,23 @@ impl<M: Model> TableSpec<M> {
             M::META.name
         );
         if let Some(relation) = self.relations.iter().find(|relation| relation.name == name) {
-            let RelationKind::BelongsTo { foreign_key, .. } = relation.kind else {
-                unreachable!("`named` takes only a belongs-to");
+            let column = match relation.kind {
+                RelationKind::BelongsTo { foreign_key, .. } => M::META
+                    .columns
+                    .iter()
+                    .find(|field| field.name == foreign_key)
+                    .and_then(|field| ColumnSpec::of_relation(relation, Read::Field(field.value, field.field))),
+                _ => ColumnSpec::of_morph(relation),
             };
-            let field = M::META.columns.iter().find(|field| field.name == foreign_key);
-            let Some(column) =
-                field.and_then(|field| ColumnSpec::of_relation(relation, Read::Field(field.value, field.field)))
-            else {
-                panic!("Navis: `{}` has no column `{foreign_key}`", M::META.name);
+            let Some(column) = column else {
+                panic!("Navis: `{}` has no column that holds the key of `{name}`", M::META.name);
             };
             self.named.push(column);
             return self;
         }
-        let at = self.generated.iter().position(|generated| generated.name == name);
-        let Some(at) = at else {
+        let Some(field) = M::META.columns.iter().find(|field| field.name == name) else {
             panic!("Navis: `{}` has no column `{name}`", M::META.name);
         };
-        let field = &M::META.columns[at];
         self.named
             .push(ColumnSpec::new(field.name, Read::Field(field.value, field.field)));
         self
@@ -520,6 +529,9 @@ impl<M: Model, C> Table<M, C> {
     /// ```ignore
     /// table.column(Order::number).column(Order::customer)
     /// ```
+    ///
+    /// A morph-to shows what its record is and the record's title, "Post · Knots", each as that
+    /// model's resource says: `.column(Comment::commentable)`.
     ///
     /// # Panics
     ///

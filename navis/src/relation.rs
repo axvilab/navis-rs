@@ -1210,6 +1210,20 @@ pub(crate) fn check(resources: &BTreeMap<String, Arc<dyn AnyResource>>) {
             {
                 problems.push(problem);
             }
+            if let RelationKind::MorphTo { type_column, id_column } = relation.kind
+                && resource.has_form()
+                && resource.has_field(type_column) != resource.has_field(id_column)
+            {
+                let info = resource.info();
+                let (has, lacks) = match resource.has_field(type_column) {
+                    true => (type_column, id_column),
+                    false => (id_column, type_column),
+                };
+                problems.push(format!(
+                    "the input of `{}` has the field `{has}` but no `{lacks}`, and `{}::{}` needs both to name a record; add it, or leave both out",
+                    info.plural, info.model_name, relation.name
+                ));
+            }
         }
         for name in resource.sorted_aggregates() {
             let info = resource.info();
@@ -1241,10 +1255,12 @@ pub(crate) fn check(resources: &BTreeMap<String, Arc<dyn AnyResource>>) {
             else {
                 continue;
             };
-            let Some((child, foreign_key, _)) = tie(resources, resource.info(), relation) else {
+            let Some(tie) = tie(resources, resource.info(), relation) else {
                 continue;
             };
-            if child.has_form() && !child.has_field(foreign_key) {
+            let Tie { child, foreign_key, .. } = tie;
+            // A morph-many's list only shows its records when the input has neither column.
+            if tie.kind.is_none() && child.has_form() && !child.has_field(foreign_key) {
                 let info = resource.info();
                 problems.push(format!(
                     "the list `{}` of `{}` creates records whose `{foreign_key}` ties them to the {}, but the input of `{}` has no field `{foreign_key}`; add one, or say `.without_create()`",
@@ -1283,12 +1299,14 @@ fn refuses_moves(
         _ => "`.detachable()`",
     };
     let why = match tie(resources, info, relation) {
-        Some((child, foreign_key, _)) => child.refuses_tie(foreign_key, list.detach)?,
+        Some(tie) => tie
+            .columns()
+            .find_map(|column| tie.child.refuses_tie(column, list.detach))?,
         None if matches!(relation.kind, RelationKind::Owned { through: true, .. }) => {
             "its relation goes through others, so no column of its records ties them to this one".to_owned()
         }
         None => format!(
-            "its records have no belongs-to back to `{}`, whose column would change; name it in `relations(..)` of their resource",
+            "its records have no belongs-to or morph-to back to `{}`, whose column would change; name it in `relations(..)` of their resource",
             info.model_name
         ),
     };
@@ -1326,19 +1344,42 @@ pub(crate) fn related_resources<'a>(
                     parent.plural
                 ));
             }
+            for resource in &found {
+                resource::of_morph(resources, resource.info().morph)
+                    .map_err(|problem| format!("{path} of `{}`: {problem}", parent.plural))?;
+            }
             Ok(found)
         }
     }
 }
 
-/// What ties a record of the related resource of `parent`'s relation to its parent: the related
-/// resource, the column of its belongs-to back that holds the parent's value, and the parent's
-/// column it holds (the key without one). `None` when it has no belongs-to back.
+/// What ties a record of a related resource to its parent, by its belongs-to or morph-to back.
+#[derive(Clone, Copy)]
+pub(crate) struct Tie<'a> {
+    /// The related resource.
+    pub child: &'a Arc<dyn AnyResource>,
+    /// The column that holds the parent's value.
+    pub foreign_key: &'static str,
+    /// The parent's column that value is of, the key without one.
+    pub owner: Option<Owner>,
+    /// By a morph-to, the column that holds what the parent is, and the name it holds for it.
+    pub kind: Option<(&'static str, &'static str)>,
+}
+
+impl Tie<'_> {
+    /// The columns that tie the record.
+    pub(crate) fn columns(&self) -> impl Iterator<Item = &'static str> {
+        std::iter::once(self.foreign_key).chain(self.kind.map(|(column, _)| column))
+    }
+}
+
+/// What ties a record of the related resource of `parent`'s relation to its parent; `None` when
+/// it has no relation back.
 pub(crate) fn tie<'a>(
     resources: &'a BTreeMap<String, Arc<dyn AnyResource>>,
     parent: &Info,
     relation: &RelationSpec,
-) -> Option<(&'a Arc<dyn AnyResource>, &'static str, Option<Owner>)> {
+) -> Option<Tie<'a>> {
     let back = inverse(resources, parent, relation).ok().flatten()?;
     let child = related_resources(resources, parent, relation)
         .ok()?
@@ -1346,7 +1387,18 @@ pub(crate) fn tie<'a>(
         .next()?;
     let spec = child.relations().iter().find(|candidate| candidate.name == back)?;
     match spec.kind {
-        RelationKind::BelongsTo { foreign_key, owner } => Some((child, foreign_key, owner)),
+        RelationKind::BelongsTo { foreign_key, owner } => Some(Tie {
+            child,
+            foreign_key,
+            owner,
+            kind: None,
+        }),
+        RelationKind::MorphTo { type_column, id_column } => Some(Tie {
+            child,
+            foreign_key: id_column,
+            owner: None,
+            kind: Some((type_column, parent.morph)),
+        }),
         _ => None,
     }
 }

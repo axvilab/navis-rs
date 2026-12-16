@@ -11,7 +11,7 @@ use laravel::stream::{self, BoxStream, StreamExt};
 use super::cell::{self, CellValue};
 use super::columns::Arranged;
 use super::list::{Shape, ViewContext};
-use super::{ManyCell, ManyReader, Read, TitleLookup};
+use super::{ManyCell, ManyReader, MorphColumn, Read, TitleLookup};
 use crate::format::Formats;
 use crate::i18n::Names;
 
@@ -25,6 +25,8 @@ const BOM: &str = "\u{feff}";
 /// holds money in the currency's smallest unit.
 pub(crate) struct CsvColumn<M> {
     read: Read<M>,
+    /// The morph-to the column shows.
+    morph: Option<MorphColumn<M>>,
     minor_digits: Option<u32>,
     related: Option<Related>,
 }
@@ -39,6 +41,9 @@ pub(crate) struct Related {
     /// A to-many column: what reads its values from a row's JSON, and the name of the related
     /// model's key there; `None` while the user doesn't see the related resource.
     pub many: Option<Option<(ManyReader, &'static str)>>,
+    /// A morph-to's column: for each model whose resource the user sees, its morph name, what the
+    /// resource calls one of its records, and the lookup that reads them.
+    pub kinds: Vec<(&'static str, String, usize)>,
 }
 
 /// The file's headings and columns: the columns the user shows, in their order, each headed as
@@ -73,6 +78,7 @@ pub(crate) fn columns<M: Model>(
         headings.push(heading);
         columns.push(CsvColumn {
             read: column.read.clone(),
+            morph: column.morph.clone(),
             minor_digits,
             related: related.remove(column.name.as_ref()),
         });
@@ -137,6 +143,14 @@ async fn chunk_text<M: serde::Serialize + std::fmt::Debug + Sync>(
     for (group, lookup) in lookups.iter().enumerate() {
         let mut values = Vec::new();
         for (column, cells) in columns.iter().zip(&many) {
+            if let (Some(morph), Some(related)) = (&column.morph, &column.related) {
+                let Some((kind, ..)) = related.kinds.iter().find(|(_, _, at)| *at == group) else {
+                    continue;
+                };
+                let of_kind = rows.iter().filter(|row| morph.kind(row).as_deref() == Some(*kind));
+                values.extend(of_kind.map(|row| column.read.value(row).into_owned()));
+                continue;
+            }
             if !column
                 .related
                 .as_ref()
@@ -185,8 +199,11 @@ async fn chunk_text<M: serde::Serialize + std::fmt::Debug + Sync>(
                 let Some(value) = value else {
                     return String::new();
                 };
+                let kind = column.morph.as_ref().and_then(|morph| morph.kind(row));
+                let kind = related.kinds.iter().find(|(name, ..)| kind.as_deref() == Some(*name));
                 let found = related
                     .group
+                    .or(kind.map(|(_, _, group)| *group))
                     .and_then(|group| titles.get(group))
                     .and_then(|found| found.get(&value.plain()));
                 let Some(record) = found else {
@@ -194,7 +211,10 @@ async fn chunk_text<M: serde::Serialize + std::fmt::Debug + Sync>(
                 };
                 match related.show.and_then(|show| record.values.get(show)) {
                     Some(shown) => value_text(cell::read(shown.clone()).1, column.minor_digits),
-                    None => value_text(Some(CellValue::Text(record.title.clone())), None),
+                    None => {
+                        let title = record.titled_as(kind.map(|(_, label, _)| label.as_str()));
+                        value_text(Some(CellValue::Text(title)), None)
+                    }
                 }
             }))
         })

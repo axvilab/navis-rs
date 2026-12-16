@@ -509,6 +509,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let mut related = HashMap::new();
             for column in shape.columns() {
                 let (show, many) = match (&column.relation, &column.many) {
+                    _ if column.morph.is_some() => (None, None),
                     (Some(relation), _) => (relation.show, None),
                     (None, Some(many)) => {
                         let seen = seen_model(cx, many.related);
@@ -524,6 +525,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                         show,
                         hidden,
                         many,
+                        kinds: Vec::new(),
                     },
                 );
             }
@@ -534,6 +536,12 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 for column in group.columns {
                     if let Some(found) = related.get_mut(column.name.as_ref()) {
                         found.group = Some(at);
+                    }
+                }
+                for column in group.morphs {
+                    if let Some(found) = related.get_mut(column.name.as_ref()) {
+                        let info = group.resource.info();
+                        found.kinds.push((info.morph, info.label(cx.i18n, cx.lang), at));
                     }
                 }
             }
@@ -717,7 +725,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn aggregate_value<'a>(
         &'a self,
         request: &'a Request,
-        foreign_key: &'static str,
+        (foreign_key, kind): PointsBack,
         function: Function,
         column: &'static str,
         outer: String,
@@ -725,8 +733,11 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         Box::pin(async move {
             use laravel::db::{self, col};
             let scoped = R::scoped(request).await?;
-            let rows = db::table(db::sub(scoped.clone(), RELATED))
+            let mut rows = db::table(db::sub(scoped.clone(), RELATED))
                 .filter(col(format!("{RELATED}.{foreign_key}")).eq(col(outer)));
+            if let Some((column, kind)) = kind {
+                rows = rows.filter(col(format!("{RELATED}.{column}")).eq(kind));
+            }
             let value = col(format!("{RELATED}.{column}"));
             let value = match function {
                 // A row without related records shows a total of 0, so it sorts as 0: the sum
@@ -744,6 +755,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 Function::Avg => value.avg(),
             };
             Ok(db::expr(rows.select([value])))
+        })
+    }
+
+    fn seen_keys<'a>(&'a self, request: &'a Request) -> Boxed<'a, Builder> {
+        Box::pin(async move {
+            let key = <R::Model as Model>::META.key.name();
+            Ok(R::scoped(request).await?.select_column(key))
         })
     }
 
@@ -1028,9 +1046,10 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         if !matches!(filter.shape, FilterShape::Records) {
             return Ok(None);
         }
-        Ok(filter.relation.as_ref().map(|relation| match relation {
-            FilterRelation::BelongsTo { related, owner, .. } => (*related, *owner),
-            FilterRelation::Many { related, .. } => (*related, None),
+        Ok(filter.relation.as_ref().and_then(|relation| match relation {
+            FilterRelation::BelongsTo { related, owner, .. } => Some((*related, *owner)),
+            FilterRelation::Many { related, .. } => Some((*related, None)),
+            FilterRelation::Morph { .. } => None,
         }))
     }
 
@@ -1576,7 +1595,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         removed: Removed,
         picking: Option<&'a form::Picker>,
         seen: Seen<'a>,
-        cell: Option<&'static str>,
+        only: &'a [&'static str],
     ) -> Boxed<'a, Saved> {
         Box::pin(async move {
             let Some(record) = self.editable(request, key).await? else {
@@ -1586,14 +1605,14 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let rows = std::mem::take(&mut removed.rows);
             let uploads = self
                 .uploads(removed, true, &self.fields_withheld(request)?)
-                .of_cell(cell);
+                .of_only(only);
             let links = Links::default();
             // The record and its links together, or neither.
             let saved =
                 laravel::db::transaction(async |_| match R::update(request, record, &uploads, &links).await? {
                     Ok(record) => {
                         let mut gone = Vec::new();
-                        if cell.is_none() {
+                        if only.is_empty() {
                             self.write_links(request, &record, links.take(), seen, false).await?;
                             gone = self
                                 .write_rows(request, &record, links.take_rows(), &rows, seen)

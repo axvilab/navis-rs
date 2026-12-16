@@ -1,10 +1,11 @@
 use laravel::db::seeder;
-use laravel::model::{create, joined, update};
+use laravel::model::{MorphType, create, joined, update};
 use laravel::storage;
 use laravel::time::civil::date;
 
 use crate::models::{
-    Address, Category, Collection, Customer, Order, OrderLine, OrderStatus, Origin, Placement, Product, Status, User,
+    Address, Category, Collection, Customer, Note, Order, OrderLine, OrderStatus, Origin, Placement, Product, Status,
+    User,
 };
 
 /// The demo's data: two accounts and a shop's worth of products.
@@ -16,7 +17,8 @@ pub async fn demo() -> laravel::Result<()> {
     customers().await?;
     addresses().await?;
     order_lines().await?;
-    wishlists().await
+    wishlists().await?;
+    notes().await
 }
 
 /// An admin who may enter the panel, one who doesn't see what the products cost the shop, a
@@ -295,6 +297,47 @@ async fn wishlists() -> laravel::Result<()> {
             .map(|at| products[usize::try_from(customer.id * 13 + at * 7).unwrap_or(0) % products.len()])
             .collect();
         customer.wishlist().attach(wanted).await?;
+    }
+    Ok(())
+}
+
+/// Notes on every third product and every fifth order, of which some have the same number.
+async fn notes() -> laravel::Result<()> {
+    const ON_PRODUCTS: [&str; 4] = [
+        "The supplier changes the packaging next month.",
+        "Two came back with a loose splice, check the next delivery.",
+        "Customers ask for a longer one.",
+        "Photograph it again, the colour is off.",
+    ];
+    const ON_ORDERS: [&str; 4] = [
+        "Call before delivery, the gate is locked.",
+        "Pack the fragile part on top.",
+        "The customer collects it at the shop.",
+        "Asked to ship together with the next order.",
+    ];
+    if Note::query().count().await? > 0 {
+        return Ok(());
+    }
+    let text = |texts: &[&'static str; 4], id: i64| texts[usize::try_from(id).unwrap_or(0) % texts.len()];
+    for product in Product::query().get().await? {
+        if product.id % 3 == 1 {
+            create!(Note {
+                body: text(&ON_PRODUCTS, product.id),
+                about_type: MorphType::of::<Product>(),
+                about_id: product.id,
+            })
+            .await?;
+        }
+    }
+    for order in Order::query().get().await? {
+        if order.id % 5 == 1 {
+            create!(Note {
+                body: text(&ON_ORDERS, order.id),
+                about_type: MorphType::of::<Order>(),
+                about_id: order.id,
+            })
+            .await?;
+        }
     }
     Ok(())
 }

@@ -34,7 +34,26 @@ pub(super) async fn relation_query<M: Model>(
         let Some(by) = &filter.relation else {
             continue;
         };
-        let Some(related) = seen_model(cx, by.related()) else {
+        if let (
+            FilterRelation::Morph {
+                type_column, id_column, ..
+            },
+            Chosen::Kinds(kinds),
+        ) = (by, &chosen)
+        {
+            let held = |column: &str| laravel::db::col(format!("{}.{column}", M::META.table));
+            // A record out of the user's sight isn't found by what it is either.
+            let mut any = Vec::new();
+            for kind in kinds {
+                if let Some(related) = seen_morph(cx, kind) {
+                    let seen = held(id_column).is_in(related.seen_keys(request).await?);
+                    any.push(held(type_column).eq(kind.clone()) & seen);
+                }
+            }
+            query.filters.push(laravel::db::any(any));
+            continue;
+        }
+        let Some(related) = by.related().and_then(|model| seen_model(cx, model)) else {
             continue;
         };
         match (by, chosen) {
@@ -82,10 +101,8 @@ pub(super) async fn relation_query<M: Model>(
                     Many::Titles(_) | Many::Count => (many.count_expr)(kept),
                     Many::Exists => laravel::db::expr((many.exists_where)(kept)),
                     Many::Of(function, of) => {
-                        let (foreign_key, outer) = pointing_back::<M>(cx, parent, many.relation, related)?;
-                        related
-                            .aggregate_value(request, foreign_key, function, of, outer)
-                            .await?
+                        let (back, outer) = pointing_back::<M>(cx, parent, many.relation, related)?;
+                        related.aggregate_value(request, back, function, of, outer).await?
                     }
                 });
             }
@@ -149,14 +166,16 @@ pub(super) fn seen_filters<M: Model>(shape: &Shape<'_, M>, mut state: ListState,
     if shape.group(&state).is_some_and(|group| !seen_group(group, cx)) {
         state.group = None;
     }
-    state.filters.retain(|(name, _)| {
-        let relation = shape
-            .table()
-            .filters
-            .iter()
-            .find(|filter| filter.name == name.as_str())
-            .and_then(|filter| filter.relation.as_ref());
-        relation.is_none_or(|by| seen_model(cx, by.related()).is_some())
+    let filters = &shape.table().filters;
+    let relation = |name: &str| filters.iter().find(|filter| filter.name == name)?.relation.as_ref();
+    state.filters.retain_mut(|(name, text)| match relation(name) {
+        None => true,
+        Some(FilterRelation::Morph { .. }) => {
+            let seen: Vec<&str> = text.split(',').filter(|kind| seen_morph(cx, kind).is_some()).collect();
+            *text = seen.join(",");
+            !text.is_empty()
+        }
+        Some(by) => by.related().is_some_and(|model| seen_model(cx, model).is_some()),
     });
     state
 }
@@ -190,17 +209,30 @@ pub(super) async fn relation_filters<M: Model>(
         let Some(by) = &filter.relation else {
             continue;
         };
-        let Some(related) = seen_model(cx, by.related()) else {
+        if let FilterRelation::Morph { parses, .. } = by {
+            let kinds: Vec<_> = seen_kinds(cx, *parses)
+                .map(|related| (related.info().morph, related.info().plural(cx.i18n, cx.lang)))
+                .collect();
+            if !kinds.is_empty() {
+                let view = list::RelationFilter {
+                    kinds,
+                    ..Default::default()
+                };
+                filters.insert(filter.name, view);
+            }
+            continue;
+        }
+        let Some((model, related)) = by.related().and_then(|model| Some((model, seen_model(cx, model)?))) else {
             continue;
         };
         let mut view = list::RelationFilter::default();
         if matches!(filter.shape, FilterShape::Records) {
             let owner = match by {
                 FilterRelation::BelongsTo { owner, .. } => *owner,
-                FilterRelation::Many { .. } => None,
+                _ => None,
             };
             let picker = form::Picker {
-                related: by.related(),
+                related: model,
                 narrowing: None,
                 owner,
                 title: None,
@@ -248,14 +280,19 @@ pub(super) async fn relation_filters<M: Model>(
     Ok(filters)
 }
 
-/// The related records' column that points back to the rows of `parent`'s relation `name`, and
-/// the rows' column it holds the value of, named with the rows' table.
+/// The column of related records that points back to other rows, and, when a morph-to does, the
+/// column that says what they are with the name it holds for them.
+pub(super) type PointsBack = (&'static str, Option<(&'static str, &'static str)>);
+
+/// The related records' column that points back to the rows of `parent`'s relation `name`, with
+/// the column and the name that say what the rows are when a morph-to points back; and the rows'
+/// column it holds the value of, named with the rows' table.
 fn pointing_back<M: Model>(
     cx: &ViewContext<'_>,
     (info, relations): (&Info, &[RelationSpec]),
     name: &str,
     related: &Arc<dyn AnyResource>,
-) -> laravel::Result<(&'static str, String)> {
+) -> laravel::Result<(PointsBack, String)> {
     let back = relations
         .iter()
         .find(|relation| relation.name == name)
@@ -268,8 +305,12 @@ fn pointing_back<M: Model>(
     match back.map(|relation| &relation.kind) {
         Some(RelationKind::BelongsTo { foreign_key, owner }) => {
             let held = owner.map_or(M::META.key.name(), |owner| owner.name);
-            Ok((foreign_key, format!("{}.{held}", M::META.table)))
+            Ok(((foreign_key, None), format!("{}.{held}", M::META.table)))
         }
+        Some(RelationKind::MorphTo { type_column, id_column }) => Ok((
+            (id_column, Some((type_column, info.morph))),
+            format!("{}.{}", M::META.table, M::META.key.name()),
+        )),
         _ => Err(laravel::Error::msg(format!(
             "Navis: `{}::{name}` has no relation back that a sort could follow",
             M::META.name
@@ -283,12 +324,37 @@ pub(super) fn seen_model<'a>(cx: &ViewContext<'a>, model: TypeId) -> Option<&'a 
     cx.visible.contains(&related.info().slug).then_some(related)
 }
 
+/// The resource of the model a morph-to names `morph`, when the user sees it.
+fn seen_morph<'a>(cx: &ViewContext<'a>, morph: &str) -> Option<&'a dyn AnyResource> {
+    let seen = Seen {
+        resources: &cx.panel.resources,
+        visible: cx.visible,
+    };
+    seen.of_morph(morph)
+}
+
+/// The resources the user sees of the models a morph-to leads to: those whose morph name `parses`
+/// knows.
+fn seen_kinds<'a>(
+    cx: &ViewContext<'a>,
+    parses: fn(&str) -> bool,
+) -> impl Iterator<Item = &'a Arc<dyn AnyResource>> + use<'a> {
+    let (resources, visible) = (&cx.panel.resources, cx.visible);
+    let of_kind = move |related: &&Arc<dyn AnyResource>| {
+        let info = related.info();
+        parses(info.morph) && visible.contains(&info.slug)
+    };
+    resources.values().filter(of_kind)
+}
+
 /// Columns of relations that lead to one related resource and read one of its columns, the key
 /// or `owner`: their records are read with one query.
 pub(super) struct RelatedGroup<'a, 'c, M> {
     pub(super) resource: &'a Arc<dyn AnyResource>,
     pub(super) owner: Option<&'static str>,
     pub(super) columns: Vec<&'c ColumnSpec<M>>,
+    /// The morph-to columns some of whose rows may lead to the resource.
+    pub(super) morphs: Vec<&'c ColumnSpec<M>>,
 }
 
 impl<M: std::fmt::Debug> RelatedGroup<'_, '_, M> {
@@ -308,6 +374,14 @@ impl<M: std::fmt::Debug> RelatedGroup<'_, '_, M> {
                 None => values.extend(rows.iter().map(|row| column.read.value(row).into_owned())),
             }
         }
+        let kind = self.resource.info().morph;
+        for column in &self.morphs {
+            let Some(morph) = &column.morph else {
+                continue;
+            };
+            let of_kind = rows.iter().filter(|row| morph.kind(row).as_deref() == Some(kind));
+            values.extend(of_kind.map(|row| column.read.value(row).into_owned()));
+        }
         values
     }
 }
@@ -320,6 +394,12 @@ pub(super) fn related_groups<'a, 'c, M: Model>(
 ) -> Vec<RelatedGroup<'a, 'c, M>> {
     let mut groups: Vec<RelatedGroup<'a, 'c, M>> = Vec::new();
     for column in shape.columns() {
+        if let Some(morph) = &column.morph {
+            for resource in seen_kinds(cx, morph.parses) {
+                group_of(&mut groups, resource, None).morphs.push(column);
+            }
+            continue;
+        }
         let (resource, owner) = match (&column.relation, &column.many) {
             (Some(relation), _) => (seen_related(cx, relation), relation.owner),
             (None, Some(many)) if matches!(many.shows, Many::Titles(_)) => (seen_model(cx, many.related), None),
@@ -328,19 +408,30 @@ pub(super) fn related_groups<'a, 'c, M: Model>(
         let Some(resource) = resource else {
             continue;
         };
-        let group = groups
-            .iter_mut()
-            .find(|group| group.resource.info().slug == resource.info().slug && group.owner == owner);
-        match group {
-            Some(group) => group.columns.push(column),
-            None => groups.push(RelatedGroup {
-                resource,
-                owner,
-                columns: vec![column],
-            }),
-        }
+        group_of(&mut groups, resource, owner).columns.push(column);
     }
     groups
+}
+
+/// The group of `groups` that reads `resource`'s records by `owner`, added when there is none.
+fn group_of<'g, 'a, 'c, M>(
+    groups: &'g mut Vec<RelatedGroup<'a, 'c, M>>,
+    resource: &'a Arc<dyn AnyResource>,
+    owner: Option<&'static str>,
+) -> &'g mut RelatedGroup<'a, 'c, M> {
+    let found = groups
+        .iter()
+        .position(|group| group.resource.info().slug == resource.info().slug && group.owner == owner);
+    let at = found.unwrap_or(groups.len());
+    if found.is_none() {
+        groups.push(RelatedGroup {
+            resource,
+            owner,
+            columns: Vec::new(),
+            morphs: Vec::new(),
+        });
+    }
+    &mut groups[at]
 }
 
 /// The columns of related models `columns` show.
@@ -399,6 +490,8 @@ pub(super) async fn page_titles<'a, M: Model + std::fmt::Debug>(
     for column in shape.columns() {
         if column.relation.is_some() || column.many.is_some() {
             titles.insert(column.name.to_string(), ColumnTitles::Hidden);
+        } else if column.morph.is_some() {
+            titles.insert(column.name.to_string(), ColumnTitles::Kinds(HashMap::new()));
         }
     }
     for group in related_groups(shape, cx) {
@@ -407,6 +500,16 @@ pub(super) async fn page_titles<'a, M: Model + std::fmt::Debug>(
         let related = group.resource;
         let records = Arc::new(related.records(request, group.owner, &shows, values).await?);
         let link = cx.panel.url(&format!("/{}", related.info().slug));
+        for column in group.morphs {
+            if let Some(ColumnTitles::Kinds(kinds)) = titles.get_mut(column.name.as_ref()) {
+                let titles = KindTitles {
+                    label: related.info().label(cx.i18n, cx.lang),
+                    link: link.clone(),
+                    records: Arc::clone(&records),
+                };
+                kinds.insert(related.info().morph, titles);
+            }
+        }
         for column in group.columns {
             let show = column.relation.as_ref().and_then(|relation| relation.show);
             titles.insert(

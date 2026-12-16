@@ -67,11 +67,12 @@ pub(crate) async fn store<U: PanelUser>(
         Some(via) => Some(via_of(&state, &visit, &request, resource.as_ref(), via).await?),
         None => None,
     };
-    if let Some((via, _)) = via.as_ref().filter(|(via, _)| !via.foreign_key.is_empty()) {
+    if let Some(fill) = via.as_ref().and_then(|(via, _)| via.fill.clone()) {
         // Tied to the list's record, whatever the form sent.
-        let (field, value) = (via.foreign_key, via.value.clone());
         request.transform_input(move |input| {
-            input.insert(field.to_owned(), Value::String(value.clone()));
+            for (field, value) in fill.values() {
+                input.insert(field.to_owned(), Value::from(value));
+            }
         });
     }
     // Read for `via` already, the list's record is there for a `store` that takes its parent.
@@ -118,7 +119,7 @@ pub(crate) async fn store<U: PanelUser>(
     };
     let via = within.zip(shown.as_ref()).map(|(query, shown)| crate::resource::Via {
         query,
-        foreign_key: shown.foreign_key,
+        foreign_key: shown.fill.as_ref().map_or("", |fill| fill.foreign_key),
         attach: shown.attach.clone(),
     });
     if let Some(only) = precognitive(&request) {
@@ -272,7 +273,7 @@ pub(crate) async fn update<U: PanelUser>(
             let own = resource.stand_ins(&request, Some(&key), visit.seen(&state)).await?;
             put_stand_ins(&mut request, own);
             resource
-                .update(&request, &key, removed, picker, visit.seen(&state), None)
+                .update(&request, &key, removed, picker, visit.seen(&state), &[])
                 .await?
         }
     };
@@ -479,12 +480,15 @@ pub(super) struct Conditions {
 }
 
 impl Conditions {
-    /// `all`, for a record's form of which only `field` was sent, changed to `value`: the others
-    /// hold what the record has.
-    pub(super) fn of_change(all: Vec<Condition>, field: &str, value: Value) -> Self {
+    /// `all`, for a record's form of which only `changes` were sent, the fields with their new
+    /// values: the others hold what the record has.
+    pub(super) fn of_changes(all: Vec<Condition>, changes: &[(&'static str, Value)]) -> Self {
+        let sent = changes
+            .iter()
+            .map(|(field, value)| ((*field).to_owned(), value.clone()));
         Self {
             all,
-            sent: std::iter::once((field.to_owned(), value)).collect(),
+            sent: sent.collect(),
         }
     }
 
