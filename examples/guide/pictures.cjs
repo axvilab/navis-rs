@@ -1,0 +1,112 @@
+// Takes the pictures of the documentation from the guide's panel, light and dark.
+//
+//   PUPPETEER=<path to puppeteer-core> node examples/guide/pictures.cjs [name ...]
+//
+// The panel must be running with its data seeded; ADDRESS says where, CHROME which browser.
+const fs = require('fs')
+const path = require('path')
+const puppeteer = require(process.env.PUPPETEER || 'puppeteer-core')
+
+const address = process.env.ADDRESS || 'http://127.0.0.1:8096'
+const docs = path.join(__dirname, '../../docs')
+const product = '/admin/products/1/edit'
+
+// `fields` are the form's fields in the picture, one under another; the rest of the page is hidden.
+// `open` runs before it is taken, and `below` is the room for what then hangs under the fields.
+const pictures = [
+  { file: 'fields/switch', page: product, fields: ['is_featured'] },
+  { file: 'fields/select', page: product, fields: ['category'] },
+  { file: 'fields/select-search', page: product, fields: ['origin'], open: search('origin', 'po'), below: 80 },
+  { file: 'fields/buttons', page: product, fields: ['status'] },
+  { file: 'fields/radio', page: product, fields: ['delivery'] },
+  { file: 'fields/fitting-choices', page: product, fields: ['category', 'size'] },
+  { file: 'fields/fitting-choices-waiting', page: '/admin/products/create', fields: ['category', 'size'] },
+  { file: 'fields/checkboxes', page: product, fields: ['finishes'] },
+  { file: 'fields/select-several', page: product, fields: ['ships_to'] },
+]
+
+const width = 720
+const room = 32
+
+function search(field, text) {
+  return async (page) => {
+    await page.click(`#nv-field-${field} + .ts-wrapper .ts-control`)
+    await pause()
+    await page.keyboard.type(text, { delay: 60 })
+    await pause()
+  }
+}
+
+// Long enough for a list to open and to be searched.
+function pause() {
+  return new Promise((done) => setTimeout(done, 500))
+}
+
+async function signIn(page) {
+  await page.goto(`${address}/admin/login`, { waitUntil: 'networkidle0' })
+  await page.type('[name=email]', 'demo@example.com')
+  await page.type('[name=password]', 'demo')
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.click('form button[type=submit]')])
+}
+
+// Leaves only the named fields, in the middle 400 pixels: a phone shows little more than those.
+function isolate(fields) {
+  // A list's field is named `finishes[]` or `finishes[0]`.
+  const control = (field) => document.querySelector(`[name="${field}"], [name^="${field}["]`)
+  const grid = control(fields[0]).closest('.nv-form-grid')
+  const kept = fields.map((field) => {
+    let item = control(field)
+    while (item.parentElement !== grid) item = item.parentElement
+    return item
+  })
+  for (const item of grid.children) if (!kept.includes(item)) item.style.display = 'none'
+  for (let parent = grid; parent !== document.body; parent = parent.parentElement) {
+    for (const other of parent.parentElement.children) if (other !== parent) other.style.display = 'none'
+    Object.assign(parent.parentElement.style, { display: 'block', padding: 0, margin: 0, maxWidth: 'none' })
+  }
+  Object.assign(grid.style, {
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    width: '400px',
+    margin: '0 auto',
+    paddingTop: '32px',
+  })
+  return grid.getBoundingClientRect().bottom
+}
+
+async function take(page, picture, theme) {
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: theme }])
+  const answer = await page.goto(address + picture.page, { waitUntil: 'networkidle0' })
+  if (!answer.ok()) throw new Error(`${picture.page} answers ${answer.status()}`)
+
+  const bottom = await page.evaluate(isolate, picture.fields)
+  if (picture.open) await picture.open(page)
+
+  const [folder, name] = picture.file.split('/')
+  const file = path.join(docs, folder, 'images', `${name}-${theme}.png`)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const height = Math.ceil(bottom + room + (picture.below || 0))
+  await page.screenshot({ path: file, clip: { x: 0, y: 0, width, height } })
+  console.log(path.relative(docs, file))
+}
+
+async function main() {
+  const wanted = process.argv.slice(2)
+  const browser = await puppeteer.launch({
+    executablePath: process.env.CHROME || '/usr/bin/google-chrome',
+    headless: 'new',
+    args: ['--hide-scrollbars'],
+  })
+  const page = await browser.newPage()
+  await page.setViewport({ width, height: 900, deviceScaleFactor: 2 })
+  await signIn(page)
+  for (const picture of pictures) {
+    if (wanted.length && !wanted.includes(picture.file)) continue
+    for (const theme of ['light', 'dark']) await take(page, picture, theme)
+  }
+  await browser.close()
+}
+
+main().catch((error) => {
+  console.error(error)
+  process.exit(1)
+})

@@ -1,0 +1,78 @@
+---
+title: All fields
+summary: Every field of a Navis form at a glance, which type draws it and where to read about it.
+order: 1
+---
+
+# All fields
+
+A field is a column you name. What it looks like follows from its type in the input struct, so most
+fields need one line:
+
+```rust
+fn form(form: Form<Product>) -> Form<Product> {
+    form.field(Product::name)
+        .field(Product::is_featured)
+        // …
+}
+```
+
+Methods after a field change that field, up to the next `.field(..)`:
+
+```rust
+.field(Product::is_featured)
+.label("Featured")
+.helper("Shown on the shop's front page.")
+```
+
+![A switch called Featured with a line of help under it](images/switch-light.png)
+
+A method that doesn't fit the field's type doesn't compile, so the editor offers only those that
+do.
+
+## Which type draws what
+
+| Type in the input struct | Field | Can also be |
+|---|---|---|
+| `String` | a line of text | several lines, Markdown, with suggestions |
+| `i64`, `i32`, `f64` | a number | an amount of money |
+| `bool` | [a switch](choices.md#a-switch) | |
+| an enum | [a select](choices.md#a-select) | [with search](choices.md#with-search), [buttons](choices.md#buttons), [radio buttons](choices.md#radio-buttons) |
+| `Vec` of an enum | [boxes to tick](choices.md#several-values) | a select of several |
+| `Date`, `Time`, `Timestamp` | a date, a time, or both | |
+| `UploadedFile` | an upload | a picture with its preview |
+| `Vec<String>` | a list of lines | |
+| `Vec` of a struct | a list of small forms | |
+| the key of another record | a select of records | with a button to create one |
+
+An `Option` around any of them makes the field optional.
+
+## What they look like
+
+### [Switch](choices.md#a-switch)
+
+![A switch](images/switch-light.png)
+
+### [Select](choices.md#a-select)
+
+![A select](images/select-light.png)
+
+### [Select with search](choices.md#with-search)
+
+![A select with its list open](images/select-search-light.png)
+
+### [Buttons](choices.md#buttons)
+
+![A row of buttons](images/buttons-light.png)
+
+### [Radio buttons](choices.md#radio-buttons)
+
+![Radio buttons](images/radio-light.png)
+
+### [Boxes to tick](choices.md#several-values)
+
+![Boxes to tick](images/checkboxes-light.png)
+
+### [Select of several](choices.md#several-values)
+
+![A select with chips](images/select-several-light.png)
