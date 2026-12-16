@@ -449,15 +449,15 @@ const MESSAGES: [&str; 59] = [
 /// `errors` with each field named by its label in `labels` (the field's name and its label in
 /// `lang`), and the framework's messages translated. A message the panel doesn't know, such as
 /// one the application wrote, keeps its words, with the field's name in words put as its label.
-pub(crate) fn relabel(
+pub(crate) fn relabel<F: AsRef<str>>(
     errors: laravel::validation::InvalidInput,
-    labels: &[(&str, String)],
+    labels: &[(F, String)],
     i18n: &I18n,
     lang: &str,
 ) -> laravel::validation::InvalidInput {
     let mut out = laravel::validation::InvalidInput::new();
     for (field, messages) in errors.errors() {
-        let label = labels.iter().find(|(name, _)| name == field).map(|(_, label)| label);
+        let label = label_of(field, labels);
         for message in messages {
             let message = match label {
                 Some(label) => relabelled(message, &field.replace('_', " "), label, i18n, lang),
@@ -477,9 +477,9 @@ pub(crate) fn relabel(
 /// [`relabel`] does. A page's form goes back to its page the framework's way, with its messages
 /// in English and its fields named by their names in words, since the framework has no
 /// translations of its own; the page, which knows its fields' labels, says them again here.
-pub(crate) fn relabel_flashed(
+pub(crate) fn relabel_flashed<F: AsRef<str>>(
     forms: serde_json::Value,
-    labels: &[(&str, String)],
+    labels: &[(F, String)],
     i18n: &I18n,
     lang: &str,
 ) -> serde_json::Value {
@@ -491,7 +491,7 @@ pub(crate) fn relabel_flashed(
             continue;
         };
         for (field, messages) in fields.iter_mut() {
-            let Some((_, label)) = labels.iter().find(|(name, _)| name == field) else {
+            let Some(label) = label_of(field, labels) else {
                 continue;
             };
             let serde_json::Value::Array(messages) = messages else {
@@ -505,6 +505,20 @@ pub(crate) fn relabel_flashed(
         }
     }
     serde_json::Value::Object(forms)
+}
+
+/// The label of the field an error is about, `lines.2.quantity` by that of `lines.*.quantity`.
+fn label_of<'a, F: AsRef<str>>(field: &str, labels: &'a [(F, String)]) -> Option<&'a str> {
+    let of = |wanted: &str| {
+        let found = labels.iter().find(|(name, _)| name.as_ref() == wanted);
+        found.map(|(_, label)| label.as_str())
+    };
+    of(field).or_else(|| {
+        let mut parts = field.split('.');
+        let (list, index, name) = (parts.next()?, parts.next()?, parts.next()?);
+        index.parse::<usize>().ok()?;
+        of(&format!("{list}.*.{name}"))
+    })
 }
 
 /// One message about the field named `words` in a message, as `label` in `lang`.

@@ -1,46 +1,91 @@
 {#- Rows of a struct's fields: one line each, with buttons to move it and to remove it, and a
     button that adds an empty one. A row's fields are named `parts[0][quantity]`; the script
-    numbers them again whenever rows move. -#}
+    numbers them again whenever rows move.
+
+    `field.owned` is there for the records of a has-many: each row then says its record's key, the
+    form says which records it showed (one that doesn't come back is deleted), and without the
+    script a few empty rows and a box to remove one do what the buttons do. -#}
 {% import "navis::components" as nv %}
-{% macro row(field, index, values) -%}
-<li class="nv-row" data-repeat-row>
+{%- set owned = field.owned %}
+{%- set items = field.items if owned else items %}
+{%- set ordered = not owned or owned.ordered %}
+{% macro row(field, index, values, mark, moves) -%}
+{%- set base = field.name ~ "[" ~ index ~ "]" %}
+{%- set row_problem = error(field.name ~ "." ~ index) if mark else none %}
+<li class="nv-row{% if row_problem %} is-invalid{% endif %}" data-repeat-row>
   {%- for column in field.columns %}
-  {%- set name = field.name ~ "[" ~ index ~ "][" ~ column.name ~ "]" %}
+  {%- set name = base ~ "[" ~ column.name ~ "]" %}
   {%- set id = field.id ~ "-" ~ index ~ "-" ~ column.name %}
   {%- set value = values[column.name] if column.name in values else "" %}
   {%- set problem = error(field.name ~ "." ~ index ~ "." ~ column.name) %}
-  <div class="nv-row-cell{% if problem %} is-invalid{% endif %}" data-control="{{ column.control }}">
+  {%- set off = mark and mark.locked %}
+  {%- set describe %}{% if problem %} aria-invalid="true" aria-describedby="{{ id }}-error"{% endif %}{% if off %} disabled{% endif %}{% endset %}
+  <div class="nv-row-cell{% if problem %} is-invalid{% endif %}" data-control="{{ column.control }}"{% if column.width == "minmax(0, 2fr)" %} data-wide{% endif %}>
     <label class="nv-row-label" for="{{ id }}">{{ column.label }}{% if column.required %}<sup class="nv-required" aria-hidden="true">*</sup>{% endif %}</label>
     {%- if column.control == "checkbox" %}
-    <span class="nv-row-check"><input class="nv-checkbox" type="checkbox" name="{{ name }}" id="{{ id }}" value="1"{% if value in [true, 1, "1", "true"] %} checked{% endif %}></span>
+    {#- An unticked box sends nothing, so "0" goes first. -#}
+    {%- if mark and not off %}<input type="hidden" name="{{ name }}" value="0">{% endif %}
+    <span class="nv-row-check"><input class="nv-checkbox" type="checkbox" name="{{ name }}" id="{{ id }}" value="1"{% if value in [true, 1, "1", "true"] %} checked{% endif %}{{ describe }}></span>
+    {%- elif column.control == "shown" %}
+    {#- The user doesn't see the related records: the row's own, as text, kept as it is. -#}
+    {%- set held = column.others | selectattr("value", "equalto", value | string) | first %}
+    <output class="nv-picker-text" id="{{ id }}">{{ held.label if held else "—" }}</output>
     {%- elif column.control == "select" %}
-    <div class="nv-control{% if problem %} is-invalid{% endif %}"><select class="nv-control-input nv-control-select" name="{{ name }}" id="{{ id }}"{% if problem %} aria-invalid="true"{% endif %}>
-      <option value="">{{ __("Select an option") }}</option>
+    <div class="nv-control{% if problem %} is-invalid{% endif %}"><select class="nv-control-input nv-control-select" name="{{ name }}" id="{{ id }}"{{ describe }}>
+      <option value="">{{ column.placeholder or __("Select an option") }}</option>
       {%- for option in column.options %}<option value="{{ option.value }}"{% if option.value == value | string %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
-    </select></div>
+      {#- What the row holds and the field no longer offers: this row keeps it. -#}
+      {%- for option in column.others if option.value == value | string %}<option value="{{ option.value }}" selected>{{ option.label }}</option>{% endfor %}
+    </select><span class="nv-select-chevron" aria-hidden="true">{{ svg_icon(name="chevron-down") }}</span></div>
     {%- else %}
-    <div class="nv-control{% if problem %} is-invalid{% endif %}"><input class="nv-control-input" type="{{ column.control }}" name="{{ name }}" id="{{ id }}" value="{{ value }}"{% if column.step %} step="{{ column.step }}"{% endif %}{% if problem %} aria-invalid="true"{% endif %}></div>
+    <div class="nv-control{% if problem %} is-invalid{% endif %}"><input class="nv-control-input" type="{{ column.control }}" name="{{ name }}" id="{{ id }}" value="{{ value }}"{% if column.placeholder %} placeholder="{{ column.placeholder }}"{% endif %}{% if column.step %} step="{{ column.step }}"{% endif %}{{ describe }}></div>
     {%- endif %}
-    {%- if problem %}<p class="nv-field-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
+    {%- if problem %}<p class="nv-field-error" id="{{ id }}-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ problem }}</span></p>{% endif %}
   </div>
   {%- endfor %}
   <div class="nv-repeat-actions">
+    {%- if mark and mark.key is not none %}<input type="hidden" name="{{ base }}[{{ field.owned.key }}]" value="{{ mark.key }}">{% endif %}
+    {%- if mark and mark.copy is not none %}<input type="hidden" name="{{ base }}[_copy]" value="{{ mark.copy }}">{% endif %}
+    {%- if moves %}
     {{ nv.icon_button(label=__("Move up"), icon="arrow-up", size="sm", loading=false, attrs={"data-repeat-up": ""}) }}
     {{ nv.icon_button(label=__("Move down"), icon="arrow-down", size="sm", loading=false, attrs={"data-repeat-down": ""}) }}
+    {%- endif %}
+    {%- if not mark or mark.removable %}
     {{ nv.icon_button(label=__("Remove the row"), icon="trash", color="danger", size="sm", loading=false, attrs={"data-repeat-remove": ""}) }}
+    {%- if mark %}
+    <noscript><label class="nv-row-remove"><input class="nv-checkbox" type="checkbox" name="{{ base }}[_remove]" value="1"> {{ __("Remove") }}</label></noscript>
+    {%- endif %}
+    {%- endif %}
   </div>
+  {%- if row_problem %}<p class="nv-field-error" id="{{ field.id }}-{{ index }}-error">{{ svg_icon(name="circle-exclamation-point") }}<span>{{ row_problem }}</span></p>{% endif %}
 </li>
 {%- endmacro %}
-<div class="nv-rows" data-repeat data-repeat-name="{{ field.name }}" data-repeat-id="{{ field.id }}" style="--nv-row-template: {{ field.columns | map(attribute="width") | join(" ") }}">
+{%- set blank = {"key": none, "copy": none, "locked": false, "removable": true} if owned else none %}
+<div class="nv-rows" id="{{ field.id }}" tabindex="-1" data-repeat data-repeat-name="{{ field.name }}" data-repeat-id="{{ field.id }}"
+  {%- if owned and owned.most is not none %} data-repeat-most="{{ owned.most }}" data-repeat-full="{{ trans_choice("One row at most.|:count rows at most.", count=owned.most) }}"{% endif %} data-repeat-added="{{ __("Row added.") }}" data-repeat-removed="{{ __("Row removed.") }}" style="--nv-row-template: {{ field.columns | map(attribute="width") | join(" ") }}">
+  {%- if owned %}
+  {%- for key in owned.shown %}<input type="hidden" name="_shown[{{ field.name }}][]" value="{{ key }}">{% endfor %}
+  {%- endif %}
   <div class="nv-rows-head" aria-hidden="true">
     {%- for column in field.columns %}<span>{{ column.label }}{% if column.required %}<sup class="nv-required">*</sup>{% endif %}</span>{% endfor %}<span></span>
   </div>
   <ol class="nv-rows-list" data-repeat-list>
     {%- for values in items %}
-    {{ row(field, loop.index0, values) }}
+    {{ row(field, loop.index0, values, owned.rows[loop.index0] if owned else none, ordered) }}
     {%- endfor %}
+    {%- if owned and owned.spare and not field.disabled %}
+    {#- Numbered far from the others: a page the script puts in place has them too, unseen, and a
+        row it adds must not share their names. -#}
+    <noscript>
+    {%- for spare in range(owned.spare) %}
+    {{ row(field, 100000 + spare, {}, {"key": none, "copy": none, "locked": false, "removable": false}, false) }}
+    {%- endfor %}
+    </noscript>
+    {%- endif %}
   </ol>
   <p class="nv-rows-empty">{{ __("No rows yet.") }}</p>
-  <template data-repeat-template>{{ row(field, "__index__", {}) }}</template>
+  {%- if not owned or owned.adds %}
+  <template data-repeat-template>{{ row(field, "__index__", {}, blank, ordered) }}</template>
   {{ nv.button(label=__("Add a row"), variant="soft", color="gray", size="sm", icon="plus", class="nv-rows-add", loading=false, attrs={"data-repeat-add": ""}) }}
+  {%- endif %}
 </div>

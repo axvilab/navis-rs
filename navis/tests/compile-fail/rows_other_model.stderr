@@ -1,0 +1,41 @@
+error[E0277]: `StoreLine` can't fill a `Line`
+  --> tests/compile-fail/rows_other_model.rs:37:44
+   |
+37 | #[navis::resource(input = StoreOrder, rows(lines))]
+   |                                            ^^^^^ expected a struct that derives `Fill`
+   |
+   = note: derive `Fill` with `#[fills(Line)]`
+help: the trait `Fill<Line>` is not implemented for `StoreLine`
+      but trait `Fill<Order>` is implemented for it
+  --> tests/compile-fail/rows_other_model.rs:20:1
+   |
+20 | #[laravel::input(fills = Order)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `Order`, found `Line`
+note: required by a bound in `navis::relation::rows::<impl navis::relation::ModelDeclaration<M, N>>::rows`
+  --> src/relation/rows.rs
+   |
+   | impl<M: Model, N: Model + std::fmt::Debug> ModelDeclaration<M, N> {
+...
+   |     pub fn rows<I, V>(
+...
+   |         V::Row: Fill<N> + serde::de::DeserializeOwned + Send + 'static,
+   |                 ^^^^^^^ required by this bound in `navis::relation::rows::<impl ModelDeclaration<M, N>>::rows`
+   = note: this error originates in the derive macro `::laravel::model::Fill` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: the method `updated` exists for struct `navis::relation::rows::RowsDeclaration<Order, Line, StoreLine>`, but its trait bounds were not satisfied
+  --> tests/compile-fail/rows_other_model.rs:37:44
+   |
+21 | pub struct StoreLine {
+   | -------------------- doesn't satisfy `StoreLine: Fill<Line>`
+...
+37 | #[navis::resource(input = StoreOrder, rows(lines))]
+   |                                            ^^^^^ method cannot be called due to unsatisfied trait bounds
+   |
+   = note: the following trait bounds were not satisfied:
+           `StoreLine: Fill<Line>`
+note: the trait `Fill` must be implemented
+  --> $CARGO/laravel-rust-database-$VERSION/src/model/write.rs
+   |
+   | pub trait Fill<M: FillTarget>: Send {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

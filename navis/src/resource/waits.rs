@@ -93,7 +93,7 @@ pub(super) struct Waiting {
     /// What each field others wait for holds, as its box sends it.
     held: HashMap<&'static str, String>,
     given: Given,
-    labels: Vec<(&'static str, String)>,
+    labels: Vec<(std::borrow::Cow<'static, str>, String)>,
 }
 
 impl Waiting {

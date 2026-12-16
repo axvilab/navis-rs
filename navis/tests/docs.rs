@@ -2424,6 +2424,98 @@ mod models {
     }
 }
 
+/// Records written in the parent's form, from `docs/relations.md`.
+mod rows_guide {
+    use laravel::http::Request;
+    use laravel::model::{BelongsTo, HasMany, model};
+    use laravel::validation::{DatabaseRules, Rule, Rules, ValidatesRequest};
+    use navis::{Form, Resource, RowForm};
+
+    use crate::shop::{Product, Status};
+
+    #[model]
+    pub struct Quote {
+        pub id: i64,
+        pub number: String,
+        #[has_many]
+        pub lines: HasMany<QuoteLine>,
+    }
+
+    #[model]
+    pub struct QuoteLine {
+        pub id: i64,
+        pub quote_id: i64,
+        pub product_id: i64,
+        pub quantity: i32,
+        pub barcode: Option<String>,
+        #[default]
+        pub position: i32,
+        #[belongs_to]
+        pub quote: BelongsTo<Quote>,
+        #[belongs_to]
+        pub product: BelongsTo<Product>,
+    }
+
+    #[laravel::input(fills = QuoteLine)]
+    pub struct StoreLine {
+        #[fill(skip)]
+        pub id: Option<i64>,
+        pub product_id: i64,
+        #[validate(min_value(1))]
+        pub quantity: i32,
+        pub barcode: Option<String>,
+    }
+
+    #[laravel::input(fills = Quote)]
+    pub struct StoreQuote {
+        #[validate(required, max_length(20))]
+        pub number: String,
+        #[fill(skip)]
+        #[validate(required, max_items(50))]
+        pub lines: Vec<StoreLine>,
+    }
+
+    pub struct Quotes;
+
+    #[navis::resource(input = StoreQuote, rows(lines(position = QuoteLine::position)))]
+    impl Resource for Quotes {
+        type Model = Quote;
+
+        fn form(form: Form<Quote>) -> Form<Quote> {
+            form.field(Quote::number)
+                .field(Quote::lines)
+                .row(|line: RowForm<QuoteLine, StoreLine>| {
+                    line.field(QuoteLine::product)
+                        .options(|products| products.filter(Product::status.eq(Status::Active)))
+                        .field(QuoteLine::quantity)
+                        .label("Qty")
+                        .field(QuoteLine::barcode)
+                })
+        }
+    }
+
+    impl ValidatesRequest for StoreQuote {
+        async fn authorize(_request: &Request) -> laravel::Result<bool> {
+            Ok(true)
+        }
+
+        async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
+            Ok(self.lines.iter().enumerate().fold(rules, |rules, (at, line)| {
+                let barcode = Rule::unique(QuoteLine::barcode).ignore(line.id);
+                rules.field(format!("lines.{at}.barcode"), [barcode])
+            }))
+        }
+    }
+
+    pub struct QuoteLines;
+
+    #[navis::resource(relations(quote, product))]
+    impl Resource for QuoteLines {
+        type Model = QuoteLine;
+        const IN_MENU: bool = false;
+    }
+}
+
 /// What the commands write, from `docs/commands.md`: the file of `navis:resource`.
 mod commands_guide {
     use laravel::http::Request;

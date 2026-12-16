@@ -1,6 +1,8 @@
 //! A field's kind and options, files, sections and columns, affix actions, and the checks a form
 //! passes at start.
 
+use std::borrow::Cow;
+
 use super::*;
 use crate::kind::{Fills, MarkdownKind, MinorMoneyKind, MoneyKind, TextareaKind};
 use crate::value::{Choosable, Monetary, Textual, Tickable, Uploaded, WholeNumber};
@@ -85,12 +87,18 @@ impl<M: Model> FormSpec<M> {
         self.kind(Fills::new::<_, i64>(MinorMoneyKind::new(currency)));
     }
 
-    /// Each field's name and its label in the reader's language, as the form shows it.
-    pub(crate) fn labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(&'static str, String)> {
-        self.fields
-            .iter()
-            .map(|spec| (spec.field.name, names.field(spec.field.name, spec.label.as_deref())))
-            .collect()
+    /// Each field's name and its label in the reader's language, as the form shows it; a field of
+    /// a has-many's rows is `lines.*.quantity`.
+    pub(crate) fn labels(&self, names: &crate::i18n::Names<'_>) -> Vec<(Cow<'static, str>, String)> {
+        let own = self.fields.iter().map(|spec| {
+            let label = names.field(spec.field.name, spec.label.as_deref());
+            (Cow::Borrowed(spec.field.name), label)
+        });
+        let of_rows = self.row_fields().flat_map(|(list, row)| {
+            let columns = row.columns(names).into_iter();
+            columns.map(move |column| (Cow::Owned(format!("{list}.*.{}", column.name)), column.label))
+        });
+        own.chain(of_rows).collect()
     }
 
     /// The money fields.
@@ -162,10 +170,12 @@ impl<M: Model> FormSpec<M> {
             .collect()
     }
 
-    /// The input struct's lists and maps, which go into JSON columns. A list of files is not one.
+    /// The input struct's lists and maps, which go into JSON columns. A list of files is not one,
+    /// nor are the rows of a has-many.
     pub(crate) fn lists(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.fields
             .iter()
+            .filter(|spec| spec.row.is_none())
             .filter(|spec| match &spec.field.kind {
                 ValueShape::List(item) => **item != ValueShape::File,
                 ValueShape::Map(_) => true,
@@ -178,7 +188,16 @@ impl<M: Model> FormSpec<M> {
     pub(crate) fn list_shapes(&self) -> Vec<(&'static str, ListShape)> {
         self.fields
             .iter()
-            .filter_map(|spec| Some((spec.field.name, list_shape(&spec.field.kind)?)))
+            .filter_map(|spec| {
+                let shape = match &spec.row {
+                    Some(row) => ListShape::Records {
+                        key: row.key(),
+                        flags: row.flags(),
+                    },
+                    None => list_shape(&spec.field.kind)?,
+                };
+                Some((spec.field.name, shape))
+            })
             .collect()
     }
 
@@ -253,6 +272,7 @@ impl<M: Model> FormSpec<M> {
         let model = M::META.name;
         check_controls(&self.fields, &format!("the form of `{model}`"));
         self.check_depends();
+        self.check_rows();
         for (at, affix) in self.affixes.iter().enumerate() {
             let side = |prefix: bool| if prefix { "prefix" } else { "suffix" };
             assert!(
@@ -323,7 +343,7 @@ impl<M: Model> FormSpec<M> {
             .fields
             .iter()
             .filter_map(|spec| {
-                let control = control(&spec.field)?;
+                let control = spec.control()?;
                 Some(crate::record_view::EntrySpec {
                     span: spec.span,
                     wide: spec.wide || matches!(control, "rows" | "pairs"),

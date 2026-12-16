@@ -254,6 +254,12 @@ impl<M: Model> FormSpec<M> {
         })
     }
 
+    /// What the list `name` is read from when the form sends nothing for it: none for one the
+    /// input struct does without.
+    pub(crate) fn empty_of(&self, name: &str) -> Option<serde_json::Value> {
+        empty_list(&self.fields.iter().find(|spec| spec.field.name == name)?.field)
+    }
+
     /// The fields that hold the links of a many-to-many in `sync(..)`, written once the record is
     /// saved, not as its own lists.
     pub(crate) fn link_fields(&self) -> Vec<&'static str> {
@@ -455,7 +461,8 @@ impl<M: Model, C, I> Form<M, C, I> {
 
     /// Names the field that fills this column, `.field(Post::title)`; the foreign key of a
     /// belongs-to the resource lists in `relations(..)`, `.field(Post::author)`; the links of a
-    /// many-to-many in `sync(..)`, `.field(Post::tags)`; or a field of the input struct,
+    /// many-to-many in `sync(..)`, `.field(Post::tags)`; the records of a has-many in `rows(..)`,
+    /// `.field(Order::lines)`; or a field of the input struct,
     /// `.field(StorePost::cover)`, which `#[derive(navis::Fields)]` names. An action's form names
     /// a field of the action's input struct only, `.field(Restock::note)`. The methods that
     /// follow change this field; those about a kind of value take only a field of that kind.
@@ -463,8 +470,8 @@ impl<M: Model, C, I> Form<M, C, I> {
     /// # Panics
     ///
     /// When the input struct has no field of the column's name. On a resource's form, also when
-    /// the relation isn't listed or isn't a belongs-to or a
-    /// many-to-many in `sync(..)`, or the field is of another struct than the input the form
+    /// the relation isn't listed or isn't a belongs-to, a
+    /// many-to-many in `sync(..)` or a has-many in `rows(..)`, or the field is of another struct than the input the form
     /// saves through (a resource may save through two, so its type can't say which).
     #[must_use]
     #[track_caller]

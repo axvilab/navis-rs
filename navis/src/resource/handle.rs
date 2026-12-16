@@ -271,6 +271,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 others.retain(|name| *name != relation.name);
             }
         }
+        let rows = self.own_rows(request, record, asked, seen.resources).await?;
+        others.retain(|name| !rows.contains_key(*name));
         // What the resource's `edit` starts the form with: all of it for a field the form sends,
         // and what is no column's for one kept from the user.
         if !(others.is_empty() && sent.is_empty())
@@ -278,6 +280,12 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         {
             let wanted = |name: &str| sent.contains(&name) || others.contains(&name);
             values.extend(start.into_iter().filter(|(name, _)| wanted(name)));
+        }
+        // The rows of a has-many are its records as they are, whatever `edit` answers.
+        for (name, rows) in rows {
+            if values.contains_key(&name) || sent.contains(&name.as_str()) {
+                values.insert(name, rows);
+            }
         }
         Ok(values)
     }
@@ -840,18 +848,18 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
 
         // The edit form, every control disabled, in place of the values, when asked for.
         let style = self.view_style.unwrap_or(cx.panel.view_style);
+        let reader = Reader {
+            i18n: cx.i18n,
+            lang: cx.lang,
+            zone: cx.zone,
+            panel: cx.panel,
+            visible: cx.visible,
+            sent: None,
+            tied: None,
+        };
         if style == crate::record_view::ViewStyle::DisabledForm
             && let Some(form) = &self.form
         {
-            let reader = Reader {
-                i18n: cx.i18n,
-                lang: cx.lang,
-                zone: cx.zone,
-                panel: cx.panel,
-                visible: cx.visible,
-                sent: None,
-                tied: None,
-            };
             // A page to read: without what the table or the page keeps from the user, too.
             let own = self.shape(request, &self.table).await?;
             let mut more: Vec<&'static str> = form.names().filter(|name| own.withholds(name)).collect();
@@ -863,6 +871,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             let withheld = form.with_waiting(withheld.and(more));
             let mut sections = form::view(form, &withheld, Some(record), &reader.names(), cx.zone);
             self.fill_pickers(request, form, Some(record), None, &mut sections, reader)
+                .await?;
+            self.fill_rows(request, RowsFrom::Read(record), &mut sections, reader)
                 .await?;
             self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
                 .await;
@@ -942,6 +952,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             let mut sections = form::view(form, &WithheldFields::default(), Some(record), &names, cx.zone);
             self.stored_files(form, sections.iter_mut().flat_map(|section| section.fields.iter_mut()))
                 .await;
+            self.fill_rows(request, RowsFrom::Read(record), &mut sections, reader)
+                .await?;
             fields.extend(
                 sections
                     .into_iter()

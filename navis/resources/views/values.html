@@ -116,6 +116,8 @@
       <tr>{% for column in field.columns %}{% set value = row[column.name] %}<td>
         {%- if column.control == "checkbox" %}{{ __("Yes") if value else __("No") }}
         {%- elif column.options %}{% for option in column.options %}{% if option.value == value | string %}{{ option.label }}{% endif %}{% endfor %}
+        {%- for option in column.others %}{% if option.value == value | string %}{{ option.label }}{% endif %}{% endfor %}
+        {%- elif column.others %}{% for option in column.others %}{% if option.value == value | string %}{{ option.label }}{% endif %}{% endfor %}
         {%- elif value is none %}<span class="nv-cell-text is-placeholder">—</span>
         {%- else %}{{ value }}{% endif -%}
       </td>{% endfor %}</tr>

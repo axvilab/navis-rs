@@ -1,0 +1,13 @@
+error: a relation in `rows(..)` takes `key = field`, the row's field of its record's key, `position = Child::column`, the column of the rows' order, and `by = Child::relation`
+  --> tests/compile-fail/rows_unknown_setting.rs:37:50
+   |
+37 | #[navis::resource(input = StoreOrder, rows(lines(order = Line::quantity)))]
+   |                                                  ^^^^^
+
+warning: unused import: `navis::Resource`
+ --> tests/compile-fail/rows_unknown_setting.rs:3:5
+  |
+3 | use navis::Resource;
+  |     ^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

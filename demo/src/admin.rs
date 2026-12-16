@@ -13,7 +13,7 @@ use navis::block::{Badge, Button, Grid, Stat};
 use navis::{
     Action, ActionName, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon,
     MenuGroup, MenuParent, Notice, PageContext, Parent, Place, RecordContext, RecordView, Relations, Resource,
-    RowActions, Screen, Screens, Shown, Table, Values, Window,
+    RowActions, RowForm, Screen, Screens, Shown, Table, Values, Window,
 };
 
 use navis_stock_level::{StockCountFields, StockLevelColumns, StockLevelFilters};
@@ -621,6 +621,18 @@ impl Resource for Addresses {
     }
 }
 
+/// One line of the order form: a product, how many and at what price.
+#[laravel::input(fills = OrderLine)]
+pub struct OrderFormLine {
+    #[fill(skip)]
+    pub id: Option<i64>,
+    pub product_id: i64,
+    #[validate(min_value(1))]
+    pub quantity: i32,
+    #[validate(min_value(0))]
+    pub price_cents: i64,
+}
+
 /// What the order form may write.
 #[laravel::input(fills = Order)]
 #[validate(anyone)]
@@ -633,6 +645,9 @@ pub struct StoreOrder {
     #[validate(min_value(0))]
     pub total_cents: i64,
     pub placed_at: Timestamp,
+    #[fill(skip)]
+    #[validate(max_items(20))]
+    pub lines: Vec<OrderFormLine>,
 }
 
 /// What a refund asks.
@@ -644,10 +659,11 @@ pub struct Refund {
     pub reason: String,
 }
 
-/// The shop's orders, each by a customer the form picks; the order's page shows the customer.
+/// The shop's orders, each by a customer the form picks, with the lines the form writes; the
+/// order's page shows the customer.
 pub struct Orders;
 
-#[navis::resource(input = StoreOrder, relations(customer, address, lines))]
+#[navis::resource(input = StoreOrder, relations(customer, address), rows(lines))]
 impl Resource for Orders {
     type Model = Order;
     const ICON: Icon = Icon::Receipt;
@@ -749,6 +765,16 @@ impl Resource for Orders {
                 addresses.filter(Address::customer_id.eq(customer))
             })
             .helper("One of the customer's addresses.")
+            .step("Products")
+            .field(Order::lines)
+            .row(|line: RowForm<OrderLine, OrderFormLine>| {
+                line.field(OrderLine::product)
+                    .options(|products| products.filter(Product::status.eq(Status::Active)))
+                    .field(OrderLine::quantity)
+                    .label("Qty")
+                    .field(OrderLine::price_cents)
+                    .label("Price in cents")
+            })
             .step("Payment")
             .field(Order::status)
             .field(Order::total_cents)
@@ -777,11 +803,9 @@ impl Resource for Orders {
             .label("Total")
             .money_minor(Currency::USD)
             .helper("Charged to the card on file.")
-    }
-
-    /// The order's lines under its page; its customer is a link among its details.
-    fn relations(relations: Relations<Order>) -> Relations<Order> {
-        relations.list(Order::lines)
+            .section("Products")
+            .detail(Order::lines)
+            .wide()
     }
 
     /// The invoices of the selected orders, each mailed by a job of its own while a notice says

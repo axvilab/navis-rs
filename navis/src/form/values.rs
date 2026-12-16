@@ -119,9 +119,24 @@ pub(crate) enum ListShape {
     Choices,
     /// Rows of a struct's fields, such as a `Vec<Part>`; `booleans` are its yes-or-no fields.
     Rows { booleans: Vec<&'static str> },
+    /// The records of a has-many the form writes: `key` is the row's field of its record's key,
+    /// `flags` its yes-or-no fields.
+    Records {
+        key: &'static str,
+        flags: Vec<&'static str>,
+    },
     /// Values under names the user types: a `BTreeMap<String, String>`.
     Pairs,
 }
+
+/// What a form says of the rows it showed, besides the rows: `_shown[lines][]`, the keys of their
+/// records.
+pub(crate) const SHOWN: &str = "_shown";
+
+/// In a row without the script, the box that removes it, and the key of the record a copy's row
+/// starts from.
+pub(crate) const REMOVE: &str = "_remove";
+pub(crate) const COPY: &str = "_copy";
 
 /// How a field of this kind is edited as a list, when it is one a form can edit.
 pub(crate) fn list_shape(kind: &ValueShape) -> Option<ListShape> {
@@ -204,6 +219,18 @@ pub(crate) fn tidy_list(sent: Option<serde_json::Value>, shape: &ListShape) -> s
                         row.entry(*name).or_insert_with(|| Value::from("0"));
                     }
                     Some(Value::Object(row))
+                })
+                .collect(),
+        ),
+        // A row stays in its place whatever it holds once it has a record.
+        ListShape::Records { key, flags } => Value::Array(
+            items
+                .into_iter()
+                .filter(|row| {
+                    let Value::Object(row) = row else { return false };
+                    let typed = |(name, value): (&String, &Value)| !flags.contains(&name.as_str()) && !blank(value);
+                    let removed = row.get(REMOVE).is_some_and(|box_| !blank(box_) && *box_ != "0");
+                    !removed && (row.get(*key).is_some_and(|key| !blank(key)) || row.iter().any(typed))
                 })
                 .collect(),
         ),
