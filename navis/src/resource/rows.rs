@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 use super::*;
 use crate::form::{COPY, RowFields, RowView, SHOWN};
+use crate::kind::Reading;
 use crate::parent::FoundParent;
 use crate::relation::{AnyRow, Rows, WritesRows};
 
@@ -35,6 +36,9 @@ pub(crate) struct LinesAsked {
     /// Locked until the transaction ends.
     pub lock: bool,
 }
+
+/// What the boxes of one row hold, by field.
+type Boxes = Map<String, Value>;
 
 /// The files of records deleted as rows: each record's key, and its files by field.
 pub(crate) type LineFiles = Vec<(String, Vec<(&'static str, String)>)>;
@@ -278,6 +282,9 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             let mut picked: Vec<(usize, &'static str, String)> = Vec::new();
             for (at, row) in rows.iter().filter_map(Value::as_object).enumerate() {
                 let one = self.read_row(request, &field, row, (&lines, &copied), reader).await?;
+                for (name, said) in one.refused {
+                    read.errors.add(format!("{}.{at}.{name}", field.name), said);
+                }
                 for name in &one.changed {
                     let value = row.get(*name).map(sent_as).unwrap_or_default();
                     if !value.is_empty() && field.row.picker(name).is_some() {
@@ -355,11 +362,29 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 continue;
             };
             one.typed.insert((*name).to_owned(), sent.clone());
-            if held.get(*name).is_some_and(|held| unchanged(sent, held, flag)) {
+            let read = |value: &Value| match value {
+                Value::String(text) => field.row.read(name, text, &reader.names(), reader.zone),
+                other => Reading::Value(sent_as(other)),
+            };
+            let reading = read(sent);
+            // Typed another way, such as `1 234,50` for the `1234,50` the box held, it is the same.
+            let same = |held: &Value| {
+                unchanged(sent, held, flag) || matches!(reading, Reading::Value(_)) && reading == read(held)
+            };
+            if held.get(*name).is_some_and(same) {
                 continue;
             }
             one.kept.insert((*name).to_owned(), sent.clone());
-            one.values.insert((*name).to_owned(), sent.clone());
+            let value = match reading {
+                Reading::Value(text) if sent.is_string() => text.into(),
+                Reading::Value(_) => sent.clone(),
+                Reading::LeftOut => continue,
+                Reading::Invalid(said) => {
+                    one.refused.push((name, said));
+                    sent.clone()
+                }
+            };
+            one.values.insert((*name).to_owned(), value);
             one.changed.push(name);
         }
         for (name, value) in [(field.row.key(), &key), (COPY, &copy)] {
@@ -593,8 +618,8 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 },
             ));
         }
-        let mut columns = field.row.columns(&names);
-        self.fill_columns(request, field, &mut columns, &drawn, reader).await?;
+        // What the records hold themselves, whatever was typed over it.
+        let own: Vec<Boxes> = drawn.iter().map(|(_, values, _)| values.clone()).collect();
         let sent = |name: &str| match reader.sent {
             _ if matches!(from, RowsFrom::Read(_)) => None,
             Some(sent) => sent.get(name).cloned(),
@@ -661,13 +686,27 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         } else {
             // What the resource's `create` starts a new record with.
             for row in view.items.as_array().into_iter().flatten().filter_map(Value::as_object) {
-                rows.push(row.clone());
+                rows.push(field.row.start(row, &names, reader.zone));
                 owned.rows.push(RowView {
                     removable: true,
                     ..RowView::default()
                 });
             }
         }
+        let mut columns = field.row.columns(&names, reader.zone);
+        let reads = matches!(from, RowsFrom::Read(_));
+        let key = match from {
+            RowsFrom::Edited(record) => Some(list::key_of(*record)),
+            _ => None,
+        };
+        self.fill_columns(
+            request,
+            (field, key.as_deref()),
+            &mut columns,
+            (&own, &rows, reads),
+            reader,
+        )
+        .await?;
         let flags = field.row.flags();
         for (name, value) in rows.iter_mut().flat_map(Map::iter_mut) {
             if flags.contains(&name.as_str()) {
@@ -682,14 +721,17 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         Ok(())
     }
 
-    /// What the rows' belongs-tos offer: every record when they are few, as a select; the key's
-    /// own box when they are many. Who doesn't see the related records sees the rows' own.
+    /// What the rows' belongs-tos offer, in the form of the record `key`, as the form's own do:
+    /// every record when they are few; those the rows hold, the others asked for as the user
+    /// types, when they are many. `own` is what the records of the rows hold, `rows` what is
+    /// shown, to one who only `reads` it or to fill in. Who doesn't see the related records sees
+    /// the rows' own. All the rows are asked for at once.
     async fn fill_columns(
         &self,
         request: &Request,
-        field: &Written<'_, R::Model>,
+        (field, key): (&Written<'_, R::Model>, Option<&str>),
         columns: &mut [form::ColumnView],
-        drawn: &[(String, Map<String, Value>, RowView)],
+        (own, rows, reads): (&[Boxes], &[Boxes], bool),
         reader: Reader<'_>,
     ) -> laravel::Result<()> {
         for column in columns {
@@ -700,29 +742,45 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 continue;
             };
             // A record's title needs the room a text does.
-            column.width = "minmax(0, 2fr)";
+            column.width = form::WIDE;
             let sees = reader.visible.contains(&related.info().slug);
-            if sees {
-                let Some(all) = related.offer(request, &picker, None).await?.all else {
-                    continue;
-                };
-                column.control = "select";
-                column.options = all.into_iter().map(choice).collect();
-            } else {
-                column.control = "shown";
+            column.control = if sees { "select" } else { "shown" };
+            if sees && !reads {
+                match related.offer(request, &picker, None).await?.all {
+                    Some(all) => column.options = all.into_iter().map(choice).collect(),
+                    None => column.picker = Some(self.row_picker_view((field.name, column.name), key, reader)),
+                }
+                column.searchable = column.picker.is_some() || column.options.len() > form::SEARCH_ABOVE;
             }
-            let mut held: Vec<String> = drawn
-                .iter()
-                .filter_map(|(_, values, _)| values.get(column.name).and_then(text_of))
-                .filter(|held| column.options.iter().all(|option| option.value != *held))
-                .collect();
-            held.sort();
-            held.dedup();
+            let not_listed = |rows: &[Boxes]| {
+                let values = rows
+                    .iter()
+                    .filter_map(|values| values.get(column.name).and_then(text_of));
+                let mut values: Vec<String> = values
+                    .filter(|value| !value.is_empty() && column.options.iter().all(|option| option.value != *value))
+                    .collect();
+                values.sort();
+                values.dedup();
+                values
+            };
+            let mut held = not_listed(own);
+            // What was typed is named only when the field offers it: a title tells what it is of.
+            if sees && (reads || column.picker.is_some()) {
+                let mut asked = not_listed(rows);
+                asked.extend(held.iter().cloned());
+                asked.sort();
+                asked.dedup();
+                if !asked.is_empty() {
+                    let offered = related.offered_among(request, &picker, &asked).await?;
+                    column.others = offered.into_iter().map(choice).collect();
+                }
+                held.retain(|value| column.others.iter().all(|other| other.value != *value));
+            }
             if held.is_empty() {
                 continue;
             }
             let records = related.picked_records(request, picker.owner, &held).await?;
-            column.others = records.into_iter().map(choice).collect();
+            column.others.extend(records.into_iter().map(choice));
             for value in held {
                 // Outside the user's sight: kept, and not named.
                 if column.others.iter().all(|other| other.value != value) {
@@ -736,6 +794,68 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         }
         Ok(())
     }
+
+    /// Where the field `name` of the rows `list` asks for its records, in the form of the record
+    /// `key` or of a new one.
+    fn row_picker_view(
+        &self,
+        (list, name): (&str, &str),
+        key: Option<&str>,
+        reader: Reader<'_>,
+    ) -> form::RowPickerView {
+        let slug = &self.info.slug;
+        let key = key.map(list::encode_segment);
+        let url = format!("/pick/{slug}/{list}.{name}");
+        form::RowPickerView {
+            url: reader.panel.url(&match &key {
+                Some(key) => format!("{url}?key={key}"),
+                None => url,
+            }),
+            choose: reader.panel.url(&match &key {
+                Some(key) => format!("/{slug}/{key}/fields/{list}.{name}/pick"),
+                None => format!("/{slug}/fields/{list}.{name}/pick"),
+            }),
+        }
+    }
+
+    /// See [`AnyResource::row_picker`].
+    pub(super) async fn picker_in_rows(
+        &self,
+        request: &Request,
+        field: form::RowField<'_>,
+        (key, line): (Option<&str>, Option<&str>),
+        reader: Reader<'_>,
+    ) -> laravel::Result<form::Picker> {
+        let written = self.written(&reader.panel.resources, Some(reader.visible));
+        let found = written.into_iter().find(|written| written.name == field.list);
+        let picker = found.as_ref().and_then(|written| written.row.picker(field.name));
+        let (Some(written), Some(picker)) = (found, picker) else {
+            return Err(laravel::abort(404));
+        };
+        // A form that doesn't send the rows has none to pick for.
+        if self.unsent_fields(request, key.is_some())?.contains(&written.name) {
+            return Err(laravel::abort(403));
+        }
+        let of_record = match (key, line) {
+            (Some(key), Some(line)) => {
+                let Some(record) = self.editable(request, key).await? else {
+                    return Err(laravel::abort(404));
+                };
+                let lines = written.lines(request, &record, written.asked()).await?;
+                let own = lines.into_iter().find(|own| written.child.line_key(own) == line);
+                Some(own.ok_or_else(|| laravel::abort(404))?)
+            }
+            (None, Some(_)) => return Err(laravel::abort(404)),
+            (_, None) => None,
+        };
+        let writes = of_record.as_ref().map_or(OfLine::Create, OfLine::Update);
+        let answer = written.child.may_of_line(request, writes).await?;
+        if answer.allowed() {
+            Ok(picker)
+        } else {
+            Err(laravel::abort(403))
+        }
+    }
 }
 
 /// How many empty rows the form shows without the script.
@@ -748,6 +868,8 @@ struct OneRow {
     typed: Map<String, Value>,
     kept: Map<String, Value>,
     changed: Vec<&'static str>,
+    /// What its fields' kinds couldn't read, and what they say of it.
+    refused: Vec<(&'static str, String)>,
     /// It says it has a record the parent doesn't.
     gone: bool,
 }

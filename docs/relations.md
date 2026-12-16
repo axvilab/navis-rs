@@ -260,6 +260,7 @@ pub struct StoreLine {
     pub product_id: i64,
     #[validate(min_value(1))]
     pub quantity: i32,
+    pub price_cents: i64,
     pub barcode: Option<String>,
 }
 
@@ -286,6 +287,9 @@ impl Resource for Quotes {
                     .options(|products| products.filter(Product::status.eq(Status::Active)))
                     .field(QuoteLine::quantity)
                     .label("Qty")
+                    .field(QuoteLine::price_cents)
+                    .label("Price")
+                    .money_minor(Currency::USD)
                     .field(QuoteLine::barcode)
             })
     }
@@ -300,17 +304,26 @@ row's field of the key when it isn't `id`, and `by = QuoteLine::quote` the relat
 related model has two.
 
 `.row(..)` says what a row shows, with `.label(..)` and `.placeholder(..)` after a field; without it a
-row shows every field of its struct. A row has boxes for text, numbers, dates and times, a box to
-tick, and a select for an enum's value and for a belongs-to the related resource lists, which takes
-`.options(..)` and `.record_title(..)`. A belongs-to that offers more than 50 records is a box for
-its key. A field the row doesn't show keeps what its record has, so a new row must do without it:
-make it an `Option` or a `Sometimes`, or the application stops at start. So does a row with an
-option it doesn't draw, such as `.money(..)`.
+row shows every field of its struct it can draw. A row has the form's own controls:
+
+- a line of text, a number, a box to tick, a select for an enum's value;
+- a date, a time, or both, typed or picked in a calendar;
+- an amount of money, with `.money(Currency::USD)` or `.money_minor(Currency::USD)`, typed and shown
+  as money whatever the column keeps;
+- a belongs-to the related resource lists, with `.options(..)` and `.record_title(..)`: a select, and
+  when it offers more than 50 records a search, or without the script a page to choose one on. The
+  search finds the records the user sees and the field offers, for a user who may save the row.
+
+A row has no room for a text of several lines, a file or a list, and takes no `.helper(..)`,
+`.creatable(..)` or `.options_for(..)`: the application stops at start and says so. A field the row
+doesn't show keeps what its record has, so a new row must do without it: make it an `Option` or a
+`Sometimes`, or the application stops at start too.
 
 On save, in one transaction with the parent:
 
 - A row with a key changes that record, one without creates one, and a record the form showed whose
-  row didn't come back is deleted. A row nobody changed isn't written.
+  row didn't come back is deleted. A row nobody changed isn't written. A time keeps the seconds
+  its box doesn't show, unless it is changed.
 - A record the form didn't show stays: one added meanwhile, or outside the user's scope. A request
   that doesn't send the rows changes none of them: a script's, a table's
   [cell](tables.md#changing-a-value-in-the-table), a form that hides the field by

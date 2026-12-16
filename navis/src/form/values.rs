@@ -138,6 +138,10 @@ pub(crate) const SHOWN: &str = "_shown";
 pub(crate) const REMOVE: &str = "_remove";
 pub(crate) const COPY: &str = "_copy";
 
+/// In a row without the script, what its "Choose…" button sends: the form goes to the page a record
+/// is chosen on for this row.
+pub(crate) const CHOOSE: &str = "_choose";
+
 /// How a field of this kind is edited as a list, when it is one a form can edit.
 pub(crate) fn list_shape(kind: &ValueShape) -> Option<ListShape> {
     let plain = |kind: &ValueShape| matches!(kind, ValueShape::Text | ValueShape::Integer | ValueShape::Number);

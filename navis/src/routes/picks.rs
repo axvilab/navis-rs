@@ -59,6 +59,7 @@ pub(crate) async fn pick_filter<U: PanelUser>(
         slug: &slug,
         action: state.0.url(&format!("/pick/{slug}/filters/{filter}")),
         key: None,
+        row: None,
         back,
         waits_for: Vec::new(),
         sent_as: filter.clone(),
@@ -80,6 +81,8 @@ pub(crate) struct PickQuery {
     search: Option<String>,
     page: Option<u64>,
     key: Option<String>,
+    /// For a field of a has-many's rows: the key of the row's record.
+    row: Option<String>,
     back: Option<String>,
 }
 
@@ -89,7 +92,8 @@ pub(crate) struct PickQuery {
 /// one; without the script it is a page whose records lead back to the form with the pick.
 ///
 /// Allowed when the user sees the related resource and may create a record of the form's
-/// resource, or change the record `key` names.
+/// resource, or change the record `key` names. A field of a has-many's rows is
+/// `lines.product_id`, for a user who may also change the record `row` names, or create one.
 pub(crate) async fn pick<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
@@ -102,7 +106,8 @@ pub(crate) async fn pick<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     let resource = resource_of(&state, &visit, &slug)?;
-    if !resource.picker_fields(&request)?.contains(&field.as_str()) {
+    let in_rows = form::RowField::of(&field);
+    if in_rows.is_none() && !resource.picker_fields(&request)?.contains(&field.as_str()) {
         return Err(laravel::abort(404));
     }
     let key = query.key.as_deref().filter(|key| !key.is_empty());
@@ -120,8 +125,16 @@ pub(crate) async fn pick<U: PanelUser>(
         .map(|(name, value)| (name.clone(), Value::from(value.as_str())))
         .collect();
     let given = given_to(resource.as_ref(), &field, &request, &sent, key, reader(&state, &visit)).await?;
-    let Some(picker) = resource.picker(&request, &field, state.0.pickers, given.as_deref())? else {
-        return Err(laravel::abort(404));
+    let row = query.row.as_deref().filter(|row| !row.is_empty());
+    let picker = match in_rows {
+        Some(field) => {
+            let reader = reader(&state, &visit);
+            resource.row_picker(&request, field, (key, row), reader).await?
+        }
+        None => match resource.picker(&request, &field, state.0.pickers, given.as_deref())? {
+            Some(picker) => picker,
+            None => return Err(laravel::abort(404)),
+        },
     };
     let related = picked_resource(&state, &visit, &picker)?;
 
@@ -154,10 +167,11 @@ pub(crate) async fn pick<U: PanelUser>(
         i18n,
         lang: &visit.lang,
     };
+    let labelled = in_rows.map_or_else(|| field.clone(), |field| format!("{}.*.{}", field.list, field.name));
     let label = resource
         .field_labels(&names)
         .into_iter()
-        .find(|(name, _)| *name == field)
+        .find(|(name, _)| *name == labelled)
         .map(|(_, label)| label);
     let info = resource.info();
     let mut crumbs = vec![(info.plural(i18n, &visit.lang), Some(state.0.url(&format!("/{slug}"))))];
@@ -174,6 +188,7 @@ pub(crate) async fn pick<U: PanelUser>(
         slug: &slug,
         action: state.0.url(&format!("/pick/{slug}/{field}")),
         key,
+        row,
         back,
         waits_for,
         sent_as: format!("_picked[{field}]"),
@@ -209,6 +224,8 @@ pub(super) struct PickPage<'a> {
     pub(super) action: String,
     /// The record whose form the pick is for, kept in the page's links.
     pub(super) key: Option<&'a str>,
+    /// The record of the row of that form the pick is for, kept too.
+    pub(super) row: Option<&'a str>,
     /// The table or form to go back to, already checked to be the one the page picks for.
     pub(super) back: Option<&'a str>,
     /// What the form holds in the fields the one picked for waits for, by name, kept in the page's
@@ -292,6 +309,9 @@ pub(super) async fn pick_answer<U: PanelUser>(
         if let Some(key) = shown.key {
             pairs.append_pair("key", key);
         }
+        if let Some(row) = shown.row {
+            pairs.append_pair("row", row);
+        }
         if let Some(back) = shown.back {
             pairs.append_pair("back", back);
         }
@@ -338,6 +358,7 @@ pub(super) async fn pick_answer<U: PanelUser>(
         "action": shown.action,
         "search": search,
         "key": shown.key,
+        "row": shown.row,
         "back": shown.back,
         "waits_for": shown.waits_for,
         "records": records,

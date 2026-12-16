@@ -95,7 +95,7 @@ impl<M: Model> FormSpec<M> {
             (Cow::Borrowed(spec.field.name), label)
         });
         let of_rows = self.row_fields().flat_map(|(list, row)| {
-            let columns = row.columns(names).into_iter();
+            let columns = row.columns(names, &TimeZone::UTC).into_iter();
             columns.map(move |column| (Cow::Owned(format!("{list}.*.{}", column.name)), column.label))
         });
         own.chain(of_rows).collect()

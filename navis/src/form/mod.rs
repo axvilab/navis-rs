@@ -78,7 +78,7 @@ pub use self::cursor::{
     StartsSection, StartsStep, StartsTab, TabCursor, TakesColumns, TakesDescription,
 };
 pub(crate) use self::depends::{Depends, Wait, WaitView};
-pub(crate) use self::rows::{FormRows, RowFields, RowView, RowsView, own_row};
+pub(crate) use self::rows::{FormRows, RowField, RowFields, RowView, RowsView, own_row};
 pub use self::rows::{Row, RowForm};
 pub(crate) use self::section::*;
 pub(crate) use self::spec::*;

@@ -642,6 +642,7 @@ pub(crate) async fn attach_pick<U: PanelUser>(
         slug: &slug,
         action: format!("{list}/attach"),
         key: None,
+        row: None,
         back: Some(&list),
         sent_as: "_attach".into(),
         create: None,

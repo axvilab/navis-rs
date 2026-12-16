@@ -203,7 +203,11 @@ pub(crate) async fn create<U: PanelUser>(
         return Err(refusal::error(&may_create));
     }
     let back = back_on(&state, resource.as_ref(), &request, query.back.as_deref());
-    restore_draft(&request, &state.0.url(&format!("/{slug}/create")))?;
+    let draft = restore_draft(&request, &state.0.url(&format!("/{slug}/create")))?;
+    // Back from choosing a record, the copy's form is still the copy's.
+    let of_draft = |name: &str| draft.get(name).and_then(Value::as_str).map(str::to_owned);
+    let replicate = query.replicate.clone().or_else(|| of_draft("_replicate"));
+    let except = query.except.clone().or_else(|| of_draft("_except"));
     let picking = pick_target(
         &state,
         &visit,
@@ -214,8 +218,8 @@ pub(crate) async fn create<U: PanelUser>(
     )?;
     let opened = Opened {
         via: query.via.as_deref(),
-        replicate: query.replicate.as_deref(),
-        except: query.except.as_deref(),
+        replicate: replicate.as_deref(),
+        except: except.as_deref(),
     };
     let reader = reader(&state, &visit);
     let (sections, via) = new_sections(&state, &visit, resource.as_ref(), &mut request, opened, reader).await?;
@@ -235,8 +239,8 @@ pub(crate) async fn create<U: PanelUser>(
     )?;
     data["asking"] = request.session()?.pull(ASKING_KEY).unwrap_or_default();
     // The copy's form names the record copied to its save.
-    data["replicate"] = Value::from(query.replicate.clone());
-    data["except"] = Value::from(query.except.clone());
+    data["replicate"] = Value::from(replicate);
+    data["except"] = Value::from(except);
     if let Some(via) = &via {
         data["via"] = Value::from(via.via.clone());
         // The form's own page joins the new record to the same list.
