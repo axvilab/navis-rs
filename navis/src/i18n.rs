@@ -149,17 +149,16 @@ impl I18n {
     /// `text` in `lang`, with its placeholders filled in from `args`. A text no file translates
     /// reads as written.
     pub fn get(&self, lang: &str, text: &str, args: &[(&str, String)]) -> String {
-        fill(self.translated(lang, text), args)
+        fill(self.translated(lang, text).0, args)
     }
 
     /// The form of `text` for `count` in `lang`, with `:count` and the other placeholders filled
     /// in. The forms are separated by bars, as many as the language has: two in English (one,
     /// other), three in Ukrainian (one, few, many).
     pub fn choice(&self, lang: &str, text: &str, count: i64, args: &[(&str, String)]) -> String {
-        let translated = self.translated(lang, text);
+        // The forms are the language's they come from.
+        let (translated, rules) = self.translated(lang, text);
         let forms: Vec<&str> = translated.split('|').collect();
-        // The forms are the language's they come from: English when nothing translated them.
-        let rules = if translated == text { FALLBACK } else { lang };
         let form = forms[plural_index(rules, count).min(forms.len() - 1)];
         let mut all = vec![("count", count.to_string())];
         all.extend(args.iter().map(|(name, value)| (*name, value.clone())));
@@ -175,12 +174,19 @@ impl I18n {
             .cloned()
     }
 
-    /// `text` as `lang`, its language without a region and then the default translate it.
-    fn translated<'a>(&'a self, lang: &str, text: &'a str) -> &'a str {
-        [lang, base(lang), self.default.as_str()]
-            .iter()
-            .find_map(|code| self.texts.get(*code)?.get(text))
-            .map_or(text, String::as_str)
+    /// `text` as `lang`, its language without a region and then the default translate it, with the
+    /// language it came out in. Texts are written in English, so an English reader gets one
+    /// nobody reworded as written, not in the default language.
+    fn translated<'a>(&'a self, lang: &'a str, text: &'a str) -> (&'a str, &'a str) {
+        let default = if base(lang) == FALLBACK {
+            FALLBACK
+        } else {
+            self.default.as_str()
+        };
+        [lang, base(lang), default]
+            .into_iter()
+            .find_map(|code| Some((self.texts.get(code)?.get(text)?.as_str(), code)))
+            .unwrap_or((text, FALLBACK))
     }
 }
 
@@ -831,6 +837,23 @@ mod tests {
         assert_eq!(i18n.choice("uk", "one apple|:count apples", 3, &[]), "3 apples");
         assert_eq!(plural_index("pl", 22), 1);
         assert_eq!(plural_index("ja", 5), 0);
+    }
+
+    #[test]
+    fn english_stays_english_when_another_language_is_the_default() {
+        let i18n = I18n::new(&[Language::Uk, Language::En], &[]).unwrap();
+        assert_eq!(i18n.get("uk", "Save", &[]), "Зберегти");
+        assert_eq!(i18n.get("en", "Save", &[]), "Save");
+        assert_eq!(i18n.get("en-GB", "Save", &[]), "Save");
+    }
+
+    #[test]
+    fn a_text_of_the_default_language_counts_by_its_rules() {
+        let czech = Language::custom("cs");
+        let extra = [(czech.clone(), r#"{"Save": "Uložit"}"#.to_owned())];
+        let i18n = I18n::new(&[Language::Uk, czech], &extra).unwrap();
+        let selected = |count| i18n.choice("cs", "1 record selected|:count records selected", count, &[]);
+        assert_eq!(selected(21), "Вибрано 21 запис");
     }
 
     #[test]
