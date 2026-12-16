@@ -9,6 +9,7 @@
 {%- set list_id = list_id | default("nv-list") %}
 {%- set own_id = "nv-" if list_id == "nv-list" else list_id ~ "-" %}
 {%- set back_here = back_here | default(table.here_url) %}
+{%- set via = related.via if related is defined and related else none %}
 {#- The first cell of a row holds what selects it and what moves it. -#}
 {%- set lead = table.boxes or table.moves %}
 {%- set lead_attrs = " data-moves" if table.moves else "" %}
@@ -100,7 +101,7 @@
     <form class="nv-bulk" id="{{ own_id }}bulk" method="post" action="{{ bulk_url }}" hx-post="{{ bulk_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" data-bulk>
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="{{ back_here }}">
-      {%- if related is defined and related and related.via %}<input type="hidden" name="_via" value="{{ related.via }}">{% endif %}
+      {%- if via %}<input type="hidden" name="_via" value="{{ via }}">{% endif %}
       <input type="hidden" name="_list" value="{{ table.here_url }}">
       <span class="nv-bulk-count" data-bulk-count aria-live="polite" data-forms="{{ __("1 record selected|:count records selected") }}">{{ __("With the selected records") }}</span>
       {#- Every record the list matches, not only those on this page: the server finds them by the
@@ -126,7 +127,7 @@
     <form id="{{ own_id }}row-actions" method="post" action="{{ list_url }}" hx-post="{{ list_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" hidden>
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="{{ back_here }}">
-      {%- if related is defined and related and related.via %}<input type="hidden" name="_via" value="{{ related.via }}">{% endif %}
+      {%- if via %}<input type="hidden" name="_via" value="{{ via }}">{% endif %}
     </form>
     {%- endif %}
     {%- if table.moves %}
@@ -134,11 +135,10 @@
     <form id="{{ own_id }}row-order" method="post" action="{{ list_url }}" hx-post="{{ list_url }}" hx-swap="none" hx-push-url="false" data-row-order hidden>
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="{{ back_here }}">
-      {%- if related is defined and related and related.via %}<input type="hidden" name="_via" value="{{ related.via }}">{% endif %}
+      {%- if via %}<input type="hidden" name="_via" value="{{ via }}">{% endif %}
     </form>
     <span class="nv-visually-hidden" role="status" data-row-said data-first="{{ table.moves.first }}" data-total="{{ table.moves.total if table.moves.total is not none else "" }}" data-away="{{ __("Moved to another page: :title", title="{title}") }}"></span>
     {%- endif %}
-    {%- set via = related.via if related is defined and related else none %}
     {%- if table.controls %}{{ values.cell_controls(table.controls, own_id, back=back_here, via=via) }}{% endif %}
     <div class="nv-table-scroll">
       <table class="nv-table">
@@ -197,10 +197,10 @@
               never moves to the record that took its row's place. -#}
           <tr{% if row.id | default(none) %} id="{{ row.id }}"{% elif table.controls or table.moves %} id="{{ own_id ~ slug ~ "-" ~ row.key }}"{% endif %} data-key="{{ row.key }}"{% if row.url or row.editable or row.view_url %} data-row-click{% endif %}>
             {% if lead %}<td class="nv-select-cell"{{ lead_attrs }}>{% if table.moves %}{% include "navis::partials.row-move" %}{% endif %}{% if row.selectable %}<input type="checkbox" class="nv-checkbox" name="records[]" value="{{ row.key }}" form="{{ own_id }}bulk" data-select-row autocomplete="off" aria-label="{{ __("Select this row") }}">{% elif row.select_refused %}<span class="nv-checkbox" role="checkbox" aria-checked="false" aria-disabled="true" tabindex="0" data-refused data-tooltip="{{ row.select_refused }}"><span class="nv-visually-hidden">{{ __("Select this row") }}</span>{{ nv.why(row.select_refused) }}</span>{% endif %}</td>{% endif %}
-            {% for cell in row.cells %}
-            <td data-col="{{ cell.name }}" data-align="{{ cell.align }}" data-label="{{ table.columns[loop.index0].label }}"{% if table.columns[loop.index0].heads %} data-first{% endif %}{% if table.columns[loop.index0].visible_from %} data-visible-from="{{ table.columns[loop.index0].visible_from }}"{% endif %}{% if table.columns[loop.index0].hidden %} data-user-hidden{% endif %}{% if table.columns[loop.index0].wrap %} data-wrap{% endif %}{% if table.columns[loop.index0].cell_style %} style="{{ table.columns[loop.index0].cell_style }}"{% endif %}>
+            {% for cell in row.cells %}{% set column = table.columns[loop.index0] %}
+            <td data-col="{{ cell.name }}" data-align="{{ cell.align }}" data-label="{{ column.label }}"{% if column.heads %} data-first{% endif %}{% if column.visible_from %} data-visible-from="{{ column.visible_from }}"{% endif %}{% if column.hidden %} data-user-hidden{% endif %}{% if column.wrap %} data-wrap{% endif %}{% if column.cell_style %} style="{{ column.cell_style }}"{% endif %}>
               {%- if cell.edit | default(none) %}
-              {{- values.cell_edit(cell, table.columns[loop.index0].label, own_id ~ slug ~ "-" ~ row.key ~ "-" ~ cell.name, switch=cell.name in switches, back=back_here, via=via) }}
+              {{- values.cell_edit(cell, column.label, own_id ~ slug ~ "-" ~ row.key ~ "-" ~ cell.name, switch=cell.name in switches, back=back_here, via=via) }}
               {%- else %}{{ values.cell_value(cell, back=back_here) }}{% endif %}
               {%- if loop.first and row.url %}<a href="{{ row.url }}" hx-boost="false" data-row-link hidden tabindex="-1" aria-hidden="true"></a>{% endif %}
             </td>
