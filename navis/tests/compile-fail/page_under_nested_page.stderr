@@ -2,7 +2,7 @@ error[E0080]: evaluation panicked: an entry of the menu can't stand under one th
   --> tests/compile-fail/page_under_nested_page.rs:25:23
    |
 25 | #[navis::page(under = monthly)]
-   |                       ^^^^^^^ evaluation of `_::_::__INVENTORY::UNDER` failed inside this call
+   |                       ^^^^^^^ evaluation of `_::<impl navis::PanelPage<User> for daily>::REGISTRATION` failed inside this call
    |
 note: inside `MenuParent::of::<monthly>`
   --> $RUST/core/src/panic.rs
@@ -18,7 +18,9 @@ note: inside `MenuParent::of::<monthly>`
    | |_________- in this macro invocation
 
 note: erroneous constant encountered
-  --> tests/compile-fail/page_under_nested_page.rs:25:23
+  --> tests/compile-fail/page_under_nested_page.rs:25:1
    |
 25 | #[navis::page(under = monthly)]
-   |                       ^^^^^^^
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: this note originates in the attribute macro `navis::page` (in Nightly builds, run with -Z macro-backtrace for more info)
