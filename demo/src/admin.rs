@@ -974,6 +974,8 @@ impl Resource for Notes {
 
     fn form(form: Form<Note>) -> Form<Note> {
         form.create_in(Place::Modal)
+            .field(Note::about)
+            .wide()
             .field(Note::body)
             .label("Note")
             .textarea()

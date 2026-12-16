@@ -277,6 +277,14 @@ pub(crate) struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
+    /// The panel's resources, and those the reader sees.
+    pub(crate) const fn seen(self) -> crate::resource::Seen<'a> {
+        crate::resource::Seen {
+            resources: &self.panel.resources,
+            visible: self.visible,
+        }
+    }
+
     /// What the application calls columns, fields and their values.
     pub(crate) const fn names(self) -> Names<'a> {
         Names {

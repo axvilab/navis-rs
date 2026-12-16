@@ -109,7 +109,20 @@ pub(super) async fn refused_picks<U>(
         let Some(picker) = resource.picker(request, field, state.0.pickers, for_other)? else {
             continue;
         };
-        let Ok(Some(related)) = crate::resource::of_model(&state.0.resources, picker.related) else {
+        // Hidden, or left out of what was sent: the record keeps its own.
+        if picker.is_morph() {
+            let kind = other.map(|(other, _)| sent_choice(sent.get(other))).unwrap_or_default();
+            let value = sent_choice(sent.get(field));
+            // What one of them is without the other names no record.
+            let half = !kind.is_empty() && value.is_empty();
+            let fits =
+                value.is_empty() || may_pick((resource, key), field, &picker, other, &value, request, reader).await?;
+            if half || !fits {
+                refused.push(field);
+            }
+            continue;
+        }
+        let Some(related) = picker.resource(&state.0.resources) else {
             continue;
         };
         let sees = visit.resources.iter().any(|visible| *visible == related.info().slug);
@@ -401,6 +414,7 @@ async fn choose_for<U: PanelUser>(
         None => state.0.url(&format!("/{slug}/create")),
     };
     as_lists(&mut request, resource.list_shapes());
+    with_whole_morphs(&mut request, resource.as_ref(), key.as_deref()).await?;
     let mut input = sent_values(&mut request).await?;
     let given = given_to(
         resource.as_ref(),
@@ -488,9 +502,8 @@ async fn choose_for<U: PanelUser>(
         new |= name == "new";
         change |= name == "edit";
     }
-    let related = crate::resource::of_model(&state.0.resources, picker.related)
-        .ok()
-        .flatten()
+    let related = picker
+        .resource(&state.0.resources)
         .filter(|related| visit.resources.contains(&related.info().slug));
     let pairs: String = form_urlencoded::Serializer::new(String::new())
         .append_pair("pick_for", &form)
@@ -608,6 +621,7 @@ pub(super) async fn field_action<U: PanelUser>(
     // Nothing for a field the user isn't allowed, nor from the action below.
     let withheld = resource.withheld_fields(&request)?;
     save::without_unsent(&mut request, withheld.clone());
+    with_whole_morphs(&mut request, resource.as_ref(), key).await?;
     // Everything the form holds, as the user typed it.
     let kept = Arc::new(Mutex::new(serde_json::Map::new()));
     let into = Arc::clone(&kept);

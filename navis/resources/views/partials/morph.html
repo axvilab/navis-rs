@@ -1,0 +1,13 @@
+{#- What a morph-to's record is, and the record, as one field: the kinds the user sees, and the
+    records of the one chosen, drawn again with it. Their values come from the server even when the
+    form comes back, as a key means another record under another kind. A record the user doesn't
+    see is a kind of its own, "Hidden", which leaves it as it is. -#}
+{%- set kind = field.kind %}
+<div class="nv-morph">
+  {{ nv.select(name=kind.name, id=kind.id, options=kind.options, value=kind.value, placeholder=__("Select an option"), invalid=true if problem else false, required=kind.required, autofocus=focus) }}
+  {%- if field.picker.read_only is none and kind.value %}
+  <input type="hidden" name="_kind[{{ field.name }}]" value="{{ kind.value }}">
+  {%- set choose = nv.affix_button(label=__("Choose…"), icon="text-search", type="submit", attrs={"formaction": field.picker.choose, "formnovalidate": "", "data-pick-choose": "", "title": __("Choose…")}) if field.picker.remote else none %}
+  {{ nv.select(name=field.name, id=field.id, label=field.label, options=field.options, value=field.value, searchable=field.searchable, placeholder=field.placeholder or __("Select an option"), invalid=true if problem else false, required=field.required, suffix_action=choose, attrs={"data-pick-url": field.picker.url, "data-pick-script": vendor_asset("navis", "vendor/tom-select-virtual-scroll-2.7.0.js"), "data-loading-more": __("Loading more…")} if field.picker.remote else {}) }}
+  {%- endif %}
+</div>

@@ -52,6 +52,8 @@ pub(crate) trait AnyResource: Send + Sync {
     /// The form's fields `.allowed(..)` keeps from the user of `request`, which no form of theirs
     /// has: what comes for them anyway is dropped before anything reads it.
     fn withheld_fields(&self, request: &Request) -> laravel::Result<Vec<&'static str>>;
+    /// The form's two fields of each morph-to: of what its record is, and of its key.
+    fn morph_fields(&self) -> Vec<(&'static str, &'static str)>;
 
     /// What stands in the input for the fields kept from the user of `request`: the values of the
     /// record with this key, or, for a new record, nothing in the lists its struct can't do
@@ -833,6 +835,15 @@ pub(crate) struct Seen<'a> {
 }
 
 impl<'a> Seen<'a> {
+    /// The resources the user sees of the models a morph-to leads to, whose morph names `parses`
+    /// knows.
+    pub(crate) fn kinds(self, parses: fn(&str) -> bool) -> impl Iterator<Item = &'a Arc<dyn AnyResource>> {
+        self.resources.values().filter(move |related| {
+            let info = related.info();
+            parses(info.morph) && self.visible.contains(&info.slug)
+        })
+    }
+
     /// The resource of the model a morph-to names `morph`, when the user sees it.
     pub(crate) fn of_morph(self, morph: &str) -> Option<&'a dyn AnyResource> {
         let found = super::of_morph(self.resources, morph).ok().flatten()?;

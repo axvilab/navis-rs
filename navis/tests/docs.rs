@@ -569,7 +569,7 @@ mod forum {
 /// A morph-to and what it leads to, from `docs/relations.md`.
 mod comments {
     use laravel::model::{MorphTo, MorphType, model, morph};
-    use navis::{MorphKind, Resource, Table};
+    use navis::{Form, MorphKind, Resource, Table};
 
     use super::rows_guide::Quote;
     use super::shop::Collection;
@@ -611,6 +611,10 @@ mod comments {
                 .column(Comment::commentable)
                 .label("On")
                 .filter(Comment::commentable)
+        }
+
+        fn form(form: Form<Comment>) -> Form<Comment> {
+            form.field(Comment::commentable).label("On").field(Comment::body)
         }
     }
 }

@@ -55,6 +55,7 @@ pub(crate) async fn store<U: PanelUser>(
     // First of all, so nothing reads what came for a field the user isn't allowed.
     let withheld = resource.withheld_fields(&request)?;
     without_unsent(&mut request, withheld);
+    with_whole_morphs(&mut request, resource.as_ref(), None).await?;
     let asked = resource.conditions(&request, false)?;
     let conditions = Conditions::sent(&mut request, asked).await?;
     let typed = as_the_input_struct_reads_it(&mut request, &resource_shapes(resource.as_ref()), (&state, &visit.lang));
@@ -214,6 +215,7 @@ pub(crate) async fn update<U: PanelUser>(
     // First of all, so nothing reads what came for a field the user isn't allowed.
     let withheld = resource.withheld_fields(&request)?;
     without_unsent(&mut request, withheld.clone());
+    with_whole_morphs(&mut request, resource.as_ref(), Some(&key)).await?;
     let asked = resource.conditions(&request, true)?;
     let conditions = Conditions::sent(&mut request, asked).await?;
     without_empty_passwords(&mut request, resource.password_fields());
@@ -423,6 +425,63 @@ pub(super) fn without_unsent(request: &mut Request, fields: Vec<&'static str>) {
     });
 }
 
+/// The two fields of each morph-to as they name one record, before anything reads them: nothing
+/// where no kind is chosen, nor where the record was picked among those of another kind, whose key
+/// means another record; and what the record with the key `key` has, where the form says it is kept.
+pub(super) async fn with_whole_morphs(
+    request: &mut Request,
+    resource: &dyn AnyResource,
+    key: Option<&str>,
+) -> laravel::Result<()> {
+    let morphs = resource.morph_fields();
+    if morphs.is_empty() {
+        return Ok(());
+    }
+    let sent = sent_values(request).await?;
+    let mut changed = Vec::new();
+    for (kind_field, field) in morphs {
+        // One sent empty is none by now; a list or anything else that isn't a kind is none too.
+        let kind = sent.get(kind_field).map(|kind| sent_text(kind).unwrap_or_default());
+        let Some(kind) = kind else {
+            // The key alone is one of the record's own kind.
+            if let Some(key) = key.filter(|_| sent.contains_key(field)) {
+                let own = resource.stored(request, key, kind_field).await?;
+                changed.push((kind_field, own.unwrap_or_default()));
+            }
+            continue;
+        };
+        if kind == form::KEPT {
+            for name in [kind_field, field] {
+                let own = match key {
+                    Some(key) => resource.stored(request, key, name).await?,
+                    None => None,
+                };
+                changed.push((name, own.unwrap_or_default()));
+            }
+            continue;
+        }
+        let picked_for = sent.get(form::PICKED_KIND).and_then(|kinds| kinds.get(field));
+        let other_kind = picked_for.and_then(sent_text).is_some_and(|picked| picked != kind);
+        // A browser leaves out a required select with nothing chosen: the record's own key, which
+        // may be of another kind, doesn't stand in for it.
+        if kind.is_empty() || other_kind || !sent.contains_key(field) {
+            changed.push((field, String::new()));
+        }
+    }
+    if !changed.is_empty() {
+        request.transform_input(move |input| {
+            for (name, value) in &changed {
+                let value = match value.is_empty() {
+                    true => Value::Null,
+                    false => Value::from(value.as_str()),
+                };
+                input.insert((*name).to_owned(), value);
+            }
+        });
+    }
+    Ok(())
+}
+
 /// Puts in what the input struct gets for the fields the user isn't allowed.
 fn put_stand_ins(request: &mut Request, own: crate::resource::StartValues) {
     if own.is_empty() {
@@ -459,6 +518,26 @@ pub(super) fn without_withheld(
         "This record can't be saved: a value you can't see here breaks one of its rules. Ask someone who can see it.";
     said.add(WITHHELD_KEY, state.0.i18n.get(lang, message, &[]));
     Ok(said)
+}
+
+/// What is wrong with what a morph-to's record is, said at the field that draws both, once.
+fn of_whole_morphs(errors: InvalidInput, morphs: &[(&'static str, &'static str)]) -> InvalidInput {
+    let key_of = |name: &str| morphs.iter().find(|(kind, _)| *kind == name).map(|(_, key)| *key);
+    if !errors.errors().keys().any(|name| key_of(name).is_some()) {
+        return errors;
+    }
+    let mut said = InvalidInput::new();
+    for (name, messages) in errors.errors() {
+        let name = match key_of(name) {
+            Some(key) if errors.errors().contains_key(key) => continue,
+            Some(key) => key,
+            None => name.as_str(),
+        };
+        for message in messages {
+            said.add(name, message.clone());
+        }
+    }
+    said
 }
 
 /// The form that sent the values its conditions are read from.
@@ -565,13 +644,9 @@ pub(super) async fn started_with(
             None => resource.stored(request, key, name).await?,
         },
         FormSent::New { copy: Some(key) } => resource.shown_value(request, key, name, reader).await?,
-        FormSent::New { copy: None } => resource
-            .new_form(request, reader)
-            .await?
-            .into_iter()
-            .flat_map(|section| section.fields)
+        FormSent::New { copy: None } => form::every_field(&resource.new_form(request, reader).await?)
             .find(|field| field.name == name)
-            .map(|field| field.value),
+            .map(|field| field.value.clone()),
         FormSent::Action => None,
     })
 }
@@ -734,7 +809,8 @@ async fn answer<U: PanelUser>(
         Saved::Invalid(errors) => {
             let errors = without_withheld(state, &visit.lang, (resource, request), errors)?;
             let labels = resource.field_labels(&reader(state, visit).names());
-            Saved::Invalid(crate::i18n::relabel(errors, &labels, &state.0.i18n, &visit.lang))
+            let errors = crate::i18n::relabel(errors, &labels, &state.0.i18n, &visit.lang);
+            Saved::Invalid(of_whole_morphs(errors, &resource.morph_fields()))
         }
         saved => saved,
     };

@@ -13,7 +13,7 @@ it shows.
 
 The panel works with belongs-to, has-one, has-many and many-to-many relations, and with
 has-one-through and has-many-through, which it only reads. A morph-one or morph-many works as a
-has-one or has-many does, and a morph-to is a column and a filter: see
+has-one or has-many does, and a morph-to is a column, a filter and a field: see
 [Morph relations](#morph-relations).
 
 ## The example
@@ -684,6 +684,10 @@ impl Resource for Comments {
             .label("On")
             .filter(Comment::commentable)
     }
+
+    fn form(form: Form<Comment>) -> Form<Comment> {
+        form.field(Comment::commentable).label("On").field(Comment::body)
+    }
 }
 ```
 
@@ -702,8 +706,25 @@ or neither: with one of them the application stops at start.
 - `.show(..)`, `.sortable()`, `.searchable()`, `.editable()`, `.count()` and
   `.group_rows_by(Comment::commentable)` don't compile: they need one model's column.
 
+In a form it is one field: the kind, then a picker of that kind's records. Named or not, the two
+columns are never two boxes; `.label(..)`, `.helper(..)`, `.allowed(..)`, `.visible_when(..)` and the
+rest, given to the relation, cover both.
+
+- The kinds are those whose resource the user sees, and the records those it offers them, as in a
+  belongs-to's [picker](#pickers).
+- Another kind brings its own records and clears the one picked: the same key under another kind is
+  another record.
+- A save checks both: a kind the user doesn't see, a record its resource doesn't offer and a kind
+  without a record are errors at the field. An emptied kind empties both columns, which may be
+  empty.
+- What the user doesn't see is "Hidden" there, without its title, key or kind. Saved unchanged it
+  stays; a kind the user sees may take its place. A copy starts without it.
+- `.options(..)`, `.record_title(..)`, `.creatable(..)` and `.editable(..)` don't compile after it,
+  and no field waits for it: they take one model. Narrow a kind in its resource's `query`. A row
+  of `rows(..)` has no such field.
+
 A morph-many is listed as a has-many is. Its list creates when the related input has both columns,
-which the form shows filled in with this record, and takes `.attachable()` and `.detachable()`; the
+which the form shows as this record's title, and takes `.attachable()` and `.detachable()`; the
 question before a record leaves another says what it leaves, "It leaves Quote · Q-1042."
 
 ## Cards

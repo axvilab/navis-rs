@@ -14,6 +14,9 @@ use crate::value::{Choosable, Holds};
 pub(crate) enum Offers {
     /// The related records, by the field's own `.options(..)` and the other's value.
     Records(Arc<ByValue>),
+    /// The records of the kind the other field holds: the two fields of a morph-to, which say
+    /// whether a kind is one it leads to.
+    Kinds(fn(&str) -> bool),
     /// The values of an enum, as the form sends them; `None` when the other's value isn't one of
     /// its type.
     Values(Arc<ChoicesByValue>),
@@ -119,11 +122,19 @@ impl Wait {
         }
     }
 
+    /// Whether the other field holds what a morph-to's record is, and `kind` is one of those.
+    pub(crate) fn is_kind(&self, kind: &str) -> Option<bool> {
+        match &self.offers {
+            Offers::Kinds(parses) => Some(parses(kind)),
+            Offers::Records(_) | Offers::Values(_) => None,
+        }
+    }
+
     /// The values the field offers for `value`, what the other field holds: none of them without
     /// one. `None` for a field that picks records.
     pub(crate) fn values(&self, value: Option<&str>) -> Option<Vec<String>> {
         match &self.offers {
-            Offers::Records(_) => None,
+            Offers::Records(_) | Offers::Kinds(_) => None,
             Offers::Values(choices) => Some(value.and_then(|value| choices(value)).unwrap_or_default()),
         }
     }
@@ -198,6 +209,15 @@ impl<M: Model> FormSpec<M> {
             };
             let Some(depends) = &spec.depends else { continue };
             let other = depends.other;
+            // A morph-to's two fields are drawn as one.
+            if spec.kind_field.is_some() {
+                assert!(
+                    self.only_in(name, true) == self.only_in(other, true)
+                        && self.only_in(name, false) == self.only_in(other, false),
+                    "Navis: the form of `{model}` has `{other}` and `{name}` in different input structs, and both name one record; add the one each lacks"
+                );
+                continue;
+            }
             assert!(
                 other != *name,
                 "Navis: the form of `{model}` offers the options of `{name}` for what `{name}` itself holds"
@@ -256,7 +276,7 @@ impl Depends {
     pub(super) fn narrowing(&self, options: Option<Narrowing>, value: Option<&str>) -> Option<Narrowing> {
         match &self.offers {
             Offers::Records(narrow) => Some(narrow(options, value.map(str::to_owned))),
-            Offers::Values(_) => options,
+            Offers::Values(_) | Offers::Kinds(_) => options,
         }
     }
 }
@@ -493,5 +513,70 @@ mod tests {
     #[should_panic(expected = "gives `length` its choices with `.choices_for(..)`, but it has no fixed choices")]
     fn choices_need_fixed_ones() {
         checked(|form| form.field(Boat::length).choices_for(Boat::rig, |_: Rig| [1_i64, 2]));
+    }
+
+    #[laravel::model::morph]
+    enum Moored {
+        Boat(Boat),
+    }
+
+    #[model]
+    struct Rope {
+        id: i64,
+        moors_type: laravel::model::MorphType<Moored>,
+        moors_id: i64,
+        #[morph_to]
+        moors: laravel::model::MorphTo<Moored>,
+    }
+
+    #[laravel::input(fills = Rope)]
+    #[validate(anyone)]
+    struct StoreRope {
+        moors_type: crate::MorphKind<laravel::model::MorphType<Moored>>,
+        moors_id: i64,
+    }
+
+    /// The finished form `change` makes of the generated one, whose input for a record lacks
+    /// `create_only`.
+    fn of_ropes<C>(create_only: Vec<&'static str>, change: impl Fn(Form<Rope>) -> Form<Rope, C>) -> FormSpec<Rope> {
+        use crate::relation::{Probe, ToMorph as _};
+
+        let moors = (&&Probe::<Rope, _>::new(Rope::moors)).declare("moors").spec();
+        let inputs = vec![std::any::type_name::<StoreRope>()];
+        let form = FormSpec::generated(probe::fields::<StoreRope>(), Some(vec![moors]), inputs);
+        change(Form::at(form.apart(create_only, Vec::new())))
+            .finished()
+            .checked()
+    }
+
+    #[test]
+    fn what_is_said_of_a_morph_to_is_said_of_both_its_fields() {
+        let form = of_ropes(Vec::new(), |form| {
+            form.field(Rope::moors).label("Moors what").only_on_create()
+        });
+        let kind = form.fields.iter().find(|spec| spec.field.name == "moors_type").unwrap();
+        assert_eq!(kind.label.as_deref(), Some("Moors what"));
+        assert!(form.hidden_in(true, &WithheldFields::default()).contains(&"moors_type"));
+        assert!(
+            !form
+                .hidden_in(false, &WithheldFields::default())
+                .contains(&"moors_type")
+        );
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "Navis: the form of `Rope` names the field `moors_type`, which `moors_id` is drawn with; name the morph-to they hold"
+    )]
+    fn the_kind_is_no_field_of_its_own() {
+        let _ = of_ropes(Vec::new(), |form| form.field(Rope::moors_type));
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "Navis: the form of `Rope` has `moors_type` and `moors_id` in different input structs, and both name one record; add the one each lacks"
+    )]
+    fn half_a_morph_to_is_in_no_input_struct() {
+        let _ = of_ropes(vec!["moors_id"], |form| form.field(Rope::moors));
     }
 }

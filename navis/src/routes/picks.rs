@@ -33,7 +33,7 @@ pub(crate) async fn pick_filter<U: PanelUser>(
         return Err(laravel::abort(404));
     };
     let picker = form::Picker {
-        related: model,
+        related: form::PickedFrom::Model(model),
         narrowing: None,
         owner,
         title: None,
@@ -62,6 +62,7 @@ pub(crate) async fn pick_filter<U: PanelUser>(
         row: None,
         back,
         waits_for: Vec::new(),
+        with: Vec::new(),
         sent_as: filter.clone(),
         create: None,
         heading: None,
@@ -190,6 +191,13 @@ pub(crate) async fn pick<U: PanelUser>(
         key,
         row,
         back,
+        // A record is picked with what it is: the form may have lost what it held.
+        with: waits_for
+            .iter()
+            .filter(|_| picker.is_morph())
+            .take(1)
+            .map(|(name, value)| (format!("_picked[{name}]"), value.clone()))
+            .collect(),
         waits_for,
         sent_as: format!("_picked[{field}]"),
         create,
@@ -202,9 +210,8 @@ pub(crate) async fn pick<U: PanelUser>(
 
 /// The resource of the records `picker` offers, when the user sees it.
 fn picked_resource<U>(state: &State, visit: &Visit<U>, picker: &form::Picker) -> laravel::Result<Arc<dyn AnyResource>> {
-    let related = match crate::resource::of_model(&state.0.resources, picker.related) {
-        Ok(Some(related)) => related,
-        _ => return Err(laravel::abort(404)),
+    let Some(related) = picker.resource(&state.0.resources) else {
+        return Err(laravel::abort(404));
     };
     if !visit.resources.iter().any(|visible| *visible == related.info().slug) {
         return Err(laravel::abort(403));
@@ -233,6 +240,8 @@ pub(super) struct PickPage<'a> {
     pub(super) waits_for: Vec<(String, String)>,
     /// The name the picked record's key is added to `back` under.
     pub(super) sent_as: String,
+    /// What is added to `back` besides.
+    pub(super) with: Vec<(String, String)>,
     /// The "Create …" link, when the page offers one.
     pub(super) create: Option<Value>,
     /// The page's heading, else the related resource's plural.
@@ -291,6 +300,7 @@ pub(super) async fn pick_answer<U: PanelUser>(
         shown.back.map(|back| {
             let joiner = if back.contains('?') { '&' } else { '?' };
             let pair: String = form_urlencoded::Serializer::new(String::new())
+                .extend_pairs(&shown.with)
                 .append_pair(&shown.sent_as, record_key)
                 .finish();
             format!("{back}{joiner}{pair}")
@@ -437,7 +447,7 @@ pub(super) fn pick_target<U>(
     };
     let Some(picker) = picker.filter(|picker| {
         let allowed = if editing { picker.editable } else { picker.creatable };
-        picker.related == related.info().model && allowed
+        picker.related == form::PickedFrom::Model(related.info().model) && allowed
     }) else {
         return Ok(None);
     };

@@ -700,4 +700,5 @@ form again, from `create` when the resource has it. A form takes it away with
 ## Relations
 
 A belongs-to's field is a picker of the related records, and a many-to-many's a field that picks
-many: see [Relations](relations.md#pickers).
+many: see [Relations](relations.md#pickers). A morph-to's picks a kind and one of its records: see
+[Morph relations](relations.md#morph-relations).

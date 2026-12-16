@@ -444,7 +444,7 @@ async fn link_view<U>(
         return Ok(Value::Null);
     }
     let picker = form::Picker {
-        related: list.related,
+        related: form::PickedFrom::Model(list.related),
         narrowing: Some(links.narrowing(false).clone()),
         owner: None,
         title: None,
@@ -492,7 +492,7 @@ async fn kept_here(
         .filter_map(|row| row["key"].as_str().map(str::to_owned))
         .collect();
     let picker = form::Picker {
-        related: child.info().model,
+        related: form::PickedFrom::Model(child.info().model),
         narrowing: None,
         owner: None,
         title: None,

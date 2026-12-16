@@ -66,6 +66,8 @@ pub(crate) struct FieldView {
     pub owned: Option<RowsView>,
     /// For the key of a belongs-to: how it picks the related record.
     pub picker: Option<PickerView>,
+    /// For a morph-to: the field of what its record is, drawn with this one.
+    pub kind: Option<Box<FieldView>>,
 }
 
 /// A run of fields in one grid: under a section's heading, in a fieldset, or neither, such as
@@ -308,11 +310,16 @@ pub(super) fn sections_of(
             });
         }
         place(&mut sections, &spec.blocks);
-        if spec.control().is_none() || hidden.contains(&spec.field.name) {
+        // What a morph-to's record is stands beside the record.
+        if spec.control().is_none() || hidden.contains(&spec.field.name) || spec.drawn_by.is_some() {
             continue;
         }
         if let Some(section) = sections.last_mut() {
             let mut view = field_view(spec, read(spec), names, zone);
+            let kind = spec.kind_field.map(|kind| kind.name);
+            if let Some(kind) = fields.iter().find(|spec| Some(spec.field.name) == kind) {
+                view.kind = Some(Box::new(field_view(kind, read(kind), names, zone)));
+            }
             if disabled.contains(&spec.field.name) {
                 // Nothing to fill in: it is never sent.
                 view.disabled = true;
@@ -325,9 +332,7 @@ pub(super) fn sections_of(
     place(&mut sections, blocks);
     without_empty(&mut sections);
     // A field shown while another holds a value starts from that field's value in the record.
-    let values: std::collections::HashMap<&str, String> = sections
-        .iter()
-        .flat_map(|section| &section.fields)
+    let values: std::collections::HashMap<&str, String> = every_field(&sections)
         .map(|field| (field.name, field.value.clone()))
         .collect();
     for field in sections.iter_mut().flat_map(|section| section.fields.iter_mut()) {
@@ -337,6 +342,15 @@ pub(super) fn sections_of(
             .map(|condition| WhenView::of(condition, conditions, &values));
     }
     sections
+}
+
+/// The fields of `sections`, with those drawn in another: what a morph-to's record is.
+pub(crate) fn every_field(sections: &[SectionView]) -> impl Iterator<Item = &FieldView> {
+    sections
+        .iter()
+        .flat_map(|section| &section.fields)
+        .flat_map(|field| [Some(field), field.kind.as_deref()])
+        .flatten()
 }
 
 /// Takes away the runs with nothing to show. A step or a tab one starts stays, for the runs after
@@ -474,6 +488,7 @@ pub(super) fn field_view(spec: &FieldSpec, read: Option<CellValue>, names: &Name
         },
         owned: None,
         picker: None,
+        kind: None,
         helper: spec.helper.as_deref().map(|text| names.text(text)),
         placeholder: spec.placeholder.as_deref().map(|text| names.text(text)),
         rows: match drawn.shape {

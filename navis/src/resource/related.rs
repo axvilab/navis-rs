@@ -232,7 +232,7 @@ pub(super) async fn relation_filters<M: Model>(
                 _ => None,
             };
             let picker = form::Picker {
-                related: model,
+                related: form::PickedFrom::Model(model),
                 narrowing: None,
                 owner,
                 title: None,
@@ -339,12 +339,11 @@ fn seen_kinds<'a>(
     cx: &ViewContext<'a>,
     parses: fn(&str) -> bool,
 ) -> impl Iterator<Item = &'a Arc<dyn AnyResource>> + use<'a> {
-    let (resources, visible) = (&cx.panel.resources, cx.visible);
-    let of_kind = move |related: &&Arc<dyn AnyResource>| {
-        let info = related.info();
-        parses(info.morph) && visible.contains(&info.slug)
+    let seen = Seen {
+        resources: &cx.panel.resources,
+        visible: cx.visible,
     };
-    resources.values().filter(of_kind)
+    seen.kinds(parses)
 }
 
 /// Columns of relations that lead to one related resource and read one of its columns, the key
