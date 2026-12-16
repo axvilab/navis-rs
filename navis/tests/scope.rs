@@ -182,7 +182,7 @@ async fn a_guessed_key_is_as_if_it_werent_there(connection: ConnectionConfig) ->
         .acting_as(&clerk)
         .with_cookies_from(&done)
         .await
-        .assert_see("One selected record is gone");
+        .assert_see("1 gone");
     app.assert_database_has(
         "tickets",
         serde_json::json!({ "id": 1, "subject": "Mine one (closed)" }),

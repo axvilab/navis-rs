@@ -81,15 +81,28 @@
         form, and each button sends it to its action. It shows while a row is selected, by the
         stylesheet without the script. An action that asks something first comes back as a dialog
         over the table, which the server sends to the overlay. -#}
-    <form class="nv-bulk" id="{{ own_id }}bulk" method="post" action="{{ table.bulk_actions[0].url }}" hx-post="{{ table.bulk_actions[0].url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" data-bulk>
+    {%- set bulk_url = table.bulk_actions[0].url if table.bulk_actions else table.export_selected_url %}
+    <form class="nv-bulk" id="{{ own_id }}bulk" method="post" action="{{ bulk_url }}" hx-post="{{ bulk_url }}" hx-target="#nv-overlay" hx-select="unset" hx-swap="innerHTML" hx-push-url="false" data-bulk>
       <input type="hidden" name="_token" value="{{ csrf_token() }}">
       <input type="hidden" name="back" value="{{ back_here }}">
       {%- if related is defined and related and related.via %}<input type="hidden" name="_via" value="{{ related.via }}">{% endif %}
+      <input type="hidden" name="_list" value="{{ table.here_url }}">
       <span class="nv-bulk-count" data-bulk-count aria-live="polite" data-forms="{{ __("1 record selected|:count records selected") }}">{{ __("With the selected records") }}</span>
+      {#- Every record the list matches, not only those on this page: the server finds them by the
+          list's address, so no keys are sent. -#}
+      {%- if table.matching and table.matching.total is not none %}
+      {{ nv.checkbox(label=table.matching.label, name="_all", id=own_id ~ "all-matching", value=table.matching.total, attrs={"data-all-matching": "", "autocomplete": "off"}) }}
+      {%- elif table.matching %}
+      <span class="nv-bulk-limit">{{ table.matching.label }}</span>
+      {%- endif %}
       <div class="nv-bulk-actions" role="group" aria-label="{{ __("Bulk actions") }}">
         {%- for action in table.bulk_actions %}
         {{ nv.button(label=action.label, icon=action.icon, color=action.color, variant="outlined", size="sm", type="submit", confirm=action.confirm, confirm_description=action.explain, confirm_label=action.label, leaves=action.leaves, refused=action.refused, attrs={"formaction": action.url, "data-confirm-color": action.color}) }}
         {%- endfor %}
+        {#- The browser sends the form itself and saves the file. -#}
+        {%- if table.export_selected_url %}
+        {{ nv.button(label=__("Export"), icon="download", color="gray", variant="outlined", size="sm", type="submit", loading=false, attrs={"formaction": table.export_selected_url, "data-download": ""}) }}
+        {%- endif %}
       </div>
     </form>
     {%- endif %}
