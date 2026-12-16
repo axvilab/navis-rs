@@ -170,6 +170,8 @@ pub(crate) struct ColumnSpec<M> {
     pub relation: Option<RelationColumn>,
     /// The to-many relation the column shows; `read` reads the row's key.
     pub many: Option<ManyColumn<M>>,
+    /// What stands under the column, worked out over every record the list finds.
+    pub footers: Vec<Footer>,
     /// Who gets the column; for anyone else the table doesn't have it.
     pub rules: Rules,
 }
@@ -180,9 +182,15 @@ pub(crate) struct ColumnSpec<M> {
 pub(crate) struct Withheld {
     columns: Vec<String>,
     filters: Vec<&'static str>,
+    /// What the rows can't be grouped by for them.
+    pub(super) groups: Vec<&'static str>,
 }
 
 impl Withheld {
+    pub(crate) fn has_group(&self, group: &GroupSpec) -> bool {
+        self.groups.contains(&group.name)
+    }
+
     pub(crate) fn has_column<M>(&self, column: &ColumnSpec<M>) -> bool {
         self.columns.iter().any(|name| *name == column.name)
     }
@@ -375,6 +383,7 @@ impl<M> ColumnSpec<M> {
             disk: None,
             relation: None,
             many: None,
+            footers: Vec::new(),
             rules: Rules::default(),
         }
     }

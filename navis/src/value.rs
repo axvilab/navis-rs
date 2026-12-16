@@ -92,6 +92,33 @@ pub trait Ranged {
     type End: std::fmt::Display + 'static;
 }
 
+/// A value `.footer_range()` shows the smallest and the largest of: a [`Numerical`] or a [`Dated`]
+/// one. `K` tells which, and the compiler finds it.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` has no smallest and largest value to show",
+    label = "needs a column of numbers or dates",
+    note = "`.footer_range()` follows a column of numbers (`i8` to `u64`, `f32`, `f64`, `Decimal`) or dates (`Timestamp`, `ZonedDateTime`, `civil::Date`, `civil::DateTime`), or of an `Option` of one; `.footer_count()` follows any column"
+)]
+pub trait Spans<K> {
+    const DATES: bool;
+}
+
+/// Tells [`Spans`] a number.
+#[doc(hidden)]
+pub struct OfNumbers;
+
+/// Tells [`Spans`] a date.
+#[doc(hidden)]
+pub struct OfDates;
+
+impl<T: Numerical> Spans<OfNumbers> for T {
+    const DATES: bool = false;
+}
+impl<T: Dated> Spans<OfDates> for T {
+    const DATES: bool = true;
+}
+
 /// What `.default_range(..)` starts a filter with: a range whose ends are both in it, as the
 /// filter's two boxes say them, or one open at an end.
 #[doc(hidden)]

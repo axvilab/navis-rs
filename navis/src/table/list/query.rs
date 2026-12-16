@@ -8,9 +8,9 @@ pub(crate) struct Shape<'a, M: Model> {
     facts: Option<&'a Facts>,
     /// What a related list leaves out as leading back to its record: the column its belongs-to
     /// back fills, or its to-many back; the list shows neither its columns nor its filter.
-    left_out: Option<&'a str>,
+    pub(super) left_out: Option<&'a str>,
     /// What `.allowed(..)` keeps from the user: for them the table has none of it.
-    withheld: Withheld,
+    pub(super) withheld: Withheld,
 }
 
 impl<'a, M: Model> Shape<'a, M> {
@@ -191,6 +191,7 @@ impl<'a, M: Model> Shape<'a, M> {
             page: 1,
             per_page: state.per_page.filter(|size| sizes.contains(size)),
             tab: state.tab.clone().filter(|slug| self.table.tab(slug).is_some()),
+            group: self.group(state).map(|group| group.name.to_owned()),
             filters: self.understood(state),
             written_out: true,
         }
@@ -231,6 +232,7 @@ impl<'a, M: Model> Shape<'a, M> {
         let named = state.tab.clone().filter(|slug| self.table.tab(slug).is_some());
         ListState {
             tab: named.or(opening.tab),
+            group: self.group(state).map(|group| group.name.to_owned()),
             filters: self.understood(state),
             written_out,
             ..state.clone()
@@ -315,6 +317,10 @@ pub(crate) struct Page<M> {
     /// The page shown: the one asked for, or the last one when that is past the end.
     pub number: u64,
     pub per_page: u64,
+    /// What stands under the columns, when any has a footer.
+    pub totals: Option<Totals>,
+    /// Where the groups of rows start, when they are grouped.
+    pub groups: Vec<GroupStart>,
 }
 
 /// The rows of `query`, the records the user sees, that `state` asks for, every page of them,
@@ -412,7 +418,7 @@ pub(super) fn in_order<M: Model>(
         .order_by(own(key).asc())
 }
 
-fn by(target: Expr, direction: Direction) -> db::Order {
+pub(super) fn by(target: Expr, direction: Direction) -> db::Order {
     if direction == Direction::Descending {
         target.desc()
     } else {
@@ -528,25 +534,37 @@ pub(crate) async fn load<M: Model>(
     let last_possible = u64::try_from(i64::MAX).unwrap_or(u64::MAX) / per_page;
     let mut number = state.page.clamp(1, last_possible.max(1));
     let mut total = None;
+    let totals = shape.totals(&query).await?;
     if shape.table.counted {
-        let count = query.clone().count().await?;
+        let count = match &totals {
+            Some(totals) => totals.records,
+            None => query.clone().count().await?,
+        };
         // A page past the end shows the last one instead of an empty table.
         number = number.min(count.div_ceil(per_page).max(1));
         total = Some(count);
     }
 
+    let grouped = shape.group(state).map(|group| (group, query.clone()));
+    let query = shape.by_group(query, state, related.sort.as_ref());
     let query = related.loaded(in_order(query, shape.order(state), related.sort.clone()));
     // One row more than the page holds tells whether another page follows.
     let offset = (number - 1).saturating_mul(per_page);
     let mut rows = query.offset(offset).limit(per_page.saturating_add(1)).get().await?;
     let has_more = rows.len() as u64 > per_page;
     rows.truncate(usize::try_from(per_page).unwrap_or(usize::MAX));
+    let groups = match grouped {
+        Some((group, found)) => shape.group_starts(group, &rows, &found, cx.zone).await?,
+        None => Vec::new(),
+    };
     Ok(Page {
         rows,
         total,
         has_more,
         number,
         per_page,
+        totals,
+        groups,
     })
 }
 
@@ -563,6 +581,7 @@ pub(crate) async fn neighbours<M: Model>(
     let (sizes, first) = page_sizes(shape.table, cx.panel);
     let per_page = state.per_page.filter(|size| sizes.contains(size)).unwrap_or(first);
     let query = query(base, shape, state, &related, cx);
+    let query = shape.by_group(query, state, related.sort.as_ref());
     let query = in_order(query, shape.order(state), related.sort.clone());
     let last_possible = u64::try_from(i64::MAX).unwrap_or(u64::MAX) / per_page;
     let page_start = (state.page.clamp(1, last_possible.max(1)) - 1).saturating_mul(per_page);
@@ -605,6 +624,8 @@ pub(crate) async fn first<M: Model>(
         has_more: false,
         number: 1,
         per_page: 1,
+        totals: None,
+        groups: Vec::new(),
     })
 }
 

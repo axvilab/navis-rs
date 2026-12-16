@@ -295,8 +295,8 @@ impl<M: Model, C: Cursor> Table<M, C> {
         self.setting(|table| table.search_on = on)
     }
 
-    /// Whether the list opens as its user left it: with the tab, the search, the filters, the sort
-    /// and the page size they last had, on the first page; the panel's
+    /// Whether the list opens as its user left it: with the tab, the search, the filters, the
+    /// group, the sort and the page size they last had, on the first page; the panel's
     /// [`remember_lists`](crate::Panel::remember_lists), off, by default.
     ///
     /// ```ignore

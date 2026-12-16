@@ -451,10 +451,14 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let state = match keys {
                 None => seen_filters(&shape, shape.clean(state, cx), cx),
                 // The records are named: of the list only its order.
-                Some(_) => ListState {
-                    sort: state.sort.clone(),
-                    ..ListState::default()
-                },
+                Some(_) => {
+                    let order = ListState {
+                        sort: state.sort.clone(),
+                        group: state.group.clone(),
+                        ..ListState::default()
+                    };
+                    seen_filters(&shape, order, cx)
+                }
             };
             let hidden = cx.i18n.get(cx.lang, "Hidden", &[]);
             let mut related = HashMap::new();
@@ -499,7 +503,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             }
             let query = related.loaded(list::query(scoped, &shape, &state, &related, cx));
             let (name, direction) = shape.order(&state);
-            let rows = list::in_chunks(query, (name.to_owned(), direction), related.sort, export::CHUNK);
+            let query = shape.by_group(query, &state, related.sort.as_ref());
+            // In groups the rows aren't in the order of one column, after whose value a chunk starts.
+            let sort = related.sort.or_else(|| {
+                let own = || laravel::db::col(format!("{}.{name}", <R::Model as Model>::META.table));
+                shape.group(&state).map(|_| own())
+            });
+            let rows = list::in_chunks(query, (name.to_owned(), direction), sort, export::CHUNK);
             let date = cx.zone.to_datetime(cx.now).date();
             let name = format!("{}-{date}.csv", self.info.slug);
             Ok(Some(export::download(name, &headings, columns, lookups, rows)))

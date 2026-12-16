@@ -1,0 +1,17 @@
+error[E0277]: a footer follows a column of the model, but here it follows `OnColumn<std::option::Option<Encrypted<std::string::String>>>`
+  --> tests/compile-fail/table_footer_encrypted.rs:16:73
+   |
+16 |     table.column(Customer::name).footer_count().column(Customer::token).footer_count()
+   |                                                                         ^^^^^^^^^^^^ needs a column the database holds right before it
+   |
+   = help: the trait `FooterCursor` is not implemented for `OnColumn<std::option::Option<Encrypted<std::string::String>>>`
+   = note: the database works a footer out over every record the list finds: a computed column, a relation's, a count or a sum isn't a column of the model's table, and an encrypted value or a picture has nothing to add up; write `.column(Order::total_cents).footer_sum()`, before `.filter(..)` and the table's settings
+note: required by a bound in `table::footers::<impl navis::Table<M, C>>::footer_count`
+  --> src/table/footers.rs
+   |
+   | impl<M: Model, C> Table<M, C> {
+...
+   |     pub fn footer_count(mut self) -> Self
+   |     where
+   |         C: FooterCursor,
+   |            ^^^^^^^^^^^^ required by this bound in `table::footers::<impl Table<M, C>>::footer_count`

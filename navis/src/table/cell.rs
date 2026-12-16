@@ -234,6 +234,21 @@ impl Cell {
         }
     }
 
+    /// The value alone, in words rather than as an icon, as a heading over rows shows it.
+    pub(crate) fn bare(self) -> Self {
+        let icon = self.kind == "icon";
+        Self {
+            kind: if icon { "text" } else { self.kind },
+            color: self.color.filter(|_| !icon),
+            copy: None,
+            description: None,
+            url: None,
+            tooltip: None,
+            edit: None,
+            ..self
+        }
+    }
+
     /// Says whose picture the cell shows, unless it is said already.
     pub(crate) fn name_picture(&mut self, title: &str) {
         if let Some(picture) = &mut self.picture
@@ -373,6 +388,18 @@ fn shown<M>(
     }
     put(&mut cell, content, look, &plain, column.limit, &cx);
     cell
+}
+
+/// `value` in words, as a column that looks so writes it: what stands under the column.
+pub(crate) fn text(look: Look<'_>, value: &CellValue, cx: &CellContext<'_>) -> String {
+    let cx = CellContext {
+        seconds: look.seconds,
+        ..*cx
+    };
+    match look.kind.map(|shows| shows.show(value, &cx)) {
+        Some(content) if !content.text.is_empty() => content.text,
+        _ => automatic(value, look.seconds, &cx),
+    }
 }
 
 /// A value without a kind, shown by its type: a boolean as an icon, an enum's value in words,

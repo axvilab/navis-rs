@@ -110,6 +110,8 @@ pub(crate) struct Row {
     pub select_refused: Option<String>,
     /// Where a click on the row leads, when not to its form.
     pub url: Option<String>,
+    /// The heading of the group that starts with it.
+    pub heading: Option<RowHeading>,
 }
 
 /// What the user may do with a row.
@@ -160,7 +162,7 @@ pub(crate) struct Keep {
 }
 
 /// The fields a form of the table keeps for the state it doesn't change itself: the tab, the search,
-/// the filters, the sort and the page size, all but `own`. A form starts again on the first page.
+/// the filters, the group, the sort and the page size, all but `own`. A form starts again on the first page.
 pub(super) fn keeps(state: &ListState, own: &str) -> Vec<Keep> {
     let mut pairs: Vec<(String, String)> = Vec::new();
     if let Some(tab) = &state.tab {
@@ -170,6 +172,9 @@ pub(super) fn keeps(state: &ListState, own: &str) -> Vec<Keep> {
         pairs.push(("search".into(), state.search.clone()));
     }
     pairs.extend(state.filters.iter().cloned());
+    if let Some(group) = &state.group {
+        pairs.push(("group".into(), group.clone()));
+    }
     if let Some((name, direction)) = &state.sort {
         let sign = if *direction == Direction::Descending { "-" } else { "" };
         pairs.push(("sort".into(), format!("{sign}{name}")));
@@ -245,10 +250,14 @@ pub(crate) struct TableView {
     pub columns: Vec<Header>,
     /// The tabs over the list, when it has any.
     pub tabs: Vec<TabLink>,
+    /// What the rows may be grouped by, when by anything.
+    pub grouping: Option<Grouping>,
     /// The headings over groups of columns.
     pub groups: Option<Vec<GroupCell>>,
     pub manager: Option<Manager>,
     pub rows: Vec<Row>,
+    /// What stands under each column, in their order, when the table has footers and rows.
+    pub footers: Vec<Vec<FooterView>>,
     pub searchable: bool,
     pub search: String,
     /// When the search box searches by itself, as `hx-trigger`; without it only Enter, which
@@ -400,10 +409,13 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
     let (sorted_by, direction) = shape.order(state);
     let sorted_by_request = state.sort.as_ref().is_some_and(|(name, _)| name == sorted_by);
 
+    let sorted_only_by = shape.sorted_only_by(state);
+    let sorts = |column: &ColumnSpec<M>| sorted_only_by.is_none_or(|name| column.name == name);
+
     let mut headers: Vec<Header> = columns
         .iter()
         .map(|column| {
-            let sorted = (sorted_by_request && column.name == sorted_by).then_some(direction);
+            let sorted = (sorted_by_request && column.name == sorted_by && sorts(column)).then_some(direction);
             // Sorting goes up, then down, then back to the table's own order.
             let next = match sorted {
                 None => Some((column.name.to_string(), Direction::Ascending)),
@@ -415,7 +427,7 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
                 label: names.field(&column.name, column.label.as_deref()),
                 align: cell::align_of(column, shape.kind(column)).as_str(),
                 visible_from: column.visible_from.and_then(Screen::as_str),
-                sort_url: shape.is_sorted(column).then(|| {
+                sort_url: (shape.is_sorted(column) && sorts(column)).then(|| {
                     ListState {
                         sort: next,
                         page: 1,
@@ -481,6 +493,7 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
             selectable: rights.selectable,
             select_refused: rights.select_refused.clone(),
             url: text_of(&shape.table.row_url, model).and_then(crate::url::link_address),
+            heading: None,
         })
         .collect();
 
@@ -574,7 +587,12 @@ pub(crate) fn view<M: Model + std::fmt::Debug>(
     TableView {
         columns: headers,
         tabs: Vec::new(),
+        grouping: None,
         groups: arranged.group_row(&names),
+        footers: match &page.totals {
+            Some(totals) if !rows.is_empty() => columns.iter().map(|column| totals.of(column, &cells)).collect(),
+            _ => Vec::new(),
+        },
         manager: arranged.manager(&names),
         searchable: columns.iter().any(|column| shape.is_searched(column)),
         search: state.search.clone(),

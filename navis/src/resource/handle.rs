@@ -232,7 +232,17 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
             .borrowed
             .get()
             .ok_or_else(|| laravel::Error::msg("Navis: a table is read before the panel started"))?;
-        table.withheld(request, borrowed)
+        let mut withheld = table.withheld(request, borrowed)?;
+        if !table.row_groups.is_empty() {
+            let mut details = Vec::new();
+            for detail in self.details() {
+                if !detail.rules.let_in(request)? {
+                    details.push(detail.name);
+                }
+            }
+            table.withhold_groups(&mut withheld, &self.fields_withheld(request)?, &details);
+        }
+        Ok(withheld)
     }
 
     /// The form's fields the user of `request` isn't allowed.
@@ -399,6 +409,11 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
         let related = list::PageRelated { titles, many, filters };
         let mut view = list::view(&shape, &page, &rights, &bulk, &related, state, cx);
         view.tabs = tabs;
+        if !limits.one {
+            view.grouping = shape.grouping(state, cx, |group| seen_group(group, cx));
+            let titles = group_titles(request, &shape, &page.rows, state, cx).await?;
+            shape.head_groups(&mut view, &page, &titles, state, cx);
+        }
         if limits.bulk {
             view.matching = list::Matching::of(&page, self.actions.bulk_limit, cx);
             view.export_selected_url = table.export.then(|| format!("{}/export", cx.url));

@@ -739,9 +739,12 @@ impl Resource for Orders {
             .label("Total")
             .money_minor(Currency::USD)
             .sortable()
+            .footer_sum()
+            .footer_avg()
             .column(Order::placed_at)
             .label("Placed")
             .sortable()
+            .footer_range()
             .tab("Unpaid", Order::status.eq(OrderStatus::Placed))
             .tab("To ship", Order::status.eq(OrderStatus::Paid))
             .tab_using("Last 90 days", async || {
@@ -750,6 +753,9 @@ impl Resource for Orders {
             })
             .filter(Order::status)
             .filter(Order::customer)
+            .group_rows_by(Order::status)
+            .group_rows_by(Order::customer)
+            .group_rows_by(Order::placed_at)
             .default_sort(Order::placed_at, Direction::Descending)
     }
 
@@ -897,6 +903,7 @@ impl Resource for OrderLines {
             .column(OrderLine::quantity)
             .label("Qty")
             .sortable()
+            .footer_sum()
             .column(OrderLine::price_cents)
             .label("Price")
             .money_minor(Currency::USD)
