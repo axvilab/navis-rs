@@ -18,47 +18,16 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
     /// The records of `query` whose value in `owner` (the key by default) is one of `values`, as
     /// an address writes them; a value that can't be one of the column's matches none.
     pub(super) fn among(&self, query: Builder<R::Model>, owner: Option<Owner>, values: &[String]) -> Builder<R::Model> {
-        let conditions: Vec<laravel::db::Condition> = match owner {
+        query.filter(match owner {
             Some(owner) => {
                 let typed: Vec<_> = values.iter().filter_map(|value| (owner.value)(value)).collect();
-                if typed.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![laravel::db::col(owner.name).is_in(typed)]
-                }
+                laravel::db::col(owner.name).is_in(typed)
             }
             None => {
-                let name = <R::Model as Model>::META.key.name();
                 let keys: Vec<_> = values.iter().filter_map(|value| R::parse_key(value)).collect();
-                if keys.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![laravel::db::col(name).is_in(keys)]
-                }
+                laravel::db::col(<R::Model as Model>::META.key.name()).is_in(keys)
             }
-        };
-        // `db::any` of nothing matches no row.
-        query.filter(laravel::db::any(conditions))
-    }
-
-    /// `query` narrowed to the record whose value in `owner` (the key by default) is `value`;
-    /// to none when `value` can't be one of the column's.
-    pub(super) fn with_value(&self, query: Builder<R::Model>, owner: Option<Owner>, value: &str) -> Builder<R::Model> {
-        match owner {
-            Some(owner) => match (owner.value)(value) {
-                Some(typed) => query.filter(laravel::db::col(owner.name).eq(typed)),
-                // `db::any` of nothing matches no row.
-                None => query.filter(laravel::db::any(Vec::<laravel::db::Condition>::new())),
-            },
-            None => {
-                let name = <R::Model as Model>::META.key.name();
-                match R::parse_key(value) {
-                    Some(key) => query.filter(laravel::db::col(name).eq(key)),
-                    // `db::any` of nothing matches no row.
-                    None => query.filter(laravel::db::any(Vec::<laravel::db::Condition>::new())),
-                }
-            }
-        }
+        })
     }
 
     /// The pickers of the form's fields: every record offered when they are few, or the one
@@ -562,6 +531,7 @@ pub(super) fn value_of<M: Model>(record: &M, column: Option<&str>) -> String {
         .unwrap_or_default()
 }
 
+/// A record offered, as a select's option.
 pub(super) fn choice(record: Offered) -> list::Choice {
     list::Choice {
         value: record.key,

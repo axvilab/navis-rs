@@ -1076,16 +1076,12 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 return Ok(Offering {
                     current: current
                         .and_then(|value| all.iter().find(|record| record.key == value))
-                        .map(|record| Offered {
-                            key: record.key.clone(),
-                            title: record.title.clone(),
-                            edit: record.edit.clone(),
-                        }),
+                        .cloned(),
                     all: Some(all),
                 });
             }
             let current = match current {
-                Some(value) => match self.with_value(query, picker.owner, value).first().await? {
+                Some(value) => match self.among(query, picker.owner, &[value.to_owned()]).first().await? {
                     Some(record) => Some(self.offered_as(request, &record, picker).await?),
                     None => None,
                 },
@@ -1098,7 +1094,7 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
     fn offers<'a>(&'a self, request: &'a Request, picker: &'a form::Picker, value: &'a str) -> Boxed<'a, bool> {
         Box::pin(async move {
             let offered = self.offered(request, picker).await?;
-            Ok(self.with_value(offered, picker.owner, value).count().await? > 0)
+            Ok(self.among(offered, picker.owner, &[value.to_owned()]).count().await? > 0)
         })
     }
 
