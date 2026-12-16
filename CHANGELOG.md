@@ -6,6 +6,8 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-16
+
 ### Added
 
 - Forms that check their fields as they are filled in, by the framework's Precognition:
