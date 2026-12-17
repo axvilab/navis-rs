@@ -30,6 +30,12 @@ The profile page is there by default; the other two are turned on by name. Every
 without JavaScript, keeps the panel's Content-Security-Policy, and speaks the user's language,
 the mail included.
 
+## A note on the sign-in page
+
+`.login_note("This is a test server. Ask Ann for an account.")` puts a note above the sign-in
+form. Everyone who opens the page reads it, so no password belongs there. `.translations(..)`
+words it in other languages by its English text, as it does the panel's own words.
+
 ## A forgotten password
 
 `.password_reset()` puts "Forgot your password?" under the sign-in form. It leads to a page

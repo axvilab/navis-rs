@@ -129,6 +129,8 @@ pub(crate) struct Settings {
     pub i18n: Arc<I18n>,
     /// Sign-in attempts one address may make a minute; `None` for no limit.
     pub login_attempts: Option<u32>,
+    /// What the sign-in page says above its form.
+    pub login_note: Option<String>,
     /// Whether the sign-in page offers "Forgot your password?".
     pub password_reset: bool,
     /// How users verify their email address, when the panel asks them to.
@@ -242,6 +244,7 @@ pub struct Panel<U> {
     languages: Vec<Language>,
     translations: Vec<(Language, String)>,
     login_attempts: Option<u32>,
+    login_note: Option<String>,
     password_reset: bool,
     verification: Option<crate::auth::Verification>,
     profile: bool,
@@ -362,6 +365,7 @@ impl<U: PanelUser> Panel<U> {
             languages: Vec::new(),
             translations: Vec::new(),
             login_attempts: Some(5),
+            login_note: None,
             password_reset: false,
             verification: None,
             profile: true,
@@ -969,6 +973,15 @@ impl<U: PanelUser> Panel<U> {
         self
     }
 
+    /// A note above the sign-in form, such as "This is a test server" or whom to ask for an
+    /// account. Anyone who opens the page reads it. Translated as the panel's own words are: by
+    /// `translations` for this text.
+    #[must_use]
+    pub fn login_note(mut self, note: impl Into<String>) -> Self {
+        self.login_note = Some(note.into());
+        self
+    }
+
     /// "Forgot your password?" on the sign-in page: a user gives their email address and gets a
     /// link to choose a new password, which works for 60 minutes and once. The page says the
     /// same whether the address has an account or not, and only users who may enter the panel
@@ -1158,6 +1171,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             theme_switch: self.theme_switch,
             i18n: Arc::new(i18n),
             login_attempts: self.login_attempts,
+            login_note: self.login_note.clone(),
             password_reset: self.password_reset,
             verification: self.verification,
             profile: self.profile.then(crate::page::profile::<U>),

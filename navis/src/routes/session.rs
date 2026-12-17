@@ -21,10 +21,19 @@ pub(crate) async fn show_login<U: PanelUser>(
     let mut data = shell::context(&state.0, &visitor, &page);
     // What a page before it says once it is done, such as "your password is changed".
     data["status"] = request.session()?.get::<Value>(STATUS_KEY).unwrap_or(Value::Null);
+    data["note"] = login_note(&state.0, &lang);
     if state.0.password_reset {
         data["forgot_url"] = Value::from(state.0.url("/forgot-password"));
     }
     Ok(view("navis::auth.login", data).into_response())
+}
+
+/// What the panel says above the sign-in form, if anything.
+pub(crate) fn login_note(settings: &crate::panel::Settings, lang: &str) -> Value {
+    settings
+        .login_note
+        .as_ref()
+        .map_or(Value::Null, |note| Value::from(settings.i18n.get(lang, note, &[])))
 }
 
 /// What the sign-in form sends.
