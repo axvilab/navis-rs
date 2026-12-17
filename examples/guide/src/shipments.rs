@@ -2,8 +2,8 @@
 
 use laravel::Enum;
 use laravel::model::{BelongsTo, CreateBuilder, model};
-use laravel::time::Timestamp;
 use laravel::time::civil::Date;
+use laravel::time::{Timestamp, ToSpan};
 use navis::{
     AfterSave, Color, Columns, Complete, Currency, Direction, Form, Icon, PageContext, PageSize, Place, Resource,
     Table, Width, Window,
@@ -152,6 +152,18 @@ impl Resource for TabbedShipments {
     type Model = Shipment;
     const SLUG: Option<&'static str> = Some("tabbed-shipments");
     const IN_MENU: bool = false;
+
+    fn table(table: Table<Shipment>) -> Table<Shipment> {
+        table
+            .tab("Not sent", Shipment::sent_on.is_null())
+            .tab_using("Sent this week", async || {
+                let week_ago = laravel::now().date() - 7.days();
+                Ok(Shipment::sent_on.ge(week_ago))
+            })
+            .tab_using("Mine", async |cx: PageContext<User>| {
+                Ok(Shipment::user_id.eq(cx.user().id))
+            })
+    }
 
     fn form(form: Form<Shipment>) -> Form<Shipment, impl Complete> {
         form.create_in(Place::Modal)

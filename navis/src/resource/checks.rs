@@ -1,7 +1,26 @@
 //! What a resource is checked against as the panel starts, its built-in delete, and the files a
 //! delete leaves.
 
+use std::panic::{self, AssertUnwindSafe};
+
 use super::*;
+
+/// The resource's `fn table`, which runs once, at start. The framework's helpers for the time, the
+/// user and the request panic there with no word of the table, so this says what to write instead.
+pub(super) fn described_table<R: Resource>(table: Table<R::Model>) -> Table<R::Model, impl crate::table::Complete> {
+    let described = panic::catch_unwind(AssertUnwindSafe(|| R::table(table)));
+    described.unwrap_or_else(|cause| {
+        let said = cause.downcast_ref::<String>().cloned().unwrap_or_default();
+        assert!(
+            !said.contains("can only be used inside the application"),
+            "Navis: `fn table` of `{}` runs once, at start, before there is a time, a user or a request. A tab \
+             whose condition needs one takes it in `.tab_using(..)`, which runs on each visit, and so does `fn \
+             query`.",
+            short_name(std::any::type_name::<R>())
+        );
+        panic::resume_unwind(cause)
+    })
+}
 
 /// Whether `spec` is the built-in delete.
 pub(super) fn is_delete<M: Model>(spec: &Spec<M>) -> bool {
