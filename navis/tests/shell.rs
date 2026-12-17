@@ -1,6 +1,7 @@
 mod support;
 
 use laravel::testing::prelude::*;
+use navis::Language;
 use support::{app, app_with, sqlite};
 
 #[tokio::test]
@@ -63,6 +64,35 @@ async fn too_many_tries_say_how_long_to_wait() -> laravel::Result<()> {
         .assert_see("Too many attempts. Try again in")
         .assert_see("name=\"password\"")
         .assert_dont_see("Back to the dashboard");
+    Ok(())
+}
+
+/// The note stays on the page that says how long to wait, in the visitor's language on both.
+#[tokio::test]
+async fn the_sign_in_page_shows_the_panels_note() -> laravel::Result<()> {
+    let (plain, _, _) = app(sqlite()).await?;
+    plain.get("/admin/login").await.assert_dont_see("nv-callout");
+
+    let (app, _, _) = app_with(sqlite(), |panel| {
+        panel
+            .login_attempts(1)
+            .login_note("This is a <test> server")
+            .translations(Language::Uk, r#"{ "This is a <test> server": "Це тестовий сервер" }"#)
+    })
+    .await?;
+    app.get("/admin/login").await.assert_see("This is a <test> server");
+    app.get("/admin/login")
+        .header("accept-language", "uk")
+        .await
+        .assert_see("Це тестовий сервер");
+
+    let attempt = || {
+        app.post("/admin/login")
+            .from("/admin/login")
+            .form([("email", "demo@example.com"), ("password", "wrong")])
+    };
+    attempt().await;
+    attempt().await.assert_status(429).assert_see("This is a <test> server");
     Ok(())
 }
 

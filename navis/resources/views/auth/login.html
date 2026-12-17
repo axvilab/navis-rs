@@ -6,6 +6,10 @@
     <input type="hidden" name="_token" value="{{ csrf_token() }}">
     <div class="nv-login-brand">{% include "navis::partials.brand" %}</div>
     <h1 class="nv-login-title">{{ __("Please sign in", lang=lang) }}</h1>
+    {%- if note is defined and note %}
+    {#- What the panel says to everyone who signs in: `login_note(..)`. #}
+    {{ nv.callout(color="info", heading=note) }}
+    {%- endif %}
     {%- if throttled is defined and throttled %}
     {#- Too many tries from this address: how long to wait, on the form itself. #}
     {{ nv.callout(color="warning", heading=throttled) }}

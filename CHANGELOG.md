@@ -6,6 +6,11 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `Panel::login_note("This is a test server")` puts a note above the sign-in form. Its words are
+  translated as the panel's own are. See "A note on the sign-in page" in `docs/account.md`.
+
 ## [0.10.1] - 2026-12-17
 
 ### Changed

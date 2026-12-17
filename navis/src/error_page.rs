@@ -162,6 +162,7 @@ fn signing_in_later<U: PanelUser>(
         seconds,
         &[]
     ));
+    data["note"] = crate::routes::login_note(settings, lang);
     match view("navis::auth.login", data).render() {
         Ok(page) => Some(page),
         Err(error) => {
