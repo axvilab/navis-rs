@@ -13,6 +13,9 @@ An admin panel for [Laravel Rust](https://crates.io/crates/laravel-rust). Descri
 resource and Navis serves its table, forms, filters and actions, with nothing to build on the
 front end: server-rendered pages, htmx, and one script of its own.
 
+**[Live demo](https://navis.axvi.dev)**: a little shop to click through, with the password already
+filled in; it resets every hour. **[Documentation](https://axvi.dev/projects/navis/docs)**.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-dark.png">
   <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-light.png" alt="The products table of the demo: pictures, a column group, cells changed in place, badges, lists of related records and row actions">
