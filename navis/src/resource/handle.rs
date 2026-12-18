@@ -70,7 +70,7 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 _ => None,
             })
             .collect();
-        let table = Changes::table(&changes, R::table(Table::generated(relations.clone())))
+        let table = Changes::table(&changes, described_table::<R>(Table::generated(relations.clone())))
             .finished()
             .checked()
             .mark_choices(&choices);

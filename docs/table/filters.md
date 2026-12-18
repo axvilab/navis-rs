@@ -61,5 +61,20 @@ A tab is a filter with a name, for what people look for most:
 
 It takes the same condition as a query. Each tab says how many records it holds, and "All" comes first.
 
+`fn table` runs once, when the application starts. A condition that needs the time or the user goes to
+`.tab_using(..)`, whose function runs on each visit:
+
+```rust
+.tab_using("Sent this week", async || {
+    let week_ago = laravel::now().date() - 7.days();
+    Ok(Shipment::sent_on.ge(week_ago))
+})
+.tab_using("Mine", async |cx: PageContext<User>| {
+    Ok(Shipment::user_id.eq(cx.user().id))
+})
+```
+
+With `.tab(..)` there, `laravel::now()` stops the start, and the message names the resource.
+
 A tab or a filter only helps to look. What a user may see at all is decided by the resource's `fn query` and
 [policy](../start/panel.md#who-may-do-what).
