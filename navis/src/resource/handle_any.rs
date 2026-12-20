@@ -537,7 +537,8 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
             let rows = records.chunks(&shape, &state, keys, cx).await?;
             let date = cx.zone.to_datetime(cx.now).date();
             let name = format!("{}-{date}.csv", self.info.slug);
-            Ok(Some(export::download(name, &headings, columns, lookups, rows)))
+            let json = |row: &R::Model| serde_json::to_value(row).unwrap_or_default();
+            Ok(Some(export::download(name, &headings, (columns, json), lookups, rows)))
         })
     }
 

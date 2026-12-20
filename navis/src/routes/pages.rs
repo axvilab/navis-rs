@@ -88,6 +88,8 @@ pub(super) struct About<'a> {
     record: Option<crate::resource::Record>,
     of: Option<(&'a dyn AnyResource, &'a str)>,
     crumbs: Value,
+    /// A page of the application's own, at its own address, which may hold a table of rows.
+    own: bool,
 }
 
 /// The resource's own blocks on screen `which` drawn into the page's places: its header, above,
@@ -172,7 +174,10 @@ pub(super) async fn own_page<U: PanelUser>(
         visit,
         &format!("/{slug}"),
         page,
-        About::default(),
+        About {
+            own: true,
+            ..About::default()
+        },
         serde_json::json!({}),
         (parts, request),
     )
@@ -291,6 +296,7 @@ pub(super) async fn resource_page<U: PanelUser>(
             record: record.map(|record| page.record_of(resource, record)),
             of: key.map(|key| (resource, key)),
             crumbs: Value::Array(crumbs),
+            own: false,
         },
         head,
         (parts, request),
@@ -310,7 +316,12 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
     head: Value,
     (mut parts, request): (Parts, &Request),
 ) -> laravel::Result<Response> {
-    let About { record, of, crumbs } = about;
+    let About {
+        record,
+        of,
+        crumbs,
+        own,
+    } = about;
     let lang = visit.lang.clone();
     let mut context = crate::page::ErasedPage::current(request)?;
     let live = PageParts {
@@ -340,8 +351,20 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
         let nodes = settled(state, &names, request, &part).await?;
         return Ok(view("navis::partials.blocks", serde_json::json!({ "nodes": nodes })).into_response());
     }
+    // The table of rows is drawn first: where its user left it elsewhere, the page goes there.
+    let (mut rows, mut pushed) = (serde_json::Map::new(), None);
+    if own {
+        match draw_rows(state, &visit, request, &mut built.blocks, &state.0.url(current)).await? {
+            RowsDrawn::Nothing => {}
+            RowsDrawn::Shown(drawn, here) => (rows, pushed) = (drawn, Some(here)),
+            RowsDrawn::Reopened(response) => return Ok(response),
+        }
+    }
     let label = names.text(page.label);
     let mut data = shell::context(&state.0, &visit.visitor(), &Page { title: label, current });
+    for (name, value) in rows {
+        data[name] = value;
+    }
     data["has_live"] =
         Value::from(crate::block::Block::draw_live(&mut built.blocks, &live, Some(&fetching(request))).await);
     // The header's are drawn with the page.
@@ -416,7 +439,15 @@ pub(super) async fn page_of_blocks<U: PanelUser>(
             .map_or(Value::Null, Value::from);
     }
     settle_sent(state, request).await?;
-    Ok(view("navis::own-page", data).into_response())
+    let response = view("navis::own-page", data).into_response();
+    // The address of what the table of rows shows, as its list's page tells it.
+    if let Some(here) = pushed.filter(|here| !here.is_empty())
+        && request.header("hx-request") == Some("true")
+        && !fetches_options(request)
+    {
+        return Ok(response.with_header("HX-Push-Url", here));
+    }
+    Ok(response)
 }
 
 /// The tabs of a record whose resource has pages of a record the application wrote: its own

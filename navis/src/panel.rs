@@ -192,6 +192,8 @@ pub(crate) struct Settings {
     pub favicon: Option<String>,
     /// The application's resources, by the part of the address that names them.
     pub resources: BTreeMap<String, Arc<dyn AnyResource>>,
+    /// The tables of the application's `TableData`, by the data's name.
+    pub data_tables: BTreeMap<String, Arc<dyn crate::table::list::AnyData>>,
     /// The application's own pages, by their address.
     pub pages: BTreeMap<String, &'static crate::page::PageRegistration>,
     /// The application's own page at the panel's address; the panel's greeting without one.
@@ -1061,7 +1063,10 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         }
         let State(settings) = &*app.resolve::<State>().await?;
         let mut resources = settings.resources.values();
-        if in_cookie(app.config()) && resources.any(|resource| resource.remembers(Some(self.remember_lists))) {
+        let mut rows = settings.data_tables.values();
+        let remembers = resources.any(|resource| resource.remembers(Some(self.remember_lists)))
+            || rows.any(|table| table.remembers(Some(self.remember_lists)));
+        if in_cookie(app.config()) && remembers {
             tracing::warn!(
                 "Navis: lists are asked to open as their users left them, but the session is kept in a cookie, which is no place for that, so they don't; set `SESSION_DRIVER`, such as `database`"
             );
@@ -1091,7 +1096,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         let adjusted: Vec<_> = self.added.adjusted.iter().chain(&self.adjusted).collect();
         let resources = resource::all(&self.added.resources, &adjusted);
         // The tables of `#[navis::table_data]` are built and checked as the resources' are.
-        crate::table::data::check_all();
+        let data_tables = crate::table::data::all(&resources.keys().cloned().collect::<Vec<_>>());
         crate::url::without_view(
             resources
                 .values()
@@ -1206,6 +1211,7 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             logo,
             favicon: self.favicon.clone(),
             resources,
+            data_tables,
             pages,
             dashboard,
             menu: started(&self.menu),

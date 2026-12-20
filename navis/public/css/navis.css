@@ -3169,7 +3169,7 @@ input[data-calendar-ready]::-webkit-calendar-picker-indicator { display: none; }
 
 /* A list of records: the table's own card, which a section or a card is already. There it goes from
    edge to edge, as the section's heading does, also as what a live block shows. */
-.nv-records { min-width: 0; }
+.nv-records, .nv-data-table { min-width: 0; }
 .nv-records .nv-table-empty { border-top: 0; }
 :is(.nv-section-body, .nv-card) > .nv-records .nv-table-card,
 :is(.nv-section-body, .nv-card) > .nv-live > .nv-records .nv-table-card { border: 0; border-radius: 0; background: none; box-shadow: none; }

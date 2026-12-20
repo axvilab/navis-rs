@@ -32,7 +32,12 @@ pub(crate) async fn list<U: PanelUser>(
     let choices = Choices::parse(request.cookie(&columns::cookie_name(&info.slug)).as_deref());
     let cx = visit.table_context(&state, &url, &plural, &choices);
     let table = resource.list(&request, &asked, &cx).await?;
-    remember(&state, &visit, &request, resource.as_ref(), (&url, &table))?;
+    remember(
+        &visit,
+        &request,
+        resource.remembers(state.0.remember_lists),
+        (&url, &table),
+    )?;
 
     let current = format!("/{}", info.slug);
     let page = Page {
@@ -105,11 +110,14 @@ pub(crate) async fn export<U: PanelUser>(
     Query(params): Query<ListParams>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
-    let (_, request) = split(raw).await?;
+    let (parts, request) = split(raw).await?;
     let visit = match enter(&auth, &state, &request).await? {
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
+    if let Some(page) = state.0.pages.get(&slug) {
+        return export_rows(&state, &visit, (&slug, page), (parts, &request)).await;
+    }
     let resource = resource_of(&state, &visit, &slug)?;
     let list = ListState::parse(&params, request.uri().query());
     csv_of(&state, &visit, &request, resource.as_ref(), &list, None).await
@@ -157,7 +165,8 @@ pub(crate) struct ColumnChoices {
     reset: Option<String>,
 }
 
-/// `POST {panel}/columns/{resource}`: keeps what the user chose in the table's column manager,
+/// `POST {panel}/columns/{resource}`: keeps what the user chose in the table's column manager, of
+/// a resource's table or of a `TableData`'s by its name,
 /// for this browser, in a cookie the table's page reads.
 pub(crate) async fn columns<U: PanelUser>(
     auth: Auth<U>,
@@ -170,8 +179,15 @@ pub(crate) async fn columns<U: PanelUser>(
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
-    let resource = resource_of(&state, &visit, &slug)?;
-    let name = columns::cookie_name(&resource.info().slug);
+    // A resource's table, or the table of a `TableData` by its name, which no resource has.
+    let rows = match state.0.data_tables.get(&slug) {
+        Some(table) => Some(Arc::clone(table)),
+        None => {
+            resource_of(&state, &visit, &slug)?;
+            None
+        }
+    };
+    let name = columns::cookie_name(&slug);
     let forget = Cookie::new(name.clone(), "").path(state.0.cookie_path());
     if form.reset.is_some() {
         return Ok(back_in_panel(&state, &request).into_response().without_cookie(forget));
@@ -187,7 +203,14 @@ pub(crate) async fn columns<U: PanelUser>(
     if !sent.offered.is_empty() || !sent.offered_groups.is_empty() || sent.up.is_some() || sent.down.is_some() {
         // The form without the script: the choice kept so far, changed as the form says.
         let kept = Choices::parse(request.cookie(&name).as_deref());
-        let choices = resource.choose_columns(&request, &kept, &sent).await?;
+        let choices = match &rows {
+            Some(table) => table.choose_columns(&request, &kept, &sent)?,
+            None => {
+                resource_of(&state, &visit, &slug)?
+                    .choose_columns(&request, &kept, &sent)
+                    .await?
+            }
+        };
         let kept = serde_json::to_string(&choices)?;
         let back = back_in_panel(&state, &request).into_response();
         if kept.len() > columns::LONGEST {

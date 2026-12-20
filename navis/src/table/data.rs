@@ -1,8 +1,9 @@
 //! Tables over rows the application reads itself, from wherever they are: [`TableData`].
 
+use std::collections::BTreeMap;
 use std::future::Future;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use laravel::db::{Condition, Value};
 use laravel::http::Request;
@@ -10,6 +11,7 @@ use laravel::model::{Column, Model};
 use serde::de::DeserializeOwned;
 
 use super::cursor::{ColumnItem, Complete, FilterItem};
+use super::list::{AnyData, Stored};
 use super::{Direction, Table, TableRow, cell};
 use crate::kind::{FilterValue, RowFilterKind, ValueOf, value_as};
 
@@ -434,7 +436,8 @@ impl<R> Rows<R> {
 /// start.
 #[doc(hidden)]
 pub struct DataRegistration {
-    pub(crate) check: fn(),
+    pub(crate) name: fn() -> String,
+    pub(crate) build: fn() -> Arc<dyn AnyData>,
 }
 
 impl DataRegistration {
@@ -442,22 +445,49 @@ impl DataRegistration {
     pub const fn of<S>() -> Self
     where
         S: TableData + TableOf<Row = <S as TableData>::Row, Narrow = <S as TableData>::Narrow, Filters = ValueFilters>,
+        <S as TableData>::Row: std::fmt::Debug,
     {
         Self {
-            check: || {
-                built::<S>();
-            },
+            name: name_of::<S>,
+            build: || Arc::new(Stored::<S>::new(built::<S>(), name_of::<S>(), words_of::<S>())),
         }
     }
 }
 
 inventory::collect!(DataRegistration);
 
-/// Builds and checks the table of every [`TableData`] of the application.
-pub(crate) fn check_all() {
+/// The name a [`TableData`] goes by in addresses and in what a user's browser keeps of its table:
+/// its type's name in lower case with dashes, `recent-activity` for `RecentActivity`.
+pub(crate) fn name_of<S>() -> String {
+    crate::action::slug_of(&words_of::<S>())
+}
+
+/// What a [`TableData`] holds, as words: `Recent activity` for `RecentActivity`.
+fn words_of<S>() -> String {
+    crate::resource::words(crate::resource::short_name(std::any::type_name::<S>()))
+}
+
+/// The table of every [`TableData`] of the application, built and checked, by its name.
+///
+/// # Panics
+///
+/// When a table asks for what its data can't give, or a name is taken by another data or by one
+/// of `resources`, whose addresses and the column manager's cookies are named alike.
+pub(crate) fn all(resources: &[String]) -> BTreeMap<String, Arc<dyn AnyData>> {
+    let mut all = BTreeMap::new();
     for registration in inventory::iter::<DataRegistration>() {
-        (registration.check)();
+        let name = (registration.name)();
+        assert!(
+            !resources.contains(&name),
+            "Navis: a `TableData` and a resource are both named `{name}`; give the resource another `SLUG`, or the data another name"
+        );
+        let before = all.insert(name.clone(), (registration.build)());
+        assert!(
+            before.is_none(),
+            "Navis: two `TableData` are named `{name}`; give one of them another name"
+        );
     }
+    all
 }
 
 /// The table of `S`, built and checked.

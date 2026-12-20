@@ -1,8 +1,8 @@
-//! What a user left a resource's list at, kept in their session for the next time they open it
-//! where the table remembers.
+//! What a user left a resource's list or a table of rows at, kept in their session for the next
+//! time they open it where the table remembers.
 
 use super::*;
-use crate::table::list::TableView;
+use crate::table::list::{AnyData, TableView};
 
 /// The session key of the lists' states.
 const LISTS_KEY: &str = "navis.lists";
@@ -11,7 +11,7 @@ const LISTS_KEY: &str = "navis.lists";
 const LONGEST: usize = 2000;
 
 /// Each list's state as its address writes it, after the key of the user whose it is, by the
-/// list's address.
+/// list's address, or by its data's name for a table of rows.
 type Lists = BTreeMap<String, (Value, String)>;
 
 /// Whether the page sent `request` by itself, for a part of the list: it says nothing of where the
@@ -66,13 +66,13 @@ pub(super) async fn reopened<U: PanelUser>(
     Ok(Some(Redirect::to(address).into_response()))
 }
 
-/// Keeps the state `table`, the list of `resource` at `url`, is shown at, or nothing where it is
-/// what the list opens with by itself, or where the list doesn't remember.
+/// Keeps the state `table` is shown at under `key`, the address of a resource's list or the name
+/// of a table of rows, or nothing where it is what the list opens with by itself, or where the
+/// list doesn't `remembers`.
 pub(super) fn remember<U: PanelUser>(
-    state: &State,
     visit: &Visit<U>,
     request: &Request,
-    resource: &dyn AnyResource,
+    remembers: bool,
     (url, table): (&str, &TableView),
 ) -> laravel::Result<()> {
     if in_background(request) {
@@ -81,9 +81,7 @@ pub(super) fn remember<U: PanelUser>(
     let session = request.session()?;
     let mut lists: Lists = session.get(LISTS_KEY).unwrap_or_default();
     let left = match &table.left_at {
-        Some(left) if resource.remembers(state.0.remember_lists) && left.len() <= LONGEST => {
-            Some((key_of(visit.user.as_ref())?, left.clone()))
-        }
+        Some(left) if remembers && left.len() <= LONGEST => Some((key_of(visit.user.as_ref())?, left.clone())),
         _ => None,
     };
     if lists.get(url) == left.as_ref() {
@@ -99,4 +97,40 @@ pub(super) fn remember<U: PanelUser>(
         session.put(LISTS_KEY, lists);
     }
     Ok(())
+}
+
+/// The answer to `request` for a page whose table of rows, `table`, kept under `name`, its
+/// address says nothing of: a redirect to the state its user left it at. `None` as for
+/// [`reopened`].
+pub(super) fn reopened_rows<U: PanelUser>(
+    visit: &Visit<U>,
+    request: &Request,
+    (table, name): (&dyn AnyData, &str),
+    asked: &ListState,
+    cx: &ViewContext<'_>,
+) -> laravel::Result<Option<Response>> {
+    if !table.remembers(cx.panel.remember_lists) {
+        return Ok(None);
+    }
+    let restored = request.header("hx-history-restore-request") == Some("true");
+    if asked.written_out || restored || in_background(request) {
+        return Ok(None);
+    }
+    let session = request.session()?;
+    let Some((owner, left)) = session.get::<Lists>(LISTS_KEY).and_then(|mut lists| lists.remove(name)) else {
+        return Ok(None);
+    };
+    if key_of(visit.user.as_ref())? != owner {
+        return Ok(None);
+    }
+    let Some(address) = table.reopened(request, asked, &left, cx)? else {
+        return Ok(None);
+    };
+    session.reflash();
+    // With what else the address says, such as a page's own filters.
+    let address = match request.uri().query().filter(|query| !query.is_empty()) {
+        Some(query) => format!("{address}&{query}"),
+        None => address,
+    };
+    Ok(Some(Redirect::to(address).into_response()))
 }

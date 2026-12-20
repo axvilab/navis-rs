@@ -161,6 +161,11 @@
 {%- elif node.kind == "records" %}
 {#- A resource's records: the list its table's page draws, without what is around the table. -#}
 <div class="nv-block nv-records{{ own_class }}"{{ placed }}>{% with table = p.table, list_id = p.id, list_url = p.url, slug = p.slug, edit_in = p.edit_in, view_in = p.view_in, back_here = p.back, push_url = "true", related = none %}{% include "navis::resources._list" %}{% endwith %}</div>
+{%- elif node.kind == "data-table" %}
+{#- A table of the application's own rows: the list a resource's page draws, at the page's own
+    address, which its search, filters and pages change. Its table is the page's, as the list's is
+    its page's: a dropdown's body sees only what the page has. -#}
+<div class="nv-block nv-data-table{{ own_class }}"{{ placed }}>{% include "navis::resources._list" %}</div>
 {%- elif node.kind == "steps" %}
 <div class="nv-block{{ own_class }}"{{ placed }}>{{ nv.steps(steps=p.steps, reached=p.reached, moving=p.moving | default(none), color=p.color, vertical=p.vertical | default(false)) }}</div>
 {%- elif node.kind == "stat" %}

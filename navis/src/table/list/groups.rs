@@ -158,7 +158,9 @@ impl<'a, M: Model> Shape<'a, M> {
         }
         Ok(starts)
     }
+}
 
+impl<M: TableRow> Shape<'_, M> {
     /// The menu of what the rows may be grouped by, in `state`, of the groups `offered` lets in.
     pub(crate) fn grouping(
         &self,

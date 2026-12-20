@@ -3,15 +3,19 @@
 
 use std::sync::atomic::Ordering;
 
+use std::any::Any;
+use std::future::Future;
+
 use laravel::db::Value;
-use laravel::http::Request;
+use laravel::http::{Download, Request};
 use laravel::stream::BoxStream;
 
 use super::*;
 use crate::kind::{FilterContext, FilterValue};
+use crate::table::columns::Sent;
 use crate::table::footers::Total;
 use crate::table::{
-    Answer, GroupSpec, Rows, Seen, TabSpec, TableAsk, TableData, TableFooter, TableOf, TableRow, export,
+    Answer, Borrowed, GroupSpec, Rows, Seen, TabSpec, TableAsk, TableData, TableFooter, TableOf, TableRow, export,
 };
 
 /// The rows of the data `data`, read for the page of `request`.
@@ -393,23 +397,182 @@ where
     }
 }
 
-/// The page of the table `table` of the data `data` that `state` asks for, as the user of
-/// `request` gets it, with the links of its tabs.
-#[expect(dead_code)]
-pub(crate) async fn data_page<S>(
-    data: &S,
-    request: &Request,
-    table: &TableSpec<<S as TableOf>::Row>,
-    withheld: Withheld,
-    state: &ListState,
-    cx: &ViewContext<'_>,
-) -> laravel::Result<(Page<<S as TableOf>::Row>, Vec<TabLink>)>
+/// The future of what a stored table does with its data.
+type Boxed<'a, T> = std::pin::Pin<Box<dyn Future<Output = laravel::Result<T>> + Send + 'a>>;
+
+/// A [`TableData`]'s table as the panel keeps it, its data's type forgotten: built and checked at
+/// start, and drawn for the data a page gives it.
+pub(crate) trait AnyData: Send + Sync {
+    /// Whether the table opens as its user left it, unless the panel says.
+    fn remembers(&self, panel: Option<bool>) -> bool;
+
+    /// What the empty table says it holds none of yet: its data's name as words, `Traces`, which
+    /// the panel's languages may translate.
+    fn plural(&self) -> &str;
+
+    /// The table at `state` as the user of `request` gets it, with the rows `data` reads.
+    fn list<'a>(
+        &'a self,
+        data: &'a (dyn Any + Send + Sync),
+        request: &'a Request,
+        state: &'a ListState,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, TableView>;
+
+    /// The address to open the table at `asked` with, the state `left` that the user left it at,
+    /// as far as the table still has it for them; `None` when the address says something of the
+    /// table, or nothing they had set is there any more.
+    fn reopened(
+        &self,
+        request: &Request,
+        asked: &ListState,
+        left: &str,
+        cx: &ViewContext<'_>,
+    ) -> laravel::Result<Option<String>>;
+
+    /// The columns the user of `request` shows, as `sent` changes those `kept`.
+    fn choose_columns(&self, request: &Request, kept: &Choices, sent: &Sent) -> laravel::Result<Choices>;
+
+    /// Every row `data` finds at `state`, as CSV; `None` when the table doesn't offer it.
+    fn export<'a>(
+        &'a self,
+        data: &'a (dyn Any + Send + Sync),
+        request: &'a Request,
+        state: &'a ListState,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<Download>>;
+}
+
+/// The table of the data `S`, and the name it goes by.
+pub(crate) struct Stored<S: TableOf> {
+    table: TableSpec<<S as TableOf>::Row>,
+    name: String,
+    plural: String,
+}
+
+impl<S: TableOf> Stored<S> {
+    pub(crate) const fn new(table: TableSpec<<S as TableOf>::Row>, name: String, plural: String) -> Self {
+        Self { table, name, plural }
+    }
+
+    /// The data a page gave, as `S`.
+    fn data_of(data: &(dyn Any + Send + Sync)) -> laravel::Result<&S> {
+        data.downcast_ref::<S>()
+            .ok_or_else(|| laravel::Error::msg("Navis: a `DataTable` was given data of another type"))
+    }
+
+    /// What the table leaves out for the user of `request`.
+    fn withheld(&self, request: &Request) -> laravel::Result<Withheld> {
+        self.table.withheld(request, &Borrowed::default())
+    }
+}
+
+impl<S> AnyData for Stored<S>
 where
     S: TableData + TableOf<Row = <S as TableData>::Row>,
+    <S as TableOf>::Row: std::fmt::Debug,
 {
-    let facts = Facts::of_rows::<<S as TableOf>::Row>();
-    let shape = Shape::new(table, Some(&facts), withheld);
-    FromData { data, request }.page(&shape, state, cx).await
+    fn remembers(&self, panel: Option<bool>) -> bool {
+        self.table.remembers(panel)
+    }
+
+    fn plural(&self) -> &str {
+        &self.plural
+    }
+
+    fn list<'a>(
+        &'a self,
+        data: &'a (dyn Any + Send + Sync),
+        request: &'a Request,
+        state: &'a ListState,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, TableView> {
+        Box::pin(async move {
+            let data = Self::data_of(data)?;
+            let facts = Facts::of_rows::<<S as TableOf>::Row>();
+            let shape = Shape::new(&self.table, Some(&facts), self.withheld(request)?);
+            let state = shape.clean(state, cx);
+            let (page, tabs) = FromData { data, request }.page(&shape, &state, cx).await?;
+            // Rows of the application's own have no page, form or actions of the panel's.
+            let rights: Vec<RowRights> = page
+                .rows
+                .iter()
+                .map(|row| RowRights {
+                    title: row.key(),
+                    edit: false,
+                    edit_refused: None,
+                    view: false,
+                    actions: Vec::new(),
+                    selectable: false,
+                    select_refused: None,
+                })
+                .collect();
+            let related = PageRelated {
+                titles: HashMap::new(),
+                many: HashMap::new(),
+                filters: HashMap::new(),
+            };
+            let mut view = view(&shape, &page, &rights, &[], &related, &state, cx);
+            view.tabs = tabs;
+            view.grouping = shape.grouping(&state, cx, |_| true);
+            shape.head_groups(&mut view, &page, &HashMap::new(), &state, cx);
+            Ok(view.with_pictures().await)
+        })
+    }
+
+    fn reopened(
+        &self,
+        request: &Request,
+        asked: &ListState,
+        left: &str,
+        cx: &ViewContext<'_>,
+    ) -> laravel::Result<Option<String>> {
+        let facts = Facts::of_rows::<<S as TableOf>::Row>();
+        let shape = Shape::new(&self.table, Some(&facts), self.withheld(request)?);
+        let left = ListState::from_query(left);
+        let state = shape.fitting(&left, cx);
+        // The plain table, when that is how the user left it; not what is left once nothing
+        // they had set is there any more.
+        let gone = state.is_plain() && !left.is_plain();
+        Ok((!gone && !shape.says(asked)).then(|| state.url(cx.url)))
+    }
+
+    fn choose_columns(&self, request: &Request, kept: &Choices, sent: &Sent) -> laravel::Result<Choices> {
+        let facts = Facts::of_rows::<<S as TableOf>::Row>();
+        let shape = Shape::new(&self.table, Some(&facts), self.withheld(request)?);
+        Ok(Arranged::new(&self.table, shape.columns(), kept).apply(sent))
+    }
+
+    fn export<'a>(
+        &'a self,
+        data: &'a (dyn Any + Send + Sync),
+        request: &'a Request,
+        state: &'a ListState,
+        cx: &'a ViewContext<'a>,
+    ) -> Boxed<'a, Option<Download>> {
+        Box::pin(async move {
+            if !self.table.export {
+                return Ok(None);
+            }
+            let data = Self::data_of(data)?;
+            let facts = Facts::of_rows::<<S as TableOf>::Row>();
+            let shape = Shape::new(&self.table, Some(&facts), self.withheld(request)?);
+            let state = shape.clean(state, cx);
+            let (headings, columns) = export::columns(&shape, HashMap::new(), cx);
+            let rows = FromData { data, request }.chunks(&shape, &state, None, cx).await?;
+            let date = cx.zone.to_datetime(cx.now).date();
+            let name = format!("{}-{date}.csv", self.name);
+            // No column of the application's rows reads them as JSON.
+            let json = |_: &<S as TableOf>::Row| serde_json::Value::Null;
+            Ok(Some(export::download(
+                name,
+                &headings,
+                (columns, json),
+                Vec::new(),
+                rows,
+            )))
+        })
+    }
 }
 
 #[cfg(test)]
