@@ -29,7 +29,7 @@ error[E0277]: `.sortable()` follows a column the database holds, but here it fol
 note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::sortable`
   --> src/table/column_options.rs
    |
-   | impl<M: TableRow, C> Table<M, C> {
+   | impl<M: TableOf, C> Table<M, C> {
 ...
    |     pub fn sortable(mut self) -> Self
    |     where
@@ -47,7 +47,7 @@ error[E0277]: `.searchable()` follows a column the database holds, but here it f
 note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::searchable`
   --> src/table/column_options.rs
    |
-   | impl<M: TableRow, C> Table<M, C> {
+   | impl<M: TableOf, C> Table<M, C> {
 ...
    |     pub fn searchable(mut self) -> Self
    |     where
@@ -83,7 +83,7 @@ error[E0277]: `.editable()` follows a column of the model, but here it follows `
 note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::editable`
   --> src/table/column_options.rs
    |
-   | impl<M: TableRow, C> Table<M, C> {
+   | impl<M: TableOf, C> Table<M, C> {
 ...
    |     pub fn editable(mut self) -> Self
    |     where
@@ -101,7 +101,7 @@ error[E0277]: `.presence()`, `.records()` and `.at_least()` follow a relation's 
 note: required by a bound in `table::table_options::<impl navis::Table<M, C>>::records`
   --> src/table/table_options.rs
    |
-   | impl<M: TableRow, C> Table<M, C> {
+   | impl<M: TableOf, C> Table<M, C> {
 ...
    |     pub fn records(mut self) -> Self
    |     where
@@ -122,7 +122,7 @@ error[E0271]: expected `commentable` to return `Builder<_>`, but it returns `Mor
 note: required by a bound in `table::groups::<impl navis::Table<M, C>>::group_rows_by`
   --> src/table/groups.rs
    |
-   | impl<M: TableRow, C: Cursor> Table<M, C> {
+   | impl<M: TableOf, C: Cursor> Table<M, C> {
 ...
-   |     pub fn group_rows_by<X: GroupOf<M, K>, K>(mut self, column: X) -> Table<M, C::Settled> {
-   |                             ^^^^^^^^^^^^^ required by this bound in `table::groups::<impl Table<M, C>>::group_rows_by`
+   |     pub fn group_rows_by<X: GroupOf<M::Row, K>, K>(mut self, column: X) -> Table<M, C::Settled>
+   |                             ^^^^^^^^^^^^^^^^^^ required by this bound in `table::groups::<impl Table<M, C>>::group_rows_by`

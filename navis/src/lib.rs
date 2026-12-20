@@ -86,6 +86,7 @@ pub use crate::block::{InputField, InputForm};
 pub use crate::commands::NewUser;
 pub use crate::form::{AfterSave, Columns, FileKind, Form, Place, RowForm};
 pub use crate::icon::Icon;
+pub use crate::kind::FilterValue;
 pub use crate::language::Language;
 pub use crate::look::{
     Align, ButtonContent, Color, Height, Justify, Length, Look, Screen, Side, Size, Space, Span, Weight, Width,
@@ -101,13 +102,16 @@ pub use crate::relation::{RelatedLayout, Relations};
 pub use crate::resource::{Adjust, Operation, PanelResource, Resource};
 pub use crate::screen::{Places, Screens};
 pub use crate::search::{SearchResult, SearchTerm};
-pub use crate::table::{Complete, Cursor, Direction, PageSize, RowActions, Table, Trigger};
+pub use crate::table::{
+    CanFilter, CanGroup, CanSearch, CanSort, CanTab, CanTotal, Complete, Cursor, Direction, PageSize, RowActions, Rows,
+    Table, TableAsk, TableData, TableFooter, TableRow, Trigger,
+};
 pub use crate::url::PanelAddress;
 pub use crate::value::{Dated, FilePath, Holds, Monetary, Numerical, Ranged, Textual, Timed, Uploaded, WholeNumber};
 pub use crate::window::Window;
 /// What a page and other code of the panel return: the framework's own result.
 pub use laravel::Result;
-pub use navis_macros::{Fields, page, resource};
+pub use navis_macros::{Fields, TableRow, page, resource, table_data};
 
 /// The cards and related lists under a record's page ([`Relations`]), what they take, and the
 /// states of their chain ([`cursor`](relations::cursor)).
@@ -136,6 +140,7 @@ pub mod __private {
         SyncKeys, UpdateArgument, Writes, start_values,
     };
     pub use crate::state::extract;
+    pub use crate::table::{DataRegistration, TableOf, ValueFilters};
     pub use crate::testing::{HasForm, NewRecord, SentAs, StoredRecord};
     pub use crate::user::UserType;
     pub use inventory;
@@ -143,7 +148,7 @@ pub mod __private {
     pub use laravel::axum::http::request::Parts;
     pub use laravel::db::Builder;
     pub use laravel::http::Request;
-    pub use laravel::model::{CreateBuilder, Model, UpdateBuilder};
+    pub use laravel::model::{__value, Column, CreateBuilder, Field as RowField, Model, UpdateBuilder};
     pub use laravel::validation::{InvalidInput, ValidationError};
 
     /// The answer of a resource without a form to a request to save one.

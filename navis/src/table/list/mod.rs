@@ -25,6 +25,7 @@ use laravel::stream::{BoxStream, try_stream};
 use laravel::time::Timestamp;
 use laravel::time::tz::TimeZone;
 
+mod data;
 mod filters;
 mod groups;
 mod matching;
@@ -289,6 +290,15 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
+    /// What a table of rows that aren't a model's knows of them: every column shows, as the
+    /// application gives them, and none is searched or sorted by what it holds.
+    pub(crate) fn of_rows<M: TableRow>() -> Self {
+        Self {
+            kinds: HashMap::new(),
+            exposed: M::columns().iter().map(|field| field.field).collect(),
+        }
+    }
+
     pub(crate) fn learn<M: Model + Serialize + std::fmt::Debug>(model: &M) -> Self {
         let json = serde_json::to_value(model).unwrap_or_default();
         let mut kinds = HashMap::new();

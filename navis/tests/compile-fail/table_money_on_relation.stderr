@@ -9,7 +9,7 @@ error[E0277]: `RelatedRecord<Customer>` isn't a number
 note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::money`
   --> src/table/column_options.rs
    |
-   | impl<M: TableRow, C> Table<M, C> {
+   | impl<M: TableOf, C> Table<M, C> {
 ...
    |     pub fn money(self, currency: Currency) -> Self
 ...

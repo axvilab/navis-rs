@@ -1,0 +1,33 @@
+error[E0277]: `LowStatus` filters only through a query, which a table of `TableData` doesn't have
+  --> tests/compile-fail/table_data_query_filter_kind.rs:33:19
+   |
+33 |             .kind(LowStatus)
+   |              ---- ^^^^^^^^^ not a `RowFilterKind<i32>`
+   |              |
+   |              required by a bound introduced by this call
+   |
+help: the trait `RowFilterKind<i32>` is not implemented for `LowStatus`
+  --> tests/compile-fail/table_data_query_filter_kind.rs:44:1
+   |
+44 | pub struct LowStatus;
+   | ^^^^^^^^^^^^^^^^^^^^
+   = note: a table of the application's own rows filters with a kind that says what it keeps as values: implement `navis::kind::RowFilterKind<T>` for it, or filter with a built-in kind
+   = help: the following other types implement trait `RowFilterKind<T>`:
+             `ChoiceFilter` implements `RowFilterKind<T>`
+             `DateRangeFilter` implements `RowFilterKind<T>`
+             `MinorMoneyKind` implements `RowFilterKind<T>`
+             `MoneyKind` implements `RowFilterKind<T>`
+             `NumberRangeFilter` implements `RowFilterKind<T>`
+             `TextFilter` implements `RowFilterKind<T>`
+             `YesNoFilter` implements `RowFilterKind<bool>`
+             `YesNoFilter` implements `RowFilterKind<std::option::Option<bool>>`
+   = note: required for `LowStatus` to implement `navis::table::KindFor<navis::table::ValueFilters, FilterItem, i32>`
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::kind`
+  --> src/table/column_options.rs
+   |
+   | impl<M: TableOf, C> Table<M, C> {
+...
+   |     pub fn kind<K>(self, kind: K) -> Self
+...
+   |         K: KindOf<C::Value, C::Item> + KindFor<M::Filters, C::Item, C::Value>,
+   |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::kind`

@@ -6,7 +6,7 @@ use super::filter::Starts;
 use super::*;
 use crate::value::{FilterRange, Holds, Ranged, StartsWithValue};
 
-impl<M: TableRow, C> Table<M, C> {
+impl<M: TableOf, C> Table<M, C> {
     /// Lets users narrow the rows by this column of the model, with what its type asks for: any
     /// of an enum's values, yes or no, a range of dates or of numbers, or words in a text. The
     /// filter takes its heading and its money from the table's column of the same name, if the
@@ -34,7 +34,10 @@ impl<M: TableRow, C> Table<M, C> {
     /// relation isn't one the resource lists, or the name is filtered by twice.
     #[must_use]
     #[track_caller]
-    pub fn filter<X: FilterOf<M, K>, K>(self, column: X) -> Table<M, X::Cursor> {
+    pub fn filter<X: FilterOf<M::Row, K>, K>(self, column: X) -> Table<M, X::Cursor>
+    where
+        M: CanFilter,
+    {
         Table::at(self.spec.filter(column))
     }
 
@@ -187,7 +190,7 @@ impl<M: TableRow, C> Table<M, C> {
     }
 }
 
-impl<M: TableRow, C: Cursor> Table<M, C> {
+impl<M: TableOf, C: Cursor> Table<M, C> {
     /// Where a click on a row leads, worked out from the row, and the first value of the
     /// record's card under another record ([`Relations::card`](crate::Relations::card)); `None`,
     /// or an empty text, for a row that leads where it would without it. Without it a row the
@@ -195,7 +198,7 @@ impl<M: TableRow, C: Cursor> Table<M, C> {
     #[must_use]
     pub fn row_link<R: Into<Option<String>>>(
         self,
-        address: impl Fn(&M) -> R + Send + Sync + 'static,
+        address: impl Fn(&M::Row) -> R + Send + Sync + 'static,
     ) -> Table<M, C::Settled> {
         self.setting(|table| table.row_url = Some(row_text(address)))
     }
@@ -246,7 +249,10 @@ impl<M: TableRow, C: Cursor> Table<M, C> {
 
     /// The order of the rows until the user sorts them. Newest first by default.
     #[must_use]
-    pub fn default_sort<T>(self, column: Column<M, T>, direction: Direction) -> Table<M, C::Settled> {
+    pub fn default_sort<T>(self, column: Column<M::Row, T>, direction: Direction) -> Table<M, C::Settled>
+    where
+        M: CanSort,
+    {
         self.setting(|table| table.default_sort = Some((column.name(), direction)))
     }
 

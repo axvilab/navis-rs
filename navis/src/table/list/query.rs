@@ -271,13 +271,17 @@ impl<'a, M: TableRow> Shape<'a, M> {
     /// The order asked for when the column may be sorted by, else the table's own, else newest
     /// first. The table's own never by a column the user isn't allowed: the order tells its values.
     pub(crate) fn order(&self, state: &ListState) -> (&'a str, Direction) {
+        self.sort_asked(state).unwrap_or((M::key_name(), Direction::Descending))
+    }
+
+    /// The order asked for when the column may be sorted by, else the table's own; none when
+    /// neither sorts the rows.
+    pub(crate) fn sort_asked(&self, state: &ListState) -> Option<(&'a str, Direction)> {
         let asked = state.sort.as_ref().and_then(|(name, direction)| {
             let column = self.columns().into_iter().find(|column| column.name == name.as_str())?;
             self.is_sorted(column).then_some((column.name.as_ref(), *direction))
         });
-        asked
-            .or(self.table.default_sort.filter(|(name, _)| !self.withholds(name)))
-            .unwrap_or((M::key_name(), Direction::Descending))
+        asked.or(self.table.default_sort.filter(|(name, _)| !self.withholds(name)))
     }
 }
 
@@ -532,7 +536,7 @@ pub(crate) fn key_of<M: TableRow>(row: &M) -> String {
 
 /// The number of the page `state` asks for, one whose offset the database can hold, and how many
 /// rows a page has.
-fn asked_page<M: Model>(shape: &Shape<'_, M>, state: &ListState, cx: &ViewContext<'_>) -> (u64, u64) {
+pub(super) fn asked_page<M: TableRow>(shape: &Shape<'_, M>, state: &ListState, cx: &ViewContext<'_>) -> (u64, u64) {
     let (sizes, first) = page_sizes(shape.table, cx.panel);
     let per_page = state.per_page.filter(|size| sizes.contains(size)).unwrap_or(first);
     let last_possible = u64::try_from(i64::MAX).unwrap_or(u64::MAX) / per_page;

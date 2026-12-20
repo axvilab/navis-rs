@@ -1,0 +1,21 @@
+error[E0277]: `Traces` doesn't work out what its columns come to
+  --> tests/compile-fail/table_data_footer_without_marker.rs:33:14
+   |
+33 |             .footer_sum()
+   |              ^^^^^^^^^^ a table has footers only where its data works them out
+   |
+help: the trait `CanTotal` is not implemented for `Traces`
+  --> tests/compile-fail/table_data_footer_without_marker.rs:23:1
+   |
+23 | pub struct Traces;
+   | ^^^^^^^^^^^^^^^^^
+   = note: say that the data works them out with `impl navis::CanTotal for Traces {}`, and give them in `rows`: `ask.footers()` and `Rows::with_footers(..)`
+note: required by a bound in `table::footers::<impl navis::Table<M, C>>::footer_sum`
+  --> src/table/footers.rs
+   |
+   | impl<M: TableOf, C> Table<M, C> {
+...
+   |     pub fn footer_sum(mut self) -> Self
+   |     where
+   |         M: CanTotal,
+   |            ^^^^^^^^ required by this bound in `table::footers::<impl Table<M, C>>::footer_sum`

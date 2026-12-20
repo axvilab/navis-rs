@@ -5,8 +5,20 @@ use laravel::model::{Field, Model};
 use super::cell;
 
 /// What a table's rows are: named columns, each read as a value, and a key. Every model is one,
-/// through its metadata.
-#[doc(hidden)]
+/// through its metadata; a struct of the application's, the rows of a
+/// [`TableData`](crate::TableData), derives it:
+///
+/// ```ignore
+/// #[derive(Clone, Debug, navis::TableRow)]
+/// pub struct Trace {
+///     #[table_row(key)]
+///     pub id: String,
+///     pub status: i32,
+/// }
+/// ```
+///
+/// The derive also writes a typed handle for each field, as a model's `#[model]` does, which the
+/// table's columns and filters take: `table.column(Trace::status)`.
 pub trait TableRow: Clone + Send + Sync + 'static {
     /// The rows' name, which messages at start use: `Product`.
     const NAME: &'static str;

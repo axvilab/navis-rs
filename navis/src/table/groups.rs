@@ -137,7 +137,7 @@ impl<M: TableRow> TableSpec<M> {
     }
 }
 
-impl<M: TableRow, C: Cursor> Table<M, C> {
+impl<M: TableOf, C: Cursor> Table<M, C> {
     /// Lets users gather the rows by this column, under a heading for each value with how many
     /// records it holds and what its [footers](Self::footer_sum) come to. Called again it offers one
     /// more; the toolbar's menu has them all, with "Not grouped", which a list opens with. The
@@ -162,8 +162,11 @@ impl<M: TableRow, C: Cursor> Table<M, C> {
     /// resource doesn't list, or the same column twice.
     #[must_use]
     #[track_caller]
-    pub fn group_rows_by<X: GroupOf<M, K>, K>(mut self, column: X) -> Table<M, C::Settled> {
-        let model = M::NAME;
+    pub fn group_rows_by<X: GroupOf<M::Row, K>, K>(mut self, column: X) -> Table<M, C::Settled>
+    where
+        M: CanGroup,
+    {
+        let model = <M::Row as TableRow>::NAME;
         let group = match column.group(&self.spec.relations) {
             Ok(Grouped(group)) => group,
             Err(problem) => panic!("Navis: the table of `{model}` {problem}"),

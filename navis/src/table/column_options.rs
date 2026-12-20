@@ -108,21 +108,32 @@ impl<M: TableRow> TableSpec<M> {
     }
 }
 
-impl<M: TableRow, C> Table<M, C> {
+impl<M: TableOf, C> Table<M, C> {
     /// Shows the column's values as `kind` says, or filters the list as it says after a filter:
     /// one of [`navis::kind`](crate::kind)'s, or a plugin's. A kind names the types it shows or
     /// filters, so on a column of another type it doesn't compile:
     /// `.column(Product::margin).kind(Percent)`, `.filter(Product::stock).kind(LowStock { few: 5 })`.
     /// The column options below, such as [`money`](Self::money), are short for a built-in kind.
     #[must_use]
-    pub fn kind<K>(mut self, kind: K) -> Self
+    pub fn kind<K>(self, kind: K) -> Self
+    where
+        C: ValueCursor,
+        K: KindOf<C::Value, C::Item> + KindFor<M::Filters, C::Item, C::Value>,
+    {
+        let value = <K as KindFor<M::Filters, C::Item, C::Value>>::value();
+        self.kept(kind, value)
+    }
+
+    /// The column or the filter just named, of the kind `kind`, which keeps as values what `value`
+    /// says.
+    fn kept<K>(mut self, kind: K, value: Option<crate::kind::ValueOf>) -> Self
     where
         C: ValueCursor,
         K: KindOf<C::Value, C::Item>,
     {
         match kind.kept().0 {
             KeptKind::Column(shows) => self.spec.last().kind = Some(shows),
-            KeptKind::Filter(filters) => self.spec.filter_kind(filters),
+            KeptKind::Filter(filters) => self.spec.filter_kind(filters.valued(value)),
         }
         self
     }
@@ -183,6 +194,7 @@ impl<M: TableRow, C> Table<M, C> {
     pub fn searchable(mut self) -> Self
     where
         C: SearchableCursor,
+        M: CanSearch,
     {
         self.spec.searchable(C::kind());
         self
@@ -199,6 +211,7 @@ impl<M: TableRow, C> Table<M, C> {
     pub fn sortable(mut self) -> Self
     where
         C: SortableCursor,
+        M: CanSort,
     {
         self.spec.last().sortable = Some(true);
         self
@@ -240,6 +253,7 @@ impl<M: TableRow, C> Table<M, C> {
     pub fn editable(mut self) -> Self
     where
         C: OwnColumnCursor,
+        M: Model,
     {
         self.spec.last().editable = true;
         self
@@ -251,7 +265,7 @@ impl<M: TableRow, C> Table<M, C> {
     where
         C: ColumnCursor,
     {
-        self.kind(BadgeKind)
+        self.kept(BadgeKind, None)
     }
 
     /// The badge's colour for one value of the column's own type:
@@ -279,7 +293,7 @@ impl<M: TableRow, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Numerical,
     {
-        self.kind(MoneyKind::new(currency))
+        self.kept(MoneyKind::new(currency), None)
     }
 
     /// Money kept in the currency's smallest unit, such as cents: `1999` shows as `$19.99`.
@@ -289,7 +303,7 @@ impl<M: TableRow, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: WholeNumber,
     {
-        self.kind(MinorMoneyKind::new(currency))
+        self.kept(MinorMoneyKind::new(currency), None)
     }
 
     /// Shows a number with thousands separators and `decimals` digits after the decimal point.
@@ -299,7 +313,7 @@ impl<M: TableRow, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Numerical,
     {
-        self.kind(NumberKind::new(decimals))
+        self.kept(NumberKind::new(decimals), None)
     }
 
     /// Shows only the date of a date or a moment.
@@ -309,7 +323,7 @@ impl<M: TableRow, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Dated,
     {
-        self.kind(DateKind)
+        self.kept(DateKind, None)
     }
 
     /// Shows the date and the time.
@@ -319,7 +333,7 @@ impl<M: TableRow, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Dated + Timed,
     {
-        self.kind(DateTimeKind)
+        self.kept(DateTimeKind, None)
     }
 
     /// Shows only the time of day.
@@ -329,7 +343,7 @@ impl<M: TableRow, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Timed,
     {
-        self.kind(TimeKind)
+        self.kept(TimeKind, None)
     }
 
     /// Shows a time, or a date and time, to the second; to the minute by default.
@@ -350,7 +364,7 @@ impl<M: TableRow, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Dated,
     {
-        self.kind(SinceKind)
+        self.kept(SinceKind, None)
     }
 
     /// Shows the stored picture the value names, small and of one size, the record's title as its
@@ -368,7 +382,7 @@ impl<M: TableRow, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: FilePath,
     {
-        Table::at(self.kind(ImageKind::new()).spec)
+        Table::at(self.kept(ImageKind::new(), None).spec)
     }
 
     /// Shows the [picture](Self::image) in a circle, such as a person's.
@@ -400,7 +414,7 @@ impl<M: TableRow, C> Table<M, C> {
         C: ColumnCursor,
         C::Value: Textual,
     {
-        self.kind(SwatchKind)
+        self.kept(SwatchKind, None)
     }
 
     /// Where the text sits in the cell.
@@ -509,7 +523,7 @@ impl<M: TableRow, C> Table<M, C> {
     /// A second, quieter line under the value, worked out from the row; `None`, or an empty
     /// text, shows none for that row: `.helper(|product: &Product| product.sku.clone())`.
     #[must_use]
-    pub fn helper<R: Into<Option<String>>>(mut self, text: impl Fn(&M) -> R + Send + Sync + 'static) -> Self
+    pub fn helper<R: Into<Option<String>>>(mut self, text: impl Fn(&M::Row) -> R + Send + Sync + 'static) -> Self
     where
         C: ColumnCursor,
     {
@@ -520,7 +534,7 @@ impl<M: TableRow, C> Table<M, C> {
     /// Makes the value a link to the address worked out from the row; `None`, or an empty
     /// text, leaves that row's value without one.
     #[must_use]
-    pub fn link<R: Into<Option<String>>>(mut self, address: impl Fn(&M) -> R + Send + Sync + 'static) -> Self
+    pub fn link<R: Into<Option<String>>>(mut self, address: impl Fn(&M::Row) -> R + Send + Sync + 'static) -> Self
     where
         C: ColumnCursor,
     {
@@ -541,7 +555,7 @@ impl<M: TableRow, C> Table<M, C> {
     /// Text shown when the pointer rests on the value, worked out from the row; `None`, or an
     /// empty text, shows none for that row.
     #[must_use]
-    pub fn tooltip<R: Into<Option<String>>>(mut self, text: impl Fn(&M) -> R + Send + Sync + 'static) -> Self
+    pub fn tooltip<R: Into<Option<String>>>(mut self, text: impl Fn(&M::Row) -> R + Send + Sync + 'static) -> Self
     where
         C: ColumnCursor,
     {

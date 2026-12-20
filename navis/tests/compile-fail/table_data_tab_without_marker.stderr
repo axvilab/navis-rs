@@ -1,0 +1,21 @@
+error[E0277]: `Traces` doesn't narrow its rows to a tab
+  --> tests/compile-fail/table_data_tab_without_marker.rs:32:14
+   |
+32 |             .tab("Errors", ())
+   |              ^^^ a table has tabs only over rows its data narrows
+   |
+help: the trait `CanTab` is not implemented for `Traces`
+  --> tests/compile-fail/table_data_tab_without_marker.rs:23:1
+   |
+23 | pub struct Traces;
+   | ^^^^^^^^^^^^^^^^^
+   = note: say that the data narrows with `impl navis::CanTab for Traces {}`, and keep to the tab in `rows`: `ask.tab()`
+note: required by a bound in `table::tabs::<impl navis::Table<M, C>>::tab`
+  --> src/table/tabs.rs
+   |
+   | impl<M: TableOf, C: Cursor> Table<M, C> {
+...
+   |     pub fn tab(mut self, label: impl Into<String>, condition: impl Into<M::Narrow>) -> Table<M, C::Settled>
+   |     where
+   |         M: CanTab,
+   |            ^^^^^^ required by this bound in `table::tabs::<impl Table<M, C>>::tab`

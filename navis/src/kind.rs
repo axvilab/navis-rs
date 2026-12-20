@@ -52,10 +52,10 @@ pub(crate) use field::{Drawn, Fills, Reading, by_type};
 #[cfg(test)]
 pub(crate) use filter::in_minor_units;
 pub use filter::{
-    ChoiceFilter, DateRangeFilter, FilterContext, FilterControl, FilterKind, NumberRangeFilter, RangeOf, TextFilter,
-    YesNoFilter,
+    ChoiceFilter, DateRangeFilter, FilterContext, FilterControl, FilterKind, FilterValue, NumberRangeFilter, RangeOf,
+    RowFilterKind, TextFilter, YesNoFilter,
 };
-pub(crate) use filter::{ControlShape, Filters};
+pub(crate) use filter::{ControlShape, Filters, ValueOf, value_as};
 
 mod field;
 mod filter;
