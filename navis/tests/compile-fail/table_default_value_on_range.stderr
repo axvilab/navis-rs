@@ -11,7 +11,7 @@ error[E0283]: type annotations needed
 note: required by a bound in `table::table_options::<impl navis::Table<M, C>>::default_value`
   --> src/table/table_options.rs
    |
-   | impl<M: Model, C> Table<M, C> {
+   | impl<M: TableRow, C> Table<M, C> {
 ...
    |     pub fn default_value<V, K>(mut self, value: V) -> Self
 ...
@@ -35,7 +35,7 @@ error[E0283]: type annotations needed
 note: required by a bound in `table::table_options::<impl navis::Table<M, C>>::default_value`
   --> src/table/table_options.rs
    |
-   | impl<M: Model, C> Table<M, C> {
+   | impl<M: TableRow, C> Table<M, C> {
 ...
    |     pub fn default_value<V, K>(mut self, value: V) -> Self
 ...

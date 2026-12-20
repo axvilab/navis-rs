@@ -39,7 +39,7 @@ error[E0277]: `std::option::Option<Origin>` can't hold a value of `Status`
 note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::icon_for`
   --> src/table/column_options.rs
    |
-   | impl<M: Model, C> Table<M, C> {
+   | impl<M: TableRow, C> Table<M, C> {
 ...
    |     pub fn icon_for<V>(mut self, value: V, icon: Icon) -> Self
 ...

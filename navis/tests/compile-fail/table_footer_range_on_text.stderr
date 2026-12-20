@@ -9,7 +9,7 @@ error[E0277]: `std::string::String` has no smallest and largest value to show
 note: required by a bound in `table::footers::<impl navis::Table<M, C>>::footer_range`
   --> src/table/footers.rs
    |
-   | impl<M: Model, C> Table<M, C> {
+   | impl<M: TableRow, C> Table<M, C> {
 ...
    |     pub fn footer_range<K>(mut self) -> Self
 ...

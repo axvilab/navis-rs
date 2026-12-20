@@ -9,7 +9,7 @@ error[E0277]: a column's option follows its column, but here it follows `AfterSe
 note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::label`
   --> src/table/column_options.rs
    |
-   | impl<M: Model, C> Table<M, C> {
+   | impl<M: TableRow, C> Table<M, C> {
 ...
    |     pub fn label(mut self, label: impl Into<String>) -> Self
    |     where
