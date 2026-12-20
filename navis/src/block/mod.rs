@@ -33,6 +33,7 @@ use crate::record_view::LabelPosition;
 
 pub mod chart;
 mod content;
+mod data_table;
 mod figures;
 mod input;
 mod layout;
@@ -43,6 +44,7 @@ pub(crate) mod template;
 
 pub use self::chart::Chart;
 pub use self::content::*;
+pub use self::data_table::DataTable;
 pub use self::figures::*;
 pub use self::input::*;
 pub use self::layout::*;
@@ -76,6 +78,9 @@ pub struct Block {
     /// What a list of records asks of its resource, until it is worked out.
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "records::misplaced")]
     records: Option<records::Records>,
+    /// What a table of rows asks of its data, until it is worked out.
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "data_table::misplaced")]
+    data: Option<data_table::DataAsk>,
 }
 
 impl Block {
@@ -92,6 +97,7 @@ impl Block {
             form: None,
             live: None,
             records: None,
+            data: None,
         }
     }
 
@@ -904,7 +910,7 @@ fn among_fields(block: &Block) -> Block {
 }
 
 settings!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live, Progress, Template, Chart<T, K, S>, RecordList<R>
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live, Progress, Template, Chart<T, K, S>, RecordList<R>, DataTable<S>
 );
 into_block!(
     Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live,

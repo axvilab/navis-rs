@@ -32,7 +32,7 @@ use crate::shell::{
 };
 use crate::table::Color;
 use crate::table::columns::{self, Choices};
-use crate::table::list::{ListParams, ListState, ViewContext};
+use crate::table::list::{AnyData, ListParams, ListState, ViewContext};
 use crate::user::PanelUser;
 use laravel::cookie::Cookie;
 
@@ -41,6 +41,7 @@ mod actions;
 mod addresses;
 mod batches;
 mod cells;
+mod data_tables;
 mod editing;
 mod field_actions;
 mod links;
@@ -66,6 +67,7 @@ pub(crate) use self::actions::*;
 use self::addresses::*;
 pub(crate) use self::batches::*;
 pub(crate) use self::cells::*;
+use self::data_tables::*;
 pub(crate) use self::editing::*;
 pub(crate) use self::field_actions::*;
 pub(crate) use self::links::*;

@@ -35,6 +35,7 @@ mod tabs;
 mod totals;
 mod view;
 
+pub(crate) use self::data::{AnyData, Stored};
 pub(crate) use self::filters::*;
 pub(crate) use self::groups::*;
 pub(crate) use self::matching::*;

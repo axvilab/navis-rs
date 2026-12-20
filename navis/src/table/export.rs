@@ -82,12 +82,16 @@ pub(crate) fn columns<M: TableRow>(
     (headings, columns)
 }
 
+/// A row as JSON, which the columns of a relation to many records read their values from.
+pub(crate) type AsJson<M> = fn(&M) -> serde_json::Value;
+
 /// The download of `rows`, read a chunk at a time, under these headings; `lookups` read the
-/// related records of the relations' columns, one for each related resource.
-pub(crate) fn download<M: serde::Serialize + std::fmt::Debug + Send + Sync + 'static>(
+/// related records of the relations' columns, one for each related resource, and `json` gives a
+/// row as JSON, which the columns of a relation to many records read their values from.
+pub(crate) fn download<M: std::fmt::Debug + Send + Sync + 'static>(
     name: String,
     headings: &[String],
-    columns: Vec<CsvColumn<M>>,
+    (columns, json): (Vec<CsvColumn<M>>, AsJson<M>),
     lookups: Vec<TitleLookup>,
     rows: BoxStream<'static, laravel::Result<Vec<M>>>,
 ) -> Download {
@@ -97,7 +101,7 @@ pub(crate) fn download<M: serde::Serialize + std::fmt::Debug + Send + Sync + 'st
     let body = rows.then(move |chunk| {
         let columns = Arc::clone(&columns);
         let lookups = Arc::clone(&lookups);
-        async move { chunk_text(&columns, &lookups, &chunk?).await }
+        async move { chunk_text((&columns, json), &lookups, &chunk?).await }
     });
     let file = stream::iter([Ok(head)]).chain(body);
     Download::try_stream(name, file).content_type("text/csv; charset=utf-8")
@@ -105,8 +109,8 @@ pub(crate) fn download<M: serde::Serialize + std::fmt::Debug + Send + Sync + 'st
 
 /// The lines of one chunk of rows; the relations' columns to one related resource read the
 /// chunk's related records with one query.
-async fn chunk_text<M: serde::Serialize + std::fmt::Debug + Sync>(
-    columns: &[CsvColumn<M>],
+async fn chunk_text<M: std::fmt::Debug + Sync>(
+    (columns, json): (&[CsvColumn<M>], AsJson<M>),
     lookups: &[TitleLookup],
     rows: &[M],
 ) -> laravel::Result<String> {
@@ -121,9 +125,7 @@ async fn chunk_text<M: serde::Serialize + std::fmt::Debug + Sync>(
         })
         .collect();
     let json: Vec<serde_json::Value> = if readers.iter().any(Option::is_some) {
-        rows.iter()
-            .map(|row| serde_json::to_value(row).unwrap_or_default())
-            .collect()
+        rows.iter().map(json).collect()
     } else {
         Vec::new()
     };
