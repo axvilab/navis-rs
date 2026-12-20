@@ -46,7 +46,7 @@ use crate::relation::{
 use crate::table::columns::{Arranged, Choices, Sent};
 use crate::table::filter::{Chosen, FilterRelation, FilterShape, Starts};
 use crate::table::list::{
-    self, ActionButton, Facts, ListState, RelationQuery, RowRights, Shape, TableView, ViewContext,
+    self, ActionButton, Facts, ListState, Reads, RelationQuery, RowRights, Shape, TableView, ViewContext,
 };
 use crate::table::{
     Borrowed, ColumnSpec, ColumnTitles, Function, GroupSpec, KindTitles, Look, Many, ManyCell, RelationColumn, Table,
@@ -61,6 +61,7 @@ mod handle;
 mod handle_any;
 mod order;
 mod pickers;
+mod records;
 mod related;
 mod rows;
 mod traits;
@@ -74,6 +75,7 @@ use self::checks::*;
 use self::handle::*;
 pub(crate) use self::order::{Moved, Place as RowPlace};
 use self::pickers::*;
+use self::records::Records;
 pub(crate) use self::related::*;
 pub(crate) use self::rows::{LineFiles, LinesAsked, OfLine, ReadRows, SentRows};
 use self::rows::{RowsFrom, number_of};
