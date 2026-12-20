@@ -4,7 +4,7 @@
 use super::*;
 use crate::kind::Filters;
 
-impl<M: TableRow> Table<M> {
+impl<M: TableOf> Table<M> {
     /// The table generated from the model, for the resource's `fn table` to change.
     pub(crate) fn generated(relations: Vec<RelationSpec>) -> Self {
         Self::at(TableSpec::generated(relations))
@@ -212,8 +212,8 @@ impl<M: TableRow> TableSpec<M> {
                 .find(|column| column.name == filter.name)
                 .and_then(ColumnSpec::money);
             let kind = match money {
-                Some((currency, true)) => Filters::new::<_, i64>(MinorMoneyKind::new(currency)),
-                Some((currency, false)) => Filters::new::<_, f64>(MoneyKind::new(currency)),
+                Some((currency, true)) => Filters::portable::<_, i64>(MinorMoneyKind::new(currency)),
+                Some((currency, false)) => Filters::portable::<_, f64>(MoneyKind::new(currency)),
                 None => continue,
             };
             self.filters[index].shape = filter::FilterShape::Kind(kind);
@@ -437,6 +437,23 @@ impl<M: TableRow> TableSpec<M> {
 
     /// Stops at start when a relation's column is sorted by without a column of the related
     /// model to sort by.
+    /// Stops at start when the table of the [`TableData`](crate::TableData) `data` has a filter
+    /// whose kind can't say what it keeps as values.
+    #[track_caller]
+    pub(crate) fn data_checked(&self, data: &str) {
+        for filter in &self.filters {
+            let portable = match &filter.shape {
+                filter::FilterShape::Kind(kind) => kind.is_portable(),
+                _ => false,
+            };
+            assert!(
+                portable,
+                "Navis: the table of `{data}` filters by `{}` with a kind that only writes a query; a `TableData` filters with a `RowFilterKind`",
+                filter.name
+            );
+        }
+    }
+
     pub(crate) fn checked(self) -> Self {
         match (&self.page_sizes, self.per_page) {
             (Some(sizes), first) => pages_checked(M::NAME, "table", sizes, first),
@@ -515,7 +532,7 @@ impl<M: TableRow> TableSpec<M> {
     }
 }
 
-impl<M: TableRow, C> Table<M, C> {
+impl<M: TableOf, C> Table<M, C> {
     conditional!();
 
     /// Shows a column of the model, or the record a belongs-to leads to: its title, as its
@@ -537,7 +554,7 @@ impl<M: TableRow, C> Table<M, C> {
     /// named twice stops the application at start.
     #[must_use]
     #[track_caller]
-    pub fn column<X: ColumnOf<M, K>, K>(self, column: X) -> Table<M, X::Cursor> {
+    pub fn column<X: ColumnOf<M::Row, K>, K>(self, column: X) -> Table<M, X::Cursor> {
         Table::at(self.spec.column(column))
     }
 }
@@ -710,7 +727,7 @@ impl<M: Model, C> Table<M, C> {
     }
 }
 
-impl<M: TableRow, C> Table<M, C> {
+impl<M: TableOf, C> Table<M, C> {
     /// Shows a value worked out from the row rather than read from a column, such as a total
     /// or a name put together; text, a number, a flag, a date or an `Option` of one. The
     /// options that show values apply to it as to any column, but it can't be searched or
@@ -730,7 +747,7 @@ impl<M: TableRow, C> Table<M, C> {
     pub fn computed<V>(
         self,
         name: &'static str,
-        value: impl Fn(&M) -> V + Send + Sync + 'static,
+        value: impl Fn(&M::Row) -> V + Send + Sync + 'static,
     ) -> Table<M, OnComputed<V>>
     where
         V: Into<Value<'static>>,

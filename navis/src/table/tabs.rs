@@ -75,6 +75,8 @@ tab_handler!(A1 a1, A2 a2, A3 a3, A4 a4, A5 a5, A6 a6, A7 a7, A8 a8);
 #[derive(Clone)]
 enum Keeps {
     Fixed(Box<Condition>),
+    /// What a [`TableData`](crate::TableData)'s tab keeps, as its data understands it.
+    Narrow(super::Narrow),
     Live(Arc<dyn Fn(Parts) -> Boxed<laravel::Result<Condition>> + Send + Sync>),
 }
 
@@ -96,6 +98,11 @@ impl TabSpec {
         let live = match &self.keeps {
             Keeps::Fixed(condition) => return Ok((**condition).clone()),
             Keeps::Live(live) => live,
+            Keeps::Narrow(_) => {
+                return Err(laravel::Error::msg(
+                    "Navis: a tab of a table of `TableData` keeps no condition",
+                ));
+            }
         };
         let Some(KeptParts(parts)) = request.extension::<KeptParts>() else {
             return Err(laravel::Error::msg(
@@ -105,6 +112,16 @@ impl TabSpec {
         let mut parts = parts.clone();
         parts.extensions.insert(ErasedPage::current(request)?);
         live(parts).await
+    }
+}
+
+impl TabSpec {
+    /// What the tab of a [`TableData`](crate::TableData) keeps, when it is an `N`.
+    pub(crate) fn narrow<N: 'static>(&self) -> Option<&N> {
+        match &self.keeps {
+            Keeps::Narrow(narrow) => narrow.downcast_ref(),
+            _ => None,
+        }
     }
 }
 
@@ -234,7 +251,7 @@ impl<M: TableRow> TableSpec<M> {
     }
 }
 
-impl<M: Model, C: Cursor> Table<M, C> {
+impl<M: TableOf, C: Cursor> Table<M, C> {
     /// A tab over the list: a condition with a name, for the records people look for most. "All"
     /// comes first by itself ([`without_all_tab`](Self::without_all_tab)), then the tabs in the
     /// order they are added. Each says how many records it holds under the search and the filters
@@ -252,17 +269,42 @@ impl<M: Model, C: Cursor> Table<M, C> {
     /// translations have it. The compiler can't tell a condition of another model's columns: the
     /// list then fails on its first visit and names the tab.
     ///
+    /// A table of [`TableData`](crate::TableData) keeps what its `Narrow` is, which
+    /// [`TableAsk::tab`](crate::TableAsk::tab) gives back: `.tab("Errors", Kept::Errors)`.
+    ///
     /// # Panics
     ///
     /// At start, when the name has no Latin letters or digits, or two tabs have one address.
     #[must_use]
     #[track_caller]
-    pub fn tab(mut self, label: impl Into<String>, condition: impl Into<Condition>) -> Table<M, C::Settled> {
-        self.spec
-            .add_tab(label.into(), Keeps::Fixed(Box::new(condition.into())), Vec::new());
+    pub fn tab(mut self, label: impl Into<String>, condition: impl Into<M::Narrow>) -> Table<M, C::Settled>
+    where
+        M: CanTab,
+    {
+        let kept: Box<dyn Any + Send + Sync> = Box::new(condition.into());
+        let keeps = match kept.downcast::<Condition>() {
+            Ok(condition) => Keeps::Fixed(condition),
+            Err(narrow) => Keeps::Narrow(Arc::from(narrow)),
+        };
+        self.spec.add_tab(label.into(), keeps, Vec::new());
         Table::at(self.spec)
     }
 
+    /// Leaves out "All", the tab of every record: the list opens with its first tab.
+    ///
+    /// # Panics
+    ///
+    /// At start, when the table has no tab.
+    #[must_use]
+    pub fn without_all_tab(self) -> Table<M, C::Settled>
+    where
+        M: CanTab,
+    {
+        self.setting(|table| table.all_tab = false)
+    }
+}
+
+impl<M: Model, C: Cursor> Table<M, C> {
     /// A [`tab`](Self::tab) whose condition needs the user, the time or something else of the
     /// visit: a handler, whose arguments are extractors.
     ///
@@ -284,16 +326,6 @@ impl<M: Model, C: Cursor> Table<M, C> {
         let live = Keeps::Live(Arc::new(move |parts| condition.clone().call(parts)));
         self.spec.add_tab(label.into(), live, F::users());
         Table::at(self.spec)
-    }
-
-    /// Leaves out "All", the tab of every record: the list opens with its first tab.
-    ///
-    /// # Panics
-    ///
-    /// At start, when the table has no tab.
-    #[must_use]
-    pub fn without_all_tab(self) -> Table<M, C::Settled> {
-        self.setting(|table| table.all_tab = false)
     }
 }
 

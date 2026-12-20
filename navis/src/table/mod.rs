@@ -64,6 +64,7 @@ use crate::relation::{Related, RelationKind, RelationSpec};
 mod build;
 mod column_options;
 pub mod cursor;
+pub(crate) mod data;
 pub(crate) mod footers;
 mod groups;
 mod many;
@@ -78,6 +79,11 @@ pub use self::cursor::{
     NoItem, OnAggregate, OnColumn, OnComputed, OnCountFilter, OnFilter, OnImage, OnManyToMany, OnManyToManyFilter,
     OnMorph, OnMorphFilter, OnRelated, OnRelatedFilter, OwnColumnCursor, RelatedRecord, RelationCursor,
     RelationFilterCursor, RelationTo, SearchableCursor, ShowsRecord, SortableCursor, TypedFilterCursor, ValueCursor,
+};
+pub(crate) use self::data::{Answer, Narrow, Seen};
+pub use self::data::{
+    CanFilter, CanGroup, CanSearch, CanSort, CanTab, CanTotal, DataRegistration, KindFor, QueryFilters, Rows, TableAsk,
+    TableData, TableFooter, TableOf, ValueFilters,
 };
 pub(crate) use self::footers::Footer;
 pub use self::groups::GroupOf;
@@ -423,9 +429,9 @@ impl Trigger {
 ///
 /// `C` is the item the chain is on ([`cursor`]): the options that follow an item exist only
 /// there, and an option about a kind of value takes only a column of that kind.
-pub struct Table<M: TableRow, C = NoItem> {
+pub struct Table<M: TableOf, C = NoItem> {
     /// What the definition holds so far, whatever item the chain is on.
-    spec: TableSpec<M>,
+    spec: TableSpec<M::Row>,
     /// The item the chain is on: a marker, nothing at run time.
     cursor: PhantomData<fn() -> C>,
 }
@@ -481,10 +487,10 @@ pub(crate) struct TableSpec<M: TableRow> {
     relations: Vec<RelationSpec>,
 }
 
-impl<M: TableRow, C> Table<M, C> {
+impl<M: TableOf, C> Table<M, C> {
     /// The definition `spec`, its chain on the item `C`.
     #[inline]
-    const fn at(spec: TableSpec<M>) -> Self {
+    const fn at(spec: TableSpec<M::Row>) -> Self {
         Self {
             spec,
             cursor: PhantomData,
@@ -497,16 +503,16 @@ impl<M: TableRow, C> Table<M, C> {
     }
 
     /// The finished table, as the panel keeps it.
-    pub(crate) fn finished(mut self) -> TableSpec<M> {
+    pub(crate) fn finished(mut self) -> TableSpec<M::Row> {
         self.spec.money_filters();
         self.spec
     }
 }
 
-impl<M: TableRow, C: Cursor> Table<M, C> {
+impl<M: TableOf, C: Cursor> Table<M, C> {
     /// A setting of the whole table: `set` changes it, and the chain leaves the item it was on.
     #[inline]
-    fn setting(mut self, set: impl FnOnce(&mut TableSpec<M>)) -> Table<M, C::Settled> {
+    fn setting(mut self, set: impl FnOnce(&mut TableSpec<M::Row>)) -> Table<M, C::Settled> {
         set(&mut self.spec);
         Table::at(self.spec)
     }

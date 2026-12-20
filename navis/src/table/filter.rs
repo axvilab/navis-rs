@@ -153,14 +153,16 @@ impl FilterSpec {
         let kind = match probed {
             ValueShape::Choice(choices) => {
                 values = Some(choices.clone());
-                Filters::new::<_, ()>(ChoiceFilter { values: choices })
+                Filters::portable::<_, ()>(ChoiceFilter { values: choices })
             }
-            ValueShape::Boolean => Filters::new::<_, bool>(YesNoFilter),
-            ValueShape::Date => Filters::new::<_, Date>(DateRangeFilter { moments: false }),
-            ValueShape::Moment | ValueShape::DateTime => Filters::new::<_, Date>(DateRangeFilter { moments: true }),
-            ValueShape::Integer => Filters::new::<_, i64>(NumberRangeFilter { whole: true }),
-            ValueShape::Number => Filters::new::<_, f64>(NumberRangeFilter { whole: false }),
-            ValueShape::Text => Filters::new::<_, String>(TextFilter),
+            ValueShape::Boolean => Filters::portable::<_, bool>(YesNoFilter),
+            ValueShape::Date => Filters::portable::<_, Date>(DateRangeFilter { moments: false }),
+            ValueShape::Moment | ValueShape::DateTime => {
+                Filters::portable::<_, Date>(DateRangeFilter { moments: true })
+            }
+            ValueShape::Integer => Filters::portable::<_, i64>(NumberRangeFilter { whole: true }),
+            ValueShape::Number => Filters::portable::<_, f64>(NumberRangeFilter { whole: false }),
+            ValueShape::Text => Filters::portable::<_, String>(TextFilter),
             other => panic!("Navis: the table of `{model}` can't filter by `{name}`, which holds {other:?}"),
         };
         Self {

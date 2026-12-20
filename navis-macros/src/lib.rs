@@ -2222,3 +2222,179 @@ fn renamed_all(name: &str, case: &syn::LitStr) -> syn::Result<String> {
         }
     })
 }
+
+/// Makes a struct the rows of a table of [`TableData`](../navis/trait.TableData.html): a typed
+/// handle for each of its fields, as a model's are, and the names and values a table reads.
+/// One field names a row, its key:
+///
+/// ```ignore
+/// #[derive(Clone, Debug, navis::TableRow)]
+/// pub struct Trace {
+///     #[table_row(key)]
+///     pub id: String,
+///     pub status: i32,
+/// }
+///
+/// table.column(Trace::status).badge()
+/// ```
+///
+/// Each field's type is one a model's column may be: what the framework reads as a value.
+#[proc_macro_derive(TableRow, attributes(table_row))]
+pub fn table_row(item: TokenStream) -> TokenStream {
+    expand_table_row(item)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// The handles, the names and the values of a struct's fields, for a table.
+fn expand_table_row(item: TokenStream) -> syn::Result<proc_macro2::TokenStream> {
+    let input: syn::DeriveInput = syn::parse(item)?;
+    let name = &input.ident;
+    if !input.generics.params.is_empty() {
+        return Err(syn::Error::new_spanned(
+            &input.generics,
+            "`navis::TableRow` is derived for a struct without generics",
+        ));
+    }
+    let syn::Data::Struct(syn::DataStruct {
+        fields: syn::Fields::Named(fields),
+        ..
+    }) = &input.data
+    else {
+        return Err(syn::Error::new(
+            name.span(),
+            "`navis::TableRow` is derived for a struct with named fields",
+        ));
+    };
+    let row = name.to_string();
+    let mut key = None;
+    let mut handles = Vec::new();
+    let mut columns = Vec::new();
+    for field in &fields.named {
+        let Some(ident) = field.ident.as_ref() else { continue };
+        let text = ident.to_string();
+        let text = text.strip_prefix("r#").unwrap_or(&text).to_owned();
+        for attribute in field
+            .attrs
+            .iter()
+            .filter(|attribute| attribute.path().is_ident("table_row"))
+        {
+            attribute.parse_nested_meta(|meta| {
+                if !meta.path.is_ident("key") {
+                    return Err(meta.error("`#[table_row(..)]` takes `key`"));
+                }
+                if key.is_some() {
+                    return Err(meta.error("a row has one key: `#[table_row(key)]` marks one field"));
+                }
+                key = Some(text.clone());
+                Ok(())
+            })?;
+        }
+        let (vis, kind) = (&field.vis, &field.ty);
+        let doc = format!("The `{text}` column.");
+        handles.push(quote_spanned! {kind.span()=>
+            #[doc = #doc]
+            #[allow(non_upper_case_globals)]
+            #vis const #ident: ::navis::__private::Column<Self, #kind> = ::navis::__private::Column::__new(
+                #row,
+                #text,
+                |row| &row.#ident,
+                |row| &mut row.#ident,
+            );
+        });
+        columns.push(quote_spanned! {kind.span()=>
+            ::navis::__private::RowField::<#name> {
+                name: #text,
+                field: #text,
+                value: |row| ::navis::__private::__value::<#kind>(&row.#ident),
+                required: false,
+                relations: &[],
+            }
+        });
+    }
+    let Some(key) = key else {
+        return Err(syn::Error::new(
+            name.span(),
+            "a table's row names its key: mark the field that tells rows apart with `#[table_row(key)]`",
+        ));
+    };
+    Ok(quote! {
+        impl #name {
+            #(#handles)*
+        }
+
+        impl ::navis::TableRow for #name {
+            const NAME: &'static str = #row;
+
+            fn columns() -> &'static [::navis::__private::RowField<Self>] {
+                const COLUMNS: &[::navis::__private::RowField<#name>] = &[#(#columns),*];
+                COLUMNS
+            }
+
+            fn key_name() -> &'static str {
+                #key
+            }
+        }
+    })
+}
+
+/// Adds a table of the application's own rows, its `impl TableData`, to the panel:
+///
+/// ```ignore
+/// pub struct Traces;
+///
+/// #[navis::table_data]
+/// impl TableData for Traces {
+///     type Row = Trace;
+///     type Narrow = ();
+///
+///     fn table(table: Table<Traces>) -> Table<Traces> {
+///         table.column(Trace::status).badge()
+///     }
+///
+///     async fn rows(&self, ask: TableAsk<'_, Self>) -> navis::Result<Rows<Trace>> {
+///         Ok(Rows::more(read_traces(ask.offset(), ask.limit()).await?, false))
+///     }
+/// }
+/// ```
+///
+/// The panel builds its table at start and stops there when the table asks for what can't be,
+/// as it does a resource's. `fn table` may end its chain on any finished item.
+#[proc_macro_attribute]
+pub fn table_data(arguments: TokenStream, item: TokenStream) -> TokenStream {
+    expand_table_data(arguments, item)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// The `impl TableData` as it is written, what a table of it needs, and its registration.
+fn expand_table_data(arguments: TokenStream, item: TokenStream) -> syn::Result<proc_macro2::TokenStream> {
+    if !arguments.is_empty() {
+        return Err(syn::Error::new(
+            proc_macro2::Span::call_site(),
+            "`#[navis::table_data]` takes no settings",
+        ));
+    }
+    let mut item: ItemImpl = syn::parse(item)?;
+    if !item.generics.params.is_empty() {
+        return Err(syn::Error::new_spanned(
+            &item.generics,
+            "`#[navis::table_data]` goes on an `impl TableData` of one type, without generics",
+        ));
+    }
+    with_cursor(&mut item);
+    let data = &item.self_ty;
+    Ok(quote! {
+        #item
+
+        impl ::navis::__private::TableOf for #data {
+            type Row = <#data as ::navis::TableData>::Row;
+            type Narrow = <#data as ::navis::TableData>::Narrow;
+            type Filters = ::navis::__private::ValueFilters;
+        }
+
+        ::navis::__private::inventory::submit! {
+            ::navis::__private::DataRegistration::of::<#data>()
+        }
+    })
+}

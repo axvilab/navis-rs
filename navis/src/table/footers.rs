@@ -135,7 +135,7 @@ const fn number(shape: &ValueShape) -> Kind {
     }
 }
 
-impl<M: TableRow, C> Table<M, C> {
+impl<M: TableOf, C> Table<M, C> {
     /// The column's sum under it, over every record the list finds, whatever the page: those of the
     /// open tab, the search, the filters and the resource's `fn query`, and in a related list those
     /// of its record. It shows as the column does, money as money; empty values are left out.
@@ -156,6 +156,7 @@ impl<M: TableRow, C> Table<M, C> {
     #[track_caller]
     pub fn footer_sum(mut self) -> Self
     where
+        M: CanTotal,
         C: FooterCursor,
         C::Value: Numerical,
     {
@@ -173,6 +174,7 @@ impl<M: TableRow, C> Table<M, C> {
     #[track_caller]
     pub fn footer_avg(mut self) -> Self
     where
+        M: CanTotal,
         C: FooterCursor,
         C::Value: Numerical,
     {
@@ -190,6 +192,7 @@ impl<M: TableRow, C> Table<M, C> {
     #[track_caller]
     pub fn footer_range<K>(mut self) -> Self
     where
+        M: CanTotal,
         C: FooterCursor,
         C::Value: Spans<K>,
     {
@@ -218,6 +221,7 @@ impl<M: TableRow, C> Table<M, C> {
     #[track_caller]
     pub fn footer_count(mut self) -> Self
     where
+        M: CanTotal,
         C: FooterCursor,
     {
         self.spec.footer(match C::kind() {

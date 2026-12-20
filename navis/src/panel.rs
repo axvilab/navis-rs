@@ -1090,6 +1090,8 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
         crate::url::start(&self.path);
         let adjusted: Vec<_> = self.added.adjusted.iter().chain(&self.adjusted).collect();
         let resources = resource::all(&self.added.resources, &adjusted);
+        // The tables of `#[navis::table_data]` are built and checked as the resources' are.
+        crate::table::data::check_all();
         crate::url::without_view(
             resources
                 .values()

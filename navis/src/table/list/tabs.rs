@@ -47,48 +47,21 @@ impl<M: Model> Shape<'_, M> {
         request: &Request,
         cx: &ViewContext<'_>,
     ) -> laravel::Result<Vec<TabLink>> {
-        let tabs = &self.table.tabs;
-        if tabs.is_empty() {
+        let entries = self.tab_entries();
+        if entries.is_empty() {
             return Ok(Vec::new());
         }
-        let entries: Vec<Option<&TabSpec>> = self
-            .table
-            .all_tab
-            .then_some(None)
-            .into_iter()
-            .chain(tabs.iter().map(Some))
-            .collect();
-        let is_open = |entry: &Option<&TabSpec>| entry.map(|tab| tab.slug.as_str()) == state.tab.as_deref();
         let mut others = Vec::new();
         if total.is_some() {
-            for entry in entries.iter().filter(|entry| !is_open(entry)) {
+            for entry in entries.iter().filter(|entry| !is_open(entry, state)) {
                 others.push(match entry {
                     Some(tab) => found.clone().filter(tab.condition(request).await?),
                     None => found.clone(),
                 });
             }
         }
-        let mut others = counted(others).await?.into_iter();
-        let formats = Formats::new(cx.lang);
-        Ok(entries
-            .iter()
-            .map(|entry| {
-                let current = is_open(entry);
-                let count = if current { total } else { others.next() };
-                TabLink {
-                    slug: entry.map_or_else(|| "all".to_owned(), |tab| tab.slug.clone()),
-                    label: cx.i18n.get(cx.lang, entry.map_or(ALL, |tab| &tab.label), &[]),
-                    url: ListState {
-                        tab: entry.map(|tab| tab.slug.clone()),
-                        page: 1,
-                        ..state.clone()
-                    }
-                    .url(cx.here),
-                    current,
-                    count: count.map(|count| formats.number(to_f64(count), 0)),
-                }
-            })
-            .collect())
+        let others = counted(others).await?.into_iter().map(Some).collect();
+        Ok(self.links(&entries, total, others, state, cx))
     }
 
     /// `error`, which reading the list failed with, naming the tab at fault when one is: the
@@ -116,6 +89,55 @@ impl<M: Model> Shape<'_, M> {
         }
         error
     }
+}
+
+impl<'a, M: TableRow> Shape<'a, M> {
+    /// The list's tabs, "All" first unless it is left out; none for a table without tabs.
+    pub(crate) fn tab_entries(&self) -> Vec<Option<&'a TabSpec>> {
+        if self.table.tabs.is_empty() {
+            return Vec::new();
+        }
+        let all = self.table.all_tab.then_some(None);
+        all.into_iter().chain(self.table.tabs.iter().map(Some)).collect()
+    }
+
+    /// The links of `entries`: the open one holds `total` rows, the others, in their order,
+    /// `others`.
+    pub(crate) fn links(
+        &self,
+        entries: &[Option<&TabSpec>],
+        total: Option<u64>,
+        others: Vec<Option<u64>>,
+        state: &ListState,
+        cx: &ViewContext<'_>,
+    ) -> Vec<TabLink> {
+        let mut others = others.into_iter();
+        let formats = Formats::new(cx.lang);
+        entries
+            .iter()
+            .map(|entry| {
+                let current = is_open(entry, state);
+                let count = if current { total } else { others.next().flatten() };
+                TabLink {
+                    slug: entry.map_or_else(|| "all".to_owned(), |tab| tab.slug.clone()),
+                    label: cx.i18n.get(cx.lang, entry.map_or(ALL, |tab| &tab.label), &[]),
+                    url: ListState {
+                        tab: entry.map(|tab| tab.slug.clone()),
+                        page: 1,
+                        ..state.clone()
+                    }
+                    .url(cx.here),
+                    current,
+                    count: count.map(|count| formats.number(to_f64(count), 0)),
+                }
+            })
+            .collect()
+    }
+}
+
+/// Whether `entry` is the tab open in `state`.
+pub(crate) fn is_open(entry: &Option<&TabSpec>, state: &ListState) -> bool {
+    entry.map(|tab| tab.slug.as_str()) == state.tab.as_deref()
 }
 
 /// How many rows each of `queries` has, in one query: the first counted, the others beside it as

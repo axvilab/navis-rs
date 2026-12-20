@@ -54,10 +54,17 @@ pub trait FilterKind<T>: Send + Sync + 'static {
 }
 
 /// What a row's value must meet for a filter, as values rather than a query: what the filter's
-/// condition asks of the column.
+/// condition asks of the column. A [`TableData`](crate::TableData) gets it from
+/// [`TableAsk::filter`](crate::TableAsk::filter), in the column's own type:
+///
+/// ```ignore
+/// match ask.filter(Trace::status) {
+///     Some(FilterValue::Between { from, to }) => { /* from <= status <= to, an end left out is open */ }
+///     _ => {}
+/// }
+/// ```
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(not(test), expect(dead_code))]
-pub(crate) enum FilterValue<T> {
+pub enum FilterValue<T> {
     /// One of these values.
     OneOf(Vec<T>),
     /// This flag.
@@ -68,12 +75,38 @@ pub(crate) enum FilterValue<T> {
     Contains(String),
 }
 
-/// A filter kind whose condition is also told as a [`FilterValue`].
-#[cfg_attr(not(test), expect(dead_code))]
-pub(crate) trait PortableKind<T>: FilterKind<T> {
+/// A filter kind that also says what it keeps as values, a [`FilterValue`], so it filters the
+/// rows of a [`TableData`](crate::TableData) too, which have no query for its
+/// [`condition`](FilterKind::condition). Every built-in filter kind is one.
+///
+/// ```ignore
+/// impl<T: navis::WholeNumber> RowFilterKind<T> for LowStock {
+///     fn value(&self, chosen: &bool, _: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
+///         chosen.then(|| FilterValue::Between { from: None, to: Some(Value::from(self.few)) })
+///     }
+/// }
+/// ```
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` filters only through a query, which a table of `TableData` doesn't have",
+    label = "not a `RowFilterKind<{T}>`",
+    note = "a table of the application's own rows filters with a kind that says what it keeps as values: implement `navis::kind::RowFilterKind<T>` for it, or filter with a built-in kind"
+)]
+pub trait RowFilterKind<T>: FilterKind<T> {
     /// What a row's value must meet when the filter is set to `chosen`: the same rows its
     /// [`condition`](FilterKind::condition) keeps. `None` keeps every row.
     fn value(&self, chosen: &Self::Chosen, cx: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>>;
+}
+
+/// A filter kind's [`RowFilterKind::value`], whatever the type it was checked against.
+pub(crate) type ValueOf = fn(&dyn Any, &dyn Any, &FilterContext<'_>) -> Option<FilterValue<Value<'static>>>;
+
+/// `kind`, a `K`, tells what it keeps for `chosen` as it does for a column of `T`.
+pub(crate) fn value_as<K: RowFilterKind<T>, T>(
+    kind: &dyn Any,
+    chosen: &dyn Any,
+    cx: &FilterContext<'_>,
+) -> Option<FilterValue<Value<'static>>> {
+    kind.downcast_ref::<K>()?.value(chosen.downcast_ref::<K::Chosen>()?, cx)
 }
 
 /// What a filter kind knows when it narrows a list or draws its form: the reader's language and
@@ -254,6 +287,8 @@ pub(crate) struct Filters {
     condition: fn(&dyn Any, Expr, &dyn Any, &FilterContext<'_>) -> Option<Condition>,
     control: fn(&dyn Any, Option<&dyn Any>, &FilterContext<'_>) -> FilterControl,
     chip: fn(&dyn Any, &dyn Any, &FilterContext<'_>) -> String,
+    /// What it keeps as values, when it says: a [`RowFilterKind`].
+    value: Option<ValueOf>,
 }
 
 fn read_as<K: FilterKind<T>, T>(kind: &dyn Any, text: &str) -> Option<Arc<dyn Any + Send + Sync>> {
@@ -300,7 +335,32 @@ impl Filters {
             condition: condition_as::<K, T>,
             control: control_as::<K, T>,
             chip: chip_as::<K, T>,
+            value: None,
         }
+    }
+
+    /// A kind that also says what it keeps as values.
+    pub(crate) fn portable<K: RowFilterKind<T>, T>(kind: K) -> Self {
+        Self::new::<K, T>(kind).valued(Some(value_as::<K, T>))
+    }
+
+    /// The same kind, saying what it keeps as values through `value`.
+    pub(crate) fn valued(mut self, value: Option<ValueOf>) -> Self {
+        if value.is_some() {
+            self.value = value;
+        }
+        self
+    }
+
+    /// Whether it says what it keeps as values.
+    pub(crate) const fn is_portable(&self) -> bool {
+        self.value.is_some()
+    }
+
+    /// What a row's value must meet when the kind is set to `chosen`; none for a kind that only
+    /// writes a query, or one set to keep every row.
+    pub(crate) fn value(&self, chosen: &dyn Any, cx: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
+        (self.value?)(self.kind.as_ref(), chosen, cx)
     }
 
     /// The kind itself, when it is `K`.
@@ -381,7 +441,7 @@ impl<T> FilterKind<T> for ChoiceFilter {
     }
 }
 
-impl<T> PortableKind<T> for ChoiceFilter {
+impl<T> RowFilterKind<T> for ChoiceFilter {
     fn value(&self, chosen: &Vec<&'static str>, _: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
         let values = chosen
             .iter()
@@ -436,7 +496,7 @@ macro_rules! yes_no {
             }
         }
 
-        impl PortableKind<$type> for YesNoFilter {
+        impl RowFilterKind<$type> for YesNoFilter {
             fn value(&self, chosen: &bool, _: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
                 Some(FilterValue::Is(*chosen))
             }
@@ -475,7 +535,7 @@ impl<T: Textual> FilterKind<T> for TextFilter {
     }
 }
 
-impl<T: Textual> PortableKind<T> for TextFilter {
+impl<T: Textual> RowFilterKind<T> for TextFilter {
     fn value(&self, chosen: &String, _: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
         Some(FilterValue::Contains(chosen.clone()))
     }
@@ -520,7 +580,6 @@ fn between<T>(ends: &Ends<T>, bound: impl Fn(&T, bool) -> Option<Condition>) -> 
 
 /// The ends as values, each made by `bound` (`true` for the start), as [`between`] makes their
 /// conditions.
-#[cfg_attr(not(test), expect(dead_code))]
 fn between_values<T>(
     ends: &Ends<T>,
     bound: impl Fn(&T, bool) -> Option<Value<'static>>,
@@ -583,7 +642,7 @@ impl<T: Dated> FilterKind<T> for DateRangeFilter {
     }
 }
 
-impl<T: Dated> PortableKind<T> for DateRangeFilter {
+impl<T: Dated> RowFilterKind<T> for DateRangeFilter {
     fn value(&self, chosen: &Ends<Date>, cx: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
         if !self.moments {
             return between_values(chosen, |date, _| Some(Value::Date(Some(*date))));
@@ -649,7 +708,7 @@ impl<T: Numerical> FilterKind<T> for NumberRangeFilter {
     }
 }
 
-impl<T: Numerical> PortableKind<T> for NumberRangeFilter {
+impl<T: Numerical> RowFilterKind<T> for NumberRangeFilter {
     fn value(&self, chosen: &Ends<String>, _: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
         between_values(chosen, |end, from| Some(bound(number(end)?, self.whole, from)))
     }
@@ -682,7 +741,7 @@ impl<T: Numerical> FilterKind<T> for MoneyKind {
     }
 }
 
-impl<T: Numerical> PortableKind<T> for MoneyKind {
+impl<T: Numerical> RowFilterKind<T> for MoneyKind {
     fn value(&self, chosen: &Ends<String>, _: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
         between_values(chosen, |end, from| Some(bound(number(end)?, false, from)))
     }
@@ -722,7 +781,7 @@ impl<T: WholeNumber> FilterKind<T> for MinorMoneyKind {
     }
 }
 
-impl<T: WholeNumber> PortableKind<T> for MinorMoneyKind {
+impl<T: WholeNumber> RowFilterKind<T> for MinorMoneyKind {
     fn value(&self, chosen: &Ends<String>, cx: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
         let digits = cx.formats.currency_digits(self.currency.code());
         between_values(chosen, |end, from| {
@@ -792,7 +851,7 @@ mod tests {
     use crate::language::Language;
 
     /// What `kind`, set by the address's `text`, keeps of a column of `T`.
-    fn value_of<K: PortableKind<T>, T>(kind: &K, text: &str) -> Option<FilterValue<Value<'static>>> {
+    fn value_of<K: RowFilterKind<T>, T>(kind: &K, text: &str) -> Option<FilterValue<Value<'static>>> {
         let i18n = I18n::new(&[Language::En], &[]).unwrap();
         let formats = Formats::new("en");
         let zone = TimeZone::get("Europe/Kyiv").unwrap();
