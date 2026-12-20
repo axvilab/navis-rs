@@ -36,7 +36,7 @@ help: the trait `ColumnOf<navis_activity::Activity, _>` is not implemented for `
   --> $WORKSPACE/navis/src/table/mod.rs
    |
    | impl<M: TableRow, T> ColumnOf<M, ByColumn<T>> for Column<M, T> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: for that trait implementation, expected `User`, found `navis_activity::Activity`
    = note: there are multiple different versions of crate `laravel` in the dependency graph
    = help: you can use `cargo tree` to explore your dependency tree
