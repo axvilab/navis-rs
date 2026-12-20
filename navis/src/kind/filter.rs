@@ -1,12 +1,13 @@
 //! Filter kinds: what a table's filter asks for, how it reads the address and narrows the list.
 
 use std::any::Any;
+use std::borrow::Cow;
 use std::sync::Arc;
 
-use laravel::db::{Condition, Expr};
-use laravel::time::Timestamp;
+use laravel::db::{Condition, Expr, Value};
 use laravel::time::civil::Date;
 use laravel::time::tz::TimeZone;
+use laravel::time::{SignedDuration, Timestamp};
 
 use super::{MinorMoneyKind, MoneyKind};
 use crate::format::Formats;
@@ -50,6 +51,29 @@ pub trait FilterKind<T>: Send + Sync + 'static {
 
     /// What the filter's chip says it is set to, in the reader's language.
     fn chip(&self, chosen: &Self::Chosen, cx: &FilterContext<'_>) -> String;
+}
+
+/// What a row's value must meet for a filter, as values rather than a query: what the filter's
+/// condition asks of the column.
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) enum FilterValue<T> {
+    /// One of these values.
+    OneOf(Vec<T>),
+    /// This flag.
+    Is(bool),
+    /// Between the ends, both included; an end left out is open, and at least one is set.
+    Between { from: Option<T>, to: Option<T> },
+    /// Text that holds this.
+    Contains(String),
+}
+
+/// A filter kind whose condition is also told as a [`FilterValue`].
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) trait PortableKind<T>: FilterKind<T> {
+    /// What a row's value must meet when the filter is set to `chosen`: the same rows its
+    /// [`condition`](FilterKind::condition) keeps. `None` keeps every row.
+    fn value(&self, chosen: &Self::Chosen, cx: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>>;
 }
 
 /// What a filter kind knows when it narrows a list or draws its form: the reader's language and
@@ -357,6 +381,16 @@ impl<T> FilterKind<T> for ChoiceFilter {
     }
 }
 
+impl<T> PortableKind<T> for ChoiceFilter {
+    fn value(&self, chosen: &Vec<&'static str>, _: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
+        let values = chosen
+            .iter()
+            .map(|value| Value::Text(Some(Cow::Borrowed(*value))))
+            .collect();
+        Some(FilterValue::OneOf(values))
+    }
+}
+
 /// An enum's value in words, translated.
 fn words(value: &str, cx: &FilterContext<'_>) -> String {
     cx.text(&resource::words(value))
@@ -401,6 +435,12 @@ macro_rules! yes_no {
                 cx.text(if *chosen { "Yes" } else { "No" })
             }
         }
+
+        impl PortableKind<$type> for YesNoFilter {
+            fn value(&self, chosen: &bool, _: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
+                Some(FilterValue::Is(*chosen))
+            }
+        }
     )*};
 }
 
@@ -432,6 +472,12 @@ impl<T: Textual> FilterKind<T> for TextFilter {
 
     fn chip(&self, chosen: &String, _: &FilterContext<'_>) -> String {
         format!("“{chosen}”")
+    }
+}
+
+impl<T: Textual> PortableKind<T> for TextFilter {
+    fn value(&self, chosen: &String, _: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
+        Some(FilterValue::Contains(chosen.clone()))
     }
 }
 
@@ -472,6 +518,23 @@ fn between<T>(ends: &Ends<T>, bound: impl Fn(&T, bool) -> Option<Condition>) -> 
     (!ends.is_empty()).then(|| laravel::db::all(ends))
 }
 
+/// The ends as values, each made by `bound` (`true` for the start), as [`between`] makes their
+/// conditions.
+#[cfg_attr(not(test), expect(dead_code))]
+fn between_values<T>(
+    ends: &Ends<T>,
+    bound: impl Fn(&T, bool) -> Option<Value<'static>>,
+) -> Option<FilterValue<Value<'static>>> {
+    let from = ends.0.as_ref().and_then(|end| bound(end, true));
+    let to = ends.1.as_ref().and_then(|end| bound(end, false));
+    (from.is_some() || to.is_some()).then_some(FilterValue::Between { from, to })
+}
+
+/// The first moment of `date` on the panel's clock.
+fn start_of(date: Date, cx: &FilterContext<'_>) -> Option<Timestamp> {
+    cx.zone.to_timestamp(date.at(0, 0, 0, 0)).ok()
+}
+
 /// A range of days: the filter of a column of dates or moments, moments counted by the days on
 /// the panel's clock.
 #[derive(Clone, Copy, Debug, Default)]
@@ -501,12 +564,11 @@ impl<T: Dated> FilterKind<T> for DateRangeFilter {
             });
         }
         // From the first moment of the first day to the first moment after the last.
-        let start = |date: Date| cx.zone.to_timestamp(date.at(0, 0, 0, 0)).ok();
         between(chosen, |date, from| {
             if from {
-                Some(column.clone().ge(start(*date)?))
+                Some(column.clone().ge(start_of(*date, cx)?))
             } else {
-                Some(column.clone().lt(start(date.tomorrow().ok()?)?))
+                Some(column.clone().lt(start_of(date.tomorrow().ok()?, cx)?))
             }
         })
     }
@@ -518,6 +580,25 @@ impl<T: Dated> FilterKind<T> for DateRangeFilter {
 
     fn chip(&self, chosen: &Ends<Date>, cx: &FilterContext<'_>) -> String {
         ends_chip(chosen, |date| cx.date(*date), cx)
+    }
+}
+
+impl<T: Dated> PortableKind<T> for DateRangeFilter {
+    fn value(&self, chosen: &Ends<Date>, cx: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
+        if !self.moments {
+            return between_values(chosen, |date, _| Some(Value::Date(Some(*date))));
+        }
+        // From the first moment of the first day to the last before the day after the last.
+        between_values(chosen, |date, from| {
+            let moment = if from {
+                start_of(*date, cx)?
+            } else {
+                start_of(date.tomorrow().ok()?, cx)?
+                    .checked_sub(SignedDuration::from_nanos(1))
+                    .ok()?
+            };
+            Some(Value::Timestamp(Some(moment)))
+        })
     }
 }
 
@@ -568,6 +649,12 @@ impl<T: Numerical> FilterKind<T> for NumberRangeFilter {
     }
 }
 
+impl<T: Numerical> PortableKind<T> for NumberRangeFilter {
+    fn value(&self, chosen: &Ends<String>, _: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
+        between_values(chosen, |end, from| Some(bound(number(end)?, self.whole, from)))
+    }
+}
+
 /// A range of amounts typed in the currency's whole units, its code beside the boxes.
 impl<T: Numerical> FilterKind<T> for MoneyKind {
     type Chosen = Ends<String>;
@@ -592,6 +679,12 @@ impl<T: Numerical> FilterKind<T> for MoneyKind {
 
     fn chip(&self, chosen: &Ends<String>, cx: &FilterContext<'_>) -> String {
         number_chip(chosen, |amount| cx.money(amount, self.currency), cx)
+    }
+}
+
+impl<T: Numerical> PortableKind<T> for MoneyKind {
+    fn value(&self, chosen: &Ends<String>, _: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
+        between_values(chosen, |end, from| Some(bound(number(end)?, false, from)))
     }
 }
 
@@ -629,6 +722,15 @@ impl<T: WholeNumber> FilterKind<T> for MinorMoneyKind {
     }
 }
 
+impl<T: WholeNumber> PortableKind<T> for MinorMoneyKind {
+    fn value(&self, chosen: &Ends<String>, cx: &FilterContext<'_>) -> Option<FilterValue<Value<'static>>> {
+        let digits = cx.formats.currency_digits(self.currency.code());
+        between_values(chosen, |end, from| {
+            Some(Value::BigInteger(Some(in_minor_units(end, digits, from)?)))
+        })
+    }
+}
+
 fn money_control(chosen: Option<&Ends<String>>, currency: Currency, cx: &FilterContext<'_>) -> FilterControl {
     let (before, after) = cx.formats.currency_affixes(currency.code());
     number_control(chosen).prefix(before).suffix(after)
@@ -646,18 +748,21 @@ fn number(text: &str) -> Option<f64> {
 
 /// `column >= number` or `column <= number`; a column of whole numbers takes whole ends.
 fn compare(column: Expr, number: f64, whole: bool, from: bool) -> Condition {
-    if whole {
-        // Whole numbers between the ends: from 2.5 means from 3, to 2.5 means to 2.
-        let end = if from { number.ceil() } else { number.floor() };
-        // Ends a column can hold: any number past `i64` holds no row anyway.
-        #[allow(clippy::cast_possible_truncation)]
-        let end = end.clamp(i64::MIN as f64, i64::MAX as f64) as i64;
-        if from { column.ge(end) } else { column.le(end) }
-    } else if from {
-        column.ge(number)
-    } else {
-        column.le(number)
+    let end = bound(number, whole, from);
+    if from { column.ge(end) } else { column.le(end) }
+}
+
+/// The end `number` as a column is compared with it; a column of whole numbers takes whole ends.
+fn bound(number: f64, whole: bool, from: bool) -> Value<'static> {
+    if !whole {
+        return Value::Double(Some(number));
     }
+    // Whole numbers between the ends: from 2.5 means from 3, to 2.5 means to 2.
+    let end = if from { number.ceil() } else { number.floor() };
+    // Ends a column can hold: any number past `i64` holds no row anyway.
+    #[allow(clippy::cast_possible_truncation)]
+    let end = end.clamp(i64::MIN as f64, i64::MAX as f64) as i64;
+    Value::BigInteger(Some(end))
 }
 
 /// An amount typed in whole units (`19,99`, `1 234.5`, `-1.10`) as a bound in the currency's
@@ -677,4 +782,112 @@ pub(crate) fn in_minor_units(typed: &str, digits: u32, from: bool) -> Option<i64
     } else {
         amount.div_euclid(scale)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use laravel::time::civil::date;
+
+    use super::*;
+    use crate::language::Language;
+
+    /// What `kind`, set by the address's `text`, keeps of a column of `T`.
+    fn value_of<K: PortableKind<T>, T>(kind: &K, text: &str) -> Option<FilterValue<Value<'static>>> {
+        let i18n = I18n::new(&[Language::En], &[]).unwrap();
+        let formats = Formats::new("en");
+        let zone = TimeZone::get("Europe/Kyiv").unwrap();
+        let cx = FilterContext {
+            lang: "en",
+            i18n: &i18n,
+            formats: &formats,
+            zone: &zone,
+            now: Timestamp::UNIX_EPOCH,
+        };
+        kind.value(&kind.read(text)?, &cx)
+    }
+
+    fn between(from: Option<Value<'static>>, to: Option<Value<'static>>) -> Option<FilterValue<Value<'static>>> {
+        Some(FilterValue::Between { from, to })
+    }
+
+    fn text(value: &'static str) -> Value<'static> {
+        Value::Text(Some(Cow::Borrowed(value)))
+    }
+
+    #[test]
+    fn choices_are_the_values_ticked_in_the_enums_order() {
+        let kind = ChoiceFilter {
+            values: vec!["draft", "active", "archived"],
+        };
+        assert_eq!(
+            value_of::<_, String>(&kind, "archived,draft,unknown"),
+            Some(FilterValue::OneOf(vec![text("draft"), text("archived")]))
+        );
+        assert_eq!(value_of::<_, String>(&kind, "unknown"), None);
+    }
+
+    #[test]
+    fn yes_or_no_is_the_flag_and_text_what_it_holds() {
+        assert_eq!(value_of::<_, bool>(&YesNoFilter, "no"), Some(FilterValue::Is(false)));
+        assert_eq!(
+            value_of::<_, Option<bool>>(&YesNoFilter, "yes"),
+            Some(FilterValue::Is(true))
+        );
+        assert_eq!(
+            value_of::<_, String>(&TextFilter, "  blue  "),
+            Some(FilterValue::Contains("blue".to_owned()))
+        );
+    }
+
+    #[test]
+    fn dates_are_the_days_themselves() {
+        let kind = DateRangeFilter { moments: false };
+        assert_eq!(
+            value_of::<_, Date>(&kind, "2026-01-05..2026-01-07"),
+            between(
+                Some(Value::Date(Some(date(2026, 1, 5)))),
+                Some(Value::Date(Some(date(2026, 1, 7))))
+            )
+        );
+        assert_eq!(
+            value_of::<_, Date>(&kind, "..2026-01-07"),
+            between(None, Some(Value::Date(Some(date(2026, 1, 7)))))
+        );
+    }
+
+    #[test]
+    fn moments_span_the_whole_days_on_the_panels_clock() {
+        let kind = DateRangeFilter { moments: true };
+        let moment = |text: &str| Some(Value::Timestamp(Some(text.parse().unwrap())));
+        // Kyiv is two hours ahead of UTC in January.
+        assert_eq!(
+            value_of::<_, Timestamp>(&kind, "2026-01-05"),
+            between(moment("2026-01-04T22:00:00Z"), moment("2026-01-05T21:59:59.999999999Z"))
+        );
+    }
+
+    #[test]
+    fn number_ranges_keep_whole_ends_for_whole_numbers() {
+        assert_eq!(
+            value_of::<_, i64>(&NumberRangeFilter { whole: true }, "2.5..7.5"),
+            between(Some(Value::BigInteger(Some(3))), Some(Value::BigInteger(Some(7))))
+        );
+        assert_eq!(
+            value_of::<_, f64>(&NumberRangeFilter { whole: false }, "2,5.."),
+            between(Some(Value::Double(Some(2.5))), None)
+        );
+        assert_eq!(value_of::<_, i64>(&NumberRangeFilter { whole: true }, "..x"), None);
+    }
+
+    #[test]
+    fn money_ranges_are_amounts_or_the_smallest_units() {
+        assert_eq!(
+            value_of::<_, f64>(&MoneyKind::new(Currency::USD), "10..20.5"),
+            between(Some(Value::Double(Some(10.0))), Some(Value::Double(Some(20.5))))
+        );
+        assert_eq!(
+            value_of::<_, i64>(&MinorMoneyKind::new(Currency::USD), "19.99..1.005"),
+            between(Some(Value::BigInteger(Some(1999))), Some(Value::BigInteger(Some(100))))
+        );
+    }
 }
