@@ -1266,6 +1266,13 @@ impl<U: PanelUser> ServiceProvider for Panel<U> {
             environment.add_function("navis_progress", |props: Value| {
                 crate::block::progress::progress_function(&props)
             });
+            environment.add_function("navis_waterfall", |props: Value| {
+                crate::block::waterfall::waterfall_function(&props)
+            });
+            environment.add_function("navis_html_preview", |html: &str, load_images: bool| {
+                let nonce = laravel::view::csp_nonce().unwrap_or_default();
+                crate::block::html_preview::document(html, load_images, &nonce)
+            });
             environment.add_function("navis_template", crate::block::template::template_function);
             environment.add_function("navis_files", crate::block::template::files_function);
             environment.add_function("navis_chart", |state: &JinjaState<'_, '_>, props: Value| {

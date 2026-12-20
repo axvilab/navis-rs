@@ -2060,6 +2060,53 @@ mod charts_guide {
     }
 }
 
+/// Time, code and data, from `docs/pages.md`.
+mod time_code_and_data_guide {
+    use std::time::Duration;
+
+    use navis::block::{Badge, Bar, Code, CodeLanguage, HtmlPreview, JsonView, Waterfall};
+    use navis::{Color, Height, Page, PageContext};
+
+    use crate::support::User;
+
+    struct Import {
+        query: String,
+        payload: serde_json::Value,
+        email: String,
+    }
+
+    impl Import {
+        async fn latest() -> navis::Result<Self> {
+            Ok(Self {
+                query: "select 1".into(),
+                payload: serde_json::json!({ "number": "A-1042" }),
+                email: "<p>Thank you</p>".into(),
+            })
+        }
+    }
+
+    #[navis::page(label = "Import log")]
+    async fn import_log(_cx: PageContext<User>) -> navis::Result<Page> {
+        let import = Import::latest().await?;
+        let ms = Duration::from_millis;
+        Ok(Page::new("Import log")
+            .add(
+                Waterfall::new(ms(1840))
+                    .bar(Bar::new("Download the feed", ms(0), ms(310)))
+                    .bar(
+                        Bar::new("Insert an order", ms(310), ms(1360))
+                            .depth(1)
+                            .badge(Badge::new("×48"))
+                            .note("INSERT INTO orders …"),
+                    )
+                    .bar(Bar::new("Send the emails", ms(1670), ms(170)).color(Color::Warning)),
+            )
+            .add(Code::new(import.query).language(CodeLanguage::Sql).copyable())
+            .add(JsonView::new(&import.payload).folded_from(2))
+            .add(HtmlPreview::new(import.email).height(Height::Large)))
+    }
+}
+
 /// Blocks with handlers of their own, from `docs/pages.md`.
 mod live_guide {
     use std::time::Duration;

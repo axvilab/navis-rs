@@ -5,6 +5,7 @@ pub mod activity;
 pub mod admin;
 pub mod app;
 pub mod home;
+pub mod imports;
 pub mod invoices;
 pub mod models;
 pub mod packing;
