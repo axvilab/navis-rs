@@ -14,8 +14,8 @@ use super::cell::{self, Cell, CellContext, Kind};
 use super::columns::{Arranged, Choices, GroupCell, Manager};
 use super::filter::{self, Chosen, FilterShape, FilterSpec};
 use super::{
-    ButtonContent, ColumnSpec, ColumnTitles, Direction, Footer, Load, Many, ManyCell, RowActions, Screen, TableSpec,
-    Titled, Width, Withheld,
+    ButtonContent, ColumnSpec, ColumnTitles, Direction, Footer, Load, Many, ManyCell, RowActions, Screen, TableRow,
+    TableSpec, Titled, Width, Withheld,
 };
 use super::{COLUMN_WIDTHS, COMMITTED, text_of, typing};
 use crate::form::probe::Search;
@@ -29,6 +29,7 @@ mod filters;
 mod groups;
 mod matching;
 mod query;
+mod read;
 mod tabs;
 mod totals;
 mod view;
@@ -37,6 +38,7 @@ pub(crate) use self::filters::*;
 pub(crate) use self::groups::*;
 pub(crate) use self::matching::*;
 pub(crate) use self::query::*;
+pub(crate) use self::read::*;
 pub(crate) use self::tabs::*;
 pub(crate) use self::totals::*;
 pub(crate) use self::view::*;
@@ -57,7 +59,7 @@ fn size_text(size: u64) -> String {
 /// The page sizes a user may pick from `table` in `panel`, and the one a page starts with:
 /// the table's own, else the panel's. A table that isn't paginated offers none and shows them
 /// all.
-pub(crate) fn page_sizes<M: Model>(table: &TableSpec<M>, panel: &crate::panel::Settings) -> (Vec<u64>, u64) {
+pub(crate) fn page_sizes<M: TableRow>(table: &TableSpec<M>, panel: &crate::panel::Settings) -> (Vec<u64>, u64) {
     if !table.paginated {
         return (Vec::new(), ALL_ROWS);
     }

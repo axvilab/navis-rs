@@ -10,8 +10,8 @@ help: the trait `FilterOf<Order, _>` is not implemented for `laravel::model::Col
       but trait `FilterOf<Customer, ByColumn<std::string::String>>` is implemented for it
   --> src/table/mod.rs
    |
-   | impl<M: Model, T: serde::de::DeserializeOwned> FilterOf<M, ByColumn<T>> for Column<M, T> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | impl<M: TableRow, T: serde::de::DeserializeOwned> FilterOf<M, ByColumn<T>> for Column<M, T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: for that trait implementation, expected `Customer`, found `Order`
    = note: there are multiple different versions of crate `laravel` in the dependency graph
    = help: you can use `cargo tree` to explore your dependency tree
@@ -35,8 +35,8 @@ help: the trait `FilterOf<Order, _>` is not implemented for `laravel::model::Col
       but trait `FilterOf<Customer, ByColumn<std::string::String>>` is implemented for it
   --> src/table/mod.rs
    |
-   | impl<M: Model, T: serde::de::DeserializeOwned> FilterOf<M, ByColumn<T>> for Column<M, T> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | impl<M: TableRow, T: serde::de::DeserializeOwned> FilterOf<M, ByColumn<T>> for Column<M, T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: for that trait implementation, expected `Customer`, found `Order`
    = note: there are multiple different versions of crate `laravel` in the dependency graph
    = help: you can use `cargo tree` to explore your dependency tree

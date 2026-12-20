@@ -11,14 +11,14 @@ error[E0277]: rows of `Customer` can't be grouped by this
 help: the trait `navis::table::GroupOf<M, ByColumn<T>>` is conditionally implemented for `laravel::model::Column<M, T>`
   --> src/table/groups.rs
    |
-   | impl<M: Model, T: DeserializeOwned> GroupOf<M, ByColumn<T>> for Column<M, T> {
-   | ^^^^^^^^^^^^^^^^^^----------------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |                   |
-   |                   unsatisfied requirement introduced here: `std::option::Option<Encrypted<std::string::String>>: DeserializeOwned`
+   | impl<M: TableRow, T: DeserializeOwned> GroupOf<M, ByColumn<T>> for Column<M, T> {
+   | ^^^^^^^^^^^^^^^^^^^^^----------------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |                      |
+   |                      unsatisfied requirement introduced here: `std::option::Option<Encrypted<std::string::String>>: DeserializeOwned`
 note: required by a bound in `table::groups::<impl navis::Table<M, C>>::group_rows_by`
   --> src/table/groups.rs
    |
-   | impl<M: Model, C: Cursor> Table<M, C> {
+   | impl<M: TableRow, C: Cursor> Table<M, C> {
 ...
    |     pub fn group_rows_by<X: GroupOf<M, K>, K>(mut self, column: X) -> Table<M, C::Settled> {
    |                             ^^^^^^^^^^^^^ required by this bound in `table::groups::<impl Table<M, C>>::group_rows_by`

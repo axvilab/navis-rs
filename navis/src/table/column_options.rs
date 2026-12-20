@@ -9,7 +9,7 @@ use crate::page::PageContext;
 use crate::user::PanelUser;
 use crate::value::{Dated, FilePath, Holds, Numerical, Textual, Timed, WholeNumber};
 
-impl<M: Model> TableSpec<M> {
+impl<M: TableRow> TableSpec<M> {
     /// The badge's colour for the value written as `value`.
     fn colored(&mut self, value: String, color: Color) {
         self.last().colors.push((value, color));
@@ -24,7 +24,7 @@ impl<M: Model> TableSpec<M> {
     /// in.
     #[track_caller]
     fn searchable(&mut self, kind: Option<ValueShape>) {
-        let model = M::META.name;
+        let model = M::NAME;
         let column = self.last();
         if let Some(kind) = kind
             && kind.search().is_none()
@@ -47,7 +47,7 @@ impl<M: Model> TableSpec<M> {
     /// Stops at start when `width` isn't one a column can take.
     #[track_caller]
     fn width(&mut self, width: Width) {
-        let model = M::META.name;
+        let model = M::NAME;
         let column = self.last();
         let fits = match width {
             Width::Fr(share) => share > 0,
@@ -65,7 +65,7 @@ impl<M: Model> TableSpec<M> {
 
     #[track_caller]
     fn min_width(&mut self, width: Width) {
-        let model = M::META.name;
+        let model = M::NAME;
         let column = self.last();
         assert!(
             fixed(width),
@@ -77,7 +77,7 @@ impl<M: Model> TableSpec<M> {
 
     #[track_caller]
     fn max_width(&mut self, width: Width) {
-        let model = M::META.name;
+        let model = M::NAME;
         let column = self.last();
         assert!(
             fixed(width),
@@ -88,7 +88,7 @@ impl<M: Model> TableSpec<M> {
     }
 
     fn group(mut self, heading: String, columns: impl FnOnce(Self) -> Self) -> Self {
-        let model = M::META.name;
+        let model = M::NAME;
         let from = self.named.len();
         let group = self.groups.len();
         self.groups.push(heading.clone());
@@ -108,7 +108,7 @@ impl<M: Model> TableSpec<M> {
     }
 }
 
-impl<M: Model, C> Table<M, C> {
+impl<M: TableRow, C> Table<M, C> {
     /// Shows the column's values as `kind` says, or filters the list as it says after a filter:
     /// one of [`navis::kind`](crate::kind)'s, or a plugin's. A kind names the types it shows or
     /// filters, so on a column of another type it doesn't compile:

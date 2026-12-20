@@ -48,7 +48,7 @@ pub(crate) struct GroupChoice {
     pub current: bool,
 }
 
-impl<'a, M: Model> Shape<'a, M> {
+impl<'a, M: TableRow> Shape<'a, M> {
     /// What the table's rows may be grouped by, for its user.
     pub(crate) fn groups(&self) -> impl Iterator<Item = &'a GroupSpec> + '_ {
         self.table.row_groups.iter().filter(|group| {
@@ -72,7 +72,9 @@ impl<'a, M: Model> Shape<'a, M> {
             .filter(|group| group.by == GroupBy::Day)
             .map(|group| group.name)
     }
+}
 
+impl<'a, M: Model> Shape<'a, M> {
     /// `query` in the order of the groups `state` asks for, before any other; `sort` is what its
     /// sorted relation's column sorts by.
     pub(crate) fn by_group(&self, mut query: Builder<M>, state: &ListState, sort: Option<&Expr>) -> Builder<M> {

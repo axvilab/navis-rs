@@ -13,7 +13,7 @@ help: the trait `Ranged` is not implemented for `Status`
 note: required by a bound in `table::table_options::<impl navis::Table<M, C>>::default_range`
   --> src/table/table_options.rs
    |
-   | impl<M: Model, C> Table<M, C> {
+   | impl<M: TableRow, C> Table<M, C> {
 ...
    |     pub fn default_range<R>(mut self, range: impl Fn(Date) -> R + Send + Sync + 'static) -> Self
 ...

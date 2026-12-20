@@ -246,7 +246,10 @@ impl<R: Queries + Access + Writes + Relating> Handle<R> {
                 let Ok(mut record) = lines.swap_remove(from).record.downcast::<R::Model>() else {
                     return Ok(Moved::Missing);
                 };
-                (order.place)(UpdateBuilder::new(record.as_mut()), position)?.await?;
+                order
+                    .place
+                    .place(UpdateBuilder::new(record.as_mut()), position)?
+                    .await?;
             }
             Ok(Moved::Done)
         })

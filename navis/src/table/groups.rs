@@ -16,7 +16,7 @@ use crate::form::probe::{self, ValueShape};
     label = "needs a column of `{M}` or one of its belongs-to",
     note = "name a column of the model, `.group_rows_by(Order::status)`, or a belongs-to from `relations(..)`, `.group_rows_by(Order::customer)`; an encrypted column, a many-to-many and a relation's column have no one value to gather rows by"
 )]
-pub trait GroupOf<M: Model, K> {
+pub trait GroupOf<M: TableRow, K> {
     /// The group it names, or why it can't be one.
     fn group(self, relations: &[RelationSpec]) -> Result<Grouped, String>;
 }
@@ -58,7 +58,7 @@ impl GroupSpec {
     }
 }
 
-impl<M: Model, T: DeserializeOwned> GroupOf<M, ByColumn<T>> for Column<M, T> {
+impl<M: TableRow, T: DeserializeOwned> GroupOf<M, ByColumn<T>> for Column<M, T> {
     fn group(self, _relations: &[RelationSpec]) -> Result<Grouped, String> {
         let name = self.name();
         let by = match probe::kind_of::<T>().0 {
@@ -104,7 +104,7 @@ impl<M: Model, N: Model, F: Fn(&M) -> Builder<N> + Copy + Send + Sync + 'static>
     }
 }
 
-impl<M: Model> TableSpec<M> {
+impl<M: TableRow> TableSpec<M> {
     /// The groups kept from a user who doesn't get what they gather by: a column of the table, a
     /// filter, or, where the table shows no such column, a field or a detail of the record, by the
     /// names in `fields` and `details`.
@@ -137,7 +137,7 @@ impl<M: Model> TableSpec<M> {
     }
 }
 
-impl<M: Model, C: Cursor> Table<M, C> {
+impl<M: TableRow, C: Cursor> Table<M, C> {
     /// Lets users gather the rows by this column, under a heading for each value with how many
     /// records it holds and what its [footers](Self::footer_sum) come to. Called again it offers one
     /// more; the toolbar's menu has them all, with "Not grouped", which a list opens with. The
@@ -163,7 +163,7 @@ impl<M: Model, C: Cursor> Table<M, C> {
     #[must_use]
     #[track_caller]
     pub fn group_rows_by<X: GroupOf<M, K>, K>(mut self, column: X) -> Table<M, C::Settled> {
-        let model = M::META.name;
+        let model = M::NAME;
         let group = match column.group(&self.spec.relations) {
             Ok(Grouped(group)) => group,
             Err(problem) => panic!("Navis: the table of `{model}` {problem}"),

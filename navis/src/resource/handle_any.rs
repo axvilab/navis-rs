@@ -528,22 +528,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
                 }
             }
             let (headings, columns) = export::columns(&shape, related, cx);
-            let parent = (&self.info, self.relations.as_slice());
-            let related = relation_query::<R::Model>(request, &shape, &state, parent, false, cx).await?;
-            let mut scoped = shape.in_tab(R::scoped(request).await?, &state, request).await?;
-            if let Some(keys) = keys {
-                let keys: Vec<_> = keys.iter().filter_map(|key| R::parse_key(key)).collect();
-                scoped = scoped.filter(list::key_column::<R::Model>().is_in(keys));
-            }
-            let query = related.loaded(list::query(scoped, &shape, &state, &related, cx));
-            let (name, direction) = shape.order(&state);
-            let query = shape.by_group(query, &state, related.sort.as_ref());
-            // In groups the rows aren't in the order of one column, after whose value a chunk starts.
-            let sort = related.sort.or_else(|| {
-                let own = || laravel::db::col(format!("{}.{name}", <R::Model as Model>::META.table));
-                shape.group(&state).map(|_| own())
-            });
-            let rows = list::in_chunks(query, (name.to_owned(), direction), sort, export::CHUNK);
+            let records = Records {
+                handle: self,
+                request,
+                base: R::query(),
+                one: false,
+            };
+            let rows = records.chunks(&shape, &state, keys, cx).await?;
             let date = cx.zone.to_datetime(cx.now).date();
             let name = format!("{}-{date}.csv", self.info.slug);
             Ok(Some(export::download(name, &headings, columns, lookups, rows)))
@@ -1306,10 +1297,13 @@ impl<R: Queries + Access + Writes + Relating> AnyResource for Handle<R> {
         Box::pin(async move {
             let shape = self.shape(request, &self.table).await?;
             let state = &seen_filters(&shape, shape.clean(state, cx), cx);
-            let parent = (&self.info, self.relations.as_slice());
-            let related = relation_query::<R::Model>(request, &shape, state, parent, false, cx).await?;
-            let scoped = shape.in_tab(R::scoped(request).await?, state, request).await?;
-            let found = list::neighbours(scoped, &shape, state, related, cx, key).await?;
+            let records = Records {
+                handle: self,
+                request,
+                base: R::query(),
+                one: false,
+            };
+            let found = records.neighbours(&shape, state, key, cx).await?;
             Ok((found, state.clone()))
         })
     }

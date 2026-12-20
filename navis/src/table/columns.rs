@@ -3,10 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use laravel::model::Model;
 use serde::{Deserialize, Serialize};
 
-use super::{ColumnSpec, TableSpec, Toggle};
+use super::{ColumnSpec, TableRow, TableSpec, Toggle};
 use crate::i18n::Names;
 
 /// The longest choice kept: far more than a table's columns need, well under a cookie's limit.
@@ -92,14 +91,14 @@ enum Entry {
 }
 
 /// The table's columns as a user sees them: in their order, and which of them are hidden.
-pub(crate) struct Arranged<'a, M: Model> {
+pub(crate) struct Arranged<'a, M: TableRow> {
     table: &'a TableSpec<M>,
     columns: Vec<&'a ColumnSpec<M>>,
     entries: Vec<Entry>,
     choices: &'a Choices,
 }
 
-impl<'a, M: Model> Arranged<'a, M> {
+impl<'a, M: TableRow> Arranged<'a, M> {
     /// `columns` are the columns shown, in the table's order.
     pub(crate) fn new(table: &'a TableSpec<M>, columns: Vec<&'a ColumnSpec<M>>, choices: &'a Choices) -> Self {
         let mut entries: Vec<Entry> = Vec::new();

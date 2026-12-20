@@ -35,15 +35,15 @@ help: the trait `ColumnOf<navis_activity::Activity, _>` is not implemented for `
       but trait `ColumnOf<User, ByColumn<i64>>` is implemented for it
   --> $WORKSPACE/navis/src/table/mod.rs
    |
-   | impl<M: Model, T> ColumnOf<M, ByColumn<T>> for Column<M, T> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | impl<M: TableRow, T> ColumnOf<M, ByColumn<T>> for Column<M, T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: for that trait implementation, expected `User`, found `navis_activity::Activity`
    = note: there are multiple different versions of crate `laravel` in the dependency graph
    = help: you can use `cargo tree` to explore your dependency tree
 note: required by a bound in `table::build::<impl navis::Table<M, C>>::column`
   --> $WORKSPACE/navis/src/table/build.rs
    |
-   | impl<M: Model, C> Table<M, C> {
+   | impl<M: TableRow, C> Table<M, C> {
 ...
    |     pub fn column<X: ColumnOf<M, K>, K>(self, column: X) -> Table<M, X::Cursor> {
    |                      ^^^^^^^^^^^^^^ required by this bound in `table::build::<impl Table<M, C>>::column`
