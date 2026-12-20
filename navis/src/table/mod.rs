@@ -68,6 +68,7 @@ pub(crate) mod footers;
 mod groups;
 mod many;
 mod order;
+mod row;
 mod spec;
 mod table_options;
 pub(crate) mod tabs;
@@ -83,6 +84,7 @@ pub use self::groups::GroupOf;
 pub(crate) use self::groups::{GroupBy, GroupSpec};
 pub(crate) use self::many::*;
 pub(crate) use self::order::RowOrder;
+pub use self::row::TableRow;
 pub(crate) use self::spec::*;
 pub(crate) use self::tabs::TabSpec;
 
@@ -133,7 +135,7 @@ pub enum Direction {
 /// What [`Table::column`] takes: a column of the model, or a relation the resource lists in
 /// `relations(..)`: a belongs-to shows the related record, a to-many relation the related
 /// records' titles or an aggregate of them.
-pub trait ColumnOf<M: Model, K> {
+pub trait ColumnOf<M: TableRow, K> {
     /// The state of the table's chain once it is named.
     type Cursor: Cursor;
 
@@ -180,7 +182,7 @@ pub struct ByJoin<N, J>(PhantomData<fn() -> (N, J)>);
 /// Tells [`ColumnOf`] a morph-to relation to the models of the `#[morph]` enum `E`.
 pub struct ByMorph<E>(PhantomData<fn() -> E>);
 
-impl<M: Model, T> ColumnOf<M, ByColumn<T>> for Column<M, T> {
+impl<M: TableRow, T> ColumnOf<M, ByColumn<T>> for Column<M, T> {
     type Cursor = OnColumn<T>;
 
     fn named(self, _relations: &[RelationSpec]) -> Result<Named<M>, String> {
@@ -245,7 +247,7 @@ where
 /// What [`Table::filter`] takes: a column of the model, or a relation the resource lists in
 /// `relations(..)`: a belongs-to or many-to-many filters by the related records picked, a
 /// has-many by whether there are any, a morph-to by which models its records are of.
-pub trait FilterOf<M: Model, K> {
+pub trait FilterOf<M: TableRow, K> {
     /// The state of the table's chain once it is named.
     type Cursor: Cursor;
 
@@ -265,11 +267,11 @@ impl Filtered {
     }
 }
 
-impl<M: Model, T: serde::de::DeserializeOwned> FilterOf<M, ByColumn<T>> for Column<M, T> {
+impl<M: TableRow, T: serde::de::DeserializeOwned> FilterOf<M, ByColumn<T>> for Column<M, T> {
     type Cursor = OnFilter<T>;
 
     fn filter(self, _relations: &[RelationSpec]) -> Result<Filtered, String> {
-        Ok(Filtered(filter::FilterSpec::of::<T>(self.name(), M::META.name)))
+        Ok(Filtered(filter::FilterSpec::of::<T>(self.name(), M::NAME)))
     }
 }
 
@@ -421,7 +423,7 @@ impl Trigger {
 ///
 /// `C` is the item the chain is on ([`cursor`]): the options that follow an item exist only
 /// there, and an option about a kind of value takes only a column of that kind.
-pub struct Table<M: Model, C = NoItem> {
+pub struct Table<M: TableRow, C = NoItem> {
     /// What the definition holds so far, whatever item the chain is on.
     spec: TableSpec<M>,
     /// The item the chain is on: a marker, nothing at run time.
@@ -431,7 +433,7 @@ pub struct Table<M: Model, C = NoItem> {
 /// What a table's definition holds, as the panel keeps it. Every option's work is done here,
 /// once per model; [`Table`] only adds the cursor, so its methods stay one line each.
 #[derive(Clone)]
-pub(crate) struct TableSpec<M: Model> {
+pub(crate) struct TableSpec<M: TableRow> {
     /// A column for every column of the model.
     generated: Vec<ColumnSpec<M>>,
     /// The columns the resource named; when there are none the generated ones are shown.
@@ -479,7 +481,7 @@ pub(crate) struct TableSpec<M: Model> {
     relations: Vec<RelationSpec>,
 }
 
-impl<M: Model, C> Table<M, C> {
+impl<M: TableRow, C> Table<M, C> {
     /// The definition `spec`, its chain on the item `C`.
     #[inline]
     const fn at(spec: TableSpec<M>) -> Self {
@@ -501,7 +503,7 @@ impl<M: Model, C> Table<M, C> {
     }
 }
 
-impl<M: Model, C: Cursor> Table<M, C> {
+impl<M: TableRow, C: Cursor> Table<M, C> {
     /// A setting of the whole table: `set` changes it, and the chain leaves the item it was on.
     #[inline]
     fn setting(mut self, set: impl FnOnce(&mut TableSpec<M>)) -> Table<M, C::Settled> {

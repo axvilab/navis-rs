@@ -1,18 +1,49 @@
 //! The order users give the rows: the column that keeps it.
 
 use super::*;
-use crate::relation::PlaceOld;
+use laravel::model::UpdateBuilder;
+
 use crate::value::WholeNumber;
 
 /// The column that keeps the order of a table's rows.
-#[derive(Clone)]
-pub(crate) struct RowOrder<M: Model> {
+pub(crate) struct RowOrder<M> {
     pub(crate) column: &'static str,
     /// Gives a record its position.
-    pub(crate) place: Arc<PlaceOld<M>>,
+    pub(crate) place: Arc<dyn Place<M>>,
 }
 
-impl<M: Model> TableSpec<M> {
+impl<M> Clone for RowOrder<M> {
+    fn clone(&self) -> Self {
+        Self {
+            column: self.column,
+            place: Arc::clone(&self.place),
+        }
+    }
+}
+
+/// Gives a record its position: sets the column that keeps the order to it on the record's update.
+pub(crate) trait Place<M>: Send + Sync {
+    fn place<'a>(&self, update: UpdateBuilder<'a, M>, position: i64) -> laravel::Result<UpdateBuilder<'a, M>>
+    where
+        M: Model;
+}
+
+/// The column of whole numbers `T` that keeps the order.
+struct Placed<M, T>(Column<M, T>);
+
+impl<M: Model, T> Place<M> for Placed<M, T>
+where
+    T: WholeNumber + serde::de::DeserializeOwned + IntoExpr + Clone + Send + Sync + 'static,
+{
+    fn place<'a>(&self, update: UpdateBuilder<'a, M>, position: i64) -> laravel::Result<UpdateBuilder<'a, M>> {
+        let name = self.0.name();
+        let value: T = serde_json::from_value(position.into())
+            .map_err(|_| laravel::Error::msg(format!("Navis: `{name}` can't hold the position {position}")))?;
+        Ok(update.set(self.0, value))
+    }
+}
+
+impl<M: TableRow> TableSpec<M> {
     /// The table opened in the order of its rows, when users give them one.
     ///
     /// # Panics
@@ -22,7 +53,7 @@ impl<M: Model> TableSpec<M> {
         let Some(order) = &self.row_order else {
             return self;
         };
-        let (model, opens) = (M::META.name, (order.column, Direction::Ascending));
+        let (model, opens) = (M::NAME, (order.column, Direction::Ascending));
         assert!(
             self.default_sort.is_none_or(|sort| sort == opens),
             "Navis: the table of `{model}` has `.reorderable_rows(..)` by `{}`, which is the order it opens in; leave out its `.default_sort(..)`",
@@ -72,12 +103,7 @@ impl<M: Model, C: Cursor> Table<M, C> {
         self.setting(|table| {
             table.row_order = Some(RowOrder {
                 column: name,
-                place: Arc::new(move |update, position| {
-                    let value: T = serde_json::from_value(position.into()).map_err(|_| {
-                        laravel::Error::msg(format!("Navis: `{name}` can't hold the position {position}"))
-                    })?;
-                    Ok(update.set(column, value))
-                }),
+                place: Arc::new(Placed(column)),
             });
         })
     }

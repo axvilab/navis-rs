@@ -4,21 +4,20 @@
 use super::*;
 use crate::kind::Filters;
 
-impl<M: Model> Table<M> {
+impl<M: TableRow> Table<M> {
     /// The table generated from the model, for the resource's `fn table` to change.
     pub(crate) fn generated(relations: Vec<RelationSpec>) -> Self {
         Self::at(TableSpec::generated(relations))
     }
 }
 
-impl<M: Model> TableSpec<M> {
+impl<M: TableRow> TableSpec<M> {
     /// The table generated from the model: a column for each of its columns, the key of a
     /// listed belongs-to, or the type and key of a listed morph-to, showing the related record
     /// instead.
     fn generated(relations: Vec<RelationSpec>) -> Self {
         Self {
-            generated: M::META
-                .columns
+            generated: M::columns()
                 .iter()
                 .filter(|field| {
                     relations.iter().all(|relation| {
@@ -194,7 +193,7 @@ impl<M: Model> TableSpec<M> {
     fn titles_of(&self, name: &'static str) -> Option<ColumnSpec<M>> {
         let relation = self.relations.iter().find(|relation| relation.name == name)?;
         let make = relation.titles.as_ref()?.downcast_ref::<ManyMaker<M>>()?;
-        let mut column = ColumnSpec::new(name, Read::column(M::META.key.name())?);
+        let mut column = ColumnSpec::new(name, Read::column(M::key_name())?);
         column.many = Some(make());
         Some(column)
     }
@@ -246,16 +245,16 @@ impl<M: Model> TableSpec<M> {
     fn column<X: ColumnOf<M, K>, K>(mut self, column: X) -> Self {
         let named = match column.named(&self.relations) {
             Ok(Named(named)) => named,
-            Err(problem) => panic!("Navis: the table of `{}` {problem}", M::META.name),
+            Err(problem) => panic!("Navis: the table of `{}` {problem}", M::NAME),
         };
         let name = match named {
             NamedKind::Plain(name) => name,
             NamedKind::Many(name, many) => {
                 // `.count()` and its kin rename the column after this, so a name used twice is
                 // found once the table is built: `checked`.
-                let key = M::META.key.name();
+                let key = M::key_name();
                 let Some(read) = Read::column(key) else {
-                    panic!("Navis: `{}` has no column `{key}`", M::META.name);
+                    panic!("Navis: `{}` has no column `{key}`", M::NAME);
                 };
                 let mut column = ColumnSpec::new(name, read);
                 column.many = Some(*many);
@@ -266,7 +265,7 @@ impl<M: Model> TableSpec<M> {
         assert!(
             self.named.iter().all(|named| named.name != name),
             "Navis: the table of `{}` names the column `{name}` twice",
-            M::META.name
+            M::NAME
         );
         if let Some(relation) = self.relations.iter().find(|relation| relation.name == name) {
             let column = match relation.kind {
@@ -276,21 +275,23 @@ impl<M: Model> TableSpec<M> {
                 _ => ColumnSpec::of_morph(relation),
             };
             let Some(column) = column else {
-                panic!("Navis: `{}` has no column that holds the key of `{name}`", M::META.name);
+                panic!("Navis: `{}` has no column that holds the key of `{name}`", M::NAME);
             };
             self.named.push(column);
             return self;
         }
         let Some(read) = Read::column(name) else {
-            panic!("Navis: `{}` has no column `{name}`", M::META.name);
+            panic!("Navis: `{}` has no column `{name}`", M::NAME);
         };
         self.named.push(ColumnSpec::new(name, read));
         self
     }
+}
 
+impl<M: Model> TableSpec<M> {
     #[track_caller]
     fn show<N: Model, T>(mut self, column: Column<N, T>) -> Self {
-        let model = M::META.name;
+        let model = M::NAME;
         let last = self.last();
         // The cursor took only a relation to `N` whose method returns a query: a belongs-to,
         // or a to-many relation, which the types don't tell apart.
@@ -308,7 +309,7 @@ impl<M: Model> TableSpec<M> {
     /// The to-many column being described, for the option `what`.
     #[track_caller]
     fn many(&mut self, what: &str) -> &mut ManyColumn<M> {
-        let model = M::META.name;
+        let model = M::NAME;
         let last = self.last();
         let name = last.name.clone();
         match last.many.as_mut() {
@@ -324,7 +325,7 @@ impl<M: Model> TableSpec<M> {
     /// The typed start of the to-many column being described, whose related model must be `N`.
     #[track_caller]
     fn eager_of<N: Model>(&mut self, what: &str) -> EagerOf<M, N> {
-        let model = M::META.name;
+        let model = M::NAME;
         let name = self.last().name.clone();
         let many = self.many(what);
         match many.eager.downcast_ref::<EagerOf<M, N>>() {
@@ -408,7 +409,7 @@ impl<M: Model> TableSpec<M> {
 
     #[track_caller]
     fn at_most(mut self, titles: u8) -> Self {
-        let model = M::META.name;
+        let model = M::NAME;
         let many = self.many("shows at most some titles");
         assert!(
             matches!(many.shows, Many::Titles(_)) && titles > 0,
@@ -423,10 +424,12 @@ impl<M: Model> TableSpec<M> {
         self.many("expands its titles").expandable = false;
         self
     }
+}
 
+impl<M: TableRow> TableSpec<M> {
     /// The column being described: the last one named.
     pub(super) fn last(&mut self) -> &mut ColumnSpec<M> {
-        let model = M::META.name;
+        let model = M::NAME;
         self.named
             .last_mut()
             .unwrap_or_else(|| panic!("Navis: the table of `{model}` sets a column option before naming a column"))
@@ -436,27 +439,27 @@ impl<M: Model> TableSpec<M> {
     /// model to sort by.
     pub(crate) fn checked(self) -> Self {
         match (&self.page_sizes, self.per_page) {
-            (Some(sizes), first) => pages_checked(M::META.name, "table", sizes, first),
+            (Some(sizes), first) => pages_checked(M::NAME, "table", sizes, first),
             // Without sizes of its own the first joins the panel's.
-            (None, Some(first)) => pages_checked(M::META.name, "table", &[first], None),
+            (None, Some(first)) => pages_checked(M::NAME, "table", &[first], None),
             (None, None) => {}
         }
         self.check_tabs();
         for filter in &self.filters {
-            filter.check_starts(M::META.name);
+            filter.check_starts(M::NAME);
         }
         for (at, column) in self.named.iter().enumerate() {
             assert!(
                 self.named[..at].iter().all(|named| named.name != column.name),
                 "Navis: the table of `{}` names the column `{}` twice",
-                M::META.name,
+                M::NAME,
                 column.name
             );
             if let Some(relation) = &column.relation {
                 assert!(
                     column.sortable != Some(true) || relation.show.is_some(),
                     "Navis: the table of `{}` sorts by `{}`, which shows a title; name the column of `{}` to sort by: `.show(..)`",
-                    M::META.name,
+                    M::NAME,
                     column.name,
                     relation.related_name
                 );
@@ -474,7 +477,7 @@ impl<M: Model> TableSpec<M> {
                 if let Some(problem) = problem {
                     panic!(
                         "Navis: the table of `{}` sorts by `{}`, {problem}",
-                        M::META.name,
+                        M::NAME,
                         column.name
                     );
                 }
@@ -504,7 +507,7 @@ impl<M: Model> TableSpec<M> {
             self.named.iter().all(|named| named.name != name)
                 && self.generated.iter().all(|generated| generated.name != name),
             "Navis: the table of `{}` names the column `{name}` twice",
-            M::META.name
+            M::NAME
         );
         let read: Arc<dyn Fn(&M) -> Value<'static> + Send + Sync> = Arc::new(move |model| value(model).into());
         self.named.push(ColumnSpec::new(name, Read::Computed(read)));
@@ -512,7 +515,7 @@ impl<M: Model> TableSpec<M> {
     }
 }
 
-impl<M: Model, C> Table<M, C> {
+impl<M: TableRow, C> Table<M, C> {
     conditional!();
 
     /// Shows a column of the model, or the record a belongs-to leads to: its title, as its
@@ -537,7 +540,9 @@ impl<M: Model, C> Table<M, C> {
     pub fn column<X: ColumnOf<M, K>, K>(self, column: X) -> Table<M, X::Cursor> {
         Table::at(self.spec.column(column))
     }
+}
 
+impl<M: Model, C> Table<M, C> {
     /// What a belongs-to's column shows of the related record: the related model's `column`
     /// instead of its title. Searching and sorting the column look at it. Its value shows as the
     /// options that follow say (money, a date, a badge), and else as the related resource's
@@ -703,7 +708,9 @@ impl<M: Model, C> Table<M, C> {
     {
         Table::at(self.spec.without_expanding())
     }
+}
 
+impl<M: TableRow, C> Table<M, C> {
     /// Shows a value worked out from the row rather than read from a column, such as a total
     /// or a name put together; text, a number, a flag, a date or an `Option` of one. The
     /// options that show values apply to it as to any column, but it can't be searched or

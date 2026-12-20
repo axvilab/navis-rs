@@ -120,13 +120,13 @@ fn those<'a>(what: &str, names: impl Iterator<Item = &'a str>) -> String {
 /// The built-in tab of every record, which comes first.
 pub(crate) const ALL: &str = "All";
 
-impl<M: Model> TableSpec<M> {
+impl<M: TableRow> TableSpec<M> {
     #[track_caller]
     fn add_tab(&mut self, label: String, keeps: Keeps, users: Vec<UserType>) {
         assert!(
             label.chars().any(|ch| ch.is_ascii_alphanumeric()),
             "Navis: the table of `{}` has a tab `{label}` with no Latin letters, which its address is made of; name it in English and translate it with `Panel::translations`",
-            M::META.name
+            M::NAME
         );
         self.tabs.push(TabSpec {
             slug: slug_of(&label),
@@ -211,7 +211,7 @@ impl<M: Model> TableSpec<M> {
 
     /// Stops at start when the address couldn't tell two tabs apart, or none is there to open.
     pub(super) fn check_tabs(&self) {
-        let model = M::META.name;
+        let model = M::NAME;
         assert!(
             self.all_tab || !self.tabs.is_empty(),
             "Navis: the table of `{model}` is `.without_all_tab()` but has no tab; add one with `.tab(..)`"

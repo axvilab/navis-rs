@@ -3,7 +3,7 @@
 use super::*;
 
 /// A table with what is known about its columns: which are shown, searched and sorted.
-pub(crate) struct Shape<'a, M: Model> {
+pub(crate) struct Shape<'a, M: TableRow> {
     pub(super) table: &'a TableSpec<M>,
     facts: Option<&'a Facts>,
     /// What a related list leaves out as leading back to its record: the column its belongs-to
@@ -13,7 +13,7 @@ pub(crate) struct Shape<'a, M: Model> {
     pub(super) withheld: Withheld,
 }
 
-impl<'a, M: Model> Shape<'a, M> {
+impl<'a, M: TableRow> Shape<'a, M> {
     pub(crate) fn new(table: &'a TableSpec<M>, facts: Option<&'a Facts>, withheld: Withheld) -> Self {
         Self {
             table,
@@ -105,7 +105,9 @@ impl<'a, M: Model> Shape<'a, M> {
             None => !self.table.is_named() && self.kind(column).is_some_and(|kind| kind != Kind::Other),
         }
     }
+}
 
+impl<'a, M: Model> Shape<'a, M> {
     /// The conditions, one per searched column, of which a row must match one. An enum's column
     /// is searched by the words its values show in, in `names`' language or in English, and
     /// matches the values found.
@@ -141,7 +143,9 @@ impl<'a, M: Model> Shape<'a, M> {
         let kind = self.facts.and_then(|facts| facts.kinds.get(name).copied());
         found::<M>(name, choices, kind, term, names).into_iter().collect()
     }
+}
 
+impl<'a, M: TableRow> Shape<'a, M> {
     /// The relation's column the table is sorted by in `state`, if it is.
     pub(crate) fn sorted_relation(&self, state: &ListState) -> Option<&'a ColumnSpec<M>> {
         let (name, _) = self.order(state);
@@ -273,7 +277,7 @@ impl<'a, M: Model> Shape<'a, M> {
         });
         asked
             .or(self.table.default_sort.filter(|(name, _)| !self.withholds(name)))
-            .unwrap_or((M::META.key.name(), Direction::Descending))
+            .unwrap_or((M::key_name(), Direction::Descending))
     }
 }
 
@@ -522,14 +526,8 @@ pub(crate) fn key_column<M: Model>() -> Expr {
 }
 
 /// A record's key as text, as an address or a form names the record: `12`.
-pub(crate) fn key_of<M: Model>(model: &M) -> String {
-    M::META
-        .columns
-        .iter()
-        .find(|field| field.name == M::META.key.name())
-        .and_then(|field| cell::read((field.value)(model)).1)
-        .map(|key| key.plain())
-        .unwrap_or_default()
+pub(crate) fn key_of<M: TableRow>(row: &M) -> String {
+    TableRow::key(row)
 }
 
 /// The number of the page `state` asks for, one whose offset the database can hold, and how many

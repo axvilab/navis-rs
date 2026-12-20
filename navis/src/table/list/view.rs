@@ -403,7 +403,7 @@ impl TableView {
 /// The view of `page`; `rights` says for each of its rows what the user may do with it,
 /// `bulk_actions` what they may do with the selected rows, and `related` what the columns of
 /// relations show, by the column's name.
-pub(crate) fn view<M: Model + std::fmt::Debug>(
+pub(crate) fn view<M: TableRow + std::fmt::Debug>(
     shape: &Shape<'_, M>,
     page: &Page<M>,
     rights: &[RowRights],
@@ -815,7 +815,7 @@ fn to_many<M>(
     }
 }
 
-fn pagination<M: Model>(
+fn pagination<M: TableRow>(
     table: &TableSpec<M>,
     page: &Page<M>,
     state: &ListState,

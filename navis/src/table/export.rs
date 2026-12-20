@@ -5,13 +5,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use laravel::http::Download;
-use laravel::model::Model;
+
 use laravel::stream::{self, BoxStream, StreamExt};
 
 use super::cell::{self, CellValue};
 use super::columns::Arranged;
 use super::list::{Shape, ViewContext};
-use super::{ManyCell, ManyReader, MorphColumn, Read, TitleLookup};
+use super::{ManyCell, ManyReader, MorphColumn, Read, TableRow, TitleLookup};
 use crate::format::Formats;
 
 /// How many rows are read from the database at a time.
@@ -48,7 +48,7 @@ pub(crate) struct Related {
 /// The file's headings and columns: the columns the user shows, in their order, each headed as
 /// the table heads it, a money column with its currency; `related` says what each relation's
 /// column writes, by its name.
-pub(crate) fn columns<M: Model>(
+pub(crate) fn columns<M: TableRow>(
     shape: &Shape<'_, M>,
     mut related: HashMap<String, Related>,
     cx: &ViewContext<'_>,

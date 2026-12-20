@@ -6,7 +6,7 @@ use super::filter::Starts;
 use super::*;
 use crate::value::{FilterRange, Holds, Ranged, StartsWithValue};
 
-impl<M: Model, C> Table<M, C> {
+impl<M: TableRow, C> Table<M, C> {
     /// Lets users narrow the rows by this column of the model, with what its type asks for: any
     /// of an enum's values, yes or no, a range of dates or of numbers, or words in a text. The
     /// filter takes its heading and its money from the table's column of the same name, if the
@@ -187,7 +187,7 @@ impl<M: Model, C> Table<M, C> {
     }
 }
 
-impl<M: Model, C: Cursor> Table<M, C> {
+impl<M: TableRow, C: Cursor> Table<M, C> {
     /// Where a click on a row leads, worked out from the row, and the first value of the
     /// record's card under another record ([`Relations::card`](crate::Relations::card)); `None`,
     /// or an empty text, for a row that leads where it would without it. Without it a row the
@@ -340,18 +340,18 @@ impl<M: Model, C: Cursor> Table<M, C> {
     }
 }
 
-impl<M: Model> TableSpec<M> {
+impl<M: TableRow> TableSpec<M> {
     #[track_caller]
     fn filter<X: FilterOf<M, K>, K>(mut self, column: X) -> Self {
         let spec = match column.filter(&self.relations) {
             Ok(Filtered(spec)) => spec,
-            Err(problem) => panic!("Navis: the table of `{}` {problem}", M::META.name),
+            Err(problem) => panic!("Navis: the table of `{}` {problem}", M::NAME),
         };
         let name = spec.name;
         assert!(
             self.filters.iter().all(|filter| filter.name != name),
             "Navis: the table of `{}` filters by `{name}` twice",
-            M::META.name
+            M::NAME
         );
         self.filters.push(spec);
         self
@@ -366,7 +366,7 @@ impl<M: Model> TableSpec<M> {
 
     /// The filter just named; a cursor on a filter has one.
     pub(super) fn last_filter(&mut self) -> &mut filter::FilterSpec {
-        let model = M::META.name;
+        let model = M::NAME;
         self.filters
             .last_mut()
             .unwrap_or_else(|| panic!("Navis: the table of `{model}` sets a filter option before naming a filter"))
@@ -377,7 +377,7 @@ impl<M: Model> TableSpec<M> {
     /// related model, as a has-many's does.
     #[track_caller]
     fn last_to_many_filter(&mut self, option: &str) -> &mut filter::FilterSpec {
-        let model = M::META.name;
+        let model = M::NAME;
         let spec = self.last_filter();
         assert!(
             matches!(spec.relation, Some(filter::FilterRelation::Many { .. })),

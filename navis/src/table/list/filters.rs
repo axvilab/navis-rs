@@ -122,7 +122,7 @@ fn chip_summary<T: AsRef<str>>(
     (shown, Some(more), Some(all))
 }
 
-pub(super) fn filter_view<M: Model>(
+pub(super) fn filter_view<M: TableRow>(
     shape: &Shape<'_, M>,
     filter: &FilterSpec,
     relation: Option<&RelationFilter>,

@@ -34,7 +34,7 @@ pub mod cursor;
 mod rows;
 
 pub use self::rows::RowList;
-pub(crate) use self::rows::{AnyRow, PlaceOld, Rows, RowsParent, WritesRows};
+pub(crate) use self::rows::{AnyRow, Rows, RowsParent, WritesRows};
 
 use self::cursor::{
     Cursor, HasManyListCursor, LinksThrough, ListCursor, ManyToManyListCursor, NoItem, OnCard, OnList,

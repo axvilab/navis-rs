@@ -133,10 +133,10 @@ impl<M> Clone for Read<M> {
     }
 }
 
-impl<M: Model> Read<M> {
+impl<M: TableRow> Read<M> {
     /// Reads the model's column `name`, when it has one.
     pub(super) fn column(name: &str) -> Option<Self> {
-        let column = M::META.columns.iter().find(|column| column.name == name)?;
+        let column = M::columns().iter().find(|column| column.name == name)?;
         Some(Self::Field(column.value, column.field))
     }
 }
@@ -242,7 +242,7 @@ impl Withheld {
 /// model and its column.
 pub(crate) type Borrowed = HashMap<(TypeId, &'static str), Rules>;
 
-impl<M: Model> TableSpec<M> {
+impl<M: TableRow> TableSpec<M> {
     /// What the table leaves out for the user of `request`; `borrowed` are the rules of the
     /// related columns it shows. A column's own rule holds for a filter that tells its values too.
     pub(crate) fn withheld(&self, request: &Request, borrowed: &Borrowed) -> laravel::Result<Withheld> {
@@ -515,7 +515,7 @@ impl<M> ColumnSpec<M> {
     }
 }
 
-impl<M: Model> ColumnSpec<M> {
+impl<M: TableRow> ColumnSpec<M> {
     /// The column showing the morph-to `relation`: never searched or sorted by, as its records are
     /// of several models.
     pub(super) fn of_morph(relation: &RelationSpec) -> Option<Self> {
@@ -524,7 +524,7 @@ impl<M: Model> ColumnSpec<M> {
         else {
             return None;
         };
-        let kind = M::META.columns.iter().find(|column| column.name == *type_column)?;
+        let kind = M::columns().iter().find(|column| column.name == *type_column)?;
         let mut column = Self::new(relation.name, Read::column(id_column)?);
         column.morph = Some(MorphColumn {
             type_column,

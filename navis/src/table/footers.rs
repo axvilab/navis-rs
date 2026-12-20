@@ -109,12 +109,12 @@ pub(crate) fn read(row: &Row, at: usize, kind: Kind) -> laravel::Result<Option<C
     })
 }
 
-impl<M: Model> TableSpec<M> {
+impl<M: TableRow> TableSpec<M> {
     /// Stops at start when the column is a related record's: the cursor took a column the database
     /// holds, and a belongs-to's `.show(..)` names one of another table.
     #[track_caller]
     fn footer(&mut self, footer: Footer) {
-        let model = M::META.name;
+        let model = M::NAME;
         let column = self.last();
         assert!(
             column.relation.is_none(),
@@ -135,7 +135,7 @@ const fn number(shape: &ValueShape) -> Kind {
     }
 }
 
-impl<M: Model, C> Table<M, C> {
+impl<M: TableRow, C> Table<M, C> {
     /// The column's sum under it, over every record the list finds, whatever the page: those of the
     /// open tab, the search, the filters and the resource's `fn query`, and in a related list those
     /// of its record. It shows as the column does, money as money; empty values are left out.
