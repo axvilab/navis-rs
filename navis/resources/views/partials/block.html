@@ -210,6 +210,64 @@
   </details>
   {%- endif %}
 </section>
+{%- elif node.kind == "waterfall" %}
+{#- Each row says its times in words; the bars and the line of time are drawn from the shares
+    the panel worked out, set as custom properties of the row. -#}
+{%- set drawn = navis_waterfall(p) %}
+{%- macro time(t) %}{% if t.unit == "ms" %}{{ __(":amount ms", amount=t.amount) }}{% elif t.unit == "s" %}{{ __(":amount s", amount=t.amount) }}{% else %}{{ __(":amount min", amount=t.amount) }}{% endif %}{% endmacro %}
+<div class="nv-block nv-waterfall{{ own_class }}"{{ placed }}>
+  <ol class="nv-waterfall-rows">
+    {%- for bar in p.bars %}
+    {%- set at = drawn.bars[loop.index0] %}
+    <li class="nv-waterfall-row" style="--nv-depth: {{ bar.depth }}; {{ at.place }}">
+      <div class="nv-waterfall-name">
+        <span class="nv-waterfall-label">{% if bar.link | default(none) %}<a class="nv-cell-link" href="{{ bar.link }}">{{ bar.label }}</a>{% else %}{{ bar.label }}{% endif %}</span>
+        {%- if bar.badge | default(none) %}{% with node = bar.badge %}{% include "navis::partials.block" %}{% endwith %}{% endif %}
+        {%- if bar.note | default(none) %}<span class="nv-waterfall-note">{{ bar.note }}</span>{% endif %}
+      </div>
+      <div class="nv-waterfall-time"><span class="nv-waterfall-took">{{ time(at.took) }}</span> <span class="nv-waterfall-start">{{ __("from :time", time=time(at.start)) }}</span></div>
+      <div class="nv-waterfall-track" aria-hidden="true"><span class="nv-waterfall-bar" data-color="{{ bar.color }}"></span></div>
+    </li>
+    {%- endfor %}
+  </ol>
+  <div class="nv-waterfall-axis" aria-hidden="true">
+    {%- for mark in drawn.marks %}<span class="nv-waterfall-mark" style="{{ mark.at }}">{{ time(mark.time) }}</span>{% endfor -%}
+  </div>
+</div>
+{%- elif node.kind == "code" %}
+<div class="nv-block nv-code{{ own_class }}"{{ placed }}>
+  {%- if p.language or p.copyable | default(false) %}
+  <div class="nv-code-head"><span class="nv-code-language">{{ p.language }}</span>{% if p.copyable | default(false) %}{% with cell = {"copy": p.code} %}{% include "navis::partials.cell-copy" %}{% endwith %}{% endif %}</div>
+  {%- endif %}
+  <pre class="nv-code-box" tabindex="0"{% if p.language %} aria-label="{{ p.language }}"{% endif %}><code>{% for token in p.tokens %}{% if token.kind | default(none) %}<span class="nv-code-{{ token.kind }}">{{ token.text }}</span>{% else %}{{ token.text }}{% endif %}{% endfor %}</code></pre>
+</div>
+{%- elif node.kind == "json" %}
+{#- Objects and lists fold on `<details>`, so the tree works without the script. -#}
+<div class="nv-block nv-json{{ own_class }}"{{ placed }}>
+  <ul class="nv-json-tree">
+    {%- for item in [p.tree] recursive %}
+    <li>
+      {%- set key %}{% if item.key is not none %}<span class="nv-json-key">{{ item.key }}</span><span class="nv-json-colon">: </span>{% endif %}{% endset %}
+      {%- if item.kind in ["object", "array"] %}
+      {%- set open = "{" if item.kind == "object" else "[" %}{% set close = "}" if item.kind == "object" else "]" %}
+      {%- if item.children %}
+      <details class="nv-json-node"{% if item.depth < p.folded_from %} open{% endif %}>
+        <summary>{{ key }}<span class="nv-json-mark">{{ open }}</span><span class="nv-json-folded"> {{ trans_choice("One item|:count items", count=item.children | length) }} <span class="nv-json-mark">{{ close }}</span></span></summary>
+        <ul>{{ loop(item.children) }}</ul>
+        <span class="nv-json-mark">{{ close }}</span>
+      </details>
+      {%- else %}{{ key }}<span class="nv-json-mark">{{ open }}{{ close }}</span>{% endif %}
+      {%- else %}{{ key }}<span class="nv-json-{{ item.kind }}">{{ item.text }}</span>{% endif -%}
+    </li>
+    {%- endfor %}
+  </ul>
+</div>
+{%- elif node.kind == "html-preview" %}
+{#- A frame that runs no script, sends no form and has an origin of its own; a link in it opens a
+    new tab outside the frame. The document brings its own policy. -#}
+<div class="nv-block nv-html-preview{{ own_class }}"{{ placed }}>
+  <iframe class="nv-html-preview-frame" title="{{ __("Preview") }}" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="{{ navis_html_preview(p.html, p.load_images | default(false)) }}"></iframe>
+</div>
 {%- elif node.kind == "progress" %}
 <div class="nv-block{{ own_class }}"{{ placed }}>{{ nv.progress(p) }}</div>
 {%- elif node.kind == "template" %}

@@ -1710,6 +1710,132 @@ a.nv-badge:hover { filter: brightness(0.96); }
   .nv-meter-failed { background: Mark; forced-color-adjust: none; }
 }
 
+/* ---- Waterfall, code, JSON, HTML preview -------------------------------------- */
+
+/* A box of its own, as a chart's; none in a section or a card. */
+.nv-waterfall, .nv-code, .nv-json {
+  min-width: 0;
+  border: 1px solid var(--nv-line);
+  border-radius: calc(var(--r) * 1.25);
+  background: var(--nv-surface);
+}
+:is(.nv-section-body, .nv-card) > :is(.nv-waterfall, .nv-json) { border: 0; background: none; }
+
+/* A row: its name, its times in words and its bar, which stands on the shares the panel worked
+   out (`--nv-bar-start`, `--nv-bar-width`); a phone puts the bar under the words. */
+.nv-waterfall { padding: var(--nv-space-4) var(--px); }
+:is(.nv-section-body, .nv-card) > .nv-waterfall { padding: 0; }
+.nv-waterfall-rows { margin: 0; padding: 0; list-style: none; }
+.nv-waterfall-row, .nv-waterfall-axis {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) 7rem minmax(0, 1fr);
+  gap: var(--nv-space-2) var(--nv-space-6);
+  align-items: center;
+}
+.nv-waterfall-row { padding: var(--nv-space-2) 0; border-bottom: 1px solid var(--nv-line); }
+.nv-waterfall-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--nv-space-3);
+  min-width: 0;
+  padding-inline-start: min(calc(var(--nv-depth, 0) * var(--nv-space-7)), 50%);
+}
+.nv-waterfall-label { min-width: 0; overflow-wrap: anywhere; }
+.nv-waterfall-note { flex-basis: 100%; color: var(--nv-muted); font-size: calc(var(--fs) * 0.88); overflow-wrap: anywhere; }
+.nv-waterfall-time { display: grid; font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+.nv-waterfall-start { color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); }
+.nv-waterfall-track {
+  position: relative;
+  height: 0.75rem;
+  /* A line at each quarter, as the marks under the bars. */
+  background: linear-gradient(to right, var(--nv-line) 1px, transparent 1px) 0 0 / 25% 100%;
+}
+.nv-waterfall-bar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--nv-bar-start);
+  width: var(--nv-bar-width);
+  min-width: 2px;
+  border-radius: 0.2rem;
+  background: var(--nv-c-solid);
+}
+.nv-waterfall-axis { padding-top: var(--nv-space-2); color: var(--nv-muted); font-size: calc(var(--fs) * 0.8); }
+.nv-waterfall-axis::before { content: ""; grid-column: 1 / 3; }
+.nv-waterfall-axis { position: relative; }
+.nv-waterfall-mark { grid-row: 1; grid-column: 3; justify-self: start; margin-inline-start: var(--nv-mark-at); translate: -50%; white-space: nowrap; }
+[dir="rtl"] .nv-waterfall-mark { translate: 50%; }
+.nv-waterfall-mark:first-child { translate: none; }
+.nv-waterfall-mark:last-child { justify-self: end; margin: 0; translate: none; }
+/* Between the ends, only the middle mark: a narrow line has no room for more. */
+.nv-waterfall-mark:nth-child(2), .nv-waterfall-mark:nth-child(4) { visibility: hidden; }
+@media (min-width: 64rem) {
+  .nv-waterfall-mark:nth-child(2), .nv-waterfall-mark:nth-child(4) { visibility: visible; }
+}
+@media (max-width: 39.99rem) {
+  .nv-waterfall-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .nv-waterfall-track { grid-column: 1 / -1; }
+  .nv-waterfall-axis { grid-template-columns: minmax(0, 1fr); }
+  .nv-waterfall-axis::before { display: none; }
+  .nv-waterfall-mark { grid-column: 1; }
+}
+@media (forced-colors: active) {
+  .nv-waterfall-bar { background: Highlight; forced-color-adjust: none; }
+}
+
+/* Code: its language and the copy button over a box that scrolls sideways. */
+.nv-code { overflow: hidden; }
+.nv-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: calc(var(--h) * 0.8);
+  padding: 0 var(--nv-space-3) 0 var(--px);
+  border-bottom: 1px solid var(--nv-line);
+  background: var(--nv-surface-2);
+  color: var(--nv-muted);
+  font-size: calc(var(--fs) * 0.85);
+}
+.nv-code-head .nv-copy { margin: 0; opacity: 1; }
+.nv-code-box {
+  margin: 0;
+  padding: var(--nv-space-5) var(--px);
+  overflow: auto;
+  font: calc(var(--fs) * 0.92)/1.6 var(--nv-mono);
+  tab-size: 4;
+}
+.nv-code[style*="height:"] { display: flex; flex-direction: column; }
+.nv-code[style*="height:"] .nv-code-box { flex: 1 1 0; }
+.nv-code-box:focus-visible { outline-offset: -2px; }
+.nv-code-keyword, .nv-json-boolean, .nv-json-null { color: var(--nv-primary-fg); }
+.nv-code-string, .nv-json-string { color: var(--nv-success-fg); }
+.nv-code-number, .nv-json-number { color: var(--nv-warning-fg); }
+.nv-code-key, .nv-json-key { color: var(--nv-info-fg); }
+.nv-code-comment { color: var(--nv-muted); font-style: italic; }
+
+/* JSON as a tree: each object and list folds on its own summary. */
+.nv-json { padding: var(--nv-space-4) var(--px); overflow: auto; font: calc(var(--fs) * 0.92)/1.6 var(--nv-mono); }
+:is(.nv-section-body, .nv-card) > .nv-json { padding: 0; }
+.nv-json ul { margin: 0; padding: 0; list-style: none; }
+.nv-json ul ul { padding-inline-start: var(--nv-space-8); border-inline-start: 1px solid var(--nv-line); margin-inline-start: 0.3rem; }
+.nv-json li { overflow-wrap: anywhere; }
+.nv-json summary { width: fit-content; cursor: pointer; }
+.nv-json summary:focus-visible { outline: 2px solid var(--nv-focus); outline-offset: 2px; }
+.nv-json-mark, .nv-json-colon { color: var(--nv-muted); }
+.nv-json-folded { color: var(--nv-muted); }
+.nv-json-node[open] > summary .nv-json-folded { display: none; }
+.nv-json-node:not([open]) > .nv-json-mark { display: none; }
+
+/* A preview of HTML from elsewhere: white as a letter is, whatever the theme. */
+.nv-html-preview {
+  height: 24rem;
+  overflow: hidden;
+  border: 1px solid var(--nv-line);
+  border-radius: calc(var(--r) * 1.25);
+  background: #ffffff;
+}
+.nv-html-preview-frame { display: block; width: 100%; height: 100%; border: 0; background: #ffffff; color-scheme: light; }
+
 /* ---- Components: sections, cards, fieldsets, callouts, empty states --------- */
 
 /* An icon on a tinted tile, for section headers and callouts. */

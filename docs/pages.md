@@ -175,7 +175,7 @@ header, `.add(block)` one under another, `.width(Width::Medium)` for its content
 ## Blocks
 
 Layout: `Section`, `Grid`, `Row`, `Card`. Content: `Heading`, `Text`, `Button`, `Badge`,
-`Callout`, `EmptyState`, `Stat`, `Chart` ([below](#charts)), `Progress` ([below](#how-much-is-done)), `RecordList` ([below](#records-of-a-resource)), `Shortcuts` ([below](#the-dashboard)), and `Detail`, a name and its value as a record's page shows
+`Callout`, `EmptyState`, `Stat`, `Chart` ([below](#charts)), `Progress` ([below](#how-much-is-done)), `Waterfall`, `Code`, `JsonView` and `HtmlPreview` ([below](#time-code-and-data)), `RecordList` ([below](#records-of-a-resource)), `Shortcuts` ([below](#the-dashboard)), and `Detail`, a name and its value as a record's page shows
 them: `Detail::new("Status", Badge::new("Paid").color(Color::Success)).hint("..")`, with
 `.label_position(..)`, `.helper(..)`, `.copyable()`, `.link(..)` and `.placeholder(..)`.
 Text is a block where a block is taken: `Detail::new("Email", "olena@example.com")`. `Steps`
@@ -286,6 +286,64 @@ async fn sending(invoices: Inject<Invoices>) -> navis::Result<Block> {
 The batch is gone after `queue:prune-batches`, so `find_batch` may give `None` later. A notice that
 follows a batch for the user who began it is in
 [Actions](actions.md#progress-of-queued-work).
+
+## Time, code and data
+
+Four blocks show what a job did, the way a developer reads it: when each step ran, the code it ran,
+what it was given and what it sent.
+
+```rust
+#[navis::page(label = "Import log")]
+async fn import_log(_cx: PageContext<User>) -> navis::Result<Page> {
+    let import = Import::latest().await?;
+    let ms = Duration::from_millis;
+    Ok(Page::new("Import log")
+        .add(
+            Waterfall::new(ms(1840))
+                .bar(Bar::new("Download the feed", ms(0), ms(310)))
+                .bar(
+                    Bar::new("Insert an order", ms(310), ms(1360))
+                        .depth(1)
+                        .badge(Badge::new("×48"))
+                        .note("INSERT INTO orders …"),
+                )
+                .bar(Bar::new("Send the emails", ms(1670), ms(170)).color(Color::Warning)),
+        )
+        .add(Code::new(import.query).language(CodeLanguage::Sql).copyable())
+        .add(JsonView::new(&import.payload).folded_from(2))
+        .add(HtmlPreview::new(import.email).height(Height::Large)))
+}
+```
+
+| | What it does |
+|---|---|
+| `Waterfall::new(total)` | bars on a line of time `total` long, one under another, with marks of the time under them |
+| `.bar(Bar::new(label, start, took))` | a bar that began `start` after the line's start and took `took`, both a `Duration` |
+| `Bar` `.depth(1)` | a step of the bar above it: its name moves in |
+| `Bar` `.color(..)`, `.link(..)`, `.badge(..)`, `.note(..)` | its colour, where a click on its name leads, a badge beside its name (`×48` for a row that stands for many) and a line under it |
+| `Code::new(code)` | code in a box of its own, in a fixed-width font; a long line scrolls inside the box |
+| `.language(CodeLanguage::Sql)` | its colours and the name on its box: `Sql`, `Json`, `Php`, `Rust`, `Go`, `Shell`, or `Text`, the default, in none |
+| `.copyable()` | a button on the box that copies the code |
+| `JsonView::new(&value)` | anything serde writes, as a tree of JSON whose objects and lists fold |
+| `.folded_from(2)` | the levels from this depth on start folded; `0` folds the whole value. Everything is open by default |
+| `HtmlPreview::new(html)` | HTML from anywhere, such as an email, drawn as a browser draws it in a frame of its own, 24rem high unless `.height(..)` says otherwise |
+| `.load_images()` | pictures from other sites over HTTPS load too |
+
+Each row of a waterfall says how long it took and when it began in words, so it reads without the
+bars, to a screen reader and in a browser without JavaScript. The bars stand where the panel worked
+out, in CSS; a phone puts each bar under its words. A bar's name and note are captions, translated as
+a step's are.
+
+The colours of code are worked out by the panel as it draws the page, with no script: the language's
+words, strings, numbers, comments and the keys of JSON. JSON's tree folds on the browser's own
+`<details>`, so it folds without JavaScript too.
+
+The HTML of a preview runs no script, sends no form and can't reach the panel's page, its cookies or
+its storage: the frame is sandboxed with an origin of its own, and the document in it brings a
+Content-Security-Policy of its own that lets in only its styles and `data:` pictures. Pictures from
+other sites stay out, as they tell the site that the email was opened; `.load_images()` lets them in,
+and the panel's own policy must allow them too, with `Csp::new().img(Source::Https)` in
+`Panel::content_security_policy`. A link in it opens in a new tab and sends no referrer.
 
 ## Records of a resource
 

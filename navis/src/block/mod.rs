@@ -32,20 +32,25 @@ use crate::look::{Align, ButtonContent, Color, Height, Justify, Look, Screen, Si
 use crate::record_view::LabelPosition;
 
 pub mod chart;
+mod code;
 mod content;
 mod data_table;
 mod figures;
+pub(crate) mod html_preview;
 mod input;
 mod layout;
 mod live;
 pub(crate) mod progress;
 mod records;
 pub(crate) mod template;
+pub(crate) mod waterfall;
 
 pub use self::chart::Chart;
+pub use self::code::{Code, CodeLanguage, JsonView};
 pub use self::content::*;
 pub use self::data_table::DataTable;
 pub use self::figures::*;
+pub use self::html_preview::HtmlPreview;
 pub use self::input::*;
 pub use self::layout::*;
 pub use self::live::*;
@@ -53,6 +58,7 @@ pub use self::progress::Progress;
 pub use self::records::{ListColumns, RecordList};
 pub(crate) use self::records::{ListIds, Picked, Records};
 pub use self::template::Template;
+pub use self::waterfall::{Bar, Waterfall};
 
 /// One block of a page, as any of its kinds turns into: [`Page::add`](crate::Page) takes
 /// anything that does.
@@ -875,8 +881,13 @@ fn translate_props(kind: &str, props: &mut Map<String, Value>, names: &crate::i1
             translate_text(series.get_mut("label"), names);
         }
     }
-    if kind == "steps"
-        && let Some(Value::Array(steps)) = props.get_mut("steps")
+    let rows = match kind {
+        "steps" => Some("steps"),
+        "waterfall" => Some("bars"),
+        _ => None,
+    };
+    if let Some(rows) = rows
+        && let Some(Value::Array(steps)) = props.get_mut(rows)
     {
         for step in steps {
             translate_text(step.get_mut("label"), names);
@@ -910,11 +921,30 @@ fn among_fields(block: &Block) -> Block {
 }
 
 settings!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live, Progress, Template, Chart<T, K, S>, RecordList<R>, DataTable<S>
+    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live, Progress, Template, Chart<T, K, S>, RecordList<R>, DataTable<S>, Waterfall, Code, JsonView, HtmlPreview
 );
 into_block!(
-    Section, Grid, Row, Card, Heading, Text, Button, Badge, Callout, EmptyState, Stat, Detail, Steps, Shortcuts, Live,
-    Progress, Template
+    Section,
+    Grid,
+    Row,
+    Card,
+    Heading,
+    Text,
+    Button,
+    Badge,
+    Callout,
+    EmptyState,
+    Stat,
+    Detail,
+    Steps,
+    Shortcuts,
+    Live,
+    Progress,
+    Template,
+    Waterfall,
+    Code,
+    JsonView,
+    HtmlPreview
 );
 
 #[cfg(test)]
