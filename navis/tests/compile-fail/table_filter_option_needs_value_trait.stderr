@@ -23,8 +23,8 @@ error[E0599]: the method `few` exists for struct `navis::Table<Order, OnColumn<i
    |
   ::: src/table/mod.rs
    |
-   | pub struct Table<M: TableRow, C = NoItem> {
-   | ----------------------------------------- doesn't satisfy `navis::Table<Order, OnColumn<i64>>: FewFilters<_>`
+   | pub struct Table<M: TableOf, C = NoItem> {
+   | ---------------------------------------- doesn't satisfy `navis::Table<Order, OnColumn<i64>>: FewFilters<_>`
    |
   ::: src/table/cursor.rs
    |

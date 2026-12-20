@@ -1,0 +1,26 @@
+error[E0277]: the trait bound `Traces: Model` is not satisfied
+  --> tests/compile-fail/table_data_editable.rs:33:14
+   |
+33 |             .editable()
+   |              ^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `Model` is not implemented for `Traces`
+  --> tests/compile-fail/table_data_editable.rs:23:1
+   |
+23 | pub struct Traces;
+   | ^^^^^^^^^^^^^^^^^
+help: the trait `Model` is implemented for `User`
+  --> tests/compile-fail/table_data_editable.rs:8:1
+   |
+ 8 | #[model]
+   | ^^^^^^^^
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::editable`
+  --> src/table/column_options.rs
+   |
+   | impl<M: TableOf, C> Table<M, C> {
+...
+   |     pub fn editable(mut self) -> Self
+...
+   |         M: Model,
+   |            ^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::editable`
+   = note: this error originates in the attribute macro `model` (in Nightly builds, run with -Z macro-backtrace for more info)

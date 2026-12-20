@@ -1,0 +1,21 @@
+error[E0277]: `Traces` doesn't sort its rows
+  --> tests/compile-fail/table_data_sortable_without_marker.rs:33:14
+   |
+33 |             .sortable()
+   |              ^^^^^^^^ a table sorts only rows its data sorts
+   |
+help: the trait `CanSort` is not implemented for `Traces`
+  --> tests/compile-fail/table_data_sortable_without_marker.rs:23:1
+   |
+23 | pub struct Traces;
+   | ^^^^^^^^^^^^^^^^^
+   = note: say that the data sorts with `impl navis::CanSort for Traces {}`, and sort the rows in `rows`: `ask.sort()`
+note: required by a bound in `table::column_options::<impl navis::Table<M, C>>::sortable`
+  --> src/table/column_options.rs
+   |
+   | impl<M: TableOf, C> Table<M, C> {
+...
+   |     pub fn sortable(mut self) -> Self
+...
+   |         M: CanSort,
+   |            ^^^^^^^ required by this bound in `table::column_options::<impl Table<M, C>>::sortable`

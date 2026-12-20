@@ -1,0 +1,20 @@
+error[E0277]: the trait bound `for<'a> fn(&'a Trace) -> laravel::db::Builder<User> {owner}: ColumnOf<Trace, _>` is not satisfied
+  --> tests/compile-fail/table_data_relation_column.rs:32:21
+   |
+32 |             .column(owner)
+   |              ------ ^^^^^ the trait `ColumnOf<Trace, _>` is not implemented for fn item `for<'a> fn(&'a Trace) -> laravel::db::Builder<User> {owner}`
+   |              |
+   |              required by a bound introduced by this call
+   |
+help: the trait `ColumnOf<M, ByColumn<T>>` is implemented for `laravel::model::Column<M, T>`
+  --> src/table/mod.rs
+   |
+   | impl<M: TableRow, T> ColumnOf<M, ByColumn<T>> for Column<M, T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `table::build::<impl navis::Table<M, C>>::column`
+  --> src/table/build.rs
+   |
+   | impl<M: TableOf, C> Table<M, C> {
+...
+   |     pub fn column<X: ColumnOf<M::Row, K>, K>(self, column: X) -> Table<M, X::Cursor> {
+   |                      ^^^^^^^^^^^^^^^^^^^ required by this bound in `table::build::<impl Table<M, C>>::column`
