@@ -16,10 +16,7 @@ front end: server-rendered pages, htmx, and one script of its own.
 **[Live demo](https://navis.axvi.dev)**: a little shop to click through, with the password already
 filled in; it resets every hour. **[Documentation](https://axvi.dev/projects/navis/docs)**.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-dark.png">
-  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-light.png" alt="The products table of the demo: pictures, a column group, cells changed in place, badges, lists of related records and row actions">
-</picture>
+<p><img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/navis-demo.gif" alt="Navis in use: signing in, the dashboard with charts, searching and sorting products, a stock change in the table, Ctrl+K search, a form that shows an error under the field and saves, and the dark theme"></p>
 
 > **Early release.** Navis works and is tested on SQLite, PostgreSQL and MySQL, but the API may
 > still change between 0.x releases.
@@ -37,6 +34,11 @@ filled in; it resets every hour. **[Documentation](https://axvi.dev/projects/nav
   checked against the model's policy on the server, and the panel renders under strict templates.
 - **Twelve languages built in**, with the right plural forms and the language's own number and
   date formats.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-dark.png">
+  <img src="https://raw.githubusercontent.com/axvilab/navis-rs/main/docs/screenshots/products-light.png" alt="The products table of the demo: pictures, a column group, cells changed in place, badges, lists of related records and row actions">
+</picture>
 
 ## Quick start
 
