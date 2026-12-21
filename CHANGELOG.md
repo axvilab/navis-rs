@@ -6,6 +6,15 @@ All notable changes to Navis are written down here. The format follows
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-22
+
+### Changed
+
+- The names of a `Waterfall`'s bars have more room, break between the parts of an address instead of
+  inside a word, and stop after two lines; pointing at one shows all of it. A narrow waterfall shows
+  three marks on its line in place of five.
+- On a wide screen, blocks beside a `Waterfall` in a `Grid` stay in sight while it scrolls.
+
 ## [0.11.0] - 2026-12-21
 
 ### Breaking
