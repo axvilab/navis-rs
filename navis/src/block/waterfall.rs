@@ -160,7 +160,7 @@ impl Kept {
         let marks: Vec<Value> = (0..=4u64)
             .map(|quarter| {
                 serde_json::json!({
-                    "time": time_of(self.total / 4 * quarter, formats),
+                    "time": time_of(self.total.saturating_mul(quarter) / 4, formats),
                     "at": format!("--nv-mark-at: {}%;", quarter * 25),
                 })
             })
@@ -223,6 +223,18 @@ mod tests {
             serde_json::json!({ "amount": "1", "unit": "s" })
         );
         assert_eq!(view["marks"][4]["time"]["amount"], "2");
+    }
+
+    #[test]
+    fn the_last_mark_is_the_whole_line_however_short() {
+        let formats = Formats::new("en");
+        let kept = Kept {
+            total: 7,
+            bars: Vec::new(),
+        };
+        let view = kept.view(&formats);
+        assert_eq!(view["marks"][4]["time"], time_of(7, &formats));
+        assert_eq!(view["marks"][2]["time"], time_of(3, &formats));
     }
 
     #[test]
