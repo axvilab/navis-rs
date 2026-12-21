@@ -3,17 +3,17 @@
 use laravel::auth::{Access, policy};
 use laravel::db::Builder;
 use laravel::hash::{self, Password};
-use laravel::http::UploadedFile;
+use laravel::http::{Request, UploadedFile};
 use laravel::model::{CreateBuilder, MorphType, joined};
 use laravel::queue;
 use laravel::time::civil::{Date, Time};
 use laravel::time::{SignedDuration, Timestamp};
-use laravel::validation::Sometimes;
+use laravel::validation::{DatabaseRules, Rule, Rules, Sometimes, ValidatesRequest};
 use navis::block::{Badge, Button, Grid, Stat};
 use navis::{
     Action, ActionName, Actions, Color, Columns, Currency, Direction, Done, Empty, FileKind, Filled, Form, Icon,
-    MenuGroup, MenuParent, MorphKind, Notice, PageContext, Parent, Place, RecordContext, RecordView, Relations,
-    Resource, RowActions, RowForm, Screen, Screens, Shown, Table, Values, Window,
+    MenuGroup, MenuParent, MorphKind, Notice, Operation, PageContext, Parent, Place, RecordContext, RecordView,
+    Relations, Resource, RowActions, RowForm, Screen, Screens, Shown, Table, Values, Window,
 };
 
 use navis_stock_level::{StockCountFields, StockLevelColumns, StockLevelFilters};
@@ -106,6 +106,22 @@ impl Resource for Products {
     type Model = Product;
     const ICON: Icon = Icon::Package;
     const GROUP: Option<MenuGroup> = Some(SHOP);
+
+    /// What was ordered stays, so that its orders can still name it: it is archived instead.
+    async fn allowed(_cx: &PageContext<User>, operation: Operation<'_, Product>) -> navis::Result<Access> {
+        if let Operation::Delete(product) = operation {
+            let ordered = OrderLine::query().filter(OrderLine::product_id.eq(product.id));
+            if ordered.exists().await? {
+                return Ok(Access::deny("It is on orders: archive it instead"));
+            }
+        }
+        Ok(Access::allow())
+    }
+
+    async fn destroy(_cx: RecordContext<User, Product>, product: Product) -> navis::Result<()> {
+        product.notes().delete().await?;
+        product.delete().await
+    }
 
     fn table(table: Table<Product>) -> Table<Product> {
         table
@@ -436,7 +452,7 @@ impl Resource for Users {
 
 /// What the customer form may write.
 #[laravel::input(fills = Customer)]
-#[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct StoreCustomer {
     #[validate(required, max_length(80))]
     pub name: String,
@@ -446,6 +462,18 @@ pub struct StoreCustomer {
     pub city: String,
     #[fill(skip)]
     pub wishlist: Vec<i64>,
+}
+
+impl ValidatesRequest for StoreCustomer {
+    async fn authorize(_request: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        // The customer being changed keeps its own; a new one has no key.
+        let key: Option<i64> = request.route_as("key")?;
+        Ok(rules.field("email", [Rule::unique(Customer::email).ignore(key)]))
+    }
 }
 
 /// The shop's customers, which the orders pick from. A customer's page shows what they bought
@@ -469,6 +497,24 @@ impl Resource for Customers {
     /// Under the customer's name in the panel's search.
     fn description(customer: &Customer) -> Option<String> {
         Some(format!("{}, {}", customer.email, customer.city))
+    }
+
+    /// A customer with orders stays, so that the orders can still name them.
+    async fn allowed(_cx: &PageContext<User>, operation: Operation<'_, Customer>) -> navis::Result<Access> {
+        if let Operation::Delete(customer) = operation
+            && customer.orders().exists().await?
+        {
+            return Ok(Access::deny("They have orders"));
+        }
+        Ok(Access::allow())
+    }
+
+    async fn destroy(_cx: RecordContext<User, Customer>, customer: Customer) -> navis::Result<()> {
+        Address::query()
+            .filter(Address::customer_id.eq(customer.id))
+            .delete()
+            .await?;
+        customer.delete().await
     }
 
     fn table(table: Table<Customer>) -> Table<Customer> {
@@ -526,12 +572,24 @@ impl Resource for Customers {
 
 /// What the collection form may write.
 #[laravel::input(fills = Collection)]
-#[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct StoreCollection {
     #[validate(required, max_length(60))]
     pub name: String,
     #[validate(regex(r"\A#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})\z"))]
     pub color: Option<String>,
+}
+
+impl ValidatesRequest for StoreCollection {
+    async fn authorize(_request: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        // The collection being changed keeps its own; a new one has no key.
+        let key: Option<i64> = request.route_as("key")?;
+        Ok(rules.field("name", [Rule::unique(Collection::name).ignore(key)]))
+    }
 }
 
 /// The collections the shop shows products in, in the order the shop shows them, each with the
@@ -642,7 +700,7 @@ pub struct OrderFormLine {
 
 /// What the order form may write.
 #[laravel::input(fills = Order)]
-#[validate(anyone)]
+#[derive(navis::Fields)]
 pub struct StoreOrder {
     #[validate(required, max_length(20))]
     pub number: String,
@@ -655,6 +713,18 @@ pub struct StoreOrder {
     #[fill(skip)]
     #[validate(max_items(20))]
     pub lines: Vec<OrderFormLine>,
+}
+
+impl ValidatesRequest for StoreOrder {
+    async fn authorize(_request: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        // The order being changed keeps its own; a new one has no key.
+        let key: Option<i64> = request.route_as("key")?;
+        Ok(rules.field("number", [Rule::unique(Order::number).ignore(key)]))
+    }
 }
 
 /// What a refund asks.
@@ -721,6 +791,13 @@ impl Resource for Orders {
                 ])
             })
         })
+    }
+
+    /// An order goes with its lines and notes.
+    async fn destroy(_cx: RecordContext<User, Order>, order: Order) -> navis::Result<()> {
+        order.lines().delete().await?;
+        order.notes().delete().await?;
+        order.delete().await
     }
 
     fn table(table: Table<Order>) -> Table<Order> {

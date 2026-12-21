@@ -39,8 +39,8 @@ All notable changes to Navis are written down here. The format follows
   number.
 - The crate `navis-duckdb` 0.1.0: a `TableData` over a DuckDB query, through laravel-duckdb.
   `navis_duckdb::rows(&ask, "SELECT * FROM traces")` and `navis_duckdb::count(..)` answer the
-  search, every built-in filter, the sort, the footers, the groups and the pages with one query each,
-  and a tab keeps an `Sql` condition. Every value is a bound parameter.
+  search, every built-in filter, the sort, the footers, the groups and the pages in SQL, in DuckDB
+  itself, and a tab keeps an `Sql` condition. Every value is a bound parameter.
 - Four page blocks. `Waterfall::new(total).bar(Bar::new(label, start, took))` draws bars on a line of
   time, nested with `.depth(..)`, each with its times in words (it reads without JavaScript and to
   screen readers); `Bar` takes `.color`, `.link`, `.badge`, `.note` and `.selected()`, which marks
@@ -56,11 +56,10 @@ All notable changes to Navis are written down here. The format follows
 - `Panel::login_note("This is a test server")` puts a note above the sign-in form. Its words are
   translated as the panel's own are. See "A note on the sign-in page" in `docs/account.md`.
 - The demo has a "Recent activity" page over orders and notes put together, and a "Shipping rates"
-  page over a rate card held in code.
+  page over a rate card held in code, whose rows open a page with a key, one for each rate.
 
 ### Changed
 
-- A validation message the application wrote is shown as written; see Breaking above.
 - A tab whose condition asks for the time or the user in `.tab(..)` still stops the start, and the
   message now names the resource and points to `.tab_using(..)`, which runs on each visit. Before, only
   the framework's message showed, with no word of the table.

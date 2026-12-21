@@ -1016,8 +1016,10 @@ summary.nv-filter-item::marker { content: ""; }
 .nv-total + .nv-total { margin-top: calc(var(--px) * 0.35); }
 .nv-total-label { display: block; color: var(--nv-muted); font-size: calc(var(--fs) * 0.85); }
 .nv-total-value { font-weight: 600; font-variant-numeric: tabular-nums; }
-/* A range goes on over two lines rather than widen its column. */
+/* A long range goes on over two lines rather than widen its column; a short one, such as two
+   prices, stays on one. */
 .nv-total-value > span { display: inline-block; white-space: nowrap; }
+.nv-total-value.is-short { white-space: nowrap; }
 .nv-table td[data-valign="start"] { vertical-align: top; }
 .nv-table td[data-valign="end"] { vertical-align: bottom; }
 /* Columns shown only from, or hidden from, a screen width (md 48rem … 2xl 96rem). */
@@ -4274,6 +4276,8 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 /* Blocks of a page written in Rust (navis::block). */
 .nv-grid { display: grid; grid-template-columns: repeat(var(--nv-grid-columns, 2), minmax(0, 1fr)); gap: var(--nv-space-6); }
 .nv-grid > [data-span] { grid-column: span var(--nv-span, 1); }
+/* Cards side by side end on one line, however much each holds. */
+.nv-grid > .nv-block > .nv-section { height: 100%; }
 .nv-grid > [data-span="2"] { --nv-span: 2; }
 .nv-grid > [data-span="3"] { --nv-span: 3; }
 .nv-grid > [data-span="4"] { --nv-span: 4; }

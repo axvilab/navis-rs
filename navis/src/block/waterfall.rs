@@ -59,7 +59,7 @@ impl Bar {
         bar.insert("start".into(), Value::from(micros(start)));
         bar.insert("took".into(), Value::from(micros(took)));
         bar.insert("depth".into(), Value::from(0));
-        bar.insert("color".into(), Value::from(Color::Primary.as_str()));
+        bar.insert("color".into(), Value::from(Color::Info.as_str()));
         Self(bar)
     }
 
@@ -70,7 +70,8 @@ impl Bar {
         self
     }
 
-    /// Its colour; the panel's primary by default.
+    /// Its colour; informational blue by default, so a plain step never reads as an error in a
+    /// panel whose accent is red.
     pub fn color(mut self, color: Color) -> Self {
         self.0.insert("color".into(), Value::from(color.as_str()));
         self
@@ -159,7 +160,7 @@ impl Kept {
         let marks: Vec<Value> = (0..=4u64)
             .map(|quarter| {
                 serde_json::json!({
-                    "time": time_of(self.total / 4 * quarter, formats),
+                    "time": time_of(self.total.saturating_mul(quarter) / 4, formats),
                     "at": format!("--nv-mark-at: {}%;", quarter * 25),
                 })
             })
@@ -222,6 +223,18 @@ mod tests {
             serde_json::json!({ "amount": "1", "unit": "s" })
         );
         assert_eq!(view["marks"][4]["time"]["amount"], "2");
+    }
+
+    #[test]
+    fn the_last_mark_is_the_whole_line_however_short() {
+        let formats = Formats::new("en");
+        let kept = Kept {
+            total: 7,
+            bars: Vec::new(),
+        };
+        let view = kept.view(&formats);
+        assert_eq!(view["marks"][4]["time"], time_of(7, &formats));
+        assert_eq!(view["marks"][2]["time"], time_of(3, &formats));
     }
 
     #[test]

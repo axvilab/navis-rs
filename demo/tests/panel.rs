@@ -1,10 +1,14 @@
 //! The panel tested over HTTP with `navis::testing`, on the demo's own data.
 
-use app::admin::{Orders, Products, StoreProduct, UNARCHIVE};
-use app::models::{Category, Customer, Order, OrderStatus, Product, Status, User};
+use app::admin::{
+    Addresses, Collections, Customers, Orders, Products, StoreCollection, StoreCustomer, StoreOrder, StoreProduct,
+    UNARCHIVE,
+};
+use app::models::{Address, Category, Collection, Customer, Order, OrderLine, OrderStatus, Product, Status, User};
 use app::reports::reports;
 use app::seeders::demo;
 use laravel::Application;
+use laravel::testing::MakesHttpRequests;
 use navis::ActionName;
 use navis::testing::PanelTesting;
 
@@ -126,5 +130,150 @@ async fn a_refund_needs_a_reason(app: Application) -> laravel::Result<()> {
         .await?;
 
     panel.run(REFUND, &paid).await.assert_invalid(&["reason"]);
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn what_is_taken_is_said_under_its_field(app: Application) -> laravel::Result<()> {
+    let panel = app.panel_as(&user("demo@example.com").await?);
+    let order = Order::query().first_or_fail().await?;
+    let customer = Customer::query().first_or_fail().await?;
+    let collection = Collection::query().first_or_fail().await?;
+
+    let taken = panel
+        .create::<Orders>()
+        .fill(StoreOrder::number, order.number.as_str())
+        .fill(StoreOrder::customer_id, customer.id)
+        .fill(StoreOrder::status, OrderStatus::Placed)
+        .fill(StoreOrder::total_cents, 4_900)
+        .fill(StoreOrder::placed_at, order.placed_at);
+    taken.await.assert_invalid(&["number"]);
+    let taken = panel
+        .create::<Customers>()
+        .fill(StoreCustomer::name, "Olena")
+        .fill(StoreCustomer::email, customer.email.as_str())
+        .fill(StoreCustomer::city, "Kyiv");
+    taken.await.assert_invalid(&["email"]);
+    let taken = panel
+        .create::<Collections>()
+        .fill(StoreCollection::name, collection.name.as_str());
+    taken.await.assert_invalid(&["name"]);
+
+    panel.edit::<Orders>(&order).await.assert_saved();
+    panel.edit::<Customers>(&customer).await.assert_saved();
+    panel.edit::<Collections>(&collection).await.assert_saved();
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn the_panel_opens_after_everything_is_deleted(app: Application) -> laravel::Result<()> {
+    let admin = user("demo@example.com").await?;
+    let panel = app.panel_as(&admin);
+    let home = async || {
+        app.get("/admin?_parts=all").acting_as(&admin).await.assert_ok();
+        panel.visit::<reports>().await.assert_ok();
+        for list in [
+            "users",
+            "products",
+            "collections",
+            "customers",
+            "addresses",
+            "orders",
+            "order-lines",
+            "notes",
+        ] {
+            app.get(format!("/admin/{list}")).acting_as(&admin).await.assert_ok();
+        }
+        for order in Order::query().limit(3).get().await? {
+            panel.record::<Orders>(&order).await.assert_ok();
+        }
+        for address in Address::query().limit(3).get().await? {
+            panel.record::<Addresses>(&address).await.assert_ok();
+        }
+        laravel::Result::Ok(())
+    };
+
+    let ordered = OrderLine::query().distinct().pluck(OrderLine::product_id).await?;
+    panel
+        .run_on(ActionName::<Products>::new("delete"), &Product::all().await?)
+        .await;
+    let left: Vec<i64> = Product::all().await?.iter().map(|product| product.id).collect();
+    assert!(
+        !left.is_empty() && left.iter().all(|id| ordered.contains(id)),
+        "only what was ordered stays"
+    );
+    panel
+        .run_on(ActionName::<Customers>::new("delete"), &Customer::all().await?)
+        .await;
+    assert!(Customer::query().exists().await?, "a customer with orders stays");
+    home().await?;
+
+    let orders = Order::all().await?;
+    panel
+        .run_on(ActionName::<Orders>::new("delete"), &orders[..orders.len() / 2])
+        .await;
+    home().await?;
+    panel
+        .run_on(ActionName::<Addresses>::new("delete"), &Address::all().await?)
+        .await;
+    home().await?;
+    panel
+        .run_on(ActionName::<Orders>::new("delete"), &Order::all().await?)
+        .await;
+    assert!(!OrderLine::query().exists().await?, "an order's lines go with it");
+    panel
+        .run_on(ActionName::<Customers>::new("delete"), &Customer::all().await?)
+        .await;
+    panel
+        .run_on(ActionName::<Products>::new("delete"), &Product::all().await?)
+        .await;
+    assert!(!Product::query().exists().await?);
+    home().await
+}
+
+#[laravel::test(app = create)]
+async fn a_phone_names_each_event_by_its_words_not_its_badge(app: Application) -> laravel::Result<()> {
+    let page = app
+        .panel_as(&user("demo@example.com").await?)
+        .visit::<app::activity::activity>()
+        .await;
+    page.assert_ok()
+        .assert_see("<td data-col=\"what\" data-align=\"start\" data-label=\"About\" data-first")
+        .assert_dont_see("data-label=\"What\" data-first");
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn the_latest_activity_has_orders_and_notes(app: Application) -> laravel::Result<()> {
+    let page = app
+        .panel_as(&user("demo@example.com").await?)
+        .visit::<app::activity::activity>()
+        .await;
+    page.assert_ok()
+        .assert_see("data-key=\"order-")
+        .assert_see("data-key=\"note-");
+    Ok(())
+}
+
+#[laravel::test(app = create)]
+async fn a_rate_opens_on_a_page_of_its_own(app: Application) -> laravel::Result<()> {
+    use laravel::testing::prelude::*;
+    let panel = app.panel_as(&user("demo@example.com").await?);
+    panel
+        .visit::<app::shipping::shipping_rates>()
+        .await
+        .assert_ok()
+        .assert_see("/admin/shipping-rate/R-12");
+    let rate = app
+        .get("/admin/shipping-rate/R-01")
+        .acting_as(&user("demo@example.com").await?)
+        .await;
+    rate.assert_ok()
+        .assert_see("Post to Domestic, up to 2 kg")
+        .assert_see("$4.50");
+    app.get("/admin/shipping-rate/R-99")
+        .acting_as(&user("demo@example.com").await?)
+        .await
+        .assert_not_found();
     Ok(())
 }

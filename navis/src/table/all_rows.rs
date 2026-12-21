@@ -256,7 +256,11 @@ fn footer_value(footer: TableFooter, values: &[CellValue]) -> Value<'static> {
                 })
                 .sum();
             match whole {
-                Some(whole) => Value::BigInteger(Some(i64::try_from(whole).unwrap_or(i64::MAX))),
+                // Past what a whole number holds, the sum stops at the end it went past.
+                Some(whole) => {
+                    let end = if whole < 0 { i64::MIN } else { i64::MAX };
+                    Value::BigInteger(Some(i64::try_from(whole).unwrap_or(end)))
+                }
                 None => Value::Double(Some(values.iter().filter_map(CellValue::as_number).sum())),
             }
         }
@@ -290,5 +294,18 @@ fn value_of(value: &CellValue) -> Value<'static> {
         CellValue::DateTime(moment) => Value::DateTime(Some(*moment)),
         CellValue::Moment(moment) => Value::Timestamp(Some(*moment)),
         CellValue::Json(json) => Value::Text(Some(json.to_string().into())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sum_past_a_whole_number_stops_at_the_end_it_went_past() {
+        let low = [CellValue::Integer(i128::from(i64::MIN)), CellValue::Integer(-1)];
+        let high = [CellValue::Integer(i128::from(i64::MAX)), CellValue::Integer(1)];
+        assert_eq!(footer_value(TableFooter::Sum, &low), Value::BigInteger(Some(i64::MIN)));
+        assert_eq!(footer_value(TableFooter::Sum, &high), Value::BigInteger(Some(i64::MAX)));
     }
 }

@@ -310,6 +310,11 @@ async fn they_are_over_every_record_the_list_finds(connection: ConnectionConfig)
     assert!(under(&page, "note").is_empty());
     assert_eq!(under(&page, "due_on"), ["Range Mar 1, 2026 – Mar 4, 2026"]);
     assert_eq!(under(&page, "sent_at"), ["Range Apr 1, 2026 – Apr 4, 2026"]);
+    // A short range, such as two prices, stays on one line.
+    assert!(
+        page.text()
+            .contains("<span class=\"nv-total-value is-short\"><span>$0.50 –</span> <span>$20.00</span>")
+    );
     let local = under(&page, "local_at").concat();
     assert!(
         local.contains("Mar 1, 2026") && local.contains("Mar 4, 2026"),

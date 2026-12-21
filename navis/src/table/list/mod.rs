@@ -300,6 +300,18 @@ impl Facts {
         }
     }
 
+    /// The same, with what the row `first` holds in each column, so that headings, footers and
+    /// widths follow the values as a model's table does.
+    pub(crate) fn of_rows_seen<M: TableRow>(first: Option<&M>) -> Self {
+        let mut facts = Self::of_rows::<M>();
+        if let Some(row) = first {
+            for field in M::columns() {
+                facts.kinds.insert(field.name, cell::read((field.value)(row)).0);
+            }
+        }
+        facts
+    }
+
     pub(crate) fn learn<M: Model + Serialize + std::fmt::Debug>(model: &M) -> Self {
         let json = serde_json::to_value(model).unwrap_or_default();
         let mut kinds = HashMap::new();
