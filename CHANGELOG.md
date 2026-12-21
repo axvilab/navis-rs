@@ -60,7 +60,6 @@ All notable changes to Navis are written down here. The format follows
 
 ### Changed
 
-- A validation message the application wrote is shown as written; see Breaking above.
 - A tab whose condition asks for the time or the user in `.tab(..)` still stops the start, and the
   message now names the resource and points to `.tab_using(..)`, which runs on each visit. Before, only
   the framework's message showed, with no word of the table.
