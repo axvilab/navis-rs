@@ -226,6 +226,10 @@ async fn the_page_lists_the_rows_as_the_table_says() {
         .assert_see("/admin/requests/export");
     assert_eq!(shown(&page).len(), 7);
     assert_eq!(shown(&page)[0], "/orders/1", "the table's own order");
+    // A column of numbers has its heading, its cells and its footer at the end, as a model's has.
+    page.assert_see("<th scope=\"col\" data-col=\"took_ms\" data-align=\"end\"")
+        .assert_see("<td data-col=\"took_ms\" data-align=\"end\"")
+        .assert_see("<th scope=\"col\" data-col=\"uri\" data-align=\"start\"");
 }
 
 #[tokio::test]
@@ -323,7 +327,7 @@ async fn the_column_manager_keeps_a_choice_under_the_data_s_name() {
         .acting_as(&admin)
         .with_cookies_from(&chosen)
         .await;
-    again.assert_see("data-col=\"status\" data-align=\"start\" data-user-hidden");
+    again.assert_see("data-col=\"status\" data-align=\"end\" data-user-hidden");
 
     app.post("/admin/columns/nothing")
         .acting_as(&admin)
