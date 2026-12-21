@@ -128,3 +128,15 @@ async fn a_refund_needs_a_reason(app: Application) -> laravel::Result<()> {
     panel.run(REFUND, &paid).await.assert_invalid(&["reason"]);
     Ok(())
 }
+
+#[laravel::test(app = create)]
+async fn a_phone_names_each_event_by_its_words_not_its_badge(app: Application) -> laravel::Result<()> {
+    let page = app
+        .panel_as(&user("demo@example.com").await?)
+        .visit::<app::activity::activity>()
+        .await;
+    page.assert_ok()
+        .assert_see("<td data-col=\"what\" data-align=\"start\" data-label=\"About\" data-first")
+        .assert_dont_see("data-label=\"What\" data-first");
+    Ok(())
+}

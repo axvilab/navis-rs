@@ -307,6 +307,10 @@ impl Shows {
         self.kind.is::<ImageKind>()
     }
 
+    pub(crate) fn is_badge(&self) -> bool {
+        self.kind.is::<BadgeKind>()
+    }
+
     /// Changes the kind, when it is a picture: a definition does while it is built, before
     /// anything shares it.
     pub(crate) fn change_image(&mut self, change: impl FnOnce(ImageKind) -> ImageKind) {

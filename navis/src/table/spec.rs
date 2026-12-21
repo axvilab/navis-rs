@@ -374,6 +374,11 @@ impl<M> ColumnSpec<M> {
         self.kind.as_ref().is_some_and(Shows::is_image)
     }
 
+    /// Whether the column shows its values as badges.
+    pub(crate) fn is_badge(&self) -> bool {
+        self.kind.as_ref().is_some_and(Shows::is_badge)
+    }
+
     /// Changes the picture the column shows, right after `.image()`.
     pub(super) fn change_image(&mut self, change: impl FnOnce(ImageKind) -> ImageKind) {
         if let Some(kind) = &mut self.kind {

@@ -470,8 +470,13 @@ pub(crate) fn view<M: TableRow + std::fmt::Debug>(
         header.cell_style = cell_style;
         header.shrink = shrink;
     }
-    // The first column, or the first after pictures, which name nothing.
-    let heads = columns.iter().position(|column| !column.is_image()).unwrap_or(0);
+    // The first column of words: pictures name nothing, and a badge is too short to stand for
+    // the row on a phone. Else the first that isn't a picture.
+    let heads = columns
+        .iter()
+        .position(|column| !column.is_image() && !column.is_badge())
+        .or_else(|| columns.iter().position(|column| !column.is_image()))
+        .unwrap_or(0);
     if let Some(header) = headers.get_mut(heads) {
         header.heads = true;
     }
