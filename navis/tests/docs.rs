@@ -775,6 +775,178 @@ mod tabs_guide {
     }
 }
 
+/// Rows that aren't records, from `docs/tables.md`. The DuckDB example is in
+/// `navis-duckdb/tests/docs.rs`.
+mod rows_from_elsewhere_guide {
+    use laravel::Enum;
+    use laravel::time::Timestamp;
+    use navis::block::DataTable;
+    use navis::{
+        AllRows, CanFilter, CanGroup, CanSearch, CanSort, CanTab, CanTotal, Currency, Icon, Page, PageContext, Rows,
+        Table, TableAsk, TableData,
+    };
+    use serde::{Deserialize, Serialize};
+
+    use crate::support::User;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Carrier {
+        Post,
+        Courier,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Zone {
+        Domestic,
+        World,
+    }
+
+    #[derive(Clone, Debug, navis::TableRow)]
+    pub struct Rate {
+        #[table_row(key)]
+        pub code: String,
+        pub carrier: Carrier,
+        pub zone: Zone,
+        pub price_cents: i64,
+        pub days: i64,
+        pub tracked: bool,
+    }
+
+    fn rate_card() -> Vec<Rate> {
+        let rate = |code: &str, carrier, zone, price_cents, days, tracked| Rate {
+            code: code.to_owned(),
+            carrier,
+            zone,
+            price_cents,
+            days,
+            tracked,
+        };
+        vec![
+            rate("R-1", Carrier::Post, Zone::Domestic, 450, 3, false),
+            rate("R-2", Carrier::Courier, Zone::World, 6990, 4, true),
+        ]
+    }
+
+    /// What a tab of the rates keeps.
+    pub enum Kept {
+        Tracked,
+    }
+
+    #[derive(Default)]
+    pub struct ShippingRates;
+
+    #[navis::table_data]
+    impl TableData for ShippingRates {
+        type Row = Rate;
+        type Narrow = Kept;
+
+        fn table(table: Table<ShippingRates>) -> Table<ShippingRates> {
+            table
+                .column(Rate::carrier)
+                .badge()
+                .searchable()
+                .sortable()
+                .column(Rate::zone)
+                .sortable()
+                .column(Rate::price_cents)
+                .money_minor(Currency::USD)
+                .sortable()
+                .footer_range()
+                .column(Rate::days)
+                .sortable()
+                .footer_avg()
+                .filter(Rate::carrier)
+                .filter(Rate::price_cents)
+                .tab("Tracked", Kept::Tracked)
+                .group_rows_by(Rate::carrier)
+        }
+
+        async fn rows(&self, ask: TableAsk<'_, Self>) -> navis::Result<Rows<Rate>> {
+            Ok(AllRows::new(in_tab(&ask)).rows(&ask))
+        }
+
+        async fn count(&self, ask: TableAsk<'_, Self>) -> navis::Result<Option<u64>> {
+            Ok(Some(AllRows::new(in_tab(&ask)).count(&ask)))
+        }
+    }
+
+    impl CanSearch for ShippingRates {}
+    impl CanSort for ShippingRates {}
+    impl CanFilter for ShippingRates {}
+    impl CanTab for ShippingRates {}
+    impl CanTotal for ShippingRates {}
+    impl CanGroup for ShippingRates {}
+
+    /// The rates of the tab open.
+    fn in_tab(ask: &TableAsk<'_, ShippingRates>) -> Vec<Rate> {
+        let tracked_only = matches!(ask.tab(), Some(Kept::Tracked));
+        rate_card()
+            .into_iter()
+            .filter(|rate| rate.tracked || !tracked_only)
+            .collect()
+    }
+
+    #[navis::page(icon = Icon::Truck, label = "Shipping rates")]
+    async fn shipping_rates(_cx: PageContext<User>) -> navis::Result<Page> {
+        Ok(Page::new("Shipping rates").add(DataTable::<ShippingRates>::new()))
+    }
+
+    #[derive(Clone, Debug, navis::TableRow)]
+    pub struct Mail {
+        #[table_row(key)]
+        pub id: String,
+        pub to: String,
+        pub subject: String,
+        pub sent_at: Timestamp,
+    }
+
+    /// A page of the mail service's answer.
+    struct Sent {
+        mails: Vec<Mail>,
+        more: bool,
+    }
+
+    /// The mail service, as its client would be.
+    struct MailApi;
+
+    impl MailApi {
+        async fn sent(_search: Option<&str>, _offset: u64, _limit: u64) -> navis::Result<Sent> {
+            Ok(Sent {
+                mails: Vec::new(),
+                more: false,
+            })
+        }
+    }
+
+    #[derive(Default)]
+    pub struct SentMail;
+
+    #[navis::table_data]
+    impl TableData for SentMail {
+        type Row = Mail;
+        type Narrow = ();
+
+        fn table(table: Table<SentMail>) -> Table<SentMail> {
+            table
+                .column(Mail::to)
+                .searchable()
+                .column(Mail::subject)
+                .column(Mail::sent_at)
+                .since()
+                .without_count()
+        }
+
+        async fn rows(&self, ask: TableAsk<'_, Self>) -> navis::Result<Rows<Mail>> {
+            let page = MailApi::sent(ask.search(), ask.offset(), ask.limit()).await?;
+            Ok(Rows::more(page.mails, page.more))
+        }
+    }
+
+    impl CanSearch for SentMail {}
+}
+
 /// Columns, fields and details some users don't get, from `docs/tables.md`, `docs/forms.md` and
 /// `docs/record-pages.md`.
 mod allowed_guide {
@@ -1377,7 +1549,14 @@ mod plugin_records_guide {
 #[test]
 fn every_rust_block_of_the_guides_is_in_this_file() {
     let squeeze = |text: &str| text.chars().filter(|c| !c.is_whitespace()).collect::<String>();
-    let here = squeeze(include_str!("docs.rs"));
+    // The DuckDB example is compiled by `navis-duckdb`, which builds DuckDB.
+    let here = squeeze(
+        &[
+            include_str!("docs.rs"),
+            include_str!("../../navis-duckdb/tests/docs.rs"),
+        ]
+        .concat(),
+    );
     let docs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs");
     let mut checked = 0;
     let mut missing = Vec::new();

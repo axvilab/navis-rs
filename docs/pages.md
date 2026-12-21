@@ -175,7 +175,7 @@ header, `.add(block)` one under another, `.width(Width::Medium)` for its content
 ## Blocks
 
 Layout: `Section`, `Grid`, `Row`, `Card`. Content: `Heading`, `Text`, `Button`, `Badge`,
-`Callout`, `EmptyState`, `Stat`, `Chart` ([below](#charts)), `Progress` ([below](#how-much-is-done)), `Waterfall`, `Code`, `JsonView` and `HtmlPreview` ([below](#time-code-and-data)), `RecordList` ([below](#records-of-a-resource)), `Shortcuts` ([below](#the-dashboard)), and `Detail`, a name and its value as a record's page shows
+`Callout`, `EmptyState`, `Stat`, `Chart` ([below](#charts)), `Progress` ([below](#how-much-is-done)), `Waterfall`, `Code`, `JsonView` and `HtmlPreview` ([below](#time-code-and-data)), `RecordList` ([below](#records-of-a-resource)), `DataTable`, a table of rows that aren't records ([Rows from elsewhere](tables.md#rows-from-elsewhere)), `Shortcuts` ([below](#the-dashboard)), and `Detail`, a name and its value as a record's page shows
 them: `Detail::new("Status", Badge::new("Paid").color(Color::Success)).hint("..")`, with
 `.label_position(..)`, `.helper(..)`, `.copyable()`, `.link(..)` and `.placeholder(..)`.
 Text is a block where a block is taken: `Detail::new("Email", "olena@example.com")`. `Steps`
@@ -457,7 +457,7 @@ fn open(id: &str) -> Button {
 
 Such a page is reached by links, not by the menu, so it takes no `group`, `sort`, `under` or
 `badge`, and `url::page::<trace>()`, an address without its key, doesn't compile. Its forms and its
-table of rows work at its address as on any page, and a form's handler may take the `Params`
+[table of rows](tables.md#on-a-page) work at its address as on any page, and a form's handler may take the `Params`
 too.
 
 ## Blocks that load later or refresh

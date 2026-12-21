@@ -9,9 +9,9 @@ records.
 
 ```toml
 [dependencies]
-navis = "0.10"
-navis-duckdb = { git = "https://github.com/axvilab/navis-rs" }
-laravel-duckdb = { git = "https://github.com/axvilab/laravel-duckdb-rs" }
+navis = "0.11"
+navis-duckdb = "0.1"
+laravel-duckdb = "0.4"
 ```
 
 ## A table of traces
@@ -68,6 +68,9 @@ A `Timestamp` field reads a moment, which laravel-duckdb keeps in a `TIMESTAMP` 
 `DateTime` field reads the clock time as written. A range of days keeps each as the panel's clock
 counts days. A `TIMESTAMPTZ` column compares in DuckDB's own `TimeZone` setting, so keep it `UTC`
 for such columns.
+
+The guide, with tables over other rows beside it:
+[Rows from elsewhere](https://github.com/axvilab/navis-rs/blob/main/docs/tables.md#rows-from-elsewhere).
 
 ## License
 

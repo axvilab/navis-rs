@@ -17,7 +17,7 @@ There is nothing to build on the front end: Navis brings its own pages, styles a
 In `Cargo.toml`, with the database your application uses: `sqlite`, `postgres` or `mysql`.
 
 ```toml
-navis = { version = "0.10", features = ["postgres"] }
+navis = { version = "0.11", features = ["postgres"] }
 ```
 
 ## Say who may enter

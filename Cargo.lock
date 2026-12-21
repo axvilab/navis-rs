@@ -60,7 +60,6 @@ checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
  "const-random",
- "getrandom 0.3.4",
  "getrandom 0.4.3",
  "once_cell",
  "version_check",
@@ -2368,8 +2367,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-duckdb"
-version = "0.3.0"
-source = "git+https://github.com/axvilab/laravel-duckdb-rs?rev=e20f6719b516c034cf920891310048303f499cba#e20f6719b516c034cf920891310048303f499cba"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e1684cd7012c392d6e920c8f2f9e841785bc132c01bdb66a176e800a0785eb0"
 dependencies = [
  "duckdb",
  "jiff",
@@ -2384,8 +2384,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-duckdb-macros"
-version = "0.3.0"
-source = "git+https://github.com/axvilab/laravel-duckdb-rs?rev=e20f6719b516c034cf920891310048303f499cba#e20f6719b516c034cf920891310048303f499cba"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4448a99122dc4ee025cc56f336dcd93d4ee68259d077f219de9a82773e2103d2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3334,7 +3335,7 @@ dependencies = [
 
 [[package]]
 name = "navis"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "ammonia",
  "fixed_decimal",
@@ -3384,7 +3385,7 @@ dependencies = [
 
 [[package]]
 name = "navis-macros"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "proc-macro2",
  "quote",
