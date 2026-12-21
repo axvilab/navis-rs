@@ -56,6 +56,10 @@ iso_currency = "0.7"
 sha1 = "0.11"
 hex = "0.4"
 
+[lints.rust]
+# `navis-duckdb` runs `tests/sources.rs` too, with its DuckDB reader on.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(navis_duckdb)"] }
+
 [dev-dependencies]
 # Compile-fail tests of the typed builders: MIT OR Apache-2.0.
 trybuild = "1"
