@@ -63,8 +63,8 @@ impl<U: PanelUser> Middleware for Precognitive<U> {
         };
         macro_rules! params {
             () => {
-                match argument::<Params<_>>(&mut parts).await {
-                    Ok(Params(params)) => params,
+                match argument::<Address<_>>(&mut parts).await {
+                    Ok(Address(params)) => params,
                     Err(response) => return Ok(response),
                 }
             };

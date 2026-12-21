@@ -71,25 +71,39 @@ pub(super) fn stored(state: &State, name: &str) -> laravel::Result<Arc<dyn AnyDa
         .ok_or_else(|| laravel::Error::msg(format!("Navis: the panel has no table of the data `{name}`")))
 }
 
-/// `GET {panel}/{page}/export`: the table of rows on the page, at the state the address asks
-/// for, as CSV, for whoever may open the page, when the table offers that.
+/// `GET {panel}/{page}/export`, or `GET {panel}/{page}/{key}/export` for a page with a key in its
+/// address: the table of rows on the page, at the state the address asks for, as CSV, for whoever
+/// may open the page, when the table offers that.
 pub(super) async fn export_rows<U: PanelUser>(
     state: &State,
     visit: &Visit<U>,
-    (slug, page): (&str, &crate::page::PageRegistration),
-    (mut parts, request): (Parts, &Request),
+    (slug, key, page): (&str, Option<&str>, &crate::page::PageRegistration),
+    (parts, request): (Parts, &Request),
 ) -> laravel::Result<Response> {
+    let here = own_address(slug, page, key)?;
     if !visit.pages.iter().any(|seen| seen == slug) {
         return Err(laravel::abort(403));
     }
-    parts.extensions.insert(crate::page::ErasedPage::current(request)?);
+    let context = crate::page::ErasedPage::current(request)?;
+    export_page_rows(state, visit, (page, context, &here), (parts, request)).await
+}
+
+/// The table of rows on `page`, built with `context`, at the page's address `here`, as CSV: what
+/// its download button leads to on a page of the application's own, of a resource or of a record.
+pub(super) async fn export_page_rows<U: PanelUser>(
+    state: &State,
+    visit: &Visit<U>,
+    (page, context, here): (&crate::page::PageRegistration, crate::page::ErasedPage, &str),
+    (mut parts, request): (Parts, &Request),
+) -> laravel::Result<Response> {
+    parts.extensions.insert(context);
     let mut built = (page.render)(parts).await?;
     let Some(found) = crate::block::Block::data_table(&mut built.blocks) else {
         return Err(laravel::abort(404));
     };
     let name = found.data.name.clone();
     let table = stored(state, &name)?;
-    let url = state.0.url(&format!("/{slug}"));
+    let url = state.0.url(here);
     let choices = Choices::parse(request.cookie(&columns::cookie_name(&name)).as_deref());
     let plural = state.0.i18n.get(&visit.lang, table.plural(), &[]);
     let cx = visit.table_context(state, &url, &plural, &choices);

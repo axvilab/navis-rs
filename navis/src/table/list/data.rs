@@ -537,6 +537,13 @@ where
                 filters: HashMap::new(),
             };
             let mut view = view(&shape, &page, &rights, &[], &related, &state, cx);
+            // A column's heading and footer sit where its cells do, as the first row's values
+            // say: a model's table learns the same from its first record.
+            if let Some(first) = view.rows.first() {
+                for (column, cell) in view.columns.iter_mut().zip(&first.cells) {
+                    column.align = cell.align;
+                }
+            }
             view.tabs = tabs;
             view.grouping = shape.grouping(&state, cx, |_| true);
             shape.head_groups(&mut view, &page, &HashMap::new(), &state, cx);

@@ -4,15 +4,16 @@
 mod support;
 
 use laravel::model::create;
+use laravel::routing::Params;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use navis::block::DataTable;
 use navis::testing::PanelTesting;
 use navis::{
-    CanFilter, CanSearch, CanSort, Direction, FilterValue, Page, PageContext, PageSize, Rows, Table, TableAsk,
-    TableData,
+    CanFilter, CanSearch, CanSort, Direction, FilterValue, Page, PageContext, PageSize, RecordContext, Resource, Rows,
+    Table, TableAsk, TableData,
 };
-use support::{User, app_with, sqlite};
+use support::{Product, User, app_with, products, sqlite};
 
 #[derive(Clone, Debug, navis::TableRow)]
 pub struct Trace {
@@ -159,6 +160,31 @@ async fn outage(_cx: PageContext<User>) -> navis::Result<Page> {
     Ok(Page::new("Outage").add(DataTable::<Outage>::new()))
 }
 
+pub struct Products;
+
+#[navis::resource]
+impl Resource for Products {
+    type Model = Product;
+}
+
+/// The requests of one product, on a page of the product.
+#[navis::page(resource = Products, slug = "traffic", label = "Traffic")]
+async fn traffic(cx: RecordContext<User, Product>) -> navis::Result<Page> {
+    Ok(Page::new(cx.record().name.clone()).add(DataTable::<Traces>::new()))
+}
+
+/// Every product's requests, on a page of the resource.
+#[navis::page(resource = Products, slug = "all-traffic", label = "All traffic")]
+async fn all_traffic(_cx: PageContext<User>) -> navis::Result<Page> {
+    Ok(Page::new("All traffic").add(DataTable::<Traces>::new()))
+}
+
+/// The requests of one service, its name the end of the page's address.
+#[navis::page(slug = "service")]
+async fn service(_cx: PageContext<User>, Params(name): Params<String>) -> navis::Result<Page> {
+    Ok(Page::new(name).add(DataTable::<Traces>::new()))
+}
+
 fn admins(cx: &PageContext<User>) -> bool {
     cx.user().is_admin
 }
@@ -200,6 +226,10 @@ async fn the_page_lists_the_rows_as_the_table_says() {
         .assert_see("/admin/requests/export");
     assert_eq!(shown(&page).len(), 7);
     assert_eq!(shown(&page)[0], "/orders/1", "the table's own order");
+    // A column of numbers has its heading, its cells and its footer at the end, as a model's has.
+    page.assert_see("<th scope=\"col\" data-col=\"took_ms\" data-align=\"end\"")
+        .assert_see("<td data-col=\"took_ms\" data-align=\"end\"")
+        .assert_see("<th scope=\"col\" data-col=\"uri\" data-align=\"start\"");
 }
 
 #[tokio::test]
@@ -297,7 +327,7 @@ async fn the_column_manager_keeps_a_choice_under_the_data_s_name() {
         .acting_as(&admin)
         .with_cookies_from(&chosen)
         .await;
-    again.assert_see("data-col=\"status\" data-align=\"start\" data-user-hidden");
+    again.assert_see("data-col=\"status\" data-align=\"end\" data-user-hidden");
 
     app.post("/admin/columns/nothing")
         .acting_as(&admin)
@@ -344,4 +374,31 @@ async fn a_failing_read_shows_on_the_page_without_its_details() {
     page.assert_ok()
         .assert_see("This could not be loaded.")
         .assert_dont_see("10.0.0.7");
+}
+
+#[tokio::test]
+async fn a_page_of_a_record_a_resource_or_a_key_lists_the_rows_at_its_own_address() {
+    let (app, admin, _) = app_with(sqlite(), |panel| panel).await.unwrap();
+    products(&app, 1).await.unwrap();
+    for page in [
+        "/admin/products/1/traffic",
+        "/admin/products/all-traffic",
+        "/admin/service/billing",
+    ] {
+        let all = app.get(page).acting_as(&admin).await;
+        all.assert_ok().assert_see(&format!("{page}/export"));
+        assert_eq!(shown(&all).len(), 7, "{page}");
+
+        let failed = app.get(format!("{page}?status=500..599")).acting_as(&admin).await;
+        assert_eq!(shown(&failed), ["/orders/3", "/orders/6"], "{page}");
+        failed.assert_see(&format!("{page}?status=500..599"));
+
+        let file = app.get(format!("{page}/export?status=500..")).acting_as(&admin).await;
+        file.assert_ok().assert_header_contains("content-type", "text/csv");
+        assert_eq!(file.text().lines().count(), 3, "{page}");
+    }
+    app.get("/admin/products/9/traffic/export")
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
 }

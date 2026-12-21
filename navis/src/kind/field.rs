@@ -359,6 +359,8 @@ pub(crate) struct Fills {
     pub money: Option<(Currency, bool)>,
     /// The markdown editor, which takes the form's whole width.
     pub markdown: bool,
+    /// A password's box, which the form never fills in: [`PasswordKind`].
+    pub password: bool,
 }
 
 fn control_as<K: FieldKind<T>, T>(kind: &dyn Any, cx: &FieldContext<'_>) -> Control {
@@ -380,6 +382,7 @@ impl Fills {
     pub(crate) fn new<K: FieldKind<T>, T>(kind: K) -> Self {
         let money = money_of(&kind);
         let markdown = (&kind as &dyn Any).is::<MarkdownKind>();
+        let password = (&kind as &dyn Any).is::<PasswordKind>();
         Self {
             kind: Arc::new(kind),
             control: control_as::<K, T>,
@@ -387,6 +390,7 @@ impl Fills {
             read: read_as::<K, T>,
             money,
             markdown,
+            password,
         }
     }
 

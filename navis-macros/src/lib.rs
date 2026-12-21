@@ -1749,6 +1749,27 @@ fn expand_page(arguments: TokenStream, item: TokenStream) -> syn::Result<proc_ma
             return Err(syn::Error::new(kind.span(), why));
         }
     }
+    // A page whose address ends in a key, `/traces/{key}`, which it takes as the framework's
+    // `Params`: a page of one row of the application's own, reached by links, not by the menu.
+    let key = page_key(&function);
+    if let Some((_, span)) = &key {
+        let why = if dashboard {
+            Some("the dashboard is at the panel's own address, so it takes no `Params`")
+        } else if resource.is_some() || tab.is_some() {
+            Some(
+                "a page with a key in its address is the panel's, not a resource's: leave out `resource`, or take `cx: RecordContext<YourUser, YourModel>` for a record",
+            )
+        } else if badge.is_some() || group.is_some() || sort.is_some() || under.is_some() {
+            Some(
+                "a page with a key in its address isn't in the menu, so it takes no `badge`, `group`, `sort` or `under`; link to it with `navis::url::page_for`",
+            )
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            return Err(syn::Error::new(*span, why));
+        }
+    }
     let in_resource = resource.is_some() || tab.is_some();
     if in_resource && (badge.is_some() || group.is_some() || sort.is_some() || under.is_some()) {
         return Err(syn::Error::new(
@@ -1864,6 +1885,7 @@ fn expand_page(arguments: TokenStream, item: TokenStream) -> syn::Result<proc_ma
         |record| quote!(Some(::std::any::TypeId::of::<#record>)),
     );
     let page_name = name.to_string();
+    let keyed = key.is_some();
     // The function's `allow`s reach the code written for it: `#[allow(deprecated)]` quiets
     // a deprecated item of the application's own that the attribute or an argument names.
     let allows = function
@@ -1913,6 +1935,15 @@ fn expand_page(arguments: TokenStream, item: TokenStream) -> syn::Result<proc_ma
                 const RESOURCE: ::std::option::Option<&'static str> = ::std::option::Option::None;
             }
         },
+        _ if key.is_some() => {
+            let kind = key.as_ref().map(|(kind, _)| kind);
+            quote! {
+                impl #route_generics ::navis::url::KeyPageRoute for #page_type #route_bounds {
+                    const SLUG: &'static str = #slug;
+                    type Key = #kind;
+                }
+            }
+        }
         _ => quote! {
             impl #route_generics ::navis::url::PageRoute for #page_type #route_bounds {
                 const SLUG: &'static str = #slug;
@@ -1974,6 +2005,7 @@ fn expand_page(arguments: TokenStream, item: TokenStream) -> syn::Result<proc_ma
                         badge: #badge,
                         resource: #resource_id,
                         record: #record_id,
+                        keyed: #keyed,
                     };
             }
             #registered
@@ -2038,6 +2070,29 @@ fn page_user(function: &syn::ItemFn) -> syn::Result<(Type, Option<Type>, proc_ma
             function.sig.paren_token.span.join(),
             "a page takes a context, `cx: PageContext<YourUser>`, or `cx: RecordContext<YourUser, Model>` on a resource, beside any other extractor",
         )
+    })
+}
+
+/// What the page's `Params<T>` argument holds, `T`, and where it is written.
+fn page_key(function: &syn::ItemFn) -> Option<(Type, proc_macro2::Span)> {
+    function.sig.inputs.iter().find_map(|input| {
+        let syn::FnArg::Typed(argument) = input else {
+            return None;
+        };
+        let Type::Path(path) = &*argument.ty else {
+            return None;
+        };
+        let last = path.path.segments.last()?;
+        if last.ident != "Params" {
+            return None;
+        }
+        let syn::PathArguments::AngleBracketed(generics) = &last.arguments else {
+            return None;
+        };
+        match generics.args.first()? {
+            syn::GenericArgument::Type(kind) => Some((kind.clone(), argument.span())),
+            _ => None,
+        }
     })
 }
 

@@ -91,6 +91,13 @@ impl Bar {
         self
     }
 
+    /// Marks it as the one picked among the others, such as the step whose details the page
+    /// shows: it stands out, and a screen reader hears it as the current one.
+    pub fn selected(mut self) -> Self {
+        self.0.insert("selected".into(), Value::from(true));
+        self
+    }
+
     /// A line under its name, such as the query it ran.
     pub fn note(mut self, text: impl Into<String>) -> Self {
         self.0.insert("note".into(), Value::from(text.into()));

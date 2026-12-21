@@ -106,7 +106,7 @@ impl<M: Model> FormSpec<M> {
     pub(crate) fn password_fields(&self) -> Vec<&'static str> {
         self.fields
             .iter()
-            .filter(|spec| control(&spec.field) == Some("password") && !self.create_only.contains(&spec.field.name))
+            .filter(|spec| spec.is_password() && !self.create_only.contains(&spec.field.name))
             .map(|spec| spec.field.name)
             .collect()
     }

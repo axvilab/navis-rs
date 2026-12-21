@@ -14,7 +14,7 @@ pub(super) const OPTIONS: &str = "_options";
 pub(crate) async fn options<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, field)): Params<(String, String)>,
+    Address((slug, field)): Address<(String, String)>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
     options_of(&auth, &state, &slug, None, &field, split(raw).await?).await
@@ -24,7 +24,7 @@ pub(crate) async fn options<U: PanelUser>(
 pub(crate) async fn options_for_record<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, key, field)): Params<(String, String, String)>,
+    Address((slug, key, field)): Address<(String, String, String)>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
     options_of(&auth, &state, &slug, Some(&key), &field, split(raw).await?).await

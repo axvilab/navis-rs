@@ -269,7 +269,7 @@ pub(super) async fn new_sections<U: PanelUser>(
 pub(crate) async fn create<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params(slug): Params<String>,
+    Address(slug): Address<String>,
     Query(query): Query<BackQuery>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
@@ -356,7 +356,7 @@ pub(crate) async fn create<U: PanelUser>(
 pub(crate) async fn edit<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, key)): Params<(String, String)>,
+    Address((slug, key)): Address<(String, String)>,
     Query(query): Query<BackQuery>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {

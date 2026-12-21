@@ -39,7 +39,7 @@ pub(crate) struct Sent {
 pub(crate) async fn store<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params(slug): Params<String>,
+    Address(slug): Address<String>,
     FormRequest(raw): FormRequest,
 ) -> laravel::Result<Response> {
     send_new(&auth, &state, slug, raw, None).await
@@ -59,6 +59,7 @@ pub(super) async fn send_new<U: PanelUser>(
         Err(response) => return Ok(response),
     };
     if let Some(page) = state.0.pages.get(&slug) {
+        own_address(&slug, page, None)?;
         if !visit.pages.iter().any(|seen| seen == &slug) {
             return Err(laravel::abort(403));
         }
@@ -190,7 +191,7 @@ pub(super) async fn send_new<U: PanelUser>(
 pub(crate) async fn update<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params(address): Params<(String, String)>,
+    Address(address): Address<(String, String)>,
     FormRequest(raw): FormRequest,
 ) -> laravel::Result<Response> {
     send_record(&auth, &state, address, raw, None).await
@@ -209,6 +210,14 @@ pub(super) async fn send_record<U: PanelUser>(
         Ok(visit) => visit,
         Err(response) => return Ok(response),
     };
+    // What a form of a page with a key in its address sent.
+    if let Some(page) = state.0.pages.get(&slug) {
+        own_address(&slug, page, Some(&key))?;
+        if !visit.pages.iter().any(|seen| seen == &slug) {
+            return Err(laravel::abort(403));
+        }
+        return page_submit(state, visit, page, (None, None), (parts, &mut request), next).await;
+    }
     let resource = resource_of(state, &visit, &slug)?;
     if let Some(page) = state.0.resource_pages.get(&(slug.clone(), key.clone()))
         && page.record.is_none()

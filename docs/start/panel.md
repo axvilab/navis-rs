@@ -33,7 +33,7 @@ Some you may want early:
 | Setting | What it does | Without it |
 |---|---|---|
 | `.brand("Harbor Supplies")` | the name in the menu and on the sign-in page | Navis |
-| `.path("/office")` | the panel's address | `/admin` |
+| `.path("/office")` | the panel's address; `"/"` puts it at the root of its host, beside the files of `public/` | `/admin` |
 | `.languages([Language::Uk, Language::En])` | the languages users switch between | English |
 | `.timezone(..)` | the clock times are shown by | UTC |
 | `.theme(..)` | colours, fonts, corners | the built-in look |

@@ -19,7 +19,7 @@ struct CellSent {
 pub(crate) async fn cell<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, key, column)): Params<(String, String, String)>,
+    Address((slug, key, column)): Address<(String, String, String)>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
     let (_, mut request) = split(raw).await?;

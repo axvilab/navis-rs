@@ -240,11 +240,18 @@ pub fn record_page<P: RecordPageRoute>(record: &<P::Resource as Resource>::Model
     ))
 }
 
+/// A page of your own whose address ends in a key, which it takes as the framework's `Params`:
+/// `url::page_for::<trace>(id)`, the page `#[navis::page] async fn trace(cx: PageContext<User>,
+/// Params(id): Params<String>)`, at `/admin/trace/4bf92f35`.
+pub fn page_for<P: KeyPageRoute>(key: impl Into<P::Key>) -> PanelAddress {
+    PanelAddress::of(&format!("/{}/{}", P::SLUG, encode_segment(&key.into().to_string())))
+}
+
 /// A page of your own that isn't about one record, as `#[navis::page]` marks it.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` isn't a page with an address of its own",
-    label = "a page of one record, or not a page",
-    note = "`url::page::<P>()` takes the name of an `async fn` marked `#[navis::page]`; a page that takes a `RecordContext` is about one record: `url::record_page::<{Self}>(&record)`"
+    label = "a page of one record or with a key, or not a page",
+    note = "`url::page::<P>()` takes the name of an `async fn` marked `#[navis::page]`; a page that takes a `RecordContext` is about one record: `url::record_page::<{Self}>(&record)`, and one that takes `Params` has a key: `url::page_for::<{Self}>(key)`"
 )]
 pub trait PageRoute {
     /// The page's part of the address.
@@ -253,6 +260,22 @@ pub trait PageRoute {
     /// The address of its resource, for a resource's page.
     #[doc(hidden)]
     const RESOURCE: Option<&'static str>;
+}
+
+/// A page of your own whose address ends in a key, as `#[navis::page]` marks one that takes the
+/// framework's `Params<T>`.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` isn't a page with a key in its address",
+    label = "a page that takes no `Params`, or not a page",
+    note = "`url::page_for::<P>(key)` takes the name of an `async fn` marked `#[navis::page]` that takes `Params<T>`; a page without one: `url::page::<{Self}>()`"
+)]
+pub trait KeyPageRoute {
+    /// The page's part of the address.
+    #[doc(hidden)]
+    const SLUG: &'static str;
+    /// What its `Params` hold.
+    #[doc(hidden)]
+    type Key: fmt::Display;
 }
 
 /// A page of your own about one record, as `#[navis::page(resource = ..)]` marks one that takes

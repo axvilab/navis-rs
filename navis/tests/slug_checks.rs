@@ -4,18 +4,27 @@
 
 use std::collections::BTreeSet;
 
-/// The text of every `"/.."` in the routes the panel writes.
+/// The text of every `"/.."` in the routes the panel writes; those it writes under each resource's
+/// and page's address with `{resource}` in front, as they are reached.
 fn routes() -> Vec<String> {
     let panel = include_str!("../src/panel.rs");
     let (_, routing) = panel.split_once(".routing().web(").expect("the panel's routes");
     let (routing, _) = routing.split_once("route.fallback(").expect("the routes' end");
-    routing
-        .split('"')
-        .skip(1)
-        .step_by(2)
-        .filter(|text| text.starts_with('/'))
-        .map(str::to_owned)
-        .collect()
+    let (own, under) = routing
+        .split_once("for slug in &slugs")
+        .expect("the routes under each slug");
+    let paths = |code: &str| -> Vec<String> {
+        code.split('"')
+            .skip(1)
+            .step_by(2)
+            .filter(|text| text.starts_with('/'))
+            .map(str::to_owned)
+            .collect()
+    };
+    let under = paths(under)
+        .into_iter()
+        .map(|path| format!("/{{resource}}{}", path.trim_end_matches('/')));
+    paths(own).into_iter().chain(under).collect()
 }
 
 /// The words of `const name: [&str; _] = [..];` in `code`.

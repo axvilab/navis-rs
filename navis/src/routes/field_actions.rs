@@ -368,7 +368,7 @@ fn chosen_row(
 pub(crate) async fn choose<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, field)): Params<(String, String)>,
+    Address((slug, field)): Address<(String, String)>,
     request: Request,
 ) -> laravel::Result<Response> {
     choose_for(auth, state, slug, None, field, request).await
@@ -378,7 +378,7 @@ pub(crate) async fn choose<U: PanelUser>(
 pub(crate) async fn choose_for_record<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, key, field)): Params<(String, String, String)>,
+    Address((slug, key, field)): Address<(String, String, String)>,
     request: Request,
 ) -> laravel::Result<Response> {
     choose_for(auth, state, slug, Some(key), field, request).await
@@ -556,7 +556,7 @@ pub(crate) struct FieldActionSent {
 pub(crate) async fn new_field_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, field, action)): Params<(String, String, String)>,
+    Address((slug, field, action)): Address<(String, String, String)>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
     field_action(&auth, &state, &slug, None, (&field, &action), split(raw).await?).await
@@ -566,7 +566,7 @@ pub(crate) async fn new_field_action<U: PanelUser>(
 pub(crate) async fn record_field_action<U: PanelUser>(
     auth: Auth<U>,
     state: Inject<State>,
-    Params((slug, key, field, action)): Params<(String, String, String, String)>,
+    Address((slug, key, field, action)): Address<(String, String, String, String)>,
     raw: laravel::axum::extract::Request,
 ) -> laravel::Result<Response> {
     field_action(&auth, &state, &slug, Some(&key), (&field, &action), split(raw).await?).await
