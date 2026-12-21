@@ -4298,6 +4298,20 @@ a.nv-pick-record:focus-visible { outline: 2px solid var(--nv-focus); outline-off
 .nv-grid > [data-span] { grid-column: span var(--nv-span, 1); }
 /* Cards side by side end on one line, however much each holds. */
 .nv-grid > .nv-block > .nv-section { height: 100%; }
+/* Beside a waterfall, which runs long, the other blocks of the row stay in sight on a wide
+   screen, under the top bar, and scroll inside when they are taller than the window. */
+@media (min-width: 64rem) {
+  .nv-grid:has(> .nv-block .nv-waterfall) > .nv-block:not(:has(.nv-waterfall)) {
+    --nv-stuck-at: calc(var(--h) + var(--gap) * 1.5 + var(--nv-space-4));
+    position: sticky;
+    top: var(--nv-stuck-at);
+    align-self: start;
+    max-height: calc(100dvh - var(--nv-stuck-at) - var(--nv-space-4));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .nv-grid:has(> .nv-block .nv-waterfall) > .nv-block:not(:has(.nv-waterfall)) > .nv-section { height: auto; }
+}
 .nv-grid > [data-span="2"] { --nv-span: 2; }
 .nv-grid > [data-span="3"] { --nv-span: 3; }
 .nv-grid > [data-span="4"] { --nv-span: 4; }
