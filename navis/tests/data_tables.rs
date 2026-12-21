@@ -233,6 +233,18 @@ async fn the_page_lists_the_rows_as_the_table_says() {
 }
 
 #[tokio::test]
+async fn a_column_of_numbers_is_as_narrow_as_a_models() {
+    let (app, admin, _) = app_with(sqlite(), |panel| panel).await.unwrap();
+    let page = app.panel_as(&admin).visit::<requests>().await;
+    // Whole numbers and numbers with a fraction, with no kind of their own, keep their width
+    // and leave the spare room to the text, as a model's columns do.
+    page.assert_ok()
+        .assert_see("<th scope=\"col\" data-col=\"status\" data-align=\"end\" data-shrink")
+        .assert_see("<th scope=\"col\" data-col=\"took_ms\" data-align=\"end\" data-shrink")
+        .assert_dont_see("<th scope=\"col\" data-col=\"uri\" data-align=\"start\" data-shrink");
+}
+
+#[tokio::test]
 async fn search_sort_filter_and_pages_come_from_the_address() {
     let (app, admin, _) = app_with(sqlite(), |panel| panel).await.unwrap();
     let open = async |address: &str| app.get(address).acting_as(&admin).await;
