@@ -140,3 +140,15 @@ async fn a_phone_names_each_event_by_its_words_not_its_badge(app: Application) -
         .assert_dont_see("data-label=\"What\" data-first");
     Ok(())
 }
+
+#[laravel::test(app = create)]
+async fn the_latest_activity_has_orders_and_notes(app: Application) -> laravel::Result<()> {
+    let page = app
+        .panel_as(&user("demo@example.com").await?)
+        .visit::<app::activity::activity>()
+        .await;
+    page.assert_ok()
+        .assert_see("data-key=\"order-")
+        .assert_see("data-key=\"note-");
+    Ok(())
+}
