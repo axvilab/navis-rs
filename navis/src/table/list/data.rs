@@ -28,11 +28,15 @@ pub(crate) struct FromData<'a, S> {
 #[derive(Clone)]
 pub(crate) struct Asked<'a> {
     pub search: Option<&'a str>,
+    /// The columns searched, with the values of an enum's whose words hold the search.
+    pub searched: Vec<(&'a str, Option<Vec<&'static str>>)>,
     pub sort: Option<(&'a str, Direction)>,
     pub filters: Vec<(&'a str, FilterValue<Value<'static>>)>,
     pub tab: Option<&'a TabSpec>,
     pub footers: Vec<(&'a str, TableFooter)>,
     pub group: Option<&'a GroupSpec>,
+    /// The panel's time zone, whose days a range of dates counts.
+    pub zone: TimeZone,
 }
 
 impl<'a> Asked<'a> {
@@ -49,7 +53,23 @@ impl<'a> Asked<'a> {
                 _ => None,
             })
             .collect();
-        let searched = shape.columns().into_iter().any(|column| shape.is_searched(column));
+        let names = Names {
+            i18n: cx.i18n,
+            lang: cx.lang,
+        };
+        let search = Some(state.search.as_str()).filter(|search| !search.is_empty());
+        let searched: Vec<(&str, Option<Vec<&'static str>>)> = shape
+            .columns()
+            .into_iter()
+            .filter(|column| shape.is_searched(column))
+            .map(|column| {
+                let words = column
+                    .choices
+                    .as_deref()
+                    .map(|choices| values_shown_with(choices, search.unwrap_or_default(), &names));
+                (column.name.as_ref(), words)
+            })
+            .collect();
         let mut footers = Vec::new();
         for column in shape.columns() {
             for footer in &column.footers {
@@ -64,12 +84,14 @@ impl<'a> Asked<'a> {
             }
         }
         Self {
-            search: Some(state.search.as_str()).filter(|search| searched && !search.is_empty()),
+            search: search.filter(|_| !searched.is_empty()),
+            searched,
             sort: shape.sort_asked(state),
             filters,
             tab: state.tab.as_deref().and_then(|slug| shape.table.tab(slug)),
             footers,
             group: shape.group(state),
+            zone: cx.zone.clone(),
         }
     }
 
@@ -94,11 +116,13 @@ impl<'a> Asked<'a> {
         TableAsk {
             request,
             search: self.search,
+            searched: self.searched.clone(),
             sort: self.sort,
             filters: self.filters.clone(),
             tab: self.tab.and_then(TabSpec::narrow::<S::Narrow>),
             footers: self.footers.clone(),
-            group: self.group.map(|group| group.field),
+            group: self.group,
+            zone: &self.zone,
             offset,
             limit,
             counts,

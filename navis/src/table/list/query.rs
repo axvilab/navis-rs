@@ -313,7 +313,7 @@ fn found<M: Model>(
 /// The values of an enum whose words hold `term`, in any case: as stored, in English, or in
 /// `names`' language. So "norw" and "норв" both find `norway`, and the database is asked for
 /// those values, not for words it doesn't hold.
-fn values_shown_with(values: &[&'static str], term: &str, names: &Names<'_>) -> Vec<&'static str> {
+pub(super) fn values_shown_with(values: &[&'static str], term: &str, names: &Names<'_>) -> Vec<&'static str> {
     let term = term.to_lowercase();
     values
         .iter()
